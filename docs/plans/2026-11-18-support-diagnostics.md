@@ -103,7 +103,7 @@ every option is judged by how fast it would have answered it.
    - No line ties a request to an account.
    - `server_error` and `csrf_failure` lines carry neither an account nor a contest.
    - Apache's `other_vhosts_access.log*` (readable through group `adm`, kept 14 days,
-     `docs/deployment.md` "One-off: vote times") has IPs, URIs and statuses, but no account.
+     `scripts/backfill/voted_at_from_logs.py`) has IPs, URIs and statuses, but no account.
 3. **Ids only.** Log lines never name a contest or round, and `ilya` can't query the database to
    resolve an id.
 4. **Job details live only in the database.**
