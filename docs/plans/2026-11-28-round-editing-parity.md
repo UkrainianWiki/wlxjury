@@ -1,0 +1,99 @@
+# Round sources, editing after distribution, and Montage parity
+
+**Status:** proposed, 2026-11-28. Baseline: WLX `origin/master` at `994b9cbb`, including the cut picker (#237–238), vote-filter counts (#240), rating choices on the Jurors step (#245) and cut-list and gallery paging fixes (#246–247).
+
+## Why this work
+
+1. **The round's starting set is implicit.** With no previous round selected, file matching starts from all contest files. Including a category narrows those candidates. A pasted list goes through a separate add path that can look up Commons files and generally bypasses the match filters. An organizer cannot use that list as the exclusive starting set on creation. Step 2 catches mistakes before distribution, but the creation form can still start the wrong job.
+2. **The current edit form mixes fields with different consequences.** Name, track, scoring and worst mark already have edit paths. Source and filter re-application is limited to pre-distribution review with no votes. Existing add-files, COI and jury operations cover specific changes. A distributed round has no general way to review a changed eligibility rule or change its jurors per file. Rating and criteria changes have guards around votes and downstream use. #245 moved the initial rating choices and kept the existing edit controls.
+3. **The contest's upload window cannot be enforced.** Contest year is used as context, and size, resolution, media type and COI rules exist. WLX does not have the first Commons upload timestamp available as a round filter. A capture date or the date a file entered WLX would answer a different question.
+
+WLX baseline: [file selection and add-files semantics](../user/round-files.md), [review and re-apply](../user/round-review.md), [jury actions](../user/round-jurors.md), [rating setup](2026-11-28-round-juror-rating.md), [selection and edit controller](../../app/controllers/RoundController.scala), [fill and assignment jobs](../../app/services/distribution/RoundDistributionHandler.scala).
+
+Montage baseline: [rounds parity refresh, rows 1–26](2026-11-02-montage-rounds-parity.md), the archived [as-built notes, MT-F3.8/F4/F5/F6](https://github.com/UkrainianWiki/wlxjury-archive/blob/ca0aac68/docs/comparison/02-montage.md), the [comparison, F4–F8 and F11](https://github.com/UkrainianWiki/wlxjury-archive/blob/ca0aac68/docs/comparison/03-comparison.md), and the [API investigation, sections 1–4](https://github.com/UkrainianWiki/wlxjury/blob/70f4b316/docs/investigations/2026-11-24-montage-api-compatibility.md). The [Montage coordinator guide](https://commons.wikimedia.org/wiki/Commons:Montage#Manual_for_coordinators) documents category and CSV imports, campaign-date checks and progression. The as-built notes distinguish UI features from API-only actions. Their WLX editing matrix and the November 20 parity refresh predate the baseline above.
+
+| Area | Montage comparison | WLX work now |
+|---|---|---|
+| Source and import | Explicit category, selected list, CSV/Sheet/gist, or previous-round advance. Category sources can bring in files directly. Checked imports report row outcomes. Import into a paused existing round is exposed by API. | Require an explicit source. Use the current review flow. Add exclusive lists, checked imports, direct category intake and later URL input. |
+| Editing after start | Backend edits for name, description, directions, config, deadline and show-stats. The ordinary edit form is disabled while active in the reviewed version. Paused-only quorum and jury operations. Deadline is informational. | Keep existing setting edits. Add directions, deadline, safe membership reconciliation and quorum. Reuse jury actions and make them easier to find. |
+| Eligibility and corrections | Campaign window checks the entry's stored upload timestamp. Rules for resolution, file type and uploader. Paused manual disqualification and requalification by API. | Add upload date, MIME and uploader checks. Offer preview and manual correction in the UI, using WLX's vote-preserving history. |
+| Progression and accountability | Review, activation, threshold preview, finalize/advance and admin audit. | Review-first, incremental assignment, multi-round inputs, top-N/threshold cuts with tie handling, reachable vote counts, vote timestamps, settings change log and COI history already cover much of this. Add source/provenance and jury events to the existing history. Plan explicit finalization and advance against lineage. |
+
+## Proposed edit rules
+
+| Setting or action | Before distribution | Distributed and active or stopped |
+|---|---|---|
+| Name, track, directions, coordinator description, informational deadline | Edit on the relevant setup page. | Save directly. Keep current score-rule and worst-mark edits with their existing warnings and historical vote meaning. |
+| Source, membership filters and earlier-round cut | Edit and re-apply in review. | Preview the membership diff. Apply under a short pause/freeze. Add newly eligible files, remove unvoted files on confirmation, and show voted files separately for an explicit keep or disqualify decision. Preserve prior disqualifications and independently added exceptions by default. |
+| Add files and manual disqualify/requalify | Preview and apply before sending tasks. | Preview additions or the files affected. Apply under the same write gate. Requalifying restores existing votes where appropriate, and assigns newly eligible work at most once. |
+| Jury, jurors per file | Choose together on the Jurors step. | Use the current add/reassign operations and a quorum preview. Keep submitted votes. Changing coverage is a separate action from changing the scoring rule. |
+| Rating type, rating scale and criteria structure | Use #245 and existing guards. | Keep the existing restrictions. Propose a guarded correction for a distributed round that has never received a vote and has no downstream dependents. Once anyone voted, use a successor/correction round for structural changes. |
+
+Apply file or assignment writes using the shared round dedupe key and existing lock order. Preserve the original active/stopped state across success, failure, retry, cancellation and restart. Refuse stale previews when the round settings, resolved set, changed vote status or relevant dependencies no longer match. Finalized rounds, retired contests and rounds with a job in progress need explicit lifecycle guards. Warn when results or downstream rounds may be affected. Editing a source round must never silently rebuild a later round.
+
+## Delivery order
+
+Sizes are relative and provisional. Ship R1 first and start the R3 metadata work alongside it. Ship the upload-window rule once the source evaluator and metadata are ready. R2 metadata fields can proceed independently, while its membership preview uses R1. R4 uses that preview, R5 uses the shared pause/apply rules, and R6 extends the checked-source and lifecycle work.
+
+### R1. Make the source explicit and support a list-only round (M)
+
+- [ ] Put **File source** first on **Which files**. Require an affirmative choice and no preselected **All contest files**. Other choices are **Category**, **Previous round(s)** and **File list**. Show all-contest scope and candidate count clearly. Use separate labels for **Filters** and **Add extra files**. Put vote filters and the cut under Previous round(s), and keep the other existing filters available when applicable.
+- [ ] Wire the choice through `EditRound`, `RoundController`, `RoundService` and the distribution job payload. A list source resolves its own unique Commons files, then runs the applicable eligibility checks. It must never fall back to the contest set, including on an empty list, a partial failure, re-apply, retry or “Distribute new files.” Keep explicit extras as a separate, labelled operation. Preserve the existing extra-file policy until the exception rules in R3 are decided.
+- [ ] For the first category slice, label the scope **Category within contest files** and keep current inclusion/exclusion/AND/OR behavior. Add direct Commons-category intake in R6. Preserve multi-round inputs, vote scopes, top-N/score cuts, tie handling, lineage and round exclusions. Keep the source summary and counts visible in review and on the rounds page.
+- [ ] Store the chosen source and job settings explicitly. Keep a legacy source mode for existing rounds and queued jobs, preserving both effective membership and previous-round/category combinations. Recover only provenance the data establishes. Store new list selections and provenance separately from transient form text so a job retry uses the same checked selection.
+
+**Accept when:** in a 340-file contest, a 12-file list selects exactly its 12 resolvable, eligible files. Empty, missing or unchecked inputs cannot open a round accidentally. Count, preview and fill use the same selection rules. Previous-round, category and legacy examples produce their expected sets. Duplicate submissions and retries produce one round and no duplicate assignments.
+
+### R2. Edit low-impact settings and preview membership changes (M)
+
+- [ ] Add directions to the juror-facing round page, a coordinator description and an informational deadline with consistent timezone display. Keep existing name, track, score and worst-mark controls. Gate organizer statistics visibility only if there is a concrete use case and define who sees what before adding a control.
+- [ ] Expose **Edit source and filters** on distributed rounds. Compare the current round membership with proposed candidates and report added, unchanged, unrated removals, voted removals, disqualified, and manually added exceptions. Show changed source lineage, before/after counts, and a sample or paginated list. Generating the preview changes no membership or settings.
+- [ ] Reuse the same source evaluator from R1 and the review page's candidate display. Use `RoundChanges` for metadata and the applied diff, and `round_image_event` for individual disqualification and restoration. Record who applied a change, what changed, counts and the job reference.
+
+**Accept when:** an organizer can update directions and the deadline while jurors continue voting. A file-change preview leaves membership and tasks untouched. An old preview cannot authorize the removal of a file that has since received a vote.
+
+### R3. Add contest upload dates and eligibility rules (M–L)
+
+- [ ] Take up [support diagnostics D-6](2026-11-18-support-diagnostics.md#4-recommendation-and-pr-split) for first Commons upload time and provenance. Store original uploader separately from credited author. The archived model notes describe earliest revision metadata and the public Montage guide warns that updates can affect eligibility. WLX should define the rule explicitly as the first file upload so a later overwrite cannot make a timely submission late. Read first revision metadata via Commons, store timestamps in UTC and backfill in resumable batches. Keep missing metadata explicit and report its coverage.
+- [ ] Configure the contest's eligible upload period with a named timezone. Offer **Use contest upload dates** and a **Custom upload range** on the round. Include the first local day and all of the last local day by using an exclusive boundary at the next local midnight. Save the effective window applied to the round. Changing the contest default requires a new round preview and apply to affect that round.
+- [ ] Use the same rule for source previews, review/re-apply and later additions. Count early, late and unknown uploads separately. Proposed default for a strict date rule is to hold unknown uploads for review and allow an explicit, recorded exception. Preserve an existing round with no date rule. Make the effective date boundaries visible in source summaries and eligibility reports.
+- [ ] Follow with a MIME allowlist using stored MIME types and with matching the first uploader for COI alongside the credited author. Reuse size and resolution filters. Treat capture date as a separate proposal if contests request it.
+
+**Accept when:** a file at the first boundary passes, a file at the exclusive final boundary fails, and missing metadata is reported independently. Cover a timezone transition, a renamed file, a file overwritten after the contest, legacy imports and mixed-date lists. The same file receives the same decision in preview and apply.
+
+### R4. Apply file changes on distributed rounds and generalize disqualification (L)
+
+- [ ] Build the apply action on the shared round job gate. Keep the round in its previous state once the work ends. Give newly eligible files to jurors incrementally. Remove open assignments for files that leave the round after confirmation. Require a reason and a separate explicit choice for voted files, with a count showing the effect on the round's results.
+- [ ] Implement P3-4's manual removal/put-back in review and general manual disqualify/requalify for distributed rounds. Reuse `RoundConflicts`, the existing vote-aside mechanism and event history. Show all disqualifications with reason, time and actor where authorized. For a file that still violates a rule, report the rule before restoration and require an explicit override if kept.
+- [ ] Make re-apply and top-up honor manual decisions. Persist adds/removals and the applied settings together where transactional. For a chunked job, checkpoint work, keep the round closed to jurors while membership is partial, and define the safe retry or cancel recovery before release. Protect earlier-round ranking reads using existing source locking and stale checks.
+
+**Accept when:** the admin can correct a misconfigured distributed round without losing a vote. The round recovers from an interrupted job with membership, assignments and counts consistent. Requalifying restores supported votes and criteria marks. Test a vote arriving after preview, an already-disqualified extra and a later round that used the current round's files.
+
+### R5. Change jurors per file and improve jury changes (L)
+
+- [ ] Extend the round rebalance path with a quorum preview and apply. Increasing coverage fills missing tasks among eligible jurors, respecting COI and current or aside assignment rows. Decreasing coverage removes only surplus unrated tasks. Report files whose rated vote count exceeds the new target and files that cannot reach the target. Preserve the meaning of WLX's `0 = all eligible jurors` in both directions.
+- [ ] Bring **Add juror**, **give a fair share** and **reassign unrated files** together with quorum editing. Offer a one-step replacement that previews and moves open work atomically. Keep recorded votes and add coverage and jury changes to round history.
+- [ ] Treat excluding a departing juror's submitted votes as a separate maintainer decision. The [round editing plan](2026-11-16-round-editing.md#8-later-discarding-a-jurors-votes) specifically deferred it. If approved, specify reversible exclusion and coverage replacement, preview results and downstream effects, and keep an audit trail.
+
+**Accept when:** for two jurors per file changing to one, two existing ratings both survive and only surplus open assignments may be removed. Going from one to three creates no duplicate assignments and explains files for which three eligible jurors are unavailable. Verify rating counts, scores under all existing denominator rules, and preservation of votes and aside rows when replacing or stopping a juror.
+
+### R6. Finish round import and lifecycle parity (M–L by slice)
+
+- [ ] Expand checked file lists to uploaded CSV and direct Commons categories, then public CSV/Sheet/gist URLs. Use a contest-scoped checked selection for apply. Report per row found, renamed, duplicate, missing, unreadable or ineligible, with line numbers and a downloadable report. Accept pasted names/Commons URLs and a compatible `filename` with optional `file_id` in CSV. For URL imports, review supported hosts, redirect validation, address checks and fetch limits before implementation.
+- [ ] Export round entries with stable Commons IDs, source and eligibility provenance and disqualification state, with a formula-safe CSV. Update the existing settings history with intake and manual actions. Reuse the round selection and image history already in place.
+- [ ] Use the [round lineage plan](2026-11-10-round-lineage.md) for **Finalize** and **Create next round**. Preview the count and affected results before finalizing. Save the advance rule with the selected files and prevent further votes. Use current top-N/threshold controls, with an arbitrary valid score threshold or counts-by-threshold only where the cut picker leaves a demonstrable gap. Keep cancel/delete policy in the lineage plan and allow simultaneous WLX tracks.
+
+**Accept when:** a checked import applies the exact reviewed IDs once and exports a reusable file list. Failed imports cannot leave a silently different source or publish an empty round. Finalizing records the chosen selection and prevents vote writes, and successor creation retains provenance without silently altering other tracks.
+
+## Decisions to record before implementation
+
+1. **Category intake.** Approve the first slice using the existing contest set and the R6 direct Commons intake. For direct intake, decide whether confirmed files also enter the contest's shared file inventory. Label the two scopes separately wherever both are offered.
+2. **List permissions and exceptions.** Confirm that a deliberate round list can refer to valid Commons files outside the contest's current set, like existing Add files. Decide whether specific rules such as COI or date are hard blocks or can be overridden by an authorized admin with a recorded reason.
+3. **Live changes.** Approve the proposed preview-and-pause flow and the default of keeping voted files. Confirm the no-vote/no-downstream correction rule for rating/criteria. Separately decide whether to allow excluding a departing juror's votes or exposing a new stats visibility setting.
+4. **Eligibility.** Approve first Commons upload as the initial date rule, strict handling of unknown metadata, the local date boundary and the use of a contest timezone. Confirm whether any contest needs capture date.
+
+## Checks and related work
+
+- Exercise create, review and apply from their normal UI entries, including the case where an organizer used to accidentally match every file. Cover existing records and queued jobs, stale forms, duplicate submissions, deletion/rename and partial failures. Test round scope, negative authorization and CSRF on any new endpoints.
+- For implementation read [secure coding](../security/secure-coding.md), [DB practices](../db/practices.md) and [UI practices](../ui/practices.md), consult Modern Web Guidance before frontend changes, use the review checklists, and run affected controller, job, DAO and browser specs and `testOnly security.*` using the shared sbt lock. Update the corresponding guide pages and user stories with each release.
+- Remaining entries in the broad parity plan continue on their own tracks: damped score and extra statistics (7–8), faves and juror flags/tags (18–19, 26), ranking/Schulze and publishing (20–21). WLX galleries already let jurors vote in any order (17), and the formula guard already exists (25). [Round tags](2026-11-19-round-tags-brainstorm.md), [pre-jury and roles](2026-11-10-roles-prejury-montage.md) and the API investigation cover adjacent work. The import/export work here can support migration between tools without requiring an API facade.
