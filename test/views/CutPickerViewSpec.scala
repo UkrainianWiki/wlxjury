@@ -136,9 +136,9 @@ class CutPickerViewSpec extends Specification {
       (page.select("#top-n[data-cut-loaded]").size === 1) and
         (page.select("#top-n-box > div[data-cut-announce]").attr("data-cut-announce") === "top.n.cuts.available") and
         (page.select("#top-n-box > div").attr("data-cut-count") === "5") and
-        (page.selectFirst("#topImages_choose_help").ownText() === "top.n.choose.help") and
+        (page.select("#topImages_help").text() === "top.n.list.help") and
         (page.select("#topImages_field a[data-help-topic=top-files]").size === 1) and
-        (page.select("select#topImages").attr("aria-describedby") must contain("topImages_choose_help"))
+        (page.select("select#topImages").attr("aria-describedby") must contain("topImages_help"))
     }
 
     "explain a held N inside a tie and post it again from the placeholder, never dropping it" in {
