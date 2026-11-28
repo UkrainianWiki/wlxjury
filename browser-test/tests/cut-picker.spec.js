@@ -1,7 +1,6 @@
 // The round form's cut control (docs/user/round-files.md "Choosing the round's files"; regional winners
 // plan §10.4, one control decided 2026-11-26, loaded in place decided 2026-11-26): choosing the fixture's
-// rated round as the previous round lists every valid cut as "top N · score ≥ X", the candidates
-// labelled, without leaving the page (cut-list.js posts the form to the cut list and fills the box); a
+// rated round as the previous round lists every valid cut as "top N · score ≥ X", in order, without leaving the page (cut-list.js posts the form to the cut list and fills the box); a
 // filter changed refreshes the list; picking a cut shows "Show this cut in the ratings", which opens the
 // rated round's rating view in a new tab at the cut's page, its divider between file N and N + 1
 // scrolled into view. "Save and find matching files" then holds the round in review with the cut, and
@@ -56,8 +55,8 @@ test.describe('the cut control', () => {
       await expect(control.locator('option').first()).toHaveText('No top N: all matching files');
       const texts = await control.locator('option[value]:not([value=""])').allTextContents();
       expect(texts.length).toBeGreaterThan(1);
-      for (const text of texts) expect(text).toMatch(/^top [\d,]+ · score ≥ \d+(\.\d+)?/);
-      await expect(control.locator('optgroup[label="Candidate cuts"] option').first()).toBeAttached();
+      for (const text of texts) expect(text).toMatch(/^top [\d,]+ · score ≥ \d+(\.\d+)?$/);
+      await expect(control.locator('optgroup')).toHaveCount(0);
       // the round keeps the files scoring at least the cut's score, by default
       await expect(page.getByRole('radio', { name: 'the files scoring at least the cut’s score' })).toBeChecked();
 
@@ -76,8 +75,8 @@ test.describe('the cut control', () => {
       // no cut chosen: no link; a cut chosen: the link to the rated round's rating view
       const link = page.locator('#top-n-cut-link');
       await expect(link).toBeHidden();
-      const candidate = control.locator('optgroup[label="Candidate cuts"] option').first();
-      const n = Number(await candidate.getAttribute('value'));
+      const cut = control.locator('option[value]:not([value=""])').first();
+      const n = Number(await cut.getAttribute('value'));
       await control.selectOption(String(n));
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('target', '_blank');

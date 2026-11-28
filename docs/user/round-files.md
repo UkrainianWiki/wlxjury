@@ -96,17 +96,14 @@ vote level included, such as **top 88 · 3 yes, 0 no**.
 - Files with the same score are never split, so only cuts between two different scores are
   listed: you can't pick a number that falls inside a tie. Under the list, the form says how many
   files can be taken in all.
-- **Candidate cuts** come first, each with its reason: a clear drop in the scores ("scores drop
-  8.2 → 7.1", "the largest drop"), the files close to the best score, all the files, or the edge
-  of a tie ("includes the tie at 7.5 (places 41–44)", "before the tie at …"). They are looked for
-  among the first 100 places; **Other cuts** lists the rest.
+- All available cuts are listed in order by number of files.
 - **No top N** takes all the matching files.
 - The list refreshes in place when you change the previous rounds or a filter that affects the
   ranking. If the earlier rounds’ votes changed since the cut was chosen, the form tells you.
   If you save during a refresh, the form waits for it to finish.
 
 Nothing is saved until you save the form. The round's [change log](statistics.md#o-round-changes)
-records the cut and how it was chosen (from the candidate cuts, with the reason, or from the list).
+records the cut and its selection details.
 
 **The round keeps** (earlier rated rounds): **the files scoring at least the cut's score** (the
 default) or **the top N files**. A score can't fall inside a tie, so the files scoring at least it

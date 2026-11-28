@@ -16,7 +16,7 @@ import scala.jdk.CollectionConverters._
 
 /** The round form's one cut control (round/edit/topN; decided 2026-11-26), as rendered and as the picker
   * computes it: every valid cut as an "N / score" pair and nothing else (offered == allowed), the
-  * candidate cuts labelled, "No top N" always; what a rated source's round keeps (the threshold by default,
+  * "No top N" always; what a rated source's round keeps (the threshold by default,
   * or N) and what it stores (never both); a held cut preselected or explained (an N inside a tie, a
   * threshold no file reaches, a legacy round's both, no file matching); the link to the rating view per
   * cut; a round whose filters aren't edited shows its cut read only; and the rating view's cut
@@ -52,17 +52,13 @@ class CutPickerViewSpec extends Specification {
     page.select(css).asScala.toSeq.map(_.attr(attr))
 
   "the control" should {
-    "offer exactly the valid cuts (offered == allowed), candidates first, and no top N, nothing else chosen" in {
+    "offer all valid cuts in order and no top N, nothing else chosen" in {
       val p = picker()
       val page = render(Some(p))
       val offered = values(page, "select#topImages option", "value").filter(_.nonEmpty).map(_.toInt)
-      (offered.sorted === Seq(1, 4, 5, 7, 8)) and
+      (offered === Seq(1, 4, 5, 7, 8)) and
         forall(-1 to 10)(n => offered.contains(n) === p.result.refusal(n).isEmpty) and
-        (values(page, "select#topImages > option", "value") === Seq("")) and
-        (values(page, "select#topImages optgroup[label=top.n.candidates] option", "value") ===
-          p.candidateOptions.map(_.toString)) and
-        (values(page, "select#topImages optgroup[label=top.n.cut.others] option", "value") ===
-          p.otherOptions.map(_.toString)) and
+        (page.select("select#topImages optgroup").size === 0) and
         (values(page, "select#topImages option[selected]", "value") === Seq("")) and
         (page.select("select#topImages[required]").size === 0) and
         (page.select("input[name=topImages][type=number], input[name=minAvgRate]").size === 0) and
@@ -70,14 +66,13 @@ class CutPickerViewSpec extends Specification {
         (page.select("#cut-gallery, .cut-file, [name=cutShow], [name=cutPick]").size === 0)
     }
 
-    "name each cut by N and its threshold, a yes/no cut by N and its lowest level, and label the candidates" in {
+    "name each cut by N and its threshold, a yes/no cut by N and its lowest level, consistently" in {
       val p = picker()
       (p.cut(4) === Msg(CutPicker.ScoreCutKey, Seq(4, "8.0"))) and (p.cut(1) === Msg(CutPicker.ScoreCutKey, Seq(1, "9.0"))) and
         (p.cut(8) === Msg(CutPicker.ScoreCutKey, Seq(8, "5.0"))) and
         (picker(levels).cut(1) === Msg(CutPicker.LevelCutKey, Seq(1, Msg("top.n.level.approvals", Seq(3, 0))))) and
         (picker(levels).threshold(1) must beNone) and
-        forall(p.candidateOptions)(n => p.optionText(n) must startWith(CutPicker.ScoreCutKey + " · ")) and
-        forall(p.otherOptions)(n => p.optionText(n) === CutPicker.ScoreCutKey)
+        forall(p.options)(n => p.optionText(n) === CutPicker.ScoreCutKey)
     }
 
     "find the shortest threshold that keeps file N and leaves out file N + 1, up to 4 places" in {
@@ -141,9 +136,9 @@ class CutPickerViewSpec extends Specification {
       (page.select("#top-n[data-cut-loaded]").size === 1) and
         (page.select("#top-n-box > div[data-cut-announce]").attr("data-cut-announce") === "top.n.cuts.available") and
         (page.select("#top-n-box > div").attr("data-cut-count") === "5") and
-        (page.selectFirst("#topImages_choose_help").ownText() === "top.n.choose.help") and
+        (page.select("#topImages_help").text() === "top.n.list.help") and
         (page.select("#topImages_field a[data-help-topic=top-files]").size === 1) and
-        (page.select("select#topImages").attr("aria-describedby") must contain("topImages_choose_help"))
+        (page.select("select#topImages").attr("aria-describedby") must contain("topImages_help"))
     }
 
     "explain a held N inside a tie and post it again from the placeholder, never dropping it" in {
