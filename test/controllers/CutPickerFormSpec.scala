@@ -618,8 +618,17 @@ Seq("excludeRounds[0]" -> other.getId.toString),
         val url = services.CutPicker.viewUrl(prev.getId, None, 18)
         val page2 = doc(route(app, request(GET, "admin@example.com", url.stripSuffix("#cut"), Nil)).get)
         val page1 = doc(byRate(app, "admin@example.com", prev, "?sort=rate&cut=18"))
+        val next = page1.selectFirst("#pagenav a[rel=next]").attr("href")
+        val previous = page2.selectFirst("#pagenav a[rel=prev]").attr("href")
+        val jump = page1.selectFirst("#pagenav form.pager-jump").attr("data-page-url")
+        val invalid = doc(byRate(app, "admin@example.com", prev, "?sort=rate&cut=zz%3Cscript%3E"))
+        val invalidNext = invalid.selectFirst("#pagenav a[rel=next]").attr("href")
+        val returned = doc(route(app, request(GET, "admin@example.com", next, Nil)).get)
         (url must contain("/page/2?")) and (divider(page2).map(_._2) === Some(3)) and
-          (divider(page2).map(_._1) === Some("Cut: top 18 · score ≥ 4.0")) and (divider(page1) must beNone)
+          (divider(page2).map(_._1) === Some("Cut: top 18 · score ≥ 4.0")) and (divider(page1) must beNone) and
+          (next must contain("cut=18")) and (previous must contain("cut=18")) and
+          (jump must contain("cut=18")) and (invalidNext must not(contain("cut="))) and
+          (divider(returned) === divider(page2))
       }
     }
 

@@ -305,15 +305,17 @@ class GalleryController @Inject() (
         // order, which they would not follow (RoundList.ranked)
         // the cut the round form's cut control links to (`?cut=N`), on the page with file N: after that
         // file, where this list shows it (RoundList.cutAt)
-        val cut = for {
+        val selectedCut = for {
           n <- request.getQueryString(services.CutPicker.CutParam).flatMap(_.trim.toIntOption)
           counts <- rankCounts
           text <- list.cutAt(n, counts)
-          index = n - 1 - pager.offset
-          if index >= 0 && index < files.size
-        } yield index -> services.CutPicker.text(text)
+        } yield n -> services.CutPicker.text(text)
+        val cut = selectedCut.flatMap { case (n, text) =>
+          val index = n - 1 - pager.offset
+          Option.when(index >= 0 && index < files.size)(index -> text)
+        }
         Ok(RequestTiming.render(views.html.galleryByRate(user, withCriteria(list, criteria), files, pager, rounds, menu,
-          rates, ranks(files), criteria, commented, commentCounts(files), cut)))
+          rates, ranks(files), criteria, commented, commentCounts(files), cut, selectedCut.map(_._1))))
     }
   }
 
