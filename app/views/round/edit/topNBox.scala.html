@@ -8,8 +8,7 @@
    answer, which cut-list.js puts in #top-n-box. Without a picker: the cut the form holds read only (its
    hidden fields post it again), with why there is no list (choose a previous round first; the form's
    own errors; a refusal, translated). With it: the control, every valid cut as an "N / score" pair
-   (never a value inside a tie: the save refuses one from a crafted post), the candidate cuts first with
-   their reasons, "No top N" always, and for a rated source what the round keeps (the files scoring at
+   (never a value inside a tie: the save refuses one from a crafted post), all cuts in order, "No top N" always, and for a rated source what the round keeps (the files scoring at
    least the cut's score, the default, or the top N). A held cut it can't preselect is explained and
    needs a pick. Where the previous round's rating view shows the same cut, a link opens it there.
    data-cut-announce: what #top-n-status says once the box is in (the number of cuts, or why none). *@
@@ -70,22 +69,12 @@
                 @* "No top N" always; a pick needed: a placeholder first, posting the held N (refused
                    again, never dropped) or, for a held threshold, nothing (required) *@
                 <select class="form-select@if(errors.nonEmpty) { is-invalid}" id="topImages" name="topImages"@if(p.pick.exists(_.value.isEmpty)) { required}
-                    aria-describedby="@((Seq("topImages_help", "topImages_choose_help") ++ errors.map(_._1)).mkString(" "))"@if(errors.nonEmpty) { aria-invalid="true"}>
+                    aria-describedby="@((Seq("topImages_help") ++ errors.map(_._1)).mkString(" "))"@if(errors.nonEmpty) { aria-invalid="true"}>
                     @for(pick <- p.pick) {<option value="@pick.value" selected>@Messages("top.n.choose.placeholder")</option>}
                     <option value=""@if(p.pick.isEmpty && p.chosenValid.isEmpty) { selected}>@Messages("top.n.none")</option>
-                    @if(p.candidateOptions.nonEmpty) {
-                    <optgroup label="@Messages("top.n.candidates")">
-                        @for(n <- p.candidateOptions) {@option(p, n)}
-                    </optgroup>
-                    }
-                    @if(p.otherOptions.nonEmpty) {
-                    <optgroup label="@Messages("top.n.cut.others")">
-                        @for(n <- p.otherOptions) {@option(p, n)}
-                    </optgroup>
-                    }
+                    @for(n <- p.options) {@option(p, n)}
                 </select>
                 <div class="form-text" id="topImages_help">@if(p.m == 0) {@Messages("top.n.no.candidates")} else {@Messages("top.n.list.help", p.m)}</div>
-                <div class="form-text" id="topImages_choose_help">@Messages("top.n.choose.help")</div>
                 @for((id, error) <- errors) {<div class="invalid-feedback" id="@id">@error</div>}
                 @for(x <- p.heldThreshold) {<input type="hidden" name="@CutPicker.HeldThresholdField" value="@x.bigDecimal.stripTrailingZeros.toPlainString">}
                 @* the previous round's rating view with the chosen cut, where it shows the same cut

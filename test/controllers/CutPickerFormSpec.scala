@@ -231,11 +231,10 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
         def text(n: String) = page.select(s"select#topImages option[value=$n]").text
         (status(result) === OK) and (header("Cache-Control", result) must beSome("no-store")) and
           (cuts(page) === Valid) and (options(page).head === "") and (selected(page) === Seq("")) and
-          (page.select("select#topImages > option").text === "No top N: all matching files") and
+          (page.select("select#topImages > option[value='']").text === "No top N: all matching files") and
           (text("4") === "top 4 · score ≥ 8.0") and (text("1") === "top 1 · score ≥ 9.0") and
-          // no drop stands out (every gap 1): all candidates only, labelled
-          (page.select("select#topImages optgroup[label=Candidate cuts] option").asScala.map(_.attr("value")).toSeq === Seq("8")) and
-          (text("8") === "top 8 · score ≥ 5.0 · all candidates") and
+          (page.select("select#topImages optgroup").size === 0) and
+          (text("8") === "top 8 · score ≥ 5.0") and
           // a rated source: the round keeps the threshold by default
           (page.select("input[name=cutKeep][checked]").attr("value") === "threshold") and
           // the compact box: no gallery, no separate threshold field, no target

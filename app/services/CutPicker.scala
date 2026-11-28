@@ -10,8 +10,7 @@ import services.distribution.RoundDistributionHandler.TopNRanking
 /** The round form's one cut control (regional winners plan §10.4, place 1; decided 2026-11-26): a top N
   * and "average file rating at least X" are the same cut, since files of the same score tie and a cut
   * never falls inside a tie. Each valid N ([[TopNCandidates.Result.isValid]]) is one score threshold
-  * ([[threshold]]), so the control lists every valid cut as an "N / score" pair, the candidate cuts
-  * ([[TopNCandidates]]) labelled with their reasons. A rated source's round keeps either the files
+  * ([[threshold]]), so the control lists every valid cut as an "N / score" pair. A rated source's round keeps either the files
   * scoring at least the cut's score or the top N ([[CutPicker.Keep]]); a yes/no source's always keeps N.
   *
   * @param chosen  the N the form holds, valid or not
@@ -49,15 +48,6 @@ final case class CutPicker(
     */
   def options: Seq[Int] = result.validUpTo(m)
 
-  /** The candidate cuts, by N. */
-  def candidateOptions: Seq[Int] = result.candidates.map(_.n)
-
-  /** The valid cuts that are not candidates. */
-  def otherOptions: Seq[Int] = {
-    val candidates = candidateOptions.toSet
-    options.filterNot(candidates)
-  }
-
   /** The N chosen, if a valid value. */
   def chosenValid: Option[Int] = chosen.filter(result.isValid)
 
@@ -91,9 +81,9 @@ final case class CutPicker(
       case None    => CutPicker.scoreCut(n, threshold(n))
     }
 
-  /** An option's text: its cut, and a candidate's reasons. */
+  /** An option's text: its cut. */
   def optionText(n: Int)(implicit messages: Messages): String =
-    CutPicker.text(cut(n)) + result.candidate(n).fold("")(c => " · " + c.reasons.map(CutPicker.text).mkString("; "))
+    CutPicker.text(cut(n))
 
   /** What the round stores of a valid N (decided 2026-11-26: never both): the top N, or the threshold
     * ([[heldThreshold]], a legacy round's, if it still keeps exactly these N files; else the cut's own).
