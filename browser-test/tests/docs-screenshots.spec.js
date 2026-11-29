@@ -245,8 +245,8 @@ test.describe('the guides\' screenshots', () => {
       // the form's collapsed sections, opened, and their opening animation done before the form
       // is measured (Bootstrap's .collapsing becomes .collapse.show)
       prepare: async (page) => {
-        for (const name of ['Media filtering', 'Add files']) {
-          const toggle = page.getByRole('button', { name }).or(page.getByRole('link', { name })).first();
+        for (const name of ['Filters', 'Add extra files']) {
+          const toggle = page.getByRole('button', { name, exact: true }).or(page.getByRole('link', { name, exact: true })).first();
           await toggle.click();
           await expect(page.locator(`#${await toggle.getAttribute('aria-controls')}.collapse.show`)).toHaveCount(1);
         }

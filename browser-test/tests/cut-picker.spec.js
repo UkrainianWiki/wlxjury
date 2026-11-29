@@ -28,7 +28,8 @@ test.describe('the cut control', () => {
       const name = `Cut list ${browserName} ${Date.now()}`;
       await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
       await page.getByLabel('Round name (optional)').fill(name);
-      await page.locator('a[href="#collapseImageFiltering"]').click();
+      // the previous rounds and the cut are the Previous round(s) source's own fields (R1)
+      await page.getByRole('radio', { name: 'Previous round(s)' }).check();
       // no previous round: no list, no "Choose N", nothing asked for
       await expect(page.locator('#topImages-choose')).toHaveCount(0);
       await expect(page.locator('#topImages_help')).toHaveText('Choose the previous rounds first.');

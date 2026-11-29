@@ -293,13 +293,14 @@ object EditRound {
         ((!edit.sourceControlsShown && edit.sourceMode.isEmpty) || edit.sourceMode.exists {
           case "all"      => edit.round.previousIds.isEmpty
           case "category" => edit.round.previousIds.isEmpty &&
-            edit.round.categoryRule.first.isDefined &&
-            edit.round.categoryRule.operation != CategoryOperation.Exclude &&
-            edit.round.categoryRule.operation != CategoryOperation.Unrestricted
+            services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
           case "previous" => edit.round.previousIds.nonEmpty
           case "list"     => edit.round.previousIds.isEmpty
           case _          => false
         }))
+      // all contest files with a category the round only takes files from is the category source
+      .verifying("round.source.all.category", edit => !(edit.sourceMode.contains("all") &&
+        services.distribution.RoundSourceSnapshot.includesCategory(edit.round)))
       .verifying("round.source.list.required", edit => !edit.sourceMode.contains("list") ||
         (edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.readable) && edit.round.previousIds.isEmpty))
       // a list over its limits, with them: its own message

@@ -46,7 +46,7 @@ class RoundAverageRuleFormSpec extends PlaySpecification with PlayTestDb {
   private def save(app: Application, email: String, body: Seq[(String, String)]): Future[Result] =
     route(app, FakeRequest(POST, "/admin/rounds/save")
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withFormUrlEncodedBody(body: _*)
+      .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .withCSRFToken).get
 
   private def page(app: Application, email: String, path: String, lang: String = "en"): Future[Result] =

@@ -64,7 +64,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
   }
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)]) =
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
+    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .withSession(Secured.UserName -> email).withCSRFToken
 
   private def get(app: Application, email: String, path: String): Future[Result] =
@@ -153,8 +153,10 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val contest = setUp()
         val refused = save(app, "admin@example.com", newRound(contest, token(),
-          "sourceMode" -> "list", "fileList" -> ""): _*)
-        (status(refused) === BAD_REQUEST) and (Round.findByContest(contest.getId) must beEmpty)
+          "sourceControlsShown" -> "true", "sourceMode" -> "list", "sourceFileList" -> ""): _*)
+        val message = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))("round.source.list.required")
+        (status(refused) === BAD_REQUEST) and (doc(refused).text must contain(message)) and
+          (Round.findByContest(contest.getId) must beEmpty)
       }
     }
 
@@ -684,7 +686,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val jobId = runningJob(contest, busy, services.distribution.RoundDistributionHandler.Kind)
         val session = Seq(Secured.UserName -> sa.email, Secured.CurrentContestId -> contest.getId.toString)
         val refused = route(app, FakeRequest(POST, "/admin/rounds/save").withSession(session: _*)
-          .withFormUrlEncodedBody(newRound(contest, token(), "excludeRounds[0]" -> busy.getId.toString): _*).withCSRFToken).get
+          .withFormUrlEncodedBody(RoundFormSource.withSource(newRound(contest, token(), "excludeRounds[0]" -> busy.getId.toString)): _*).withCSRFToken).get
         val poll = route(app, FakeRequest(GET, s"/admin/jobs/$jobId").withSession(session: _*)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
         (status(refused) === BAD_REQUEST) and (doc(refused).select("#round-form-wait-unknown").size === 1) and

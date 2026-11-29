@@ -11,9 +11,9 @@ Press **Add round**. The page **Create round** has these parts, from the top:
 
 - **Round name (optional)**: a name for the round next to its number.
 - **Track label (optional)**: usually left empty; see [Tracks](tracks.md#a-tracks).
-- **Media filtering**: which files the round takes. [Choosing files](round-files.md#a-choose-files) describes it.
+- **File source** and **Filters**: which files the round takes. [Choosing files](round-files.md#a-choose-files) describes them.
 - **Leave out conflicts of interest**: see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts).
-- **Add files**: a list of files to add, see [Adding files by name](round-files.md#a-add-files).
+- **Add extra files**: a list of files to add, see [Adding files by name](round-files.md#a-add-files).
 - **Rating type**: see [Kinds of rounds](rounds.md#a-round-kinds).
 - **File score**: see [The file score](scoring.md#a-score-rule).
 - **Worst mark**: see [The worst mark](scoring.md#a-worst-mark).
@@ -42,7 +42,7 @@ The jurors are chosen on the jurors form when the round is distributed, and can'
 the form of a distributed round. To work with other jurors, create another round. Later you can pause and resume
 a juror, see [Pausing a juror](round-jurors.md#a-pause-juror).
 
-<img src="images/admin-new-round-form.png" alt="The round form, with the Media filtering and Add files sections opened, and the criteria of the contest's latest round" width="853">
+<img src="images/admin-new-round-form.png" alt="The round form, with the Filters and Add extra files sections opened, and the criteria of the contest's latest round" width="853">
 
 Here the contest's latest round has criteria, so the form starts with them and its 1–5 rating;
 with criteria the form has no worst mark.
@@ -79,7 +79,7 @@ Open the round from the rounds list: its number is a link. On an existing round 
 - in a rated round, the criteria, only before the round is started (not running and no vote
   yet; a yes/no or comments-only round's form has neither);
 - **Leave out conflicts of interest**, see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts);
-- **Add files** and **Distribute N new files**.
+- **Add extra files** and **Distribute N new files**.
 
 The rest of the form is shown but can't be changed: the files' filters, the rating type and the
 file distribution. To start over, create another round. The panel **Jurors** shows each

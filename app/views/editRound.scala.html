@@ -201,27 +201,55 @@
                     @defining(!newRound) { noEdit =>
                         @if(newRound || reapply) {
                             <input type="hidden" name="sourceControlsShown" value="true">
-                            <fieldset id="sourceMode_field" class="mb-3">
+                            @* R1: File source first, no choice preselected; each choice's own fields in its panel under it
+                               (Previous round(s): the rounds, their vote filters and the cut; File list: the list). A
+                               stylesheet rule hides the panels of the choices not taken (main.css, .round-source-panel),
+                               round-source.js also disables their fields; a panel with an error stays shown *@
+                            @defining(editRoundForm("sourceMode").errors) { modeErrors =>
+                            <fieldset id="sourceMode_field" class="mb-3 round-source"@if(modeErrors.nonEmpty) { aria-invalid="true" aria-describedby="@modeErrors.indices.map(i => s"sourceMode-error-$i").mkString(" ")"}>
                                 <legend class="h5">@Messages("round.source.heading") @snippets.helpLink("file-source")</legend>
                                 @for(mode <- Seq("all", "category", "previous", "list")) {
-                                    <div class="form-check">
+                                    <div class="form-check round-source-choice">
                                         <input class="form-check-input" type="radio" name="sourceMode" id="source-mode-@mode"
                                             value="@mode" @if(editRoundForm("sourceMode").value.contains(mode)) {checked}>
                                         <label class="form-check-label" for="source-mode-@mode">
-                                            @if(mode == "all") { @Messages("round.source.all", state.contestFileCount.getOrElse(0L)) }
+                                            @if(mode == "all") { @Messages("round.source.all." + views.Plural.form(state.contestFileCount.getOrElse(0L), messages.lang.language), state.contestFileCount.getOrElse(0L)) }
                                             else { @Messages("round.source." + mode) }
                                         </label>
+                                        @mode match {
+                                            case "category" => {
+                                                <div class="round-source-panel form-text" id="source-panel-category">@Messages("round.source.category.help")</div>
+                                            }
+                                            case "previous" => {
+                                                @defining(Seq("previousRound", "minJurors", "topBinaryOrder", "rejectionFilter", "minAvgRate", "topImages").exists(editRoundForm(_).hasErrors)) { previousError =>
+                                                <div class="round-source-panel@if(previousError) { round-source-panel-error}" id="source-panel-previous">
+                                                    @round.edit.previousRounds(editRoundForm, rounds, noEdit && !reapply, state.cutPicker,
+                                                        routes.RoundController.cutList().url)
+                                                </div>
+                                                }
+                                            }
+                                            case "list" => {
+                                                <div class="round-source-panel@if(editRoundForm("sourceFileList").hasErrors) { round-source-panel-error}" id="source-panel-list">
+                                                    @bs.textarea(editRoundForm("sourceFileList"), Symbol("_label") -> Messages("round.source.list.input"),
+                                                        Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8)
+                                                </div>
+                                            }
+                                            case _ => {}
+                                        }
                                     </div>
                                 }
-                                @for(error <- editRoundForm("sourceMode").errors) {
-                                    <div class="text-danger">@Messages(error.messages, error.args: _*)</div>
+                                @for((error, i) <- modeErrors.zipWithIndex) {
+                                    <div class="text-danger" id="sourceMode-error-@i">@Messages(error.messages, error.args: _*)</div>
                                 }
                             </fieldset>
-                            @bs.textarea(editRoundForm("sourceFileList"), Symbol("_label") -> Messages("round.source.list.input"),
-                                Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8)
+                            }
+                            <script src="@routes.Assets.versioned("javascripts/round-source.js")"></script>
                         }
+                        @* the filters every source's files pass; beside the File source "Filters", without the previous
+                           rounds (the source has them) *@
                         @round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit && !reapply, specialNominations,
-                            state.cutPicker, routes.RoundController.cutList().url)
+                            state.cutPicker, routes.RoundController.cutList().url, withPrevious = !(newRound || reapply),
+                            headingKey = if (newRound || reapply) "round.filters" else "media.filtering")
 
                         @* for an existing round, saving it ticked disqualifies its conflicts of interest,
                            their votes kept (RoundController.leaveOutConflicts): asked first when it has some *@
@@ -232,7 +260,7 @@
                             Symbol("data-coi-confirm") -> Messages("coi.exclude.confirm", coi.flatMap(_.inRound).getOrElse(0)))
 
                         @* open when the form comes back with a list in it *@
-                        @snippets.collapsible("add.files", "headingAddFiles", "collapseAddFiles",
+                        @snippets.collapsible("round.extra.files", "headingAddFiles", "collapseAddFiles",
                             open = editRoundForm("fileList").value.exists(_.trim.nonEmpty) || controllers.RoundFormErrors.inAddFiles(editRoundForm)) {
                             @bs.textarea(editRoundForm("fileList"),
                                 Symbol("_label") -> Messages("add.files.list"),

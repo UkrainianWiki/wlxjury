@@ -51,9 +51,9 @@ async function postTo(page, path, button) {
   return response.text();
 }
 
-/** The media filtering panel opened (a collapsible). */
+/** The Filters panel opened (a collapsible). */
 async function openFiltering(page) {
-  const toggle = page.getByRole('button', { name: 'Media filtering' });
+  const toggle = page.getByRole('button', { name: 'Filters', exact: true });
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   await expect(page.locator('#monumentIds')).toBeVisible();
 }
@@ -65,6 +65,7 @@ async function newRound(page, contestId, name, monuments) {
   await expect(page.locator('#jurors')).toHaveCount(0);
   await expect(page.locator('#distribution')).toHaveCount(0);
   await expect(page.locator('#distributeAfter')).toHaveCount(0);
+  await page.getByRole('radio', { name: /^All contest files/ }).check();
   await openFiltering(page);
   await page.locator('#monumentIds').fill(monuments);
 }

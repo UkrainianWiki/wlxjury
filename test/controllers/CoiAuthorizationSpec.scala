@@ -159,7 +159,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
   private def save(app: Application, email: String, body: Seq[(String, String)]): Future[Result] =
     route(app, FakeRequest(POST, "/admin/rounds/save")
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withFormUrlEncodedBody(body: _*)
+      .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .withCSRFToken).get
 
   "the round form's \"Leave out conflicts of interest\" of an existing round" should {
@@ -290,7 +290,7 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
               "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
         status(post(saveRound(round, excludeCoi = true): _*)) === FORBIDDEN
         VoteJdbc.byRound(round.getId).size === 3
         status(post(saveRound(round, excludeCoi = true) :+ ("csrfToken" -> sessionToken): _*)) === SEE_OTHER

@@ -107,9 +107,10 @@ class RoundReviewController @Inject() (
             // step 2's heading once the matching has ended: the contest's files (a count over its
             // category), read only then, not on each view while the files are being matched
             contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
-            source = services.distribution.RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId),
-            // a list round's latest fill: the checked files it left out (decided 2026-11-29: skip and report)
-            listLeftOut = job.filter(RoundDistributionHandler.fillOnly).map { j =>
+            source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId),
+            // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
+            // checked files it left out (decided 2026-11-29: skip and report)
+            listLeftOut = RoundService.latestFillJob(round).map { j =>
               val pruned = RoundDistributionHandler.stateOf(j).pruned
               ListLeftOut(pruned.leftOut, pruned.leftOutTitles)
             }

@@ -81,7 +81,7 @@ class RoundController @Inject() (
               RoundController.setupSteps(rounds, distributions),
               // each job's title: its status's label (snippets/jobStatus)
               jobs.values.map(j => j.id -> roundsService.jobTitle(j)).toMap,
-              services.distribution.RoundSourceSnapshot.summaries(rounds.flatMap(_.id))
+              services.distribution.RoundSourceSnapshot.summariesFor(rounds)
             )
           )
         }
@@ -142,7 +142,10 @@ class RoundController @Inject() (
 
       val jurors = withTopImages.id.fold(User.loadJurors(contestId))(User.findRoundJurors).sorted
       val sourceList = withTopImages.id.flatMap(services.distribution.RoundSourceSnapshot.inputOf)
+      // its recorded source; a round from before sources were recorded, the one its settings establish
+      // (previous rounds, an including category), none otherwise: never a guess
       val sourceMode = withTopImages.id.flatMap(services.distribution.DistributionSource.currentSource).map(_._2)
+        .orElse(withTopImages.id.flatMap(_ => services.distribution.RoundSourceSnapshot.legacyMode(withTopImages)))
       val filledRound = editRoundForm.fill(EditRound(withTopImages, jurors.flatMap(_.id), None,
         sourceMode = sourceMode, sourceFileList = sourceList))
       RoundController.formPage(Ok(
@@ -705,6 +708,9 @@ class RoundController @Inject() (
               }
             }
 
+            // a file list pasted while another source is chosen (R1): refused, never ignored
+            val listNotChosen = editForm.sourceFileList.nonEmpty && !editForm.sourceMode.contains("list")
+
             // "Add files": lines that name no file are shown, not dropped
             val unreadable = FileTitles.unreadable(editForm.fileList.getOrElse(""))
             def unreadableLines: Result =
@@ -895,6 +901,9 @@ class RoundController @Inject() (
             if (!contestPermission(User.ADMIN_ROLES, Some(contestId))(user))
               onUnAuthorized(user, request, Secured.Denial.contest(Some(contestId), User.ADMIN_ROLES))
             else round.id match {
+              // a new round's source is chosen on the form (R1): never saved without one
+              case None if editForm.sourceMode.isEmpty => reRender(round, RoundService.SourceRefusedKey)
+              case None if listNotChosen => reRender(round, RoundController.ListNotChosenKey)
               case None if unreadable.nonEmpty => unreadableLines
               // no new round in a retired contest (contest series plan §3.1; root alone opens one)
               case None if ContestJuryJdbc.findById(contestId).exists(_.retired) => reRender(round, "round.create.retired")
@@ -967,6 +976,9 @@ class RoundController @Inject() (
                   // the form in its re-apply state (posted `reapply`): checked under the round's lock,
                   // refused with a message if the round left review or got a vote or a job since; its
                   // criteria are written in the re-apply's transaction
+                  // a pasted list with another source chosen is not dropped silently
+                  case _ if RoundController.reapplyPosted(request) && listNotChosen =>
+                    reRender(round, RoundController.ListNotChosenKey)
                   case stored if RoundController.reapplyPosted(request) => reapplyFilters(stored)
                   // its criteria first, in the edit's transaction (saveEdit)
                   case stored => saveEdit(stored)
@@ -1385,6 +1397,9 @@ object RoundController {
     rounds.flatMap(r => RoundNextStep.of(r, distributions.get(r.getId), RoundNextStep.inCount(r)).map(r.getId -> _)).toMap
 
   /** The round form was posted in its re-apply state (its hidden `reapply` field, P3-5). */
+  /** A file list pasted while another source is chosen: refused (the list would be ignored). */
+  val ListNotChosenKey = "round.source.list.unused"
+
   def reapplyPosted(request: Request[AnyContent]): Boolean =
     request.body.asFormUrlEncoded.flatMap(_.get("reapply")).exists(_.contains("true"))
 

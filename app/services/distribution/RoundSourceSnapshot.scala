@@ -1,6 +1,7 @@
 package services.distribution
 
-import org.intracer.wmua.Image
+import db.scalikejdbc.Round
+import org.intracer.wmua.{CategoryOperation, Image}
 import play.api.libs.json.{Json, OFormat}
 import scalikejdbc._
 import services.imports.FileTitles
@@ -14,15 +15,21 @@ object RoundSourceSnapshot {
   implicit val imageFormat: OFormat[Image] = Json.format[Image]
 
   /** The round's source on the review and rounds pages: a list's files eligible and not, its lines not
-    * found (missing, unresolved, unreadable), and its lines still to look up.
+    * found (missing, unresolved, unreadable), and its lines still to look up. A round from before sources
+    * were recorded has no version (`id` None): its mode is what its settings establish
+    * ([[legacyMode]]), or None.
     */
-  final case class Summary(id: Long, mode: String, eligible: Int, ineligible: Int, notFound: Int, pending: Int)
+  final case class Summary(id: Option[Long], mode: Option[String], eligible: Int = 0, ineligible: Int = 0,
+      notFound: Int = 0, pending: Int = 0) {
+    def recorded: Boolean = id.isDefined
+  }
 
   /** A source's modes (`round_source.mode`), a checked file's dispositions and a list line's outcomes,
-    * as V117's CHECK constraints have them; the pages show each by its message key.
+    * as V117's CHECK constraints have them; the pages show each by its message key. `deleted`: a file
+    * Commons gave but the tool has marked deleted on Commons, which no fill takes until it is restored.
     */
   val Modes: Seq[String] = Seq("all", "category", "previous", "list")
-  val Dispositions: Seq[String] = Seq("eligible", "ineligible")
+  val Dispositions: Seq[String] = Seq("eligible", "ineligible", "deleted")
   val Outcomes: Seq[String] = Seq("pending", "found", "renamed", "duplicate", "missing", "unreadable", "unresolved")
 
   /** The outcomes of a line that names no file. */
@@ -32,6 +39,30 @@ object RoundSourceSnapshot {
   val MaxLines = 1000
   val MaxChars = 200000
 
+  /** A round's versions kept: its current one and the two before it (older ones go on a new save). */
+  val KeptVersions = 3
+
+  /** The round only takes the files of a category (its rule's first category, not only an exclusion). */
+  def includesCategory(round: Round): Boolean = {
+    val rule = round.categoryRule
+    rule.first.isDefined && rule.operation != CategoryOperation.Exclude && rule.operation != CategoryOperation.Unrestricted
+  }
+
+  /** The source a round's stored settings establish when none was recorded: its previous rounds, or a
+    * category it only takes files from; else None (its files were chosen from the contest's by its
+    * filters, which no setting records as a choice).
+    */
+  def legacyMode(round: Round): Option[String] =
+    if (round.previousIds.nonEmpty) Some("previous") else if (includesCategory(round)) Some("category") else None
+
+  /** The rounds' sources: each recorded one's latest version with a list's counts, else what the round's
+    * settings establish.
+    */
+  def summariesFor(rounds: Seq[Round]): Map[Long, Summary] = {
+    val recorded = summaries(rounds.flatMap(_.id))
+    rounds.flatMap(r => r.id.map(id => id -> recorded.getOrElse(id, Summary(None, legacyMode(r))))).toMap
+  }
+
   def summaries(roundIds: Seq[Long]): Map[Long, Summary] =
     if (roundIds.isEmpty) Map.empty else DB.readOnly { implicit session =>
       val latest = sql"""SELECT s.round_id, s.id, s.mode FROM round_source s JOIN
@@ -40,7 +71,7 @@ object RoundSourceSnapshot {
       val lists = latest.collect { case (_, id, "list") => id }
       val files = if (lists.isEmpty) Map.empty[Long, (Int, Int)] else
         sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
-                     COUNT(CASE WHEN disposition = 'ineligible' THEN 1 END)
+                     COUNT(CASE WHEN disposition <> 'eligible' THEN 1 END)
               FROM round_source_file WHERE source_id IN ($lists) GROUP BY source_id"""
           .map(rs => rs.long(1) -> (rs.int(2), rs.int(3))).list().toMap
       val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int)] else
@@ -51,7 +82,7 @@ object RoundSourceSnapshot {
       latest.map { case (roundId, id, mode) =>
         val (eligible, ineligible) = files.getOrElse(id, (0, 0))
         val (notFound, pending) = lines.getOrElse(id, (0, 0))
-        roundId -> Summary(id, mode, eligible, ineligible, notFound, pending)
+        roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending)
       }.toMap
     }
 
@@ -83,7 +114,10 @@ object RoundSourceSnapshot {
   def tooLong(list: String): Boolean = list.length > MaxChars || parse(list).size > MaxLines
 
   /** Writes the round's new source version, of `mode`, with a list's lines; in the round's
-    * transaction, the round locked (no image is locked: the job looks the lines up).
+    * transaction, the round locked (no image is locked: the job looks the lines up). The round's versions
+    * before the last [[KeptVersions]] are deleted with their lines and files: no job can use them (a
+    * version's job runs only while it is the round's current one, and none runs now, under the lock).
+    * Lock order: round, then `round_source`, then its lines (db practices §7.1).
     */
   def write(roundId: Long, contestId: Long, by: Long, mode: String, list: Option[String])(implicit
       session: DBSession): Long = {
@@ -95,6 +129,9 @@ object RoundSourceSnapshot {
     if (rows.nonEmpty)
       SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
         .batch(rows: _*).apply()
+    val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId ORDER BY id DESC
+                           LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
+    if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update()
     id
   }
 
@@ -104,5 +141,62 @@ object RoundSourceSnapshot {
       sql"SELECT submitted FROM round_source_input WHERE source_id = $id ORDER BY line_number"
         .map(_.string(1)).list().mkString("\n")
     }
+  }
+
+  // ── a list version's page (RoundSourceController.browse) ────────────────────
+
+  /** A named file of a line: its checked information and whether the shared file information differed. */
+  final case class File(pageId: Long, title: String, disposition: String, checked: Image, localDifferent: Boolean)
+
+  /** A line as submitted, its outcome, and the file it names (found or renamed). */
+  final case class Line(number: Int, submitted: String, outcome: String, file: Option[File]) {
+
+    /** Its status's message key: a named file's eligibility, else its outcome. */
+    def statusKey: String = file.fold(s"round.source.outcome.$outcome")(f => s"round.source.status.${f.disposition}")
+  }
+
+  /** The lines of a status: all, eligible, not eligible (or marked deleted), not found. */
+  object Show {
+    val All = "all"
+    val Eligible = "eligible"
+    val Ineligible = "ineligible"
+    val NotFoundLines = "notfound"
+    val Values: Seq[String] = Seq(All, Eligible, Ineligible, NotFoundLines)
+  }
+
+  /** The list version's round and contest, if it is a list's. */
+  def listRound(sourceId: Long): Option[(Long, Long)] = DB.readOnly { implicit s =>
+    sql"SELECT round_id, contest_id FROM round_source WHERE id = $sourceId AND mode = 'list'"
+      .map(rs => rs.long(1) -> rs.long(2)).single()
+  }
+
+  private val linesJoin = sqls"""FROM round_source_input i LEFT JOIN round_source_file f
+    ON f.source_id = i.source_id AND f.page_id = i.page_id AND i.outcome IN ('found', 'renamed')"""
+
+  private def showing(show: String): SQLSyntax = show match {
+    case Show.Eligible      => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition = 'eligible'"
+    case Show.Ineligible    => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition <> 'eligible'"
+    case Show.NotFoundLines => sqls"AND i.outcome IN ($NotFound)"
+    case _                  => sqls""
+  }
+
+  /** The number of the version's lines of `show`. */
+  def lineCount(sourceId: Long, show: String): Int = DB.readOnly { implicit s =>
+    sql"SELECT COUNT(*) $linesJoin WHERE i.source_id = $sourceId ${showing(show)}".map(_.int(1)).single().getOrElse(0)
+  }
+
+  /** A page of the version's lines of `show`, in order. */
+  def linesPage(sourceId: Long, show: String, limit: Int, offset: Int): Seq[Line] = DB.readOnly { implicit s =>
+    sql"""SELECT i.line_number, i.submitted, i.outcome, i.page_id, f.checked_title, f.disposition, f.checked_info,
+                 f.local_info
+          $linesJoin WHERE i.source_id = $sourceId ${showing(show)}
+          ORDER BY i.line_number LIMIT $limit OFFSET $offset""".map { rs =>
+      val file = for (id <- rs.longOpt(4); title <- rs.stringOpt(5); disposition <- rs.stringOpt(6)) yield {
+        val checked = Json.parse(rs.stringOpt(7).getOrElse("{}")).as[Image](imageFormat)
+        val different = rs.stringOpt(8).exists(local => Json.parse(local).as[Image](imageFormat) != checked.copy(pageUrl = None))
+        File(id, title, disposition, checked, different)
+      }
+      Line(rs.int(1), rs.string(2), rs.string(3), file)
+    }.list()
   }
 }

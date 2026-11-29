@@ -43,7 +43,8 @@ object RoundFormErrors {
     case "files.list.unreadable"                          => Some("fileList")
     case "round.source.mode.required"                     => Some("sourceMode")
     case "round.source.list.required"                     => Some("sourceFileList")
-    case "round.source.list.too.long"                     => Some("sourceFileList")
+    case "round.source.list.too.long" | "round.source.list.unused" => Some("sourceFileList")
+    case "round.source.all.category"                      => Some("sourceMode")
     case k if Criterion.ErrorKeys(k)                      => Some("criteria")
     case k if ExcludeRoundsKeys(k)                        => Some("excludeRounds")
     case _                                                => None

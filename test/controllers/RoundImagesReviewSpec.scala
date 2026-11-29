@@ -52,7 +52,7 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
   }
 
   private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)] = Nil) = {
-    val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
+    val r = FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
     val contest = if (email.exists(_.startsWith("other-"))) 20L else contestId
     email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString)).withCSRFToken
   }
@@ -208,7 +208,7 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
               "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
         (status(send()) === FORBIDDEN) and (Round.findById(r).get.inReview must beTrue) and
           (status(send("csrfToken" -> "forged")) === FORBIDDEN) and (Round.findById(r).get.inReview must beTrue) and
           (status(send("csrfToken" -> sessionToken)) === SEE_OTHER) and (Round.findById(r).get.openToJurors must beTrue)

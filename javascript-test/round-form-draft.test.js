@@ -107,16 +107,15 @@ test("restores the sources, dynamic thresholds and cut before the preview loads"
     expect(reload.warn()).toBe(true);
 });
 
-test("restores the source choice and list without retaining a checked-source id", () => {
+test("restores the source choice and the list", () => {
     const fields = '<input type="radio" name="sourceMode" value="all">' +
         '<input type="radio" name="sourceMode" value="list">' +
-        '<textarea name="sourceFileList"></textarea><input type="hidden" name="sourceId" value="123">';
+        '<textarea name="sourceFileList"></textarea>';
     const data = new Map();
     const first = boot(form(fields), data);
     first.el('[name="sourceMode"][value="list"]').checked = true;
     first.event(first.el('[name="sourceMode"][value="list"]'), "change");
     first.change('[name="sourceFileList"]', "File:One.jpg");
-    expect(data.get(slot)).not.toContain("123");
     const reload = boot(form(fields), data);
     expect(reload.el('[name="sourceMode"][value="list"]').checked).toBe(true);
     expect(reload.el('[name="sourceFileList"]').value).toBe("File:One.jpg");

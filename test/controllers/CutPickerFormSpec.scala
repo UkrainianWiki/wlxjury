@@ -57,14 +57,14 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
   private val Valid = Seq("1", "4", "5", "7", "8")
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)]) =
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).withSession(Secured.UserName -> email).withCSRFToken
+    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(Secured.UserName -> email).withCSRFToken
 
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get
 
   /** The cut list, as cut-list.js asks for it (a script request). */
   private def preview(app: Application, email: String, body: (String, String)*): Future[Result] =
-    route(app, FakeRequest(POST, CutList).withFormUrlEncodedBody(body: _*).withSession(Secured.UserName -> email)
+    route(app, FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(Secured.UserName -> email)
       .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
 
   private val CutList = "/admin/rounds/cut-list"
@@ -289,9 +289,9 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
         val body = newRound(contest, prev)
-        val signedOut = route(app, FakeRequest(POST, CutList).withFormUrlEncodedBody(body: _*)
+        val signedOut = route(app, FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
           .withCSRFToken).get
-        val script = route(app, FakeRequest(POST, CutList).withFormUrlEncodedBody(body: _*)
+        val script = route(app, FakeRequest(POST, CutList).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
         val organizer = preview(app, "organizer@example.com", body: _*)
         (status(preview(app, "organizer@example.com", body: _*)) === FORBIDDEN) and
@@ -663,7 +663,7 @@ Seq("excludeRounds[0]" -> other.getId.toString),
           .withHeaders(Seq(COOKIE -> "PLAY_SESSION=x", "X-Requested-With" -> "XMLHttpRequest") ++
             header.map("Csrf-Token" -> _): _*)
           .withSession(Secured.UserName -> "admin@example.com", "csrfToken" -> sessionToken)
-          .withFormUrlEncodedBody(newRound(contest, prev): _*)).get
+          .withFormUrlEncodedBody(RoundFormSource.withSource(newRound(contest, prev)): _*)).get
         val refused = post(None)
         val forged = post(Some("forged"))
         val accepted = post(Some(sessionToken))

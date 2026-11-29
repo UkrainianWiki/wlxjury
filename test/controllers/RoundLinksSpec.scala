@@ -47,7 +47,7 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString).withCSRFToken).get
 
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
-    route(app, FakeRequest(POST, path).withFormUrlEncodedBody(body: _*)
+    route(app, FakeRequest(POST, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get
 
   private def link(r: Round, label: String) =

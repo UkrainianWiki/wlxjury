@@ -94,7 +94,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
     "fromReview" -> true, "reapply" -> true)
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil) =
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*).withSession(Secured.UserName -> email).withCSRFToken
+    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withSession(Secured.UserName -> email).withCSRFToken
 
   private def get(app: Application, email: String, path: String): Future[Result] =
     route(app, request(GET, email, path)).get

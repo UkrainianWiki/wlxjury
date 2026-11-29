@@ -2,16 +2,16 @@
 @import db.scalikejdbc.{Round, User}
 @import org.intracer.wmua.Image
 @import services.distribution.RoundSourceSnapshot
-@(user: User, round: Round, sourceId: Long, pager: Pager, lines: Seq[RoundSourceController.Line], show: String,
+@(user: User, round: Round, sourceId: Long, pager: Pager, lines: Seq[RoundSourceSnapshot.Line], show: String,
   summary: Option[RoundSourceSnapshot.Summary])(implicit messages: Messages, request: RequestHeader)
 
 @* A round's list source, read only (RoundSourceController.browse): its lines with what the round's fill
    found for each, paged; all of them or those of one status, each status tab with its count. *@
 @counted(filter: String) = @{
     summary.flatMap(s => filter match {
-        case RoundSourceController.ShowEligible   => Some(s.eligible)
-        case RoundSourceController.ShowIneligible => Some(s.ineligible)
-        case RoundSourceController.ShowNotFound   => Some(s.notFound)
+        case RoundSourceSnapshot.Show.Eligible      => Some(s.eligible)
+        case RoundSourceSnapshot.Show.Ineligible    => Some(s.ineligible)
+        case RoundSourceSnapshot.Show.NotFoundLines => Some(s.notFound)
         case _                                    => None
     })
 }
@@ -23,7 +23,7 @@
         <p class="alert alert-info" id="round-source-pending">@Messages("round.source.pending", s.pending)</p>
     }
     <ul class="nav nav-tabs mb-2" id="round-source-tabs">
-    @for(filter <- RoundSourceController.Filters) {
+    @for(filter <- RoundSourceSnapshot.Show.Values) {
         <li class="nav-item">
             <a class="nav-link@if(filter == show) { active}" @if(filter == show) {aria-current="page"} id="round-source-tab-@filter"
                href="@routes.RoundSourceController.browse(sourceId, 1, filter)">@Messages("round.source.show." + filter)@for(n <- counted(filter)) {@snippets.count(n)}</a>
@@ -47,7 +47,7 @@
                 <td>@Messages(line.statusKey)@if(line.outcome == "renamed") { <span class="text-body-secondary">(@Messages("round.source.outcome.renamed"))</span>}</td>
                 <td class="text-break">
                 @for(file <- line.file) {
-                    @for(src <- file.thumbnail) { <img class="source-thumbnail" src="@src" alt="" loading="lazy"> }
+                    @for(src <- RoundSourceController.thumbnail(file)) { <img class="source-thumbnail" src="@src" alt="" loading="lazy"> }
                     <a href="@Global.commonsPageUrl(Image(file.pageId, file.title))" target="_blank" rel="noopener">@file.title</a>
                     @if(file.localDifferent) { <span data-metadata-diff="true">@Messages("round.source.local.diff")</span> }
                 }

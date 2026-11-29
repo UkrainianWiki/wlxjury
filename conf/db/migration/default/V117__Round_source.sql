@@ -35,7 +35,8 @@ CREATE TABLE IF NOT EXISTS round_source_input (
 
 -- The files a list version's lines name, with the information Commons gave when the job resolved
 -- them (checked_info), kept apart from the shared images row (local_info: that row then, for the
--- page's difference marker), and whether the round's rules took them then. Keyed by the Commons
+-- page's difference marker), and whether the round's rules took them then ('deleted': a file the tool
+-- has marked deleted on Commons, taken by no fill until restored). Keyed by the Commons
 -- page id: never replaced by title.
 CREATE TABLE IF NOT EXISTS round_source_file (
   source_id BIGINT UNSIGNED NOT NULL,
@@ -46,7 +47,7 @@ CREATE TABLE IF NOT EXISTS round_source_file (
   disposition VARCHAR(16) NOT NULL,
   PRIMARY KEY (source_id, page_id),
   CONSTRAINT round_source_file_source_fk FOREIGN KEY (source_id) REFERENCES round_source (id) ON DELETE CASCADE,
-  CONSTRAINT round_source_file_disposition_chk CHECK (BINARY disposition IN ('eligible', 'ineligible'))
+  CONSTRAINT round_source_file_disposition_chk CHECK (BINARY disposition IN ('eligible', 'ineligible', 'deleted'))
 ) ENGINE = InnoDB DEFAULT CHARSET = utf8mb4 COLLATE = utf8mb4_general_ci;
 
 -- An older release ignores these tables and fills a list round from the whole contest. What to do

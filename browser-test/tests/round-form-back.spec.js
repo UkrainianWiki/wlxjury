@@ -20,7 +20,8 @@ const MONUMENT = '73-250-0001';
 async function newRound(page, contestId, name) {
   await page.goto(`/admin/rounds/edit?contestId=${contestId}`);
   await page.getByLabel('Round name (optional)').fill(name);
-  const toggle = page.getByRole('button', { name: 'Media filtering' });
+  await page.getByRole('radio', { name: /^All contest files/ }).check();
+  const toggle = page.getByRole('button', { name: 'Filters', exact: true });
   if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
   await page.locator('#monumentIds').fill(MONUMENT);
 }
