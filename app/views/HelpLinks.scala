@@ -35,6 +35,8 @@ object HelpLinks {
     "worst-mark"           -> HelpTopic("scoring.md", "a-worst-mark"),
     "criteria"             -> HelpTopic("scoring.md", "a-criteria"),
     "add-files"            -> HelpTopic("round-files.md", "a-add-files"),
+    "file-source"          -> HelpTopic("round-files.md", "a-file-source"),
+    "file-list"            -> HelpTopic("round-files.md", "a-file-list"),
     "distribute-new-files" -> HelpTopic("round-files.md", "a-distribute-new-files"),
     "leave-out-conflicts"  -> HelpTopic("conflicts.md", "a-leave-out-conflicts"),
     "image-cache"          -> HelpTopic("contest-files.md", "a-image-cache"),

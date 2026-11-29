@@ -138,6 +138,12 @@ trait CommonsSource {
     */
   def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page]
 
+  /** Of the titles (at most [[maxIdsPerRequest]]), those Commons normalizes or redirects, each with the
+    * title it ends at (the API's `normalized` and `redirects`): which asked title a file of
+    * [[filesByTitles]] answers. A title that leads nowhere else is left out.
+    */
+  def titleTargets(titles: Seq[String]): Map[String, String]
+
   /** The number of files in the category, if it is one. */
   def categoryFileCount(category: String): Option[Long]
 
@@ -227,6 +233,26 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
 
   def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page] =
     batch(titles)(ts => api.run(Query(TitlesParam(ts), RedirectsParam(), Prop(props(info, text): _*))))
+
+  def titleTargets(titles: Seq[String]): Map[String, String] =
+    // a `|` would split the titles parameter; no title has one
+    batch(titles.filterNot(_.contains('|')).distinct) { ts =>
+      val params = Map("action" -> "query", "titles" -> ts.mkString("|"), "redirects" -> "", "format" -> "json",
+        "formatversion" -> "2", "utf8" -> "")
+      val json = api.withRetries(s"titleTargets of ${ts.size} titles") {
+        val body = Await.result(bot.post(params), MwApi.RequestTimeout)
+        if (!body.trim.startsWith("{")) throw new MwApi.RetryableException(s"not JSON: ${body.trim.take(200)}")
+        val parsed = Json.parse(body).as[JsObject]
+        (parsed \ "error" \ "code").asOpt[String].foreach(code => throw MwException(code, code))
+        parsed
+      }
+      def steps(name: String): Map[String, String] = (json \ "query" \ name).asOpt[Seq[JsObject]].getOrElse(Nil)
+        .flatMap(o => for (from <- (o \ "from").asOpt[String]; to <- (o \ "to").asOpt[String]) yield from -> to).toMap
+      val step = steps("normalized") ++ steps("redirects")
+      // normalized, then redirected (the API lists each hop); a loop ends after a few
+      def end(title: String, left: Int): String = step.get(title).filter(_ => left > 0).fold(title)(end(_, left - 1))
+      ts.map(t => t -> end(t, 5)).filter { case (t, target) => t != target }
+    }.toMap
 
   /** One request of `values`. One the API refuses as too large for the session (it has
     * become anonymous) is fetched again [[CommonsLogin.Limit]] values per request, so the

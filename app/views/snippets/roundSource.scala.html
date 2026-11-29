@@ -1,0 +1,15 @@
+@(source: services.distribution.RoundSourceSnapshot.Summary)(implicit messages: Messages)
+@* A round's file source in one line (the review page, the Rounds page): a list with its counts and a
+   link to its lines (RoundSourceController.browse), being checked while its fill looks them up *@
+@source.mode match {
+    case "list" => {
+        @if(source.pending > 0) {
+            <a href="@routes.RoundSourceController.browse(source.id)">@Messages("round.source.summary.list.pending")</a>
+        } else {
+            <a href="@routes.RoundSourceController.browse(source.id)">@Messages("round.source.summary.list", source.eligible, source.ineligible, source.notFound)</a>
+        }
+    }
+    case "all" => { @Messages("round.source.summary.all") }
+    case "category" => { @Messages("round.source.summary.category") }
+    case _ => { @Messages("round.source.summary.previous") }
+}

@@ -111,6 +111,8 @@ class MessagesCompletenessSpec extends Specification {
     "round.review.added." -> db.scalikejdbc.RoundImageJdbc.AddedHow.All,             // roundReviewHead.scala.html
     "round.review.tab." -> controllers.RoundReviewController.Statuses,               // roundReviewHead.scala.html
     "round.review.match." -> views.Plural.Forms,                                     // roundReviewHead.scala.html, by N's plural form
+    "round.source." -> services.distribution.RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
+    "round.source.show." -> controllers.RoundSourceController.Filters,                // roundSource.scala.html's tabs
     // linkStatus.scala.html: AccountToken.Status.key, and its time's text
     "link.status." -> Seq("active", "used", "expired", "revoked").flatMap(s => Seq(s, s"$s.at")),
     "link.purpose." -> db.scalikejdbc.AccountTokenJdbc.SetsPassword,                // editUser's set-password links
@@ -168,6 +170,8 @@ class MessagesCompletenessSpec extends Specification {
     Seq("no.round.yet.closed"),                                                  // noRoundYet.scala.html's title
     db.scalikejdbc.ApiTokenScope.All.flatMap(s =>
       Seq(s"api.token.scope.${s.value}", s"api.token.scope.short.${s.value}")), // apiTokens, apiTokenScope
+    services.distribution.RoundSourceSnapshot.Dispositions.map("round.source.status." + _), // RoundSourceController.Line.statusKey
+    services.distribution.RoundSourceSnapshot.Outcomes.map("round.source.outcome." + _),    // and a line naming no file
     HelpLinks.topics.keys.toSeq.map(HelpLinks.messageKey) :+ HelpLinks.EnglishKey // snippets/helpLink's texts
   ).flatten
 

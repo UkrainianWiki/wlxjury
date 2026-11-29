@@ -249,7 +249,10 @@ Order, fitting the queue:
        picks the contest's files that match these settings, for you to check. This can take a few
        minutes." (rejected: "select files", unclear; "gather"/"collect", which sound like fetching
        from elsewhere: the files are already in the contest's list, the app picks out the matching
-       ones). It replaces "Choose jurors next" and "Review images first".
+       ones). It replaces "Choose jurors next" and "Review images first". A file-list round (round
+       editing parity, decisions of 2026-11-29) saves with the same button; its files are the list's,
+       which may be Commons files outside the contest's, looked up while its files are found and
+       checked in step 2.
      - After saving: "Round 4 is saved. Step 2 of 3: its matching files are being found. Check
        them, then choose jurors."
      - **Step 2** (review page) heading shows "N of the contest's M files match"; "Change the

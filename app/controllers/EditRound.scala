@@ -42,12 +42,14 @@ case class EditRound(
     topUpWaiting: Boolean = false,
     trackShown: Boolean = true,
     sourceMode: Option[String] = None,
-    sourceId: Option[Long] = None,
     sourceFileList: Option[String] = None,
     sourceControlsShown: Boolean = false
 )
 
 object EditRound {
+
+  /** A file list over its limits ([[services.distribution.RoundSourceSnapshot.tooLong]]). */
+  val SourceListTooLongKey = "round.source.list.too.long"
 
   def nonEmptySeq[T]: Constraint[Seq[T]] =
     Constraint[Seq[T]]("constraint.required") { o =>
@@ -240,12 +242,11 @@ object EditRound {
       "trackLabel" -> optional(text.verifying(trackLabelLength)),
       "trackShown" -> boolean,
       "sourceMode" -> optional(text),
-      "sourceId" -> optional(longNumber(min = 1)),
       "sourceFileList" -> optional(text),
       "sourceControlsShown" -> boolean
     )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
         worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
-        sourceId, sourceFileList, sourceControlsShown) => {
+        sourceFileList, sourceControlsShown) => {
       val configured = (selected, combine.flatMap(CategoryCombine.parse)) match {
         // the round form's two boxes and its choice: the rule they mean, stored as the operation
         // select stored it (an exclusion's category as the first operand)
@@ -273,7 +274,7 @@ object EditRound {
         worstMark = worstMark && worstMarkShown, excludeRounds = excludeRoundIdsOf(excludeRounds),
         track = Round.trackLabel(track)),
         averageRuleShown = averageRule.isDefined, worstMarkShown = worstMarkShown, topUpWaiting = topUpWaiting,
-        trackShown = trackShown, sourceMode = sourceMode, sourceId = sourceId,
+        trackShown = trackShown, sourceMode = sourceMode,
         sourceFileList = sourceFileList.filter(_.trim.nonEmpty), sourceControlsShown = sourceControlsShown)
     })(edit => Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
       edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam), edit.round.rejectedByFilter.map(_.toString),
@@ -282,7 +283,7 @@ object EditRound {
       Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(_ => edit.round.prevRejectedMode.param)),
       Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(rejectionFilterValue(edit.round.prevRejectedMode, _))),
       edit.round.excludeRounds.map(_.toString), edit.topUpWaiting, edit.round.track, edit.trackShown, edit.sourceMode,
-      edit.sourceId, edit.sourceFileList, edit.sourceControlsShown)))
+      edit.sourceFileList, edit.sourceControlsShown)))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)
@@ -300,7 +301,14 @@ object EditRound {
           case _          => false
         }))
       .verifying("round.source.list.required", edit => !edit.sourceMode.contains("list") ||
-        (edit.sourceFileList.nonEmpty && edit.round.previousIds.isEmpty))
+        (edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.readable) && edit.round.previousIds.isEmpty))
+      // a list over its limits, with them: its own message
+      .verifying(Constraint[EditRound]("round.source.list.too.long") { edit =>
+        if (edit.sourceMode.contains("list") && edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.tooLong))
+          Invalid(ValidationError(SourceListTooLongKey, services.distribution.RoundSourceSnapshot.MaxLines,
+            services.distribution.RoundSourceSnapshot.MaxChars))
+        else Valid
+      })
   )
 
   /** The category boxes as the form shows them: `form` with the boxes' values in `source` and

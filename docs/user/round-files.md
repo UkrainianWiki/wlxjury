@@ -11,19 +11,30 @@ unchecked for a later run. This metadata does not yet add an upload-date filter 
 <a id="a-choose-files"></a>
 ## Choosing the round's files
 
-Choose **File source** before saving a new round. No source is selected for you:
+<a id="a-file-source"></a>Choose **File source** before saving a new round. No source is selected for you:
 
 - **All contest files** starts with the contest's current files; the choice shows their count.
 - **Category within contest files** starts with contest files in the category you enter under
   **Media filtering**. A category used only to leave files out is a filter on **All contest files**.
 - **Previous round(s)** starts with the files of the earlier rounds you choose below.
-- **File list** starts only with the files in the list, including valid Commons files outside the
-  contest's set. Enter up to 1,000 non-empty lines, one file name or Commons link per line, and
-  choose **Check list**. Review the eligible and held counts, browse the checked files and their
-  input report, then save the round with that source. Missing, unreadable and unresolved lines are
-  reported; a list with no eligible file cannot be saved as a round. A checked draft expires after
-  one day. If a file's checked information differs from the shared file information, the review
-  says so; the checked information is used for this selection.
+- <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
+  Commons files outside the contest's files. Enter up to 1,000 non-empty lines (200,000 characters),
+  one file name or Commons link per line, and press **Save and find matching files**. While the
+  round's files are found, each line is looked up on Commons, and a file it names is taken if the
+  round's other settings allow it: its filters, leaving out conflicts of interest, and the rounds it
+  leaves out. There is no way to take a file these rules leave out.
+
+  Step 2, the review page, links the list: each line with what was found for it, by status:
+  **Eligible**, **Not eligible**, and **Not found** (a file Commons doesn't have, a line with no file
+  name, a title that leads to no file). A line with an old name of a renamed file counts as the file
+  it was renamed to; a line naming a file listed already is a **Duplicate**. If a file's information
+  on Commons differs from what the tool stored, the list says so; the information found for the list
+  is used. A list in which no line names a file can't be saved. A list whose files are all missing or
+  not eligible leaves the round with no files, and it can't be distributed.
+
+  Later, files the round takes from its list are those found then: one that is deleted on Commons,
+  no longer passes a rule or is now in a round this round leaves out is left out, nothing takes its
+  place, and the review page lists it. Files already in the round stay.
 
 The filters add up: a file must pass all applicable filters. Leave a filter at its default to not
 use it. A round for all contest files takes no filters at all. **Add files** is a separate operation:
@@ -71,8 +82,9 @@ its extra files follow the existing add-files rules rather than becoming the sou
 - **Special nomination**: only the files of one special nomination, for contests that have them.
 
 While a round waits for review and has no votes, its source and filters can be changed and
-re-applied. To switch to a file list, check the list before applying it. For an existing list source,
-check the list again after changing its filters so previously held files can be reconsidered.
+re-applied. Re-applying a list round looks its list up again, so files that were not eligible are
+considered again. A list round whose first search for files failed (for example, Commons didn't
+answer) can be re-applied with its list as well, or its job retried.
 
 <a id="a-leave-out-rounds"></a>
 **Example: the files of the previous round that didn't pass into round X.** Round Q-00 still has

@@ -7,7 +7,7 @@ import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc._
 import services.ImageService
-import services.imports.{CommonsSource, ImageText}
+import services.imports.{CommonsSource, FileTitles, ImageText}
 import services.jobs._
 import services.regions.ContestKind
 
@@ -106,8 +106,13 @@ final case class DistributionState(
   * @param titles the first [[RoundDistributionHandler.MaxMissingTitles]] of them: the review page's
   *               re-apply diff
   * @param total  all of them, across Retries: the review page's
+  * @param leftOut a list round's checked files a fill left out (decided 2026-11-29: skip and report): deleted on
+  *               Commons, no longer passing the round's rules, or in a round it leaves out since the list was
+  *               checked; never replaced by other files
+  * @param leftOutTitles the first [[RoundDistributionHandler.MaxMissingTitles]] of them
   */
-final case class Pruned(count: Long = 0L, titles: Seq[String] = Nil, total: Long = 0L)
+final case class Pruned(count: Long = 0L, titles: Seq[String] = Nil, total: Long = 0L, leftOut: Long = 0L,
+    leftOutTitles: Seq[String] = Nil)
 
 /** A distribute's second passes, and its top-up of the files waiting for a juror (round-editing plan §7,
   * "Also give out the waiting files"): nested so that the state stays within a case class's 22 fields.
@@ -222,6 +227,9 @@ class RoundDistributionHandler @Inject() (
   /** The pasted list's files of each job's next "list" step. */
   private val listChunks = TrieMap.empty[Long, ListChunk]
 
+  /** The list source's next lines and their files on Commons, of each job's next "resolve" step. */
+  private val resolveChunks = TrieMap.empty[Long, ResolveChunk]
+
   override def title(job: Job): String = {
     val round = job.subjectId.getOrElse("?")
     // "Also give out the files waiting for a juror" (round-editing plan §7), alone or after new files
@@ -240,7 +248,8 @@ class RoundDistributionHandler @Inject() (
     Json.obj("roundId" -> roundIdOf(job), "imagesAdded" -> st.imagesAdded, "rowsAdded" -> st.rowsAdded,
       "phase" -> st.phase, "missing" -> st.missing, "missingTitles" -> st.missingTitles,
       "coiLeftOut" -> st.coiLeftOut, "coiTitles" -> st.coiTitles, "mode" -> modeOf(job),
-      "toppedUp" -> st.passes.toppedUp, "topUpRows" -> st.passes.topUpRows)
+      "toppedUp" -> st.passes.toppedUp, "topUpRows" -> st.passes.topUpRows,
+      "listLeftOut" -> st.pruned.leftOut, "listLeftOutTitles" -> st.pruned.leftOutTitles)
   }
 
   override def prepare(job: Job): Unit =
@@ -249,6 +258,12 @@ class RoundDistributionHandler @Inject() (
       val st = stateOf(job)
       if (st.phase == Phase.List && st.listIndex < titleCountOf(job) && !listChunks.get(job.id).exists(_.index == st.listIndex))
         listChunks.put(job.id, listChunk(c.round, st.listIndex, titlesOf(job, st.listIndex, commons.maxIdsPerRequest)))
+      // the list's next lines, looked up on Commons here, outside any transaction
+      if (st.phase == Phase.Resolve) c.listSource.foreach { sourceId =>
+        val lines = DB.readOnly(implicit s => DistributionSource.pendingLines(sourceId, commons.maxIdsPerRequest))
+        if (lines.nonEmpty && !resolveChunks.get(job.id).exists(_.firstLine == lines.head._1))
+          resolveChunks.put(job.id, resolveChunk(c.round, lines))
+      }
     }
 
   /** The job's context, built once per run; or the refusal of the round's rounds to leave out
@@ -278,11 +293,11 @@ class RoundDistributionHandler @Inject() (
   override def forget(jobId: Long): Unit = {
     contexts.remove(jobId)
     listChunks.remove(jobId)
+    resolveChunks.remove(jobId)
   }
 
   /** Hooks for tests: run in a chunk's transaction before and after its rows are inserted. */
   protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit = ()
-  protected def afterCheckedSourceValidated(round: Round)(implicit session: DBSession): Unit = ()
   /** A hook for tests: run in a re-apply's scan step, after its vote check, before its rows are pruned. */
   protected def beforePrune(round: Round, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
   protected def afterInsert(round: Round, rows: Seq[Vote])(implicit session: DBSession): Unit = ()
@@ -418,6 +433,26 @@ class RoundDistributionHandler @Inject() (
     ListChunk(index, titles.size, stored, fresh, ImageService.changedImages(refreshed, stored), missing, uploads)
   }
 
+  /** The list source's `lines` (line number, as submitted) as Commons has their files: by title, and,
+    * for a title Commons gives under another one, by its redirects ([[CommonsSource.titleTargets]]),
+    * so that only files a line names are taken, never guessed.
+    */
+  private def resolveChunk(round: Round, lines: Seq[(Int, String)]): ResolveChunk = {
+    val contest = ContestJuryJdbc
+      .findById(round.contestId)
+      .getOrElse(throw new NoSuchElementException(s"Contest ${round.contestId} not found"))
+    val titles = lines.flatMap { case (_, raw) => FileTitles.title(raw.trim) }.distinct
+    val pages = if (titles.isEmpty) Nil else commons.filesByTitles(titles, info = true, text = true)
+    val usable = pages.filter(p => p.id.isDefined && p.images.headOption.exists(i => i.width.isDefined && i.height.isDefined))
+    val images = ImageText.imagesWithAuthors(usable, contest, ContestKind.monumentIdTemplate(contest), commons)
+      .distinctBy(_.pageId)
+    val byTitle = images.map(i => i.title -> i).toMap
+    val missing = pages.filter(_.missing).map(_.title).toSet
+    val unmatched = titles.filterNot(t => byTitle.contains(t) || missing.contains(t))
+    val targets = if (unmatched.isEmpty) Map.empty[String, String] else commons.titleTargets(unmatched)
+    ResolveChunk(lines.head._1, lines, byTitle, missing, targets)
+  }
+
   // ── job creation, failure, cancel, retry ───────────────────────────────────
 
   /** The new job's state: freezes the previous rounds, in the creating transaction. A job
@@ -439,7 +474,10 @@ class RoundDistributionHandler @Inject() (
       Round.freeze(prevIds)
       val topN = prevIds.headOption.flatMap(_ => round.topImages)
       // a re-apply (P3-5) scans the round's files first (after the top-N's ranking)
-      val first = if (topN.isDefined) Phase.Rank else if (reapply) Phase.Scan else Phase.Distribute
+      // a list source's lines are looked up first (its version not resolved yet)
+      val unresolved = DistributionSource.currentList(round.getId).exists(DistributionSource.hasPending)
+      val first = if (topN.isDefined) Phase.Rank else if (unresolved) Phase.Resolve else if (reapply) Phase.Scan
+        else Phase.Distribute
       Json.toJsObject(DistributionState(phase = first, frozen = prevIds))
     }
 
@@ -532,8 +570,9 @@ class RoundDistributionHandler @Inject() (
       if (!st.verifyFailed) st.copy(rebase = true)
       else
         st.copy(phase = if (distributeMode(job)) Phase.Assign else if (listOnly(job)) Phase.List
+            else if ((job.params \ "sourceId").asOpt[Long].exists(DistributionSource.hasPending)) Phase.Resolve
             else if (reapplyMode(job)) Phase.Scan else Phase.Distribute,
-          cursor = 0L, candidatesSeen = 0L, pruned = st.pruned.copy(count = 0L),
+          cursor = 0L, candidatesSeen = 0L, pruned = st.pruned.copy(count = 0L, leftOut = 0L, leftOutTitles = Nil),
           imagesAdded = 0L, rowsAdded = 0L, imagesBefore = None, othersBefore = None, ownBefore = None,
           rebase = false, verifyFailed = false, listIndex = 0, missing = 0L,
           missingTitles = Nil, coiLeftOut = 0L, coiTitles = Nil)
@@ -558,27 +597,10 @@ class RoundDistributionHandler @Inject() (
     if (!sourceIsCurrent(job))
       return refused(job, ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"),
         "round source changed since job was queued"))
-    // A checked list is an immutable selection. Fail rather than silently dropping a
-    // reviewed file if its source or its shared image row disappears between steps.
-    (job.params \ "sourceId").asOpt[Long].foreach { sourceId =>
-      // Hold the round and the reviewed image rows through validation and candidate reads.
-      // A concurrent deletion or restoration must not slip behind the keyset cursor.
-      if (Set(Phase.Scan, Phase.Distribute)(stateOf(job).phase)) {
-        RoundWrites.lock(Seq(roundId))
-        RoundWrites.lockFiles(DistributionSource.eligibleListIds(sourceId))
-      }
-      if (!DistributionSource.checkedListAvailable(sourceId, roundId))
-        return refused(job, ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"),
-          "checked source no longer available"))
-    }
     val c = contextOf(job) match {
       case Right(context) => context
       case Left(refusal)  => return refused(job, refusal)
     }
-    if (c.listSource.exists(id => !checkedEligibilityCurrent(id, c)))
-      return refused(job, ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"),
-        "checked source eligibility changed"))
-    if (c.listSource.isDefined) afterCheckedSourceValidated(c.round)
     val st = stateOf(job) match {
       case s if s.imagesBefore.isEmpty =>
         val total = imageCount(roundId)
@@ -591,6 +613,8 @@ class RoundDistributionHandler @Inject() (
     }
 
     st.phase match {
+      case Phase.Resolve => resolve(job, ctx, st, c)
+
       case Phase.Rank =>
         // a re-apply ranks from scratch, the round's disqualified files skipped (D17)
         val n = c.topN.get
@@ -654,6 +678,9 @@ class RoundDistributionHandler @Inject() (
             if (c.topN.isDefined) DistributionSource.imagesIn(window.ids, roundId)
             else c.filter(candidates(c, roundId, st1.cursor, window.last)).map(_.image)
           val passed = withLockedMonumentIds(read)
+          // a list's checked files that no longer pass (deleted, the rules, a round left out): left out, listed
+          val leftOut = c.listSource.fold(Seq.empty[String])(id =>
+            DistributionSource.listLeftOut(id, roundId, window.ids, passed.map(_.pageId).toSet))
           // a fill for review adds the files only (no votes); one pass gives them to the jurors too
           val rows = if (fillOnly(job)) Nil else DistributeImages.assign(c.round, passed, c.jurors, st1.position)
           beforeInsert(c.round, passed)
@@ -667,7 +694,9 @@ class RoundDistributionHandler @Inject() (
               position = st1.position + (if (fillOnly(job)) 0 else passed.size),
               candidatesSeen = st1.candidatesSeen + window.size,
               imagesAdded = st1.imagesAdded + passed.size,
-              rowsAdded = st1.rowsAdded + rows.size
+              rowsAdded = st1.rowsAdded + rows.size,
+              pruned = st1.pruned.copy(leftOut = st1.pruned.leftOut + leftOut.size,
+                leftOutTitles = (st1.pruned.leftOutTitles ++ leftOut).take(MaxMissingTitles))
             )
           )
         }
@@ -786,6 +815,67 @@ class RoundDistributionHandler @Inject() (
     }
   }
 
+  /** One step of a list source's lookup (phase "resolve", decided 2026-11-29: the list is checked by the
+    * round's fill, not on the request): the lines [[prepare]] looked up, each with its outcome, and the
+    * files they name, with the information Commons gave (`round_source_file`, apart from the shared
+    * `images` row; a file not stored is inserted there, a stored one is not changed) and whether the
+    * round's rules take it now (eligible or not: its filters, conflicts of interest, the rounds it
+    * leaves out). Then the next lines; when none is left, the fill (a re-apply's scan first).
+    */
+  private def resolve(job: Job, ctx: StepContext, st: DistributionState, c: Context)(implicit
+      session: DBSession): StepResult = {
+    val roundId = roundIdOf(job)
+    val sourceId = c.listSource.getOrElse(throw new IllegalStateException(s"Job ${job.id}: no list to resolve"))
+    DistributionSource.pendingLines(sourceId, 1).headOption match {
+      case None => continue(st.copy(phase = if (reapplyMode(job)) Phase.Scan else Phase.Distribute, cursor = 0L))
+      // prepared for other lines: the next turn prepares these
+      case Some((line, _)) if !resolveChunks.get(job.id).exists(_.firstLine == line) => continue(st)
+      case Some(_) =>
+        val chunk = resolveChunks(job.id)
+        // the round first (round, then images)
+        RoundWrites.lock(Seq(roundId))
+        val listed = DistributionSource.listedFiles(sourceId)
+        def attributed(title: String): Option[Image] =
+          chunk.byTitle.get(title).orElse(chunk.targets.get(title).flatMap(chunk.byTitle.get))
+        val seen = scala.collection.mutable.Set.empty[Long]
+        val outcomes = chunk.lines.map { case (number, raw) =>
+          val title = FileTitles.title(raw.trim)
+          val file = title.flatMap(attributed)
+          // another line of the list named this file already (its old and its new name)
+          val duplicate = file.exists(f => listed.contains(f.pageId) || seen.contains(f.pageId))
+          file.foreach(f => seen.add(f.pageId))
+          val outcome = if (title.isEmpty) "unreadable"
+            else if (duplicate) "duplicate"
+            else if (title.exists(chunk.byTitle.contains)) "found"
+            else if (file.isDefined) "renamed"
+            else if (title.exists(t => chunk.missing.contains(t) || chunk.targets.get(t).exists(chunk.missing.contains)))
+              "missing"
+            else "unresolved"
+          (number, outcome, file)
+        }
+        val named = outcomes.collect { case (_, "found" | "renamed", Some(file)) => file }
+        // only the files a line names; one not stored is inserted, a stored one is not changed
+        val stored = ImageJdbc.findByPageIds(named.map(_.pageId))
+        ImageJdbc.insertIgnore(named.filterNot(i => stored.contains(i.pageId)))
+        val passing = c.filter(named.map(i => ImageWithRating(i, Nil))).map(_.pageId).toSet
+        val inExcluded = if (named.isEmpty || c.excluded.isEmpty) Set.empty[Long]
+          else sql"""SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded})
+                     AND page_id IN (${named.map(_.pageId)})""".map(_.long(1)).list().toSet
+        named.foreach { image =>
+          val info = Json.stringify(Json.toJson(image)(RoundSourceSnapshot.imageFormat))
+          val local = stored.get(image.pageId).map(i => Json.stringify(Json.toJson(i)(RoundSourceSnapshot.imageFormat)))
+          val disposition = if (passing(image.pageId) && !inExcluded(image.pageId)) "eligible" else "ineligible"
+          sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition)
+                VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, $disposition)""".update()
+        }
+        outcomes.foreach { case (number, outcome, file) =>
+          sql"""UPDATE round_source_input SET outcome = $outcome, page_id = ${file.map(_.pageId)}
+                WHERE source_id = $sourceId AND line_number = $number AND outcome = 'pending'""".update()
+        }
+        continue(st)
+    }
+  }
+
   /** One step of "Also give out the waiting files" (round-editing plan §7, opt-in): a keyset window of
     * the round's files waiting for a juror (`in`, not deleted on Commons, fewer vote rows than its
     * jurors per file), each given its missing jurors from the round's active jurors with no row of it in
@@ -837,8 +927,11 @@ class RoundDistributionHandler @Inject() (
     val roundId = roundIdOf(job)
     // the distribute it queues freezes the previous rounds only to close them, so only for a creation
     val creating = (job.params \ "completingCreation").asOpt[Boolean].getOrElse(false)
+    // a list that gave the round no file never opens it: held in review instead (it has nothing to give)
+    val emptyList = creating && DistributionSource.currentList(roundId).isDefined && RoundImageJdbc.countIn(roundId) == 0
+    val queueDistribute = distributeAfter(job) && !emptyList
     val prevIds =
-      if (distributeAfter(job) && creating) Round.findById(roundId).map(_.previousIds).getOrElse(Nil) else Nil
+      if (queueDistribute && creating) Round.findById(roundId).map(_.previousIds).getOrElse(Nil) else Nil
     val distributing = lockRounds((st.frozen ++ prevIds) :+ roundId).getOrElse(roundId, false)
     Round.release(st.frozen, close = false)
     if (distributing) Round.setStatus(roundId, Round.Status.Paused, job.createdBy)
@@ -848,11 +941,11 @@ class RoundDistributionHandler @Inject() (
     // page warns when they change before Distribute (D18)
     // only for a round held in review (one distributed after the fill, or already open, never reads it)
     val fingerprint =
-      if (!distributing || distributeAfter(job)) None
+      if (!distributing || queueDistribute) None
       else prevFingerprint(Round.findById(roundId).map(_.previousIds).getOrElse(Nil))
     // its state as initialState gives it, the freeze done only once the scheduler has queued it: if
     // another job held the key, nothing is left frozen (the round stays held in review)
-    val followUp = Option.when(distributeAfter(job))(
+    val followUp = Option.when(queueDistribute)(
       NewJob(kind = Kind, contestId = job.contestId, subjectType = job.subjectType, subjectId = job.subjectId,
         dedupeKey = job.dedupeKey, params = distributeParams(job),
         state = Json.toJsObject(DistributionState(phase = Phase.Assign, frozen = prevIds)),
@@ -961,20 +1054,6 @@ class RoundDistributionHandler @Inject() (
       pinned == DistributionSource.currentSource(roundIdOf(job)).map(_._1)
     }
 
-  /** Refuse a changed eligibility decision rather than silently narrowing the reviewed list. */
-  private def checkedEligibilityCurrent(sourceId: Long, c: Context)(implicit session: DBSession): Boolean =
-    try {
-      val checked = sql"""SELECT page_id, checked_info FROM round_source_file
-        WHERE source_id = $sourceId AND disposition = 'eligible' ORDER BY page_id"""
-        .map(rs => rs.long(1) -> Json.parse(rs.string(2)).as[Image](RoundSourceSnapshot.imageFormat)).list()
-      val ids = checked.map(_._1).toSet
-      val passing = c.filter(checked.map { case (_, image) => ImageWithRating(image, Nil) }).map(_.pageId).toSet
-      val excluded = if (ids.isEmpty || c.excluded.isEmpty) Set.empty[Long] else
-        sql"SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded}) AND page_id IN (${ids.toSeq})"
-          .map(_.long(1)).list().toSet
-      ids.nonEmpty && checked.forall { case (id, image) => id == image.pageId } && passing == ids && excluded.isEmpty
-    } catch { case NonFatal(_) => false }
-
   /** The round's images the galleries show: those `in` it. */
   private def visibleImageCount(roundId: Long)(implicit session: DBSession): Long = RoundImageJdbc.countIn(roundId)
 
@@ -1000,7 +1079,7 @@ class RoundDistributionHandler @Inject() (
     else c.categoryId.fold(0L)(DistributionSource.categoryCount(_, c.excluded))
 
   private def nextWindow(c: Context, st: DistributionState)(implicit session: DBSession): Window =
-    if (c.listSource.isDefined) DistributionSource.listWindow(c.listSource.get, st.cursor, c.windowSize, c.excluded)
+    if (c.listSource.isDefined) DistributionSource.listWindow(c.listSource.get, st.cursor, c.windowSize)
     else if (c.topN.isDefined) {
       val ids = st.ranked.iterator.filter(_ > st.cursor).take(c.windowSize).toSeq
       Window(ids.size, ids.lastOption.getOrElse(st.cursor), ids)
@@ -1032,27 +1111,12 @@ class RoundDistributionHandler @Inject() (
     countNewIn(round, pickerCategoryIds(round))
   }
 
-  /** Preview a list with the same per-image filters as a fill, without writing membership. */
-  def previewList(round: Round, images: Seq[Image]): Set[Long] = {
-    require(round.previousIds.isEmpty, "a list source cannot also select previous rounds")
-    val c = contextFor(round, None, None, countOnly = true, distribute = false,
-      checkPrevious = false, checkJurors = false)
-    val passed = c.filter(images.map(i => ImageWithRating(i, Nil))).map(_.image.pageId).toSet
-    val excluded = if (passed.isEmpty || c.excluded.isEmpty) Set.empty[Long] else DB.readOnly { implicit s =>
-      sql"SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded}) AND page_id IN (${passed.toSeq})"
-        .map(_.long(1)).list().toSet
-    }
-    passed -- excluded
-  }
-
   private def countNewIn(round: Round, categoryIds: (Iterable[Long], Iterable[Long])): Long =
     DB.readOnly { implicit session =>
     val roundId = round.getId
     // "Count new files": as a distribution queued now would, by the previous round's rule
     val c = contextFor(round, None, None, countOnly = true, distribute = false, checkPrevious = true,
       checkJurors = true, categoryIds = Some(categoryIds))
-    if (c.listSource.exists(id => !DistributionSource.checkedListAvailable(id, roundId) || !checkedEligibilityCurrent(id, c)))
-      throw ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"), "checked source no longer current")
     if (c.topN.isDefined && c.listSource.isEmpty) {
       val ranked = DistributionSource.rank(c.prevRounds.flatMap(_.id), c.votes, c.denominators, c.topN.get, c.filter,
         c.topOrder, c.excluded)
@@ -1326,7 +1390,20 @@ object RoundDistributionHandler {
       firstUploads: Map[Long, CommonsSource.FirstUpload] = Map.empty
   )
 
+  /** A list source's lines (number, as submitted) from `firstLine`, and their files on Commons: by title,
+    * the titles Commons has no file of, and where it redirects the others ([[CommonsSource.titleTargets]]).
+    */
+  final case class ResolveChunk(
+      firstLine: Int,
+      lines: Seq[(Int, String)],
+      byTitle: Map[String, Image],
+      missing: Set[String],
+      targets: Map[String, String]
+  )
+
   object Phase {
+    /** A list source's lines looked up on Commons (decided 2026-11-29), before the fill. */
+    val Resolve = "resolve"
     val Rank = "rank"
     val Distribute = "distribute"
     val List = "list"
@@ -1404,9 +1481,13 @@ object RoundDistributionHandler {
   /** A fill that queues the distribute as it ends ("Distribute as soon as ready", D4). */
   def distributeAfter(job: Job): Boolean = (job.params \ "distributeAfter").asOpt[Boolean].getOrElse(false)
 
-  /** The distribute job a fill queues: its params, mode `distribute`, without the fill's list. */
+  /** The distribute job a fill queues: its params, mode `distribute`, without the fill's list, and
+    * without its source version: the distribute gives out the files the fill admitted and checks
+    * no list again.
+    */
   def distributeParams(job: Job): JsObject =
-    (job.params - "distributeAfter" - "titles" - "titleCount" - "listOnly" - "fromReview" - "reapply") ++
+    (job.params - "distributeAfter" - "titles" - "titleCount" - "listOnly" - "fromReview" - "reapply" -
+      "sourceId" - "sourceVersion") ++
       Json.obj("mode" -> Mode.Distribute)
 
   /** The review's Distribute: mode `distribute`. */
@@ -1711,29 +1792,41 @@ object DistributionSource {
   def currentList(roundId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
     currentSource(roundId).collect { case (id, "list") => id }
 
-  def checkedListAvailable(sourceId: Long, roundId: Long)(implicit session: DBSession): Boolean = {
-    val source = sql"SELECT id FROM round_source WHERE id = $sourceId AND round_id = $roundId AND mode = 'list'"
-      .map(_.long(1)).single().isDefined
-    val counts = sql"""SELECT COUNT(*), SUM(CASE WHEN i.page_id IS NULL OR i.deleted_at IS NOT NULL THEN 1 ELSE 0 END)
-      FROM round_source_file sf LEFT JOIN images i ON i.page_id = sf.page_id
-      WHERE sf.source_id = $sourceId AND sf.disposition = 'eligible'"""
-      .map(rs => rs.long(1) -> rs.longOpt(2).getOrElse(0L)).single().getOrElse(0L -> 0L)
-    source && counts._1 > 0 && counts._2 == 0
-  }
+  /** A list version's next lines still to look up: (line number, as submitted), in order. */
+  def pendingLines(sourceId: Long, limit: Int)(implicit session: DBSession): Seq[(Int, String)] =
+    sql"""SELECT line_number, submitted FROM round_source_input WHERE source_id = $sourceId AND outcome = 'pending'
+          ORDER BY line_number LIMIT $limit""".map(rs => rs.int(1) -> rs.string(2)).list()
 
-  def eligibleListIds(sourceId: Long)(implicit session: DBSession): Seq[Long] =
-    sql"SELECT page_id FROM round_source_file WHERE source_id = $sourceId AND disposition = 'eligible' ORDER BY page_id"
-      .map(_.long(1)).list()
+  def hasPending(sourceId: Long)(implicit session: DBSession = AutoSession): Boolean =
+    pendingLines(sourceId, 1).nonEmpty
+
+  /** The files a list version's lines named so far. */
+  def listedFiles(sourceId: Long)(implicit session: DBSession): Set[Long] =
+    sql"SELECT page_id FROM round_source_file WHERE source_id = $sourceId".map(_.long(1)).list().toSet
+
+  /** Of the window's eligible files of the list (`ids`), the titles of those the round doesn't have and
+    * the fill doesn't add (`passed`): left out.
+    */
+  def listLeftOut(sourceId: Long, roundId: Long, ids: Seq[Long], passed: Set[Long])(implicit session: DBSession): Seq[String] =
+    if (ids.isEmpty) Nil
+    else sql"""SELECT sf.page_id, sf.checked_title FROM round_source_file sf
+              WHERE sf.source_id = $sourceId AND sf.page_id IN ($ids) AND ${notInRound(roundId, sqls"sf.page_id")}
+              ORDER BY sf.page_id""".map(rs => rs.long(1) -> rs.stringOpt(2)).list()
+      .collect { case (id, title) if !passed(id) => title.getOrElse(s"#$id") }
 
   def listCount(sourceId: Long, excluded: Seq[Long])(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM round_source_file sf WHERE sf.source_id = $sourceId AND sf.disposition = 'eligible'
           ${notInExcluded(excluded, sqls"sf.page_id")}""".map(_.long(1)).single().getOrElse(0L)
 
-  def listWindow(sourceId: Long, cursor: Long, size: Int, excluded: Seq[Long])(implicit session: DBSession): Window =
-    sql"""SELECT COUNT(*), MAX(page_id) FROM
-          (SELECT sf.page_id FROM round_source_file sf WHERE sf.source_id = $sourceId AND sf.disposition = 'eligible' AND sf.page_id > $cursor
-           ${notInExcluded(excluded, sqls"sf.page_id")} ORDER BY sf.page_id LIMIT $size) w"""
-      .map(rs => Window(rs.int(1), rs.longOpt(2).getOrElse(cursor))).single().getOrElse(Window.empty)
+  /** The next window of a list's eligible files, with their ids: the rounds left out are applied by
+    * [[listCandidates]], so that the files they take are reported as left out ([[listLeftOut]]).
+    */
+  def listWindow(sourceId: Long, cursor: Long, size: Int)(implicit session: DBSession): Window = {
+    val ids = sql"""SELECT sf.page_id FROM round_source_file sf WHERE sf.source_id = $sourceId
+          AND sf.disposition = 'eligible' AND sf.page_id > $cursor ORDER BY sf.page_id LIMIT $size"""
+      .map(_.long(1)).list()
+    Window(ids.size, ids.lastOption.getOrElse(cursor), ids)
+  }
 
   def listCandidates(sourceId: Long, roundId: Long, from: Long, to: Long, excluded: Seq[Long],
       restrictTo: Option[Seq[Long]])(implicit session: DBSession): Seq[ImageWithRating] =

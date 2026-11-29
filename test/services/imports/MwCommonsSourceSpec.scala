@@ -139,6 +139,21 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
     }
   }
 
+  "titleTargets" should {
+
+    "map each asked title to where Commons normalizes and redirects it, in one request" in {
+      val bot = mockBot()
+      bot.post(any[Map[String, String]]) returns Future.successful(
+        """{"batchcomplete":true,"query":{"normalized":[{"fromencoded":false,"from":"File:old_name.jpg","to":"File:Old name.jpg"}],
+          |"redirects":[{"from":"File:Old name.jpg","to":"File:New name.jpg"},{"from":"File:Other.jpg","to":"File:Elsewhere.jpg"}],
+          |"pages":[{"pageid":13,"ns":6,"title":"File:New name.jpg"}]}}""".stripMargin)
+      val targets = source(bot).titleTargets(Seq("File:old_name.jpg", "File:Other.jpg", "File:Same.jpg"))
+      val Seq(params) = postedParams(bot, 1)
+      (targets === Map("File:old_name.jpg" -> "File:New name.jpg", "File:Other.jpg" -> "File:Elsewhere.jpg")) and
+        (params("titles") === "File:old_name.jpg|File:Other.jpg|File:Same.jpg") and (params("redirects") === "")
+    }
+  }
+
   "files" should {
 
     def run(bot: MwBot) = bot.run(any[Action], any[Map[String, String]], any[Option[Long]])
