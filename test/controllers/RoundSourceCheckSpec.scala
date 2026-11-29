@@ -88,6 +88,40 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "record a listed stored file's first upload without locking the rounds it is in, another contest's too [R3]" in {
+      import scala.concurrent.{Await, Future}
+      import scala.concurrent.ExecutionContext.Implicits.global
+      import scala.concurrent.duration._
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val image = Image(101L, "File:One.jpg", None, None, 2000, 1500)
+      val commons = new FakeCommonsSource(Seq(FakeFile(image, firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))))
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+        // 101 stored with the contest's files, and in a round of another contest
+        val (contest, admin) = contestWithFiles(Seq(image))
+        val other = contestDao.create(None, "WLM", 2025, "Armenia")
+        val otherRound = roundDao.create(Round(None, 1, Some("O"), other.getId, active = true))
+        DB.autoCommit(implicit s => sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 101, 'in')".update())
+        // another transaction holds that round for update while the list's fill runs
+        val locked = new java.util.concurrent.CountDownLatch(1)
+        val release = new java.util.concurrent.CountDownLatch(1)
+        val holder = Future(DB.localTx { implicit s =>
+          sql"SELECT id FROM round WHERE id = ${otherRound.getId} FOR UPDATE".map(_.long(1)).single()
+          locked.countDown()
+          release.await(60, java.util.concurrent.TimeUnit.SECONDS)
+        })
+        locked.await(20, java.util.concurrent.TimeUnit.SECONDS)
+        val saved =
+          try scala.util.Try(Await.result(postAs(app, Some(admin.email), "/admin/rounds/save",
+            listFields(contest.getId, image.title)), 25.seconds).header.status)
+          finally release.countDown()
+        Await.result(holder, 30.seconds)
+        val round = Round.findByContest(contest.getId).headOption
+        (saved must beSuccessfulTry(SEE_OTHER)) and (round.map(r => inRound(r.getId)) must beSome(Set(101L))) and
+          (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L)) ===
+            Map(101L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
+      }
+    }
+
     "leave out a file Commons gives that no line names [S1]" in {
       val commons = new FakeCommonsSource(Seq(FakeFile(Image(102L, "File:Something else.jpg", None, None, 1000, 800))),
         renamed = Map("File:Asked.jpg" -> "File:Something else.jpg")) {

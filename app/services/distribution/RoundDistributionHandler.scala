@@ -884,13 +884,16 @@ class RoundDistributionHandler @Inject() (
           else sql"SELECT page_id FROM images WHERE page_id IN ($ids) AND deleted_at IS NOT NULL".map(_.long(1)).list().toSet
         def disposition(id: Long) =
           if (markedDeleted(id)) "deleted" else if (passing(id) && !inExcluded(id)) "eligible" else "ineligible"
-        // only an eligible file needs a shared row (the fill joins it); a stored one is not changed
-        ImageJdbc.insertIgnore(named.filter(i => disposition(i.pageId) == "eligible" && !stored.contains(i.pageId)))
-        // their first uploads Commons answered: on the shared rows not checked yet (the files' rows for
-        // update in page order, after the round), and in the version: as the shared row has them, else
-        // as Commons gave them (a file with no shared row, not eligible)
+        // the files whose first upload Commons answered: their shared rows for update in page order, in
+        // one set after the round and before any insert, as an import and the list step lock theirs
         val idSet = ids.toSet
         val fetched = chunk.firstUploads.found.filter { case (id, _) => idSet(id) }
+        RoundWrites.lockFiles(fetched.keys.toSeq)
+        // only an eligible file needs a shared row (the fill joins it); a stored one is not changed
+        ImageJdbc.insertIgnore(named.filter(i => disposition(i.pageId) == "eligible" && !stored.contains(i.pageId)))
+        // their first uploads: on the shared rows not checked yet (those locked above, and those just
+        // inserted), and in the version: as the shared row has them, else as Commons gave them (a file
+        // with no shared row, not eligible)
         FirstUploadIntake.write(fetched)
         val uploads = fetched ++ FirstUploadJdbc.find(ids).map { case (id, f) => id -> CommonsSource.FirstUpload(f.at, f.uploader) }
         named.foreach { image =>
