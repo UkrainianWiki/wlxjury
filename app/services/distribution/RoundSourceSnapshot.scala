@@ -109,6 +109,11 @@ object RoundSourceSnapshot {
     }
   }
 
+  /** The two texts have the same non-empty lines, each trimmed: a list posted back as the form showed it
+    * (a browser's CRLF line endings, a last line break, spaces around a line).
+    */
+  def sameLines(a: String, b: String): Boolean = parse(a).map(_._2.trim) == parse(b).map(_._2.trim)
+
   /** The list has a line to look up. */
   def readable(list: String): Boolean = parse(list).exists(_._3 == "pending")
 
