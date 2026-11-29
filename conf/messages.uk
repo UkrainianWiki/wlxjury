@@ -2192,6 +2192,7 @@ round.source.status.pending=Очікує перевірки
 round.source.status.eligible=Відповідає
 round.source.status.held=На перевірці
 round.source.stale=Перевірене джерело застаріло. Перевірте його знову перед збереженням.
+round.source.check.failed=Не вдалося перевірити джерело. Код помилки: {0}.
 round.source.heading=Джерело файлів
 round.source.all=Усі файли конкурсу ({0} файлів)
 round.source.category=Категорія серед файлів конкурсу

@@ -2177,6 +2177,7 @@ round.source.status.pending=Ожидает проверки
 round.source.status.eligible=Соответствует
 round.source.status.held=На проверке
 round.source.stale=Проверенный источник устарел. Проверьте его снова перед сохранением.
+round.source.check.failed=Не удалось проверить источник. Код ошибки: {0}.
 round.source.heading=Источник файлов
 round.source.all=Все файлы конкурса ({0} файлов)
 round.source.category=Категория среди файлов конкурса

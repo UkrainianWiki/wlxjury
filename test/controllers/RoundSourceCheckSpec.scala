@@ -315,6 +315,28 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "show a localized stale-source error when counting a deleted checked file" in {
+      val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+        val contest = contestDao.create(None, "WLE", 2026, "Nepal")
+        TestDb.setSource(contest.getId, Some("Category:Contest"))
+        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val fields = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString,
+          "roles" -> "jury", "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
+          "sourceMode" -> "list", "sourceControlsShown" -> "true", "sourceFileList" -> "File:One.jpg")
+        def post(path: String, body: Seq[(String, String)]) = route(app, FakeRequest(POST, path)
+          .withSession(Secured.UserName -> admin.email).withFormUrlEncodedBody(body: _*).withCSRFToken).get
+        val sourceId = (contentAsJson(post("/admin/rounds/source-check", fields)) \ "sourceId").as[Long]
+        status(post("/admin/rounds/save", fields :+ ("sourceId" -> sourceId.toString))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 101".update())
+        val response = route(app, FakeRequest(GET, s"/admin/rounds/newfiles?id=${round.getId}")
+          .withSession(Secured.UserName -> admin.email)).get
+        (status(response) === CONFLICT) and ((contentAsJson(response) \ "error").as[String] === "stale") and
+          ((contentAsJson(response) \ "message").as[String] must not(beEqualTo("round.source.stale")))
+      }
+    }
+
     "show the saved source on review and rounds pages and load its list for rechecking" in {
       val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>

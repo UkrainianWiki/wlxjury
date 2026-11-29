@@ -499,6 +499,8 @@ class RoundController @Inject() (
             case Some(round) =>
               Future(Ok(Json.obj("count" -> roundsService.newFilesCount(round.getId))))(RoundController.countContext)
                 .recover {
+                  case refusal: RoundDistributionHandler.ExcludeRoundsRefused if refusal.refusal.key == "round.source.stale" =>
+                    Conflict(Json.obj("error" -> "stale", "message" -> messagesApi.preferred(request)(refusal.refusal.key)))
                   // Commons didn't give the category filter's files: said, in the page's language
                   case unavailable: RoundDistributionHandler.CategoryFilesUnavailable =>
                     logger.warn(s"Round ${round.getId}: new files not counted: ${unavailable.getMessage}")

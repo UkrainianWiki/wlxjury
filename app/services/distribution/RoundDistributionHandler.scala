@@ -282,6 +282,7 @@ class RoundDistributionHandler @Inject() (
 
   /** Hooks for tests: run in a chunk's transaction before and after its rows are inserted. */
   protected def beforeInsert(round: Round, images: Seq[Image])(implicit session: DBSession): Unit = ()
+  protected def afterCheckedSourceValidated(round: Round)(implicit session: DBSession): Unit = ()
   /** A hook for tests: run in a re-apply's scan step, after its vote check, before its rows are pruned. */
   protected def beforePrune(round: Round, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
   protected def afterInsert(round: Round, rows: Seq[Vote])(implicit session: DBSession): Unit = ()
@@ -559,6 +560,12 @@ class RoundDistributionHandler @Inject() (
     // A checked list is an immutable selection. Fail rather than silently dropping a
     // reviewed file if its source or its shared image row disappears between steps.
     (job.params \ "sourceId").asOpt[Long].foreach { sourceId =>
+      // Hold the round and the reviewed image rows through validation and candidate reads.
+      // A concurrent deletion or restoration must not slip behind the keyset cursor.
+      if (Set(Phase.Scan, Phase.Distribute)(stateOf(job).phase)) {
+        RoundWrites.lock(Seq(roundId))
+        RoundWrites.lockFiles(DistributionSource.eligibleListIds(sourceId))
+      }
       if (!DistributionSource.checkedListAvailable(sourceId, roundId))
         return refused(job, ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"),
           "checked source no longer available"))
@@ -570,6 +577,7 @@ class RoundDistributionHandler @Inject() (
     if (c.listSource.exists(id => !checkedEligibilityCurrent(id, c)))
       return refused(job, ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"),
         "checked source eligibility changed"))
+    if (c.listSource.isDefined) afterCheckedSourceValidated(c.round)
     val st = stateOf(job) match {
       case s if s.imagesBefore.isEmpty =>
         val total = imageCount(roundId)
@@ -1040,6 +1048,8 @@ class RoundDistributionHandler @Inject() (
     // "Count new files": as a distribution queued now would, by the previous round's rule
     val c = contextFor(round, None, None, countOnly = true, distribute = false, checkPrevious = true,
       checkJurors = true, categoryIds = Some(categoryIds))
+    if (c.listSource.exists(id => !DistributionSource.checkedListAvailable(id, roundId) || !checkedEligibilityCurrent(id, c)))
+      throw ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"), "checked source no longer current")
     if (c.topN.isDefined && c.listSource.isEmpty) {
       val ranked = DistributionSource.rank(c.prevRounds.flatMap(_.id), c.votes, c.denominators, c.topN.get, c.filter,
         c.topOrder, c.excluded)
@@ -1706,6 +1716,10 @@ object DistributionSource {
       .map(rs => rs.long(1) -> rs.longOpt(2).getOrElse(0L)).single().getOrElse(0L -> 0L)
     source && counts._1 > 0 && counts._2 == 0
   }
+
+  def eligibleListIds(sourceId: Long)(implicit session: DBSession): Seq[Long] =
+    sql"SELECT page_id FROM round_source_file WHERE source_id = $sourceId AND disposition = 'eligible' ORDER BY page_id"
+      .map(_.long(1)).list()
 
   def listCount(sourceId: Long, excluded: Seq[Long])(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM round_source_file sf WHERE sf.source_id = $sourceId AND sf.disposition = 'eligible'

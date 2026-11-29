@@ -74,6 +74,18 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
       TestRoundServices.handler().countNew(round.getId) === 2L
     }
 
+    "refuse to count a checked source whose eligible file was deleted" in {
+      val (contest, jurors) = setUp()
+      val round = roundDao.create(newRound(contest, filtered = false))
+      DB.autoCommit { implicit s =>
+        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        val info = cached(3L)
+        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 3, $info, 'eligible')".update()
+        sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
+      }
+      TestRoundServices.handler().countNew(round.getId) must throwA[RoundDistributionHandler.ExcludeRoundsRefused]
+    }
+
     "hold checked candidates until they are eligible without adding them to round membership" in {
       val (contest, jurors) = setUp()
       val round = roundDao.create(newRound(contest, filtered = false))

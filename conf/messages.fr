@@ -2200,6 +2200,7 @@ round.source.status.pending=En attente de vérification
 round.source.status.eligible=Admissible
 round.source.status.held=À vérifier
 round.source.stale=La source vérifiée n’est plus à jour. Vérifiez-la de nouveau avant d’enregistrer.
+round.source.check.failed=La source n’a pas pu être vérifiée. Référence : {0}.
 round.source.heading=Source des fichiers
 round.source.all=Tous les fichiers du concours ({0} fichiers)
 round.source.category=Catégorie parmi les fichiers du concours

@@ -2216,6 +2216,7 @@ round.source.status.pending=Pending review
 round.source.status.eligible=Eligible
 round.source.status.held=Held for review
 round.source.stale=The checked source is no longer current. Check it again before saving.
+round.source.check.failed=The source could not be checked. Reference: {0}.
 round.source.heading=File source
 round.source.all=All contest files ({0} files)
 round.source.category=Category within contest files

@@ -12,7 +12,7 @@ import play.api.libs.json.{JsObject, Json}
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, JobStatus, StepContext}
 import services.{GalleryService, RoundService, TestRoundServices}
 
-import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.{AtomicBoolean, AtomicInteger}
 import scala.collection.mutable
 import scala.concurrent.duration._
 import scala.concurrent.{Await, Future, Promise}
@@ -67,6 +67,9 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
     @volatile var atPage: Option[(Long, DBSession => Unit)] = None
     /** Runs after a Retry's commit, before the resumed job's first step (once). */
     @volatile var afterRetry: Option[() => Unit] = None
+    @volatile var afterSourceCheck: Option[() => Unit] = None
+    override protected def afterCheckedSourceValidated(round: Round)(implicit session: DBSession): Unit =
+      afterSourceCheck.foreach { f => afterSourceCheck = None; f() }
     /** Runs before the job's preparation, after it was queued, and gives the job prepared (once). */
     @volatile var beforePrepare: Option[Job => Job] = None
 
@@ -279,6 +282,35 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
       }
       inlineService(new TestHandler(chunkRows = 2)).distributeNewFiles(round.getId)
       (jobOf(round.getId).status === JobStatus.Failed) and (pageIds(round.getId) must beEmpty)
+    }
+
+    "hold reviewed image locks between validation and candidate reading" in {
+      val (contest, imgs, jurors) = setUp(2, 2)
+      val round = roundDao.create(newRound(contest, "List"))
+      round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+      DB.autoCommit { implicit s =>
+        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        val info = Json.stringify(Json.toJson(imgs.head)(RoundSourceSnapshot.imageFormat))
+        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 1, $info, 'eligible')".update()
+      }
+      val h = new TestHandler(chunkRows = 2)
+      val started = Promise[Unit]()
+      val finished = Promise[Unit]()
+      val blocked = new AtomicBoolean(false)
+      h.afterSourceCheck = Some(() => {
+        Future {
+          started.success(())
+          DB.localTx(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update())
+          DB.localTx(implicit s => sql"UPDATE images SET deleted_at = NULL WHERE page_id = 1".update())
+          finished.success(())
+        }(scala.concurrent.ExecutionContext.global)
+        Await.result(started.future, 10.seconds)
+        Thread.sleep(250)
+        blocked.set(!finished.isCompleted)
+      })
+      inlineService(h).distributeNewFiles(round.getId)
+      Await.result(finished.future, 60.seconds)
+      blocked.get() must beTrue
     }
 
     "fail a checked source job if a reviewed file is deleted before it runs" in {
