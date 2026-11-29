@@ -395,8 +395,11 @@ Round file sources (V117): `round_source`, `round_source_input` and `round_sourc
 `round`. Saving a source (a round's creation or re-apply, `RoundSourceSnapshot.write`, under the
 round's lock): `round` → `round_source` → `round_source_input` (older versions deleted last, with
 their lines and files by the foreign keys; no job of the round runs then). A list's lookup in the
-fill (`RoundDistributionHandler.resolve`): `job` → `round` → `images` (a new eligible file inserted)
-→ `round_source_file` → `round_source_input`. Neither takes the other's tables in the other order,
+fill (`RoundDistributionHandler.resolve`): `job` → `round` → `images` (a new eligible file inserted;
+then the named files' rows for update in page order, to record their first uploads, V118)
+→ `round_source_file` → `round_source_input`. Recording first uploads (an import, "Add files", the
+backfill) locks only `images` rows, in page order and in one set with the files the step locks
+anyway, never the files' rounds: upload facts are not round membership. Neither takes the other's tables in the other order,
 and a save and a fill of one round never run together (the round's lock and its one active job).
 Accounts (the account join plan's J-2): `users` (ascending id) → `user_contest`,
 `account_token` come before `round` in a transaction that holds both (an account join's step,
