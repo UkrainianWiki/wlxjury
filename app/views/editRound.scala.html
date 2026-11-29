@@ -212,10 +212,8 @@
                                     <div class="form-check round-source-choice">
                                         <input class="form-check-input" type="radio" name="sourceMode" id="source-mode-@mode"
                                             value="@mode" @if(editRoundForm("sourceMode").value.contains(mode)) {checked}@if(modeErrors.nonEmpty) { aria-invalid="true"}>
-                                        <label class="form-check-label" for="source-mode-@mode">
-                                            @if(mode == "all") { @Messages("round.source.all." + views.Plural.form(state.contestFileCount.getOrElse(0L), messages.lang.language), state.contestFileCount.getOrElse(0L)) }
-                                            else { @Messages("round.source." + mode) }
-                                        </label>
+                                        @* Twirl's else only on the line of its if's closing brace *@
+                                        <label class="form-check-label" for="source-mode-@mode">@if(mode == "all") {@Messages("round.source.all." + views.Plural.form(state.contestFileCount.getOrElse(0L), messages.lang.language), state.contestFileCount.getOrElse(0L))} else {@Messages("round.source." + mode)}</label>
                                         @mode match {
                                             case "category" => {
                                                 <div class="round-source-panel form-text" id="source-panel-category">@Messages("round.source.category.help")</div>
