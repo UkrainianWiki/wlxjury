@@ -9,6 +9,7 @@ maintenance flag like wlxjury-maintenance.conf.
 import fcntl
 import gzip
 import hashlib
+import http.client
 import http.server
 import json
 import os
@@ -22,6 +23,7 @@ import tempfile
 import threading
 import time
 import unittest
+import urllib.error
 import urllib.request
 import zipfile
 
@@ -150,10 +152,53 @@ exec /usr/bin/du "$@"
 '''
 
 
-def free_port():
-    with socket.socket() as available:
-        available.bind(('127.0.0.1', 0))
-        return available.getsockname()[1]
+# Fixed ports for the listeners another process opens later (the fake app the systemctl stub
+# starts, MariaDB) and for a port nothing may listen on. They lie below the ephemeral range
+# (Linux: 32768-60999), so no port-0 listener (the fake Apache) and no client connection can
+# take them first. *Why:* a number from binding port 0 and closing it was free only at that
+# moment: the fake Apache's port 0 or MariaDB could get the app's number before the app bound
+# it. The tests run one at a time in a container of their own (--network none), so the
+# numbers are theirs; setUp checks they are free.
+APP_PORT = 18080
+DB_PORT = 13306
+CLOSED_PORT = 13307
+FIXED_PORTS = (APP_PORT, DB_PORT, CLOSED_PORT)
+
+
+def assert_port_free(port):
+    """Fails unless PORT can be bound: no listener, from an earlier test or another process."""
+    with socket.socket() as probe:
+        # SO_REUSEADDR, as the servers bind: a closed connection's TIME_WAIT doesn't count.
+        probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+        try:
+            probe.bind(('127.0.0.1', port))
+        except OSError as error:
+            raise AssertionError('port %d is taken (%s): the tests need it free, in a container of their own'
+                                 % (port, error))
+
+
+def wait_for_fake_app(port, build, seconds=15):
+    """Returns once the fake app of BUILD answers on PORT; fails at once if another listener does."""
+    deadline = time.monotonic() + seconds
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    expected = 'jury app ' + build
+    while True:
+        try:
+            with opener.open('http://127.0.0.1:%d/auth' % port, timeout=1) as response:
+                body = response.read().decode('utf-8', 'replace')
+        except urllib.error.HTTPError as error:
+            raise AssertionError('port %d answers HTTP %d: another listener, not the fake app' % (port, error.code))
+        except http.client.HTTPException as error:  # MariaDB's greeting is no HTTP status line.
+            raise AssertionError('port %d answers %r: another listener, not the fake app' % (port, error))
+        except OSError as error:  # Not listening yet (refused), or not answering in time.
+            if time.monotonic() >= deadline:
+                raise AssertionError('Fake app did not answer on port %d within %d s (last: %r)' % (port, seconds, error))
+            time.sleep(0.1)
+            continue
+        if body != expected:
+            raise AssertionError('port %d answers %r, not %r: another listener, not the fake app'
+                                 % (port, body[:200], expected))
+        return
 
 
 class FakeApache(http.server.BaseHTTPRequestHandler):
@@ -206,7 +251,10 @@ class ReleaseScriptTest(unittest.TestCase):
         self.image_cache = self.base / 'jury-images'
         self.image_cache.mkdir()
         self.image_cache.chmod(0o755)
-        self.app_port = free_port()
+        # A listener left by an earlier test, or another process, fails here, not as a wrong answer later.
+        assert_port_free(APP_PORT)
+        assert_port_free(DB_PORT)
+        self.app_port = APP_PORT
         self.start_database()
         (stubs / 'systemctl').write_text(SYSTEMCTL_STUB)
         (stubs / 'systemctl').chmod(0o755)
@@ -247,7 +295,7 @@ class ReleaseScriptTest(unittest.TestCase):
         datadir = self.base / 'mysql'
         self.datadir = datadir
         self.socket = self.base / 'mysql.sock'
-        self.db_port = free_port()
+        self.db_port = DB_PORT
         subprocess.run(['mariadb-install-db', '--no-defaults', '--auth-root-authentication-method=normal',
                         '--datadir=' + str(datadir)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         server = subprocess.Popen(['mariadbd', '--no-defaults', '--user=root', '--datadir=' + str(datadir),
@@ -363,15 +411,8 @@ class ReleaseScriptTest(unittest.TestCase):
     def active(self, unit):
         return self.systemctl('is-active', '--quiet', unit) == 0
 
-    def wait_for_app(self):
-        deadline = time.monotonic() + 15
-        while True:
-            try:
-                with urllib.request.urlopen('http://127.0.0.1:%d/auth' % self.app_port, timeout=1):
-                    return
-            except OSError:
-                self.assertLess(time.monotonic(), deadline, 'Fake app did not start')
-                time.sleep(0.1)
+    def wait_for_app(self, build='legacy-0.12-v53'):
+        wait_for_fake_app(self.app_port, build)
 
     def operation(self):
         operations = [path for path in self.backups.iterdir() if path.is_dir()]
@@ -925,7 +966,8 @@ class ReleaseScriptTest(unittest.TestCase):
         # db-admin.cnf names a working socket, but the app's endpoint is a different
         # (closed) port: the check must not pass through the socket.
         env = (self.runtime / 'runtime.env').read_text()
-        (self.runtime / 'runtime.env').write_text(env.replace('localhost:%d' % self.db_port, 'localhost:%d' % free_port()))
+        assert_port_free(CLOSED_PORT)
+        (self.runtime / 'runtime.env').write_text(env.replace('localhost:%d' % self.db_port, 'localhost:%d' % CLOSED_PORT))
         archive, sha = self.release_zip()
         result = self.release('deploy', archive, sha)
         self.assertEqual(result.returncode, 1)
@@ -1836,6 +1878,83 @@ class ReleaseScriptTest(unittest.TestCase):
         self.assertSucceeded(self.release('prune'))
         self.assertFalse(staging.exists())
         self.assertEqual(self.release_names(), ['legacy-0.12-v53', 'r1'])
+
+
+class PortTest(unittest.TestCase):
+    """The fixed ports, and the checks that catch another listener on the app's port."""
+
+    def listener(self):
+        """A listener holding a port, as MariaDB or the fake Apache did when given the app's number."""
+        server = socket.socket()
+        server.bind(('127.0.0.1', 0))
+        server.listen(5)
+        self.addCleanup(server.close)
+        return server
+
+    def test_the_fixed_ports_lie_outside_the_ephemeral_range(self):
+        ranges = Path('/proc/sys/net/ipv4/ip_local_port_range')
+        if not ranges.exists():
+            self.skipTest('Linux only: ' + str(ranges))
+        low, high = (int(value) for value in ranges.read_text().split())
+        self.assertEqual(len(set(FIXED_PORTS)), len(FIXED_PORTS))
+        for port in FIXED_PORTS:
+            self.assertTrue(port < low or port > high, 'port %d lies in the ephemeral range %d-%d' % (port, low, high))
+
+    def test_a_taken_port_is_reported_and_a_free_one_passes(self):
+        server = self.listener()
+        port = server.getsockname()[1]
+        with self.assertRaisesRegex(AssertionError, 'port %d is taken' % port):
+            assert_port_free(port)
+        server.close()
+        assert_port_free(port)
+
+    def test_mariadb_on_the_apps_port_fails_at_once(self):
+        server = self.listener()
+
+        def greet():
+            connection, _ = server.accept()
+            with connection:
+                # A handshake packet's header and protocol version 10, as MariaDB sends first.
+                connection.sendall(b'\x4a\x00\x00\x00\x0a10.6.22-MariaDB\x00' + b'\x00' * 50)
+                connection.recv(4096)
+                connection.shutdown(socket.SHUT_WR)
+        threading.Thread(target=greet, daemon=True).start()
+        started = time.monotonic()
+        with self.assertRaisesRegex(AssertionError, 'another listener, not the fake app'):
+            wait_for_fake_app(server.getsockname()[1], 'legacy-0.12-v53')
+        self.assertLess(time.monotonic() - started, 5)
+
+    def test_the_fake_apache_on_the_apps_port_fails_at_once(self):
+        # Proxying to its own port, it answered the maintenance page, or recursed until timeouts.
+        base = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, str(base), True)
+        apache = http.server.ThreadingHTTPServer(('127.0.0.1', 0), FakeApache)
+        # The maintenance flag is on (an existing path); app_port is the fake Apache's own.
+        apache.test = type('Stub', (), {'broken_routes': set(), 'flag': base, 'timer_fires_during_checks': False,
+                                        'app_port': apache.server_port})()
+        threading.Thread(target=apache.serve_forever, daemon=True).start()
+        self.addCleanup(apache.server_close)
+        self.addCleanup(apache.shutdown)
+        with self.assertRaisesRegex(AssertionError, 'answers HTTP 503: another listener'):
+            wait_for_fake_app(apache.server_port, 'legacy-0.12-v53')
+
+    def test_the_fake_app_of_another_build_is_not_taken_for_this_one(self):
+        class OtherBuild(http.server.BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response(200)
+                self.send_header('Content-Length', '19')
+                self.end_headers()
+                self.wfile.write(b'jury app 26.11-test')
+
+            def log_message(self, *args):
+                pass
+        server = http.server.ThreadingHTTPServer(('127.0.0.1', 0), OtherBuild)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        wait_for_fake_app(server.server_port, '26.11-test')
+        with self.assertRaisesRegex(AssertionError, "answers 'jury app 26.11-test', not 'jury app legacy"):
+            wait_for_fake_app(server.server_port, 'legacy-0.12-v53')
 
 
 MONIT_CHECK = Path(__file__).resolve().parents[2] / 'conf' / 'monit' / 'wlxjury-check'
