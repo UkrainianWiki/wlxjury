@@ -116,7 +116,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
           finally release.countDown()
         Await.result(holder, 30.seconds)
         val round = Round.findByContest(contest.getId).headOption
-        (saved must beSuccessfulTry(SEE_OTHER)) and (round.map(r => inRound(r.getId)) must beSome(Set(101L))) and
+        (saved must beSuccessfulTry(SEE_OTHER)) and (round.map(r => inRound(r.getId)) === Some(Set(101L))) and
           (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L)) ===
             Map(101L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
       }
