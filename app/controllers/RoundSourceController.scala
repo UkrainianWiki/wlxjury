@@ -8,7 +8,7 @@ import play.api.data.Forms._
 import play.api.libs.json.Json
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
 import scalikejdbc._
-import services.imports.{CommonsSource, FileTitles, ImageText}
+import services.imports.{CommonsSource, FileTitles, FirstUploadIntake, ImageText}
 import services.distribution.{RoundDistributionHandler, RoundSourceSnapshot}
 import services.RoundService
 import services.regions.ContestKind
@@ -76,6 +76,9 @@ class RoundSourceController @Inject() (
             val usable = pages.filter(p => p.id.isDefined && p.images.headOption.exists(i => i.width.isDefined && i.height.isDefined))
             val images = ImageText.imagesWithAuthors(usable, contest, ContestKind.monumentIdTemplate(contest), commons)
               .distinctBy(_.pageId)
+              val existingUploads = db.scalikejdbc.FirstUploadJdbc.find(images.map(_.pageId))
+                .map { case (id, info) => id -> CommonsSource.FirstUpload(info.at, info.uploader) }
+              val uploads = existingUploads ++ FirstUploadIntake.fetch(commons, images.map(_.pageId))
               val eligible = edit.map(e => distribution.previewList(e.round, images))
               val checkedSettings = edit.map(RoundSourceSnapshot.settings)
               val localImages = ImageJdbc.findByPageIds(images.map(_.pageId))
@@ -113,8 +116,12 @@ class RoundSourceController @Inject() (
                   val local = localImages.get(image.pageId).map(i => Json.stringify(Json.toJson(i)(RoundSourceSnapshot.imageFormat)))
                   require(info.getBytes(java.nio.charset.StandardCharsets.UTF_8).length <= 1000000, "source metadata too large")
                   val disposition = eligible.fold("pending")(ids => if (ids(image.pageId)) "eligible" else "held")
-                  sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition)
-                         VALUES ($id, ${image.pageId}, ${image.title}, $info, $local, $disposition)""".update()
+                  val upload = uploads.get(image.pageId)
+                  val uploadMs = upload.flatMap(_.at).map(_.toEpochMilli)
+                  val uploader = upload.flatMap(_.uploader)
+                  sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition,
+                         first_upload_ms, original_uploader, first_upload_checked)
+                         VALUES ($id, ${image.pageId}, ${image.title}, $info, $local, $disposition, $uploadMs, $uploader, ${upload.isDefined})""".update()
                 }
                 outcomes.foreach { case (line, submitted, outcome, pageId) =>
                   sql"""INSERT INTO round_source_input (source_id, line_number, submitted, outcome, page_id)

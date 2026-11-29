@@ -81,7 +81,8 @@ class RoundController @Inject() (
               RoundController.setupSteps(rounds, distributions),
               // each job's title: its status's label (snippets/jobStatus)
               jobs.values.map(j => j.id -> roundsService.jobTitle(j)).toMap,
-              services.distribution.RoundSourceSnapshot.summaries(rounds.flatMap(_.id))
+              services.distribution.RoundSourceSnapshot.summaries(rounds.flatMap(_.id)),
+              Option.when(user.isRoot)(JobJdbc.latestByDedupeKey(services.imports.FirstUploadBackfillHandler.Kind)).flatten
             )
           )
         }

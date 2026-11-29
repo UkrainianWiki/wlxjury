@@ -3,7 +3,7 @@ package services.imports
 import org.scalawiki.MwBot
 import org.scalawiki.dto.cmd.Action
 import org.scalawiki.dto.cmd.query.list.ListArgs
-import org.scalawiki.dto.cmd.query.prop.iiprop.{IiProp, IiPropArgs, User => IiUser}
+import org.scalawiki.dto.cmd.query.prop.iiprop.{IiProp, IiPropArgs, Timestamp => IiTimestamp, User => IiUser}
 import org.scalawiki.dto.cmd.query.prop.rvprop.{RvProp, Content => RvContent}
 import org.scalawiki.dto.cmd.query.prop.{Categories, CategoryInfo, ClLimit, IiLimit, ImageInfo, Prop, PropArg, Revisions, RvPropArgs}
 import org.scalawiki.dto.cmd.query.{Generator, PageIdsParam, Query, QueryParam, RedirectsParam, TitlesParam}
@@ -12,6 +12,7 @@ import play.api.Logging
 import play.api.libs.json.{JsObject, Json}
 
 import javax.inject.{Inject, Singleton}
+import java.time.Instant
 import scala.concurrent.Await
 import scala.concurrent.duration._
 
@@ -164,6 +165,9 @@ trait CommonsSource {
     */
   def originalUploaders(pageIds: Seq[Long]): Map[Long, String]
 
+  /** First file-version metadata; absent fields remain unknown. */
+  def firstUploads(pageIds: Seq[Long]): Map[Long, CommonsSource.FirstUpload] = Map.empty
+
   /** The user each photographer's credit template (`{{Yuriy Kvach}}` as a whole author)
     * links to on its page, by the template's name without its namespace, as the API names
     * it. A request per [[CommonsSource.AuthorBatch]] templates; a template that links to
@@ -173,6 +177,8 @@ trait CommonsSource {
 }
 
 object CommonsSource {
+
+  final case class FirstUpload(at: Option[Instant], uploader: Option[String])
 
   /** Files or templates per request of [[CommonsSource.originalUploaders]] and
     * [[CommonsSource.creditTemplateUsers]], as scalawiki's `ImageQueryApi` asks for them:
@@ -254,6 +260,15 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
       .flatMap(ids => api.run(Query(PageIdsParam(ids), Prop(ImageInfo(IiProp(IiUser), IiLimit("max"))))))
       // imageinfo lists the versions newest first; `bot.run` merges those an `iicontinue` splits
       .flatMap(page => page.id.zip(page.images.lastOption.flatMap(_.uploader).flatMap(_.login)))
+      .toMap
+
+  override def firstUploads(pageIds: Seq[Long]): Map[Long, CommonsSource.FirstUpload] =
+    pageIds.grouped(CommonsSource.AuthorBatch)
+      .flatMap(ids => api.run(Query(PageIdsParam(ids), Prop(ImageInfo(IiProp(IiTimestamp, IiUser), IiLimit("max"))))))
+      .flatMap(page => for {
+        id <- page.id
+        oldest <- page.images.lastOption
+      } yield id -> CommonsSource.FirstUpload(oldest.date.map(_.toInstant), oldest.uploader.flatMap(_.login)))
       .toMap
 
   def creditTemplateUsers(templates: Seq[String]): Map[String, String] =

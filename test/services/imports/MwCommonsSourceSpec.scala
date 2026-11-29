@@ -208,6 +208,25 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       captor.getAllValues.asScala.toSeq.map(_.pairs.toMap)
     }
 
+    "return the first upload time and uploader from the oldest file version" in {
+      val bot = mockBot()
+      val first = java.time.ZonedDateTime.parse("2020-05-01T12:00:00Z")
+      val latest = java.time.ZonedDateTime.parse("2024-01-01T12:00:00Z")
+      def upload(when: Option[java.time.ZonedDateTime], user: Option[String]) =
+        org.scalawiki.dto.Image.basic("File:A.jpg", when, user, None, None, None, None, None, Some(13L))
+      val history = Seq(
+        Page(Some(13L), Some(6), "File:A.jpg", images = Seq(upload(Some(latest), Some("Retoucher")), upload(Some(first), Some("Original")))),
+        Page(Some(14L), Some(6), "File:B.jpg", images = Seq(upload(None, None))),
+        Page(Some(15L), Some(6), "File:C.jpg", images = Nil))
+      bot.run(any[Action], any[Map[String, String]], any[Option[Long]]) returns Future.successful(history)
+
+      val uploads = source(bot).firstUploads(Seq(13L, 14L, 15L))
+      (uploads.get(13L) must beSome(CommonsSource.FirstUpload(Some(first.toInstant), Some("Original")))) and
+        (uploads.get(14L) must beSome(CommonsSource.FirstUpload(None, None))) and
+        (uploads.get(15L) must beNone) and
+        (captured(bot, 1).head("iiprop").split('|').toSet === Set("timestamp", "user"))
+    }
+
     "credit a file to the user of its oldest version, asking for its whole history, 50 files a request" in {
       val bot = mockBot()
       // the versions newest first, as bot.run merges them across iicontinue

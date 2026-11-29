@@ -100,6 +100,19 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
         (RoundImageJdbc.byRound(round.getId) must beEmpty)
     }
 
+    "store first-upload metadata for newly added extra files" in {
+      val (contest, jurors) = setUp()
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val commons = new FakeCommonsSource(Seq(FakeFile(onCommons))) {
+        override def firstUploads(ids: Seq[Long]): Map[Long, services.imports.CommonsSource.FirstUpload] =
+          ids.map(_ -> services.imports.CommonsSource.FirstUpload(Some(at), Some("Uploader"))).toMap
+      }
+      val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = commons))
+      val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
+      svc.distributeNewFiles(round.getId, titles = Seq(onCommons.title), newFiles = false)
+      FirstUploadJdbc.find(Seq(100L)).get(100L) must beSome(FirstUploadJdbc.Checked(Some(at), Some("Uploader")))
+    }
+
     "add the listed files to an existing round, whatever its filters" in {
       val (contest, jurors) = setUp()
       val svc = service

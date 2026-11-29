@@ -270,6 +270,27 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "store first-upload metadata for a newly checked list file" in {
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)))) {
+        override def firstUploads(ids: Seq[Long]): Map[Long, CommonsSource.FirstUpload] =
+          ids.map(_ -> CommonsSource.FirstUpload(Some(at), Some("Uploader"))).toMap
+      }
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+        val contest = contestDao.create(None, "WLE", 2026, "Nepal")
+        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
+        val fields = Seq("number" -> "0", "name" -> "Final", "contest" -> contest.getId.toString,
+          "roles" -> "jury", "rates" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
+          "sourceMode" -> "list", "sourceControlsShown" -> "true", "sourceFileList" -> "File:One.jpg")
+        def post(path: String, body: Seq[(String, String)]) = route(app, FakeRequest(POST, path)
+          .withSession(Secured.UserName -> admin.email).withFormUrlEncodedBody(body: _*).withCSRFToken).get
+        val sourceId = (contentAsJson(post("/admin/rounds/source-check", fields)) \ "sourceId").as[Long]
+        val result = status(post("/admin/rounds/save", fields :+ ("sourceId" -> sourceId.toString)))
+        (result === SEE_OTHER) and (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L)).get(101L) must
+          beSome(db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
+      }
+    }
+
     "review a list in the normal form and submit the reviewed selection" in {
       val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>

@@ -70,6 +70,14 @@ Sizes are relative and provisional. Ship R1 first and start the R3 metadata work
 
 **Accept when:** a file at the first boundary passes, a file at the exclusive final boundary fails, and missing metadata is reported independently. Cover a timezone transition, a renamed file, a file overwritten after the contest, legacy imports and mixed-date lists. The same file receives the same decision in preview and apply.
 
+**Metadata checkpoint.** V118 adds nullable UTC epoch-millisecond first-upload times, original
+uploaders and checked markers to shared images and checked-source snapshots. Before deployment,
+inspect the sizes of `images` and `round_source_file` and confirm the target MariaDB supports
+instant column additions; the migration refuses a table copy. A rollback drops those three
+columns from each table and removes version 118 from the Flyway history; upload facts and
+checked-source snapshots would then have to be read again. Forward/back/forward and production-size
+timing remain release checks. This checkpoint does not implement the date, MIME or uploader rules.
+
 ### R4. Apply file changes on distributed rounds and generalize disqualification (L)
 
 - [ ] Build the apply action on the shared round job gate. Keep the round in its previous state once the work ends. Give newly eligible files to jurors incrementally. Remove open assignments for files that leave the round after confirmation. Require a reason and a separate explicit choice for voted files, with a count showing the effect on the round's results.

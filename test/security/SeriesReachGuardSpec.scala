@@ -71,7 +71,7 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/series/ReuseReport.scala" -> (1, "display of a runner"),
     "app/controllers/OAuthController.scala" -> (2, "log lines"),
     "app/controllers/OAuthChooserController.scala" -> (1, "a log line"),
-    "app/controllers/RoundController.scala" -> (2, "the actor"),
+    "app/controllers/RoundController.scala" -> (3, "the actor; first-upload backfill status is root-only"),
     "app/controllers/UserController.scala" -> (7, "the Root field (root's own form); a root account is never invited; " +
       "the share-link pre-filter (ShareLinkService decides with isProtectedTarget)"),
     "app/services/UserService.scala" -> (7, "actors; a root account is never invited; placeholders; the add's own row lock"),
@@ -83,7 +83,7 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/WikiTakenPanel.scala" -> (2, "the actor"),
     "app/services/diagnostics/ContestHealth.scala" -> (1, "the viewer"),
     "app/views/users.scala.html" -> (4, "display and hints; the POSTs check isProtectedTarget"),
-    "app/views/rounds.scala.html" -> (4, "the viewer"),
+    "app/views/rounds.scala.html" -> (5, "the viewer; first-upload backfill status is root-only"),
     "app/views/editUser.scala.html" -> (1, "the Root field's state (root's form)"),
     "app/views/addFromContest.scala.html" -> (1, "the viewer"),
     "app/views/duplicateAccounts.scala.html" -> (1, "the viewer"),

@@ -87,7 +87,8 @@ final case class ImportPage(
     byCountry: Option[Boolean] = None,
     notInCountries: Int = 0,
     textless: Set[Long] = Set.empty,
-    refusedSource: Boolean = false
+    refusedSource: Boolean = false,
+    firstUploads: Map[Long, CommonsSource.FirstUpload] = Map.empty
 )
 
 /** Imports a contest's files from Commons in the background, as a [[Job]] of kind
@@ -193,10 +194,12 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
       val batch = titlesOf(job, st.index, math.min(stepSize, idsPerRequest))
       val pages = source.filesByTitles(batch, info = true, text = text)
       val found = pages.filter(_.id.isDefined)
+      val imported = images(contest, p, found)
       val next = st.index + batch.size
       ImportPage(
         listed = batch.size,
-        images = images(contest, p, found),
+        images = imported,
+        firstUploads = FirstUploadIntake.fetch(source, imported.map(_.pageId)),
         textless = textless(found),
         monumentIds = Nil,
         missingTitles = pages.filter(_.id.isEmpty).map(_.title),
@@ -231,12 +234,14 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
         st.byCountry.getOrElse(countryOf.nonEmpty || countriesAhead(contest, src, listed.next, idsPerRequest))
       }
       val kept = if (byCountry.contains(true)) pages.filter(_.id.exists(countryOf.contains)) else pages
+      val imported = if (monumentIds) Nil else images(contest, p, kept)
       ImportPage(
         countries = countryOf.toSeq,
         byCountry = byCountry,
         notInCountries = pages.size - kept.size,
         listed = listed.pageIds.size,
-        images = if (monumentIds) Nil else images(contest, p, kept),
+        images = imported,
+        firstUploads = if (monumentIds) Map.empty else FirstUploadIntake.fetch(source, imported.map(_.pageId)),
         textless = if (monumentIds) Set.empty else textless(kept),
         monumentIds = if (monumentIds) monumentIdsOf(p, pages) else Nil,
         missingTitles = Nil,
@@ -359,14 +364,16 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
     // then the files in page id order (h2, also when nothing is restored), then the writes
     val toRestore = ImageJdbc.deletedOrArchived(stored.keys.toSeq)
     val changedIds = changed.map(_.pageId)
-    RoundWrites.lockForFiles((toRestore ++ changedIds).distinct)
-    val restored = DeletedFiles.restore(toRestore, alsoLock = changedIds)
-    RoundWrites.lockFiles(changedIds)
+    val metadataIds = page.firstUploads.keys.toSeq
+    RoundWrites.lockForFiles((toRestore ++ changedIds ++ metadataIds).distinct)
+    val restored = DeletedFiles.restore(toRestore, alsoLock = changedIds ++ metadataIds)
+    RoundWrites.lockFiles(changedIds ++ metadataIds)
     if (restored.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(restored: _*))
     // the category's region counts: files join it, or a changed file's monument id may change
     if (unlinked.nonEmpty) ctx.afterCommit(RegionCountCache.invalidateCategory(categoryId))
     if (changed.nonEmpty) ctx.afterCommit(RegionCountCache.invalidateMonumentIds())
     ImageJdbc.insertIgnore(fresh)
+    FirstUploadIntake.write(page.firstUploads)
     CategoryLinkJdbc.linkIgnore(categoryId, unlinked.map(_.pageId))
     // the countries of the files written or stored only: a file Commons sent without its
     // image info is not written, and its link would have no `images` row (refused by the key)

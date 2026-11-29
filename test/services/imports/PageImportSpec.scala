@@ -62,6 +62,29 @@ class PageImportSpec extends Specification with TestDb with BeforeAll with Befor
 
   "a winners page" should {
 
+    "import files when optional first-upload lookup fails, leaving metadata unchecked" in {
+      val c = contest()
+      val commons = new FakeCommonsSource(files.take(1)) {
+        override def firstUploads(ids: Seq[Long]): Map[Long, CommonsSource.FirstUpload] =
+          throw new RuntimeException("simulated metadata lookup failure")
+      }
+      val result = new TestImportServices(commons).imageService.importFiles(c, winners, "")
+      (JobJdbc.findById(result.toOption.get.id).map(_.status) must beSome(JobStatus.Done)) and
+        (members(c).keySet === Set(1L)) and (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)) must beEmpty)
+    }
+
+    "store first-upload metadata for newly imported files" in {
+      val c = contest()
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val commons = new FakeCommonsSource(files.take(1)) {
+        override def firstUploads(ids: Seq[Long]): Map[Long, CommonsSource.FirstUpload] =
+          ids.map(_ -> CommonsSource.FirstUpload(Some(at), Some("Uploader"))).toMap
+      }
+      new TestImportServices(commons).imageService.importFiles(c, winners, "")
+      db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)).get(1L) must
+        beSome(db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader")))
+    }
+
     "import the files of the contest's countries, with them, page by page" in {
       val c = contest()
       // two files a step: the first has only icons

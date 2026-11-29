@@ -229,6 +229,11 @@ class RoundService @Inject() (
     if (snapshots.exists { case (image, local) => before.get(image.pageId) != local })
       throw RoundService.CheckedSourceRefused()
     ImageJdbc.insertIgnore(images)
+    val uploads = sql"""SELECT page_id, first_upload_ms, original_uploader FROM round_source_file
+      WHERE source_id = ${source.id} AND disposition = 'eligible' AND first_upload_checked = TRUE ORDER BY page_id"""
+      .map(rs => rs.long(1) -> services.imports.CommonsSource.FirstUpload(
+        rs.longOpt(2).map(java.time.Instant.ofEpochMilli), rs.stringOpt(3))).list().toMap
+    services.imports.FirstUploadIntake.write(uploads)
     val current = ImageJdbc.findByPageIds(ids)
     val deleted = sql"SELECT page_id FROM images WHERE page_id IN ($ids) AND deleted_at IS NOT NULL"
       .map(_.long(1)).list().toSet

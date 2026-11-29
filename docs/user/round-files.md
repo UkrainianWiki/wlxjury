@@ -2,6 +2,12 @@
 
 Choose a file source, then use **Media filtering** and the other controls to narrow the round's files.
 
+The application records the first Commons upload time and original uploader separately from the
+credited author when it can. A root user can choose **Check first uploads** on the rounds page to
+fill in metadata for older files; its job can be retried, and its result reports how many stored
+files have a known, unknown or unchecked upload time. A temporary lookup failure leaves a file
+unchecked for a later run. This metadata does not yet add an upload-date filter to a round.
+
 <a id="a-choose-files"></a>
 ## Choosing the round's files
 

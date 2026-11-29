@@ -414,7 +414,8 @@ class RoundDistributionHandler @Inject() (
     // a stored title is the stored file, as before, also when Commons now has another file
     // (another page id) of that name: the stored one was deleted there and a new one uploaded
     val fresh = images.filterNot(i => storedById.contains(i.pageId) || storedTitles.contains(i.title))
-    ListChunk(index, titles.size, stored, fresh, ImageService.changedImages(refreshed, stored), missing)
+    val uploads = services.imports.FirstUploadIntake.fetch(commons, images.map(_.pageId))
+    ListChunk(index, titles.size, stored, fresh, ImageService.changedImages(refreshed, stored), missing, uploads)
   }
 
   // ── job creation, failure, cancel, retry ───────────────────────────────────
@@ -688,9 +689,11 @@ class RoundDistributionHandler @Inject() (
               // a structural write of this round and, through the changed stored files' monument
               // ids, of every round those files are in: all those rounds for update first
               // (RoundWrites), then the changed files in page order (h2), then the rest
-              RoundWrites.lockForFiles(chunk.changed.map(_.pageId), Seq(roundId))
-              RoundWrites.lockFiles(chunk.changed.map(_.pageId))
+              val lockedIds = chunk.changed.map(_.pageId) ++ chunk.firstUploads.keys
+              RoundWrites.lockForFiles(lockedIds.toSeq, Seq(roundId))
+              RoundWrites.lockFiles(lockedIds.toSeq)
               ImageJdbc.insertIgnore(chunk.fetched)
+              services.imports.FirstUploadIntake.write(chunk.firstUploads)
               updateStored(chunk)
               if (chunk.changed.nonEmpty) ctx.afterCommit(RegionCountCache.invalidateMonumentIds())
               val listed = withLockedMonumentIds(
@@ -1319,7 +1322,8 @@ object RoundDistributionHandler {
       stored: Seq[Image],
       fetched: Seq[Image],
       changed: Seq[Image],
-      missingTitles: Seq[String]
+      missingTitles: Seq[String],
+      firstUploads: Map[Long, CommonsSource.FirstUpload] = Map.empty
   )
 
   object Phase {
