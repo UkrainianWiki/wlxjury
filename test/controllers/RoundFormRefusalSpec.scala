@@ -114,7 +114,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (page.select("input[name=sourceMode][checked]").size === 0) and
           (page.select("input[name=sourceControlsShown][value=true]").size === 1) and
           (page.select("textarea[name=sourceFileList]").size === 1) and
-          (page.select("button[name=sourceCheckUi]").size === 1)
+          (page.select("button[name=sourceCheckUi]").size === 0)
       }
     }
 

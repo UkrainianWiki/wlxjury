@@ -36,11 +36,48 @@ Apply file or assignment writes using the shared round dedupe key and existing l
 **Implementation notes, 2026-11-29.** The maintainer requested that checked sources cache the
 resolved file information as well as stable Commons IDs. Keep that checked snapshot separate
 from the shared current image metadata and pin an immutable source version to each job. Record
-eligibility per checked version so a fresh check can reconsider previously held files. The
+eligibility per checked version so a fresh check can reconsider files that were not eligible. The
 existing `round_image` membership remains the record of files admitted to the round. Checked
 sources should also be browsable as a paged, read-only list before distribution, including
-eligible and held files; a draft is scoped to its checking admin, while a saved round's source
-follows the contest-scoped review visibility for admins and organizers. Apply remains admin-only.
+eligible and not eligible files; a saved round's source follows the contest-scoped review
+visibility for admins and organizers. Changes remain admin-only.
+
+**Decisions, 2026-11-29.**
+
+1. **Files lost after the check: skip and report** (user, 2026-11-29). A list that changed since it
+   was checked is refused before its first fill so the admin checks again; afterwards (retry,
+   "Distribute new files", top-up, re-running a fill on an existing round) checked files that are
+   deleted on Commons, newly fail a rule or land in an excluded round are left out and listed in the
+   job's result. Never fall back to the contest set; a distributed round must never get stuck.
+2. **Setup flow: one button, check in step 2** (user, 2026-11-29). The decided flow of the
+   [UI-path plan](2026-11-25-ui-path-testing.md) stays: one button, "Save and find matching files",
+   and step 2 is where the files are checked before the jurors. No separate Check list,
+   confirmation or "Save round with this source" page. Pasting a list and pressing the button saves
+   the round; the list is resolved by the job, never on a request thread; step 2 shows the paged,
+   read-only list with eligible, not eligible and not found lines. Empty or wholly unresolved lists
+   must not open a round.
+3. **List scope: both as built** (user, 2026-11-29). A list may name Commons files outside the
+   contest's set; the rules are hard blocks with no override (as D8). "Held for review" is named
+   "Not eligible".
+4. **Release** (user, 2026-11-29): this work goes into 26.11.18, which so carries V117 (and V118
+   from the stacked branch); see the roadmap's
+   [Before any production deploy of 26.11.18](2026-11-02-roadmap.md#before-any-production-deploy-of-261118).
+
+**As built after the decisions.** Saving a list round writes an immutable source version: one
+`round_source` row and a `round_source_input` row per non-empty line, `unreadable`, `duplicate` (the
+title of an earlier line) or `pending`. The round's fill job, pinned to the version, starts with a
+`resolve` phase: `prepare` looks the next pending lines up on Commons outside any transaction
+(their files, and `titleTargets` for redirects, so that only files a line names are taken), the step
+records each line's outcome and each named file's checked information and disposition (eligible or
+not) in `round_source_file`, apart from `images`, then the fill takes the eligible files. Retry
+resumes at the first pending line. With the check inside the first fill there is no window between
+a checked list and its first fill, so decision 1's refusal needs no mechanism of its own: every
+later fill of the version leaves out and reports (`DistributionState.pruned.leftOut`, the review
+page). A distribute or top-up gives out the files already admitted and checks nothing again.
+Re-applying in review writes and resolves a new version. A list round whose creation's fill failed
+can be re-applied with a new list. Dropped as no longer needed: drafts (their expiry, per-admin
+scoping, cleanup and cap), the source-check endpoint and confirmation page, binding a checked draft
+(and its image locks), the checked-settings comparison and "check the list first".
 
 Sizes are relative and provisional. Ship R1 first and start the R3 metadata work alongside it. Ship the upload-window rule once the source evaluator and metadata are ready. R2 metadata fields can proceed independently, while its membership preview uses R1. R4 uses that preview, R5 uses the shared pause/apply rules, and R6 extends the checked-source and lifecycle work.
 
@@ -59,7 +96,7 @@ contest, so its jobs are finished or cancelled and list rounds left alone before
 pre-deploy queries, the rollback SQL and these steps are in the roadmap,
 [Before any production deploy of 26.11.18](2026-11-02-roadmap.md#before-any-production-deploy-of-261118),
 and [deployment](../deployment.md#before-rolling-back-past-round-file-lists). (V118, first-upload
-metadata, is a later stacked branch with its own notes.)
+metadata, is a later stacked branch with its own notes; it adds columns to `round_source_file`.)
 
 ### R2. Edit low-impact settings and preview membership changes (M)
 
@@ -105,7 +142,7 @@ metadata, is a later stacked branch with its own notes.)
 ## Decisions to record before implementation
 
 1. **Category intake.** Approve the first slice using the existing contest set and the R6 direct Commons intake. For direct intake, decide whether confirmed files also enter the contest's shared file inventory. Label the two scopes separately wherever both are offered.
-2. **List permissions and exceptions.** Confirm that a deliberate round list can refer to valid Commons files outside the contest's current set, like existing Add files. Decide whether specific rules such as COI or date are hard blocks or can be overridden by an authorized admin with a recorded reason.
+2. **List permissions and exceptions.** Confirm that a deliberate round list can refer to valid Commons files outside the contest's current set, like existing Add files. Decide whether specific rules such as COI or date are hard blocks or can be overridden by an authorized admin with a recorded reason. *Decided (user, 2026-11-29): both as built; hard blocks, no override (decision 3 above).*
 3. **Live changes.** Approve the proposed preview-and-pause flow and the default of keeping voted files. Confirm the no-vote/no-downstream correction rule for rating/criteria. Separately decide whether to allow excluding a departing juror's votes or exposing a new stats visibility setting.
 4. **Eligibility.** Approve first Commons upload as the initial date rule, strict handling of unknown metadata, the local date boundary and the use of a contest timezone. Confirm whether any contest needs capture date.
 

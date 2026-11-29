@@ -219,8 +219,6 @@
                             </fieldset>
                             @bs.textarea(editRoundForm("sourceFileList"), Symbol("_label") -> Messages("round.source.list.input"),
                                 Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8)
-                            <button type="submit" class="btn btn-outline-primary mb-3" name="sourceCheckUi" value="true"
-                                formaction="@routes.RoundSourceController.check()" formnovalidate>@Messages("round.source.check")</button>
                         }
                         @round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit && !reapply, specialNominations,
                             state.cutPicker, routes.RoundController.cutList().url)

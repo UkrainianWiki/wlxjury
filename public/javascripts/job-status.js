@@ -44,6 +44,8 @@ var JOB_COUNTS = [
     ["missing", "not found"],
     ["notInCountries", "left out as in no country category"],
     ["coiLeftOut", "left out as conflicts of interest"],
+    // a list round's checked files a fill left out (deleted, no longer eligible, in a round left out)
+    ["listLeftOut", "listed files left out"],
     // a juror added to a round (round_rebalance)
     ["filesGiven", "files given to the new juror"]
 ];

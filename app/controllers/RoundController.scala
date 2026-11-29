@@ -499,8 +499,6 @@ class RoundController @Inject() (
             case Some(round) =>
               Future(Ok(Json.obj("count" -> roundsService.newFilesCount(round.getId))))(RoundController.countContext)
                 .recover {
-                  case refusal: RoundDistributionHandler.ExcludeRoundsRefused if refusal.refusal.key == "round.source.stale" =>
-                    Conflict(Json.obj("error" -> "stale", "message" -> messagesApi.preferred(request)(refusal.refusal.key)))
                   // Commons didn't give the category filter's files: said, in the page's language
                   case unavailable: RoundDistributionHandler.CategoryFilesUnavailable =>
                     logger.warn(s"Round ${round.getId}: new files not counted: ${unavailable.getMessage}")
@@ -660,14 +658,14 @@ class RoundController @Inject() (
             // refusal next to the N list, which the picker loaded offers valid values only (§10.4)
             def topNRefused(r: Round, picker: services.CutPicker, refusal: services.TopNCandidates.Msg): Result =
               refusedForm(user, r,
-                editRoundForm.fill(editForm.copy(round = r, sourceId = None))
+                editRoundForm.fill(editForm.copy(round = r))
                   .withError("topImages", refusal.key, refusal.args: _*),
                 Option.when(r.id.isEmpty)(RoundController.formToken(liveToken)).flatten,
                 cutPicker = Some(withCutLinks(user, r, picker, r.id)))
 
             def filledWith(r: Round, message: String, args: Seq[Any]): Form[EditRound] =
               editRoundForm
-                .fill(editForm.copy(round = r, sourceId = None))
+                .fill(editForm.copy(round = r))
                 .withGlobalError(message, args: _*)
 
             // the edit saved, "Distribute new files" (or the list, or the top-up) refused: the form again,
@@ -764,10 +762,8 @@ class RoundController @Inject() (
                   val (cutRound, basis) = checkCut(round, Some(roundId))
                   var disqualified = Seq.empty[(Long, String, CoiMembers.Member)]
                   roundsService.reapplyFilters(cutRound, user.id, titles, topImagesBasis = basis,
-                    checkedSource = editForm.sourceId.filter(_ => editForm.sourceMode.contains("list"))
-                      .map(id => RoundService.CheckedSource(id, services.distribution.RoundSourceSnapshot.settings(editForm))),
                     explicitSource = editForm.sourceMode,
-                    sourceList = editForm.sourceFileList.filter(_ => editForm.sourceMode.forall(_ == "list")),
+                    sourceList = editForm.sourceFileList.filter(_ => editForm.sourceMode.contains("list")),
                     alsoWrite = { s =>
                     // a started round's criteria are not changed (running or voted): a re-apply's round
                     // is neither, but a refusal rolls everything back
@@ -899,8 +895,6 @@ class RoundController @Inject() (
             if (!contestPermission(User.ADMIN_ROLES, Some(contestId))(user))
               onUnAuthorized(user, request, Secured.Denial.contest(Some(contestId), User.ADMIN_ROLES))
             else round.id match {
-              case None if editForm.sourceMode.contains("list") && editForm.sourceId.isEmpty =>
-                reRender(round, "round.source.list.required")
               case None if unreadable.nonEmpty => unreadableLines
               // no new round in a retired contest (contest series plan §3.1; root alone opens one)
               case None if ContestJuryJdbc.findById(contestId).exists(_.retired) => reRender(round, "round.create.retired")
@@ -919,9 +913,8 @@ class RoundController @Inject() (
                   // images are ready"): its jurors are chosen on its jurors form, which distributes it
                   roundsService.submit(cutRound.copy(active = true, track = Round.trackLabel(round.track, trackMainNames)),
                     Nil, liveToken, user.id, titles, review = true, topImagesBasis = basis,
-                    checkedSource = editForm.sourceId.filter(_ => editForm.sourceMode.contains("list"))
-                      .map(id => RoundService.CheckedSource(id, services.distribution.RoundSourceSnapshot.settings(editForm))),
-                    explicitSource = editForm.sourceMode) match {
+                    explicitSource = editForm.sourceMode,
+                    sourceList = editForm.sourceFileList.filter(_ => editForm.sourceMode.contains("list"))) match {
                     // "Save and find matching files" (step 1 of its setup, UI-path plan §4 step 1): its
                     // review page, step 2, which shows the matching's progress; saved, said there (never
                     // "created" or "ready": it has no jurors yet). A `next` posted by a form from before
@@ -939,7 +932,7 @@ class RoundController @Inject() (
                         savedAgain(user, t, resubmitted.round))
                   }
                 } catch {
-                  case _: RoundService.CheckedSourceRefused => reRender(round, "round.source.stale")
+                  case _: RoundService.SourceRefused => reRender(round, RoundService.SourceRefusedKey)
                   case RoundController.TopNRefused(picker, refusal) => topNRefused(round, picker, refusal)
                   // its top N not checked: Commons didn't give the category filter's files
                   case _: RoundDistributionHandler.CategoryFilesUnavailable =>

@@ -74,7 +74,7 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
       TestRoundServices.handler().countNew(round.getId) === 2L
     }
 
-    "refuse to count a checked source whose eligible file was deleted" in {
+    "leave a checked file deleted on Commons out of the count, without failing it" in {
       val (contest, jurors) = setUp()
       val round = roundDao.create(newRound(contest, filtered = false))
       DB.autoCommit { implicit s =>
@@ -83,7 +83,7 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
         sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 3, $info, 'eligible')".update()
         sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
       }
-      TestRoundServices.handler().countNew(round.getId) must throwA[RoundDistributionHandler.ExcludeRoundsRefused]
+      TestRoundServices.handler().countNew(round.getId) === 0L
     }
 
     "hold checked candidates until they are eligible without adding them to round membership" in {
@@ -91,7 +91,7 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
       val round = roundDao.create(newRound(contest, filtered = false))
       DB.autoCommit { implicit s =>
         val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
-        Seq(3L -> "eligible", 4L -> "held", 5L -> "pending").foreach { case (id, disposition) =>
+        Seq(3L -> "eligible", 4L -> "ineligible").foreach { case (id, disposition) =>
           val info = cached(id)
           sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, $disposition)".update()
         }
