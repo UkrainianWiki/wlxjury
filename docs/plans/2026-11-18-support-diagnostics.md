@@ -409,7 +409,7 @@ report over ssh.
 | **D-3** | (f1) `support_event` and its purge; the health page shows it, and `GET /api/diagnostics/recent` gains denials | S–M (2 days) |
 | **D-4** | (b) timeline, root first | M–L (3–5 days) |
 | **D-5** | (e) report a problem | M (2–3 days) |
-| **D-6** | (f2) import provenance, exact H3 | M (2–3 days; a migration and a backfill job) |
+| **D-6** | (f2) import provenance, exact H3. **Part done** (V118, the [round editing parity](2026-11-28-round-editing-parity.md) R3 metadata checkpoint): each file's first Commons upload time and original uploader, recorded by imports and fills, with root's resumable backfill. **Remaining:** the job that linked each file into the contest, and check H3 reading the upload time | M (2–3 days; a migration and a backfill job) |
 | **D-7** | (f5) jobs list for root | S (1 day) |
 
 **Order.**

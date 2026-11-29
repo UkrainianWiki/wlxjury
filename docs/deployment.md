@@ -542,8 +542,9 @@ all contest files, so re-applying its filters, "Distribute new files" or a retri
 running distribution job of it adds the contest's files (and a re-apply removes listed files from
 outside the contest). **On the new release, before restoring an older one**, let the distribution
 jobs of list rounds finish or cancel them, and don't use those actions on list rounds while the
-older release runs. Rolling back after `reopen` also drops the source tables (or keeps them) and
-deletes the migration's `flyway_schema_history` row; the queries and SQL are in the
+older release runs. Rolling back after `reopen` first removes V118 (the first-upload columns on
+`images` and `round_source_file`, and its history row), then drops the source tables (or keeps
+them) and deletes V117's `flyway_schema_history` row; the queries and SQL are in the
 [roadmap](plans/2026-11-02-roadmap.md#before-any-production-deploy-of-261118).
 
 ### Recovery runbook
