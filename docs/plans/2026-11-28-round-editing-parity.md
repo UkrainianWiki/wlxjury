@@ -144,6 +144,16 @@ coverage. Pre-deploy queries, the forward/back/forward and timing checks and the
 the roadmap's "Before any production deploy of 26.11.18". This checkpoint does not implement the
 date, MIME or uploader rules, nor D-6's importing-job link and check H3.
 
+*Known limits of the lookup* (not ruled out, not seen): scalawiki's query follows the API's
+`continue` to the end and merges a file's versions that `iicontinue` splits across responses
+(`iilimit=max` is per file, and the API continues rather than cut a history short), but it returns
+only the merged pages. If one response's `imageinfo` of a file failed to parse, scalawiki would drop
+that part silently, and a history whose oldest part was lost would give a later version as the
+first upload; a page dropped whole is left unchecked. Real answers carry ISO timestamps and a user
+or `userhidden`, so this needs a change of the API's format. Reading the raw answer (as
+`titleTargets` does) would make it detectable; until then the recorded first upload is the oldest
+version Commons returned.
+
 ### R4. Apply file changes on distributed rounds and generalize disqualification (L)
 
 - [ ] Build the apply action on the shared round job gate. Keep the round in its previous state once the work ends. Give newly eligible files to jurors incrementally. Remove open assignments for files that leave the round after confirmation. Require a reason and a separate explicit choice for voted files, with a count showing the effect on the round's results.

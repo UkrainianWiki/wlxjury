@@ -324,7 +324,10 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
         val asked = ids.toSet
         // imageinfo lists the versions newest first; `bot.run` merges those an `iicontinue` splits.
         // Only a file answered with its history counts: a missing page (scalawiki drops it), one it
-        // couldn't parse, or one without image info is not "checked, unknown", only not answered
+        // couldn't parse, or one without image info is not "checked, unknown", only not answered.
+        // Not detectable here (round editing parity plan, R3 checkpoint): scalawiki drops one part's
+        // image info it can't parse and merges the rest without saying so, so a history whose oldest
+        // part failed to parse would give a later version as the first upload
         Right(pages.flatMap(page => for {
           id <- page.id.filter(asked)
           oldest <- page.images.lastOption
