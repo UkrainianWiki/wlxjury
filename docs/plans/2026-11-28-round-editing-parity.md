@@ -91,7 +91,8 @@ Sizes are relative and provisional. Ship R1 first and start the R3 metadata work
 - [x] Store the chosen source and job settings explicitly. Keep a legacy source mode for existing rounds and queued jobs, preserving both effective membership and previous-round/category combinations. Recover only provenance the data establishes. Store new list selections and provenance separately from transient form text so a job retry uses the same checked selection.
 
 *As built (the review of 2026-11-29):* each choice's own fields sit under it, shown only while it is
-chosen (a stylesheet rule, no script needed; `round-source.js` also disables the hidden ones): the
+chosen (a stylesheet rule, no script needed; `round-source.js` also disables the hidden ones, but
+never a list box with text, so a typed list reaches the server's refusal instead of being dropped): the
 previous rounds with their vote filters and the cut under Previous round(s), the list under File list;
 the other filters under **Filters**, the extras under **Add extra files**. A new round is refused
 without a source, a pasted list with another source, and All contest files with a category it only
