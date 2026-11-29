@@ -77,7 +77,9 @@ class RoundDistributionSimulation extends Simulation {
       "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
       // the new-round form's one-time token (ignored when saving an existing round)
       "submitToken" -> java.util.UUID.randomUUID().toString
-    ) ++ extra ++ jurorParams
+    ) ++ extra ++ jurorParams ++ Seq[(String, Any)]("sourceControlsShown" -> "true",
+      // the File source (R1): the previous rounds' when given, else all contest files
+      "sourceMode" -> (if (extra.exists(_._1.startsWith("previousRound"))) "previous" else "all"))
 
   private val login =
     exec(http("login organizer").post("/auth")

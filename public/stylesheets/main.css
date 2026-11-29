@@ -1215,3 +1215,11 @@ li.wlx-cut-divider {
 /* The grid column is wider than its label; only the label text activates the field. */
 label.wlx-field-label.col-form-label { pointer-events: none; }
 label.wlx-field-label.col-form-label > span { pointer-events: auto; }
+
+/* The round form's File source (editRound.scala.html, R1): a choice's own fields (its panel) show only
+   while that choice is taken, or while they show an error; no script needed (round-source.js also
+   disables a hidden panel's fields). */
+.round-source-choice > .form-check-input:not(:checked) ~ .round-source-panel:not(.round-source-panel-error) {
+    display: none;
+}
+.round-source-panel { margin: .5rem 0 1rem; }

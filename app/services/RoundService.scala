@@ -854,16 +854,15 @@ object RoundService {
   val SourceRefusedKey = "round.source.mode.required"
 
   /** Whether the source chosen on the form fits the round: "all" and "list" without previous rounds, a
-    * category with an including category rule and no previous rounds, "previous" with them; a list
+    * category with an including category rule and no previous rounds ("all" without one), "previous" with
+    * them; a list
     * with a line naming a file, within its limits. None: a form without the choice (legacy).
     */
   def validSource(mode: Option[String], list: Option[String], round: Round, by: Option[Long]): Boolean =
     mode.forall(_ => by.isDefined) && (mode match {
       case None             => true
-      case Some("all")      => round.previousIds.isEmpty
-      case Some("category") => round.previousIds.isEmpty && round.categoryRule.first.isDefined &&
-        round.categoryRule.operation != org.intracer.wmua.CategoryOperation.Exclude &&
-        round.categoryRule.operation != org.intracer.wmua.CategoryOperation.Unrestricted
+      case Some("all")      => round.previousIds.isEmpty && !RoundSourceSnapshot.includesCategory(round)
+      case Some("category") => round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
       case Some("previous") => round.previousIds.nonEmpty
       case Some("list")     => round.previousIds.isEmpty &&
         list.exists(l => RoundSourceSnapshot.readable(l) && !RoundSourceSnapshot.tooLong(l))
@@ -886,6 +885,11 @@ object RoundService {
     */
   def latestFill(round: Round): Option[Job] =
     latestJob(round).filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
+
+  /** The round's latest fill job, whatever came after it (the distribute it queued, a top-up). */
+  def latestFillJob(round: Round): Option[Job] =
+    JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
+      RoundDistributionHandler.Mode.Fill)
 
   /** The round's jurors as the review page shows them, active and stopped ids
     * ([[services.distribution.RoundRebalanceService.signature]]'s form): its Distribute posts it back.

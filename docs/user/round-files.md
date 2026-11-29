@@ -1,19 +1,26 @@
 # Choosing a round's files
 
-Choose a file source, then use **Media filtering** and the other controls to narrow the round's files.
+Choose a file source, then use **Filters** and the other controls to narrow the round's files. (On
+a round whose source can no longer be changed, the filters are under **Media filtering**.)
 
 <a id="a-choose-files"></a>
 ## Choosing the round's files
 
-<a id="a-file-source"></a>Choose **File source** before saving a new round. No source is selected for you:
+<a id="a-file-source"></a>Choose **File source** before saving a new round: no source is selected for
+you, and a round can't be saved without one. Each choice shows its own settings under it:
 
-- **All contest files** starts with the contest's current files; the choice shows their count.
-- **Category within contest files** starts with contest files in the category you enter under
-  **Media filtering**. A category used only to leave files out is a filter on **All contest files**.
-- **Previous round(s)** starts with the files of the earlier rounds you choose below.
+- **All contest files** starts with the contest's current files; the choice shows their count. It
+  can't be combined with a category the round only takes files from: choose the next one then.
+- **Category within contest files** starts with contest files in the category you enter in
+  **Only files in category**, under **Filters**. A category used only to leave files out is a filter
+  on **All contest files**.
+- **Previous round(s)** starts with the files of the earlier rounds you choose under it, with their
+  vote filters and the cut (described below).
 - <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
   Commons files outside the contest's files. Enter up to 1,000 non-empty lines (200,000 characters),
-  one file name or Commons link per line, and press **Save and find matching files**. While the
+  one file name or Commons link per line, in the box under the choice, and press **Save and find
+  matching files**. A list entered while another source is chosen is not used: the form asks you to
+  choose **File list** or remove the list. While the
   round's files are found, each line is looked up on Commons, and a file it names is taken if the
   round's other settings allow it: its filters, leaving out conflicts of interest, and the rounds it
   leaves out. There is no way to take a file these rules leave out.
@@ -31,7 +38,7 @@ Choose a file source, then use **Media filtering** and the other controls to nar
   place, and the review page lists it. Files already in the round stay.
 
 The filters add up: a file must pass all applicable filters. Leave a filter at its default to not
-use it. A round for all contest files takes no filters at all. **Add files** is a separate operation:
+use it. A round for all contest files takes no filters at all. **Add extra files** is a separate operation:
 its extra files follow the existing add-files rules rather than becoming the source list.
 
 **From earlier rounds**
@@ -64,7 +71,7 @@ its extra files follow the existing add-files rules rather than becoming the sou
   is the default. **Files must be in both categories** takes only the files that are in the two
   categories, and the second box reads **…and also in category**. **Files may be in either
   category** takes the files of both, and the second box reads **…or in category**. These two
-  need both boxes filled. The **Media filtering** section opens by itself when the round has a
+  need both boxes filled. The **Filters** section opens by itself when the round has a
   category.
 - **Regions** and **Monument ids (comma separated)**: for contests where the tool knows the
   regions (at present Ukraine's, Wiki Loves Monuments and Wiki Loves Earth alike). Choose one or more
@@ -188,7 +195,7 @@ cut. A file that appeared in two previous rounds counts once.
 <a id="a-add-files"></a>
 ## Adding files by name
 
-In **Add files**, type or paste file names or Commons addresses, one per line, in **Files to
+In **Add extra files**, type or paste file names or Commons addresses, one per line, in **Files to
 add**. The tool adds these files to the round whatever its filters say. Files already in the
 round are skipped. If a line doesn't name a file, nothing is added and the page lists the lines.
 You can add files this way both when you create a round and later.

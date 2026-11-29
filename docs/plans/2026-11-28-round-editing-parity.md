@@ -1,6 +1,6 @@
 # Round sources, editing after distribution, and Montage parity
 
-**Status:** proposed, 2026-11-28. Baseline: WLX `origin/master` at `994b9cbb`, including the cut picker (#237–238), vote-filter counts (#240), rating choices on the Jurors step (#245) and cut-list and gallery paging fixes (#246–247).
+**Status:** R1 built on `feature/round-file-sources` (V117), in review, for 26.11.18; R2–R6 proposed. Written 2026-11-28. Baseline: WLX `origin/master` at `994b9cbb`, including the cut picker (#237–238), vote-filter counts (#240), rating choices on the Jurors step (#245) and cut-list and gallery paging fixes (#246–247).
 
 ## Why this work
 
@@ -74,7 +74,9 @@ resumes at the first pending line. With the check inside the first fill there is
 a checked list and its first fill, so decision 1's refusal needs no mechanism of its own: every
 later fill of the version leaves out and reports (`DistributionState.pruned.leftOut`, the review
 page). A distribute or top-up gives out the files already admitted and checks nothing again.
-Re-applying in review writes and resolves a new version. A list round whose creation's fill failed
+Re-applying in review writes and resolves a new version; a round keeps its last three versions. A
+listed file the tool has marked deleted on Commons is recorded as such (`deleted`), not eligible, so
+count and fill agree; only an eligible file gets a shared `images` row. A list round whose creation's fill failed
 can be re-applied with a new list. Dropped as no longer needed: drafts (their expiry, per-admin
 scoping, cleanup and cap), the source-check endpoint and confirmation page, binding a checked draft
 (and its image locks), the checked-settings comparison and "check the list first".
@@ -83,16 +85,29 @@ Sizes are relative and provisional. Ship R1 first and start the R3 metadata work
 
 ### R1. Make the source explicit and support a list-only round (M)
 
-- [ ] Put **File source** first on **Which files**. Require an affirmative choice and no preselected **All contest files**. Other choices are **Category**, **Previous round(s)** and **File list**. Show all-contest scope and candidate count clearly. Use separate labels for **Filters** and **Add extra files**. Put vote filters and the cut under Previous round(s), and keep the other existing filters available when applicable.
-- [ ] Wire the choice through `EditRound`, `RoundController`, `RoundService` and the distribution job payload. A list source resolves its own unique Commons files, then runs the applicable eligibility checks. It must never fall back to the contest set, including on an empty list, a partial failure, re-apply, retry or “Distribute new files.” Keep explicit extras as a separate, labelled operation. Preserve the existing extra-file policy until the exception rules in R3 are decided.
-- [ ] For the first category slice, label the scope **Category within contest files** and keep current inclusion/exclusion/AND/OR behavior. Add direct Commons-category intake in R6. Preserve multi-round inputs, vote scopes, top-N/score cuts, tie handling, lineage and round exclusions. Keep the source summary and counts visible in review and on the rounds page.
-- [ ] Store the chosen source and job settings explicitly. Keep a legacy source mode for existing rounds and queued jobs, preserving both effective membership and previous-round/category combinations. Recover only provenance the data establishes. Store new list selections and provenance separately from transient form text so a job retry uses the same checked selection.
+- [x] Put **File source** first on **Which files**. Require an affirmative choice and no preselected **All contest files**. Other choices are **Category**, **Previous round(s)** and **File list**. Show all-contest scope and candidate count clearly. Use separate labels for **Filters** and **Add extra files**. Put vote filters and the cut under Previous round(s), and keep the other existing filters available when applicable.
+- [x] Wire the choice through `EditRound`, `RoundController`, `RoundService` and the distribution job payload. A list source resolves its own unique Commons files, then runs the applicable eligibility checks. It must never fall back to the contest set, including on an empty list, a partial failure, re-apply, retry or “Distribute new files.” Keep explicit extras as a separate, labelled operation. Preserve the existing extra-file policy until the exception rules in R3 are decided.
+- [x] For the first category slice, label the scope **Category within contest files** and keep current inclusion/exclusion/AND/OR behavior. Add direct Commons-category intake in R6. Preserve multi-round inputs, vote scopes, top-N/score cuts, tie handling, lineage and round exclusions. Keep the source summary and counts visible in review and on the rounds page.
+- [x] Store the chosen source and job settings explicitly. Keep a legacy source mode for existing rounds and queued jobs, preserving both effective membership and previous-round/category combinations. Recover only provenance the data establishes. Store new list selections and provenance separately from transient form text so a job retry uses the same checked selection.
+
+*As built (the review of 2026-11-29):* each choice's own fields sit under it, shown only while it is
+chosen (a stylesheet rule, no script needed; `round-source.js` also disables the hidden ones): the
+previous rounds with their vote filters and the cut under Previous round(s), the list under File list;
+the other filters under **Filters**, the extras under **Add extra files**. A new round is refused
+without a source, a pasted list with another source, and All contest files with a category it only
+takes files from. Counts: All contest files shows the contest's count; Previous round(s) shows the cut
+list's count of files that can be taken (it exists); Category within contest files shows none, since
+its count needs the category's files from Commons. The review and rounds pages show every round's
+source, a list's with its counts (the rounds page's Images column has every round's); a round from
+before sources were recorded shows the source its settings establish (previous rounds, a category it
+takes files from) or "not recorded", with no backfill.
 
 **Accept when:** in a 340-file contest, a 12-file list selects exactly its 12 resolvable, eligible files. Empty, missing or unchecked inputs cannot open a round accidentally. Count, preview and fill use the same selection rules. Previous-round, category and legacy examples produce their expected sets. Duplicate submissions and retries produce one round and no duplicate assignments.
 
 **V117 deploy notes.** V117 adds `round_source`, `round_source_input` and `round_source_file`
 (empty; milliseconds). An older release ignores them and would fill a list round from the whole
-contest, so its jobs are finished or cancelled and list rounds left alone before a rollback. The
+contest (a job still in its `resolve` phase fails there, an unknown phase), so its jobs are finished
+or cancelled and list rounds left alone before a rollback. The
 pre-deploy queries, the rollback SQL and these steps are in the roadmap,
 [Before any production deploy of 26.11.18](2026-11-02-roadmap.md#before-any-production-deploy-of-261118),
 and [deployment](../deployment.md#before-rolling-back-past-round-file-lists). (V118, first-upload

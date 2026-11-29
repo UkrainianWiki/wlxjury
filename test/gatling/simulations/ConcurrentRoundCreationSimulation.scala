@@ -71,7 +71,9 @@ class ConcurrentRoundCreationSimulation extends Simulation {
       "distribution" -> cfg.jurorsPerImage.toString, "rates" -> "1",
       "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
       "submitToken" -> java.util.UUID.randomUUID().toString
-    ) ++ extra ++ jurorParams
+    ) ++ extra ++ jurorParams ++ Seq[(String, Any)]("sourceControlsShown" -> "true",
+      // the File source (R1): the previous rounds' when given, else all contest files
+      "sourceMode" -> (if (extra.exists(_._1.startsWith("previousRound"))) "previous" else "all"))
 
   private def jobs(suffix: String): Seq[AdminJob] =
     Seq(

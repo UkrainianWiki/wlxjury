@@ -1,15 +1,17 @@
 @(source: services.distribution.RoundSourceSnapshot.Summary)(implicit messages: Messages)
 @* A round's file source in one line (the review page, the Rounds page): a list with its counts and a
-   link to its lines (RoundSourceController.browse), being checked while its fill looks them up *@
-@source.mode match {
-    case "list" => {
+   link to its lines (RoundSourceController.browse), being checked while its fill looks them up; a round
+   from before sources were recorded, the source its settings establish, or "not recorded" *@
+@(source.mode, source.id) match {
+    case (Some("list"), Some(id)) => {
         @if(source.pending > 0) {
-            <a href="@routes.RoundSourceController.browse(source.id)">@Messages("round.source.summary.list.pending")</a>
+            <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.list.pending")</a>
         } else {
-            <a href="@routes.RoundSourceController.browse(source.id)">@Messages("round.source.summary.list", source.eligible, source.ineligible, source.notFound)</a>
+            <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.list", source.eligible, source.ineligible, source.notFound)</a>
         }
     }
-    case "all" => { @Messages("round.source.summary.all") }
-    case "category" => { @Messages("round.source.summary.category") }
-    case _ => { @Messages("round.source.summary.previous") }
+    case (Some("all"), _) => { @Messages("round.source.summary.all") }
+    case (Some("category"), _) => { @Messages("round.source.summary.category") }
+    case (Some("previous"), _) => { @Messages("round.source.summary.previous") }
+    case _ => { @Messages("round.source.summary.legacy") }
 }

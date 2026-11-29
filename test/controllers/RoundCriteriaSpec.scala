@@ -67,7 +67,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
 
   private def save(app: Application, email: String, contest: Long, body: Seq[(String, String)]): Future[Result] =
     route(app, session(FakeRequest(POST, "/admin/rounds/save"), email, contest)
-      .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(body: _*).withCSRFToken).get
+      .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withCSRFToken).get
 
   private def criteriaOf(round: Long): Seq[Long] = RoundCriterion.idsOf(round)
   private def hasCriteria(round: Long): Option[Boolean] = roundDao.findById(round).map(_.hasCriteria)
@@ -310,7 +310,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> a.getId.toString,
               "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
         val body = roundForm(a.getId, jurors, Seq(8L, 9L), id = round.id)
         status(post(body: _*)) === FORBIDDEN
         status(post(body :+ ("csrfToken" -> "forged"): _*)) === FORBIDDEN
@@ -672,7 +672,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> a.getId.toString,
               "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
         status(post("name" -> "Composition")) === FORBIDDEN
         status(post("name" -> "Composition", "csrfToken" -> "forged")) === FORBIDDEN
         catalogue.map(_.fallbackName) must not(contain("Composition"))

@@ -50,7 +50,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)] = Nil) = {
     val contest = if (email.startsWith("other-")) 20L else contestId
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
+    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString).withCSRFToken
   }
 
@@ -362,7 +362,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
               "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(body: _*)).get
+            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
         (status(send(edit(round, "reapply" -> "true", "minMpx" -> "1"): _*)) === FORBIDDEN) and
           (Round.findById(round.getId).get.minMpx must beNone) and
           (status(send(edit(round, "reapply" -> "true", "minMpx" -> "1", "csrfToken" -> sessionToken): _*)) === SEE_OTHER) and

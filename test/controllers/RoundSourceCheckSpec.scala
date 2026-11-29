@@ -169,17 +169,22 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         def lines(show: String) = Jsoup.parse(contentAsString(getAs(app, organizer, s"$link?show=$show")))
           .select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq
         val page = Jsoup.parse(contentAsString(getAs(app, admin, link)))
-        def browse(user: Option[User], current: Long) = {
-          val request = FakeRequest(GET, link)
-          status(route(app, user.fold(request)(u => request.withSession(Secured.UserName -> u.email,
-            Secured.CurrentContestId -> current.toString))).get)
+        def browse(user: Option[User], current: Long, path: String = link) = {
+          val request = FakeRequest(GET, path)
+          route(app, user.fold(request)(u => request.withSession(Secured.UserName -> u.email,
+            Secured.CurrentContestId -> current.toString))).get
         }
+        val missing = status(browse(Some(admin), contest.getId, s"/admin/rounds/source/${sourceId + 1000}"))
+        val signedOut = browse(None, contest.getId)
         (review.select(s"a[href^='$link']").size must be_>=(1)) and
           (lines("all") === Seq("found", "found", "missing")) and (lines("eligible") === Seq("found")) and
           (lines("ineligible") === Seq("found")) and (lines("notfound") === Seq("missing")) and
           (page.select("img.source-thumbnail").size === 1) and
-          (browse(Some(juror), contest.getId) === FORBIDDEN) and (browse(Some(outsider), other.getId) === FORBIDDEN) and
-          (browse(Some(inactive), other.getId) === FORBIDDEN) and (browse(None, contest.getId) must not(beEqualTo(OK)))
+          // anyone else gets the same 404 as for a version that doesn't exist
+          (missing === NOT_FOUND) and (status(browse(Some(juror), contest.getId)) === NOT_FOUND) and
+          (status(browse(Some(outsider), other.getId)) === NOT_FOUND) and
+          (status(browse(Some(inactive), other.getId)) === NOT_FOUND) and
+          (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth")))
       }
     }
 
@@ -187,11 +192,16 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         def save(list: String) = postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, list))
-        val tooLong = save((1 to 1001).map(i => s"File:$i.jpg").mkString("\n"))
-        val message = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.list.too.long", 1000, 200000)
-        (status(save("")) === BAD_REQUEST) and (status(save("https://example.org/x")) === BAD_REQUEST) and
-          (status(tooLong) === BAD_REQUEST) and (Jsoup.parse(contentAsString(tooLong)).text must contain(message)) and
-          (status(save("File:" + "a" * 200001 + ".jpg")) === BAD_REQUEST) and (Round.findByContest(contest.getId) must beEmpty)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        def refusedWith(list: String, key: String, args: Any*) = {
+          val response = save(list)
+          (status(response) === BAD_REQUEST) and (Jsoup.parse(contentAsString(response)).text must contain(messages(key, args: _*)))
+        }
+        refusedWith("", "round.source.list.required") and
+          refusedWith("https://example.org/x", "round.source.list.required") and
+          refusedWith((1 to 1001).map(i => s"File:$i.jpg").mkString("\n"), "round.source.list.too.long", 1000, 200000) and
+          refusedWith("File:" + "a" * 200001 + ".jpg", "round.source.list.too.long", 1000, 200000) and
+          (Round.findByContest(contest.getId) must beEmpty)
       }
     }
 
@@ -202,9 +212,12 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:Missing.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val distributed = postAs(app, Some(admin.email), s"/admin/rounds/${round.getId}/distribute",
-          Seq("jurorsShown" -> "true", "distribution" -> "1", "jurors[0]" -> juror.getId.toString))
+          Seq("jurorsShown" -> "true", "distribution" -> "1", "jurors[0]" -> juror.getId.toString, "rates" -> "1",
+            "jury" -> RoundService.jurySignature(round.getId),
+            "ratingSignature" -> RoundService.ratingSignature(round, Nil)))
+        val noFiles = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.next.no.files")
         (Round.findById(round.getId).get.inReview must beTrue) and (inRound(round.getId) must beEmpty) and
-          (flash(distributed).get("error") must beSome) and (Round.findById(round.getId).get.inReview must beTrue)
+          (flash(distributed).get("error") must beSome(noFiles))
       }
     }
 
@@ -294,8 +307,133 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         }
         val onForeign = status(postAs(app, Some(admin.email), "/admin/rounds/save", reapplyFields(foreign, "File:One.jpg")))
         val versions = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get)
-        (denied === Seq.fill(3)(FORBIDDEN)) and (onForeign must not(beEqualTo(SEE_OTHER))) and
+        (denied === Seq.fill(3)(FORBIDDEN)) and (onForeign === FORBIDDEN) and
           (Round.findByContest(contest.getId) must beEmpty) and (versions === 0)
+      }
+    }
+
+    "not drop a pasted list when another source is chosen, on a new round or a re-apply" in {
+      val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)))
+      val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+        val (contest, admin) = contestWithFiles(images)
+        val message = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.list.unused")
+        val allWithList = postAs(app, Some(admin.email), "/admin/rounds/save",
+          listFields(contest.getId, "File:One.jpg").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p })
+        val newRefused = (status(allWithList), Jsoup.parse(contentAsString(allWithList)).text.contains(message),
+          Round.findByContest(contest.getId).size)
+        status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val reapply = postAs(app, Some(admin.email), "/admin/rounds/save",
+          reapplyFields(round, "File:One.jpg").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p })
+        (newRefused === ((BAD_REQUEST, true, 0))) and (status(reapply) === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(reapply)).text must contain(message)) and (inRound(round.getId) === Set(101L))
+      }
+    }
+
+    "not save a new round with no source chosen, nor all contest files with a category it takes files from" in {
+      val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(images)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val plain = listFields(contest.getId, "").filterNot(p => Set("sourceMode", "sourceControlsShown", "sourceFileList")(p._1))
+        val none = postAs(app, Some(admin.email), "/admin/rounds/save", plain)
+        val allInCategory = postAs(app, Some(admin.email), "/admin/rounds/save",
+          plain ++ Seq("sourceControlsShown" -> "true", "sourceMode" -> "all", "source" -> "Category:Some"))
+        (status(none) === BAD_REQUEST) and (Jsoup.parse(contentAsString(none)).text must contain(messages("round.source.mode.required"))) and
+          (status(allInCategory) === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(allInCategory)).text must contain(messages("round.source.all.category"))) and
+          (Round.findByContest(contest.getId) must beEmpty)
+      }
+    }
+
+    "keep the files left out by a distributed round's Distribute new files on its review page" in {
+      val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+        status(postAs(app, Some(admin.email), "/admin/rounds/save",
+          listFields(contest.getId, images.map(_.title).mkString("\n")))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        // file 3 never reaches the jurors: taken out before the distribution, then deleted on Commons
+        DB.autoCommit { implicit s =>
+          sql"DELETE FROM round_image WHERE round_id = ${round.getId} AND page_id = 3".update()
+          sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
+        }
+        val service = app.injector.instanceOf[RoundService]
+        service.distributeReviewed(round.getId, admin.id, jurors = Some(Seq(juror.getId)), distribution = Some(1))
+        service.distributeNewFiles(round.getId, admin.id)
+        val latest = service.distributionJob(round.getId).get
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        (Round.findById(round.getId).get.distributing must beFalse) and (RoundDistributionHandler.distributeMode(latest) must beTrue) and
+          (review.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F3.jpg"))
+      }
+    }
+
+    "show an older round's source as its settings establish it, never a guessed one" in {
+      val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(images)
+        val service = app.injector.instanceOf[RoundService]
+        val first = service.submit(Round(None, 0, Some("Old one"), contest.getId, active = true), Nil, review = true).round
+        val second = service.submit(Round(None, 0, Some("Old two"), contest.getId, active = true,
+          previous = Some(first.getId.toString)), Nil, review = true).round
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val rounds = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
+        def summary(r: Round) = rounds.select(s"#round-${r.getId} .round-source-summary").text
+        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${second.getId}&contestId=${contest.getId}")))
+        (summary(first) === messages("round.source.summary.legacy")) and
+          (summary(second) === messages("round.source.summary.previous")) and
+          (edit.select("input[name=sourceMode][value=previous][checked]").size === 1) and
+          (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single()) must beSome(0))
+      }
+    }
+
+    "mark a listed file the tool holds as deleted on Commons, so that count and fill agree" in {
+      val one = Image(101L, "File:One.jpg", None, None, 1000, 800)
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(one))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        imageDao.batchInsert(Seq(one))
+        DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 101".update())
+        status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val sourceId = DistributionSource.currentList(round.getId).get
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$sourceId")))
+        val label = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.status.deleted")
+        (dispositions(sourceId) === Seq(101L -> "deleted")) and (inRound(round.getId) must beEmpty) and
+          (app.injector.instanceOf[RoundDistributionHandler].countNew(round.getId) === 0L) and
+          (page.select("#round-source-lines tbody td").asScala.map(_.text).toSeq must contain(label))
+      }
+    }
+
+    "store no shared file row for a listed file that is not eligible" in {
+      val files = Seq(FakeFile(Image(101L, "File:Big.jpg", None, None, 2000, 1600)),
+        FakeFile(Image(102L, "File:Small.jpg", None, None, 100, 80)))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val fields = listFields(contest.getId, "File:Big.jpg\nFile:Small.jpg").map {
+          case ("minMpx", _) => "minMpx" -> "1"; case p => p
+        }
+        status(postAs(app, Some(admin.email), "/admin/rounds/save", fields)) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val stored = DB.readOnly(implicit s => sql"SELECT page_id FROM images ORDER BY page_id".map(_.long(1)).list())
+        (dispositions(DistributionSource.currentList(round.getId).get) === Seq(101L -> "eligible", 102L -> "ineligible")) and
+          (stored === Seq(101L))
+      }
+    }
+
+    "keep only a round's latest source versions when it is re-applied again and again" in {
+      val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val reapplied = (1 to 4).map(_ =>
+          status(postAs(app, Some(admin.email), "/admin/rounds/save", reapplyFields(round, "File:One.jpg"))))
+        val versions = DB.readOnly(implicit s => sql"SELECT id FROM round_source WHERE round_id = ${round.getId} ORDER BY id"
+          .map(_.long(1)).list())
+        (reapplied === Seq.fill(4)(SEE_OTHER)) and (versions.size === 3) and
+          (DistributionSource.currentList(round.getId) === versions.lastOption) and (inRound(round.getId) === Set(101L))
       }
     }
 
@@ -357,6 +495,10 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
     sql"SELECT outcome, page_id FROM round_source_input WHERE source_id = $id ORDER BY line_number"
       .map(rs => rs.string(1) -> rs.longOpt(2)).list()
   }
+
+  private def dispositions(sourceId: Long): Seq[(Long, String)] = DB.readOnly(implicit s =>
+    sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"
+      .map(rs => rs.long(1) -> rs.string(2)).list())
 
   private def inRound(roundId: Long): Set[Long] = RoundImageJdbc.byRound(roundId).map(_.pageId).toSet
 

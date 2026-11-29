@@ -843,7 +843,9 @@ class RoundDistributionHandler @Inject() (
     val roundId = roundIdOf(job)
     val sourceId = c.listSource.getOrElse(throw new IllegalStateException(s"Job ${job.id}: no list to resolve"))
     DistributionSource.pendingLines(sourceId, 1).headOption match {
-      case None => continue(st.copy(phase = if (reapplyMode(job)) Phase.Scan else Phase.Distribute, cursor = 0L))
+      // the lookup's progress set aside: the fill counts its own
+      case None => continue(st.copy(phase = if (reapplyMode(job)) Phase.Scan else Phase.Distribute, cursor = 0L,
+        total = None, candidatesSeen = 0L))
       // prepared for other lines: the next turn prepares these
       case Some((line, _)) if !resolveChunks.get(job.id).exists(_.firstLine == line) => continue(st)
       case Some(_) =>
@@ -870,35 +872,44 @@ class RoundDistributionHandler @Inject() (
           (number, outcome, file)
         }
         val named = outcomes.collect { case (_, "found" | "renamed", Some(file)) => file }
-        val namedIds = named.map(_.pageId)
-        // only the files a line names; one not stored is inserted, a stored one is not changed
-        val stored = ImageJdbc.findByPageIds(namedIds)
-        ImageJdbc.insertIgnore(named.filterNot(i => stored.contains(i.pageId)))
-        // their first uploads Commons answered, on the shared rows not checked yet (the files' rows
-        // for update in page order, after the round), then as the rows have them now, for the version
-        val namedSet = namedIds.toSet
-        FirstUploadIntake.write(chunk.firstUploads.found.filter { case (id, _) => namedSet(id) })
-        val uploads = FirstUploadJdbc.find(namedIds)
+        val stored = ImageJdbc.findByPageIds(named.map(_.pageId))
         val passing = c.filter(named.map(i => ImageWithRating(i, Nil))).map(_.pageId).toSet
-        val inExcluded = if (named.isEmpty || c.excluded.isEmpty) Set.empty[Long]
+        val ids = named.map(_.pageId)
+        val inExcluded = if (ids.isEmpty || c.excluded.isEmpty) Set.empty[Long]
           else sql"""SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded})
-                     AND page_id IN (${named.map(_.pageId)})""".map(_.long(1)).list().toSet
+                     AND page_id IN ($ids)""".map(_.long(1)).list().toSet
+        // a stored file the tool has marked deleted on Commons (Commons gave it now: restored, not yet
+        // re-checked) is taken by no fill until it is restored: said so, never counted eligible
+        val markedDeleted = if (ids.isEmpty) Set.empty[Long]
+          else sql"SELECT page_id FROM images WHERE page_id IN ($ids) AND deleted_at IS NOT NULL".map(_.long(1)).list().toSet
+        def disposition(id: Long) =
+          if (markedDeleted(id)) "deleted" else if (passing(id) && !inExcluded(id)) "eligible" else "ineligible"
+        // only an eligible file needs a shared row (the fill joins it); a stored one is not changed
+        ImageJdbc.insertIgnore(named.filter(i => disposition(i.pageId) == "eligible" && !stored.contains(i.pageId)))
+        // their first uploads Commons answered: on the shared rows not checked yet (the files' rows for
+        // update in page order, after the round), and in the version: as the shared row has them, else
+        // as Commons gave them (a file with no shared row, not eligible)
+        val idSet = ids.toSet
+        val fetched = chunk.firstUploads.found.filter { case (id, _) => idSet(id) }
+        FirstUploadIntake.write(fetched)
+        val uploads = fetched ++ FirstUploadJdbc.find(ids).map { case (id, f) => id -> CommonsSource.FirstUpload(f.at, f.uploader) }
         named.foreach { image =>
           val info = Json.stringify(Json.toJson(image)(RoundSourceSnapshot.imageFormat))
           val local = stored.get(image.pageId).map(i => Json.stringify(Json.toJson(i)(RoundSourceSnapshot.imageFormat)))
-          val disposition = if (passing(image.pageId) && !inExcluded(image.pageId)) "eligible" else "ineligible"
           val upload = uploads.get(image.pageId)
           val uploadMs = upload.flatMap(_.at).map(_.toEpochMilli)
           sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition,
                   first_upload_ms, original_uploader, first_upload_checked)
-                VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, $disposition,
+                VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, ${disposition(image.pageId)},
                   $uploadMs, ${upload.flatMap(_.uploader)}, ${upload.isDefined})""".update()
         }
         outcomes.foreach { case (number, outcome, file) =>
           sql"""UPDATE round_source_input SET outcome = $outcome, page_id = ${file.map(_.pageId)}
                 WHERE source_id = $sourceId AND line_number = $number AND outcome = 'pending'""".update()
         }
-        continue(st)
+        // the job page's progress: the list's lines looked up of all
+        val total = st.total.getOrElse(DistributionSource.lineCount(sourceId))
+        continue(st.copy(total = Some(total), candidatesSeen = st.candidatesSeen + chunk.lines.size))
     }
   }
 
@@ -1823,6 +1834,11 @@ object DistributionSource {
   def pendingLines(sourceId: Long, limit: Int)(implicit session: DBSession): Seq[(Int, String)] =
     sql"""SELECT line_number, submitted FROM round_source_input WHERE source_id = $sourceId AND outcome = 'pending'
           ORDER BY line_number LIMIT $limit""".map(rs => rs.int(1) -> rs.string(2)).list()
+
+  /** A list version's lines still to look up when its lookup began (those looked up and those left). */
+  def lineCount(sourceId: Long)(implicit session: DBSession): Long =
+    sql"SELECT COUNT(*) FROM round_source_input WHERE source_id = $sourceId AND outcome NOT IN ('unreadable', 'duplicate')"
+      .map(_.long(1)).single().getOrElse(0L)
 
   def hasPending(sourceId: Long)(implicit session: DBSession = AutoSession): Boolean =
     pendingLines(sourceId, 1).nonEmpty
