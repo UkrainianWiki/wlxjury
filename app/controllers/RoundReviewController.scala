@@ -106,7 +106,8 @@ class RoundReviewController @Inject() (
             nextStep = nextStep,
             // step 2's heading once the matching has ended: the contest's files (a count over its
             // category), read only then, not on each view while the files are being matched
-            contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L
+            contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
+            source = services.distribution.RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId)
           )
           Secured.switchingContest(sessionUser, user)(
             Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
@@ -412,7 +413,8 @@ final case class RoundReview(
     links: services.RoundLineage.Links = services.RoundLineage.Links.empty,
     nextStep: Option[RoundNextStep] = None,
     /** The contest's files (step 2's heading), if it is being set up. */
-    contestFiles: Long = 0L
+    contestFiles: Long = 0L,
+    source: Option[services.distribution.RoundSourceSnapshot.Summary] = None
 ) {
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
 }

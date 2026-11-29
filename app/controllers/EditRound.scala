@@ -40,7 +40,11 @@ case class EditRound(
     // "Also give out the N files waiting for a juror" with "Distribute new files" (round-editing
     // plan §7), off by default
     topUpWaiting: Boolean = false,
-    trackShown: Boolean = true
+    trackShown: Boolean = true,
+    sourceMode: Option[String] = None,
+    sourceId: Option[Long] = None,
+    sourceFileList: Option[String] = None,
+    sourceControlsShown: Boolean = false
 )
 
 object EditRound {
@@ -234,9 +238,14 @@ object EditRound {
       // (RoundsFilter.fromForm reads a posted field first). At most TrackMaxLength code points, as
       // Round.trackLabel cuts it
       "trackLabel" -> optional(text.verifying(trackLabelLength)),
-      "trackShown" -> boolean
+      "trackShown" -> boolean,
+      "sourceMode" -> optional(text),
+      "sourceId" -> optional(longNumber(min = 1)),
+      "sourceFileList" -> optional(text),
+      "sourceControlsShown" -> boolean
     )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
-        worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown) => {
+        worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
+        sourceId, sourceFileList, sourceControlsShown) => {
       val configured = (selected, combine.flatMap(CategoryCombine.parse)) match {
         // the round form's two boxes and its choice: the rule they mean, stored as the operation
         // select stored it (an exclusion's category as the first operand)
@@ -264,19 +273,34 @@ object EditRound {
         worstMark = worstMark && worstMarkShown, excludeRounds = excludeRoundIdsOf(excludeRounds),
         track = Round.trackLabel(track)),
         averageRuleShown = averageRule.isDefined, worstMarkShown = worstMarkShown, topUpWaiting = topUpWaiting,
-        trackShown = trackShown)
+        trackShown = trackShown, sourceMode = sourceMode, sourceId = sourceId,
+        sourceFileList = sourceFileList.filter(_.trim.nonEmpty), sourceControlsShown = sourceControlsShown)
     })(edit => Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
       edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam), edit.round.rejectedByFilter.map(_.toString),
       edit.round.criterionIds.map(_.toString), edit.criteriaShown, edit.round.halfStar,
       Some(edit.round.averageRule.param), edit.round.worstMark, edit.worstMarkShown,
       Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(_ => edit.round.prevRejectedMode.param)),
       Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(rejectionFilterValue(edit.round.prevRejectedMode, _))),
-      edit.round.excludeRounds.map(_.toString), edit.topUpWaiting, edit.round.track, edit.trackShown)))
+      edit.round.excludeRounds.map(_.toString), edit.topUpWaiting, edit.round.track, edit.trackShown, edit.sourceMode,
+      edit.sourceId, edit.sourceFileList, edit.sourceControlsShown)))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)
       .verifying(validWorstMark)
       .verifying(validExcludedRounds)
+      .verifying("round.source.mode.required", edit =>
+        ((!edit.sourceControlsShown && edit.sourceMode.isEmpty) || edit.sourceMode.exists {
+          case "all"      => edit.round.previousIds.isEmpty
+          case "category" => edit.round.previousIds.isEmpty &&
+            edit.round.categoryRule.first.isDefined &&
+            edit.round.categoryRule.operation != CategoryOperation.Exclude &&
+            edit.round.categoryRule.operation != CategoryOperation.Unrestricted
+          case "previous" => edit.round.previousIds.nonEmpty
+          case "list"     => edit.round.previousIds.isEmpty
+          case _          => false
+        }))
+      .verifying("round.source.list.required", edit => !edit.sourceMode.contains("list") ||
+        (edit.sourceFileList.nonEmpty && edit.round.previousIds.isEmpty))
   )
 
   /** The category boxes as the form shows them: `form` with the boxes' values in `source` and

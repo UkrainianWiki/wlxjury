@@ -1,0 +1,34 @@
+@import controllers.{Global, Pager, RoundSourceController}
+@import db.scalikejdbc.User
+@import org.intracer.wmua.Image
+@(user: User, contestId: Long, sourceId: Long, pager: Pager, entries: Seq[RoundSourceController.Entry], lines: Seq[RoundSourceController.InputLine], report: Boolean)(implicit messages: Messages, request: RequestHeader)
+
+@mainAdmin("round.source.checked", user, contestId = Some(contestId),
+    pager = pagerNav(pager, page => routes.RoundSourceController.browse(sourceId, page, report).url)) {
+    <h1 class="h4">@Messages("round.source.checked")</h1>
+    <p><a href="@routes.RoundSourceController.browse(sourceId, 1, !report)">@Messages(if(report) "round.source.browse" else "round.source.report")</a></p>
+    @if(report) {
+    <table class="table">
+        <caption>@Messages("round.source.report")</caption>
+        <thead><tr><th scope="col">@Messages("round.source.line")</th><th scope="col">@Messages("file")</th><th scope="col">@Messages("round.source.status")</th></tr></thead>
+        <tbody>@for(line <- lines) { <tr><td>@line.number</td><td>@line.submitted</td><td>@Messages("round.source.outcome." + line.outcome)</td></tr> }</tbody>
+    </table>
+    } else {
+    <table class="table">
+        <caption>@Messages("round.source.browse")</caption>
+        <thead><tr><th scope="col">@Messages("file")</th><th scope="col">@Messages("round.source.status")</th></tr></thead>
+        <tbody>
+        @for(entry <- entries) {
+            <tr>
+                <td>
+                    @for(src <- entry.thumbnail) { <img class="source-thumbnail" src="@src" alt="" loading="lazy"> }
+                    <a href="@Global.commonsPageUrl(Image(entry.pageId, entry.title))" target="_blank" rel="noopener">@entry.title</a>
+                    @if(entry.localDifferent) { <span data-metadata-diff="true">@Messages("round.source.local.diff")</span> }
+                </td>
+                <td>@Messages("round.source.status." + entry.disposition)</td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    }
+}

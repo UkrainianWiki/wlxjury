@@ -262,7 +262,7 @@ class RoundDistributionHandler @Inject() (
         try Right(contexts.getOrElseUpdate(job.id,
             context(roundIdOf(job), Some(jobAverageRules(job)), Some(jobRejectedMode(job)),
               distribute = distributeMode(job), checkPrevious = !listOnly(job) && !distributeMode(job),
-              checkJurors = !fillOnly(job))))
+              checkJurors = !fillOnly(job), sourceId = (job.params \ "sourceId").asOpt[Long], jobSource = true)))
         catch { case refusal: ExcludeRoundsRefused => Left(refusal) }
     }
 
@@ -294,9 +294,11 @@ class RoundDistributionHandler @Inject() (
   private def context(roundId: Long, averageRules: Option[Long => AverageRule],
       rejectedMode: Option[RejectedMode] = None, countOnly: Boolean = false, distribute: Boolean = false,
       checkPrevious: Boolean = true, checkJurors: Boolean = true,
-      categoryIds: Option[(Iterable[Long], Iterable[Long])] = None): Context =
+      categoryIds: Option[(Iterable[Long], Iterable[Long])] = None, sourceId: Option[Long] = None,
+      jobSource: Boolean = false): Context =
     contextFor(Round.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found")),
-      averageRules, rejectedMode, countOnly, distribute, checkPrevious, checkJurors, categoryIds)
+      averageRules, rejectedMode, countOnly, distribute, checkPrevious, checkJurors, categoryIds,
+      sourceId = sourceId, jobSource = jobSource)
 
   /** [[context]] of `round` as given: a stored round's, or the round form's settings as posted (the cut
     * picker's ranking of a round not saved yet: no jurors, read only). `categoryIds`: its category
@@ -305,7 +307,8 @@ class RoundDistributionHandler @Inject() (
   private def contextFor(round: Round, averageRules: Option[Long => AverageRule],
       rejectedMode: Option[RejectedMode], countOnly: Boolean, distribute: Boolean,
       checkPrevious: Boolean, checkJurors: Boolean,
-      categoryIds: Option[(Iterable[Long], Iterable[Long])] = None, includeVoteChoices: Boolean = false): Context = {
+      categoryIds: Option[(Iterable[Long], Iterable[Long])] = None, includeVoteChoices: Boolean = false,
+      sourceId: Option[Long] = None, jobSource: Boolean = false): Context = {
     val prevRounds = RoundDistributionHandler.previousRounds(round)
       .map(p => averageRules.filterNot(_ => p.isBinary).fold(p)(rules => p.copy(averageRule = rules(p.getId))))
     // a job's run refuses a round to leave out that is being distributed itself (its files still
@@ -360,6 +363,7 @@ class RoundDistributionHandler @Inject() (
       topOrder = prev.filter(_.isBinary).flatMap(_ => round.topBinaryOrder),
       categoryId =
         if (prevRounds.isEmpty) ContestJuryJdbc.findById(round.contestId).flatMap(_.categoryId) else None,
+      listSource = if (jobSource) sourceId else round.id.flatMap(DistributionSource.currentList),
       // a file's row of each previous round is scored by that round's ([[DistributionSource.rank]])
       denominators = prevRounds.map(p => p.getId -> denominatorOf(p)),
       excluded = excluded,
@@ -443,8 +447,10 @@ class RoundDistributionHandler @Inject() (
     * (round lineage §2.6: an admin cancelled its creation job), by the admin who cancelled it.
     */
   override def onCancelled(job: Job, ctx: StepContext): JsObject = {
-    val ended = end(job, ctx)
     implicit val session: DBSession = ctx.session
+    lockRounds(stateOf(job).frozen :+ roundIdOf(job))
+    if (!sourceIsCurrent(job)) throw JobScheduler.CancelRefusal("round.source.stale")
+    val ended = end(job, ctx)
     val roundId = roundIdOf(job)
     // locked by end, which runs first
     val distributing = sql"SELECT distributing FROM round WHERE id = $roundId".map(_.boolean(1)).single().getOrElse(false)
@@ -506,6 +512,7 @@ class RoundDistributionHandler @Inject() (
       else Round.findById(roundId).map(_.previousIds).getOrElse(Nil)
     // the round too, as creating the job locks it (RoundConflicts.disqualify)
     Round.lock((st.frozen ++ prevIds) :+ roundId)
+    if (!sourceIsCurrent(job)) throw JobScheduler.RetryRefusal("round.source.stale")
     // a fill queued on a round in review (a re-apply, "Distribute new files" there) only while it still is:
     // distributed since, its files would go to no juror, and a re-apply would delete files of an open round
     if (fillOnly(job) && fromReview(job)) Round.findById(roundId).filterNot(_.inReview).foreach { round =>
@@ -546,10 +553,23 @@ class RoundDistributionHandler @Inject() (
   def step(job: Job, ctx: StepContext): StepResult = {
     implicit val session: DBSession = ctx.session
     val roundId = roundIdOf(job)
+    if (!sourceIsCurrent(job))
+      return refused(job, ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"),
+        "round source changed since job was queued"))
+    // A checked list is an immutable selection. Fail rather than silently dropping a
+    // reviewed file if its source or its shared image row disappears between steps.
+    (job.params \ "sourceId").asOpt[Long].foreach { sourceId =>
+      if (!DistributionSource.checkedListAvailable(sourceId, roundId))
+        return refused(job, ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"),
+          "checked source no longer available"))
+    }
     val c = contextOf(job) match {
       case Right(context) => context
       case Left(refusal)  => return refused(job, refusal)
     }
+    if (c.listSource.exists(id => !checkedEligibilityCurrent(id, c)))
+      return refused(job, ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"),
+        "checked source eligibility changed"))
     val st = stateOf(job) match {
       case s if s.imagesBefore.isEmpty =>
         val total = imageCount(roundId)
@@ -922,6 +942,28 @@ class RoundDistributionHandler @Inject() (
     */
   private def imageCount(roundId: Long)(implicit session: DBSession): Long = RoundImageJdbc.countAll(roundId)
 
+  /** A fill can act only on the source version it was queued against, including legacy absence. */
+  private def sourceIsCurrent(job: Job)(implicit session: DBSession): Boolean =
+    if (listOnly(job) || distributeMode(job)) true
+    else {
+      val pinned = (job.params \ "sourceVersion").asOpt[Long].orElse((job.params \ "sourceId").asOpt[Long])
+      pinned == DistributionSource.currentSource(roundIdOf(job)).map(_._1)
+    }
+
+  /** Refuse a changed eligibility decision rather than silently narrowing the reviewed list. */
+  private def checkedEligibilityCurrent(sourceId: Long, c: Context)(implicit session: DBSession): Boolean =
+    try {
+      val checked = sql"""SELECT page_id, checked_info FROM round_source_file
+        WHERE source_id = $sourceId AND disposition = 'eligible' ORDER BY page_id"""
+        .map(rs => rs.long(1) -> Json.parse(rs.string(2)).as[Image](RoundSourceSnapshot.imageFormat)).list()
+      val ids = checked.map(_._1).toSet
+      val passing = c.filter(checked.map { case (_, image) => ImageWithRating(image, Nil) }).map(_.pageId).toSet
+      val excluded = if (ids.isEmpty || c.excluded.isEmpty) Set.empty[Long] else
+        sql"SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded}) AND page_id IN (${ids.toSeq})"
+          .map(_.long(1)).list().toSet
+      ids.nonEmpty && checked.forall { case (id, image) => id == image.pageId } && passing == ids && excluded.isEmpty
+    } catch { case NonFatal(_) => false }
+
   /** The round's images the galleries show: those `in` it. */
   private def visibleImageCount(roundId: Long)(implicit session: DBSession): Long = RoundImageJdbc.countIn(roundId)
 
@@ -941,12 +983,14 @@ class RoundDistributionHandler @Inject() (
   }
 
   private def estimate(c: Context, st: DistributionState)(implicit session: DBSession): Long =
-    if (c.topN.isDefined) st.ranked.size.toLong
+    if (c.listSource.isDefined) DistributionSource.listCount(c.listSource.get, c.excluded)
+    else if (c.topN.isDefined) st.ranked.size.toLong
     else if (c.prevRounds.nonEmpty) DistributionSource.previousCount(c.prevRounds.flatMap(_.id), c.votes, c.excluded)
     else c.categoryId.fold(0L)(DistributionSource.categoryCount(_, c.excluded))
 
   private def nextWindow(c: Context, st: DistributionState)(implicit session: DBSession): Window =
-    if (c.topN.isDefined) {
+    if (c.listSource.isDefined) DistributionSource.listWindow(c.listSource.get, st.cursor, c.windowSize, c.excluded)
+    else if (c.topN.isDefined) {
       val ids = st.ranked.iterator.filter(_ > st.cursor).take(c.windowSize).toSeq
       Window(ids.size, ids.lastOption.getOrElse(st.cursor), ids)
     } else if (c.prevRounds.nonEmpty)
@@ -960,7 +1004,9 @@ class RoundDistributionHandler @Inject() (
   private def candidates(c: Context, roundId: Long, from: Long, to: Long, restrictTo: Option[Seq[Long]] = None)(implicit
       session: DBSession
   ): Seq[ImageWithRating] =
-    if (c.prevRounds.nonEmpty)
+    if (c.listSource.isDefined)
+      DistributionSource.listCandidates(c.listSource.get, roundId, from, to, c.excluded, restrictTo)
+    else if (c.prevRounds.nonEmpty)
       DistributionSource.previousCandidates(c.prevRounds.flatMap(_.id), c.votes, from, to, roundId, c.excluded, restrictTo)
     else c.categoryId.fold(Seq.empty[ImageWithRating])(
       DistributionSource.categoryCandidates(_, from, to, roundId, c.excluded, restrictTo))
@@ -975,13 +1021,26 @@ class RoundDistributionHandler @Inject() (
     countNewIn(round, pickerCategoryIds(round))
   }
 
+  /** Preview a list with the same per-image filters as a fill, without writing membership. */
+  def previewList(round: Round, images: Seq[Image]): Set[Long] = {
+    require(round.previousIds.isEmpty, "a list source cannot also select previous rounds")
+    val c = contextFor(round, None, None, countOnly = true, distribute = false,
+      checkPrevious = false, checkJurors = false)
+    val passed = c.filter(images.map(i => ImageWithRating(i, Nil))).map(_.image.pageId).toSet
+    val excluded = if (passed.isEmpty || c.excluded.isEmpty) Set.empty[Long] else DB.readOnly { implicit s =>
+      sql"SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded}) AND page_id IN (${passed.toSeq})"
+        .map(_.long(1)).list().toSet
+    }
+    passed -- excluded
+  }
+
   private def countNewIn(round: Round, categoryIds: (Iterable[Long], Iterable[Long])): Long =
     DB.readOnly { implicit session =>
     val roundId = round.getId
     // "Count new files": as a distribution queued now would, by the previous round's rule
     val c = contextFor(round, None, None, countOnly = true, distribute = false, checkPrevious = true,
       checkJurors = true, categoryIds = Some(categoryIds))
-    if (c.topN.isDefined) {
+    if (c.topN.isDefined && c.listSource.isEmpty) {
       val ranked = DistributionSource.rank(c.prevRounds.flatMap(_.id), c.votes, c.denominators, c.topN.get, c.filter,
         c.topOrder, c.excluded)
       ranked.grouped(MaxWindow).map(ids => DistributionSource.imagesIn(ids, roundId).size.toLong).sum
@@ -1231,6 +1290,7 @@ object RoundDistributionHandler {
       topN: Option[Int],
       topOrder: Option[BinaryOrder],
       categoryId: Option[Long],
+      listSource: Option[Long],
       // each previous round's: a file's row of a round is scored in it
       denominators: Seq[(Long, Denominator)],
       // "Leave out files that are in round(s)" (V95): their files are no candidates, in every query
@@ -1628,6 +1688,47 @@ object DistributionSource {
     * one row per file instead of per vote.
     */
   private def unfiltered(votes: PrevVotes): Boolean = !votes.rated && votes.rejectedBy.isEmpty
+
+  /** A missing source row is legacy, including jobs created by older versions. */
+  def currentSource(roundId: Long)(implicit session: DBSession = AutoSession): Option[(Long, String)] =
+    sql"SELECT id, mode FROM round_source WHERE round_id = $roundId ORDER BY id DESC LIMIT 1"
+      .map(rs => rs.long(1) -> rs.string(2)).single()
+
+  def currentList(roundId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
+    currentSource(roundId).collect { case (id, "list") => id }
+
+  def checkedListAvailable(sourceId: Long, roundId: Long)(implicit session: DBSession): Boolean = {
+    val source = sql"SELECT id FROM round_source WHERE id = $sourceId AND round_id = $roundId AND mode = 'list'"
+      .map(_.long(1)).single().isDefined
+    val counts = sql"""SELECT COUNT(*), SUM(CASE WHEN i.page_id IS NULL OR i.deleted_at IS NOT NULL THEN 1 ELSE 0 END)
+      FROM round_source_file sf LEFT JOIN images i ON i.page_id = sf.page_id
+      WHERE sf.source_id = $sourceId AND sf.disposition = 'eligible'"""
+      .map(rs => rs.long(1) -> rs.longOpt(2).getOrElse(0L)).single().getOrElse(0L -> 0L)
+    source && counts._1 > 0 && counts._2 == 0
+  }
+
+  def listCount(sourceId: Long, excluded: Seq[Long])(implicit session: DBSession): Long =
+    sql"""SELECT COUNT(*) FROM round_source_file sf WHERE sf.source_id = $sourceId AND sf.disposition = 'eligible'
+          ${notInExcluded(excluded, sqls"sf.page_id")}""".map(_.long(1)).single().getOrElse(0L)
+
+  def listWindow(sourceId: Long, cursor: Long, size: Int, excluded: Seq[Long])(implicit session: DBSession): Window =
+    sql"""SELECT COUNT(*), MAX(page_id) FROM
+          (SELECT sf.page_id FROM round_source_file sf WHERE sf.source_id = $sourceId AND sf.disposition = 'eligible' AND sf.page_id > $cursor
+           ${notInExcluded(excluded, sqls"sf.page_id")} ORDER BY sf.page_id LIMIT $size) w"""
+      .map(rs => Window(rs.int(1), rs.longOpt(2).getOrElse(cursor))).single().getOrElse(Window.empty)
+
+  def listCandidates(sourceId: Long, roundId: Long, from: Long, to: Long, excluded: Seq[Long],
+      restrictTo: Option[Seq[Long]])(implicit session: DBSession): Seq[ImageWithRating] =
+    sql"""SELECT ${i.result.*}, sf.checked_info FROM round_source_file sf JOIN images i ON i.page_id = sf.page_id
+          WHERE sf.source_id = $sourceId AND sf.disposition = 'eligible' AND sf.page_id > $from AND sf.page_id <= $to
+            AND i.deleted_at IS NULL AND ${inWindow(roundId, restrictTo, sqls"sf.page_id")}
+            ${notInExcluded(excluded, sqls"sf.page_id")} ORDER BY sf.page_id"""
+      .map { rs =>
+        val cached = rs.stringOpt("checked_info").getOrElse(throw new IllegalStateException("checked source metadata missing"))
+        val image = Json.parse(cached).as[Image](RoundSourceSnapshot.imageFormat)
+        if (image.pageId != ImageJdbc(i)(rs).pageId) throw new IllegalStateException("checked source identity changed")
+        ImageWithRating(image, Seq.empty)
+      }.list()
 
   def categoryCount(categoryId: Long, excluded: Seq[Long])(implicit session: DBSession): Long =
     sql"""SELECT COUNT(*) FROM category_members cm WHERE cm.category_id = $categoryId

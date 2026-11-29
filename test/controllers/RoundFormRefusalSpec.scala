@@ -105,6 +105,59 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
 
   "a refused new round's save" should {
 
+    "offer explicit file sources with no choice selected" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val page = doc(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=${contest.getId}"))
+        val modes = page.select("input[name=sourceMode]")
+        (modes.asScala.map(_.attr("value")).toSet === Set("all", "category", "previous", "list")) and
+          (page.select("input[name=sourceMode][checked]").size === 0) and
+          (page.select("input[name=sourceControlsShown][value=true]").size === 1) and
+          (page.select("textarea[name=sourceFileList]").size === 1) and
+          (page.select("button[name=sourceCheckUi]").size === 1)
+      }
+    }
+
+    "store the explicit all-contest source when creating a round" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val saved = save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "all"): _*)
+        val result = status(saved)
+        val source = scalikejdbc.DB.readOnly { implicit s =>
+          import scalikejdbc._
+          sql"SELECT mode FROM round_source WHERE contest_id = ${contest.getId} AND round_id IS NOT NULL"
+            .map(_.string(1)).list()
+        }
+        (result === SEE_OTHER) and (source === Seq("all"))
+      }
+    }
+
+    "refuse source choices without their required inputs" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val previous = inReview(contest)
+        val allWithPrevious = status(save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "all", "previousRound[0]" -> previous.getId.toString): _*))
+        val missingPrevious = status(save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "previous"): _*))
+        val missingCategory = status(save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "category"): _*))
+        val exclusionOnly = status(save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "category", "excludeCategory" -> "Category:Absent"): _*))
+        Seq(allWithPrevious, missingPrevious, missingCategory, exclusionOnly) === Seq.fill(4)(BAD_REQUEST)
+      }
+    }
+
+    "refuse an empty explicit list source without creating a round" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val refused = save(app, "admin@example.com", newRound(contest, token(),
+          "sourceMode" -> "list", "fileList" -> ""): _*)
+        (status(refused) === BAD_REQUEST) and (Round.findByContest(contest.getId) must beEmpty)
+      }
+    }
+
     "come back as the GET's form: its token, the regions menu, every error at the top and at its field, Media filtering open" in {
       testDbApp { implicit app =>
         val contest = setUp()

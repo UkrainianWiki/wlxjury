@@ -126,6 +126,21 @@ class RoundReviewJurorsReapplySpec extends Specification with TestDb with Before
 
   "re-applying filters" should {
 
+    "refuse changed filters for a list source until the list is checked again" in {
+      val (contest, _) = setUp(4)
+      val service = TestRoundServices.roundService()
+      val r = service.submit(newRound(contest, "List"), Nil, None, review = true).round.getId
+      val before = rows(r)
+      val checked = controllers.EditRound(round(r), Nil, sourceFileList = Some("File:Image1.jpg"))
+      DB.autoCommit { implicit s =>
+        val settings = services.distribution.RoundSourceSnapshot.settings(checked)
+        sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode, settings_json)
+               VALUES ($r, ${contest.getId}, 1, 'list', $settings)""".update()
+      }
+      val result = service.reapplyFilters(round(r).copy(minMpx = Some(10)), Some(1L))
+      (result === RoundService.ReviewDistribution.Refused("round.source.stale", Nil)) and (rows(r) === before)
+    }
+
     "remove the fill files no longer passing, keep list and disqualified rows, add new matches, stay in review" in {
       val (contest, jurors) = setUp(8)
       // windows of one file: the scan and the fill each take several steps

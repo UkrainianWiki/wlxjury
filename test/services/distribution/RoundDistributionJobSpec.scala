@@ -207,6 +207,98 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
 
   "a round distribution job" should {
 
+    "refuse retry and cancellation of an obsolete initial fill without changing its round" in {
+      val (contest, _, jurors) = setUp(6, 2)
+      val h = new TestHandler(chunkRows = 2)
+      h.failBeforeChunk = Some(1)
+      val scheduler = TestRoundServices.inlineScheduler(h)
+      val service = new RoundService(Round, scheduler, h)
+      val roundId = service.submit(newRound(contest, "Old"), jurors.map(_.getId), None, review = false).round.getId
+      val job = jobOf(roundId)
+      DB.autoCommit { implicit s =>
+        sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES ($roundId, ${contest.getId}, ${jurors.head.getId}, 'all')".update()
+      }
+      val before = Round.findById(roundId).get
+      val retry = scheduler.retry(job.id)
+      val cancel = scheduler.cancelOrRefuse(job.id)
+      val after = Round.findById(roundId).get
+      (job.status === JobStatus.Failed) and (retry must beLeft) and (cancel must beLeft) and
+        (after.status === before.status) and (after.distributing === before.distributing) and
+        (JobJdbc.findById(job.id).get.status === JobStatus.Failed)
+    }
+
+    "refuse an unpinned legacy fill when the round gains an explicit source" in {
+      val (contest, _, jurors) = setUp(2, 2)
+      val round = roundDao.create(newRound(contest, "Legacy"))
+      round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+      val h = new TestHandler(chunkRows = 2)
+      h.beforePrepare = Some { job =>
+        DB.autoCommit { implicit s =>
+          sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'all')".update()
+        }
+        job
+      }
+      inlineService(h).distributeNewFiles(round.getId)
+      (jobOf(round.getId).status === JobStatus.Failed) and (pageIds(round.getId) must beEmpty)
+    }
+
+    "refuse a queued list job if the round source changes" in {
+      val (contest, imgs, jurors) = setUp(6, 2)
+      val round = roundDao.create(newRound(contest, "List"))
+      round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+      DB.autoCommit { implicit s =>
+        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        imgs.take(2).foreach { image =>
+          val info = Json.stringify(Json.toJson(image)(RoundSourceSnapshot.imageFormat))
+          sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, ${image.pageId}, $info, 'eligible')".update()
+        }
+      }
+      val h = new TestHandler(chunkRows = 2)
+      h.beforePrepare = Some { job =>
+        DB.autoCommit { implicit s =>
+          val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+          imgs.slice(2, 4).foreach { image =>
+            val info = Json.stringify(Json.toJson(image)(RoundSourceSnapshot.imageFormat))
+            sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, ${image.pageId}, $info, 'eligible')".update()
+          }
+        }
+        job
+      }
+      inlineService(h).distributeNewFiles(round.getId)
+      (jobOf(round.getId).status === JobStatus.Failed) and (pageIds(round.getId) must beEmpty)
+    }
+
+    "fail a checked source job if current filters exclude a reviewed file" in {
+      val (contest, imgs, jurors) = setUp(2, 2)
+      val round = roundDao.create(newRound(contest, "List").copy(minMpx = Some(99)))
+      round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+      DB.autoCommit { implicit s =>
+        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        val info = Json.stringify(Json.toJson(imgs.head)(RoundSourceSnapshot.imageFormat))
+        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 1, $info, 'eligible')".update()
+      }
+      inlineService(new TestHandler(chunkRows = 2)).distributeNewFiles(round.getId)
+      (jobOf(round.getId).status === JobStatus.Failed) and (pageIds(round.getId) must beEmpty)
+    }
+
+    "fail a checked source job if a reviewed file is deleted before it runs" in {
+      val (contest, imgs, jurors) = setUp(2, 2)
+      val round = roundDao.create(newRound(contest, "List"))
+      round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+      DB.autoCommit { implicit s =>
+        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        val info = Json.stringify(Json.toJson(imgs.head)(RoundSourceSnapshot.imageFormat))
+        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 1, $info, 'eligible')".update()
+      }
+      val h = new TestHandler(chunkRows = 2)
+      h.beforePrepare = Some { job =>
+        DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update())
+        job
+      }
+      inlineService(h).distributeNewFiles(round.getId)
+      (jobOf(round.getId).status === JobStatus.Failed) and (pageIds(round.getId) must beEmpty)
+    }
+
     "create a hidden round, distribute it in chunks, then show it to its jurors" in {
       val (contest, imgs, jurors) = setUp(20, 3)
       val created = inlineService(new TestHandler(chunkRows = 4)).createNewRound(newRound(contest, "R1"), jurors.map(_.getId))

@@ -1,21 +1,33 @@
 # Choosing a round's files
 
-The round form's **Media filtering** and its other ways to fill a round: earlier rounds' votes,
-categories, regions and sizes, a pasted list, and files added to the contest later.
+Choose a file source, then use **Media filtering** and the other controls to narrow the round's files.
 
 <a id="a-choose-files"></a>
 ## Choosing the round's files
 
-The **Media filtering** section of the form decides which of the contest's files go into the
-round. Leave a filter at its default to not use it. Filters add up: a file must pass all of them.
-A round for all the files takes no filters at all.
+Choose **File source** before saving a new round. No source is selected for you:
+
+- **All contest files** starts with the contest's current files; the choice shows their count.
+- **Category within contest files** starts with contest files in the category you enter under
+  **Media filtering**. A category used only to leave files out is a filter on **All contest files**.
+- **Previous round(s)** starts with the files of the earlier rounds you choose below.
+- **File list** starts only with the files in the list, including valid Commons files outside the
+  contest's set. Enter up to 1,000 non-empty lines, one file name or Commons link per line, and
+  choose **Check list**. Review the eligible and held counts, browse the checked files and their
+  input report, then save the round with that source. Missing, unreadable and unresolved lines are
+  reported; a list with no eligible file cannot be saved as a round. A checked draft expires after
+  one day. If a file's checked information differs from the shared file information, the review
+  says so; the checked information is used for this selection.
+
+The filters add up: a file must pass all applicable filters. Leave a filter at its default to not
+use it. A round for all contest files takes no filters at all. **Add files** is a separate operation:
+its extra files follow the existing add-files rules rather than becoming the source list.
 
 **From earlier rounds**
 
 - **Previous rounds**: take the files of one or more earlier rounds, which must all be rated the
   same way (all yes/no, all comments only, or all rated on the same scale with the same number
-  of criteria). With none chosen, the files come from the whole contest, and the filters below
-  that name earlier rounds don't apply. With several, each earlier round a file was in is
+  of criteria). With several, each earlier round a file was in is
   checked on its own, with its own jurors, votes and file score: a file is taken if it passes
   the filters in at least one of them.
 - **Selected by at least X jurors**: for earlier yes/no rounds. A file is taken when at least X
@@ -52,8 +64,9 @@ A round for all the files takes no filters at all.
 - **Minimum resolution (Mpx)** and **Minimum file size (MB)**: leave out small files.
 - **Special nomination**: only the files of one special nomination, for contests that have them.
 
-Most of these filters can only be set when the round is created. On an existing round the form
-shows them, but they can't be changed.
+While a round waits for review and has no votes, its source and filters can be changed and
+re-applied. To switch to a file list, check the list before applying it. For an existing list source,
+check the list again after changing its filters so previously held files can be reconsidered.
 
 <a id="a-leave-out-rounds"></a>
 **Example: the files of the previous round that didn't pass into round X.** Round Q-00 still has

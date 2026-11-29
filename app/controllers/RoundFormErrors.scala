@@ -41,6 +41,8 @@ object RoundFormErrors {
       Some("rejectionFilter")
     case EditRound.WorstMarkRatedOnly                     => Some("worstMark")
     case "files.list.unreadable"                          => Some("fileList")
+    case "round.source.mode.required"                     => Some("sourceMode")
+    case "round.source.list.required"                     => Some("sourceFileList")
     case k if Criterion.ErrorKeys(k)                      => Some("criteria")
     case k if ExcludeRoundsKeys(k)                        => Some("excludeRounds")
     case _                                                => None
@@ -88,6 +90,8 @@ object RoundFormErrors {
     case "specialNomination" => Some("special.nomination")
     case "excludeCoi"        => Some("coi.exclude")
     case "fileList"          => Some("add.files.list")
+    case "sourceMode"        => Some("round.source.heading")
+    case "sourceFileList"    => Some("round.source.list.input")
     case "distribution"      => Some("file.distribution")
     case "rates"             => Some("rating.type")
     case "averageRule"       => Some("round.average.rule")

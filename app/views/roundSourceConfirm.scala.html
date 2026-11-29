@@ -1,0 +1,27 @@
+@import db.scalikejdbc.User
+@import helper._
+@(user: User, contestId: Long, sourceId: Long, fields: Seq[(String, String)], titles: Seq[String], eligible: Int, held: Int, localDifferences: Int, missing: Int, unreadable: Int, unresolved: Int)(implicit messages: Messages, request: RequestHeader)
+
+@mainAdmin("round.source.review", user, contestId = Some(contestId)) {
+    <h1 class="h4">@Messages("round.source.review")</h1>
+    <p>@Messages("round.source.review.counts", eligible, held)</p>
+    @if(localDifferences > 0) { <p class="alert alert-info">@Messages("round.source.local.diff.count", localDifferences)</p> }
+    @if(missing + unreadable + unresolved > 0) {
+        <p class="alert alert-warning">@Messages("round.source.report.counts", missing, unreadable, unresolved)</p>
+    }
+    <ul>
+    @for(title <- titles) { <li>@title</li> }
+    </ul>
+    <p><a href="@routes.RoundSourceController.browse(sourceId)" target="_blank" rel="noopener">@Messages("round.source.browse")</a></p>
+    <p><a href="@routes.RoundSourceController.browse(sourceId, 1, true)" target="_blank" rel="noopener">@Messages("round.source.report")</a></p>
+    <form id="source-confirm" method="post" action="@routes.RoundController.saveRound()">
+        @csrfField()
+        @for((name, value) <- fields) { <input type="hidden" name="@name" value="@value"> }
+        <input type="hidden" name="sourceId" value="@sourceId">
+        @if(eligible > 0) {
+            <button type="submit" class="btn btn-primary">@Messages("round.source.apply")</button>
+        } else {
+            <p class="alert alert-warning">@Messages("round.source.no.eligible")</p>
+        }
+    </form>
+}

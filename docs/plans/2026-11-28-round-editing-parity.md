@@ -33,6 +33,15 @@ Apply file or assignment writes using the shared round dedupe key and existing l
 
 ## Delivery order
 
+**Implementation notes, 2026-11-29.** The maintainer requested that checked sources cache the
+resolved file information as well as stable Commons IDs. Keep that checked snapshot separate
+from the shared current image metadata and pin an immutable source version to each job. Record
+eligibility per checked version so a fresh check can reconsider previously held files. The
+existing `round_image` membership remains the record of files admitted to the round. Checked
+sources should also be browsable as a paged, read-only list before distribution, including
+eligible and held files; a draft is scoped to its checking admin, while a saved round's source
+follows the contest-scoped review visibility for admins and organizers. Apply remains admin-only.
+
 Sizes are relative and provisional. Ship R1 first and start the R3 metadata work alongside it. Ship the upload-window rule once the source evaluator and metadata are ready. R2 metadata fields can proceed independently, while its membership preview uses R1. R4 uses that preview, R5 uses the shared pause/apply rules, and R6 extends the checked-source and lifecycle work.
 
 ### R1. Make the source explicit and support a list-only round (M)
