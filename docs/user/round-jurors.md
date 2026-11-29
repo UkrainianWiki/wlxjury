@@ -129,7 +129,7 @@ one. Opened directly, the page says why there is nothing to do.
   Adding a juror (see above) gives them to the new juror first. Or tick **Also give out the N
   files waiting for a juror** on the round form (it is off by default) to give each its missing
   jurors from the round's active jurors who don't have it, the least loaded first. Ticked alone,
-  it gives out only those files; with **Distribute new files** or a pasted **Add files** list it
+  it gives out only those files; with **Distribute new files** or a pasted **Add extra files** list it
   does that too. If the round's last distribution had failed, saving resumes it instead and says
   so: tick the box again once it has finished.
 - The juror's unrated files set aside go to ticked jurors too, so that a file restored on Commons

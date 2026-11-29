@@ -2,7 +2,7 @@
 const initRoundSource = require('../public/javascripts/round-source');
 
 /** The round form's File source as editRound.scala.html renders it, `checked` chosen. */
-function render(checked, { listError = false } = {}) {
+function render(checked, { listError = false, list = 'File:One.jpg' } = {}) {
     const choice = (mode, panel) => `
         <div class="form-check round-source-choice">
             <input class="form-check-input" type="radio" name="sourceMode" id="source-mode-${mode}" value="${mode}"${mode === checked ? ' checked' : ''}>
@@ -18,7 +18,7 @@ function render(checked, { listError = false } = {}) {
                 <select name="previousRound[]" id="previousRound" multiple><option value="3">Round 3</option></select>
                 <select name="minJurors" id="minJurors"><option value="">No filter</option></select></div>`)}
             ${choice('list', `<div class="round-source-panel${listError ? ' round-source-panel-error' : ''}" id="source-panel-list">
-                <textarea name="sourceFileList" id="sourceFileList">File:One.jpg</textarea></div>`)}
+                <textarea name="sourceFileList" id="sourceFileList">${list}</textarea></div>`)}
         </fieldset>`;
 }
 
@@ -37,7 +37,7 @@ test('only the chosen source posts its fields: the others are disabled', () => {
 });
 
 test('switching the source moves which fields are posted', () => {
-    render('list');
+    render('list', { list: '' });
     initRoundSource(document);
     choose('all');
     expect(el('sourceFileList').disabled).toBe(true);
@@ -48,8 +48,22 @@ test('switching the source moves which fields are posted', () => {
     expect(el('sourceFileList').disabled).toBe(false);
 });
 
-test('with no source chosen yet, no panel posts anything', () => {
-    render(null);
+test('a typed list is still posted when another source is chosen, so the server refuses it, never drops it', () => {
+    render('list');
+    initRoundSource(document);
+    choose('all');
+    expect(el('sourceFileList').disabled).toBe(false);
+    expect(el('previousRound').disabled).toBe(true);
+    // typed after leaving the choice (the box is hidden then): posted too at the next change
+    render('previous', { list: '' });
+    initRoundSource(document);
+    el('sourceFileList').value = 'File:Two.jpg';
+    choose('all');
+    expect(el('sourceFileList').disabled).toBe(false);
+});
+
+test('with no source chosen yet, no panel posts anything but a typed list', () => {
+    render(null, { list: '' });
     initRoundSource(document);
     expect(el('sourceFileList').disabled).toBe(true);
     expect(el('previousRound').disabled).toBe(true);

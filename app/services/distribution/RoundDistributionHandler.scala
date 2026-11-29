@@ -879,7 +879,8 @@ class RoundDistributionHandler @Inject() (
           else sql"""SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded})
                      AND page_id IN ($ids)""".map(_.long(1)).list().toSet
         // a stored file the tool has marked deleted on Commons (Commons gave it now: restored, not yet
-        // re-checked) is taken by no fill until it is restored: said so, never counted eligible
+        // re-checked): recorded as `deleted`, not eligible, so this version's fills never take it (a
+        // version's dispositions never change; a re-apply in review writes a new version)
         val markedDeleted = if (ids.isEmpty) Set.empty[Long]
           else sql"SELECT page_id FROM images WHERE page_id IN ($ids) AND deleted_at IS NOT NULL".map(_.long(1)).list().toSet
         def disposition(id: Long) =

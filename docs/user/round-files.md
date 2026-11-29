@@ -28,7 +28,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   Step 2, the review page, links the list: each line with what was found for it, by status:
   **Eligible**, **Not eligible**, and **Not found** (a file Commons doesn't have, a line with no file
   name, a title that leads to no file). A line with an old name of a renamed file counts as the file
-  it was renamed to; a line naming a file listed already is a **Duplicate**. If a file's information
+  it was renamed to; a line naming a file listed already is a **Duplicate**. A file the tool has
+  marked deleted on Commons is listed under **Not eligible** as **Marked deleted on Commons**, and
+  the round doesn't take it; re-applying a round in review looks its list up again. If a file's information
   on Commons differs from what the tool stored, the list says so; the information found for the list
   is used. A list in which no line names a file can't be saved. A list whose files are all missing or
   not eligible leaves the round with no files, and it can't be distributed.
@@ -38,7 +40,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   place, and the review page lists it. Files already in the round stay.
 
 The filters add up: a file must pass all applicable filters. Leave a filter at its default to not
-use it. A round for all contest files takes no filters at all. **Add extra files** is a separate operation:
+use it. Filters are optional with every source: a round for all contest files may use any of them
+(leaving out a category's files included) or none. Only a category the round takes its files from
+needs **Category within contest files** as its source. **Add extra files** is a separate operation:
 its extra files follow the existing add-files rules rather than becoming the source list.
 
 **From earlier rounds**

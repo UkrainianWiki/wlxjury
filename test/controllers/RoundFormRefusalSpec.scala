@@ -114,7 +114,12 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (page.select("input[name=sourceMode][checked]").size === 0) and
           (page.select("input[name=sourceControlsShown][value=true]").size === 1) and
           (page.select("textarea[name=sourceFileList]").size === 1) and
-          (page.select("button[name=sourceCheckUi]").size === 0)
+          (page.select("button[name=sourceCheckUi]").size === 0) and
+          // each choice's label its text alone (no template text around it)
+          (page.select("label[for=source-mode-category]").text === "Category within contest files") and
+          (page.select("label[for=source-mode-previous]").text === "Previous round(s)") and
+          (page.select("label[for=source-mode-list]").text === "File list") and
+          (page.select("label[for=source-mode-all]").text must beMatching("""All contest files \([\d,]+ files?\)"""))
       }
     }
 

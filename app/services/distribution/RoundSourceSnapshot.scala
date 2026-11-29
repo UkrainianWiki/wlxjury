@@ -26,7 +26,9 @@ object RoundSourceSnapshot {
 
   /** A source's modes (`round_source.mode`), a checked file's dispositions and a list line's outcomes,
     * as V117's CHECK constraints have them; the pages show each by its message key. `deleted`: a file
-    * Commons gave but the tool has marked deleted on Commons, which no fill takes until it is restored.
+    * Commons gave but the tool had marked deleted on Commons when the version was resolved: not
+    * eligible, so no fill of this version takes it (a version's dispositions never change; a re-apply
+    * in review writes a new version, which looks it up again). The page lists it under Not eligible.
     */
   val Modes: Seq[String] = Seq("all", "category", "previous", "list")
   val Dispositions: Seq[String] = Seq("eligible", "ineligible", "deleted")

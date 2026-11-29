@@ -36,7 +36,8 @@ CREATE TABLE IF NOT EXISTS round_source_input (
 -- The files a list version's lines name, with the information Commons gave when the job resolved
 -- them (checked_info), kept apart from the shared images row (local_info: that row then, for the
 -- page's difference marker), and whether the round's rules took them then ('deleted': a file the tool
--- has marked deleted on Commons, taken by no fill until restored). Keyed by the Commons
+-- had marked deleted on Commons then, not eligible; a version's dispositions never change, a
+-- re-apply writes a new version). Keyed by the Commons
 -- page id: never replaced by title.
 CREATE TABLE IF NOT EXISTS round_source_file (
   source_id BIGINT UNSIGNED NOT NULL,

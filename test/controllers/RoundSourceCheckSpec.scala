@@ -387,6 +387,39 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "say at the previous rounds that they don't go with another source, and show them" in {
+      val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(images)
+        val earlier = roundDao.create(Round(None, 1, Some("Earlier"), contest.getId, active = true))
+        val message = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.previous.unused")
+        // posted as a page without its script posts them: the previous rounds left in their hidden panel
+        def save(mode: String, list: String) = postAs(app, Some(admin.email), "/admin/rounds/save",
+          listFields(contest.getId, list).map { case ("sourceMode", _) => "sourceMode" -> mode; case p => p } :+
+            ("previousRound[0]" -> earlier.getId.toString))
+        def shown(mode: String, list: String) = {
+          val response = save(mode, list)
+          val page = Jsoup.parse(contentAsString(response))
+          (status(response), page.select("#source-panel-previous.round-source-panel-error").size,
+            page.select("#source-panel-previous").text.contains(message))
+        }
+        (shown("all", "") === ((BAD_REQUEST, 1, true))) and (shown("list", "File:F1.jpg") === ((BAD_REQUEST, 1, true))) and
+          (Round.findByContest(contest.getId).map(_.getId) === Seq(earlier.getId))
+      }
+    }
+
+    "mark the source's radio buttons invalid, and describe the group by its error" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val fields = listFields(contest.getId, "").filterNot(p => Set("sourceMode", "sourceFileList")(p._1))
+        val page = Jsoup.parse(contentAsString(postAs(app, Some(admin.email), "/admin/rounds/save", fields)))
+        val group = page.select("fieldset#sourceMode_field")
+        (group.attr("aria-invalid") === "") and (group.attr("aria-describedby") === "sourceMode-error-0") and
+          (page.select("#sourceMode-error-0").size === 1) and
+          (page.select("input[name=sourceMode][aria-invalid=true]").size === 4)
+      }
+    }
+
     "keep the files left out by a distributed round's Distribute new files on its review page" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
@@ -405,8 +438,12 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         service.distributeNewFiles(round.getId, admin.id)
         val latest = service.distributionJob(round.getId).get
         val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        // then an "Add files" fill with nothing new: it reads no source, and hides nothing
+        service.distributeNewFiles(round.getId, admin.id, titles = Seq("File:F1.jpg"), newFiles = false)
+        val afterAddFiles = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
         (Round.findById(round.getId).get.distributing must beFalse) and (RoundDistributionHandler.distributeMode(latest) must beTrue) and
-          (review.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F3.jpg"))
+          (review.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F3.jpg")) and
+          (afterAddFiles.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F3.jpg"))
       }
     }
 

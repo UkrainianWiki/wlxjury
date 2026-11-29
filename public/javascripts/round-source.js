@@ -1,9 +1,11 @@
 /* The round form's File source (editRound.scala.html, R1): each choice's own fields sit in its panel
    under its radio button, and a stylesheet rule hides the panels of the choices not taken, so the
-   page works without this script. The script also disables those panels' fields, so that a list or
-   previous rounds entered under a choice the admin then left are not posted with the form (the server
-   refuses a list sent with another source, round.source.list.unused). A panel showing an error stays
-   enabled, as it stays shown. */
+   page works without this script. The script also disables those panels' fields, so that previous
+   rounds chosen under a choice the admin then left are not posted with the form. A list the admin
+   typed is the exception: a list box that has text stays enabled when another source is chosen, so
+   the list is posted and the server refuses it (round.source.list.unused, its panel shown again with
+   the list) instead of the form dropping it without a word. A panel showing an error stays enabled,
+   as it stays shown. */
 function initRoundSource(doc) {
     var fieldset = doc.getElementById('sourceMode_field');
     if (!fieldset) return;
@@ -16,7 +18,9 @@ function initRoundSource(doc) {
             Array.prototype.forEach.call(panel.querySelectorAll('input, select, textarea, button'), function (el) {
                 // a field the page locked stays as it came
                 if (el.hasAttribute('data-source-locked')) return;
-                el.disabled = off;
+                // a typed list is posted whatever the choice: never dropped silently
+                var typedList = el.tagName === 'TEXTAREA' && el.value.trim() !== '';
+                el.disabled = off && !typedList;
             });
         });
     }
