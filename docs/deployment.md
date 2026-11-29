@@ -535,6 +535,17 @@ juror …'s unrated files" job finish or cancel it, likewise a distribution in i
 and its files waiting for a juror"), and check that no round is held with no job (root's
 **Release** ends one). A failed job needs nothing: its failure released the round.
 
+### Before rolling back past round file lists
+
+A release from before round file lists ignores `round_source`: it treats a list round as a round of
+all contest files, so re-applying its filters, "Distribute new files" or a retried, queued or
+running distribution job of it adds the contest's files (and a re-apply removes listed files from
+outside the contest). **On the new release, before restoring an older one**, let the distribution
+jobs of list rounds finish or cancel them, and don't use those actions on list rounds while the
+older release runs. Rolling back after `reopen` also drops the source tables (or keeps them) and
+deletes the migration's `flyway_schema_history` row; the queries and SQL are in the
+[roadmap](plans/2026-11-02-roadmap.md#before-any-production-deploy-of-261118).
+
 ### Recovery runbook
 
 Maintenance is never cleared automatically. A command that stops ends with

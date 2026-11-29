@@ -970,7 +970,11 @@ class RoundDistributionHandler @Inject() (
         sql"SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded}) AND page_id IN (${ids.toSeq})"
           .map(_.long(1)).list().toSet
       ids.nonEmpty && checked.forall { case (id, image) => id == image.pageId } && passing == ids && excluded.isEmpty
-    } catch { case NonFatal(_) => false }
+    } catch {
+      case NonFatal(e) =>
+        logger.warn(s"Checked round source $sourceId: its eligibility could not be checked (${e.getClass.getName})")
+        false
+    }
 
   /** The round's images the galleries show: those `in` it. */
   private def visibleImageCount(roundId: Long)(implicit session: DBSession): Long = RoundImageJdbc.countIn(roundId)
@@ -1400,9 +1404,13 @@ object RoundDistributionHandler {
   /** A fill that queues the distribute as it ends ("Distribute as soon as ready", D4). */
   def distributeAfter(job: Job): Boolean = (job.params \ "distributeAfter").asOpt[Boolean].getOrElse(false)
 
-  /** The distribute job a fill queues: its params, mode `distribute`, without the fill's list. */
+  /** The distribute job a fill queues: its params, mode `distribute`, without the fill's list, and
+    * without its source version: the distribute gives out the files the fill admitted and checks
+    * no list again.
+    */
   def distributeParams(job: Job): JsObject =
-    (job.params - "distributeAfter" - "titles" - "titleCount" - "listOnly" - "fromReview" - "reapply") ++
+    (job.params - "distributeAfter" - "titles" - "titleCount" - "listOnly" - "fromReview" - "reapply" -
+      "sourceId" - "sourceVersion") ++
       Json.obj("mode" -> Mode.Distribute)
 
   /** The review's Distribute: mode `distribute`. */

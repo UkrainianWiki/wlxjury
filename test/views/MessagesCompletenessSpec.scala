@@ -111,6 +111,10 @@ class MessagesCompletenessSpec extends Specification {
     "round.review.added." -> db.scalikejdbc.RoundImageJdbc.AddedHow.All,             // roundReviewHead.scala.html
     "round.review.tab." -> controllers.RoundReviewController.Statuses,               // roundReviewHead.scala.html
     "round.review.match." -> views.Plural.Forms,                                     // roundReviewHead.scala.html, by N's plural form
+    "round.source." -> services.distribution.RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
+    "round.source.summary." -> services.distribution.RoundSourceSnapshot.Modes,      // roundReviewHead, rounds
+    "round.source.status." -> services.distribution.RoundSourceSnapshot.Dispositions, // roundSource.scala.html
+    "round.source.outcome." -> services.distribution.RoundSourceSnapshot.Outcomes,    // roundSource.scala.html
     // linkStatus.scala.html: AccountToken.Status.key, and its time's text
     "link.status." -> Seq("active", "used", "expired", "revoked").flatMap(s => Seq(s, s"$s.at")),
     "link.purpose." -> db.scalikejdbc.AccountTokenJdbc.SetsPassword,                // editUser's set-password links

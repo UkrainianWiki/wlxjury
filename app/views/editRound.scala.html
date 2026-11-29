@@ -202,7 +202,7 @@
                         @if(newRound || reapply) {
                             <input type="hidden" name="sourceControlsShown" value="true">
                             <fieldset id="sourceMode_field" class="mb-3">
-                                <legend class="h5">@Messages("round.source.heading")</legend>
+                                <legend class="h5">@Messages("round.source.heading") @snippets.helpLink("file-source")</legend>
                                 @for(mode <- Seq("all", "category", "previous", "list")) {
                                     <div class="form-check">
                                         <input class="form-check-input" type="radio" name="sourceMode" id="source-mode-@mode"
@@ -218,7 +218,7 @@
                                 }
                             </fieldset>
                             @bs.textarea(editRoundForm("sourceFileList"), Symbol("_label") -> Messages("round.source.list.input"),
-                                Symbol("_help") -> Messages("round.source.list.limit"), Symbol("rows") -> 8)
+                                Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8)
                             <button type="submit" class="btn btn-outline-primary mb-3" name="sourceCheckUi" value="true"
                                 formaction="@routes.RoundSourceController.check()" formnovalidate>@Messages("round.source.check")</button>
                         }

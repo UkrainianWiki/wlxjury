@@ -13,6 +13,8 @@ CREATE TABLE IF NOT EXISTS round_source (
   KEY round_source_round_idx (round_id, id),
   KEY round_source_target_idx (target_round_id),
   KEY round_source_contest_idx (contest_id),
+  -- a check deletes the admin's drafts beyond the newest few (RoundSourceController.MaxDrafts)
+  KEY round_source_actor_idx (checked_by, round_id, id),
   CONSTRAINT round_source_round_fk FOREIGN KEY (round_id) REFERENCES round (id) ON DELETE CASCADE,
   CONSTRAINT round_source_target_fk FOREIGN KEY (target_round_id) REFERENCES round (id) ON DELETE CASCADE,
   CONSTRAINT round_source_contest_fk FOREIGN KEY (contest_id) REFERENCES contest_jury (id) ON DELETE CASCADE,

@@ -5,15 +5,15 @@ Choose a file source, then use **Media filtering** and the other controls to nar
 <a id="a-choose-files"></a>
 ## Choosing the round's files
 
-Choose **File source** before saving a new round. No source is selected for you:
+<a id="a-file-source"></a>Choose **File source** before saving a new round. No source is selected for you:
 
 - **All contest files** starts with the contest's current files; the choice shows their count.
 - **Category within contest files** starts with contest files in the category you enter under
   **Media filtering**. A category used only to leave files out is a filter on **All contest files**.
 - **Previous round(s)** starts with the files of the earlier rounds you choose below.
-- **File list** starts only with the files in the list, including valid Commons files outside the
-  contest's set. Enter up to 1,000 non-empty lines, one file name or Commons link per line, and
-  choose **Check list**. Review the eligible and held counts, browse the checked files and their
+- <a id="a-file-list"></a>**File list** starts only with the files in the list, including valid Commons files outside the
+  contest's set. Enter up to 1,000 non-empty lines and 200,000 characters, one file name or Commons
+  link per line, and choose **Check list**. Review the eligible and held counts, browse the checked files and their
   input report, then save the round with that source. Missing, unreadable and unresolved lines are
   reported; a list with no eligible file cannot be saved as a round. A checked draft expires after
   one day. If a file's checked information differs from the shared file information, the review

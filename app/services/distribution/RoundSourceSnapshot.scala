@@ -11,6 +11,13 @@ object RoundSourceSnapshot {
   implicit val imageFormat: OFormat[Image] = Json.format[Image]
   final case class Summary(id: Long, mode: String, eligible: Int, held: Int)
 
+  /** A source's modes (`round_source.mode`), a checked file's dispositions and a list line's
+    * outcomes, as V117's CHECK constraints have them; the pages show each by its message key.
+    */
+  val Modes: Seq[String] = Seq("all", "category", "previous", "list")
+  val Dispositions: Seq[String] = Seq("pending", "eligible", "held")
+  val Outcomes: Seq[String] = Seq("found", "renamed", "duplicate", "missing", "unreadable", "unresolved")
+
   def summaries(roundIds: Seq[Long]): Map[Long, Summary] =
     if (roundIds.isEmpty) Map.empty else DB.readOnly { implicit session =>
       sql"""SELECT s.round_id, s.id, s.mode,
@@ -35,7 +42,10 @@ object RoundSourceSnapshot {
   }
 
   def settings(edit: EditRound): String =
-    Json.stringify(filters(edit.round) + ("list" -> Json.toJson(edit.sourceFileList)))
+    Json.stringify(filters(edit.round) + ("list" -> Json.toJson(edit.sourceFileList.map(lines))))
+
+  /** A list's text with its line endings as LF: a browser posts a textarea's as CRLF. */
+  def lines(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n')
 
   /** The original text is retained with the source version for a fresh check in review. */
   def inputOf(roundId: Long): Option[String] = DistributionSource.currentList(roundId).flatMap { id =>

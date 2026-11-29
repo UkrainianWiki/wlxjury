@@ -251,7 +251,7 @@ class RoundController @Inject() (
     * with its message; never switches the session's contest. On the blocking pool.
     */
   def cutList(): EssentialAction =
-    withAuthJsonOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
+    withAuthJsonOn(blocking, Some(RoundSourceController.MaxFormBytes))(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
       val bound = editRoundForm.bindFromRequest()
       val contestId = bound.data.get("contest").flatMap(_.toLongOption)
       val roundId = bound.data.get("id").flatMap(_.toLongOption)
@@ -572,7 +572,7 @@ class RoundController @Inject() (
     * at its field, the sections with an error open), logged as `form_refused`.
     */
   def saveRound(): EssentialAction =
-    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
+    withAuthOn(blocking, Some(RoundSourceController.MaxFormBytes))(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
       RoundController.submitToken(request).flatMap(t => Round.findBySubmitToken(t).map(t -> _)) match {
         case Some((token, saved)) => savedAgain(user, token, saved)
         case None => bindAndSave(user)
@@ -767,6 +767,7 @@ class RoundController @Inject() (
                     checkedSource = editForm.sourceId.filter(_ => editForm.sourceMode.contains("list"))
                       .map(id => RoundService.CheckedSource(id, services.distribution.RoundSourceSnapshot.settings(editForm))),
                     explicitSource = editForm.sourceMode,
+                    sourceList = editForm.sourceFileList.filter(_ => editForm.sourceMode.forall(_ == "list")),
                     alsoWrite = { s =>
                     // a started round's criteria are not changed (running or voted): a re-apply's round
                     // is neither, but a refusal rolls everything back

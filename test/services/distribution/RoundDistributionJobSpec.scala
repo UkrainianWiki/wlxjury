@@ -190,6 +190,19 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
     (contest, imgs, jurors, h, service, roundId)
   }
 
+  /** A checked list source of the round, its files eligible. */
+  private def listSource(round: Round, contest: ContestJury, by: User, files: Seq[Image]): Long =
+    DB.autoCommit { implicit s =>
+      val source = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
+          VALUES (${round.getId}, ${contest.getId}, ${by.getId}, 'list')""".updateAndReturnGeneratedKey()
+      files.foreach { image =>
+        val info = Json.stringify(Json.toJson(image)(RoundSourceSnapshot.imageFormat))
+        sql"""INSERT INTO round_source_file (source_id, page_id, checked_info, disposition)
+            VALUES ($source, ${image.pageId}, $info, 'eligible')""".update()
+      }
+      source
+    }
+
   private def jobOf(roundId: Long) = {
     val latest = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId))
     latest(roundId)
@@ -329,6 +342,73 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
       }
       inlineService(h).distributeNewFiles(round.getId)
       (jobOf(round.getId).status === JobStatus.Failed) and (pageIds(round.getId) must beEmpty)
+    }
+
+    "give the files a list round's fill added to jurors, with a category filter too [B1]" in {
+      val (contest, imgs, jurors) = setUp(6, 2)
+      val round = roundDao.create(newRound(contest, "List").copy(category = Some("Category:In")))
+      round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+      listSource(round, contest, jurors.head, imgs.take(2))
+      // a category filter's files, as Commons has them
+      val inCategory = new DistributeImages(ImageJdbc) {
+        override def categoryFileIds(category: Option[String]): Iterable[Long] =
+          category.fold(Seq.empty[Long])(_ => Seq(1L, 2L))
+      }
+      val service = TestRoundServices.roundService(TestRoundServices.handler(chunkRows = 4, distributeImages = inCategory))
+      service.distributeNewFiles(round.getId)
+      (jobsOf(round.getId).map(_.status) === Seq(JobStatus.Done, JobStatus.Done)) and
+        (VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 2L))
+    }
+
+    "retry a list round's distribute after a listed file was deleted, without re-checking the list [B1]" in {
+      val (contest, imgs, jurors) = setUp(6, 2)
+      val round = roundDao.create(newRound(contest, "List"))
+      round.addUsers(jurors.map(u => RoundUser(round.getId, u.getId, "jury", active = true)))
+      listSource(round, contest, jurors.head, imgs.take(4))
+      val h = new TestHandler(chunkRows = 4)
+      // the fill's one chunk, then the distribute's: that one fails
+      h.failBeforeChunk = Some(2)
+      val scheduler = TestRoundServices.inlineScheduler(h)
+      new RoundService(Round, scheduler, h).distributeNewFiles(round.getId)
+      val failed = jobOf(round.getId)
+      val beforeRetry = (failed.status, RoundDistributionHandler.distributeMode(failed))
+      DB.autoCommit(implicit s => sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update())
+      val retried = scheduler.retry(failed.id)
+      (beforeRetry === (JobStatus.Failed -> true)) and (retried must beRight) and
+        (jobOf(round.getId).status === JobStatus.Done) and
+        (VoteJdbc.byRound(round.getId).map(_.pageId).sorted === Seq(2L, 3L, 4L)) and
+        ((failed.params \ "sourceId").asOpt[Long] must beNone)
+    }
+
+    "select the expected files of previous-round, category and legacy sources [R1]" in {
+      val (contest, imgs, jurors) = setUp(12, 2)
+      val service = inlineService(new TestHandler(chunkRows = 6))
+      val ids = jurors.map(_.getId)
+      val by = Some(jurors.head.getId)
+      // legacy: no source row, the contest's files filtered as before
+      val legacy = service.submit(newRound(contest, "Legacy").copy(minMpx = Some(2)), ids, createdBy = by, review = false).round
+      val all = service.submit(newRound(contest, "All"), ids, createdBy = by, review = false,
+        explicitSource = Some("all")).round
+      val inCategory = new DistributeImages(ImageJdbc) {
+        override def categoryFileIds(category: Option[String]): Iterable[Long] =
+          category.fold(Seq.empty[Long])(_ => Seq(2L, 3L, 4L))
+      }
+      val byCategory = TestRoundServices.roundService(TestRoundServices.handler(distributeImages = inCategory))
+        .submit(newRound(contest, "Category").copy(category = Some("Category:In")), ids, createdBy = by,
+          review = false, explicitSource = Some("category")).round
+      // the yes votes of the legacy round's first two files
+      val yes = pageIds(legacy.getId).toSeq.sorted.take(2).toSet
+      VoteJdbc.byRound(legacy.getId).filter(v => yes(v.pageId))
+        .foreach(v => VoteJdbc.rate(v.pageId, v.juryId, legacy.getId, 1))
+      val next = service.submit(
+        newRound(contest, "Next").copy(previous = Some(legacy.getId.toString), prevSelectedBy = Some(1)), ids,
+        createdBy = by, review = false, explicitSource = Some("previous")).round
+      val large = imgs.filter(i => i.width >= 2000).map(_.pageId).toSet
+      def mode(r: Round) = DistributionSource.currentSource(r.getId).map(_._2)
+      (pageIds(legacy.getId) === large) and (mode(legacy) must beNone) and
+        (pageIds(all.getId) === imgs.map(_.pageId).toSet) and (mode(all) must beSome("all")) and
+        (pageIds(byCategory.getId) === Set(2L, 3L, 4L)) and (mode(byCategory) must beSome("category")) and
+        (pageIds(next.getId) === yes) and (mode(next) must beSome("previous"))
     }
 
     "create a hidden round, distribute it in chunks, then show it to its jurors" in {

@@ -53,6 +53,14 @@ Sizes are relative and provisional. Ship R1 first and start the R3 metadata work
 
 **Accept when:** in a 340-file contest, a 12-file list selects exactly its 12 resolvable, eligible files. Empty, missing or unchecked inputs cannot open a round accidentally. Count, preview and fill use the same selection rules. Previous-round, category and legacy examples produce their expected sets. Duplicate submissions and retries produce one round and no duplicate assignments.
 
+**V117 deploy notes.** V117 adds `round_source`, `round_source_input` and `round_source_file`
+(empty; milliseconds). An older release ignores them and would fill a list round from the whole
+contest, so its jobs are finished or cancelled and list rounds left alone before a rollback. The
+pre-deploy queries, the rollback SQL and these steps are in the roadmap,
+[Before any production deploy of 26.11.18](2026-11-02-roadmap.md#before-any-production-deploy-of-261118),
+and [deployment](../deployment.md#before-rolling-back-past-round-file-lists). (V118, first-upload
+metadata, is a later stacked branch with its own notes.)
+
 ### R2. Edit low-impact settings and preview membership changes (M)
 
 - [ ] Add directions to the juror-facing round page, a coordinator description and an informational deadline with consistent timezone display. Keep existing name, track, score and worst-mark controls. Gate organizer statistics visibility only if there is a concrete use case and define who sees what before adding a control.

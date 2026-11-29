@@ -211,10 +211,10 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
   /** [[withAuthJson]] for script requests that run slow blocking JDBC work: on `ec` (the
     * blocking dispatcher), as [[withAuthOn]]; never switching the session's contest.
     */
-  def withAuthJsonOn(ec: ExecutionContext)(
+  def withAuthJsonOn(ec: ExecutionContext, maxBodyBytes: Option[Long] = None)(
       permission: Permission = rolePermission(Secured.ViewerRoles)
   )(f: => User => Request[AnyContent] => Result): EssentialAction =
-    Action.async { request =>
+    Action.async(bodyParser(maxBodyBytes)) { request =>
       Future {
         RequestTiming.dequeued(request)
         RequestTiming.within(request) {
@@ -227,12 +227,14 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
 
   /** [[withAuth]] for actions that run slow blocking JDBC work: the authentication, the
     * permission check and the action run on `ec` (the blocking dispatcher) instead of
-    * Play's default dispatcher, whose few threads every other request needs.
+    * Play's default dispatcher, whose few threads every other request needs. `maxBodyBytes`: a
+    * larger form body than Play's default (`play.http.parser.maxMemoryBuffer`), for the one action
+    * that needs it (the round form with a file list).
     */
-  def withAuthOn(ec: ExecutionContext)(
+  def withAuthOn(ec: ExecutionContext, maxBodyBytes: Option[Long] = None)(
       permission: Permission = rolePermission(Secured.ViewerRoles)
   )(f: => User => Request[AnyContent] => Result): EssentialAction =
-    Action.async { request =>
+    Action.async(bodyParser(maxBodyBytes)) { request =>
       Future {
         RequestTiming.dequeued(request)
         RequestTiming.within(request) {
@@ -245,6 +247,10 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
         }
       }(ec)
     }
+
+  /** Play's default body parser, with `maxBodyBytes` instead of its memory limit if given. */
+  private def bodyParser(maxBodyBytes: Option[Long]): BodyParser[AnyContent] =
+    maxBodyBytes.fold(parse.default)(n => parse.default(Some(n)))
 
   /** `action` with `Cache-Control: no-store`, for the pages that show votes (the galleries and
     * the large view): Back after a vote must load the page again, not bring it back with the

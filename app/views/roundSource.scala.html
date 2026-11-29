@@ -8,14 +8,17 @@
     <h1 class="h4">@Messages("round.source.checked")</h1>
     <p><a href="@routes.RoundSourceController.browse(sourceId, 1, !report)">@Messages(if(report) "round.source.browse" else "round.source.report")</a></p>
     @if(report) {
+    <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-source-report-caption">
     <table class="table">
-        <caption>@Messages("round.source.report")</caption>
+        <caption id="round-source-report-caption">@Messages("round.source.report")</caption>
         <thead><tr><th scope="col">@Messages("round.source.line")</th><th scope="col">@Messages("file")</th><th scope="col">@Messages("round.source.status")</th></tr></thead>
-        <tbody>@for(line <- lines) { <tr><td>@line.number</td><td>@line.submitted</td><td>@Messages("round.source.outcome." + line.outcome)</td></tr> }</tbody>
+        <tbody>@for(line <- lines) { <tr><td>@line.number</td><td class="text-break">@line.submitted</td><td>@Messages("round.source.outcome." + line.outcome)</td></tr> }</tbody>
     </table>
+    </div>
     } else {
+    <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-source-files-caption">
     <table class="table">
-        <caption>@Messages("round.source.browse")</caption>
+        <caption id="round-source-files-caption">@Messages("round.source.browse")</caption>
         <thead><tr><th scope="col">@Messages("file")</th><th scope="col">@Messages("round.source.status")</th></tr></thead>
         <tbody>
         @for(entry <- entries) {
@@ -30,5 +33,6 @@
         }
         </tbody>
     </table>
+    </div>
     }
 }

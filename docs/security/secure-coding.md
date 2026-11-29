@@ -646,7 +646,9 @@ another is a 302 to the nearest (P5).
 sign-in waits up to `maxWait`, then 503 `signin.busy`; more than `maxQueued` sign-ins and
 sign-ups in flight get 503 at once); `ApiTokenService.MaxActive` (20 tokens per account, checked under the
 account's row lock); `ImageProxyController` (`MaxAllowedPx`, `MaxViewers`); the email-change
-request (one live link, one per 60 s).
+request (one live link, one per 60 s). Request bodies keep Play's 100 KB, except the round form's
+actions, which carry a file list of up to 1,000 lines and 200,000 characters
+(`RoundSourceController.MaxFormBytes`, 2 MB, through `Secured.withAuthOn`'s `maxBodyBytes`).
 
 **Guards.** `PasswordHasherSpec`, `ApiTokenPageSpec`, `AccountReviewFixesSpec` (L5),
 `ImageProxyWidthSpec` (P5). Planned: fail2ban on sign-in failures (S4, infra plan).

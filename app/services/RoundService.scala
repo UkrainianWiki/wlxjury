@@ -164,13 +164,6 @@ class RoundService @Inject() (
         val created = dao.create(
           round.copy(number = number, submitToken = submitToken, active = false, distributing = true)
         )
-        checkedSource.foreach(source => bindCheckedSource(source, created, createdBy, None))
-        explicitSource.filterNot(_ == "list").foreach { mode =>
-          if (!Set("all", "category", "previous")(mode) || createdBy.isEmpty)
-            throw RoundService.CheckedSourceRefused()
-          sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
-                 VALUES (${created.getId}, ${created.contestId}, $createdBy, $mode)""".update()
-        }
         // each juror's users row share-locked and re-checked (A-4): an account retired since the
         // form was read is left out; one being retired now waits for this to commit, then sees
         // its round_user row and is refused (AccountRetirement)
@@ -184,8 +177,18 @@ class RoundService @Inject() (
           logger.info(s"Round ${created.getId}: retired accounts left out of its jurors: ${retired.map(_.getId).mkString(",")}")
         created.addUsersIn(kept.map(u => RoundUser(created.getId, u.getId, u.contestRole.getOrElse(User.JURY_ROLE), active = true)))
         // "Create and review images" (D3): a fill that ends in review; else one pass (D4)
+        // its source under the rounds' locks, after the users' (db practices §7.1: users, rounds,
+        // images): binding a checked list locks its images
         val job = enqueueOrFail(created, completingCreation = true, createdBy, titles, distributeAfter = !review,
-          topNChecked = topImagesBasis.isDefined)
+          topNChecked = topImagesBasis.isDefined, underLocks = { s =>
+            checkedSource.foreach(source => bindCheckedSource(source, created, createdBy, None)(s))
+            explicitSource.filterNot(_ == "list").foreach { mode =>
+              if (!Set("all", "category", "previous")(mode) || createdBy.isEmpty)
+                throw RoundService.CheckedSourceRefused()
+              sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
+                     VALUES (${created.getId}, ${created.contestId}, $createdBy, $mode)""".update()(s)
+            }
+          })
         // its settings as written, in the round's settings log (RoundChanges), with the round
         RoundChanges.recordCreated(created.getId, createdBy, topImagesBasis)
         (created, job)
@@ -637,7 +640,7 @@ class RoundService @Inject() (
     * of it queued or running. A plain read: [[reapplyFilters]] checks again under the round's lock.
     */
   def reapplyable(round: Round): Boolean =
-    round.inReview && !RoundImageJdbc.hasVotes(round.getId) &&
+    (round.inReview || RoundService.failedListCreation(round)) && !RoundImageJdbc.hasVotes(round.getId) &&
       JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isEmpty
 
   /** "Re-apply filters" (P3-5): the round held in review gets the filters of `updated` (the round
@@ -658,11 +661,15 @@ class RoundService @Inject() (
   def reapplyFilters(updated: Round, createdBy: Option[Long], titles: Seq[String] = Nil,
       alsoWrite: DBSession => Unit = _ => (), topImagesBasis: Option[JsObject] = None,
       checkedSource: Option[RoundService.CheckedSource] = None,
-      explicitSource: Option[String] = None): RoundService.ReviewDistribution =
+      explicitSource: Option[String] = None,
+      sourceList: Option[String] = None): RoundService.ReviewDistribution =
     dao.findById(updated.getId) match {
       case None => RoundService.ReviewDistribution.NotInReview
       case Some(stored) =>
         val roundId = stored.getId
+        // a list round whose creation's fill failed: not in review, but its list may be checked and
+        // applied again (its creation completes as a re-apply's fill does, held in review)
+        val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)
         val u = updated
         val merged = stored.copy(previous = u.previous, prevSelectedBy = u.prevSelectedBy,
           prevRejectedBy = u.prevRejectedBy, prevRejectedMode = u.prevRejectedMode, prevMinAvgRate = u.prevMinAvgRate,
@@ -683,9 +690,13 @@ class RoundService @Inject() (
               // the new previous rounds are locked and frozen while it runs; the old ones were released
               // at the fill's end (D18) and aren't read
               enqueueOrFail(configured,
-                completingCreation = true, createdBy, titles, fromReview = true, requireInReview = true, reapply = true,
+                completingCreation = true, createdBy, titles, fromReview = !failedCreation,
+                requireInReview = !failedCreation, reapply = true,
                 topNChecked = topImagesBasis.isDefined,
                 underLocks = { s =>
+                  // read again under the round's lock
+                  if (failedCreation && !Round.findById(roundId).exists(RoundService.failedListCreation(_)(s)))
+                    throw NotInReviewRefused
                   // D16: no file is deleted once the round has a vote
                   if (RoundImageJdbc.hasVotes(roundId)(s)) throw ReviewRefused(ReapplyVotedKey, Seq(stored.number.toString))
                   val modeValid = explicitSource.forall {
@@ -709,10 +720,14 @@ class RoundService @Inject() (
                       val currentList = DistributionSource.currentList(roundId)(s)
                       if (explicitSource.contains("list") && currentList.isEmpty) throw RoundService.CheckedSourceRefused()
                       currentList.foreach { sourceId =>
-                      val checked = sql"SELECT settings_json FROM round_source WHERE id = $sourceId"
-                        .map(_.stringOpt(1)).single().flatten.flatMap(text => scala.util.Try(Json.parse(text).as[JsObject]).toOption)
-                      if (!checked.exists(_ - "list" == RoundSourceSnapshot.filters(configured.copy(excludeCoi = u.excludeCoi))))
-                        throw ReviewRefused("round.source.stale", Nil)
+                        val checked = sql"SELECT settings_json FROM round_source WHERE id = $sourceId"
+                          .map(_.stringOpt(1)).single().flatten.flatMap(text => scala.util.Try(Json.parse(text).as[JsObject]).toOption)
+                        // a list edited in the form is checked before it is applied: never the old one instead
+                        val checkedList = checked.flatMap(c => (c \ "list").asOpt[String]).map(RoundSourceSnapshot.lines)
+                        if (sourceList.exists(posted => !checkedList.contains(RoundSourceSnapshot.lines(posted))))
+                          throw ReviewRefused(RoundService.CheckListFirstKey, Nil)
+                        if (!checked.exists(_ - "list" == RoundSourceSnapshot.filters(configured.copy(excludeCoi = u.excludeCoi))))
+                          throw ReviewRefused("round.source.stale", Nil)
                       }
                   }
                   // what the filters and the caller's writes change, in the round's settings log
@@ -914,6 +929,20 @@ object RoundService {
   def latestJob(round: Round): Option[Job] =
     JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(round.getId))
       .get(round.getId)
+
+  /** Re-applying a list round refused: its list was edited in the form but not checked. */
+  val CheckListFirstKey = "round.source.check.first"
+
+  /** A list round whose creation's fill failed: still being created (`draft`), its latest distribution
+    * job a failed fill of the creation. Its list can be checked and applied again
+    * ([[RoundService.reapplyable]]), else the only way out would be deleting the round.
+    */
+  def failedListCreation(round: Round)(implicit session: DBSession = AutoSession): Boolean =
+    round.distributing && round.lifecycle == Round.Status.Draft &&
+      DistributionSource.currentList(round.getId).isDefined &&
+      JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(round.getId))
+        .get(round.getId).exists(j => j.isFailed && RoundDistributionHandler.fillOnly(j) &&
+          !RoundDistributionHandler.fromReview(j))
 
   /** The round's latest fill, if its latest distribution job is one, done: what the review shows of
     * it (the re-apply diff, the previous rounds' fingerprint).

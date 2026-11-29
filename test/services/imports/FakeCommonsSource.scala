@@ -76,6 +76,12 @@ class FakeCommonsSource(
       byTitle.get(t).map(page(_, info, text)).getOrElse(Page(None, Some(Namespace.FILE), t, missing = true)))
   }
 
+  /** As the API's `query.redirects`: each asked title that redirects, with its target. */
+  def titleTargets(titles: Seq[String]): Map[String, String] = {
+    detail(titles.size)
+    titles.flatMap(t => renamed.get(t).map(t -> _)).toMap
+  }
+
   /** Counts a details request, refusing one larger than the account allows, as the API does. */
   private def detail(n: Int): Unit = {
     detailCalls.incrementAndGet()
