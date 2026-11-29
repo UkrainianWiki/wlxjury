@@ -391,6 +391,13 @@ disqualify's or requalify's events (V88), inserted after its rows (`RoundImageEv
 called by `RoundImageJdbc.disqualify` and `requalifyRows`; the round held for update, so the
 insert's foreign key check on `round` waits on nothing); `criteria_rate` written only while
 its vote row is locked.
+Round file sources (V117): `round_source`, `round_source_input` and `round_source_file` come after
+`round`. Saving a source (a round's creation or re-apply, `RoundSourceSnapshot.write`, under the
+round's lock): `round` → `round_source` → `round_source_input` (older versions deleted last, with
+their lines and files by the foreign keys; no job of the round runs then). A list's lookup in the
+fill (`RoundDistributionHandler.resolve`): `job` → `round` → `images` (a new eligible file inserted)
+→ `round_source_file` → `round_source_input`. Neither takes the other's tables in the other order,
+and a save and a fill of one round never run together (the round's lock and its one active job).
 Accounts (the account join plan's J-2): `users` (ascending id) → `user_contest`,
 `account_token` come before `round` in a transaction that holds both (an account join's step,
 `AccountJoinHandler`, and the retirement it ends with, `AccountRetirement.retireIn`): `job` →
