@@ -15,6 +15,7 @@ import javax.inject.{Inject, Singleton}
 import java.time.Instant
 import scala.concurrent.Await
 import scala.concurrent.duration._
+import scala.util.control.NonFatal
 
 /** Where a contest's files come from: the "source" field of the files page. */
 sealed trait ImportSource {
@@ -171,8 +172,14 @@ trait CommonsSource {
     */
   def originalUploaders(pageIds: Seq[Long]): Map[Long, String]
 
-  /** First file-version metadata; absent fields remain unknown. */
-  def firstUploads(pageIds: Seq[Long]): Map[Long, CommonsSource.FirstUpload] = Map.empty
+  /** When each file was first uploaded and by whom (its oldest version), by page id: only the files
+    * Commons answered with their upload history ([[CommonsSource.FirstUploads.found]]). A file it
+    * answered nothing for (deleted, a page the parser dropped, no image info) or whose batch failed is
+    * left out, to be asked again later. A request (or more, for long histories) per
+    * [[CommonsSource.AuthorBatch]] files; a failed batch is counted, not thrown, so that the others
+    * still count.
+    */
+  def firstUploads(pageIds: Seq[Long]): CommonsSource.FirstUploads
 
   /** The user each photographer's credit template (`{{Yuriy Kvach}}` as a whole author)
     * links to on its page, by the template's name without its namespace, as the API names
@@ -184,7 +191,28 @@ trait CommonsSource {
 
 object CommonsSource {
 
+  /** A file's oldest version on Commons: its time and its uploader (None: hidden or not given). */
   final case class FirstUpload(at: Option[Instant], uploader: Option[String])
+
+  /** What a [[CommonsSource.firstUploads]] lookup got: of the `asked` files, those Commons answered
+    * with their upload history, and how many of its batches failed (`reference`: the log line of the
+    * first failure).
+    */
+  final case class FirstUploads(found: Map[Long, FirstUpload] = Map.empty, asked: Int = 0, batches: Int = 0,
+      failedBatches: Int = 0, reference: Option[String] = None) {
+
+    /** Every batch failed: nothing was learned. */
+    def allFailed: Boolean = batches > 0 && failedBatches == batches
+
+    /** Files asked that got no answer (not found, not parsed, no history, or a failed batch): left
+      * unchecked for a later lookup.
+      */
+    def unanswered: Int = math.max(0, asked - found.size)
+  }
+
+  object FirstUploads {
+    val empty: FirstUploads = FirstUploads()
+  }
 
   /** Files or templates per request of [[CommonsSource.originalUploaders]] and
     * [[CommonsSource.creditTemplateUsers]], as scalawiki's `ImageQueryApi` asks for them:
@@ -288,14 +316,40 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
       .flatMap(page => page.id.zip(page.images.lastOption.flatMap(_.uploader).flatMap(_.login)))
       .toMap
 
-  override def firstUploads(pageIds: Seq[Long]): Map[Long, CommonsSource.FirstUpload] =
-    pageIds.grouped(CommonsSource.AuthorBatch)
-      .flatMap(ids => api.run(Query(PageIdsParam(ids), Prop(ImageInfo(IiProp(IiTimestamp, IiUser), IiLimit("max"))))))
-      .flatMap(page => for {
-        id <- page.id
-        oldest <- page.images.lastOption
-      } yield id -> CommonsSource.FirstUpload(oldest.date.map(_.toInstant), oldest.uploader.flatMap(_.login)))
-      .toMap
+  def firstUploads(pageIds: Seq[Long]): CommonsSource.FirstUploads = {
+    val batches = pageIds.distinct.grouped(CommonsSource.AuthorBatch).toSeq
+    val results = batches.map { ids =>
+      try {
+        val pages = api.run(Query(PageIdsParam(ids), Prop(ImageInfo(IiProp(IiTimestamp, IiUser), IiLimit("max")))))
+        val asked = ids.toSet
+        // imageinfo lists the versions newest first; `bot.run` merges those an `iicontinue` splits.
+        // Only a file answered with its history counts: a missing page (scalawiki drops it), one it
+        // couldn't parse, or one without image info is not "checked, unknown", only not answered
+        Right(pages.flatMap(page => for {
+          id <- page.id.filter(asked)
+          oldest <- page.images.lastOption
+        } yield id -> CommonsSource.FirstUpload(oldest.date.map(_.toInstant), oldest.uploader.flatMap(_.login))).toMap)
+      } catch {
+        case NonFatal(e) =>
+          val reference = controllers.Secured.newReference()
+          // the API error's code only, never its text or the request: no titles, no user names. A
+          // parse failure comes as an MwException whose "code" is the parser's message (with the body)
+          val code = e match {
+            case mw: MwException if MwCommonsSource.ApiCode.matches(String.valueOf(mw.code)) => mw.code
+            case _: MwException => "unparsed"
+            case other          => other.getClass.getSimpleName
+          }
+          logger.warn(s"first_upload_lookup_failed files=${ids.size} code=${controllers.Secured.logValue(code)} ref=$reference")
+          Left(reference)
+      }
+    }
+    CommonsSource.FirstUploads(
+      found = results.collect { case Right(found) => found }.flatten.toMap,
+      asked = batches.map(_.size).sum,
+      batches = batches.size,
+      failedBatches = results.count(_.isLeft),
+      reference = results.collectFirst { case Left(reference) => reference })
+  }
 
   def creditTemplateUsers(templates: Seq[String]): Map[String, String] =
     templates
@@ -360,4 +414,7 @@ object MwCommonsSource {
 
   /** The API's error for more values than the session may send in one parameter. */
   val TooManyValues = "toomanyvalues"
+
+  /** What an API error code looks like (`maxlag`, `internal_api_error_DBQueryError`): logged as is. */
+  val ApiCode: scala.util.matching.Regex = "[A-Za-z0-9_-]{1,64}".r
 }

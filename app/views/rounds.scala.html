@@ -200,8 +200,9 @@
                     <form method="post" action="@routes.FirstUploadBackfillController.start()" class="d-inline">
                         @csrfField()
                         <input type="hidden" name="returnTo" value="@routes.RoundController.rounds(contest.id).url">
-                        <button type="submit" class="btn btn-outline-secondary">@Messages("uploads.backfill.start")</button>
+                        <button type="submit" class="btn btn-outline-secondary" id="first-upload-backfill">@Messages("uploads.backfill.start")</button>
                     </form>
+                    <span class="small ms-1">@snippets.helpLink("first-uploads")</span>
                 }
 
             </div>
@@ -212,18 +213,7 @@
                 @snippets.authorNormalizeStatus(job, req.uri)
             }
             @for(job <- firstUploadJob if adminUser.isRoot) {
-                <div class="card card-body p-2 mt-2 mb-3">
-                    @snippets.jobStatus(job, req.uri, label = Some(Messages("uploads.backfill.status", job.id.toString)))
-                    @if(job.isDone) {
-                        @defining(services.imports.FirstUploadBackfillHandler.stateOf(job)) { state =>
-                            @for(coverage <- state.coverage) {
-                                <span>@Messages("uploads.backfill.coverage", coverage.known, coverage.unknown, coverage.unchecked)</span>
-                            }
-                        }
-                    }
-                    <a href="@routes.JobController.status(job.id)">@Messages("round.images.check.job.link", job.id.toString)</a>
-                    <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
-                </div>
+                @snippets.firstUploadStatus(job, req.uri)
             }
 
         </div>

@@ -60,6 +60,28 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "record the first uploads Commons answered, on the files and in the list's version, the others unchecked [R3]" in {
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val files = Seq(
+        FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800), firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader")))),
+        // Commons answers no upload history for it
+        FakeFile(Image(102L, "File:Two.jpg", None, None, 1000, 800)))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, Some(admin.email), "/admin/rounds/save",
+          listFields(contest.getId, Seq("File:One.jpg", "File:Two.jpg").mkString("\n")))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val sourceId = DistributionSource.currentList(round.getId).get
+        val version = DB.readOnly(implicit s => sql"""SELECT page_id, first_upload_ms, original_uploader, first_upload_checked
+          FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"""
+          .map(rs => (rs.long(1), rs.longOpt(2), rs.stringOpt(3), rs.boolean(4))).list())
+        (version === Seq((101L, Some(at.toEpochMilli), Some("Uploader"), true), (102L, None, None, false))) and
+          (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L, 102L)) ===
+            Map(101L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader")))) and
+          (inRound(round.getId) === Set(101L, 102L))
+      }
+    }
+
     "leave out a file Commons gives that no line names [S1]" in {
       val commons = new FakeCommonsSource(Seq(FakeFile(Image(102L, "File:Something else.jpg", None, None, 1000, 800))),
         renamed = Map("File:Asked.jpg" -> "File:Something else.jpg")) {

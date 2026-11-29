@@ -47,7 +47,12 @@ var JOB_COUNTS = [
     // a list round's checked files a fill left out (deleted, no longer eligible, in a round left out)
     ["listLeftOut", "listed files left out"],
     // a juror added to a round (round_rebalance)
-    ["filesGiven", "files given to the new juror"]
+    ["filesGiven", "files given to the new juror"],
+    // an import's files whose first upload Commons didn't answer (left for root's backfill)
+    ["firstUploadsUnchecked", "first uploads not checked"],
+    // root's first upload check (first_upload_backfill): files recorded, and those Commons didn't answer
+    ["checked", "first uploads recorded"],
+    ["unanswered", "not answered by Commons"]
 ];
 
 function formatJobCounts(details) {

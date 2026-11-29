@@ -62,10 +62,21 @@ class PageImportSpec extends Specification with TestDb with BeforeAll with Befor
 
   "a winners page" should {
 
-    "import files when optional first-upload lookup fails, leaving metadata unchecked" in {
+    "import files when the first-upload lookup fails, leaving them unchecked and counted" in {
+      val c = contest()
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val commons = new FakeCommonsSource(files.take(1).map(_.copy(firstUpload = Some(CommonsSource.FirstUpload(Some(at), None)))))
+      commons.failFirstUploadBatches = Set(1)
+      val job = new TestImportServices(commons).imageService.importFiles(c, winners, "").toOption.flatMap(j => JobJdbc.findById(j.id))
+      (job.map(_.status) must beSome(JobStatus.Done)) and
+        (members(c).keySet === Set(1L)) and (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)) must beEmpty) and
+        (job.map(ImageImportHandler.stateOf(_).firstUploadsUnchecked) must beSome(1L))
+    }
+
+    "import files when the first-upload lookup throws, leaving them unchecked" in {
       val c = contest()
       val commons = new FakeCommonsSource(files.take(1)) {
-        override def firstUploads(ids: Seq[Long]): Map[Long, CommonsSource.FirstUpload] =
+        override def firstUploads(ids: Seq[Long]): CommonsSource.FirstUploads =
           throw new RuntimeException("simulated metadata lookup failure")
       }
       val result = new TestImportServices(commons).imageService.importFiles(c, winners, "")
@@ -73,16 +84,46 @@ class PageImportSpec extends Specification with TestDb with BeforeAll with Befor
         (members(c).keySet === Set(1L)) and (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)) must beEmpty)
     }
 
-    "store first-upload metadata for newly imported files" in {
+    "store the first uploads Commons answered, and leave a file it answered no history for unchecked" in {
       val c = contest()
       val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
-      val commons = new FakeCommonsSource(files.take(1)) {
-        override def firstUploads(ids: Seq[Long]): Map[Long, CommonsSource.FirstUpload] =
-          ids.map(_ -> CommonsSource.FirstUpload(Some(at), Some("Uploader"))).toMap
-      }
-      new TestImportServices(commons).imageService.importFiles(c, winners, "")
-      db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)).get(1L) must
-        beSome(db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader")))
+      val commons = new FakeCommonsSource(Seq(files.head.copy(firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader")))),
+        files(1)))
+      val job = new TestImportServices(commons).imageService.importFiles(c, winners, "").toOption.flatMap(j => JobJdbc.findById(j.id))
+      (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L, 2L)) ===
+        Map(1L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader")))) and
+        (members(c).keySet === Set(1L, 2L)) and
+        (job.map(ImageImportHandler.stateOf(_).firstUploadsUnchecked) must beSome(1L))
+    }
+
+    "record a stored file's first upload without locking the rounds it is in, another contest's too" in {
+      import scala.concurrent.{Await, Future}
+      import scala.concurrent.ExecutionContext.Implicits.global
+      import scala.concurrent.duration._
+      val c = contest()
+      val other = contestDao.create(Some(2), "Wiki Loves Earth", 2025, "Nepal")
+      // file 1 stored as Commons has it (an import changes nothing of it), in a round of the other contest
+      imageDao.batchInsert(Seq(files.head.image))
+      val round = roundDao.create(db.scalikejdbc.Round(None, 1, Some("R"), other.getId, active = true))
+      DB.autoCommit(implicit s => sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${round.getId}, 1, 'in')".update())
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val commons = new FakeCommonsSource(Seq(files.head.copy(firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))))
+      // another transaction holds that round for update while the import runs
+      val locked = new java.util.concurrent.CountDownLatch(1)
+      val release = new java.util.concurrent.CountDownLatch(1)
+      val holder = Future(DB.localTx { implicit s =>
+        sql"SELECT id FROM round WHERE id = ${round.getId} FOR UPDATE".map(_.long(1)).single()
+        locked.countDown()
+        release.await(60, java.util.concurrent.TimeUnit.SECONDS)
+      })
+      locked.await(20, java.util.concurrent.TimeUnit.SECONDS)
+      val imported =
+        try scala.util.Try(Await.result(Future(new TestImportServices(commons).imageService.importFiles(c, winners, "")), 25.seconds))
+        finally release.countDown()
+      Await.result(holder, 30.seconds)
+      (imported.toOption.flatMap(_.toOption).flatMap(j => JobJdbc.findById(j.id)).map(_.status) must beSome(JobStatus.Done)) and
+        (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)).get(1L) must
+          beSome(db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
     }
 
     "import the files of the contest's countries, with them, page by page" in {

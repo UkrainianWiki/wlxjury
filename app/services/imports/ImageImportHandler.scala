@@ -46,6 +46,8 @@ object ImportParams {
   *                       categories ([[ContestCountries]]): decided by the first step, by
   *                       whether any of the page's files is in one
   * @param notInCountries a page's files left out as in none of them (icons, logos)
+  * @param firstUploadsUnchecked files whose first upload Commons did not answer (deleted, no history,
+  *                       a failed request): left unchecked for a later lookup or root's backfill
   */
 final case class ImportState(
     cursor: JsObject = Json.obj(),
@@ -59,7 +61,8 @@ final case class ImportState(
     missing: Long = 0L,
     missingTitles: Seq[String] = Nil,
     byCountry: Option[Boolean] = None,
-    notInCountries: Long = 0L
+    notInCountries: Long = 0L,
+    firstUploadsUnchecked: Long = 0L
 )
 
 object ImportState {
@@ -73,6 +76,7 @@ object ImportState {
   * @param notInCountries files of a page source left out, as in none of those categories
   * @param textless       files fetched without their page text (none, normally): a stored
   *                       one keeps its description and author
+  * @param firstUploads   the first uploads of the files not checked yet ([[FirstUploadIntake]])
   */
 final case class ImportPage(
     listed: Int,
@@ -88,7 +92,7 @@ final case class ImportPage(
     notInCountries: Int = 0,
     textless: Set[Long] = Set.empty,
     refusedSource: Boolean = false,
-    firstUploads: Map[Long, CommonsSource.FirstUpload] = Map.empty
+    firstUploads: CommonsSource.FirstUploads = CommonsSource.FirstUploads.empty
 )
 
 /** Imports a contest's files from Commons in the background, as a [[Job]] of kind
@@ -164,6 +168,7 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
       "missing" -> st.missing,
       "missingTitles" -> st.missingTitles,
       "notInCountries" -> st.notInCountries,
+      "firstUploadsUnchecked" -> st.firstUploadsUnchecked,
       // of a page: whether its files were limited to those in a country category (null: not
       // decided yet, or no page)
       "byCountry" -> st.byCountry.fold[JsValue](JsNull)(JsBoolean(_))
@@ -241,7 +246,8 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
         notInCountries = pages.size - kept.size,
         listed = listed.pageIds.size,
         images = imported,
-        firstUploads = if (monumentIds) Map.empty else FirstUploadIntake.fetch(source, imported.map(_.pageId)),
+        firstUploads =
+          if (monumentIds) CommonsSource.FirstUploads.empty else FirstUploadIntake.fetch(source, imported.map(_.pageId)),
         textless = if (monumentIds) Set.empty else textless(kept),
         monumentIds = if (monumentIds) monumentIdsOf(p, pages) else Nil,
         missingTitles = Nil,
@@ -327,7 +333,8 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
       missing = st.missing + page.missingTitles.size,
       missingTitles = (st.missingTitles ++ page.missingTitles).take(MaxMissingTitles),
       byCountry = page.byCountry.orElse(st.byCountry),
-      notInCountries = st.notInCountries + page.notInCountries
+      notInCountries = st.notInCountries + page.notInCountries,
+      firstUploadsUnchecked = st.firstUploadsUnchecked + page.firstUploads.unanswered
     )
     val progress = Progress(Some(next.seen), next.total, Some("files"))
     if (!page.last) StepResult.Continue(Json.toJsObject(next), progress)
@@ -361,19 +368,21 @@ class ImageImportHandler @Inject() (source: CommonsSource, config: Configuration
     // A structural write of every round the restored and the changed files are in (their
     // votes move back, their monument id copies change): those rounds for update first
     // (RoundWrites; only these files, so a page with nothing to restore or change locks none),
-    // then the files in page id order (h2, also when nothing is restored), then the writes
+    // then the files in page id order (h2, also when nothing is restored), then the writes. The
+    // files whose first upload is recorded are locked with them, in one set; their rounds are not:
+    // upload facts are not round membership
     val toRestore = ImageJdbc.deletedOrArchived(stored.keys.toSeq)
     val changedIds = changed.map(_.pageId)
-    val metadataIds = page.firstUploads.keys.toSeq
-    RoundWrites.lockForFiles((toRestore ++ changedIds ++ metadataIds).distinct)
-    val restored = DeletedFiles.restore(toRestore, alsoLock = changedIds ++ metadataIds)
-    RoundWrites.lockFiles(changedIds ++ metadataIds)
+    val uploadIds = page.firstUploads.found.keys.toSeq
+    RoundWrites.lockForFiles((toRestore ++ changedIds).distinct)
+    val restored = DeletedFiles.restore(toRestore, alsoLock = changedIds ++ uploadIds)
+    RoundWrites.lockFiles((changedIds ++ uploadIds).distinct)
     if (restored.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(restored: _*))
     // the category's region counts: files join it, or a changed file's monument id may change
     if (unlinked.nonEmpty) ctx.afterCommit(RegionCountCache.invalidateCategory(categoryId))
     if (changed.nonEmpty) ctx.afterCommit(RegionCountCache.invalidateMonumentIds())
     ImageJdbc.insertIgnore(fresh)
-    FirstUploadIntake.write(page.firstUploads)
+    FirstUploadIntake.write(page.firstUploads.found)
     CategoryLinkJdbc.linkIgnore(categoryId, unlinked.map(_.pageId))
     // the countries of the files written or stored only: a file Commons sent without its
     // image info is not written, and its link would have no `images` row (refused by the key)
@@ -426,7 +435,8 @@ object ImageImportHandler {
       s"source=${controllers.Secured.logValue(p.source)} titles=${p.titleCount} seen=${st.seen} " +
       s"inserted=${st.inserted} linked=${st.linked} updated=${st.updated} " +
       s"monumentIdsChanged=${st.monumentIdsChanged} missing=${st.missing} " +
-      s"notInCountries=${st.notInCountries} byCountry=${st.byCountry.fold("-")(_.toString)}"
+      s"notInCountries=${st.notInCountries} byCountry=${st.byCountry.fold("-")(_.toString)} " +
+      s"firstUploadsUnchecked=${st.firstUploadsUnchecked}"
 
   /** Whether a done import of files found none to keep: every file its source or list gave was
     * missing on Commons or left out as in no country category, or it gave none (a name of

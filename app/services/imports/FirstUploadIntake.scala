@@ -1,31 +1,51 @@
 package services.imports
 
-import db.scalikejdbc.FirstUploadJdbc
-import scalikejdbc.DBSession
+import db.scalikejdbc.{FirstUploadJdbc, ImageJdbc}
 import play.api.Logging
+import scalikejdbc.DBSession
+
 import scala.util.control.NonFatal
 
-/** Bounded first-version lookups are fetched before a write transaction. */
+/** The first-upload facts of files a job fetches anyway (an import, a list round's lines, extra files):
+  * looked up on Commons before the step's transaction ([[fetch]]), written in it ([[write]]). Only the
+  * files Commons answered with their history are written; the others stay unchecked, for the next
+  * lookup or root's backfill ([[FirstUploadBackfillHandler]]).
+  */
 object FirstUploadIntake extends Logging {
-  def fetch(source: CommonsSource, pageIds: Seq[Long]): Map[Long, CommonsSource.FirstUpload] = {
+
+  /** Of `pageIds`, those not checked yet, asked on Commons; outside any transaction. A lookup that
+    * throws (the source counts failed batches itself, so only a bug or a fake does) is counted as
+    * failed: the files stay unchecked and the caller's step goes on.
+    */
+  def fetch(source: CommonsSource, pageIds: Seq[Long]): CommonsSource.FirstUploads = {
     val ids = pageIds.distinct
     val checked = FirstUploadJdbc.find(ids).keySet
     val pending = ids.filterNot(checked)
-    if (pending.isEmpty) Map.empty
-    else {
-      try {
-        val found = source.firstUploads(pending)
-        pending.map(id => id -> found.getOrElse(id, CommonsSource.FirstUpload(None, None))).toMap
-      } catch {
+    if (pending.isEmpty) CommonsSource.FirstUploads.empty
+    else
+      try source.firstUploads(pending)
+      catch {
         case NonFatal(e) =>
-          logger.warn(s"first_upload_lookup_failed count=${pending.size} error=${e.getClass.getSimpleName}")
-          Map.empty
+          val reference = controllers.Secured.newReference()
+          logger.warn(s"first_upload_lookup_failed files=${pending.size} error=${e.getClass.getSimpleName} ref=$reference")
+          val batches = pending.grouped(CommonsSource.AuthorBatch).size
+          CommonsSource.FirstUploads(asked = pending.size, batches = batches, failedBatches = batches,
+            reference = Some(reference))
       }
-    }
   }
 
-  def write(values: Map[Long, CommonsSource.FirstUpload])(implicit session: DBSession): Unit =
-    values.toSeq.sortBy(_._1).foreach { case (id, info) =>
-      FirstUploadJdbc.recordIfUnchecked(id, info.at, info.uploader)
+  /** Records the found facts of files not checked yet, in the caller's transaction: their `images` rows
+    * for update in page order (db practices §7.3; a caller that locked them already, in a larger set,
+    * keeps its order), then each written once. No round is locked: upload facts are not round
+    * membership.
+    *
+    * @return the files recorded now
+    */
+  def write(found: Map[Long, CommonsSource.FirstUpload])(implicit session: DBSession): Int =
+    if (found.isEmpty) 0
+    else {
+      val ids = found.keys.toSeq.sorted
+      ImageJdbc.lockFiles(ids)
+      ids.count(id => FirstUploadJdbc.recordIfUnchecked(id, found(id).at, found(id).uploader))
     }
 }

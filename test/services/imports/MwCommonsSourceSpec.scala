@@ -223,7 +223,7 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       captor.getAllValues.asScala.toSeq.map(_.pairs.toMap)
     }
 
-    "return the first upload time and uploader from the oldest file version" in {
+    "return the first upload time and uploader from the oldest file version, only of files answered with a history" in {
       val bot = mockBot()
       val first = java.time.ZonedDateTime.parse("2020-05-01T12:00:00Z")
       val latest = java.time.ZonedDateTime.parse("2024-01-01T12:00:00Z")
@@ -231,14 +231,17 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
         org.scalawiki.dto.Image.basic("File:A.jpg", when, user, None, None, None, None, None, Some(13L))
       val history = Seq(
         Page(Some(13L), Some(6), "File:A.jpg", images = Seq(upload(Some(latest), Some("Retoucher")), upload(Some(first), Some("Original")))),
+        // a history whose oldest version has no time and a hidden user: answered, its facts unknown
         Page(Some(14L), Some(6), "File:B.jpg", images = Seq(upload(None, None))),
+        // no image info: not answered
         Page(Some(15L), Some(6), "File:C.jpg", images = Nil))
       bot.run(any[Action], any[Map[String, String]], any[Option[Long]]) returns Future.successful(history)
 
-      val uploads = source(bot).firstUploads(Seq(13L, 14L, 15L))
-      (uploads.get(13L) must beSome(CommonsSource.FirstUpload(Some(first.toInstant), Some("Original")))) and
-        (uploads.get(14L) must beSome(CommonsSource.FirstUpload(None, None))) and
-        (uploads.get(15L) must beNone) and
+      // 16: absent from the answer (deleted: scalawiki drops a missing page)
+      val uploads = source(bot).firstUploads(Seq(13L, 14L, 15L, 16L))
+      (uploads.found === Map(13L -> CommonsSource.FirstUpload(Some(first.toInstant), Some("Original")),
+        14L -> CommonsSource.FirstUpload(None, None))) and
+        (uploads.asked === 4) and (uploads.unanswered === 2) and (uploads.failedBatches === 0) and
         (captured(bot, 1).head("iiprop").split('|').toSet === Set("timestamp", "user"))
     }
 
@@ -271,6 +274,73 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       val Seq(params) = captured(bot, 1)
       params("titles") === "Template:Yuriy Kvach|Template:Nobody"
       params("prop") === "revisions"
+    }
+  }
+
+  "the first-upload lookup" should {
+
+    // bot.run as scalawiki runs it: scalawiki's own query, which follows each `continue` and merges the
+    // pages it splits, over canned API answers to bot.post
+    def realBot(answer: Map[String, String] => String): MwBot = {
+      val bot = mockBot()
+      org.mockito.Mockito.when(bot.run(any[Action], any[Map[String, String]], any[Option[Long]])).thenAnswer(
+        (inv: org.mockito.invocation.InvocationOnMock) =>
+          new org.scalawiki.query.DslQuery(inv.getArgument[Action](0), bot).run()
+            .map(_.allPages)(scala.concurrent.ExecutionContext.global))
+      org.mockito.Mockito.when(bot.post(any[Map[String, String]])).thenAnswer(
+        (inv: org.mockito.invocation.InvocationOnMock) => Future.successful(answer(inv.getArgument[Map[String, String]](0))))
+      bot
+    }
+
+    // batch 1: a history split by iicontinue (13's oldest version and 14's whole history come with the
+    // continuation), a missing page (999), a page whose image info doesn't parse (16), files the answer
+    // leaves out (1000-1045); batch 2: an API error; batch 3: one file
+    val batch1 = Seq(13L, 14L, 16L, 999L) ++ (1000L to 1045L)
+    val batch2 = 2000L to 2049L
+    val batch3 = Seq(3001L)
+    val firstPart =
+      """{"continue":{"iicontinue":"A.jpg|20200501120000","continue":"||"},"query":{"pages":{
+        |"13":{"pageid":13,"ns":6,"title":"File:A.jpg","imagerepository":"local",
+        |  "imageinfo":[{"timestamp":"2024-01-01T12:00:00Z","user":"Retoucher"}]},
+        |"14":{"pageid":14,"ns":6,"title":"File:B.jpg","imagerepository":"local"},
+        |"16":{"pageid":16,"ns":6,"title":"File:D.jpg","imagerepository":"local",
+        |  "imageinfo":[{"timestamp":"not a time","user":"Someone"}]},
+        |"999":{"pageid":999,"missing":""}}}}""".stripMargin
+    val secondPart =
+      """{"batchcomplete":"","query":{"pages":{
+        |"13":{"pageid":13,"ns":6,"title":"File:A.jpg","imagerepository":"local",
+        |  "imageinfo":[{"timestamp":"2020-05-01T12:00:00Z","user":"Original"}]},
+        |"14":{"pageid":14,"ns":6,"title":"File:B.jpg","imagerepository":"local",
+        |  "imageinfo":[{"timestamp":"2021-02-03T04:05:06Z","user":"Second"}]}}}}""".stripMargin
+    val apiError = """{"error":{"code":"internal_api_error_DBConnectionError","info":"Cannot access the database"}}"""
+    val third =
+      """{"batchcomplete":"","query":{"pages":{"3001":{"pageid":3001,"ns":6,"title":"File:E.jpg","imagerepository":"local",
+        |  "imageinfo":[{"timestamp":"2019-07-08T09:10:11Z","user":"Third"}]}}}}""".stripMargin
+
+    def answer(params: Map[String, String]): String = params("pageids").split('|').head.toLong match {
+      case 13L if params.contains("iicontinue") => secondPart
+      case 13L                                  => firstPart
+      case 2000L                                => apiError
+      case _                                    => third
+    }
+
+    "merge a history split by a continuation, count a failed batch and keep the others" in {
+      val bot = realBot(answer)
+      val uploads = source(bot).firstUploads(batch1 ++ batch2 ++ batch3)
+      def at(s: String) = Some(java.time.Instant.parse(s))
+      (uploads.found === Map(
+        13L -> CommonsSource.FirstUpload(at("2020-05-01T12:00:00Z"), Some("Original")),
+        14L -> CommonsSource.FirstUpload(at("2021-02-03T04:05:06Z"), Some("Second")),
+        3001L -> CommonsSource.FirstUpload(at("2019-07-08T09:10:11Z"), Some("Third")))) and
+        (uploads.asked === 101) and (uploads.batches === 3) and (uploads.failedBatches === 1) and
+        (uploads.allFailed must beFalse) and (uploads.reference must beSome) and
+        (postedParams(bot, 4).map(_("pageids").split('|').length) === Seq(50, 50, 50, 1))
+    }
+
+    "say when every batch failed" in {
+      val uploads = source(realBot(_ => apiError)).firstUploads(batch1 ++ batch3)
+      (uploads.found must beEmpty) and (uploads.batches === 2) and (uploads.allFailed must beTrue) and
+        (uploads.unanswered === 51)
     }
   }
 

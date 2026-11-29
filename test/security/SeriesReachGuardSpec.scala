@@ -81,6 +81,7 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/AccountTokenService.scala" -> (1, "the inviter (an actor)"),
     "app/services/ShareLinkService.scala" -> (1, "the helper; a root account never gets an invitation, even from root"),
     "app/services/WikiTakenPanel.scala" -> (2, "the actor"),
+    "app/services/imports/FirstUploadBackfillHandler.scala" -> (1, "the actor: root's job (mayManage)"),
     "app/services/diagnostics/ContestHealth.scala" -> (1, "the viewer"),
     "app/views/users.scala.html" -> (4, "display and hints; the POSTs check isProtectedTarget"),
     "app/views/rounds.scala.html" -> (5, "the viewer; first-upload backfill status is root-only"),
