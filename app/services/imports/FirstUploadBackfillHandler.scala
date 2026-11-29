@@ -15,14 +15,16 @@ object FirstUploadCoverage { implicit val format: OFormat[FirstUploadCoverage] =
 /** A backfill's resume cursor and counts (`job.state`).
   *
   * @param cursor     the last page id looked at
-  * @param checked    files recorded by this job
-  * @param unknown    of them, those Commons answered with no time
-  * @param skipped    files an import or a fill recorded meanwhile
-  * @param unanswered files Commons answered no history for (deleted meanwhile, a page it can't give):
-  *                   left unchecked, asked again by the next run
+  * @param firstUploadsRecorded   files recorded by this job (named apart from other jobs' counts: the job
+  *                               status line labels a details key by its name)
+  * @param unknown                of them, those Commons answered with no time
+  * @param skipped                files an import or a fill recorded meanwhile
+  * @param firstUploadsUnanswered files Commons answered no history for (deleted meanwhile, a page it
+  *                               can't give): left unchecked, asked again by the next run
   */
-final case class FirstUploadBackfillState(cursor: Long = 0L, checked: Long = 0L, unknown: Long = 0L,
-    skipped: Long = 0L, unanswered: Long = 0L, total: Option[Long] = None, coverage: Option[FirstUploadCoverage] = None)
+final case class FirstUploadBackfillState(cursor: Long = 0L, firstUploadsRecorded: Long = 0L, unknown: Long = 0L,
+    skipped: Long = 0L, firstUploadsUnanswered: Long = 0L, total: Option[Long] = None,
+    coverage: Option[FirstUploadCoverage] = None)
 object FirstUploadBackfillState {
   implicit val format: OFormat[FirstUploadBackfillState] =
     Json.using[Json.WithDefaultValues].format[FirstUploadBackfillState]
@@ -74,8 +76,9 @@ class FirstUploadBackfillHandler(source: CommonsSource, chunkRows: Int) extends 
       ImageJdbc.lockFiles(ids)
       val written = ids.map(id => (FirstUploadJdbc.recordIfUnchecked(id, found(id).at, found(id).uploader), found(id).at.isEmpty))
       val next = st.copy(cursor = chunk.ids.lastOption.getOrElse(st.cursor), total = st.total.orElse(chunk.total),
-        checked = st.checked + written.count(_._1), unknown = st.unknown + written.count(x => x._1 && x._2),
-        skipped = st.skipped + written.count(!_._1), unanswered = st.unanswered + (chunk.ids.size - found.size))
+        firstUploadsRecorded = st.firstUploadsRecorded + written.count(_._1),
+        unknown = st.unknown + written.count(x => x._1 && x._2), skipped = st.skipped + written.count(!_._1),
+        firstUploadsUnanswered = st.firstUploadsUnanswered + (chunk.ids.size - found.size))
       if (chunk.ids.isEmpty) {
         val coverage = sql"""SELECT COUNT(CASE WHEN first_upload_checked = TRUE AND first_upload_ms IS NOT NULL THEN 1 END),
           COUNT(CASE WHEN first_upload_checked = TRUE AND first_upload_ms IS NULL THEN 1 END),
@@ -97,7 +100,7 @@ object FirstUploadBackfillHandler {
   def stateOf(job: Job): FirstUploadBackfillState = job.state.validate[FirstUploadBackfillState].getOrElse(FirstUploadBackfillState())
 
   def progress(st: FirstUploadBackfillState): Progress =
-    Progress(done = Some(st.checked + st.skipped + st.unanswered), total = st.total, unit = Some("files"))
+    Progress(done = Some(st.firstUploadsRecorded + st.skipped + st.firstUploadsUnanswered), total = st.total, unit = Some("files"))
 
   def newJob(by: User): NewJob = NewJob(kind = Kind, dedupeKey = Some(Kind),
     state = Json.toJsObject(FirstUploadBackfillState()), progress = Progress(done = Some(0L), unit = Some("files")), createdBy = by.id)

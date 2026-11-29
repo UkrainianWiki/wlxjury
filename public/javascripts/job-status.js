@@ -7,7 +7,8 @@
  * formatJobStatus(p, opts) – pure: the text for a status object (GET /admin/jobs/:id). With
  *                      opts.labelled (the element shows its label above the text: the
  *                      partial's data-labelled), the text carries only the progress, not the
- *                      job's title, so the label isn't said twice.
+ *                      job's title, so the label isn't said twice. opts.counts: the page's
+ *                      labels of the counts that have message keys (data-count-texts).
  * pollJobStatus(el)  – the fetch/poll loop for one element; shows the Retry button of a
  *                      failed job and the Cancel button of an active or failed one, and
  *                      reloads the page when a job finishes (data-reload-on-done), so its
@@ -34,7 +35,9 @@ function formatJobProgress(p) {
 }
 
 /* The counts in a job's details, by kind: a distribution's images added (always), an
-   import's files and monuments, an added juror's files (when there are any). */
+   import's files and monuments, an added juror's files (when there are any). These labels are
+   still English (ui practices §9, U24); a newer count's label comes from the page instead
+   (formatJobCounts' texts: the partial's data-count-texts). */
 var JOB_COUNTS = [
     ["inserted", "new"],
     ["linked", "linked"],
@@ -47,20 +50,23 @@ var JOB_COUNTS = [
     // a list round's checked files a fill left out (deleted, no longer eligible, in a round left out)
     ["listLeftOut", "listed files left out"],
     // a juror added to a round (round_rebalance)
-    ["filesGiven", "files given to the new juror"],
-    // an import's files whose first upload Commons didn't answer (left for root's backfill)
-    ["firstUploadsUnchecked", "first uploads not checked"],
-    // root's first upload check (first_upload_backfill): files recorded, and those Commons didn't answer
-    ["checked", "first uploads recorded"],
-    ["unanswered", "not answered by Commons"]
+    ["filesGiven", "files given to the new juror"]
 ];
 
-function formatJobCounts(details) {
+/* `texts`: the page's labels of the counts that have message keys, by the count's key in the
+   details, each with {0} for the count (views.JsTexts.jobCounts: an import's first uploads not
+   checked, the first upload check's files recorded and not answered). A count without a label
+   is not shown. */
+function formatJobCounts(details, texts) {
     var d = details || {};
     var parts = [];
     if (d.imagesAdded != null) parts.push(formatCount(d.imagesAdded) + " added");
     JOB_COUNTS.forEach(function (c) {
         if (d[c[0]] > 0) parts.push(formatCount(d[c[0]]) + " " + c[1]);
+    });
+    var labels = texts || {};
+    Object.keys(labels).forEach(function (key) {
+        if (d[key] > 0) parts.push(String(labels[key]).replace("{0}", formatCount(d[key])));
     });
     // a page import that found no file in a country category imports all its files
     if (d.byCountry === false) parts.push("no file in a country category: none left out");
@@ -69,7 +75,7 @@ function formatJobCounts(details) {
 
 function formatJobStatus(p, opts) {
     var progress = formatJobProgress(p);
-    var added = formatJobCounts(p.details);
+    var added = formatJobCounts(p.details, opts && opts.counts);
     var labelled = !!(opts && opts.labelled);
     switch (p.status) {
         case "queued":
@@ -99,6 +105,9 @@ function pollJobStatus(el, options) {
     var wasActive = el.getAttribute("data-status") === "queued" || el.getAttribute("data-status") === "running";
     // the partial shows a label (the job's title, or the page's name for it) above the text
     var labelled = el.getAttribute("data-labelled") === "true";
+    // the labels of the counts that have message keys (views.JsTexts.jobCounts)
+    var counts = {};
+    try { counts = JSON.parse(el.getAttribute("data-count-texts") || "{}"); } catch (e) { counts = {}; }
 
     function show(selector, visible) {
         var node = el.querySelector(selector);
@@ -122,7 +131,7 @@ function pollJobStatus(el, options) {
                     return p;
                 }
                 var text = el.querySelector(".job-status-text");
-                if (text) text.textContent = formatJobStatus(p, { labelled: labelled });
+                if (text) text.textContent = formatJobStatus(p, { labelled: labelled, counts: counts });
                 el.setAttribute("data-status", p.status);
                 show(".job-retry", p.status === "failed");
                 // a job past the point of no return says so (an account join after its first round)

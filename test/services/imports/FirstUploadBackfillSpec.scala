@@ -41,7 +41,7 @@ class FirstUploadBackfillSpec extends Specification with TestDb with BeforeAll w
         (failed.failure.flatMap(_.reference) must beSome("fakeref")) and
         (partial.keySet === Set(1L)) and (retried.status === JobStatus.Done) and
         (stored.keySet === Set(1L, 2L)) and (stored(2L).at must beSome(first)) and
-        (state.unanswered === 1L) and (state.checked === 2L) and
+        (state.firstUploadsUnanswered === 1L) and (state.firstUploadsRecorded === 2L) and
         (state.coverage must beSome(FirstUploadCoverage(known = 3L, unknown = 0L, unchecked = 1L))) and
         (FirstUploadJdbc.find(Seq(4L)).get(4L).flatMap(_.uploader) must beSome("Previous")) and
         (imageDao.findByPageIds(Seq(1L)).apply(1L).author must beSome("Credit")) and

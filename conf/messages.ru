@@ -2230,3 +2230,6 @@ uploads.backfill.running=Проверка уже выполняется (зад�
 uploads.backfill.status=Проверка первых загрузок (задание {0})
 uploads.backfill.coverage=Время первой загрузки известно для {0} файлов, неизвестно для {1}; ещё не проверено: {2}.
 job.error.first.uploads=Commons не ответил на проверку первых загрузок (код {0}). Повторите позже: проверка продолжится с того места, где остановилась.
+job.count.first.uploads.unchecked=первых загрузок не проверено: {0}
+job.count.first.uploads.recorded=первых загрузок записано: {0}
+job.count.first.uploads.unanswered=без ответа Commons: {0}

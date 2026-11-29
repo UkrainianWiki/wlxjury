@@ -312,3 +312,8 @@ texts, for view specs. Each can get a browser test with its fix.
   that reason fails, and any other reason fails everywhere (2026-11-19). A fix would
   reload on `pageshow` with `persisted` (`Secured.noStore`'s comment weighs that against a flash
   of the old votes), or change a cookie on a vote.
+- **U24 (1.1), low: the job status line's words are English.** `job-status.js` writes "Queued",
+  "Done", "Failed at …" and the labels of the older counts in a job's details (`JOB_COUNTS`: new,
+  linked, not found, …) as literals, and `views.JobStatusText` renders the first text the same way.
+  The first-upload counts take their labels from the page (`views.JsTexts.jobCounts`, the
+  partial's `data-count-texts`, message keys `job.count.*`); the rest can move to it the same way.
