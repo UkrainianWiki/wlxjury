@@ -164,11 +164,15 @@ object JobJdbc {
         .flatMap(j => j.subjectId.map(_ -> j))
         .toMap
 
-  /** The subject's latest job of the kind whose params have this `mode` (the job subject index). */
-  def latestOfSubjectWithMode(kind: String, subjectType: String, subjectId: Long, mode: String)(implicit
-      session: DBSession = AutoSession): Option[Job] =
+  /** The subject's latest job of the kind whose params have this `mode`, and this `sourceVersion` if given
+    * (the job subject index).
+    */
+  def latestOfSubjectWithMode(kind: String, subjectType: String, subjectId: Long, mode: String,
+      sourceVersion: Option[Long] = None)(implicit session: DBSession = AutoSession): Option[Job] = {
+    val version = sourceVersion.fold(sqls"")(v => sqls"AND JSON_VALUE(params, '$$.sourceVersion') = ${v.toString}")
     sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
-          AND JSON_VALUE(params, '$$.mode') = $mode ORDER BY id DESC LIMIT 1""".map(extract).single()
+          AND JSON_VALUE(params, '$$.mode') = $mode $version ORDER BY id DESC LIMIT 1""".map(extract).single()
+  }
 
   /** The latest job with the dedupe key, active or not (e.g. the latest all-rounds image check). Only for jobs of no contest: with
     * `contest_id IS NULL` the contest index narrows the scan (no index covers `dedupe_key`).

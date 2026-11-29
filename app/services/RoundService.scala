@@ -886,10 +886,13 @@ object RoundService {
   def latestFill(round: Round): Option[Job] =
     latestJob(round).filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
 
-  /** The round's latest fill job, whatever came after it (the distribute it queued, a top-up). */
+  /** The round's latest fill of its current source version, whatever came after it (the distribute it
+    * queued, a top-up, an "Add files" fill, which reads no source): the one whose left-out files the
+    * review page lists. A round without a recorded source: its latest fill.
+    */
   def latestFillJob(round: Round): Option[Job] =
     JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
-      RoundDistributionHandler.Mode.Fill)
+      RoundDistributionHandler.Mode.Fill, DistributionSource.currentSource(round.getId).map(_._1))
 
   /** The round's jurors as the review page shows them, active and stopped ids
     * ([[services.distribution.RoundRebalanceService.signature]]'s form): its Distribute posts it back.

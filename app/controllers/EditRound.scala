@@ -291,18 +291,22 @@ object EditRound {
       .verifying(validExcludedRounds)
       .verifying("round.source.mode.required", edit =>
         ((!edit.sourceControlsShown && edit.sourceMode.isEmpty) || edit.sourceMode.exists {
-          case "all"      => edit.round.previousIds.isEmpty
-          case "category" => edit.round.previousIds.isEmpty &&
+          // previous rounds with another source: their own message, at the previous rounds (below)
+          case "all" | "list" => true
+          case "category" => edit.round.previousIds.nonEmpty ||
             services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
           case "previous" => edit.round.previousIds.nonEmpty
-          case "list"     => edit.round.previousIds.isEmpty
           case _          => false
         }))
+      // previous rounds chosen (a panel the admin left: without a script it still posts them) while
+      // another source is: said at the previous rounds, whose panel then shows
+      .verifying("round.source.previous.unused", edit => edit.round.previousIds.isEmpty ||
+        !edit.sourceMode.exists(Set("all", "category", "list")))
       // all contest files with a category the round only takes files from is the category source
       .verifying("round.source.all.category", edit => !(edit.sourceMode.contains("all") &&
         services.distribution.RoundSourceSnapshot.includesCategory(edit.round)))
       .verifying("round.source.list.required", edit => !edit.sourceMode.contains("list") ||
-        (edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.readable) && edit.round.previousIds.isEmpty))
+        edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.readable))
       // a list over its limits, with them: its own message
       .verifying(Constraint[EditRound]("round.source.list.too.long") { edit =>
         if (edit.sourceMode.contains("list") && edit.sourceFileList.exists(services.distribution.RoundSourceSnapshot.tooLong))

@@ -2236,6 +2236,7 @@ round.source.outcome.pending=En cours de vérification
 round.source.left.out=Fichiers de la liste laissés de côté : {0} (supprimés sur Commons, plus admissibles ou présents dans un tour que ce tour exclut).
 round.source.left.out.list=Fichiers laissés de côté ({0})
 round.source.list.unused=Une liste de fichiers est saisie, mais une autre source est choisie. Choisissez Liste de fichiers, ou effacez la liste.
+round.source.previous.unused=Des tours précédents sont choisis, mais une autre source est choisie. Choisissez Tour(s) précédent(s), ou retirez les tours précédents.
 round.source.all.category=Ce tour ne prend que les fichiers d’une catégorie : choisissez Catégorie parmi les fichiers du concours.
 round.source.all.one=Tous les fichiers du concours ({0} fichier)
 round.source.all.few=Tous les fichiers du concours ({0} fichiers)
