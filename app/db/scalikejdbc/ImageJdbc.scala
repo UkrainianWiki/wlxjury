@@ -20,6 +20,16 @@ object ImageJdbc extends CRUDMapper[Image]
 
   override val primaryKeyFieldName = "page_id"
 
+  /** The columns an [[Image]] is read from and written to, listed rather than loaded from the table's
+    * metadata: a column added for other readers (V118's first-upload facts, read by [[FirstUploadJdbc]])
+    * is not selected by every query of files (`i.result.*`).
+    */
+  override def columnNames: collection.Seq[String] = ImageColumns
+
+  /** [[columnNames]], in the table's order (lazy: read while the object is being built). */
+  lazy val ImageColumns: Seq[String] = Seq("page_id", "contest", "title", "url", "page_url", "last_round", "width",
+    "height", "monument_id", "description", "size", "author", "mime", "media_type", "deleted_at")
+
   val i = ImageJdbc.syntax("i")
   val s = VoteJdbc.s
   val s1 = VoteJdbc.syntax("s1")
