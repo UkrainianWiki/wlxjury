@@ -291,10 +291,10 @@ object EditRound {
       .verifying(validExcludedRounds)
       .verifying("round.source.mode.required", edit =>
         ((!edit.sourceControlsShown && edit.sourceMode.isEmpty) || edit.sourceMode.exists {
-          // previous rounds with another source: their own message, at the previous rounds (below)
+          // previous rounds with another source: their own message, at the previous rounds (below), with
+          // this one too for a category source with no category the round takes its files from
           case "all" | "list" => true
-          case "category" => edit.round.previousIds.nonEmpty ||
-            services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
+          case "category" => services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
           case "previous" => edit.round.previousIds.nonEmpty
           case _          => false
         }))

@@ -709,8 +709,14 @@ class RoundController @Inject() (
               }
             }
 
-            // a file list pasted while another source is chosen (R1): refused, never ignored
-            val listNotChosen = editForm.sourceFileList.nonEmpty && !editForm.sourceMode.contains("list")
+            // a file list pasted while another source is chosen (R1): refused, never ignored. The round's
+            // saved list is not one: a re-apply form shows it in the list box, and switching the round to
+            // another source posts it back (with or without a script). Lazy: the saved list is read only for
+            // a round the checks below found in the user's contest
+            lazy val listNotChosen = !editForm.sourceMode.contains("list") && editForm.sourceFileList.exists { posted =>
+              posted.trim.nonEmpty && !round.id.flatMap(services.distribution.RoundSourceSnapshot.inputOf)
+                .exists(services.distribution.RoundSourceSnapshot.sameLines(_, posted))
+            }
 
             // "Add files": lines that name no file are shown, not dropped
             val unreadable = FileTitles.unreadable(editForm.fileList.getOrElse(""))

@@ -4,8 +4,10 @@
    rounds chosen under a choice the admin then left are not posted with the form. A list the admin
    typed is the exception: a list box that has text stays enabled when another source is chosen, so
    the list is posted and the server refuses it (round.source.list.unused, its panel shown again with
-   the list) instead of the form dropping it without a word. A panel showing an error stays enabled,
-   as it stays shown. */
+   the list) instead of the form dropping it without a word. The round's saved list, which a re-apply
+   form shows in the box, is posted the same way; the server takes it as the saved list and saves the
+   other source, so the rule is the server's alone, with or without this script. A panel showing an
+   error stays enabled, as it stays shown. */
 function initRoundSource(doc) {
     var fieldset = doc.getElementById('sourceMode_field');
     if (!fieldset) return;

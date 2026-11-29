@@ -364,10 +364,32 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
           Round.findByContest(contest.getId).size)
         status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
+        // a list other than the round's saved one
         val reapply = postAs(app, Some(admin.email), "/admin/rounds/save",
-          reapplyFields(round, "File:One.jpg").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p })
+          reapplyFields(round, "File:One.jpg\nFile:F1.jpg").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p })
         (newRefused === ((BAD_REQUEST, true, 0))) and (status(reapply) === BAD_REQUEST) and
           (Jsoup.parse(contentAsString(reapply)).text must contain(message)) and (inRound(round.getId) === Set(101L))
+      }
+    }
+
+    "take another source on a re-apply of a list round, its saved list posted back as the form shows it" in {
+      val files = Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800)),
+        FakeFile(Image(102L, "File:Two.jpg", None, None, 1000, 800)))
+      val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+        val (contest, admin) = contestWithFiles(images)
+        status(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, "File:One.jpg\n\n  File:Two.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        // the hidden list box is posted (without a script, or by one that keeps a list with text), as a browser
+        // posts a textarea: CRLF line endings
+        val shown = edit.select("textarea[name=sourceFileList]").text
+        val posted = edit.select("textarea[name=sourceFileList]").first.wholeText.replace("\n", "\r\n")
+        val reapplied = postAs(app, Some(admin.email), "/admin/rounds/save",
+          reapplyFields(round, posted).map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p })
+        (shown must contain("File:Two.jpg")) and (status(reapplied) === SEE_OTHER) and
+          (DistributionSource.currentSource(round.getId).map(_._2) must beSome("all")) and
+          (inRound(round.getId) === Set(1L, 2L, 3L))
       }
     }
 
@@ -403,7 +425,13 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
           (status(response), page.select("#source-panel-previous.round-source-panel-error").size,
             page.select("#source-panel-previous").text.contains(message))
         }
+        // the category source with no category the round takes files from: both refusals at once
+        val required = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))("round.source.mode.required")
+        val category = save("category", "")
+        val categoryPage = Jsoup.parse(contentAsString(category))
         (shown("all", "") === ((BAD_REQUEST, 1, true))) and (shown("list", "File:F1.jpg") === ((BAD_REQUEST, 1, true))) and
+          (shown("category", "") === ((BAD_REQUEST, 1, true))) and
+          (categoryPage.select("#sourceMode_field").text must contain(required)) and
           (Round.findByContest(contest.getId).map(_.getId) === Seq(earlier.getId))
       }
     }

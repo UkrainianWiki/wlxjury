@@ -20,7 +20,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   Commons files outside the contest's files. Enter up to 1,000 non-empty lines (200,000 characters),
   one file name or Commons link per line, in the box under the choice, and press **Save and find
   matching files**. A list entered while another source is chosen is not used: the form asks you to
-  choose **File list** or remove the list. While the
+  choose **File list** or remove the list. A round's saved list is the exception: re-applying a list
+  round with another source chosen, its saved list still in the box, saves the other source. While the
   round's files are found, each line is looked up on Commons, and a file it names is taken if the
   round's other settings allow it: its filters, leaving out conflicts of interest, and the rounds it
   leaves out. There is no way to take a file these rules leave out.

@@ -95,8 +95,9 @@ chosen (a stylesheet rule, no script needed; `round-source.js` also disables the
 never a list box with text, so a typed list reaches the server's refusal instead of being dropped): the
 previous rounds with their vote filters and the cut under Previous round(s), the list under File list;
 the other filters under **Filters**, the extras under **Add extra files**. A new round is refused
-without a source, a pasted list with another source, and All contest files with a category it only
-takes files from. Counts: All contest files shows the contest's count; Previous round(s) shows the cut
+without a source, a pasted list with another source (a re-apply's saved list, which its form shows,
+is taken as the saved one: the round switches to the other source), and All contest files with a
+category it only takes files from. Counts: All contest files shows the contest's count; Previous round(s) shows the cut
 list's count of files that can be taken (it exists); Category within contest files shows none, since
 its count needs the category's files from Commons. The review and rounds pages show every round's
 source, a list's with its counts (the rounds page's Images column has every round's); a round from

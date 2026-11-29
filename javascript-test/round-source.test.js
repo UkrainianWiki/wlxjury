@@ -48,7 +48,7 @@ test('switching the source moves which fields are posted', () => {
     expect(el('sourceFileList').disabled).toBe(false);
 });
 
-test('a typed list is still posted when another source is chosen, so the server refuses it, never drops it', () => {
+test('a list with text is still posted when another source is chosen, typed before the switch or after: never dropped', () => {
     render('list');
     initRoundSource(document);
     choose('all');
@@ -60,6 +60,15 @@ test('a typed list is still posted when another source is chosen, so the server 
     el('sourceFileList').value = 'File:Two.jpg';
     choose('all');
     expect(el('sourceFileList').disabled).toBe(false);
+});
+
+test('the round\'s saved list, shown on a re-apply form, is posted too when another source is chosen', () => {
+    // the server takes it as the saved list, not a typed one, and saves the other source
+    render('list', { list: 'File:One.jpg\nFile:Two.jpg' });
+    initRoundSource(document);
+    choose('all');
+    expect(el('sourceFileList').disabled).toBe(false);
+    expect(el('sourceFileList').value).toBe('File:One.jpg\nFile:Two.jpg');
 });
 
 test('with no source chosen yet, no panel posts anything but a typed list', () => {
