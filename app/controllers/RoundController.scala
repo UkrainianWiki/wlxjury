@@ -273,8 +273,12 @@ class RoundController @Inject() (
             case Some(stored) if stored.contestId != cid =>
               onUnAuthorizedJson(user, request,
                 Secured.Denial.round(stored, User.ADMIN_ROLES).copy(reason = Some("round_in_other_contest")))
-            // its filters aren't edited (started, voted, or with a job): no N to choose
-            case Some(stored) if !roundsService.reapplyable(stored) =>
+            // its filters aren't edited (started, voted, or with a job): no N to choose. A distributed round's
+            // are, on its source edit page (R2b, RoundSourcePreviewController), for its real admins (the
+            // page's rule, Secured.realAdminOf) while it is distributed
+            case Some(stored) if !roundsService.reapplyable(stored) &&
+                !(RoundController.sourcePreviewPosted(request) && services.distribution.SourcePreview.editable(stored) &&
+                  Secured.realAdminOf(user, Some(stored.contestId))) =>
               Conflict(Json.obj("error" -> "not_editable",
                 "message" -> messagesApi.preferred(request)("top.n.not.editable", stored.number)))
             // a re-apply's ranking skips the round's disqualified files, as its fill does (D17)
@@ -360,44 +364,9 @@ class RoundController @Inject() (
       case _ => picker
     }
 
-  /** A posted cut checked against the files it would take now (§10.4; one control, decided 2026-11-26),
-    * and what the round stores of it (never both): a top N inside a tie, above the candidates or of none
-    * is refused ([[RoundController.TopNRefused]], with the picker to choose again), and so is a legacy
-    * round's two cuts posted as they were (a round keeps one now, chosen in the control); a valid N is
-    * kept as posted (`cutKeep`): the top N, or a rated source's threshold ([[services.CutPicker.stored]]).
-    * A threshold alone is kept as it is: any threshold is a cut (it can't fall inside a tie). With how a
-    * cut was chosen, for the round's settings log; nothing without a top N.
-    */
+  /** [[RoundController.checkCut]] with this controller's service. */
   private def checkCut(round: Round, skipDqOf: Option[Long])(implicit
-      request: Request[AnyContent]): (Round, Option[JsObject]) =
-    round.topImages match {
-      case Some(n) if round.previousIds.nonEmpty =>
-        val keep = RoundController.CutParams.keep(request)
-        roundsService.cutPicker(round, Some(n), skipDqOf, includeVoteChoices = true)
-          .fold((round.copy(prevMinAvgRate = None), Option.empty[JsObject])) { found =>
-            val picker = found.copy(heldThreshold = RoundController.CutParams.heldRate(request))
-            // a legacy round's top N and threshold posted as stored (the control not loaded): one is chosen
-            if (round.prevMinAvgRate.isDefined && keep.isEmpty && !picker.levels) {
-              val held = picker.holding(Some(n), round.prevMinAvgRate, None)
-              throw RoundController.TopNRefused(held, held.pick.map(_.msg).getOrElse(
-                services.TopNCandidates.Msg(services.TopNCandidates.NoCandidatesKey)))
-            }
-            picker.result.refusal(n).foreach(msg =>
-              throw RoundController.TopNRefused(picker.holding(Some(n), None, keep), msg))
-            val kept = picker.copy(keep = keep.getOrElse(services.CutPicker.Keep.Top))
-            val (top, threshold) = kept.stored(n)
-            (round.copy(topImages = top, prevMinAvgRate = threshold), Some(kept.basis(n, threshold)))
-          }
-      // no previous rounds: no cut to keep
-      case Some(_) => (round.copy(prevMinAvgRate = None), None)
-      // a threshold alone: kept only from a rated head previous round, the one the fill applies it to
-      // (DistributeImages.perImageFilters); none from a yes/no one or without previous rounds, where
-      // it would be shown (the locked form, the contest's health) but never applied
-      case None =>
-        val applies = round.prevMinAvgRate.isDefined &&
-          roundsService.previousRounds(round).headOption.exists(p => !p.isBinary)
-        (if (applies) round else round.copy(prevMinAvgRate = None), None)
-    }
+      request: Request[AnyContent]): (Round, Option[JsObject]) = RoundController.checkCut(roundsService, round, skipDqOf)
 
   /** The form after a saved edit whose "Distribute new files" (or list, or top-up) was refused: the
     * round form again, headed "Round N is saved. Its new files weren't distributed:", not "Nothing
@@ -552,19 +521,7 @@ class RoundController @Inject() (
   private lazy val trackMainNames: Seq[String] =
     controllerComponents.langs.availables.map(lang => messagesApi("round.track.main")(lang)).distinct
 
-  def contestSpecialNominations(contestId: Long): Seq[SpecialNomination] = {
-    ContestJuryJdbc
-      .findById(contestId)
-      .map { contest =>
-        if (contest.name == "Wiki Loves Monuments" && contest.country == "Ukraine")
-          SpecialNomination.nominations
-            .filter(_.years.contains(contest.year))
-            .sortBy(_.name)
-        else Nil
-      }
-      .getOrElse(Nil)
-
-  }
+  def contestSpecialNominations(contestId: Long): Seq[SpecialNomination] = RoundController.specialNominations(contestId)
 
   /** The round form's save. A new-round form's token that already saved a round is checked first,
     * before the form is validated (UI-path plan §5 Q6): its round's Edit page, never a second round
@@ -1402,10 +1359,67 @@ object RoundController {
   def setupSteps(rounds: Seq[Round], distributions: Map[Long, Job]): Map[Long, RoundNextStep] =
     rounds.flatMap(r => RoundNextStep.of(r, distributions.get(r.getId), RoundNextStep.inCount(r)).map(r.getId -> _)).toMap
 
-  /** The round form was posted in its re-apply state (its hidden `reapply` field, P3-5). */
+  /** The round form's check of a posted cut ([[RoundController]]'s save, a re-apply, the source preview's
+    * POST): a posted cut checked against the files it would take now (§10.4; one control, decided 2026-11-26),
+    * and what the round stores of it (never both): a top N inside a tie, above the candidates or of none
+    * is refused ([[RoundController.TopNRefused]], with the picker to choose again), and so is a legacy
+    * round's two cuts posted as they were (a round keeps one now, chosen in the control); a valid N is
+    * kept as posted (`cutKeep`): the top N, or a rated source's threshold ([[services.CutPicker.stored]]).
+    * A threshold alone is kept as it is: any threshold is a cut (it can't fall inside a tie). With how a
+    * cut was chosen, for the round's settings log; nothing without a top N.
+    */
+  def checkCut(roundsService: RoundService, round: Round, skipDqOf: Option[Long])(implicit
+      request: Request[AnyContent]): (Round, Option[JsObject]) =
+    round.topImages match {
+      case Some(n) if round.previousIds.nonEmpty =>
+        val keep = RoundController.CutParams.keep(request)
+        roundsService.cutPicker(round, Some(n), skipDqOf, includeVoteChoices = true)
+          .fold((round.copy(prevMinAvgRate = None), Option.empty[JsObject])) { found =>
+            val picker = found.copy(heldThreshold = RoundController.CutParams.heldRate(request))
+            // a legacy round's top N and threshold posted as stored (the control not loaded): one is chosen
+            if (round.prevMinAvgRate.isDefined && keep.isEmpty && !picker.levels) {
+              val held = picker.holding(Some(n), round.prevMinAvgRate, None)
+              throw RoundController.TopNRefused(held, held.pick.map(_.msg).getOrElse(
+                services.TopNCandidates.Msg(services.TopNCandidates.NoCandidatesKey)))
+            }
+            picker.result.refusal(n).foreach(msg =>
+              throw RoundController.TopNRefused(picker.holding(Some(n), None, keep), msg))
+            val kept = picker.copy(keep = keep.getOrElse(services.CutPicker.Keep.Top))
+            val (top, threshold) = kept.stored(n)
+            (round.copy(topImages = top, prevMinAvgRate = threshold), Some(kept.basis(n, threshold)))
+          }
+      // no previous rounds: no cut to keep
+      case Some(_) => (round.copy(prevMinAvgRate = None), None)
+      // a threshold alone: kept only from a rated head previous round, the one the fill applies it to
+      // (DistributeImages.perImageFilters); none from a yes/no one or without previous rounds, where
+      // it would be shown (the locked form, the contest's health) but never applied
+      case None =>
+        val applies = round.prevMinAvgRate.isDefined &&
+          roundsService.previousRounds(round).headOption.exists(p => !p.isBinary)
+        (if (applies) round else round.copy(prevMinAvgRate = None), None)
+    }
+
+  /** The special nominations the round form offers in the contest: Wiki Loves Monuments in Ukraine's of its year. */
+  def specialNominations(contestId: Long): Seq[SpecialNomination] =
+    ContestJuryJdbc
+      .findById(contestId)
+      .map { contest =>
+        if (contest.name == "Wiki Loves Monuments" && contest.country == "Ukraine")
+          SpecialNomination.nominations
+            .filter(_.years.contains(contest.year))
+            .sortBy(_.name)
+        else Nil
+      }
+      .getOrElse(Nil)
+
   /** A file list pasted while another source is chosen: refused (the list would be ignored). */
   val ListNotChosenKey = "round.source.list.unused"
 
+  /** The form was posted from a distributed round's source edit page (its hidden `sourcePreview` field, R2b). */
+  def sourcePreviewPosted(request: Request[AnyContent]): Boolean =
+    request.body.asFormUrlEncoded.flatMap(_.get("sourcePreview")).exists(_.contains("true"))
+
+  /** The round form was posted in its re-apply state (its hidden `reapply` field, P3-5). */
   def reapplyPosted(request: Request[AnyContent]): Boolean =
     request.body.asFormUrlEncoded.flatMap(_.get("reapply")).exists(_.contains("true"))
 

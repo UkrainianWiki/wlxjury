@@ -33,6 +33,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundJurorsController.scala" -> (4, "a round's jurors"),
     "app/controllers/RoundReviewController.scala" -> (5, "round review"),
     "app/controllers/RoundSourceController.scala" -> (1, "browse a round's file list with round review visibility"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (3, "a distributed round's source preview: form and POST a " +
+      "coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with round review visibility"),
     "app/controllers/RoundConflictsController.scala" -> (3, "conflicts of interest"),
     "app/controllers/RoundImageCheckController.scala" -> (1, "a round's file check"),
     "app/controllers/ImageController.scala" -> (7, "imports and the image cache"),
