@@ -147,7 +147,8 @@ No statistics visibility control (no use case yet).
 
 - [ ] Take up [support diagnostics D-6](2026-11-18-support-diagnostics.md#4-recommendation-and-pr-split) for first Commons upload time and provenance. Store original uploader separately from credited author. The archived model notes describe earliest revision metadata and the public Montage guide warns that updates can affect eligibility. WLX should define the rule explicitly as the first file upload so a later overwrite cannot make a timely submission late. Read first revision metadata via Commons, store timestamps in UTC and backfill in resumable batches. Keep missing metadata explicit and report its coverage.
 - [x] Configure the contest's eligible upload period with a named timezone. Offer **Use contest upload dates** and a **Custom upload range** on the round. Include the first local day and all of the last local day by using an exclusive boundary at the next local midnight. Save the effective window applied to the round. Changing the contest default requires a new round preview and apply to affect that round.
-- [x] Use the same rule for source previews, review/re-apply and later additions. Count early, late and unknown uploads separately. Proposed default for a strict date rule is to hold unknown uploads for review and allow an explicit, recorded exception. Preserve an existing round with no date rule. Make the effective date boundaries visible in source summaries and eligibility reports.
+- [x] Use the same rule for the fill, review/re-apply, "Distribute new files", "Count new files", the cut picker and added files (R3a). Count early, late, not checked and no-time uploads separately. A file whose first upload is unknown is left out and reported, with no per-file exception (decision 2 below; the proposed "hold for review with a recorded exception" was decided against). Preserve an existing round with no date rule. Make the effective date boundaries visible in the review page's source summary and a list's statuses.
+- [ ] Follow-up with R2b's source preview: show and apply the same rule there (its preview of a distributed round's changed source or window).
 - [ ] Follow with a MIME allowlist using stored MIME types and with matching the first uploader for COI alongside the credited author. Reuse size and resolution filters. Treat capture date as a separate proposal if contests request it.
 
 **Accept when:** a file at the first boundary passes, a file at the exclusive final boundary fails, and missing metadata is reported independently. Cover a timezone transition, a renamed file, a file overwritten after the contest, legacy imports and mixed-date lists. The same file receives the same decision in preview and apply.
@@ -189,10 +190,21 @@ version Commons returned.
 3. **The contest's named timezone decides the days.** Each contest gets a timezone (default
    Europe/Kyiv for new contests); the period runs from local midnight of the first day to the local
    midnight after the last day (exclusive), daylight-saving changes included.
-4. **Extra files obey the date rule** (user, 2026-11-30, after R3a's review): a file added with
+4. **Extra files obey the date rule** (user, 2026-11-30): a file added with
    **Add extra files** is checked as the source's files are, a hard block too; one left out (outside
    the dates, or with no answer from Commons when added) is reported with the job and not looked up
    again later: the admin adds it again.
+
+**Resolutions reported to the maintainer (2026-11-30), not maintainer decisions:**
+
+- A file Commons answers without an upload time gets its own status `no_time` ("No upload time on
+  Commons"), is never asked again and never counted as late. This narrows decision 2's "looked up
+  again by every later fill": only files not checked yet are.
+- A top N with a date rule is refused on saving while its ranked files include files not checked yet,
+  naming the first ten and their count; an explicit **Save anyway** (unticked, shown only with that
+  refusal) saves it, and the fill looks them up and ranks again, its Rank step stopping with the
+  tie's keyed message (`TopNCheckedParam`'s backstop) if the cut then falls inside a tie. Files Commons
+  never answers stay unchecked even after root's backfill, so the refusal alone could block a round.
 
 **As built (R3a, `feature/round-upload-dates`, V121):** the contest's upload period (two nullable
 dates on `contest_jury`, both or neither) and its IANA timezone (`contest_jury.timezone`, NOT NULL
@@ -209,15 +221,16 @@ edit), which must compute the window the same way (`EditRound.uploadWindowOf`) a
 as a source change. One evaluator (`RoundDistributionHandler.eligible`: the per-image filters, then
 the rule) serves the fill, a re-apply's scan, "Distribute new files", "Count new files", the top-N's
 ranking and the cut picker; a list version's files are decided by their own recorded first upload
-(`round_source_file`), others by the shared `images` row; unknown means not checked or no time. A
+(`round_source_file`), others by the shared `images` row; unknown means not checked yet, and a
+checked file without a time is `no_time`. A
 fill with a rule starts with an `uploads` phase: the candidates' files not checked yet (the contest's
 category, the previous rounds' files, or a list's `unknown` files), 500 per step, looked up in
 `prepare` outside any transaction (`FirstUploadIntake`) and recorded in the step; a list's `unknown`
 file gets its first upload and its disposition by the rule recorded there (`eligible`, `early`,
-`late`; the one change a version's disposition gets; `unknown` files have a shared `images` row so a
-later fill can take them). The resolve step gives a list's files the dispositions `early`, `late` and
-`unknown` (V121 widens the CHECK). The rule also applies to **Add extra files** (decision 2: no
-per-file exception). Counts: the fill's state (`Pruned.uploads`: early, late, unknown, the first 100
+`late`, `no_time`; the one change a version's disposition gets; `unknown` files have a shared `images`
+row so a later fill can take them). The resolve step gives a list's files the dispositions `early`,
+`late`, `unknown` and `no_time` (V121 widens the CHECK). The rule also applies to **Add extra files** (decision 2: no
+per-file exception). Counts: the fill's state (`Pruned.uploads`: early, late, unknown, noTime, the first 100
 unknown titles; the job's details and status line), the review page (the rule's days and timezone,
 the counts: a list's from its dispositions, any other round's from its latest fill), the list's
 statuses ("Not eligible: uploaded before/after the upload dates", "Upload time not checked yet", "No
@@ -234,12 +247,12 @@ with no upload time (a checked row with `first_upload_ms` NULL: its own status, 
 time on Commons", counted apart from "not checked yet" in `Pruned.uploads.noTime`, the job's counts,
 the review page and a list's dispositions; a hard block, never late), and a file added through
 **Add extra files** (checked when added; one left out is reported and added again by the admin).
-**Extras obey the date rule** (user, 2026-11-30: decided as built). A fill whose lookup Commons
+Extras obey the date rule (decision 4, item 4). A fill whose lookup Commons
 answers not at all (every batch failed) fails at its cursor with `job.error.first.uploads`, as root's
 backfill does, and Retry resumes there; a partial failure goes on. Count new files and the cut list
 report the candidates not checked yet (the fill looks them up first and may take them), and a top N
-with a date rule is refused on save while its ranked files include any
-(`round.upload.topn.unchecked`: root's Check first uploads, or no date rule). The API's contest JSON
+with a date rule is refused on save while its ranked files include any, unless saved anyway
+(`round.upload.topn.unchecked`, `uploadSaveAnyway`; see the resolutions above). The API's contest JSON
 carries `uploadFirstDay`, `uploadLastDay` and `timezone`; they are read-only there (create and update
 ignore them; the derived Tapir schema shares one case class for input and output, so they stay in the
 input schema, documented as ignored in `docs/api.md`). A contest whose stored timezone this Java
