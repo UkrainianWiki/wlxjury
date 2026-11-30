@@ -8,11 +8,12 @@ import play.api.data.Form
 import play.api.data.Forms._
 import play.api.i18n.{I18nSupport, Messages}
 import play.api.libs.json.{JsObject, Json}
-import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
+import play.api.mvc.{AnyContent, AnyContentAsFormUrlEncoded, ControllerComponents, EssentialAction, Request, RequestHeader,
+  Result}
 import play.twirl.api.Html
 import services.RoundService
-import services.distribution.{RoundDistributionHandler, RoundFreezes, RoundImageCheckHandler,
-  RoundRebalanceService}
+import services.distribution.{RoundDistributionHandler, RoundFreezes, RoundImageCheckHandler, RoundListCsv,
+  RoundRebalanceService, RoundSourceSnapshot}
 import services.imports.{FileTitles, ImportSource, WikiTitle}
 import services.distribution.RoundStartBlock
 import services.jobs.{Job, JobJdbc}
@@ -29,7 +30,8 @@ class RoundController @Inject() (
     cc: ControllerComponents,
     val contestsController: ContestController,
     roundsService: RoundService,
-    blocking: BlockingExecutionContext
+    blocking: BlockingExecutionContext,
+    formFiles: FormFileParser
 ) extends Secured(cc)
     with I18nSupport
     with Logging {
@@ -547,10 +549,16 @@ class RoundController @Inject() (
     * at its field, the sections with an error open), logged as `form_refused`.
     */
   def saveRound(): EssentialAction =
-    withAuthOn(blocking, Some(RoundSourceController.MaxFormBytes))(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
+    withAuthOn(blocking, parser = Some(formFiles(RoundSourceController.MaxFormBytes)))(
+        rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
       RoundController.submitToken(request).flatMap(t => Round.findBySubmitToken(t).map(t -> _)) match {
         case Some((token, saved)) => savedAgain(user, token, saved)
-        case None => bindAndSave(user)
+        case None =>
+          // an uploaded CSV file (R6a): its rows as the list box's text, or its refusal at the list
+          val (withList, refusal) = RoundController.withUploadedList(request, id =>
+            Round.findById(id).filter(r => contestPermission(User.ADMIN_ROLES, Some(r.contestId))(user))
+              .flatMap(r => RoundSourceSnapshot.inputOf(r.getId)))
+          bindAndSave(user, refusal)(withList)
       }
     }
 
@@ -579,9 +587,10 @@ class RoundController @Inject() (
       RoundController.toSavedRound(saved, messages, (problem.map("error" -> _).toSeq ++ receipt): _*)
     }
 
-  private def bindAndSave(user: User)(implicit request: Request[AnyContent]): Result =
-      editRoundForm
-        .bindFromRequest()
+  private def bindAndSave(user: User, listRefusal: Option[RoundListCsv.Refused] = None)(implicit
+      request: Request[AnyContent]): Result =
+      listRefusal
+        .foldLeft(editRoundForm.bindFromRequest())((form, r) => form.withError("sourceFileList", r.key, r.args: _*))
         .fold(
           formWithErrors => {
             val contestId: Option[Long] = formWithErrors.data.get("contest").flatMap(_.toLongOption)
@@ -764,6 +773,7 @@ class RoundController @Inject() (
                   roundsService.reapplyFilters(cutRound, user.id, titles, topImagesBasis = basis,
                     explicitSource = editForm.sourceMode,
                     sourceList = editForm.sourceFileList.filter(_ => editForm.sourceMode.contains("list")),
+                    toContest = editForm.toContest,
                     alsoWrite = { s =>
                     // a started round's criteria are not changed (running or voted): a re-apply's round
                     // is neither, but a refusal rolls everything back
@@ -823,7 +833,9 @@ class RoundController @Inject() (
               val saved =
                 try Right(WriteTx.write { implicit s =>
                   Round.lock(Seq(roundId))
-                  RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit) {
+                  // "Add files" also added to the contest's files (R6a), if ticked: in the save's entry
+                  RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit,
+                      extra = editForm.toContest.logged(list = false, extras = titles.nonEmpty)) {
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
                         throw RoundController.CriteriaRefused(r.messageKey)))
@@ -872,7 +884,7 @@ class RoundController @Inject() (
               else
                 try {
                   roundsService.distributeNewFiles(roundId, user.id, titles, newFiles = editForm.newImages,
-                    topUpWaiting = topUp) match {
+                    topUpWaiting = topUp, extrasToContest = editForm.toContest.extras) match {
                     case RoundService.AlreadyRunning(_) =>
                       flashing("error" -> messagesApi.preferred(request)(
                         if (titles.nonEmpty) "round.distribute.running.files" else "round.distribute.running",
@@ -926,7 +938,8 @@ class RoundController @Inject() (
                   roundsService.submit(cutRound.copy(active = true, track = Round.trackLabel(round.track, trackMainNames)),
                     Nil, liveToken, user.id, titles, review = true, topImagesBasis = basis,
                     explicitSource = editForm.sourceMode,
-                    sourceList = editForm.sourceFileList.filter(_ => editForm.sourceMode.contains("list"))) match {
+                    sourceList = editForm.sourceFileList.filter(_ => editForm.sourceMode.contains("list")),
+                    toContest = editForm.toContest) match {
                     // "Save and find matching files" (step 1 of its setup, UI-path plan §4 step 1): its
                     // review page, step 2, which shows the matching's progress; saved, said there (never
                     // "created" or "ready": it has no jurors yet). A `next` posted by a form from before
@@ -1464,6 +1477,37 @@ object RoundController {
 
   /** A file list pasted while another source is chosen: refused (the list would be ignored). */
   val ListNotChosenKey = "round.source.list.unused"
+
+  /** The round form's CSV file field (R6a, File list). */
+  val SourceFileField = "sourceFile"
+
+  /** A CSV file and a typed list both posted: refused, neither dropped silently. */
+  val ListAndFileKey = "round.source.csv.both"
+
+  /** The round form's request with its uploaded CSV file ([[SourceFileField]], R6a) as the list box's text
+    * ([[RoundListCsv.toList]]: one line per row, a row's `file_id` kept), the file's bytes taken out; or the
+    * request without the file, and the file's refusal, shown at the list. The box may be empty or hold the
+    * round's saved list (a re-apply form shows it there): its text is replaced; another typed list is
+    * refused ([[ListAndFileKey]]). `savedList`: the saved list of a round the user administers (another
+    * round's is never read). Without a file, the request as it is.
+    */
+  def withUploadedList(request: Request[AnyContent], savedList: Long => Option[String])
+      : (Request[AnyContent], Option[RoundListCsv.Refused]) =
+    request.body.asFormUrlEncoded match {
+      case Some(data) if data.contains(FormFileParser.fileKey(SourceFileField)) =>
+        val bytes = FormFileParser.file(data, SourceFileField).getOrElse(Array.emptyByteArray)
+        val fields = data - FormFileParser.fileKey(SourceFileField)
+        val typed = fields.get("sourceFileList").flatMap(_.headOption).filter(_.trim.nonEmpty)
+        val saved = fields.get("id").flatMap(_.headOption).flatMap(_.trim.toLongOption).flatMap(savedList)
+        def withFields(f: Map[String, Seq[String]]) = request.withBody[AnyContent](AnyContentAsFormUrlEncoded(f))
+        if (typed.exists(t => !saved.exists(RoundSourceSnapshot.sameLines(_, t))))
+          (withFields(fields), Some(RoundListCsv.Refused(ListAndFileKey)))
+        else RoundListCsv.toList(bytes) match {
+          case Right(list)   => (withFields(fields.updated("sourceFileList", Seq(list))), None)
+          case Left(refused) => (withFields(fields), Some(refused))
+        }
+      case _ => (request, None)
+    }
 
   /** The form was posted from a distributed round's source edit page (its hidden `sourcePreview` field, R2b). */
   def sourcePreviewPosted(request: Request[AnyContent]): Boolean =

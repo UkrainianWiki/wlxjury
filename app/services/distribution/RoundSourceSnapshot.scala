@@ -98,6 +98,35 @@ object RoundSourceSnapshot {
       }.toMap
     }
 
+  /** What follows a line's file name when the line also gives the file's Commons page id (an uploaded
+    * CSV's `file_id` column, [[RoundListCsv]]): `A.jpg<TAB>file_id=12345`. The name is read as any line's
+    * ([[FileTitles.title]] reads up to a tab); the round's fill takes the file only if Commons gives it
+    * under that page id (R6a: a `file_id` that disagrees is reported, never taken).
+    */
+  val GivenIdMarker = "\tfile_id="
+
+  private val PageIdPattern = "[0-9]{1,18}".r
+
+  /** The line without the page id it gives, if any ([[GivenIdMarker]]). */
+  def nameOf(raw: String): String = raw.lastIndexOf(GivenIdMarker) match {
+    case -1 => raw
+    case at => raw.substring(0, at)
+  }
+
+  /** The page id the line gives: None if it gives none, Some(None) if what it gives is no page id (not
+    * a whole number above 0: `1.49673E+08`, `149,673`), Some(Some(id)) otherwise.
+    */
+  def givenId(raw: String): Option[Option[Long]] = raw.lastIndexOf(GivenIdMarker) match {
+    case -1 => None
+    case at =>
+      val cell = raw.substring(at + GivenIdMarker.length).trim
+      Some(Option.when(PageIdPattern.matches(cell))(cell.toLong).filter(_ > 0))
+  }
+
+  /** The line's file title; none for a line whose given page id is no page id (`unreadable`). */
+  def titleOf(raw: String): Option[String] =
+    if (givenId(raw).contains(None)) None else FileTitles.title(nameOf(raw).trim)
+
   /** A list's text with its line endings as LF: a browser posts a textarea's as CRLF. */
   def lines(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n')
 
@@ -109,7 +138,7 @@ object RoundSourceSnapshot {
     val seen = scala.collection.mutable.Set.empty[String]
     lines(list).split("\n", -1).toSeq.zipWithIndex.collect {
       case (raw, index) if raw.trim.nonEmpty =>
-        val title = FileTitles.title(raw.trim)
+        val title = titleOf(raw)
         val outcome = title match {
           case None                    => "unreadable"
           case Some(t) if seen(t)      => "duplicate"
@@ -165,12 +194,45 @@ object RoundSourceSnapshot {
   /** A named file of a line: its checked information and whether the shared file information differed. */
   final case class File(pageId: Long, title: String, disposition: String, checked: Image, localDifferent: Boolean)
 
-  /** A line as submitted, its outcome, and the file it names (found or renamed). */
-  final case class Line(number: Int, submitted: String, outcome: String, file: Option[File]) {
+  /** A line as submitted, its outcome, and the file it names (found or renamed); `pageId`: the line's
+    * stored page id (also that of a duplicate, and of a [[Mismatch]] line).
+    */
+  final case class Line(number: Int, submitted: String, outcome: String, file: Option[File], pageId: Option[Long] = None) {
+
+    /** The line's file name as entered, without the page id it gives. */
+    def name: String = nameOf(submitted)
+
+    /** The page id the line gives (an uploaded CSV's `file_id`), if it is one. */
+    def givenPageId: Option[Long] = givenId(submitted).flatten
+
+    /** Its outcome, with the two a line giving a page id may have ([[DerivedOutcomes]]): `mismatch`, a
+      * name whose file Commons gives under another page id (stored as `unresolved` with that page id: an
+      * unresolved line otherwise names no file), and `badid`, a given page id that is none (stored as
+      * `unreadable`).
+      */
+    def shownOutcome: String = outcome match {
+      case "unresolved" if pageId.isDefined && givenPageId.isDefined => Mismatch
+      case "unreadable" if givenId(submitted).contains(None)   => BadId
+      case other                                               => other
+    }
 
     /** Its status's message key: a named file's eligibility, else its outcome. */
-    def statusKey: String = file.fold(s"round.source.outcome.$outcome")(f => s"round.source.status.${f.disposition}")
+    def statusKey: String = file.fold(s"round.source.outcome.$shownOutcome")(f => s"round.source.status.${f.disposition}")
+
+    /** Its status as a code, for the line report: a named file's disposition, else its outcome. */
+    def status: String = file.fold(shownOutcome)(_.disposition)
   }
+
+  /** A line whose `file_id` disagrees with the page id Commons gives for its name: not taken (R6a). */
+  val Mismatch = "mismatch"
+
+  /** A line whose `file_id` is no page id. */
+  val BadId = "badid"
+
+  /** The outcomes a line giving a page id may show besides [[Outcomes]] (no stored value of their own:
+    * [[Line.shownOutcome]]); both count as not found.
+    */
+  val DerivedOutcomes: Seq[String] = Seq(Mismatch, BadId)
 
   /** The lines of a status: all, eligible, not eligible (or marked deleted), not found. */
   object Show {
@@ -213,7 +275,19 @@ object RoundSourceSnapshot {
         val different = rs.stringOpt(8).exists(local => Json.parse(local).as[Image](imageFormat) != checked.copy(pageUrl = None))
         File(id, title, disposition, checked, different)
       }
-      Line(rs.int(1), rs.string(2), rs.string(3), file)
+      Line(rs.int(1), rs.string(2), rs.string(3), file, rs.longOpt(4))
     }.list()
+  }
+
+  /** All of the version's lines, in order: its line report ([[RoundSourceController.report]]); a list has
+    * at most [[MaxLines]].
+    */
+  def allLines(sourceId: Long): Seq[Line] = linesPage(sourceId, Show.All, MaxLines, 0)
+
+  /** The first line of the version naming each file it found (found or renamed): the entries export's. */
+  def lineOfFiles(sourceId: Long): Map[Long, Int] = DB.readOnly { implicit s =>
+    sql"""SELECT page_id, MIN(line_number) FROM round_source_input
+          WHERE source_id = $sourceId AND outcome IN ('found', 'renamed') AND page_id IS NOT NULL GROUP BY page_id"""
+      .map(rs => rs.long(1) -> rs.int(2)).list().toMap
   }
 }

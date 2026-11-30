@@ -549,6 +549,30 @@ object RoundImageJdbc {
           WHERE round_id = $roundId ORDER BY page_id"""
       .map(row).list()
 
+  /** A file of a round's entries export (R6a, `RoundSourceController.entries`): its row with its title, how
+    * and when it was added (UTC), and, of a list source, its status there.
+    */
+  final case class Entry(pageId: Long, title: String, status: String, addedHow: String, addedByJob: Option[Long],
+      addedAt: Option[java.time.Instant], dqCode: Option[String], dqAt: Option[java.time.Instant],
+      listDisposition: Option[String])
+
+  /** A window of the round's files after page id `after`, at most `limit`, in page id order (the primary
+    * key's range), with their status in the list source `listSource` (its `round_source_file` row, by its
+    * key). A round file always has an `images` row (the key cascades).
+    */
+  def entries(roundId: Long, listSource: Option[Long], after: Long, limit: Int)(implicit
+      session: DBSession = AutoSession): Seq[Entry] = {
+    val source = listSource.getOrElse(-1L)
+    sql"""SELECT ri.page_id, i.title, ri.status, ri.added_how, ri.added_by_job_id, UNIX_TIMESTAMP(ri.added_at),
+                 ri.dq_code, UNIX_TIMESTAMP(ri.dq_at), sf.disposition
+          FROM round_image ri JOIN images i ON i.page_id = ri.page_id
+          LEFT JOIN round_source_file sf ON sf.source_id = $source AND sf.page_id = ri.page_id
+          WHERE ri.round_id = $roundId AND ri.page_id > $after ORDER BY ri.page_id LIMIT $limit"""
+      .map(rs => Entry(rs.long(1), rs.string(2), rs.string(3), rs.string(4), rs.longOpt(5), DbTime.instantOpt(rs, 6),
+        rs.stringOpt(7), DbTime.instantOpt(rs, 8), rs.stringOpt(9)))
+      .list()
+  }
+
   /** A disqualified file's row: why, by whom, when. */
   final case class DqRow(
       pageId: Long,

@@ -229,12 +229,13 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
     * permission check and the action run on `ec` (the blocking dispatcher) instead of
     * Play's default dispatcher, whose few threads every other request needs. `maxBodyBytes`: a
     * larger form body than Play's default (`play.http.parser.maxMemoryBuffer`), for the one action
-    * that needs it (the round form with a file list).
+    * that needs it (the round form with a file list). `parser`: another body parser instead (the round
+    * form's, [[FormFileParser]]: its CSV file read into memory).
     */
-  def withAuthOn(ec: ExecutionContext, maxBodyBytes: Option[Long] = None)(
+  def withAuthOn(ec: ExecutionContext, maxBodyBytes: Option[Long] = None, parser: Option[BodyParser[AnyContent]] = None)(
       permission: Permission = rolePermission(Secured.ViewerRoles)
   )(f: => User => Request[AnyContent] => Result): EssentialAction =
-    Action.async(bodyParser(maxBodyBytes)) { request =>
+    Action.async(parser.getOrElse(bodyParser(maxBodyBytes))) { request =>
       Future {
         RequestTiming.dequeued(request)
         RequestTiming.within(request) {

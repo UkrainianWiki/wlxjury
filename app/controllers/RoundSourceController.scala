@@ -1,11 +1,13 @@
 package controllers
 
-import db.scalikejdbc.Round
+import db.scalikejdbc.{Round, RoundImageJdbc, User}
 import modules.BlockingExecutionContext
-import play.api.mvc.{ControllerComponents, EssentialAction}
+import org.apache.pekko.stream.scaladsl.Source
+import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
 import services.distribution.RoundSourceSnapshot
 
 import javax.inject.Inject
+import scala.concurrent.Future
 
 /** A round's list source, read only (decided 2026-11-29: checked in step 2 of the round's setup): its
   * lines, each with what the round's fill found for it, the file it names with the information Commons
@@ -16,20 +18,33 @@ import javax.inject.Inject
 class RoundSourceController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext)
     extends Secured(cc) with play.api.i18n.I18nSupport {
 
+  /** The list version `id` and its round, with the user as a member of the round's contest, if they may see
+    * it (the review page's roles there); anyone else is logged as denied and gets None, as for a version
+    * that doesn't exist.
+    */
+  private def visibleList(sessionUser: User, id: Long)(implicit request: RequestHeader): Option[(Round, User)] =
+    RoundSourceSnapshot.listRound(id)
+      .flatMap { case (roundId, contestId) => Round.findById(roundId).filter(_.contestId == contestId) }
+      .flatMap(round => visibleRound(sessionUser, round))
+
+  /** The round with the user as a member of its contest, if they may see its review page; else logged as a
+    * denial (security.authz) and None.
+    */
+  private def visibleRound(sessionUser: User, round: Round)(implicit request: RequestHeader): Option[(Round, User)] = {
+    val user = Secured.inContest(sessionUser, round.contestId)
+    val allowed = contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user)
+    if (!allowed) Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
+    Option.when(allowed)(round -> user)
+  }
+
+  private def notFound(user: User)(implicit request: RequestHeader) =
+    NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found")(request2Messages(request), request))
+
   // any signed-in member reaches the action, so that the contest's check below answers everyone else alike
   def browse(id: Long, page: Int, show: String): EssentialAction = noStore(withAuthOn(blocking)(
     rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
-    val found = RoundSourceSnapshot.listRound(id)
-      .flatMap { case (roundId, contestId) => Round.findById(roundId).filter(_.contestId == contestId) }
-      .map(round => round -> Secured.inContest(sessionUser, round.contestId))
-    val visible = found.filter { case (round, user) =>
-      val allowed = contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user)
-      // logged as any denial (security.authz), answered as a missing version
-      if (!allowed) Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
-      allowed
-    }
-    visible match {
-      case None => NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.not.found"))
+    visibleList(sessionUser, id) match {
+      case None => notFound(sessionUser)
       case Some((round, user)) =>
         val filter = RoundSourceSnapshot.Show.Values.find(_ == show).getOrElse(RoundSourceSnapshot.Show.All)
         val count = RoundSourceSnapshot.lineCount(id, filter)
@@ -41,9 +56,71 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
           Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary)))
     }
   })
+
+  /** The list version's line report as CSV (R6a): each line's number, its file name and the `file_id` it
+    * gave as entered, its outcome and status (codes, and the status in the viewer's language), and the
+    * title and page id it was resolved to. For those who see the list's page ([[browse]]); a download,
+    * never switching the session's contest.
+    */
+  def report(id: Long): EssentialAction = noStore(withAuthOn(blocking)(
+    rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
+    visibleList(sessionUser, id) match {
+      case None => notFound(sessionUser)
+      case Some((round, _)) =>
+        val messages = request2Messages(request)
+        val rows = RoundSourceSnapshot.allLines(id).map { line =>
+          Seq(line.number, line.name, line.givenPageId.fold("")(_.toString), line.outcome, line.status,
+            messages(line.statusKey), line.file.fold("")(_.title), line.file.map(_.pageId).orElse(
+              Option.when(line.shownOutcome == RoundSourceSnapshot.Mismatch)(line.pageId).flatten).fold("")(_.toString))
+        }
+        Csv.download(Source(Csv.addBom(Seq(RoundSourceController.ReportHeader)) ++ rows),
+          s"WLXJury_round_${round.getId}_list_$id")
+    }
+  })
+
+  /** A round's entries as CSV (R6a): every file it has (in it, deleted on Commons, disqualified) by its
+    * stable Commons page id, with its title, a `filename` and `file_id` (so the file can be uploaded as a
+    * round's file list), how it was added and by which job, the round's source (its version and mode, a
+    * list's line and the file's eligibility there) and its disqualification (status, reason code, time). No
+    * vote-derived column: the review page's visibility (its contest's admins and organizers, root); anyone
+    * else gets a 404, as for a round that doesn't exist. Streamed in windows of [[Csv.Chunk]] files.
+    */
+  def entries(roundId: Long): EssentialAction = noStore(withAuthOn(blocking)(
+    rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
+    Round.findById(roundId).flatMap(visibleRound(sessionUser, _)) match {
+      case None => notFound(sessionUser)
+      case Some((round, _)) =>
+        val source = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
+        val version = source.flatMap(_.id)
+        val mode = source.flatMap(_.mode).getOrElse("")
+        val listVersion = version.filter(_ => source.flatMap(_.mode).contains("list"))
+        val lineOf = listVersion.fold(Map.empty[Long, Int])(RoundSourceSnapshot.lineOfFiles)
+        val rows = Source.unfoldAsync(Option(0L)) {
+          case None => Future.successful(None)
+          case Some(after) => Future {
+            val window = RoundImageJdbc.entries(round.getId, listVersion, after, Csv.Chunk)
+            Some((Option.when(window.size == Csv.Chunk)(window.last.pageId), window))
+          }(blocking)
+        }.mapConcat(_.map { e =>
+          Seq(e.title.stripPrefix("File:"), e.pageId, e.title, e.status, e.addedHow, e.addedByJob.fold("")(_.toString),
+            e.addedAt.fold("")(_.toString), version.fold("")(_.toString), mode, lineOf.get(e.pageId).fold("")(_.toString),
+            e.listDisposition.getOrElse(""), e.dqCode.getOrElse(""), e.dqAt.fold("")(_.toString))
+        })
+        Csv.download(Source.single(Csv.addBom(Seq(RoundSourceController.EntriesHeader)).head) ++ rows,
+          s"WLXJury_round_${round.getId}_entries")
+    }
+  })
 }
 
 object RoundSourceController {
+
+  /** The line report's header (R6a), in English as the other exports' are. */
+  val ReportHeader: Seq[String] =
+    Seq("line", "input", "file_id_given", "outcome", "status", "status_text", "resolved_title", "resolved_page_id")
+
+  /** The entries export's header (R6a): `filename` and `file_id` first, so it can be uploaded as a list. */
+  val EntriesHeader: Seq[String] = Seq("filename", "file_id", "title", "status", "added_how", "added_by_job",
+    "added_at_utc", "source_version", "source_mode", "list_line", "list_status", "dq_reason", "dq_at_utc")
 
   /** The round form's body, with a list at its limits (a Cyrillic name is six bytes a letter when
     * URL-encoded) and its other fields: the round's save and the cut list take this much rather than

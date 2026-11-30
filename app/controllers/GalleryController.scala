@@ -510,22 +510,7 @@ class GalleryController @Inject() (
   }
 
   /** CSV rows as a download, sent as they are read ([[Csv.rateRows]]). */
-  def csvStream(lines: Source[Seq[String], _], filename: String): Result = {
-    val source = lines.map(line => ByteString(Csv.writeRow(line)))
-    Result(
-      ResponseHeader(
-        OK,
-        Map(
-          "Content-Disposition" -> ("attachment; filename=\"" + filename + ".csv\"")
-        )
-      ),
-      HttpEntity.Streamed(
-        source,
-        None,
-        Some(ContentTypes.`text/csv(UTF-8)`.value)
-      )
-    )
-  }
+  def csvStream(lines: Source[Seq[String], _], filename: String): Result = Csv.download(lines, filename)
 
   /** The thumbnails of the contest's or the round's files, as absolute URLs for wget or a
     * script: those served by this server's proxy under `host` (`wlxjury.host`), the files

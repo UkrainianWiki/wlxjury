@@ -2368,3 +2368,27 @@ round.upload.topn.unchecked=У {0} из файлов, которые ранжи�
 round.upload.save.anyway=Сохранить всё равно
 round.upload.save.anyway.help=Отбор файлов запросит эти файлы на Викискладе и ранжирует заново. Если отсечение тогда попадёт внутрь равенства, отбор остановится и скажет об этом: выберите топ N снова.
 round.source.preview.upload.unchecked=У {0} кандидатов ещё нет записанного времени загрузки, здесь они не учтены; применение сначала запросит его на Викискладе и может взять часть из них.
+
+# R6a: a CSV file as a round's file list, its line report and the round's files as CSV; files also added to the contest's files
+round.source.csv.label=Или загрузите CSV-файл
+round.source.csv.help=Столбец filename (и при желании file_id, идентификатор страницы файла на Викискладе) или по одному имени файла либо ссылке на Викисклад в строке; разделитель — запятая, точка с запятой или табуляция; UTF-8. Его строки заменяют строки в поле, каждая с номером своей строки в файле.
+round.source.csv.empty=Загруженный файл пуст.
+round.source.csv.encoding=Загруженный файл не в кодировке UTF-8. Сохраните его как CSV UTF-8 и загрузите снова.
+round.source.csv.unreadable=Загруженный файл не читается как CSV: проверьте кавычки.
+round.source.csv.no.column=В первой строке загруженного файла несколько столбцов, но ни один не называется filename.
+round.source.csv.no.name=В загруженном файле есть столбец file_id, но нет столбца filename: одни идентификаторы страниц не читаются.
+round.source.csv.both=Отправлены и файл, и введённый список. Очистите поле, чтобы использовать файл, или не выбирайте файл.
+round.source.outcome.mismatch=file_id не совпадает: не включено
+round.source.outcome.badid=file_id — не идентификатор страницы
+round.source.given.id=file_id {0}
+round.source.report.download=Скачать строки (CSV)
+round.entries.download=Скачать файлы тура (CSV)
+round.to.contest=Также добавить эти файлы в файлы конкурса
+round.to.contest.help=Файлы не из конкурса, которые берёт тур, становятся файлами конкурса: их показывают страница файлов конкурса и её счётчики, и их могут взять другие туры из всех файлов конкурса или из категории. Без отметки они только в этом туре.
+round.review.to.contest=Файлы, также добавленные в файлы конкурса: {0}.
+round.review.to.contest.shared=Файлы не добавлены в файлы конкурса: они берутся из категории, которая есть и у другого конкурса. Сначала импортируйте файлы конкурса.
+round.change.field.listToContest=Список файлов также добавлен в файлы конкурса
+round.change.field.extrasToContest=Дополнительные файлы также добавлены в файлы конкурса
+help.more.file-list-csv=Подробнее о загрузке CSV-файла
+help.more.files-to-contest=Подробнее о добавлении файлов в файлы конкурса
+help.more.round-entries=Подробнее о файлах тура в CSV

@@ -2407,3 +2407,27 @@ round.upload.topn.unchecked={0} of the files this top N ranks have no recorded u
 round.upload.save.anyway=Save anyway
 round.upload.save.anyway.help=The search for files looks these files up on Commons and ranks again. If the cut then falls inside a tie, it stops and says so: choose the top N again.
 round.source.preview.upload.unchecked={0} candidates have no recorded upload time yet and are left out here; an apply would look them up on Commons first, so it may take some of them.
+
+# R6a: a CSV file as a round's file list, its line report and the round's files as CSV; files also added to the contest's files
+round.source.csv.label=Or upload a CSV file
+round.source.csv.help=A column named filename (and optionally file_id, the file''s Commons page id), or one file name or Commons link per line; comma, semicolon or tab separated; UTF-8. Its rows replace the box''s lines, each numbered as its row.
+round.source.csv.empty=The uploaded file is empty.
+round.source.csv.encoding=The uploaded file isn''t UTF-8 text. Save it as CSV UTF-8 and upload it again.
+round.source.csv.unreadable=The uploaded file can''t be read as CSV: check its quotes.
+round.source.csv.no.column=The uploaded file''s first row has several columns, but none is called filename.
+round.source.csv.no.name=The uploaded file has a file_id column but no filename column: page ids alone are not read.
+round.source.csv.both=A file and a typed list were both sent. Clear the box to use the file, or don''t choose a file.
+round.source.outcome.mismatch=file_id doesn''t match: not included
+round.source.outcome.badid=file_id is not a page id
+round.source.given.id=file_id {0}
+round.source.report.download=Download the lines (CSV)
+round.entries.download=Download the round''s files (CSV)
+round.to.contest=Also add these files to the contest''s files
+round.to.contest.help=Files from outside the contest that the round takes join the contest''s files: its files page and counts show them, and other rounds of all contest files or a category may take them. Unticked, they are the round''s only.
+round.review.to.contest=Files also added to the contest''s files: {0}.
+round.review.to.contest.shared=The files were not added to the contest''s files: they come from a category another contest has too. Import the contest''s files first.
+round.change.field.listToContest=File list also added to the contest''s files
+round.change.field.extrasToContest=Extra files also added to the contest''s files
+help.more.file-list-csv=More about uploading a CSV file
+help.more.files-to-contest=More about adding files to the contest''s files
+help.more.round-entries=More about the round''s files as CSV

@@ -9,6 +9,11 @@
   import org.intracer.wmua.{BinaryOrder, CommentJdbc, CriteriaRate, CriteriaResults, ImageWithRating}
   import org.intracer.wmua.ImageWithRating.Ranks
 
+  import org.apache.pekko.util.ByteString
+  import org.apache.pekko.http.scaladsl.model.ContentTypes
+  import play.api.http.{HttpEntity, Status}
+  import play.api.mvc.{ResponseHeader, Result}
+
   import scala.concurrent.{ExecutionContext, Future}
 
   object Csv {
@@ -195,6 +200,15 @@
         cell.headOption.exists(_.isWhitespace) && cell.dropWhile(_.isWhitespace).headOption.exists("=+-@".contains(_))
       if (formula) "'" + cell else cell
     }
+
+    /** CSV rows as a download named `filename` (`.csv` added; ASCII without quotes, built by the caller),
+      * sent as they are read, each row through [[writeRow]] (so every cell through [[cell]]).
+      */
+    def download(lines: Source[Seq[Any], _], filename: String): Result =
+      Result(
+        ResponseHeader(Status.OK, Map("Content-Disposition" -> ("attachment; filename=\"" + filename + ".csv\""))),
+        HttpEntity.Streamed(lines.map(line => ByteString(writeRow(line))), None, Some(ContentTypes.`text/csv(UTF-8)`.value))
+      )
 
     def addBom(data: Seq[Seq[String]]): Seq[Seq[String]] = {
       val BOM = "\ufeff"

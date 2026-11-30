@@ -18,7 +18,8 @@
 @mainAdmin("round.source.checked", user, contestId = Some(round.contestId),
     pager = pagerNav(pager, page => routes.RoundSourceController.browse(sourceId, page, show).url)) {
     <h1 class="h4">@Messages("round.source.page.title", round.number, round.description) @snippets.helpLink("file-list")</h1>
-    <p><a id="round-source-review" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a></p>
+    <p><a id="round-source-review" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a>
+        · <a id="round-source-report" href="@routes.RoundSourceController.report(sourceId)" download>@Messages("round.source.report.download")</a></p>
     @for(s <- summary if s.pending > 0) {
         <p class="alert alert-info" id="round-source-pending">@Messages("round.source.pending", s.pending)</p>
     }
@@ -43,7 +44,7 @@
         @for(line <- lines) {
             <tr data-outcome="@line.outcome">
                 <td>@line.number</td>
-                <td class="text-break">@line.submitted</td>
+                <td class="text-break">@{line.name}@for(id <- line.givenPageId) { <span class="text-body-secondary">(@Messages("round.source.given.id", id.toString))</span>}</td>
                 <td>@Messages(line.statusKey)@if(line.outcome == "renamed") { <span class="text-body-secondary">(@Messages("round.source.outcome.renamed"))</span>}</td>
                 <td class="text-break">
                 @for(file <- line.file) {

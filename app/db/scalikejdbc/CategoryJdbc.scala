@@ -27,6 +27,10 @@ object CategoryJdbc extends CRUDMapper[Category] {
     */
   def isBlank(title: String): Boolean = title == null || title.replace('_', ' ').isBlank
 
+  /** The title of category `id`, if it exists (read in the caller's session). */
+  def titleOf(id: Long)(implicit session: DBSession): Option[String] =
+    sql"SELECT title FROM category WHERE id = $id".map(_.stringOpt(1)).single.apply().flatten
+
   /** The id of the category of `title`, added if there is none: in the app only a contest's own
     * (services.ImageService.ownCategory; security.CategoryOwnershipGuardSpec). A blank title is
     * refused ([[isBlank]]): it would find, or add, one row for unrelated contests.
