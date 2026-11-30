@@ -12,15 +12,16 @@
 // pressure, as in a full parallel run on a busy 16 GB Windows host, do they check the reloaded
 // page instead, as in the other engines (U23 annotated "not checked", the reasons on the
 // console); on CI, or for any other reason, they fail, with Chromium's reasons in the message.
-// Before the large view loads, its context refreshes the saved session (largeView): a session
-// refreshed by the page's own response, once 5 minutes old, changed the HttpOnly cookie and kept
-// Chromium from restoring the page; from the load to Back no page GET may give a cookie a value.
+// The fixture refreshes a session once a day, not every 5 minutes (lib/server.js
+// SESSION_TOUCH_MINUTES): a refresh from the load to Back changed the HttpOnly session cookie and
+// kept Chromium from restoring the page; no response from the load to Back may set that cookie.
 // Each engine votes as its own juror (lib/server.js), so the engines can share a server; each
 // test reads the file's vote first and casts one that changes it, so a rerun votes again.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
 import { galleryPath, largePath, one } from '../lib/actions.js';
 import { png } from '../lib/placeholder.js';
+import { SESSION_TOUCH_MINUTES } from '../lib/server.js';
 
 test.use({ role: 'juror' });
 
@@ -92,23 +93,24 @@ async function expectBackShowsVote(page, url, read, expected, before, browserNam
   await expect(page).toHaveURL(url);
   let restored = false;
   if (browserName === 'chromium') {
-    // the session refresh taken before the load (largeView): no page GET from the load to Back
-    // gave a cookie a value, which would keep Chromium from restoring the page whatever U23 is.
-    // GETs only: a vote (a POST) that changes a cookie on purpose is one of U23's fixes, and the
-    // poll below reports it (the page not restored, with Chromium's reasons)
+    // no response from the load to Back, of any method or kind (the vote's POST and its
+    // redirect included), set the session cookie: a session refresh, which keeps Chromium from
+    // restoring the page whatever U23 is. The fixture refreshes once a day (SESSION_TOUCH_MINUTES)
     const writes = cookieWrites.get(page);
     await Promise.all(writes.pending);
-    expect(writes.set, 'a page GET from the load to Back set a cookie: the session refresh before the load (largeView) '
-      + 'did not take, and Chromium restores no no-store page after a changed HttpOnly cookie '
+    expect(writes.set.filter((w) => w.names.includes(SESSION_COOKIE)).map((w) => w.response),
+      `a response from the load to Back set ${SESSION_COOKIE}: a session refresh (wlxjury.session.touchMinutes; `
+      + `the fixture's is ${SESSION_TOUCH_MINUTES}), and Chromium restores no no-store page after a changed HttpOnly cookie `
       + '(CacheControlNoStoreHTTPOnlyCookieModified)').toEqual([]);
-    // not restored: Chromium's reasons (largeView's CDP session) in the message
+    // not restored: Chromium's reasons (largeView's CDP session) and the cookies the responses
+    // set (a vote that changes one on purpose would be one of U23's fixes) in the message
     let outcome;
     await expect.poll(async () => {
       const shown = await page.evaluate(() => window.wlxPageshow);
       const reasons = notRestored.get(page) || [];
       if (shown && shown.persisted) outcome = 'restored';
       else if (!process.env.CI && shown && reasons.length && reasons.every((r) => r === MEMORY_PRUNED)) outcome = 'pruned';
-      else outcome = JSON.stringify({ ...shown, notRestored: reasons });
+      else outcome = JSON.stringify({ ...shown, notRestored: reasons, cookiesSet: writes.set.map((w) => `${w.response}: ${w.names.join(', ')}`) });
       return outcome;
     }, { message: 'U23: restored from the back/forward cache' }).toMatch(/^(restored|pruned)$/);
     restored = outcome === 'restored';
@@ -132,22 +134,22 @@ async function expectBackShowsVote(page, url, read, expected, before, browserNam
 /** Chromium's reasons for not restoring a page from the back/forward cache, by page (CDP). */
 const notRestored = new WeakMap();
 
-/** The GET responses that give a cookie a value, by page, from the large view's load on: { set, pending }. */
+/** The responses that set a cookie, by page, from the large view's load on:
+  * { set: [{ response, names }], pending }. */
 const cookieWrites = new WeakMap();
 
-/** The juror's large view of `url`, in the routeless browser, its session refreshed first. */
+/** Play's session cookie (HttpOnly). */
+const SESSION_COOKIE = 'PLAY_SESSION';
+
+/** The juror's large view of `url`, in the routeless browser. Its session, saved at the sign-in
+  * (auth.setup.js), is not refreshed during the run (SESSION_TOUCH_MINUTES): a refresh is a
+  * Set-Cookie of the HttpOnly session cookie (modules.SessionLifetimeFilter, on a page or a POST),
+  * and Chromium restores a no-store page from its back/forward cache only if no HttpOnly cookie
+  * changed since it loaded (CacheControlNoStoreHTTPOnlyCookieModified). With the app's 5 minutes,
+  * a large view whose vote was the first request 5 minutes after the sign-in was never restored:
+  * a refresh before the load (#250) didn't take while the session was a second too young. */
 async function largeView(routelessAs, url, browserName) {
   const context = await routelessAs('juror');
-  // The saved session (auth.setup.js) is as old as the sign-in: once its last_seen is 5 minutes
-  // old (wlxjury.session.touchMinutes), the next page response refreshes it, a Set-Cookie of the
-  // HttpOnly session cookie (modules.SessionLifetimeFilter). Chromium restores a no-store page
-  // from its back/forward cache only if no HttpOnly cookie changed since it loaded
-  // (CacheControlNoStoreHTTPOnlyCookieModified), so a large view loaded 5 minutes after the
-  // sign-in, as late in a CI run, was never restored. A request of the context's own (its
-  // cookies are the pages') takes the refresh first; a page GET to the server
-  // (Secured.isPageRequest: no Sec-Fetch-Mode, no X-Requested-With).
-  const refreshed = await context.request.get(url, { maxRedirects: 0 });
-  expect(refreshed.status(), 'the session refreshed by a request of the context').toBe(200);
   // each pageshow: persisted is true for a page the back/forward cache brought back
   await context.addInitScript(() => {
     window.addEventListener('pageshow', (e) => { window.wlxPageshow = { persisted: e.persisted }; });
@@ -160,14 +162,12 @@ async function largeView(routelessAs, url, browserName) {
   }
   const writes = { set: [], pending: [] };
   cookieWrites.set(page, writes);
-  // a GET's cookie given a value, by name (a value may be a session); not one cleared with an
-  // empty value, as of a flash cookie the browser doesn't have (no change)
+  // every response's cookies, by name (a value may be a session), of any method and kind: the
+  // page, a redirect (the vote's), a subresource or a script's request
   page.on('response', (r) => {
-    if (r.request().method() !== 'GET') return;
     writes.pending.push(r.headerValue('set-cookie').then((value) => {
-      const names = (value || '').split('\n').map((c) => /^\s*([^=;]+)=([^;]*)/.exec(c))
-        .filter((m) => m && m[2].trim() !== '').map((m) => m[1].trim());
-      if (names.length) writes.set.push(`GET ${new URL(r.url()).pathname}: ${names.join(', ')}`);
+      const names = (value || '').split('\n').map((c) => /^\s*([^=;\s]+)=/.exec(c)).filter(Boolean).map((m) => m[1]);
+      if (names.length) writes.set.push({ response: `${r.request().method()} ${new URL(r.url()).pathname} ${r.status()}`, names });
     }, () => {}));
   });
   await page.goto(url);
