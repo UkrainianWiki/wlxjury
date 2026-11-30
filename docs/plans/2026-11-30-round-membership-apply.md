@@ -355,3 +355,6 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   administrators: Abandon stays root's, Q4) or `.state.root` for root (Abandon on the Rounds page). The preview page
   says `.here` beside the job's Retry, and `.state` where it holds the form back for another preview's half-applied
   change; the refusals' `round.membership.half.applied` asks the tool's administrators instead of "root".
+- **A newer preview after an apply (F24):** `latestChange` gives the latest apply's preview and, when the round's
+  latest done preview is newer, that one too (`SourceChange.newer`): the review page links it on a line of its own,
+  `round.review.source.change.newer`.

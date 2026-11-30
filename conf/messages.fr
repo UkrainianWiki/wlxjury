@@ -2473,5 +2473,6 @@ round.review.source.change.failed = Dernière modification de la source et des f
 round.review.source.change.cancelled = Dernière modification de la source et des filtres : annulée ({0}).
 round.review.source.change.abandoned = Dernière modification de la source et des filtres : laissée partiellement appliquée, abandonnée par root ({0}).
 round.review.source.change.out.of.date = Dernière modification de la source et des filtres : non appliquée, le tour avait changé depuis sa prévisualisation ({0}).
+round.review.source.change.newer = Une modification plus récente de la source et des filtres : prévisualisée le {0}, non appliquée.
 round.change.reason = Raison : {0}
 round.review.source.change.view = Voir la prévisualisation

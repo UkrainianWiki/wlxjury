@@ -471,17 +471,21 @@ object RoundSourcePreviewController {
   def othersVotesSeen(user: User, round: Round): Boolean = services.GalleryService.othersVotesVisible(user, round)
 
   /** The round's latest change of source and filters, as the review page links it: its latest apply (its preview),
-    * else its latest done preview; None for a viewer who doesn't see other jurors' votes in it ([[othersVotesSeen]]).
+    * with its latest done preview if that is newer than the apply's (F24: a change previewed since, not applied, is
+    * reached from there too); else its latest done preview. None for a viewer who doesn't see other jurors' votes in
+    * it ([[othersVotesSeen]]).
     */
   def latestChange(user: User, round: Round): Option[SourceChange] =
     if (!othersVotesSeen(user, round)) None
     else {
       val roundId = round.getId
+      val previewed = SourcePreview.latestPreview(roundId).filter(_.isDone).map(p => SourceChange(p.id, None, p.finishedAt))
       // its latest source edit (by its action, so that a later action of the kind, PR B's, never hides it)
       JobJdbc.latestOfSubjectWithAction(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
           RoundMembershipHandler.Action.SourceEdit)
         .flatMap(a => (a.params \ "previewJobId").asOpt[Long].map(SourceChange(_, Some(a))))
-        .orElse(SourcePreview.latestPreview(roundId).filter(_.isDone).map(p => SourceChange(p.id, None, p.finishedAt)))
+        .map(c => c.copy(newer = previewed.filter(_.previewJobId > c.previewJobId)))
+        .orElse(previewed)
     }
 
   /** What the round form and the review page show `sessionUser` beside a distributed round's source (its contest not
@@ -529,9 +533,11 @@ object SourceEditState {
 }
 
 /** A round's latest change of source and filters (the review page's line): the preview it links, and its apply if it
-  * was applied; `at` when the apply ended, else when the preview did.
+  * was applied; `at` when the apply ended, else when the preview did; `newer`, a done preview of the round newer than
+  * the applied one's (not applied), linked on a line of its own (F24).
   */
-final case class SourceChange(previewJobId: Long, apply: Option[Job], previewedAt: Option[java.time.Instant] = None) {
+final case class SourceChange(previewJobId: Long, apply: Option[Job], previewedAt: Option[java.time.Instant] = None,
+    newer: Option[SourceChange] = None) {
   def at: Option[java.time.Instant] = apply.fold(previewedAt)(a => a.finishedAt.orElse(Some(a.createdAt)))
 }
 

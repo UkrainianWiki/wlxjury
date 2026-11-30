@@ -346,4 +346,5 @@ on the Rounds page, with a reason: the change stays partly applied, the files it
 disqualified with their votes aside, and the round's files can be changed again.
 
 The review page shows the round's latest change of source and filters, with a link to its preview:
-the contest's organizers open it read only, without the apply form.
+the contest's organizers open it read only, without the apply form. A change previewed after the
+latest apply, and not applied, has a line and a link of its own there.

@@ -735,7 +735,25 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (appliedLine must not(contain("not applied"))) and (appliedLine must contain(page(r, pv))) and
           (organizerPage must contain("id=\"round-source-apply-done\"")) and
           (organizerPage must not(contain("round-source-apply-form"))) and
-          (judging must not(contain("round-review-source-change")))
+          (judging must not(contain("round-review-source-change"))) and
+          (appliedLine must not(contain("round-review-source-newer")))
+      }
+    }
+
+    "link a change previewed since the apply, not applied, on a line of its own (F24)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        require(status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Applied")) == SEE_OTHER)
+        require(status(post(app, Some("admin@example.com"), submit(r),
+          narrowed.filterNot(_._1 == "minMpx") :+ ("minMpx" -> "No"): _*)) == SEE_OTHER)
+        val newer = SourcePreview.latestPreview(r).get.id
+        val doc = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review")))
+        val line = doc.getElementById("round-review-source-newer")
+        (newer must be_>(pv)) and (doc.getElementById("round-review-source-change").attr("data-preview") === pv.toString) and
+          (line must not(beNull)) and (line.text must contain("A newer change of source and filters")) and
+          (line.select("a").attr("href") === page(r, newer))
       }
     }
   }

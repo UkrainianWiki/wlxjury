@@ -2450,5 +2450,6 @@ round.review.source.change.failed = Последнее изменение ист
 round.review.source.change.cancelled = Последнее изменение источника и фильтров: отменено ({0}).
 round.review.source.change.abandoned = Последнее изменение источника и фильтров: осталось применённым частично, root отказался от него ({0}).
 round.review.source.change.out.of.date = Последнее изменение источника и фильтров: не применено, раунд изменился после просмотра ({0}).
+round.review.source.change.newer = Более новое изменение источника и фильтров: просмотрено {0}, не применено.
 round.change.reason = Причина: {0}
 round.review.source.change.view = Открыть просмотр

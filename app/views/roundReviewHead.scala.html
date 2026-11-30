@@ -50,6 +50,13 @@
             }, change.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
             <a class="text-decoration-underline" href="@routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId)">@Messages("round.review.source.change.view")</a>
         </p>
+        @* a change previewed since the apply above, not applied: reached from here too (F24) *@
+        @for(newer <- change.newer) {
+            <p id="round-review-source-newer" data-preview="@newer.previewJobId">
+                @Messages("round.review.source.change.newer", newer.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
+                <a class="text-decoration-underline" href="@routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId)">@Messages("round.review.source.change.view")</a>
+            </p>
+        }
     }
     @* its upload-date rule (V121, R3a): the window's days and timezone, and what it left out: a list's by its
        files' dispositions (its page lists them), any other round's by its latest fill *@
