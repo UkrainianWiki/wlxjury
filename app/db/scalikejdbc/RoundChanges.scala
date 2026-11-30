@@ -54,7 +54,9 @@ object RoundChanges {
     "category", "excludeCategory", "categoryClause", "regions", "monuments", "minImageSize", "minMpx", "mediaType",
     "specialNomination", "excludeRounds", "excludeCoi", "distribution", "active", "status", TrackField,
     // the directions, the coordinator note and the informational deadline (V119)
-    "directions", "coordinatorNote", "deadline")
+    "directions", "coordinatorNote", "deadline",
+    // the upload-date rule as applied (V121): its mode, days and timezone
+    "uploadDates")
 
   /** Left out of a creation's entry: every new round starts in the same state. */
   private val Lifecycle = Set("active", "status")
@@ -124,7 +126,8 @@ object RoundChanges {
       "directions" -> text(r.directions),
       "coordinatorNote" -> text(r.coordinatorNote),
       // a date as ISO 8601 (yyyy-MM-dd): no time, no timezone
-      "deadline" -> r.deadline.fold[JsValue](JsNull)(d => JsString(d.toString))
+      "deadline" -> r.deadline.fold[JsValue](JsNull)(d => JsString(d.toString)),
+      "uploadDates" -> r.uploadWindow.fold[JsValue](JsNull)(w => JsString(w.describe))
     )
   }
 

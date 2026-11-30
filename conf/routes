@@ -246,6 +246,8 @@ GET         /contest/:contestId/files/:pageId                                   
 # the import form's identity warning for a typed source (support diagnostics plan, DG10): its admins and root
 GET         /contest/:id/importimages/source-identity                               @controllers.ImageController.sourceIdentity(id: Long, source: String ?= "")
 POST        /contest/:id/importimages                                               @controllers.ImageController.importImages(id: Long)
+# the contest's eligible upload period and timezone (V121): its admins and root, as its files source
+POST        /contest/:id/upload-period                                              @controllers.ImageController.saveUploadPeriod(id: Long)
 POST        /contest/:id/images/cache/start                                         @controllers.ImageController.startImageCache(id: Long)
 GET         /contest/:id/images/cache/status                                        @controllers.ImageController.imageCacheStatus(id: Long)
 POST        /contest/:id/round/:rid/images/cache/start                              @controllers.ImageController.startRoundImageCache(id: Long, rid: Long)

@@ -620,7 +620,7 @@ class RoundService @Inject() (
           category = u.category, excludeCategory = u.excludeCategory, categoryClause = u.categoryClause,
           regions = u.regions, minImageSize = u.minImageSize, minMpx = u.minMpx, monuments = u.monuments,
           topImages = u.topImages, topBinaryOrder = u.topBinaryOrder, specialNomination = u.specialNomination,
-          mediaType = u.mediaType, excludeRounds = u.excludeRounds)
+          mediaType = u.mediaType, excludeRounds = u.excludeRounds, uploadWindow = u.uploadWindow)
         val canonical = merged.withFixedCategories.withCanonicalCategoryRule
         // previous rounds of its contest, one rating (refused by a requirement, which the form shows)
         val prevRounds = RoundDistributionHandler.previousRounds(canonical)

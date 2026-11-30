@@ -266,6 +266,10 @@
                             state.cutPicker, routes.RoundController.cutList().url, withPrevious = !(newRound || reapply),
                             headingKey = if (newRound || reapply) "round.filters" else "media.filtering")
 
+                        @* the upload-date rule (V121, R3a): chosen for a new round and a re-apply, else read only *@
+                        @round.edit.uploadDates(editRoundForm, state.contest, editable = newRound || reapply,
+                            stored = editRoundForm("id").value.filter(_.nonEmpty).flatMap(_ => state.storedUpload))
+
                         @* for an existing round, saving it ticked disqualifies its conflicts of interest,
                            their votes kept (RoundController.leaveOutConflicts): asked first when it has some *@
                         @bs.checkbox(field = editRoundForm("excludeCoi"),

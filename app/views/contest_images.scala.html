@@ -5,7 +5,9 @@
         dbImages: Long,
         importJobs: Seq[(services.jobs.Job, String)] = Nil,
         sourceCheck: Option[controllers.ImageController.SourceCheck] = None,
-        identityWarning: Option[services.diagnostics.ContestIdentity.SourceCheck] = None
+        identityWarning: Option[services.diagnostics.ContestIdentity.SourceCheck] = None,
+        // the upload period's form as posted (a refusal); else the contest's stored values
+        periodForm: Option[Form[(Option[String], Option[String], String)]] = None
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
     @import helper._
     @import services.imports.{ImageImportHandler, SourceName}
@@ -120,6 +122,31 @@
         }
         <script src="@routes.Assets.versioned("javascripts/category-suggest.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/source-identity.js")"></script>
+
+        <hr/>
+        @* the contest's eligible upload period and timezone (V121, round editing parity R3a): a round's
+           "Use contest upload dates" takes them when it is saved; a saved round keeps its window *@
+        @defining(periodForm.getOrElse(ImageController.periodFormOf(contest))) { pf =>
+        <h2 class="h4" id="@ImageController.UploadPeriodSection">@Messages("contest.upload.heading") @snippets.helpLink("contest-upload-period")</h2>
+        @flash.get(ImageController.UploadPeriodFlash).map { notice =>
+            <div class="alert alert-info" id="upload-period-flash" role="status">@Messages(s"contest.upload.$notice")</div>
+        }
+        <p class="form-text" id="upload-period-help">@Messages("contest.upload.help")</p>
+        @bs.form(routes.ImageController.saveUploadPeriod(contest.getId), Symbol("id") -> "upload-period-form") {
+            @csrfField()
+            @bs.inputType("date", pf("uploadFirstDay"), Symbol("_label") -> Messages("contest.upload.first.day"),
+                Symbol("min") -> org.intracer.wmua.UploadWindow.MinDay.toString, Symbol("max") -> org.intracer.wmua.UploadWindow.MaxDay.toString)
+            @bs.inputType("date", pf("uploadLastDay"), Symbol("_label") -> Messages("contest.upload.last.day"),
+                Symbol("_help") -> Messages("contest.upload.days.help"),
+                Symbol("min") -> org.intracer.wmua.UploadWindow.MinDay.toString, Symbol("max") -> org.intracer.wmua.UploadWindow.MaxDay.toString)
+            @* an IANA timezone: a free text with the known ids suggested (over 600 of them) *@
+            @bs.text(pf("timezone"), Symbol("_label") -> Messages("contest.upload.timezone"),
+                Symbol("_help") -> Messages("contest.upload.timezone.help"), Symbol("list") -> "timezone-ids",
+                Symbol("autocomplete") -> "off", Symbol("autocapitalize") -> "none", Symbol("spellcheck") -> "false")
+            <datalist id="timezone-ids">@for(z <- org.intracer.wmua.UploadWindow.ZoneIds) {<option value="@z"></option>}</datalist>
+            <button type="submit" id="upload-period-save" class="btn btn-primary">@Messages("contest.upload.save")</button>
+        }
+        }
 
         <hr/>
         <h2 class="h4" id="@controllers.ImageController.ImageCacheSection">@Messages("local.image.cache") @snippets.helpLink("image-cache")</h2>
