@@ -2343,4 +2343,6 @@ round.source.status.no_time=No upload time on Commons
 job.count.uploads.no.time={0} with no upload time on Commons
 round.upload.unchecked={0} of these files have no recorded upload time yet and are left out here; the search for files looks them up on Commons first, so the cuts may change.
 round.upload.count.unchecked=(and {0} with no recorded upload time yet: the search for files looks them up on Commons first)
-round.upload.topn.unchecked={0} of the files this top N ranks have no recorded upload time yet, so the cut can''t be checked against the upload dates. Root''s Check first uploads records them; or save the round without a date rule.
+round.upload.topn.unchecked={0} of the files this top N ranks have no recorded upload time yet ({1}), so the cut can''t be checked against the upload dates. The search for files asks Commons about them first and ranks again; files Commons can''t answer stay out. Root''s Check first uploads records them now; or tick Save anyway, or save the round without a date rule.
+round.upload.save.anyway=Save anyway
+round.upload.save.anyway.help=The search for files looks these files up on Commons and ranks again. If the cut then falls inside a tie, it stops and says so: choose the top N again.

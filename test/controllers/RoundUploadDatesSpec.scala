@@ -399,11 +399,42 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         val refusedPage = Jsoup.parse(contentAsString(refused))
         val refusedStatus = status(refused)
         val none = Round.findByContest(contest.getId).size
+        // "Save anyway": saved, the fill looks file 2 up and ranks again
+        val anyway = status(postAs(app, Some(admin), "/admin/rounds/save",
+          fields ++ upload("custom", "2026-05-01", "2026-05-31") ++ Seq("uploadSaveAnyway" -> "true")))
+        val dated = Round.findByContest(contest.getId).find(_.id != prev.id).get
         val plain = status(postAs(app, Some(admin), "/admin/rounds/save", fields ++ upload("none")))
         (box.select("#top-n-unchecked").text must contain("1 of these files have no recorded upload time yet")) and
           (refusedStatus === BAD_REQUEST) and
           (refusedPage.select("[id^=topImages_error]").text must contain("Check first uploads")) and
-          (none === 1) and (plain === SEE_OTHER) and (Round.findByContest(contest.getId).size === 2)
+          (refusedPage.select("[id^=topImages_error]").text must contain("File:Upload 2.jpg")) and
+          (refusedPage.select("input#uploadSaveAnyway[type=checkbox]:not([checked])").size === 1) and
+          (none === 1) and (anyway === SEE_OTHER) and (inRound(dated.getId) === Set(1L)) and
+          (plain === SEE_OTHER) and (Round.findByContest(contest.getId).size === 3)
+      }
+    }
+
+    "saved anyway, stop the fill with the tie's message when the files it looks up put the cut inside a tie [A-34]" in {
+      val images = (1L to 3L).map(file)
+      val commons = new Commons(images.map(FakeFile(_)))
+      commons.answers = Map(2L -> inside)
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+        // 1 and 3 in the range, 2 not checked yet: ranked without it, N = 2 is no tie; with it, 2 and 3 tie at 8
+        val (contest, admin) = contestWithFiles(images, Map(1L -> inside, 3L -> inside))
+        val jurors = Seq("j1", "j2").map(j => userDao.create(User(j, s"$j@example.com", None, Set("jury"), contestId = contest.id)))
+        val prev = roundDao.create(Round(None, 1, Some("Rated"), contest.getId, rates = Round.ratesById(10), active = false))
+        prev.addUsers(jurors.map(u => db.scalikejdbc.RoundUser(prev.getId, u.getId, "jury", active = true)))
+        for ((page, rate) <- Seq(1L -> 9, 2L -> 8, 3L -> 8); j <- jurors) db.scalikejdbc.VoteJdbc.create(page, rate, j.getId, prev.getId)
+        val fields = baseFields(contest.getId, "previous") ++ Seq("previousRound[0]" -> prev.getId.toString, "topImages" -> "2") ++
+          upload("custom", "2026-05-01", "2026-05-31")
+        val refused = status(postAs(app, Some(admin), "/admin/rounds/save", fields))
+        val saved = status(postAs(app, Some(admin), "/admin/rounds/save", fields ++ Seq("uploadSaveAnyway" -> "true")))
+        val round = Round.findByContest(contest.getId).find(_.id != prev.id).get
+        val job = app.injector.instanceOf[RoundService].distributionJob(round.getId).get
+        val error = job.error.map(services.jobs.JobError.decode)
+        (refused === BAD_REQUEST) and (saved === SEE_OTHER) and (job.status === services.jobs.JobStatus.Failed) and
+          (error.map(_.key) must beSome(beOneOf(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey))) and
+          (inRound(round.getId) must beEmpty)
       }
     }
   }

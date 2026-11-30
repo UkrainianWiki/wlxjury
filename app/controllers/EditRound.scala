@@ -31,6 +31,8 @@ import scala.util.Try
   *                      None: the round's own (a form filled from a stored round)
   * @param uploadShown the form had the upload-date choice (a new round, a re-apply): a client without it,
   *                      or any other edit, leaves the round's rule as it is
+  * @param uploadSaveAnyway "Save anyway" ticked after the refusal of a top N whose ranked files include some
+  *                      with no recorded upload time yet: the fill looks them up and ranks again
   */
 case class EditRound(
     round: Round,
@@ -53,7 +55,8 @@ case class EditRound(
     sourceControlsShown: Boolean = false,
     detailsShown: Boolean = true,
     upload: Option[EditRound.UploadChoice] = None,
-    uploadShown: Boolean = false
+    uploadShown: Boolean = false,
+    uploadSaveAnyway: Boolean = false
 ) {
   /** The upload-date choice shown: the posted one, else the round's saved rule. */
   def uploadChoice: EditRound.UploadChoice = upload.getOrElse(EditRound.UploadChoice.of(round.uploadWindow))
@@ -344,7 +347,8 @@ object EditRound {
         "uploadRule" -> optional(text(maxLength = 16)),
         "uploadFirstDay" -> optional(text(maxLength = 32)),
         "uploadLastDay" -> optional(text(maxLength = 32)),
-        "uploadRuleShown" -> boolean)
+        "uploadRuleShown" -> boolean,
+        "uploadSaveAnyway" -> boolean)
     )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
         worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
         sourceFileList, sourceControlsShown, details) => {
@@ -382,7 +386,7 @@ object EditRound {
         detailsShown = details._4,
         upload = Option.when(details._8)(UploadChoice(details._5.getOrElse(org.intracer.wmua.UploadWindow.NoRule),
           details._6, details._7)),
-        uploadShown = details._8)
+        uploadShown = details._8, uploadSaveAnyway = details._9)
     })(edit => Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
       edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam), edit.round.rejectedByFilter.map(_.toString),
       edit.round.criterionIds.map(_.toString), edit.criteriaShown, edit.round.halfStar,
@@ -392,7 +396,8 @@ object EditRound {
       edit.round.excludeRounds.map(_.toString), edit.topUpWaiting, edit.round.track, edit.trackShown, edit.sourceMode,
       edit.sourceFileList, edit.sourceControlsShown,
       (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown,
-        Some(edit.uploadChoice.mode), edit.uploadChoice.firstDay, edit.uploadChoice.lastDay, edit.uploadShown))))
+        Some(edit.uploadChoice.mode), edit.uploadChoice.firstDay, edit.uploadChoice.lastDay, edit.uploadShown,
+        edit.uploadSaveAnyway))))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)

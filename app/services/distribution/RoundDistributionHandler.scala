@@ -1391,8 +1391,9 @@ class RoundDistributionHandler @Inject() (
         val key = RoundDistributionHandler.tieKey(row, order, denominators)
         (key, if (order.isDefined) 0.0 else key.head)
       }
+      val unchecked = leftOut.values.collect { case (title, UploadWindow.Unknown) => title }.toSeq
       TopNRanking(c.prevRounds, order, files, summaries.map(_._1), summaries.map(_._2), listed, voteFilters,
-        unchecked = leftOut.values.count(_._2 == UploadWindow.Unknown))
+        unchecked = unchecked.size, uncheckedTitles = unchecked.take(UncheckedTitlesShown))
       }
     }
 
@@ -1559,7 +1560,11 @@ object RoundDistributionHandler {
     */
   final case class TopNRanking(prevRounds: Seq[Round], order: Option[BinaryOrder],
       files: Seq[DistributionSource.RankedFile], keys: IndexedSeq[Seq[Double]], scores: IndexedSeq[Double],
-      listed: Int = -1, voteFilters: Option[VoteFilterChoices] = None, unchecked: Int = 0)
+      listed: Int = -1, voteFilters: Option[VoteFilterChoices] = None, unchecked: Int = 0,
+      uncheckedTitles: Seq[String] = Nil)
+
+  /** The unchecked files a top N's refusal names (V121): the first of them, by rank. */
+  val UncheckedTitlesShown = 10
 
   /** "Count new files": the files a distribution would add now, and the candidates its upload-date rule
     * left out as not checked yet (V121), which the fill looks up first.

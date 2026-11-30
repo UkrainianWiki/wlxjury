@@ -377,7 +377,7 @@ class RoundController @Inject() (
     * A threshold alone is kept as it is: any threshold is a cut (it can't fall inside a tie). With how a
     * cut was chosen, for the round's settings log; nothing without a top N.
     */
-  private def checkCut(round: Round, skipDqOf: Option[Long])(implicit
+  private def checkCut(round: Round, skipDqOf: Option[Long], uploadSaveAnyway: Boolean = false)(implicit
       request: Request[AnyContent]): (Round, Option[JsObject]) =
     round.topImages match {
       case Some(n) if round.previousIds.nonEmpty =>
@@ -394,10 +394,14 @@ class RoundController @Inject() (
             picker.result.refusal(n).foreach(msg =>
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep), msg))
             // with an upload-date rule (V121), a top N is checked only once all its ranked files' first uploads
-            // are known: the fill looks the others up before ranking, which could change the cut
-            if (round.uploadWindow.isDefined && picker.ranking.unchecked > 0)
+            // are known: the fill looks the others up before ranking, which could change the cut. Refused, naming
+            // the first of them, unless "Save anyway" was ticked (files Commons never answers stay unchecked, so
+            // the refusal alone could block the round for good): then the fill decides, and its Rank step's
+            // backstop (TopNCheckedParam) stops it with the tie's message if the cut then falls inside a tie
+            if (round.uploadWindow.isDefined && picker.ranking.unchecked > 0 && !uploadSaveAnyway)
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep),
-                services.TopNCandidates.Msg(RoundController.UploadUncheckedTopNKey, Seq(picker.ranking.unchecked)))
+                services.TopNCandidates.Msg(RoundController.UploadUncheckedTopNKey,
+                  Seq(picker.ranking.unchecked, picker.ranking.uncheckedTitles.mkString(" · "))))
             val kept = picker.copy(keep = keep.getOrElse(services.CutPicker.Keep.Top))
             val (top, threshold) = kept.stored(n)
             (round.copy(topImages = top, prevMinAvgRate = threshold), Some(kept.basis(n, threshold)))
@@ -805,7 +809,8 @@ class RoundController @Inject() (
                 try {
                   // a top N inside a tie refused, its picker shown (§10.4); ranked without the round's
                   // disqualified files, as its re-apply ranks; the cut stored as kept (never both)
-                  val (cutRound, basis) = checkCut(round.copy(uploadWindow = uploadWindow.toOption.flatten), Some(roundId))
+                  val (cutRound, basis) = checkCut(round.copy(uploadWindow = uploadWindow.toOption.flatten), Some(roundId),
+                    editForm.uploadSaveAnyway)
                   var disqualified = Seq.empty[(Long, String, CoiMembers.Member)]
                   roundsService.reapplyFilters(cutRound, user.id, titles, topImagesBasis = basis,
                     explicitSource = editForm.sourceMode,
@@ -964,7 +969,8 @@ class RoundController @Inject() (
                 try {
                   // a top N inside a tie (or above the candidates) refused, its picker shown (§10.4); the
                   // cut stored as kept (never both); ranked by its upload-date rule, saved with it
-                  val (cutRound, basis) = checkCut(round.copy(uploadWindow = uploadResolved.toOption.flatten), None)
+                  val (cutRound, basis) = checkCut(round.copy(uploadWindow = uploadResolved.toOption.flatten), None,
+                    editForm.uploadSaveAnyway)
                   // a new round's images are selected and it waits in review, without jurors (the
                   // maintainer's decision of 2026-11-16, superseding D4's "Distribute as soon as the
                   // images are ready"): its jurors are chosen on its jurors form, which distributes it

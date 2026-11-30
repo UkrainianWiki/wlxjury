@@ -124,8 +124,13 @@ looked up again later, so add it again. There is no way to take a file these dat
 
 While some candidates have no recorded upload time yet, **Count new files** and the cut list say how
 many: the search for files looks them up first, so it may take more files than the count, and the
-cuts may change. A round with a top N and upload dates can't be saved while files it ranks have no
-recorded upload time: ask root to run **Check first uploads**, or save the round without a date rule.
+cuts may change. A round with a top N and upload dates is refused on saving while files it ranks have
+no recorded upload time: the form names the first ten of them and how many there are. The search for
+files would ask Commons about them first and rank again, and files Commons can't answer stay out, so
+the cut it checked could change. Root's **Check first uploads** records them for the contest; or tick
+**Save anyway**, shown with the refusal: the round is saved and its search for files looks them up and
+ranks again (if the cut then falls inside a tie, the search stops and says so: choose the top N again);
+or save the round without a date rule.
 
 The round saves the dates it applies when it is saved: changing the contest's period or timezone
 later doesn't change a saved round. Re-applying a round in review with **Use contest upload dates**

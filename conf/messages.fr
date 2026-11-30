@@ -2327,4 +2327,6 @@ round.source.status.no_time=Aucune date de téléversement sur Commons
 job.count.uploads.no.time=sans date de téléversement sur Commons : {0}
 round.upload.unchecked={0} de ces fichiers n''ont pas encore de date de téléversement enregistrée et sont écartés ici ; la recherche de fichiers les vérifie d''abord sur Commons, les coupes peuvent donc changer.
 round.upload.count.unchecked=(et {0} sans date de téléversement enregistrée : la recherche de fichiers les vérifie d''abord sur Commons)
-round.upload.topn.unchecked={0} des fichiers classés par ce top N n''ont pas encore de date de téléversement enregistrée : la coupe ne peut pas être vérifiée selon les dates de téléversement. « Vérifier les premiers téléversements » (root) les enregistre ; ou enregistrez le tour sans règle de date.
+round.upload.topn.unchecked={0} des fichiers classés par ce top N n''ont pas encore de date de téléversement enregistrée ({1}) : la coupe ne peut pas être vérifiée selon les dates de téléversement. La recherche de fichiers les vérifie d''abord sur Commons et classe de nouveau ; les fichiers auxquels Commons ne répond pas restent écartés. « Vérifier les premiers téléversements » (root) les enregistre dès maintenant ; ou cochez Enregistrer quand même, ou enregistrez le tour sans règle de date.
+round.upload.save.anyway=Enregistrer quand même
+round.upload.save.anyway.help=La recherche de fichiers vérifie ces fichiers sur Commons et classe de nouveau. Si la coupe tombe alors dans une égalité, elle s''arrête et le dit : choisissez de nouveau le top N.
