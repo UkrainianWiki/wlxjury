@@ -1,0 +1,93 @@
+# An airtight round pause: votes share-lock the round
+
+**Status:** decided by the maintainer on 2026-12-01 (option A). Built on `fix/airtight-round-pause`.
+
+## The problem
+
+A job that changes a round's files or tasks (R4's apply of a source change, R5's change of the jurors per file, an
+add or a reassign of a juror) pauses the round: its "stop" step locks the round row `FOR UPDATE` and freezes it, and
+the jurors get the "paused" page and the vote error `round_paused` until the job releases it.
+
+The votes' check of that pause was a plain read before the write (`GalleryController.selectWS`,
+`LargeViewController.rateByPageId`): `Round.isPaused`, `openToJurors`. The write itself (`VoteJdbc.rate`,
+`CriteriaRate.rateCriterion`) locked only the vote row, never the round. So a vote or a rating clear that passed the
+check just before the freeze could commit after it, while the job was already counting the round's votes. CodeRabbit
+found one consequence on #261 (thread `PRRT_kwDOV2b6B869wUk2`): a rating cleared after the quorum job recorded its rated
+rows made its final check fail on every Retry.
+
+## The decision (A)
+
+Make the pause airtight at the root, for every round-change job: a juror's vote or rating clear reads its round row
+first in its own transaction, `LOCK IN SHARE MODE`, and is written only if the round is open to jurors as committed
+now. The freeze's `FOR UPDATE` then waits for the votes in progress, and a vote that starts after it waits for the
+step's commit and finds the round paused. The pause window is unchanged: only while a job runs.
+
+## As built
+
+- `Round.voteGate(roundId)`: `Open`, `Paused` or `Closed`.
+  - Under the share lock it reads only the round's own columns (active, not being created).
+  - Whether a closed round is paused (`pausedCond`, a lookup of the job's dedupe key) is a plain read after it. A
+    locking read of `job` there would take `job` after `round`, against a job step's order (`job` → `round`).
+- `VoteJdbc.rateIfOpen` and `CriteriaRate.rateCriterionIfOpen`: the gate, then the vote, in one transaction (retried
+  on a deadlock).
+  - The criterion's rate applies only to a vote of the gated round.
+  - `VoteJdbc.rate` itself is unchanged: data setup and the tests call it.
+- The gallery's tile vote answers `409 round_paused` or `round_closed`, as its earlier check does. The large view goes
+  to the list's first page, as for a closed round.
+- **Lock order** (db practices §7.1, §7.2, §7.4): `round` (shared) → `vote` → `round_user`, `round_criterion`
+  (shared) → `criteria_rate` → `round_image_dirty`.
+  - Structural writers already take the round `FOR UPDATE` first, so they serialize on it with the votes; no deadlock
+    arises.
+  - Votes share the lock with each other.
+- **Who holds the round `FOR UPDATE` during voting**: all one window, or one short transaction, each.
+  - Job steps; the round is paused or closed then anyway.
+  - The counts' recompute: a timer, `FOR UPDATE NOWAIT`. It now finds the round busy while a vote is in progress and
+    tries again on its next tick.
+  - Commons imports' `lockForFiles`.
+  - Start/Stop, a juror's pause, round form saves, a conflict-of-interest disqualify.
+- The jobs' own rechecks stay as a safety net: R4's `changedSinceRecheck` and its outcome at commit, R5's outcome at
+  "stop" and `ratedBefore`.
+
+## Tests
+
+- **`VotePauseLockSpec`** (two connections, `INNODB_TRX` `LOCK WAIT`, db practices §7.6):
+  - a vote started while a freeze is held waits and is refused, paused;
+  - a vote in progress holds the freeze back and commits first;
+  - the same holds for a criterion's rate;
+  - a criterion rate of another round's vote is not found;
+  - 40 votes beside a freeze, a window that locks every vote row, and the release end with no deadlock, each vote
+    written or refused whole.
+  - Without the shared lock, the three race examples fail.
+- **`RoundMembershipHandlerSpec`**: a vote past its gate holds the apply's lock back and is kept. A vote after the
+  apply's pause step is refused, paused.
+- **`RoundQuorumJobSpec`**:
+  - a vote past its gate holds the quorum change back and is counted (its rated row kept, the other juror's open row
+    trimmed);
+  - a vote started during a trim step waits for it and is refused, paused.
+
+## Performance
+
+`VotingSimulation` (20 jurors, 2,100 votes on `/rate/round/…/select/…`) ran on the fixture, coverage off, with
+`-Xmx1g` and `-Dgatling.timing=true`, under the heavy-run slot. Order: B, A, A, B on the branch before the master
+merge, then A, B after it. B is master, A is this branch.
+
+| Run | Code | Gatling p50 / p95 / p99 (ms) | Server p50 / p95 / p99 (ms) |
+|---|---|---|---|
+| 1 | B | 16 / 49 / 91 | 14.9 / 40.9 / 80.9 |
+| 2 | A | 22 / 92 / 196 | 20.4 / 76.5 / 172.8 |
+| 3 | A | 21 / 105 / 205 | 20.2 / 93.4 / 185.9 |
+| 4 | B | 22 / 121 / 244 | 20.5 / 106.4 / 216.6 |
+| 5 | A (merged) | 24 / 135 / 251 | 23.1 / 107.2 / 218.6 |
+| 6 | B (master) | 21 / 163 / 290 | 20.1 / 124.4 / 226.9 |
+
+No vote failed in any run. The first run is faster than every later one, B included: the machine drifted over the
+session. The adjacent pairs show no consistent difference:
+- runs 3 and 4: p50 20.2 vs 20.5;
+- runs 5 and 6: p50 23.1 vs 20.1, but p95 107 vs 124.
+
+The effect is below the run-to-run noise. That is expected: votes' share locks are compatible with each other, and
+they contend only with the short `FOR UPDATE` transactions above.
+
+Limitations: one simulation, three runs per variant on a laptop's Docker VM. The counts' recompute isn't measured
+apart (its `NOWAIT` retries). Results are in `target/gatling/votingsimulation-*` and `target/gatling/timing-*.jsonl`
+of the branch's worktree.
