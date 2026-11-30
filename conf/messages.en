@@ -1571,6 +1571,7 @@ round.track.previous.missing.some = Previous round {0} no longer exists: it is l
 round.directions.label = Directions for jurors (optional)
 round.directions.help = Shown to the round''s jurors where they vote. Plain text, up to {0} characters; line breaks are kept.
 round.directions.heading = Directions for jurors
+round.details.heading = About this round
 round.coordinator.note.label = Coordinator note (optional)
 round.coordinator.note.help = For the contest''s admins and organizers only, never shown to jurors. Plain text, up to {0} characters.
 round.coordinator.note.heading = Coordinator note (not shown to jurors)

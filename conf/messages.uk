@@ -1547,6 +1547,7 @@ round.track.previous.missing.some = Попереднього раунду {0} б
 round.directions.label = Вказівки для членів журі (необов''язково)
 round.directions.help = Показуються членам журі раунду там, де вони голосують. Простий текст, до {0} символів; розриви рядків зберігаються.
 round.directions.heading = Вказівки для членів журі
+round.details.heading = Про цей раунд
 round.coordinator.note.label = Нотатка координаторів (необов''язково)
 round.coordinator.note.help = Лише для адміністраторів та організаторів конкурсу, членам журі не показується. Простий текст, до {0} символів.
 round.coordinator.note.heading = Нотатка координаторів (не видно членам журі)

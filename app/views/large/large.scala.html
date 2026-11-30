@@ -67,9 +67,13 @@
                             .filter(_.trim.nonEmpty),
                         comments = comments.size)
                     @* the round's deadline and directions for jurors (V119), its coordinator note for the
-                       organisers: a section of its own, only when the round has one of them *@
+                       organisers: a section of its own, only when the round has one of them; headed
+                       "Directions for jurors" when it has directions, else "About this round"; always
+                       open as rendered, its state never kept (an admin may change the directions while
+                       the jurors vote: none may miss them) *@
                     @if(round.directions.nonEmpty || round.deadline.nonEmpty || (round.coordinatorNote.nonEmpty && user.canViewOrgInfo(round))) {
-                        @sideSection("large-round-details", "round.directions.heading", open = true) {
+                        @sideSection("large-round-details", if (round.directions.nonEmpty) "round.directions.heading" else "round.details.heading",
+                            open = true, remember = false) {
                             @snippets.roundDetails(round, showNote = user.canViewOrgInfo(round), disclosure = false)
                         }
                     }
