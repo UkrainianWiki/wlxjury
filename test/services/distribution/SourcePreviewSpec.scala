@@ -423,6 +423,23 @@ class SourcePreviewSpec extends Specification with TestDb with BeforeAll with Be
     }
   }
 
+  "the fill signal" should {
+
+    "find a fill after more than a hundred later jobs of the round (no limit), not counting distributes" in {
+      val (contest, jurors) = setUp(4)
+      val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
+      val job = previews.start(proposed(round(r), identity), "all", Some(1L)).asInstanceOf[SourcePreviewService.Started].job
+      def insert(mode: String) = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id,
+        dedupe_key, status, params, state, finished_at) VALUES (${RoundDistributionHandler.Kind}, ${contest.getId}, 'round', $r,
+        NULL, 'done', ${s"""{"mode": "$mode"}"""}, '{}', NOW(3))""".update())
+      (1 to 101).foreach(_ => insert("distribute"))
+      val afterDistributes = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
+      insert("fill")
+      val afterFill = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
+      (afterDistributes must beEmpty) and (afterFill === Seq(SourcePreview.Stale.Fill))
+    }
+  }
+
   "a Retry" should {
 
     "be refused once a newer preview exists, and start again from the start otherwise" in {

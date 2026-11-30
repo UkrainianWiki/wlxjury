@@ -308,19 +308,12 @@ object SourcePreview {
       Option.when(!base.exists(_.settingsHash == settingsHashOf(round)))(Stale.Settings),
       // a fill since: a distribution job that adds files (a distribute and its top-up give out files already in
       // it), queued after the preview; after a Retry, one queued or still running when the preview started again
-      Option.when(JobJdbc.ofSubjectAfter(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId, job.id)
-        .exists(j => !RoundDistributionHandler.distributeMode(j) && sinceAttempt(j, stateOf(job).attemptStart)))(Stale.Fill),
+      Option.when(JobJdbc.existsOfSubjectAfter(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
+        job.id, RoundDistributionHandler.Mode.Distribute, stateOf(job).attemptStart))(Stale.Fill),
       // no longer distributed; a move between active and paused is not a change
       Option.when(!editable(round))(Stale.NotDistributed)
     ).flatten
   }
-
-  /** A fill job `fill` (queued after the preview) is newer than the preview's latest run: it was queued after
-    * that run started (`attemptStart`), or still not finished then. Every one is, for a preview never retried.
-    */
-  private def sinceAttempt(fill: Job, attemptStart: Option[Long]): Boolean =
-    attemptStart.forall(start =>
-      fill.createdAt.toEpochMilli > start || fill.finishedAt.forall(_.toEpochMilli > start))
 
   /** The "out of date" banner's reasons. */
   object Stale {

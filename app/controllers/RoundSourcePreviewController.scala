@@ -223,9 +223,12 @@ class RoundSourcePreviewController @Inject() (
                 refused(user, stored, bound, refusedRounds.refusal.key, refusedRounds.refusal.args: _*)
               case NonFatal(e) =>
                 RoundController.refusal(e) match {
+                  // a requirement of the settings (previous rounds of another contest, or of several ratings): a
+                  // key and the reference of the logged line, never the requirement's text (secure-coding §12)
                   case Some(text) =>
-                    logger.warn(s"Round $roundId: source preview refused: $text")
-                    refused(user, stored, bound, FailedKey, text)
+                    val reference = Secured.newReference()
+                    logger.warn(s"Round $roundId: source preview refused ref=$reference: $text")
+                    refused(user, stored, bound, FailedKey, reference)
                   case None =>
                     val reference = Secured.newReference()
                     logger.error(s"Round $roundId: could not start a source preview ref=$reference", e)

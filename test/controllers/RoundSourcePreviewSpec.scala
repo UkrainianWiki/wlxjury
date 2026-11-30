@@ -238,6 +238,20 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "refuse a previous round of another contest with a message key and a logged reference, never the check's text" in {
+      testDbApp { app =>
+        val (open, _, other) = setUp()
+        val body = narrowed.filterNot(_._1 == "sourceMode") ++
+          Seq("sourceMode" -> "previous", "previousRound[0]" -> other.getId.toString)
+        val result = post(app, Some("admin@example.com"), submit(open.getId), body: _*)
+        val code = status(result)
+        val html = contentAsString(result)
+        (code === BAD_REQUEST) and (html must contain("These settings can")) and
+          (html must not(contain("not all found"))) and (html must not(contain("requirement"))) and
+          (html must beMatching("(?s).*this reference: [0-9a-f]{8}\\..*")) and (previews(open.getId) must beEmpty)
+      }
+    }
+
     "refuse while the round has a distribution job queued" in {
       testDbApp { app =>
         val (open, _, _) = setUp()

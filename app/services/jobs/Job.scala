@@ -174,13 +174,21 @@ object JobJdbc {
           AND JSON_VALUE(params, '$$.mode') = $mode $version ORDER BY id DESC LIMIT 1""".map(extract).single()
   }
 
-  /** The subject's jobs of the kind created after job `afterId` (a higher id), oldest first, at most
-    * `limit` (the job subject index): the source preview's "a fill since" check reads a round's few.
+  /** Whether the subject has a job of the kind created after job `afterId` (a higher id) whose params' `mode`
+    * isn't `exceptMode` (none counts), and, with `sinceMillis` (epoch milliseconds, the database's clock),
+    * created after then or not finished by then: one existence query on the job subject index, no limit
+    * (the source preview's "a fill since", [[services.distribution.SourcePreview.staleness]]).
     */
-  def ofSubjectAfter(kind: String, subjectType: String, subjectId: Long, afterId: Long, limit: Int = 100)(implicit
-      session: DBSession = AutoSession): Seq[Job] =
-    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
-          AND id > $afterId ORDER BY id LIMIT $limit""".map(extract).list()
+  def existsOfSubjectAfter(kind: String, subjectType: String, subjectId: Long, afterId: Long, exceptMode: String,
+      sinceMillis: Option[Long])(implicit session: DBSession = AutoSession): Boolean = {
+    val since = sinceMillis.fold(sqls"") { ms =>
+      val at = BigDecimal(ms) / 1000
+      sqls"AND (created_at > FROM_UNIXTIME($at) OR finished_at IS NULL OR finished_at > FROM_UNIXTIME($at))"
+    }
+    sql"""SELECT 1 FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND id > $afterId AND NOT (JSON_VALUE(params, '$$.mode') <=> $exceptMode) $since LIMIT 1"""
+      .map(_ => ()).single().isDefined
+  }
 
   /** The latest job with the dedupe key, active or not (e.g. the latest all-rounds image check). Only for jobs of no contest: with
     * `contest_id IS NULL` the contest index narrows the scan (no index covers `dedupe_key`).
