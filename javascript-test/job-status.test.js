@@ -1,6 +1,6 @@
 "use strict";
 
-const { formatJobStatus, formatJobProgress, pollJobStatus } = require("../public/javascripts/job-status");
+const { formatJobStatus, formatJobProgress, pollJobStatus, reloadTarget } = require("../public/javascripts/job-status");
 
 // ---------------------------------------------------------------------------
 // formatJobStatus – pure logic, no DOM needed
@@ -212,6 +212,37 @@ describe("pollJobStatus", () => {
         expect(el.parts[".job-cancel"].style.display).toBe("none");
     });
 
+    test("opens a page a POST rendered at its GET URL when the job is done, never posting the form again", async () => {
+        respond({ status: "running", title: "Importing" }, { status: "done" });
+        const location = { reload: jest.fn(), replace: jest.fn() };
+        global.window = { location: location };
+        try {
+            const posted = fakeElement("running", { "data-reload-url": "/contest/7/images" });
+            await pollJobStatus(posted, { interval: 1000 });
+            await jest.advanceTimersByTimeAsync(1000);
+            for (let i = 0; i < 10; i++) await Promise.resolve();
+            expect(location.replace).toHaveBeenCalledWith("/contest/7/images");
+            expect(location.reload).not.toHaveBeenCalled();
+        } finally {
+            delete global.window;
+        }
+    });
+
+    test("reloads a page opened by a GET (no data-reload-url) as before", async () => {
+        respond({ status: "running", title: "Importing" }, { status: "done" });
+        const location = { reload: jest.fn(), replace: jest.fn() };
+        global.window = { location: location };
+        try {
+            await pollJobStatus(fakeElement("running"), { interval: 1000 });
+            await jest.advanceTimersByTimeAsync(1000);
+            for (let i = 0; i < 10; i++) await Promise.resolve();
+            expect(location.reload).toHaveBeenCalledTimes(1);
+            expect(location.replace).not.toHaveBeenCalled();
+        } finally {
+            delete global.window;
+        }
+    });
+
     test("doesn't reload a page that showed an already finished job", async () => {
         respond({ status: "done" });
         const reload = jest.fn();
@@ -236,5 +267,24 @@ describe("pollJobStatus", () => {
         await pollJobStatus(fakeElement("running"), { reload: jest.fn(), interval: 1000 });
         await jest.advanceTimersByTimeAsync(2000);
         expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+});
+
+// ---------------------------------------------------------------------------
+// reloadTarget – pure: a path of this site only
+// ---------------------------------------------------------------------------
+
+describe("reloadTarget", () => {
+    const el = (url) => ({ getAttribute: (k) => (k === "data-reload-url" ? url : undefined) });
+
+    test("gives a path of this site", () => {
+        expect(reloadTarget(el("/contest/7/images"))).toBe("/contest/7/images");
+        expect(reloadTarget(el("/admin/rounds/edit?id=3&contestId=7"))).toBe("/admin/rounds/edit?id=3&contestId=7");
+    });
+
+    test("gives none for anything else: no attribute, another host, a relative path", () => {
+        for (const url of [undefined, null, "", "//other.example/x", "/\\other.example/x", "https://other.example/x", "contest/7"]) {
+            expect(reloadTarget(el(url))).toBeNull();
+        }
     });
 });

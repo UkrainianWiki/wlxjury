@@ -41,7 +41,8 @@
         @if(importJobs.nonEmpty) {
             <div class="card card-body p-2 mb-3" id="import-jobs">
                 @for((job, title) <- importJobs) {
-                    <div>@snippets.jobStatus(job, req.uri, label = Some(title))</div>
+                    @* back to the page's GET URL: a refused import or upload period is rendered by its POST *@
+                    <div>@snippets.jobStatus(job, views.ReturnTo.here(routes.ImageController.images(contest.getId).url), label = Some(title))</div>
                     @* a done import that kept no file, or left some out as in no country category of
                        this contest (support diagnostics plan, D-0b) *@
                     @if(ImageImportHandler.foundNoFiles(job)) {
