@@ -787,13 +787,13 @@ object RoundService {
   /** The settings that decide which files a round has, canonical (R2b plan §5): a distribution's
     * ([[distributionSettings]]) plus "Leave out conflicts of interest" and the file source's mode,
     * which those lack (the first changes the preview's conflict-of-interest category). Sets are kept
-    * in one order (the rounds left out sorted, the regions trimmed and sorted), so the same settings
-    * always give the same text. The source preview's job params and its fingerprint use this one
+    * in one order (the rounds left out sorted; the regions as the fill reads them, [[Round.regionIds]]: split
+    * on commas, nothing trimmed or dropped, then sorted), so the same settings always give the same text and
+    * settings that filter differently never do. The source preview's job params and its fingerprint use this one
     * definition ([[services.SettingsHash.of]]).
     */
   def canonicalSettings(round: Round, previous: Seq[Round], sourceMode: Option[String]): JsObject = {
-    val regions = round.regions.map(_.split(",").map(_.trim).filter(_.nonEmpty).distinct.sorted.mkString(","))
-      .filter(_.nonEmpty)
+    val regions = round.regions.map(_ => round.regionIds.distinct.sorted)
     SettingsHash.canonical(distributionSettings(round, previous) ++
       Json.obj("excludeRounds" -> round.excludeRounds.distinct.sorted, "regions" -> regions,
         "excludeCoi" -> round.excludeCoi, "sourceMode" -> sourceMode)).as[JsObject]

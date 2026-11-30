@@ -189,6 +189,21 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "be refused to an admin of the contest and of the retired contest, signed into the first, on the retired " +
+      "one's round: past the coarse gate, refused by realAdminOf (inContestReal: a retired contest's row opens nothing)" in {
+      testDbApp { app =>
+        setUp()
+        val dual = member("dual-admin@example.com", "admin")
+        UserContestJdbc.createMembership(dual.getId, 30L, "admin")
+        val retired = retiredRound.getId
+        val form = status(get(app, Some("dual-admin@example.com"), edit(retired)))
+        val result = status(post(app, Some("dual-admin@example.com"), submit(retired), narrowed: _*))
+        // the coarse gate lets them in (an admin in contest 10, their session's): the round's own check refuses
+        val own = status(get(app, Some("dual-admin@example.com"), edit(Round.findByContest(contestId).head.getId)))
+        (form === NOT_FOUND) and (result === NOT_FOUND) and (own === OK) and (previews(retired) must beEmpty)
+      }
+    }
+
     "be allowed to root" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
