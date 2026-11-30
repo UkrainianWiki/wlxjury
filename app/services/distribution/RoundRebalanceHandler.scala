@@ -808,7 +808,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         val left = RoundReassign.unratedCount(roundId, from, sqls"vote") + RoundReassign.unratedCount(roundId, from, sqls"vote_aside") -
           kept
         if (left > 0 && !st.repassed)
-          reassignContinue(st.copy(phase = Phase.Move, cursor = 0L, asideCursor = 0L, repassed = true))
+          reassignContinue(st.copy(phase = Phase.Move, cursor = 0L, asideCursor = 0L, kept = 0L, repassed = true))
         else if (left > 0)
           StepResult.Failed(JobError(ReassignVerifyKey, Seq(round.number.toString, from.toString, left.toString)),
             Json.toJsObject(st.copy(verifyFailed = true)), reassignProgress(st))

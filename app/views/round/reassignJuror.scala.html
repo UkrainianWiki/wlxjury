@@ -80,7 +80,12 @@
                 case None => {
                     <div id="round-juror-reassign-figures" data-moved="@p.moved" data-waiting="@p.waiting">
                         @if(!shares) {
-                            <p>@Messages("round.juror.reassign.all", name, p.files.unrated + p.files.unratedAside - p.kept)</p>
+                            @* every unrated file kept: nothing is removed, the juror is only stopped *@
+                            @if(p.files.unrated + p.files.unratedAside - p.kept > 0) {
+                                <p id="round-juror-reassign-all">@Messages("round.juror.reassign.all", name, p.files.unrated + p.files.unratedAside - p.kept)</p>
+                            } else {
+                                <p id="round-juror-reassign-none">@Messages("round.juror.reassign.all.none", name)</p>
+                            }
                             @* files no other active juror has stay with the juror (Q6: their author isn't given them) *@
                             @if(p.kept > 0) {
                                 <p id="round-juror-reassign-kept" data-kept="@p.kept">@Messages("round.juror.reassign.all.kept", p.kept, name)</p>

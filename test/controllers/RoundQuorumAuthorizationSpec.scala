@@ -351,11 +351,29 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val table = get(app, f, Some("two-admin@example.com"), s"/roundstat/$r/table", contest = Some(f.other))
         // the edit page's panel (a script's GET, which switches nothing; the page's GET has switched the session to the
         // round's contest before it loads): no false reason, whatever the session's contest
-        val tableOk = status(table) != OK || !contentAsString(table).contains("round-quorum-own-juror")
         (status(formPage) === OK) and (contentAsString(formPage) must contain(FormLink)) and
           (contentAsString(formPage) must not(contain("You are a juror of this round"))) and
           (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-link")) and
-          (contentAsString(stats) must not(contain("round-quorum-own-juror"))) and (tableOk must beTrue)
+          (contentAsString(stats) must not(contain("round-quorum-own-juror"))) and
+          (status(table) === OK) and (contentAsString(table) must not(contain("round-quorum-own-juror")))
+      }
+    }
+
+    "read the viewer in the round's own contest: an admin of two contests who is a juror of the round, the session in the other, gets the reason, no link, and 404" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val two = member("two-admin@example.com", "admin", f.now)
+        UserContestJdbc.createMembership(two.getId, f.other, User.ADMIN_ROLE)
+        sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${two.getId}, 'jury', TRUE)".update()
+        val formPage = get(app, f, Some("two-admin@example.com"), form(r, f.now), contest = Some(f.other))
+        val stats = get(app, f, Some("two-admin@example.com"), s"/roundstat/$r", contest = Some(f.other))
+        val quorum = get(app, f, Some("two-admin@example.com"), page(r, Some(1)), contest = Some(f.other))
+        (status(formPage) === OK) and (contentAsString(formPage) must not(contain(FormLink))) and
+          (contentAsString(formPage) must contain("You are a juror of this round")) and
+          (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-own-juror")) and
+          (contentAsString(stats) must not(contain("round-quorum-link"))) and
+          (status(quorum) === NOT_FOUND) and (rebalanceJobs() === 0L)
       }
     }
 

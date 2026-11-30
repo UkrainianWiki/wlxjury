@@ -271,7 +271,9 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
       active juror of the round has the file; one no other active juror has (its author among them isn't given
       it) stays with the juror (`RoundReassign.noOtherHolder`, `keptRows`; `ReassignState.kept`, and
       `asideCursor` so the "aside" windows pass the rows kept). The page and the result say how many
-      (`round.juror.reassign.all.kept`, `.done.kept`); `round.juror.reassign.all` counts only the rows removed;
+      (`round.juror.reassign.all.kept`, `.done.kept`: such a file waits until the juror is started again or a juror
+      is added, whom "Add juror…" gives it; with every row kept, `round.juror.reassign.all.none`: the juror is only
+      stopped); `round.juror.reassign.all` counts only the rows removed; a repass counts the kept rows afresh;
     - `RoundQuorumController.mayPreview(sessionUser, round)` reads the conflict-of-interest rule as the user in
       the round's own contest (`Secured.inContest`): the preview and POST, the statistics' and the round form's
       "Change…" (`quorumChange`, an `Option[Boolean]` on both templates) all use it, so an admin of two contests

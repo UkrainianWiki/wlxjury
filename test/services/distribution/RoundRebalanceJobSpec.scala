@@ -1176,6 +1176,28 @@ class RoundRebalanceJobSpec extends Specification with TestDb with BeforeAll wit
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
+    "keep with its donor a file whose author became the new juror between the move's read and its locks" in {
+      val (round, js, y, admin) = setUpN(10, 1, jurors = 2)
+      val r = round.getId
+      sql"UPDATE users SET wiki_account = 'Juror_Y' WHERE id = ${y.getId}".update()
+      val h = new MoveHooks(chunkRows = 100)
+      // after the candidates' plain read, before the step's locks: the first candidate's file is now y's own
+      // (committed on its own connection)
+      var raced: Option[(Long, Long)] = None
+      h.preLock = Some(ids => {
+        val (page, donor, _) = voteRow(ids.head).get
+        sql"UPDATE images SET author = 'Juror Y' WHERE page_id = $page".update()
+        raced = Some(page -> donor)
+      })
+      implicit val (service, _) = inline(h)
+      val job = queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
+      val (page, donor) = raced.get
+      (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (rows(r, y.getId) must not(beEmpty)) and
+        (rows(r, y.getId).map(_._1) must not(contain(page))) and (rows(r, donor).map(_._1) must contain(page)) and
+        (perPage(r).values.forall(_ == 1) must beTrue) and pairsUnique(r) and (flags(r) === (true -> 0)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
     "with N per file, take no waiting file and no donor's file the new juror authored" in {
       val (round, js, y, admin) = setUpN(40, 1, jurors = 4)
       val r = round.getId

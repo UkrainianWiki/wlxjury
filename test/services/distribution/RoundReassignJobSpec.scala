@@ -428,6 +428,34 @@ class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with
         (perPage(r).get(2L) must beSome(2)) and (roundUser(r, x.getId) must beSome(false)) and
         (RoundImageInvariants.violations(r) must beEmpty)
     }
+
+    "pass the aside rows it keeps: three set aside, the two lowest ids kept, two a window, the job ends" in {
+      val (round, js, admin) = setUp(6, 0, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      // files 1-3 deleted on Commons, their rows set aside; b paused
+      DB.localTx { implicit autoSession =>
+        RoundWrites.lock(Seq(r))
+        ImageJdbc.moveVotesAsideInRound(r, Seq(1L, 2L, 3L))
+        sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (1, 2, 3)".update()
+        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id IN (1, 2, 3)".update()
+      }
+      sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = ${b.getId}".update()
+      // the files of x's two lowest aside ids: a's own, a's rows of them gone (only x of the active jurors has them)
+      val xAside = sql"SELECT page_id FROM vote_aside WHERE round_id = $r AND jury_id = ${x.getId} ORDER BY id"
+        .map(_.long(1)).list()
+      val kept = xAside.take(2)
+      sql"UPDATE users SET wiki_account = 'Juror_A' WHERE id = ${a.getId}".update()
+      sql"UPDATE images SET author = 'Juror A' WHERE page_id IN ($kept)".update()
+      sql"DELETE FROM vote_aside WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN ($kept)".update()
+      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      val job = queued(service.reassign(round, x.getId, admin, signature(round), Nil))
+      val st = stateOf(job.id)
+      (xAside.size === 3) and (JobJdbc.findById(job.id).get.status === JobStatus.Done) and
+        (st.kept === 2L) and (st.asideRemoved === 1L) and (st.removed === 3L) and
+        (asideRows(r, x.getId) === kept.sorted) and (rows(r, x.getId) must beEmpty) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
   }
 
   // ── refusals ─────────────────────────────────────────────────────────────

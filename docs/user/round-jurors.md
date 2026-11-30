@@ -146,7 +146,9 @@ one. Opened directly, the page says why there is nothing to do.
 - In a round where every file goes to every juror, nothing is given: the other jurors have the
   files already. The juror's unrated files are only taken from them, except a file no other active
   juror has (its author, a juror, isn't given it): it stays with the juror, as the page says, so
-  that it keeps a juror.
+  that it keeps a juror. With the juror stopped it waits until they are started again or a juror is
+  added (**Add juror…** gives it to the new juror). If every unrated file stays, nothing is removed
+  and the juror is only stopped.
 - Fewer ticked jurors than the files' number of jurors is refused: add a juror first. So are a
   juror without an active jury membership of the contest, a round that isn't running (start it
   first), and rounds from before the rounds' jurors were stored.
