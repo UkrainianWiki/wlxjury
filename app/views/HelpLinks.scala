@@ -20,6 +20,9 @@ object HelpLinks {
   val topics: Map[String, HelpTopic] = Map(
     // admins: settings on the round and jurors forms
     "tracks"               -> HelpTopic("tracks.md", "a-track-label"),
+    "round-directions"     -> HelpTopic("round-create.md", "a-round-directions"),
+    "coordinator-note"     -> HelpTopic("round-create.md", "a-coordinator-note"),
+    "round-deadline"       -> HelpTopic("round-create.md", "a-round-deadline"),
     "categories"           -> HelpTopic("round-files.md", "a-category-first"),
     "category-second"      -> HelpTopic("round-files.md", "a-category-second"),
     "category-options"     -> HelpTopic("round-files.md", "a-category-options"),

@@ -1,6 +1,8 @@
 # Round sources, editing after distribution, and Montage parity
 
-**Status:** R1 built on `feature/round-file-sources` (V117), in review, for 26.11.18; R2–R6 proposed. Written 2026-11-28. Baseline: WLX `origin/master` at `994b9cbb`, including the cut picker (#237–238), vote-filter counts (#240), rating choices on the Jurors step (#245) and cut-list and gallery paging fixes (#246–247).
+**Status:** R1 built on `feature/round-file-sources` (V117), in review, for 26.11.18; R2's first item
+(directions, coordinator note, deadline; V119) built on `feature/round-directions-deadline`; the rest of
+R2 and R3–R6 proposed. Written 2026-11-28. Baseline: WLX `origin/master` at `994b9cbb`, including the cut picker (#237–238), vote-filter counts (#240), rating choices on the Jurors step (#245) and cut-list and gallery paging fixes (#246–247).
 
 ## Why this work
 
@@ -117,9 +119,24 @@ metadata, is a later stacked branch with its own notes; it adds columns to `roun
 
 ### R2. Edit low-impact settings and preview membership changes (M)
 
-- [ ] Add directions to the juror-facing round page, a coordinator description and an informational deadline with consistent timezone display. Keep existing name, track, score and worst-mark controls. Gate organizer statistics visibility only if there is a concrete use case and define who sees what before adding a control.
+- [x] Add directions to the juror-facing round page, a coordinator description and an informational deadline with consistent timezone display. Keep existing name, track, score and worst-mark controls. Gate organizer statistics visibility only if there is a concrete use case and define who sees what before adding a control.
 - [ ] Build the **Edit source and filters** preview for distributed rounds (R2b, designed in the [source preview plan](2026-11-30-round-source-preview.md)); the link appears with R4, which can apply the change (that plan's decision 2). Compare the current round membership with proposed candidates and report added, unchanged, unrated removals, voted removals, disqualified, and manually added exceptions. Show changed source lineage, before/after counts, and a sample or paginated list. Generating the preview changes no membership or settings.
 - [ ] Reuse the same source evaluator from R1 and the review page's candidate display. Use `RoundChanges` for metadata and the applied diff, and `round_image_event` for individual disqualification and restoration. Record who applied a change, what changed, counts and the job reference.
+
+*As built (R2a, `feature/round-directions-deadline`, V119):* three nullable `round` columns,
+`directions` and `coordinator_note` (TEXT, plain text, at most 2,000 characters as a textarea counts
+them, line breaks normalized and kept, shown escaped with `white-space: pre-line`) and `deadline`
+(DATE: a date only, no time and no timezone, so it reads the same for everyone without deciding R3's
+contest timezone; it blocks nothing). Set on the round form, under the track label, for a new round and
+an existing one in any state, by its own setter in the edit's (or re-apply's) transaction, so a
+distributed round's are saved directly while its jurors vote; the same permission as the name (the
+contest's admins and root: "organizer" above means the coordinator, which is admin work in WLX). Each
+change is part of the save's round change log entry (`RoundChanges`, with who and the old and new
+values, texts cut there as every text is); app logs never carry the texts. Directions and deadline are
+shown in the juror's galleries and the large view's side column, on the round's statistics and review
+pages; the deadline also on the Rounds page; the coordinator note only to those who see the round's
+organisation info (`User.canViewOrgInfo`: root, the contest's admins and organizers), never to jurors.
+No statistics visibility control (no use case yet).
 
 **Accept when:** an organizer can update directions and the deadline while jurors continue voting. A file-change preview leaves membership and tasks untouched. An old preview cannot authorize the removal of a file that has since received a vote.
 
@@ -198,7 +215,7 @@ version Commons returned.
 
 1. **Category intake.** Approve the first slice using the existing contest set and the R6 direct Commons intake. For direct intake, decide whether confirmed files also enter the contest's shared file inventory. Label the two scopes separately wherever both are offered.
 2. **List permissions and exceptions.** Confirm that a deliberate round list can refer to valid Commons files outside the contest's current set, like existing Add files. Decide whether specific rules such as COI or date are hard blocks or can be overridden by an authorized admin with a recorded reason. *Decided (user, 2026-11-29): both as built; hard blocks, no override (decision 3 above).*
-3. **Live changes.** Approve the proposed preview-and-pause flow and the default of keeping voted files. Confirm the no-vote/no-downstream correction rule for rating/criteria. Separately decide whether to allow excluding a departing juror's votes or exposing a new stats visibility setting.
+3. **Live changes.** Approve the proposed preview-and-pause flow and the default of keeping voted files. Confirm the no-vote/no-downstream correction rule for rating/criteria. Separately decide whether to allow excluding a departing juror's votes or exposing a new stats visibility setting. *Decided for source and filter edits (user, 2026-11-30): "yes, should be able to remove files from round".* A source or filter edit on a distributed round may remove files, as the edit rules table above says, following D16/D16a: no row is deleted; removal happens only after a preview; an unvoted file leaves on confirmation and its open assignments are removed; a voted file is shown separately and leaves only through an explicit disqualify choice, its votes kept aside. This supersedes D19 ("filter edits after distribution only add files", [two-step plan](2026-11-02-round-images-two-step.md)) for distributed rounds. Still open: the rating/criteria correction rule, excluding a departing juror's votes, and a stats visibility setting.
 4. **Eligibility.** Approve first Commons upload as the initial date rule, strict handling of unknown metadata, the local date boundary and the use of a contest timezone. Confirm whether any contest needs capture date.
 
 ## Checks and related work

@@ -148,6 +148,26 @@ test('the large view writes the score once, its denominator under it, and opens 
     await context.close();
   });
 
+test('the round\'s directions, deadline and coordinator note are a section of the side column, open on every file', { tag: ['@O-09', '@J-39'] },
+  async ({ contextAs, fixture }) => {
+    // the fixture's rated round has all three (gatling.setup.UiShotsServer, V119)
+    const context = await contextAs('organizer', { viewport: { width: 1280, height: 900 } });
+    const page = await context.newPage();
+    await openTopFile(page, fixture);
+    const section = page.locator('#large-round-details');
+    await expect(section).toBeVisible();
+    await expect(section.locator('#round-deadline time')).toHaveAttribute('datetime', '2026-12-15');
+    await expect(section.locator('#round-directions')).toContainText('Use the whole scale');
+    await expect(section.locator('#round-coordinator-note')).toBeVisible();
+    // closed here, it opens again on the next load: its state is never kept (large-sections.js)
+    await page.getByRole('button', { name: 'Directions for jurors' }).click();
+    await expect(section).toBeHidden();
+    await page.reload();
+    await expect(page.locator('#large-round-details')).toBeVisible();
+    expect(await page.evaluate(() => localStorage.getItem('wlx.large.section.large-round-details'))).toBeNull();
+    await context.close();
+  });
+
 test('the large view side screenshots', { tag: '@O-08' }, async ({ contextAs, fixture, baseURL, browserName }) => {
   test.skip(!SHOTS || browserName !== 'chromium', 'LARGE_SIDE_SHOTS unset');
   test.setTimeout(180_000); // eight pages, each a large view

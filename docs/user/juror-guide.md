@@ -48,6 +48,7 @@ Now on [Finding your rounds](juror-rounds.md):
 Now on [The gallery](juror-gallery.md):
 
 - <a id="the-top-bar"></a>[The top bar](juror-gallery.md#j-top-bar)
+- <a id="j-round-directions"></a>[The round's directions and deadline](juror-gallery.md#j-round-directions)
 - <a id="the-votes-menu"></a>[The votes menu](juror-gallery.md#j-votes-menu)
 - <a id="files-with-comments"></a>[Files with comments](juror-gallery.md#j-comments-menu)
   - <a id="j-recent-comments"></a>[Recent comments list](juror-gallery.md#j-recent-comments)

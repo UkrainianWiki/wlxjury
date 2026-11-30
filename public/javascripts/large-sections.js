@@ -4,7 +4,9 @@
 // next large view. The column's last script calls restore() as soon as the column is parsed,
 // before it is painted, so that a section the viewer changed doesn't show in its default state
 // first (as the layout's first script sets the colour mode before any stylesheet). Without
-// storage (blocked, a private window, full) a section keeps the state the page renders.
+// storage (blocked, a private window, full) a section keeps the state the page renders. A section
+// whose toggle has `data-large-section-transient` (the round's directions) is neither restored nor
+// kept: it always shows as the page renders it.
 (function () {
   'use strict';
 
@@ -55,11 +57,13 @@
       var panel = doc.getElementById(id);
       if (!panel || toggle.hasAttribute('data-large-section-ready')) continue;
       toggle.setAttribute('data-large-section-ready', '');
-      var stored = read(id);
-      if (stored) set(toggle, panel, stored === 'open');
-      // as it starts: a vote right after it, which leaves the page, keeps it
-      panel.addEventListener('show.bs.collapse', function (e) { if (e.target === this) write(this.id, true); });
-      panel.addEventListener('hide.bs.collapse', function (e) { if (e.target === this) write(this.id, false); });
+      if (!toggle.hasAttribute('data-large-section-transient')) {
+        var stored = read(id);
+        if (stored) set(toggle, panel, stored === 'open');
+        // as it starts: a vote right after it, which leaves the page, keeps it
+        panel.addEventListener('show.bs.collapse', function (e) { if (e.target === this) write(this.id, true); });
+        panel.addEventListener('hide.bs.collapse', function (e) { if (e.target === this) write(this.id, false); });
+      }
       toggle.addEventListener('keydown', keepKey);
       toggle.addEventListener('click', blurOnMouse);
     }

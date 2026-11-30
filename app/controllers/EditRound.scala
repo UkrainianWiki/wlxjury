@@ -24,6 +24,8 @@ import scala.util.Try
   *                      without it leaves an existing round's option as it is
   * @param trackShown the form had the track label field (`round.track`, V115): a client without it
   *                      leaves an existing round's label as it is
+  * @param detailsShown the form had the directions, coordinator note and deadline fields (V119): a
+  *                      client without them leaves an existing round's as they are
   */
 case class EditRound(
     round: Round,
@@ -43,7 +45,8 @@ case class EditRound(
     trackShown: Boolean = true,
     sourceMode: Option[String] = None,
     sourceFileList: Option[String] = None,
-    sourceControlsShown: Boolean = false
+    sourceControlsShown: Boolean = false,
+    detailsShown: Boolean = true
 )
 
 object EditRound {
@@ -136,6 +139,32 @@ object EditRound {
   private val trackLabelLength: Constraint[String] = Constraint[String]("constraint.maxLength", Round.TrackMaxLength) { s =>
     if (s.trim.codePointCount(0, s.trim.length) <= Round.TrackMaxLength) Valid
     else Invalid(ValidationError("error.maxLength", Round.TrackMaxLength))
+  }
+
+  /** A directions or coordinator note text (V119) of at most [[Round.DetailsMaxLength]] UTF-16 code units
+    * as stored ([[Round.detailText]]: its line breaks as one character each, as a textarea's `maxlength`
+    * counts them). Named as Play's maxLength, so the field gets that `maxlength` (bs.FieldView).
+    */
+  private val detailLength: Constraint[String] = Constraint[String]("constraint.maxLength", Round.DetailsMaxLength) { s =>
+    if (Round.detailText(Some(s)).fold(0)(_.length) <= Round.DetailsMaxLength) Valid
+    else Invalid(ValidationError("error.maxLength", Round.DetailsMaxLength))
+  }
+
+  /** The informational deadline's earliest and latest dates (V119): a typo such as year 20026 is refused. */
+  val DeadlineMin: java.time.LocalDate = java.time.LocalDate.of(2000, 1, 1)
+  val DeadlineMax: java.time.LocalDate = java.time.LocalDate.of(2099, 12, 31)
+  val DeadlineInvalidKey = "round.deadline.invalid"
+
+  /** A posted deadline (an `<input type="date">`'s value, ISO 8601 yyyy-MM-dd) from [[DeadlineMin]] to
+    * [[DeadlineMax]]; else none (refused by [[deadlineValid]] with the app's own message, in the page's
+    * language, not Play's generic date error).
+    */
+  def deadline(text: String): Option[java.time.LocalDate] =
+    Try(java.time.LocalDate.parse(text.trim)).toOption.filter(d => !d.isBefore(DeadlineMin) && !d.isAfter(DeadlineMax))
+
+  private val deadlineValid: Constraint[String] = Constraint[String]("constraint.round.deadline") { s =>
+    if (s.trim.isEmpty || deadline(s).isDefined) Valid
+    else Invalid(ValidationError(DeadlineInvalidKey, DeadlineMin.toString, DeadlineMax.toString))
   }
 
   /** "Leave out files that are in round(s)" (V95): other rounds of the round's contest, found there,
@@ -243,10 +272,18 @@ object EditRound {
       "trackShown" -> boolean,
       "sourceMode" -> optional(text),
       "sourceFileList" -> optional(text),
-      "sourceControlsShown" -> boolean
+      "sourceControlsShown" -> boolean,
+      // the directions for jurors, the coordinator note and the informational deadline (V119, round editing
+      // parity plan R2), with the hidden field saying the form had them: a client without it keeps an
+      // existing round's. The deadline a date (yyyy-MM-dd, an <input type="date">'s value); none if empty
+      "" -> tuple(
+        "directions" -> optional(text.verifying(detailLength)),
+        "coordinatorNote" -> optional(text.verifying(detailLength)),
+        "deadline" -> optional(text.verifying(deadlineValid)),
+        "detailsShown" -> boolean)
     )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
         worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
-        sourceFileList, sourceControlsShown) => {
+        sourceFileList, sourceControlsShown, details) => {
       val configured = (selected, combine.flatMap(CategoryCombine.parse)) match {
         // the round form's two boxes and its choice: the rule they mean, stored as the operation
         // select stored it (an exclusion's category as the first operand)
@@ -272,10 +309,13 @@ object EditRound {
         criterionIds = criterionIdsOf(criteria), halfStar = halfStar,
         averageRule = averageRule.flatMap(AverageRule.parse).getOrElse(AverageRule.Default),
         worstMark = worstMark && worstMarkShown, excludeRounds = excludeRoundIdsOf(excludeRounds),
-        track = Round.trackLabel(track)),
+        track = Round.trackLabel(track),
+        directions = Round.detailText(details._1), coordinatorNote = Round.detailText(details._2),
+        deadline = details._3.flatMap(EditRound.deadline)),
         averageRuleShown = averageRule.isDefined, worstMarkShown = worstMarkShown, topUpWaiting = topUpWaiting,
         trackShown = trackShown, sourceMode = sourceMode,
-        sourceFileList = sourceFileList.filter(_.trim.nonEmpty), sourceControlsShown = sourceControlsShown)
+        sourceFileList = sourceFileList.filter(_.trim.nonEmpty), sourceControlsShown = sourceControlsShown,
+        detailsShown = details._4)
     })(edit => Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
       edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam), edit.round.rejectedByFilter.map(_.toString),
       edit.round.criterionIds.map(_.toString), edit.criteriaShown, edit.round.halfStar,
@@ -283,7 +323,8 @@ object EditRound {
       Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(_ => edit.round.prevRejectedMode.param)),
       Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(rejectionFilterValue(edit.round.prevRejectedMode, _))),
       edit.round.excludeRounds.map(_.toString), edit.topUpWaiting, edit.round.track, edit.trackShown, edit.sourceMode,
-      edit.sourceFileList, edit.sourceControlsShown)))
+      edit.sourceFileList, edit.sourceControlsShown,
+      (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown))))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)
