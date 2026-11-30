@@ -205,8 +205,9 @@ test.describe('the guides\' screenshots', () => {
     };
     await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-gallery-yes-no',
       { crop: ['.ug-tile >> nth=0', '.ug-tile >> nth=1'], prepare: twoTiles });
+    // the rated gallery's tiles are a list (.gallerybox), not the yes/no gallery's
     await shot(contextAs, 'juror', galleryPath(fixture.roundRatingId, juror.id), 'juror-gallery-rated',
-      { crop: ['.ug-tile >> nth=0', '.ug-tile >> nth=1'] });
+      { crop: ['.gallerybox >> nth=0', '.gallerybox >> nth=1'] });
     await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-gallery-top-bar', { height: 56 });
     // the votes and order menus open (juror-gallery.md #j-votes-menu, #j-sorting)
     await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-votes-menu', {
@@ -216,10 +217,11 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#votes-menu .dropdown-menu')).toBeVisible();
       },
     });
-    await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-order-menu', {
+    // the rated round's gallery: a yes/no round's has one order only, no menu
+    await shot(contextAs, 'juror', galleryPath(fixture.roundRatingId, juror.id), 'juror-order-menu', {
       crop: ['#gallery-order-menu', '#gallery-order-menu .dropdown-menu'],
       prepare: async (page) => {
-        await page.locator('#gallery-order-menu .dropdown-toggle').first().click();
+        await page.locator('#gallery-order-menu > .dropdown-toggle').first().click();
         await expect(page.locator('#gallery-order-menu .dropdown-menu')).toBeVisible();
       },
     });
@@ -289,7 +291,7 @@ test.describe('the guides\' screenshots', () => {
     await shot(contextAs, 'organizer', `/filelist/round/${fixture.roundRatingId}/user/0/page/1`, 'organizer-results-file-list', { tableRows: 6 });
     // the content column only (conflicts.md)
     await shot(contextAs, 'organizer', `/admin/rounds/${fixture.roundBinaryId}/conflicts`, 'organizer-conflicts',
-      { crop: ['h1', 'main table'] });
+      { crop: ['h1', '#coi-matches'] });
     // the contest's files as an organizer sees them: no Import and cache button (admins only)
     await shot(contextAs, 'organizer', `/contest/${fixture.contestId}/files`, 'organizer-contest-files', {
       rows: 1,
@@ -339,8 +341,8 @@ test.describe('the guides\' screenshots', () => {
     await shot(contextAs, 'admin', `/admin/rounds?contestId=${contest}`, 'admin-rounds-list', { height: 460 });
     // the contest's files page as three crops, each under its section (contest-files.md)
     await shot(contextAs, 'admin', `/contest/${contest}/images`, 'admin-import-files', {
-      crop: ['#commonscat', '#import-btn'],
-      prepare: async (page) => { await page.locator('#commonscat').fill('Category:Images from Wiki Loves Monuments 2026 in Ukraine'); },
+      crop: [fieldRow('source'), '#import-btn'],
+      prepare: async (page) => { await page.locator('#source').fill('Category:Images from Wiki Loves Monuments 2026 in Ukraine'); },
     });
     await shot(contextAs, 'admin', `/contest/${contest}/images`, 'admin-upload-period',
       { crop: ['#upload-period-help', '#upload-period-save'] });
@@ -616,7 +618,7 @@ test.describe('the guides\' screenshots', () => {
       crop: '#collapseImageFiltering',
       prepare: async (page) => {
         await openCollapse(page, 'collapseImageFiltering');
-        await page.locator('#collapseImageFiltering input[name="category"]').first().fill('Category:Castles in Ukraine');
+        await page.locator('#category-first input').first().fill('Category:Castles in Ukraine');
         await page.locator('#category-more summary').click();
       },
     });
@@ -703,6 +705,8 @@ test.describe('the guides\' screenshots', () => {
     await admin.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
     const page = await sized(admin);
     await page.goto(`/admin/rounds/${fixture.roundBinaryId}/source/edit`);
+    // a round from before recorded sources has none chosen: All contest files, as it is
+    if (!(await page.locator('input[name="sourceMode"]:checked').count())) await page.locator('#source-mode-all').check();
     await openCollapse(page, 'collapseImageFiltering');
     const mpx = page.locator('#minMpx');
     const options = await mpx.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => /^\d+$/.test(v)));

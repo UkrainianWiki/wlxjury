@@ -675,13 +675,17 @@ object UiShotsServer {
             val id = services.distribution.RoundSourceSnapshot.write(listRound.getId, contestId, organizerId, "list",
               Some(lines))(tx)
             // the lookup's outcome: the files found (the last of them not eligible), the made-up name not found;
-            // the repeated line stays a duplicate, as saving made it
+            // the repeated line stays a duplicate, as saving made it. Each found file's information as Commons gave
+            // it (checked_info), here the shared row's
+            val known = db.scalikejdbc.ImageJdbc.findByPageIds(files.map(_._1))(tx)
             files.zipWithIndex.foreach { case ((pageId, title), i) =>
               sql"""UPDATE round_source_input SET outcome = 'found', page_id = $pageId
                     WHERE source_id = $id AND line_number = ${i + 1}""".update.apply()(tx)
               val disposition = if (i == files.size - 1) "ineligible" else "eligible"
-              sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, disposition)
-                    VALUES ($id, $pageId, $title, $disposition)""".update.apply()(tx)
+              val info = known.get(pageId).map(im => play.api.libs.json.Json.stringify(
+                play.api.libs.json.Json.toJson(im)(services.distribution.RoundSourceSnapshot.imageFormat)))
+              sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition)
+                    VALUES ($id, $pageId, $title, $info, $disposition)""".update.apply()(tx)
             }
             sql"""UPDATE round_source_input SET outcome = 'missing'
                   WHERE source_id = $id AND line_number = ${files.size + 1}""".update.apply()(tx)
@@ -692,6 +696,8 @@ object UiShotsServer {
       // F6: a round paused for its jurors, the juror among them
       val paused = named("Paused").getOrElse {
         val r = Round.create(Round(None, nextNumber, Some("Paused"), contestId, active = true))
+        // the job a round is paused by: a juror being added (round_rebalance's params name them)
+        val added = f.jurorsIn(Some(f.roundBinaryId)).map(_._1).find(_ != jurorId).getOrElse(jurorId)
         r.addUsers(Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
         sql"SELECT page_id FROM images ORDER BY page_id LIMIT 6 OFFSET 60".map(_.long(1)).list()
           .foreach(p => VoteJdbc.create(p, 0, jurorId, r.getId))
@@ -701,7 +707,8 @@ object UiShotsServer {
                   started_at, heartbeat_at, attempts, updated_at)
                 VALUES (${services.distribution.RoundRebalanceHandler.Kind}, $contestId,
                   ${services.distribution.RoundDistributionHandler.SubjectType}, ${r.getId},
-                  ${services.distribution.RoundDistributionHandler.dedupeKey(r.getId)}, 'running', '{}', '{}',
+                  ${services.distribution.RoundDistributionHandler.dedupeKey(r.getId)}, 'running',
+                  ${s"""{"roundId": ${r.getId}, "add": $added}"""}, '{}',
                   'docs-fixture', NOW(3), NOW(3) + INTERVAL 10 YEAR, 1, NOW(3))""".update.apply()(tx)
         }
         r
