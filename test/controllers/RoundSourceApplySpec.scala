@@ -652,7 +652,10 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         (review must contain("id=\"round-review-source-edit\"")) and (review must contain(s"/admin/rounds/$r/source/edit")) and
           (formLink.attr("href") === s"/admin/rounds/$r/source/edit") and (formLink.hasAttr("target") must beFalse) and
           (formLink.parents().asScala.exists(_.id == "round-form") must beFalse) and
-          (rootReview must contain("round-review-source-edit")) and (rootForm must contain("round-form-source-edit"))
+          (rootReview must contain("round-review-source-edit")) and (rootForm must contain("round-form-source-edit")) and
+          // the locked Filters point to the link, not to a review the round no longer waits for (F25)
+          (Jsoup.parse(form).getElementById("round-filters-locked").text must contain("“Edit source and filters…” above")) and
+          (form must not(contain("can be changed only while it is waiting for review")))
       }
     }
 

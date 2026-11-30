@@ -236,7 +236,9 @@
                            rounds (the source has them) *@
                         @round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit && !reapply, specialNominations,
                             state.cutPicker, routes.RoundController.cutList().url, withPrevious = !(newRound || reapply),
-                            headingKey = if (newRound || reapply) "round.filters" else "media.filtering")
+                            headingKey = if (newRound || reapply) "round.filters" else "media.filtering",
+                            lockedKey = if (state.sourceEdit.contains(controllers.SourceEditState.Offered)) "round.filters.locked.source.edit"
+                                else "round.filters.locked")
 
                         @* the upload-date rule (V121, R3a): chosen for a new round and a re-apply, else read only *@
                         @round.edit.uploadDates(editRoundForm, state.contest, editable = newRound || reapply,

@@ -2151,6 +2151,7 @@ top.n.basis.threshold = {0} fichiers à l’enregistrement
 
 # locked fields on the round form (bs helpers' `_locked`)
 round.filters.locked = Les filtres du tour ne peuvent être modifiés que pendant qu’il attend sa vérification, sans vote ni tâche en cours.
+round.filters.locked.source.edit = Le tour est distribué : modifiez sa source et ses filtres avec « Modifier la source et les filtres… » ci-dessus, qui prévisualise la modification avant de l''appliquer.
 round.rates.locked.help = Le type de notation ne peut être modifié que pendant que le tour attend sa vérification, sans vote ni tâche en cours, et tant qu’aucun tour suivant ne prend ses fichiers.
 round.distribution.locked = Choisie avec les jurés du tour, sur sa page des jurés, avant la distribution de ses images.
 round.new.files.locked = Le tour n’a pas de jurés à qui distribuer de nouveaux fichiers.

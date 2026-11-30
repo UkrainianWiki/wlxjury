@@ -2167,6 +2167,7 @@ top.n.basis.threshold = {0} files when saved
 
 # locked fields on the round form (bs helpers' `_locked`)
 round.filters.locked = The round''s filters can be changed only while it is waiting for review, with no votes and no job running.
+round.filters.locked.source.edit = The round is distributed: change its source and filters with “Edit source and filters…” above, which previews the change before it is applied.
 round.rates.locked.help = The rating type can be changed only while the round is waiting for review, with no votes and no job running, and no later round takes its files.
 round.distribution.locked = Chosen with the round''s jurors, on its jurors page, before its images are distributed.
 round.new.files.locked = The round has no jurors to give new files to.

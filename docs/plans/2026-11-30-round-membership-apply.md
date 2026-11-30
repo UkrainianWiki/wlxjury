@@ -358,3 +358,6 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **A newer preview after an apply (F24):** `latestChange` gives the latest apply's preview and, when the round's
   latest done preview is newer, that one too (`SourceChange.newer`): the review page links it on a line of its own,
   `round.review.source.change.newer`.
+- **The locked Filters (F25):** on the round form of a distributed round whose source the viewer may edit, the
+  Filters' lock line says `round.filters.locked.source.edit` (change them with "Edit source and filters…" above)
+  instead of `round.filters.locked` (only while waiting for review), which other locked forms keep.
