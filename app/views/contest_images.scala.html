@@ -149,12 +149,18 @@
         }
 
         <hr/>
+        @* the page's last section, with room below it (pb-5): scrolled to the page's end, "Download images
+           locally" stays wholly in the window when its status above fills in (A-02: the download starts in
+           place, image-cache.spec.js); without it the button sat flush with the page's end and the status's
+           line pushed it partly out *@
+        <section class="pb-5" id="image-cache-section">
         <h2 class="h4" id="@controllers.ImageController.ImageCacheSection">@Messages("local.image.cache") @snippets.helpLink("image-cache")</h2>
         <div id="cache-status" data-cache-status-url="@routes.ImageController.imageCacheStatus(contest.getId)"
              data-text-all-cached="@Messages("image.cache.all.cached", "{0}", "{1}")"
              data-text-nothing="@Messages("image.cache.nothing", "{0}")"
              data-text-also-cached="@Messages("image.cache.also.cached", "{0}")"></div>
         @snippets.imageCacheForm(routes.ImageController.startImageCache(contest.getId), "cache-status")
+        </section>
 
         <script src="@routes.Assets.versioned("javascripts/cache-status.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/async-form.js")"></script>
