@@ -23,6 +23,11 @@ manual disqualify and requalify. Line references are to `master` at `6d7c6cb8` (
    them again. The preview counts them apart (as built: the `dq_passing` sub-count, "N removed
    earlier would match again"); they come back only on request, through the `dq` tab's "Put back
    the files change N removed" (PR B), which also reverts a mistaken change.
+5. **Root's Abandon** (maintainer, 2026-11-30): a `round_membership` job failed after `commit` whose Retry is not
+   possible (the round no longer editable, its source or settings changed since, or its count check failed) can be
+   ended by root alone, as Cancelled: the change stays partly applied, the files it removed stay `dq` (`source`) with
+   their votes aside (PR B's "Put back the files change N removed" brings them back), and a change log entry with
+   path `source_edit_abandoned` and root's reason records it. Admins keep "Cancel only before the change is saved".
 
 ## 1. Job kind `round_membership`
 
@@ -230,6 +235,11 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   proposed one. While the round's latest `round_membership` job is failed after `commit`, a new apply, a source
   preview and "Distribute new files" are refused with `round.membership.half.applied`
   (`RoundMembershipHandler.halfApplied`, `requireNotHalfApplied`).
+- **Abandon (decision 5):** `RoundMembershipService.abandon`, `POST /admin/jobs/:id/abandon`
+  (`RoundMembershipJobController`, root only, CSRF, a reason, logged with ids), offered to root beside such a job on
+  the Rounds page; refused while `RoundMembershipHandler.retryPossible` holds (unless the count check failed). The
+  job's state records `abandonedBy`. While a change is half applied the round form's save and a re-apply are refused
+  too, so its settings can't change under it.
 - **Rounds it leaves out:** the refusals also check that no round in `excludeRounds` (stored or proposed) is
   being distributed (`round.membership.refused.excluded.busy`).
 - **Upload not checked:** a member is kept as "upload time not checked" only if it passes every other rule, the

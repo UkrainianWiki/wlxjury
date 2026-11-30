@@ -419,7 +419,9 @@ proposed one promoted) → `contest_change` → then the first `remove` window's
 `remove` window: `job` → the round(s) → `images` (the window's failing files, share mode, page order)
 → `vote` (their rows `FOR UPDATE`, by page and id) → `criteria_rate` → `vote_aside` (the votes moved
 aside) → `round_image` → `round_image_event`, as `RoundConflicts`' disqualification. Its `verify`:
-`job` → the round(s) → `round_source` (the old versions pruned) → the follow-up job's insert. The
+`job` → the round(s) → `round_source` (the old versions pruned) → the follow-up job's insert. Root's Abandon of
+a job failed after `commit` (`RoundMembershipService.abandon`, its own transaction): `job` → the round(s) →
+`contest_change` → the job's update. The
 planned undo (docs/plans/2026-11-30-round-membership-apply.md §8) would take `job` → the round(s) →
 `images` (for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` →
 `round_image_event`, as `RoundConflicts.requalify`, then `round_source` and `contest_change`.
