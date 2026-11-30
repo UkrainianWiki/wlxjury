@@ -302,6 +302,17 @@ class RoundDistributionHandler @Inject() (
   protected def beforePrune(round: Round, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
   protected def afterInsert(round: Round, rows: Seq[Vote])(implicit session: DBSession): Unit = ()
 
+  /** The files of `round`'s category rule (its first and second operands), read from Commons now,
+    * uncached, as a fill reads them ([[contextFor]] without `categoryIds`): the source preview
+    * ([[RoundSourcePreviewHandler]]) reads them once per run, outside any transaction, and builds its
+    * two contexts (with and without the conflicts of interest) from the same files.
+    */
+  private[distribution] def freshCategoryIds(round: Round): (Iterable[Long], Iterable[Long]) = {
+    val rule = round.categoryRule
+    rule.requireValid()
+    (distributeImages.categoryFileIds(rule.first), distributeImages.categoryFileIds(rule.second))
+  }
+
   /** What the steps need. Rated previous rounds score their files by `averageRules` if given (a
     * job's, per previous round, [[jobAverageRules]]), else by their own rule ("Count new files":
     * as a job queued now); "rejected by at least N" is applied by `rejectedMode` if given (a
@@ -320,7 +331,7 @@ class RoundDistributionHandler @Inject() (
     * picker's ranking of a round not saved yet: no jurors, read only). `categoryIds`: its category
     * rule's files, read by the caller before its session ([[pickerCategoryIds]]); else read here.
     */
-  private def contextFor(round: Round, averageRules: Option[Long => AverageRule],
+  private[distribution] def contextFor(round: Round, averageRules: Option[Long => AverageRule],
       rejectedMode: Option[RejectedMode], countOnly: Boolean, distribute: Boolean,
       checkPrevious: Boolean, checkJurors: Boolean,
       categoryIds: Option[(Iterable[Long], Iterable[Long])] = None, includeVoteChoices: Boolean = false,
@@ -1086,7 +1097,7 @@ class RoundDistributionHandler @Inject() (
     else if (c.prevRounds.nonEmpty) DistributionSource.previousCount(c.prevRounds.flatMap(_.id), c.votes, c.excluded)
     else c.categoryId.fold(0L)(DistributionSource.categoryCount(_, c.excluded))
 
-  private def nextWindow(c: Context, st: DistributionState)(implicit session: DBSession): Window =
+  private[distribution] def nextWindow(c: Context, st: DistributionState)(implicit session: DBSession): Window =
     if (c.listSource.isDefined) DistributionSource.listWindow(c.listSource.get, st.cursor, c.windowSize)
     else if (c.topN.isDefined) {
       val ids = st.ranked.iterator.filter(_ > st.cursor).take(c.windowSize).toSeq
@@ -1099,7 +1110,7 @@ class RoundDistributionHandler @Inject() (
     * files, whether in the round or not (a re-apply's scan checks the round's own files against the
     * filters).
     */
-  private def candidates(c: Context, roundId: Long, from: Long, to: Long, restrictTo: Option[Seq[Long]] = None)(implicit
+  private[distribution] def candidates(c: Context, roundId: Long, from: Long, to: Long, restrictTo: Option[Seq[Long]] = None)(implicit
       session: DBSession
   ): Seq[ImageWithRating] =
     if (c.listSource.isDefined)
@@ -1644,11 +1655,7 @@ object RoundDistributionHandler {
     * again when it is retried ([[excludedRounds]]).
     */
   def excluderBusy(round: Round): Option[Round] =
-    round.id.flatMap { id =>
-      Round.findByContest(round.contestId)
-        .filter(r => !r.id.contains(id) && r.excludeRounds.contains(id))
-        .find(hasActiveJob)
-    }
+    round.id.flatMap(_ => services.RoundLineage.excluders(round, Round.findByContest(round.contestId)).find(hasActiveJob))
 
   /** Refuses ([[ExcludeRoundsRefused]], [[ExcludeRoundsExcluderBusy]]) a distribution of `round`
     * while a round leaving out its files is being distributed ([[excluderBusy]]).

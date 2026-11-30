@@ -1,0 +1,240 @@
+package services.distribution
+
+import db.scalikejdbc.{CoiMembers, ImageJdbc, Round, RoundImageJdbc, VoteJdbc}
+import play.api.Logging
+import play.api.libs.json.{JsObject, Json}
+import scalikejdbc.{DB, DBSession}
+import services.jobs._
+
+import javax.inject.{Inject, Singleton}
+import scala.collection.concurrent.TrieMap
+
+/** The source preview of a distributed round (R2b, docs/plans/2026-11-30-round-source-preview.md), a
+  * [[Job]] of kind [[SourcePreview.Kind]] whose subject is the round, with its own dedupe key
+  * ([[SourcePreview.dedupeKey]]). It evaluates the proposed settings with the fill's own evaluator
+  * (RoundDistributionHandler's `contextFor`, `nextWindow`, `candidates` and ranking, opened to this
+  * package) as a re-apply's fill does (D17), and classifies the round's `round_image` rows. It never
+  * writes `round_image`, `vote`, the round's settings or status, and freezes no round: every step reads
+  * plainly, in its short transaction, with only its own job row locked.
+  *
+  * Phases, each step one window in one transaction: `rank` (a top-N only: its rankings), `added`
+  * (pass A: the files a fill would add now), `members` (pass B: the round's rows by page id, each
+  * classified, [[SourcePreview.Category]]); then done, with the fingerprint (§5). The contexts are
+  * built in [[prepare]], outside any transaction, with the category files read fresh from Commons.
+  *
+  * A list source is R2b's PR 2: refused before a job is queued ([[SourcePreviewService]]).
+  */
+@Singleton
+class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandler) extends JobHandler with Logging {
+
+  import RoundSourcePreviewHandler._
+  import SourcePreview.{Category, Phase, State}
+
+  val kind: String = SourcePreview.Kind
+
+  private val prepared = TrieMap.empty[Long, Either[JobError, Prepared]]
+
+  override def title(job: Job): String = s"Previewing a change of round ${job.subjectId.getOrElse("?")}'s files"
+
+  override def details(job: Job): JsObject = {
+    val st = SourcePreview.stateOf(job)
+    Json.obj("roundId" -> SourcePreview.roundIdOf(job), "phase" -> st.phase, "before" -> st.before,
+      "added" -> st.diff.count(Category.Added), "unvoted" -> st.diff.count(Category.Unvoted),
+      "voted" -> st.diff.count(Category.Voted))
+  }
+
+  override def prepare(job: Job): Unit =
+    if (!prepared.contains(job.id)) prepared.put(job.id, build(job))
+
+  override def forget(jobId: Long): Unit = prepared.remove(jobId)
+
+  /** The job's contexts, or the refusal of its rounds to leave out (a job's failure with its key). */
+  private def build(job: Job): Either[JobError, Prepared] = {
+    val roundId = SourcePreview.roundIdOf(job)
+    val stored = Round.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
+    try Right(prepare(stored, SourcePreview.proposedOf(job, stored),
+      Some(RoundDistributionHandler.jobAverageRules(job)), Some(RoundDistributionHandler.jobRejectedMode(job))))
+    catch {
+      case refused: RoundDistributionHandler.ExcludeRoundsRefused =>
+        logger.warn(s"Job ${job.id} (${job.kind}): round $roundId's preview refused: ${refused.text}")
+        Left(JobError(refused.refusal.key, refused.refusal.args))
+    }
+  }
+
+  /** The contexts of `proposed` (the round with the proposed filters): the fill's, read only
+    * (`countOnly`: no busy or jury checks; `jobSource`: no fallback to the current list), and, with
+    * conflicts of interest left out and some in the contest, the same without leaving them out. The
+    * category files are read once, fresh, here, outside any transaction.
+    */
+  private[distribution] def prepare(stored: Round, proposed: Round,
+      averageRules: Option[Long => org.intracer.wmua.AverageRule],
+      rejectedMode: Option[org.intracer.wmua.RejectedMode]): Prepared = {
+    val categoryIds = distribution.freshCategoryIds(proposed)
+    def context(round: Round) = distribution.contextFor(round, averageRules, rejectedMode, countOnly = true,
+      distribute = false, checkPrevious = true, checkJurors = false, categoryIds = Some(categoryIds), sourceId = None,
+      jobSource = true)
+    val c = context(proposed)
+    val noCoi = Option.when(proposed.excludeCoi && c.coi.nonEmpty)(context(proposed.copy(excludeCoi = false)))
+    Prepared(stored, c, noCoi)
+  }
+
+  def step(job: Job, ctx: StepContext): StepResult = {
+    implicit val session: DBSession = ctx.session
+    val st = SourcePreview.stateOf(job)
+    prepared.get(job.id) match {
+      // prepared for no run of ours (forgotten meanwhile): the next turn prepares it
+      case None => StepResult.Continue(job.state, progress(st))
+      case Some(Left(error)) => StepResult.Failed(error, job.state, progress(st))
+      case Some(Right(p)) =>
+        val next = advance(p, st)
+        if (next.phase != Phase.Done) StepResult.Continue(Json.toJsObject(next), progress(next))
+        else {
+          val base = SourcePreview.baseOf(job)
+          val fingerprint = SourcePreview.Fingerprint(p.roundId, Some(job.id), base.flatMap(_.sourceVersion), None,
+            base.map(_.settingsHash).getOrElse(""), SourcePreview.proposedHashOf(job).getOrElse(""), next.diff.digests)
+          val done = next.copy(fingerprint = Some(fingerprint))
+          // ids and counts only (R2b plan §7)
+          logger.info(s"Round ${p.roundId}: source preview ${job.id} by user ${job.createdBy.getOrElse("-")}: " +
+            s"before ${done.before}, added ${done.diff.count(Category.Added)} " +
+            s"(${done.diff.count(Category.AddedReplacing)} replacing disqualified files), " +
+            s"unvoted removals ${done.diff.count(Category.Unvoted)}, voted removals ${done.diff.count(Category.Voted)}, " +
+            s"conflicts of interest ${done.diff.count(Category.Coi)}")
+          StepResult.Done(Json.toJsObject(done), progress(done))
+        }
+    }
+  }
+
+  /** A Retry starts the preview again from the start (its contexts read again, so no part of it mixes two
+    * reads of the category or the votes); refused when a newer preview of the round exists.
+    */
+  override def onRetry(job: Job, ctx: StepContext): JsObject = {
+    implicit val session: DBSession = ctx.session
+    forget(job.id)
+    val roundId = SourcePreview.roundIdOf(job)
+    if (SourcePreview.latestPreview(roundId).exists(_.id > job.id)) throw JobScheduler.RetryRefusal(SourcePreview.SupersededKey)
+    Json.toJsObject(initialState)
+  }
+
+  private def progress(st: State) = Progress(done = Some(st.seen), total = st.total, unit = Some("images"))
+
+  /** One step: the next window of the state's phase, or the move to the next phase. */
+  private[distribution] def advance(p: Prepared, st: State)(implicit session: DBSession): State = {
+    val c = p.c
+    val roundId = p.roundId
+    st.phase match {
+      // not a top-N: nothing to rank
+      case Phase.Rank if c.topN.isEmpty => st.copy(phase = Phase.Added, cursor = 0L)
+
+      case Phase.Rank =>
+        val n = c.topN.getOrElse(0)
+        def rank(cc: RoundDistributionHandler.Context, skipDq: Boolean) =
+          DistributionSource.rankRows(cc.prevRounds.flatMap(_.id), cc.votes, cc.denominators, n, cc.filter, cc.topOrder,
+            cc.excluded, skipDqOf = Option.when(skipDq)(roundId)).map(_.pageId).sorted
+        st.copy(phase = Phase.Added, cursor = 0L, ranked = rank(c, skipDq = true), rankedPlain = rank(c, skipDq = false),
+          rankedNoCoi = p.noCoi.map(rank(_, skipDq = true)))
+
+      case Phase.Added if c.topN.isDefined =>
+        // the ranked files a re-apply's fill would add (the anti-join on the round's rows), a window of them
+        val ids = st.ranked.iterator.filter(_ > st.cursor).take(c.windowSize).toSeq
+        if (ids.isEmpty) st.copy(phase = Phase.Members, cursor = 0L)
+        else {
+          val added = DistributionSource.imagesIn(ids, roundId).map(_.pageId)
+          val plain = st.rankedPlain.toSet
+          st.copy(cursor = ids.last, seen = st.seen + ids.size,
+            diff = st.diff.add(Category.Added, added).add(Category.AddedReplacing, added.filterNot(plain.contains)))
+        }
+
+      case Phase.Added =>
+        val window = distribution.nextWindow(c, DistributionState(RoundDistributionHandler.Phase.Distribute, cursor = st.cursor))
+        if (window.size == 0) st.copy(phase = Phase.Members, cursor = 0L)
+        else {
+          val added = c.filter(distribution.candidates(c, roundId, st.cursor, window.last)).map(_.pageId).distinct
+          st.copy(cursor = window.last, seen = st.seen + window.size, diff = st.diff.add(Category.Added, added))
+        }
+
+      case Phase.Members =>
+        val total = st.total.orElse(Some(RoundImageJdbc.countAll(roundId)))
+        val rows = RoundImageJdbc.previewWindow(roundId, st.cursor, math.min(SourcePreview.MembersWindow, c.windowSize))
+        if (rows.isEmpty) st.copy(phase = Phase.Done, total = total)
+        else {
+          val ids = rows.map(_.pageId)
+          val (from, to) = (st.cursor, ids.max)
+          val passing: Set[Long] =
+            if (c.topN.isDefined) st.ranked.toSet
+            else c.filter(distribution.candidates(c, roundId, from, to, restrictTo = Some(ids))).map(_.pageId).toSet
+          val in = RoundImageJdbc.Status.In
+          val dq = rows.filter(_.status == RoundImageJdbc.Status.Dq).map(_.pageId)
+          val deleted = rows.filter(r => r.status != RoundImageJdbc.Status.Dq && (r.status != in || r.imageDeleted))
+            .map(_.pageId)
+          val live = rows.filter(r => r.status == in && !r.imageDeleted)
+          val exceptions = live.filter(r => Exceptions.contains(r.addedHow)).map(_.pageId)
+          val checked = live.filterNot(r => Exceptions.contains(r.addedHow)).map(_.pageId)
+          val (unchanged, failing) = checked.partition(passing.contains)
+          val coi = conflictsOfInterest(p, st, roundId, from, to, failing)
+          val rest = failing.filterNot(coi.contains)
+          val worked = VoteJdbc.workRecorded(roundId, rest, criteria = p.stored.hasCriteria)
+          val (voted, unvoted) = rest.partition(worked.contains)
+          st.copy(cursor = to, seen = st.seen + rows.size, total = total, inRows = st.inRows + rows.count(_.status == in),
+            diff = st.diff
+              .add(Category.Dq, dq)
+              // a top-N's ranking skips the round's disqualified files: none passes it (always 0)
+              .add(Category.DqPassing, if (c.topN.isDefined) Nil else dq.filter(passing.contains))
+              .add(Category.Deleted, deleted)
+              .add(Category.Exceptions, exceptions)
+              .add(Category.ExceptionsNotMatching, exceptions.filterNot(passing.contains))
+              .add(Category.Unchanged, unchanged)
+              .add(Category.Coi, coi)
+              .add(Category.Unvoted, unvoted)
+              .add(Category.Voted, voted))
+        }
+
+      case other => throw new IllegalStateException(s"source preview: unknown phase $other")
+    }
+  }
+
+  /** Of the window's failing `in` files, those that fail only because of the conflict-of-interest filter
+    * (§3): they pass the same filter without the author exclusion (a top-N: they are in the ranking done
+    * without it) and are a conflict-of-interest account's files.
+    */
+  private def conflictsOfInterest(p: Prepared, st: State, roundId: Long, from: Long, to: Long, failing: Seq[Long])(implicit
+      session: DBSession): Set[Long] =
+    p.noCoi.filter(_ => failing.nonEmpty).fold(Set.empty[Long]) { noCoi =>
+      val passing: Set[Long] =
+        if (p.c.topN.isDefined) st.rankedNoCoi.getOrElse(Nil).toSet.intersect(failing.toSet)
+        else noCoi.filter(distribution.candidates(noCoi, roundId, from, to, restrictTo = Some(failing))).map(_.pageId).toSet
+      if (passing.isEmpty) Set.empty
+      else ImageJdbc.findByPageIds(passing.toSeq).values
+        .filter(image => CoiMembers.matchOf(p.c.coi)(image.author).isDefined).map(_.pageId).toSet
+    }
+
+  /** The whole preview of `proposed` (the round `stored` with the proposed filters, canonical) in one
+    * read-only session, as "Count new files" runs: the same steps as the job, with no job. For specs and
+    * for R4's apply-time check only, never a request (a large round's read belongs in a job). The
+    * category files are read before the session. The rated previous rounds' rules and the rejected-by
+    * mode: the rounds' own, as a job queued now records them.
+    */
+  def computeAll(stored: Round, proposed: Round): State = {
+    val p = prepare(stored, proposed, None, None)
+    DB.readOnly { implicit session =>
+      var st = initialState
+      while (st.phase != Phase.Done) st = advance(p, st)
+      st
+    }
+  }
+}
+
+object RoundSourcePreviewHandler {
+
+  /** The rows a preview keeps as they are when they no longer match: added from a list or by hand. */
+  val Exceptions: Set[String] = Set(RoundImageJdbc.AddedHow.List, RoundImageJdbc.AddedHow.Manual)
+
+  /** What the steps need besides the state, built by `prepare`: the round as read then, the proposed
+    * settings' context, and the same without leaving out the conflicts of interest (only with some).
+    */
+  final case class Prepared(stored: Round, c: RoundDistributionHandler.Context, noCoi: Option[RoundDistributionHandler.Context]) {
+    def roundId: Long = stored.getId
+  }
+
+  /** A new preview's state: its first phase (a top-N ranks there, any other moves on). */
+  val initialState: SourcePreview.State = SourcePreview.State(SourcePreview.Phase.Rank)
+}

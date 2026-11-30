@@ -25,7 +25,9 @@ class RawSqlSpec extends Specification {
     "app/services/PasswordHasher.scala" -> "bcrypt, and checking a legacy SHA-1 hash",
     "app/services/ApiTokenService.scala" -> "SHA-256 of a random 256-bit token (stored hash only)",
     "app/controllers/LoginController.scala" ->
-      "the setup token (P20): SHA-256 of both sides, compared in constant time; nothing stored"
+      "the setup token (P20): SHA-256 of both sides, compared in constant time; nothing stored",
+    "app/services/RoundService.scala" ->
+      "settingsHash: SHA-256 of a round's canonical settings, the source preview's fingerprint (R2b plan §5); not a secret"
   )
 
   "unbound SQL text" should {
@@ -36,7 +38,7 @@ class RawSqlSpec extends Specification {
   }
 
   "hashing" should {
-    "use MessageDigest only in PasswordHasher and for API tokens, and SHA-1 only in PasswordHasher" in {
+    "use MessageDigest only in PasswordHasher, for tokens and for the settings fingerprint, and SHA-1 only in PasswordHasher" in {
       val sources = SourceScan.files("app", ".scala")
       ((SourceScan.hits(sources, """MessageDigest""".r).keySet -- Digests.keySet) must beEmpty) and
         ((SourceScan.hits(sources, """(?i)"sha-?1"|sha1Hex|DigestUtils""".r).keySet - "app/services/PasswordHasher.scala") must

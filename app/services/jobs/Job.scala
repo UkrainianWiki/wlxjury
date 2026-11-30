@@ -174,6 +174,14 @@ object JobJdbc {
           AND JSON_VALUE(params, '$$.mode') = $mode $version ORDER BY id DESC LIMIT 1""".map(extract).single()
   }
 
+  /** The subject's jobs of the kind created after job `afterId` (a higher id), oldest first, at most
+    * `limit` (the job subject index): the source preview's "a fill since" check reads a round's few.
+    */
+  def ofSubjectAfter(kind: String, subjectType: String, subjectId: Long, afterId: Long, limit: Int = 100)(implicit
+      session: DBSession = AutoSession): Seq[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND id > $afterId ORDER BY id LIMIT $limit""".map(extract).list()
+
   /** The latest job with the dedupe key, active or not (e.g. the latest all-rounds image check). Only for jobs of no contest: with
     * `contest_id IS NULL` the contest index narrows the scan (no index covers `dedupe_key`).
     */

@@ -74,11 +74,10 @@ class JobController @Inject() (cc: ControllerComponents, jobs: JobScheduler, blo
     else NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found")(cc.messagesApi.preferred(request), request))
 
   /** Whether the user administers the job's contest by a real Admin row, or by a live series grant
-    * that reaches it for the account rules (CA17): `Secured.inContestReal`, never a merged role
+    * that reaches it for the account rules (CA17): [[Secured.realAdminOf]], never a merged role
     * (contest series plan §3.3, account-kind jobs).
     */
-  private def adminOf(user: User, contestId: Option[Long]): Boolean =
-    contestPermission(User.ADMIN_ROLES, contestId, accountReach = true)(contestId.fold(user)(Secured.inContestReal(user, _)))
+  private def adminOf(user: User, contestId: Option[Long]): Boolean = Secured.realAdminOf(user, contestId)
 
   /** Back to the page the button was on (a local path only), else the contest's rounds. */
   private def back(request: Request[AnyContent], job: Job): Result = {

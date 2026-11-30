@@ -52,13 +52,13 @@ class SeriesReachGuardSpec extends Specification {
 
   /** Each action that takes account reach (CA17: a real Admin row, or a contest the grant reaches). */
   private val AccountReach: Map[String, (Int, String)] = Map(
-    "app/controllers/Secured.scala" -> (2, "the permission's definition"),
+    "app/controllers/Secured.scala" -> (3, "the permission's definition; realAdminOf (a job's poll, Cancel and Retry, " +
+      "and who may start a source preview)"),
     "app/controllers/UserController.scala" -> (11, "users page, search, adds, import, invitations, share and password links, edit"),
     "app/controllers/AccountChangeController.scala" -> (1, "the contest's change log"),
     "app/controllers/AccountJoinController.scala" -> (3, "account joins: preview, start, mayManage"),
     "app/controllers/DuplicateAccountsController.scala" -> (2, "duplicates: report, keep separate"),
-    "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest"),
-    "app/controllers/JobController.scala" -> (1, "account-kind jobs (adminOf)")
+    "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest")
   )
 
   /** The files where `.isRoot` or `is_root` may stay: actor checks, the root flag itself, display. */

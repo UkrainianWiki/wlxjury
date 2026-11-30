@@ -1,0 +1,325 @@
+package services.distribution
+
+import db.scalikejdbc.{Round, RoundImageJdbc}
+import org.intracer.wmua.{BinaryOrder, RejectedMode}
+import play.api.libs.json._
+import scalikejdbc.{AutoSession, DBSession}
+import services.jobs.{Job, JobJdbc}
+
+/** The preview of a source or filter change on a distributed round (R2b,
+  * docs/plans/2026-11-30-round-source-preview.md): what the round's files would be under the
+  * proposed settings, by category, with counts, digests and capped id lists. Generating it changes no
+  * membership, setting or task; the job row of kind [[Kind]] is the preview
+  * ([[RoundSourcePreviewHandler]]).
+  *
+  * This object holds its pure parts: the categories (§4), the order-independent [[Digest]], the
+  * [[Diff]] accumulator that R4's apply reuses, the [[Fingerprint]] and [[matches]] (§5), the job's
+  * params and state, and the "out of date" signals the page shows.
+  */
+object SourcePreview {
+
+  val Kind = "round_source_preview"
+  val SubjectType = "round"
+
+  /** One active preview per round: its own key, never the round's distribution key (§1), so that a
+    * preview neither marks the round busy for its excluders nor is taken for a fill.
+    */
+  def dedupeKey(roundId: Long): String = s"$Kind:$SubjectType:$roundId"
+
+  /** A Retry refused: a newer preview of the round exists (§3, Gate). */
+  val SupersededKey = "round.source.preview.retry.superseded"
+
+  /** The ids kept per category (the first, ascending); counts stay exact. */
+  val MaxIds = 2000
+
+  /** Pass B's rows per step (a keyset window of `round_image`). */
+  val MembersWindow = 5000
+
+  /** Tiles per page of a category on the preview page. */
+  val PageSize = 30
+
+  /** The categories of §4, each file in the first that matches, and the sub-counts. */
+  object Category {
+    val Added = "added"
+    val Unchanged = "unchanged"
+    val Unvoted = "unvoted"
+    val Voted = "voted"
+    val Coi = "coi"
+    val Exceptions = "exceptions"
+    val Dq = "dq"
+    val Deleted = "deleted"
+
+    /** Sub-counts: added files that take the places of the round's disqualified files in a top-N (D17);
+      * disqualified files that pass the new rules; manually added exceptions no longer matching.
+      */
+    val AddedReplacing = "added_replacing"
+    val DqPassing = "dq_passing"
+    val ExceptionsNotMatching = "exceptions_not_matching"
+
+    /** The page's tabs, in order. */
+    val Tabs: Seq[String] = Seq(Added, Unvoted, Voted, Coi, Exceptions, Dq, Deleted, Unchanged)
+
+    /** The categories whose digests [[matches]] compares: the removals. */
+    val Removals: Seq[String] = Seq(Unvoted, Voted)
+
+    /** Categories that keep only their count and digest, no ids. */
+    val CountOnly: Set[String] = Set(Unchanged)
+
+    val All: Set[String] = Tabs.toSet ++ Set(AddedReplacing, DqPassing, ExceptionsNotMatching)
+  }
+
+  /** A category's digest (§5): its count, and two 64-bit hashes of each file id summed modulo 2⁶⁴.
+    * Order- and window-independent: the same files give the same digest however they were read.
+    */
+  final case class Digest(count: Long = 0L, h1: Long = 0L, h2: Long = 0L) {
+    def add(id: Long): Digest = Digest(count + 1, h1 + Digest.h1(id), h2 + Digest.h2(id))
+  }
+
+  object Digest {
+    val empty: Digest = Digest()
+
+    /** SplitMix64's finalizer of the id offset by the golden ratio. */
+    def h1(id: Long): Long = {
+      var z = id + 0x9e3779b97f4a7c15L
+      z = (z ^ (z >>> 30)) * 0xbf58476d1ce4e5b9L
+      z = (z ^ (z >>> 27)) * 0x94d049bb133111ebL
+      z ^ (z >>> 31)
+    }
+
+    /** MurmurHash3's 64-bit finalizer of the id mixed with another constant: independent of [[h1]]. */
+    def h2(id: Long): Long = {
+      var k = id ^ 0x5deece66dL
+      k ^= k >>> 33
+      k *= 0xff51afd7ed558ccdL
+      k ^= k >>> 33
+      k *= 0xc4ceb9fe1a85ec53L
+      k ^ (k >>> 33)
+    }
+
+    def of(ids: Iterable[Long]): Digest = ids.foldLeft(empty)(_ add _)
+
+    implicit val format: OFormat[Digest] = Json.using[Json.WithDefaultValues].format[Digest]
+  }
+
+  /** A category's files so far: their digest and the first [[MaxIds]] ids, ascending. */
+  final case class Acc(digest: Digest = Digest.empty, ids: Seq[Long] = Nil) {
+    def count: Long = digest.count
+  }
+
+  object Acc {
+    implicit val format: OFormat[Acc] = Json.using[Json.WithDefaultValues].format[Acc]
+  }
+
+  /** The classification so far, a pure accumulator (§5): each category's [[Acc]]. A file added twice to
+    * one category counts twice: the caller gives each file once ([[RoundSourcePreviewHandler]] reads
+    * each file once per pass).
+    */
+  final case class Diff(categories: Map[String, Acc] = Map.empty) {
+
+    def add(category: String, ids: Iterable[Long]): Diff =
+      if (ids.isEmpty) this
+      else {
+        require(Category.All.contains(category), s"unknown category $category")
+        val acc = categories.getOrElse(category, Acc())
+        val kept =
+          if (Category.CountOnly.contains(category)) Nil
+          else (acc.ids ++ ids).distinct.sorted.take(MaxIds)
+        copy(categories = categories.updated(category, Acc(ids.foldLeft(acc.digest)(_ add _), kept)))
+      }
+
+    def count(category: String): Long = categories.get(category).fold(0L)(_.count)
+    def ids(category: String): Seq[Long] = categories.get(category).fold(Seq.empty[Long])(_.ids)
+    def digest(category: String): Digest = categories.get(category).fold(Digest.empty)(_.digest)
+    def digests: Map[String, Digest] = categories.map { case (c, a) => c -> a.digest }
+  }
+
+  object Diff {
+    val empty: Diff = Diff()
+    implicit val format: OFormat[Diff] = Json.using[Json.WithDefaultValues].format[Diff]
+  }
+
+  /** What a preview was computed against and found (§5): the round, the job (None for
+    * [[RoundSourcePreviewHandler.computeAll]]), the base and proposed source versions (the proposed
+    * one only for a list, R2b PR 2), the base and proposed settings hashes
+    * ([[services.RoundService.settingsHash]]) and each category's digest.
+    */
+  final case class Fingerprint(roundId: Long, jobId: Option[Long], baseSource: Option[Long], proposedSource: Option[Long],
+      baseSettings: String, proposedSettings: String, digests: Map[String, Digest])
+
+  object Fingerprint {
+    implicit val format: OFormat[Fingerprint] = Json.using[Json.WithDefaultValues].format[Fingerprint]
+  }
+
+  /** Whether a fingerprint taken now still authorizes what `preview` would remove (§5): the same round,
+    * source versions and settings hashes, and equal digests of the removals. Nothing else: added files
+    * are recomputed at apply, and a vote on an unchanged file changes nothing that is removed.
+    */
+  def matches(preview: Fingerprint, now: Fingerprint): Boolean =
+    preview.roundId == now.roundId && preview.baseSource == now.baseSource &&
+      preview.proposedSource == now.proposedSource && preview.baseSettings == now.baseSettings &&
+      preview.proposedSettings == now.proposedSettings &&
+      Category.Removals.forall(c => preview.digests.getOrElse(c, Digest.empty) == now.digests.getOrElse(c, Digest.empty))
+
+  object Phase {
+    /** A top-N's rankings (with and without the round's disqualified files, and without the conflicts of interest). */
+    val Rank = "rank"
+    /** Pass A: the files the proposed settings would add. */
+    val Added = "added"
+    /** Pass B: the round's rows, each classified. */
+    val Members = "members"
+    val Done = "done"
+  }
+
+  /** The job's resume cursor and result (`job.state`).
+    *
+    * @param ranked      a top-N's files, ranked as a re-apply ranks (the round's disqualified files skipped, D17), ascending
+    * @param rankedPlain the same top-N ranked without skipping them, as "Count new files" ranks: the replacements' sub-count
+    * @param rankedNoCoi the top-N ranked without leaving out the conflicts of interest (only with some): the COI category
+    * @param seen        rows and candidates read (the progress)
+    * @param total       pass B's rows, for the progress
+    * @param inRows      the round's rows `in` it: "before"
+    */
+  final case class State(
+      phase: String,
+      cursor: Long = 0L,
+      ranked: Seq[Long] = Nil,
+      rankedPlain: Seq[Long] = Nil,
+      rankedNoCoi: Option[Seq[Long]] = None,
+      seen: Long = 0L,
+      total: Option[Long] = None,
+      inRows: Long = 0L,
+      diff: Diff = Diff.empty,
+      fingerprint: Option[Fingerprint] = None
+  ) {
+    def before: Long = inRows
+
+    /** After, the voted removals kept: before − unvoted removals + added. */
+    def afterKept: Long = inRows - diff.count(Category.Unvoted) + diff.count(Category.Added)
+
+    /** After, the voted removals disqualified too. */
+    def afterDisqualified: Long = afterKept - diff.count(Category.Voted)
+  }
+
+  object State {
+    implicit val format: OFormat[State] = Json.using[Json.WithDefaultValues].format[State]
+  }
+
+  def stateOf(job: Job): State = job.state.validate[State].getOrElse(State(Phase.Rank))
+
+  // ── params ────────────────────────────────────────────────────────────────
+
+  /** The filters of `round` ([[services.RoundService.withFilters]]' fields), as the job's params keep
+    * them: the proposed settings are evaluated from these, never from a round read later.
+    */
+  def filtersJson(round: Round): JsObject = Json.obj(
+    "previous" -> round.previous,
+    "prevSelectedBy" -> round.prevSelectedBy,
+    "prevRejectedBy" -> round.prevRejectedBy,
+    "prevRejectedMode" -> round.prevRejectedMode.param,
+    "prevMinAvgRate" -> round.prevMinAvgRate,
+    "category" -> round.category,
+    "excludeCategory" -> round.excludeCategory,
+    "categoryClause" -> round.categoryClause,
+    "regions" -> round.regions,
+    "minImageSize" -> round.minImageSize,
+    "minMpx" -> round.minMpx,
+    "monuments" -> round.monuments,
+    "topImages" -> round.topImages,
+    "topBinaryOrder" -> round.topBinaryOrder.map(_.param),
+    "specialNomination" -> round.specialNomination,
+    "mediaType" -> round.mediaType,
+    "excludeRounds" -> round.excludeRounds
+  )
+
+  /** `stored` with the filters of [[filtersJson]] and "Leave out conflicts of interest" as `excludeCoi`. */
+  def withFiltersJson(stored: Round, js: JsObject, excludeCoi: Boolean): Round = {
+    def str(k: String) = (js \ k).asOpt[String]
+    def int(k: String) = (js \ k).asOpt[Int]
+    stored.copy(previous = str("previous"), prevSelectedBy = int("prevSelectedBy"), prevRejectedBy = int("prevRejectedBy"),
+      prevRejectedMode = RejectedMode.fromStored(str("prevRejectedMode")),
+      prevMinAvgRate = (js \ "prevMinAvgRate").asOpt[BigDecimal], category = str("category"),
+      excludeCategory = str("excludeCategory"), categoryClause = str("categoryClause"), regions = str("regions"),
+      minImageSize = int("minImageSize"), minMpx = int("minMpx"), monuments = str("monuments"), topImages = int("topImages"),
+      topBinaryOrder = str("topBinaryOrder").flatMap(BinaryOrder.parse), specialNomination = str("specialNomination"),
+      mediaType = str("mediaType"), excludeRounds = (js \ "excludeRounds").asOpt[Seq[Long]].getOrElse(Nil),
+      excludeCoi = excludeCoi)
+  }
+
+  /** What a preview was built on (`params.base`): the round's source version (None: none recorded),
+    * its mode, and its settings hash.
+    */
+  final case class Base(sourceVersion: Option[Long], sourceMode: Option[String], settingsHash: String)
+
+  object Base {
+    implicit val format: OFormat[Base] = Json.format[Base]
+  }
+
+  def roundIdOf(job: Job): Long =
+    (job.params \ "roundId").asOpt[Long].orElse(job.subjectId)
+      .getOrElse(throw new IllegalStateException(s"Job ${job.id}: no round"))
+
+  def baseOf(job: Job): Option[Base] = (job.params \ "base").asOpt[Base]
+  def proposedHashOf(job: Job): Option[String] = (job.params \ "settingsHash").asOpt[String]
+  def sourceModeOf(job: Job): Option[String] = (job.params \ "sourceMode").asOpt[String]
+  def excludeCoiOf(job: Job): Boolean = (job.params \ "excludeCoi").asOpt[Boolean].getOrElse(false)
+  def filtersOf(job: Job): JsObject = (job.params \ "filters").asOpt[JsObject].getOrElse(Json.obj())
+
+  /** The round the job previews: `stored` with the job's filters and conflict-of-interest choice, canonical. */
+  def proposedOf(job: Job, stored: Round): Round =
+    withFiltersJson(stored, filtersOf(job), excludeCoiOf(job))
+
+  // ── the round ─────────────────────────────────────────────────────────────
+
+  /** A round whose source and filters may be previewed: distributed (not being created, nor in review),
+    * `active` or `paused`; not finalized, cancelled or deleted. Its contest not retired: the caller's.
+    */
+  def editable(round: Round): Boolean =
+    round.id.isDefined && round.deletedAt.isEmpty && !round.distributing &&
+      Set(Round.Status.Active, Round.Status.Paused).contains(round.lifecycle)
+
+  /** The round's source mode: its recorded version's, else what its settings establish. */
+  def currentMode(round: Round)(implicit session: DBSession = AutoSession): Option[String] =
+    DistributionSource.currentSource(round.getId).map(_._2).orElse(RoundSourceSnapshot.legacyMode(round))
+
+  /** The round's settings hash now ([[services.RoundService.canonicalSettings]] with its source mode). */
+  def settingsHashOf(round: Round)(implicit session: DBSession = AutoSession): String = {
+    val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
+    services.RoundService.settingsHash(services.RoundService.canonicalSettings(round, previous, currentMode(round)))
+  }
+
+  /** The round's latest preview job, if any. */
+  def latestPreview(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+    JobJdbc.latestBySubjects(Kind, SubjectType, Seq(roundId)).get(roundId)
+
+  /** Why a done preview is out of date (§5), each a message key; none: current. Votes are not checked
+    * here (only at apply).
+    */
+  def staleness(job: Job, round: Round)(implicit session: DBSession = AutoSession): Seq[String] = {
+    val roundId = round.getId
+    val base = baseOf(job)
+    Seq(
+      Option.when(latestPreview(roundId).exists(_.id > job.id))(Stale.Newer),
+      Option.when(!base.exists(_.sourceVersion == DistributionSource.currentSource(roundId).map(_._1)))(Stale.Source),
+      Option.when(!base.exists(_.settingsHash == settingsHashOf(round)))(Stale.Settings),
+      // a fill since: a distribution job that adds files (a distribute and its top-up give out files already in it)
+      Option.when(JobJdbc.ofSubjectAfter(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId, job.id)
+        .exists(j => !RoundDistributionHandler.distributeMode(j)))(Stale.Fill),
+      // no longer distributed; a move between active and paused is not a change
+      Option.when(!editable(round))(Stale.NotDistributed)
+    ).flatten
+  }
+
+  /** The "out of date" banner's reasons. */
+  object Stale {
+    val Newer = "round.source.preview.stale.newer"
+    val Source = "round.source.preview.stale.source"
+    val Settings = "round.source.preview.stale.settings"
+    val Fill = "round.source.preview.stale.fill"
+    val NotDistributed = "round.source.preview.stale.not.distributed"
+    val All: Seq[String] = Seq(Newer, Source, Settings, Fill, NotDistributed)
+  }
+
+  /** The older rows of a round (from before V84, or found missing by the image check): marked in the lists. */
+  def olderRow(addedHow: String): Boolean =
+    addedHow == RoundImageJdbc.AddedHow.Legacy || addedHow == RoundImageJdbc.AddedHow.Repair
+}
