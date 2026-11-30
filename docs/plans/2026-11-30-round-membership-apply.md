@@ -15,6 +15,14 @@ manual disqualify and requalify. Line references are to `master` at `6d7c6cb8` (
 2. **Cancel only before the settings are saved; a full undo to the previous round state is planned
    for later** ("we can plan an undo for later"). After `commit` the job can only finish, or, after a
    failure, be retried at its cursor. The undo is described in §8 as planned, not built.
+3. **Requalifying a file that no longer matches the round's source or filters is refused**, with no
+   "keep as an exception" override: the admin changes the filters first, through Edit source and
+   filters. With the date rule, conflicts of interest and files deleted on Commons (hard blocks
+   already), every rule failure refuses a requalify (PR B).
+4. **Files a source change removed (`dq_code = 'source'`) stay out** when a later change would take
+   them again. The preview counts them apart (as built: the `dq_passing` sub-count, "N removed
+   earlier would match again"); they come back only on request, through the `dq` tab's "Put back
+   the files change N removed" (PR B), which also reverts a mistaken change.
 
 ## 1. Job kind `round_membership`
 
