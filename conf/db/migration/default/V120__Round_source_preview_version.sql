@@ -10,8 +10,9 @@
 -- it for Retry), and deleting the job deletes it (ON DELETE CASCADE, with its lines and files by V117's
 -- keys). R4's apply promotes it by clearing the column.
 --
--- Numbered V120: reserved for it (roadmap, "Migration numbers"); V121 (R3a, #255) is merged after or
--- with it.
+-- Numbered V120: reserved for it (roadmap, "Migration numbers"). V121 (R3a, #255) was merged first, but
+-- V120 must reach each database before V121 or with it: Flyway refuses a migration older than the applied
+-- top (outOfOrder off), so a database that ran V121 without V120 is rebuilt.
 --
 -- Schema only, no data changes; each statement rerunnable. A 60 s lock_wait_timeout on each (a long
 -- transaction or backup: it fails with nothing changed).

@@ -25,6 +25,9 @@ class SourcePreviewListSpec extends Specification with TestDb with BeforeAll wit
 
   import SourcePreview.Category
 
+  /** A first upload inside the May 2026 window. */
+  private val InMay = java.time.Instant.parse("2026-05-10T12:00:00Z")
+
   /** Files 1-4 small (0.8 Mpx), 5 and up large (6 Mpx); file 12 by the contest's board member. */
   private def image(i: Long): Image =
     Image(i, s"File:Image$i.jpg", None, None, if (i <= 4 || i == 101) 1000 else 3000, if (i <= 4 || i == 101) 800 else 2000,
@@ -34,7 +37,10 @@ class SourcePreviewListSpec extends Specification with TestDb with BeforeAll wit
   private class Commons(maxIds: Int = 500)
       extends FakeCommonsSource(((1L to 12L) ++ Seq(100L, 101L)).map(i => FakeFile(image(i),
         // file 12 by the board member, as its page says
-        text = Option.when(i == 12)("{{Information|author=[[User:Board_member|Board member]]}}"))), maxIdsPerRequest = maxIds) {
+        text = Option.when(i == 12)("{{Information|author=[[User:Board_member|Board member]]}}"),
+        // Commons answers file 100's first upload only (V118): 101's stays not checked
+        firstUpload = Option.when(i == 100)(services.imports.CommonsSource.FirstUpload(Some(InMay), Some("Uploader"))))),
+        maxIdsPerRequest = maxIds) {
     @volatile var down = false
     /** Run before each lookup of titles (the n-th, from 1). */
     @volatile var beforeLookup: Int => Unit = _ => ()
@@ -230,6 +236,27 @@ class SourcePreviewListSpec extends Specification with TestDb with BeforeAll wit
       (job.status === JobStatus.Done) and (st.diff.ids(Category.Coi) === Seq(12L)) and
         (st.diff.ids(Category.Unvoted) must not(contain(12L))) and
         (ImageJdbc.findById(12L).flatMap(_.author) === Some("Someone else"))
+    }
+  }
+
+  "a list preview of a round with an upload-date rule (V121)" should {
+
+    "count a listed file whose first upload Commons didn't answer as not checked yet" in {
+      val (contest, jurors) = setUp()
+      val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
+      sql1(sql"UPDATE images SET first_upload_ms = ${InMay.toEpochMilli}, first_upload_checked = TRUE")
+      val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
+        java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      // 100 answered, in the window; 101 not answered
+      val job = listPreview(r, titles(100, 101))
+      val st = SourcePreview.stateOf(job)
+      val dispositions = RoundSourceSnapshot.proposedOf(job.id).toSeq.flatMap(id => DB.readOnly(implicit s =>
+        sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $id ORDER BY page_id"
+          .map(rs => rs.long(1) -> rs.string(2)).list()))
+      (job.status === JobStatus.Done) and (round(r).uploadWindow must beSome(may)) and
+        (dispositions === Seq(100L -> "eligible", 101L -> "unknown")) and
+        (st.diff.ids(Category.Added) === Seq(100L)) and (st.unchecked === 1L)
     }
   }
 

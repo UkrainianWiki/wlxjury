@@ -222,8 +222,11 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
               st.copy(phase = Phase.Rank, cursor = 0L, seen = 0L, total = None)
             // prepared for other lines: the next turn prepares these
             case RoundDistributionHandler.ResolveStep.NotPrepared => st
-            case RoundDistributionHandler.ResolveStep.Resolved(lines, _) =>
-              st.copy(seen = st.seen + lines, total = st.total.orElse(Some(DistributionSource.lineCount(sourceId))))
+            // the files the upload-date rule (V121) left out as not checked yet (`unknown`): a fill's `uploads`
+            // phase looks them up again, so an apply may take some of them, as the Added pass counts its own
+            case RoundDistributionHandler.ResolveStep.Resolved(lines, tally) =>
+              st.copy(seen = st.seen + lines, total = st.total.orElse(Some(DistributionSource.lineCount(sourceId))),
+                unchecked = st.unchecked + tally.unknown)
           }
       }
 
