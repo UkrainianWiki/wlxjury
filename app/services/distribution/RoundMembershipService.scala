@@ -48,11 +48,13 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
   }
 
   /** Root's Abandon (the maintainer's decision of 2026-11-30): a source edit that failed after saving its change and
-    * can't be retried ([[RoundMembershipHandler.retryPossible]] false, or its count check failed) ends as Cancelled,
+    * can't be retried ([[RoundMembershipHandler.retryPossible]] false), or whose failure would repeat
+    * ([[RoundMembershipHandler.lastResort]]: in its final check, a crash, its attempts exhausted), ends as Cancelled,
     * with a note in its state (`abandonedBy`) and a change log entry (path `source_edit_abandoned`, the reason its
     * comment): the change stays partly applied, the files it removed stay `dq` (`source`) with their votes aside,
-    * to be put back on request (PR B). The round's half-applied refusals end with it. Root only; the reason as for
-    * an apply, never logged. Lock order: `job`, then the round(s), then `contest_change`.
+    * to be put back on request (PR B); the round's source versions past the three kept are pruned, as its Done would
+    * have. The round's half-applied refusals end with it. Root only; the reason as for an apply, never logged. Lock
+    * order: `job`, then the round(s), then `round_source`, then `contest_change`.
     */
   def abandon(user: User, jobId: Long, reason: String): Outcome = {
     val text = Option(reason).map(_.trim).getOrElse("")
@@ -66,10 +68,14 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
         val roundId = RoundMembershipHandler.roundIdOf(job)
         Round.lock((st.frozen :+ roundId).distinct.sorted)
         val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey))
-        val verifyFailed = job.failure.exists(_.key == VerifyKey)
-        if (!verifyFailed && RoundMembershipHandler.retryPossible(job, round)) refuse(AbandonRetryKey, Seq(round.number.toString))
+        // a last resort whatever a Retry would find: a failure that repeats (its final check, a step that crashes,
+        // a job given up after its attempts)
+        if (!RoundMembershipHandler.lastResort(job) && RoundMembershipHandler.retryPossible(job, round))
+          refuse(AbandonRetryKey, Seq(round.number.toString))
         // nothing frozen, normally: its failure released the rounds
         Round.release(st.frozen, close = false)
+        // the versions its Done would have pruned (round, then `round_source`)
+        RoundSourceSnapshot.retain(roundId)
         val extra = play.api.libs.json.JsObject(Seq("job" -> play.api.libs.json.JsNumber(job.id),
           "abandoned" -> play.api.libs.json.JsBoolean(true), "left" -> play.api.libs.json.JsNumber(st.counts.left)))
         RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundFiltersReapplied,

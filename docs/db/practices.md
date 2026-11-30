@@ -424,13 +424,14 @@ its queueing transaction locks the round, its previous rounds (stored and propos
 leaves out and those leaving it out, in id order, then inserts the job. Its `uploads` step is the
 fill's. Its `pause` takes `job` → the round and the previous rounds it reads, by id (then their
 freeze). Its `commit` step: `job` → the round(s) by id → `round_source` (a new version, or a list's
-proposed one promoted) → `contest_change` → then the first `remove` window's tables below. Each
+proposed one promoted) → `images` (a list's: the shared rows its fills need, inserted with their first
+uploads, `RoundSourceSnapshot.insertSharedRows`) → `contest_change` → then the first `remove` window's tables below. Each
 `remove` window: `job` → the round(s) → `images` (the window's failing files, share mode, page order)
 → `vote` (their rows `FOR UPDATE`, by page and id) → `criteria_rate` → `vote_aside` (the votes moved
 aside) → `round_image` → `round_image_event`, as `RoundConflicts`' disqualification. Its `verify`:
 `job` → the round(s) → `round_source` (the old versions pruned) → the follow-up job's insert. Root's Abandon of
 a job failed after `commit` (`RoundMembershipService.abandon`, its own transaction): `job` → the round(s) →
-`contest_change` → the job's update. The
+`round_source` (the versions past the three kept pruned) → `contest_change` → the job's update. The
 planned undo (docs/plans/2026-11-30-round-membership-apply.md §8) would take `job` → the round(s) →
 `images` (for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` →
 `round_image_event`, as `RoundConflicts.requalify`, then `round_source` and `contest_change`.
