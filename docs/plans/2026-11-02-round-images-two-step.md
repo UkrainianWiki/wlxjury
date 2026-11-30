@@ -46,7 +46,7 @@ All D1–D20 decided by the user (the last recommendations confirmed 2026-11-02)
 | D16a | From P3, removing a file from a round (`removeImage`) excludes it instead of deleting its row: status `dq`, `dq_code = 'manual'`, the reason kept, its votes moved aside as D7 does for CoI; "Distribute new files" and a re-apply never re-add it. P1 keeps its behaviour (the row goes with the votes, invariant 8) until then (user, 2026-11-03) | [user] |
 | D17 | Top-N on re-apply: re-ranked from scratch, disqualified files skipped; already distributed files count toward N (today's rule) | [user] |
 | D18 | Previous rounds are not frozen during review; the review page warns if their votes changed since the fill | [user] |
-| D19 | Filter edits after distribution only add files | [user] |
+| D19 | Filter edits after distribution only add files; superseded for distributed rounds (user, 2026-11-30, [source preview plan](2026-11-30-round-source-preview.md)) | [user] |
 | D20 | Organizers may view the review page; admins and root re-apply, distribute, disqualify, requalify | [user] |
 
 Migration numbers below are placeholders: they are assigned at merge time (V76 is taken by S1's
