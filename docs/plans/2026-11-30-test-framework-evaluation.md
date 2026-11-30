@@ -49,7 +49,9 @@ were 242 test sources; there are about 455 now.
   unchanged.
 - The harness (`SharedTestDb`, `testDbApp` with ~1,500 calls, `ProductionFilters`, Testcontainers
   used directly) is framework-neutral, except `AutoRollbackDb`.
-- Unused test dependencies: `scalatest`, `testcontainers-scala-scalatest`, `testcontainers-specs2`.
+- Unused test dependencies: `scalatest`, `testcontainers-scala-scalatest` (0.41.0), and
+  `io.chrisdavenport:testcontainers-specs2` 0.2.0-M5. No spec imports the two framework
+  integrations; the harness uses Testcontainers' core directly (§4).
 - `story-coverage.py` reads story IDs from any Scala string literal, so it works with any framework.
 
 | Assertion (lines) | Count |
@@ -108,11 +110,17 @@ Jest, `build.sbt`). C splits these apart.
 | Play 3 | `play-specs2` | scalatestplus-play 7.0.2 (2025-07-04, `_2.13`, `_3`) | none; a small base over play-test's `Helpers` is enough (our app harness is our own) |
 | Scala 3 LTS | 4.x/5.x published | yes | yes |
 | Mockito | specs2-mock (Mockito 4.11) | scalatestplus `mockito-5-12` | plain Mockito |
-| Testcontainers | n/a (the harness uses it directly) | n/a | n/a |
+| Testcontainers integration | `com.dimafeng:testcontainers-scala-specs2` 0.44.1 (2025-12-23, `_2.13`, `_3`). The build's `io.chrisdavenport:testcontainers-specs2` is a different, older project: 0.2.0-M5 (2023-11-21), `_2.13` only | `testcontainers-scala-scalatest` 0.44.1 (2025-12-23, `_2.13`, `_3`); declared in `build.sbt` at 0.41.0 | `testcontainers-scala-munit` 0.44.1 (2025-12-23, `_2.13`, `_3`) |
 | License, upkeep | MIT; one main maintainer, focus on 5.x | Apache-2.0; 3.2.20 (2026-03-25) | Apache-2.0; scalameta, frequent releases, the Scala Toolkit's default |
 | Structure | none | `AnyWordSpec` keeps `"x" should { "y" in {…} }`; `BeforeAndAfterAll`/`Each` map ~1:1 | `should` blocks flattened into `test("x should y")`; setup code in a `should` body moves to fixtures |
 | Assertions | none | `===` → `mustBe`/`assert(a == b)`; `contain` depends on the type; `forall` → `Inspectors` | `assertEquals`, `assert(c, clue)`, `intercept` |
 | Effort (agent days, rough) | 0.5 | 8–12 | 12–18 |
+
+**Would we use the Testcontainers modules?** Not for a migration. `SharedTestDb` starts one shared
+MariaDB container per JVM itself, through testcontainers-scala's core (`MariaDBContainer`), whatever
+the framework. Its lifecycle code could later be replaced by the framework's container fixture
+(`ForAllTestContainer`, `TestContainerForAll` and the like). That is optional and not a cost driver.
+The two declared integration modules stay unused (§1) and are removed by §5.1 item 1.
 
 **The silent-assertion trap.** A statement-level `a === b` still compiles in ScalaTest (a discarded
 `Boolean`). In MUnit, so does `a == b` if a converter emits that instead of `assertEquals`.
