@@ -2049,6 +2049,7 @@ round.form.save.find.help = Приложение отберёт файлы ко�
 round.form.draft.restored = Несохранённые изменения восстановлены из этой вкладки.
 round.form.draft.reset = Сбросить форму
 round.form.draft.reset.confirm = Отменить несохранённые изменения и сбросить эту форму?
+round.form.draft.file.again = Выберите файл ещё раз: восстановленный черновик не может сохранить выбранный файл.
 round.setup.steps = Настройка раунда
 round.setup.step.1 = Какие файлы
 round.setup.step.2 = Проверить подходящие файлы

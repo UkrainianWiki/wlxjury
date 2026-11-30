@@ -2064,6 +2064,7 @@ round.form.save.find.help = Застосунок відбере файли ко�
 round.form.draft.restored = Незбережені зміни відновлено з цієї вкладки.
 round.form.draft.reset = Скинути форму
 round.form.draft.reset.confirm = Відкинути незбережені зміни та скинути цю форму?
+round.form.draft.file.again = Виберіть файл ще раз: відновлена чернетка не може зберегти вибраний файл.
 round.setup.steps = Налаштування раунду
 round.setup.step.1 = Які файли
 round.setup.step.2 = Перевірити відповідні файли
