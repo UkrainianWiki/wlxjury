@@ -73,7 +73,7 @@ plan; the directories stay on disk.
 serves the fixture with its own container. From Git Bash, with Docker running:
 
 ```bash
-java -Xmx512m -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' \
+java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' \
   'set Test / javaOptions ++= Seq("-Xmx1g", "-Dfile.encoding=UTF-8")' \
   'set Test / unmanagedClasspath += Attributed.blank((Assets / packageBin).value)' \
   'set Test / javaOptions += "-Dui.csp=production"' \

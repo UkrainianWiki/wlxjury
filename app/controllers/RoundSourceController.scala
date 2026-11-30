@@ -12,6 +12,11 @@ import javax.inject.Inject
   * gave then, and whether the round's rules took that file. Paged; all lines, or those of one status.
   * For the round's contest's admins and organizers, as its review page; anyone else gets the same 404
   * as for a version that doesn't exist, so the page tells nobody else whether it does.
+  *
+  * A source preview's proposed version (R2b PR 2, V120) is shown with its preview page's visibility
+  * ([[RoundSourcePreviewController.page]]): besides those roles, only to a viewer who sees other jurors' votes
+  * in the round ([[services.GalleryService.othersVotesVisible]]: not a juror of the open round), the same 404
+  * otherwise; its page links back to the preview.
   */
 class RoundSourceController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext)
     extends Secured(cc) with play.api.i18n.I18nSupport {
@@ -20,25 +25,31 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
   def browse(id: Long, page: Int, show: String): EssentialAction = noStore(withAuthOn(blocking)(
     rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
     val found = RoundSourceSnapshot.listRound(id)
-      .flatMap { case (roundId, contestId) => Round.findById(roundId).filter(_.contestId == contestId) }
-      .map(round => round -> Secured.inContest(sessionUser, round.contestId))
-    val visible = found.filter { case (round, user) =>
-      val allowed = contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user)
+      .flatMap { case (roundId, contestId, previewJob) =>
+        Round.findById(roundId).filter(_.contestId == contestId).map(round => (round, previewJob)) }
+      .map { case (round, previewJob) => (round, previewJob, Secured.inContest(sessionUser, round.contestId)) }
+    val visible = found.filter { case (round, previewJob, user) =>
+      val allowed = contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) &&
+        // a preview's proposed list: as its preview page (CLAUDE.md "own votes")
+        (previewJob.isEmpty || services.GalleryService.othersVotesVisible(user, round))
       // logged as any denial (security.authz), answered as a missing version
       if (!allowed) Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
       allowed
     }
     visible match {
       case None => NotFound(views.html.errorPage(Some(sessionUser), "error.title", "error.not.found"))
-      case Some((round, user)) =>
+      case Some((round, previewJob, user)) =>
         val filter = RoundSourceSnapshot.Show.Values.find(_ == show).getOrElse(RoundSourceSnapshot.Show.All)
         val count = RoundSourceSnapshot.lineCount(id, filter)
         val last = math.max(1, (count + Pager.pageSize - 1) / Pager.pageSize)
         val pager = Pager(math.min(math.max(1, page), last), count)
         val lines = RoundSourceSnapshot.linesPage(id, filter, pager.pageSize, pager.offset)
-        val summary = RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId).filter(_.id.contains(id))
+        // the round's current version, or the proposed one itself (never current)
+        val summary =
+          if (previewJob.isDefined) RoundSourceSnapshot.summaryOf(id)
+          else RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId).filter(_.id.contains(id))
         Secured.switchingContest(sessionUser, user)(
-          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary)))
+          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob)))
     }
   })
 }
