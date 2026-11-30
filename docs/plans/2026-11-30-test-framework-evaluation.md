@@ -4,8 +4,8 @@ Status: stage 1 (static reading, counting and research) done; stage 2 (measureme
 Nothing here is decided. Date: 2026-11-30.
 
 **Goal.** Lower the test compile's memory and time and the test run's time. The levers compared
-are: a framework change (§4); cheaper fixes that keep specs2 (§5.1); an sbt module split (§5.2); and
-sbt's caches (§5.3). They can be combined (§8). Stage 1 ran no sbt.
+are: a framework change (§4); cheaper fixes that keep specs2 (§5.1); an sbt module split of the app (§5.2);
+sbt's caches (§5.3); and a split of only the test sources (§5.4). They can be combined (§8). Stage 1 ran no sbt.
 
 ## 0. Immediate fix, independent of the evaluation
 
@@ -187,6 +187,34 @@ The blocker is Play:
 
 Effort is 3–5 agent days once that release is out.
 
+### 5.4 Split only the test sources into subprojects
+
+**The shape.** The app stays one module, and no app cycles need breaking.
+- `test-support` holds the harness (`SharedTestDb`, `TestDb`, `PlayTestDb`/`SharedPlayApp`,
+  `ProductionFilters`, `CsrfTestApp`, the fakes and fixtures) and `test/resources`.
+- Four or five test modules each depend on the app (`dependsOn(root % "compile->compile")`) and on
+  `test-support`: pure, db/DAO, services, controllers with Play, and `gatling`. Gatling's module
+  replaces §5.1 item 3.
+- They compile one at a time (`Global / concurrentRestrictions += Tags.limit(Tags.Compile, 1)`).
+  sbt compiles independent modules in parallel by default, which would raise the peak.
+
+**Gains.** scalac's peak follows the size of one compile run. Today ~455 files compile together, so
+each module should need a fraction of that heap. An incremental compile touches one module.
+
+**Costs and checks:**
+- Moving files, and the grouping. The ~45 non-spec helpers (e.g. `TestRoundServices`, `FakeWikimedia`,
+  `AccountTestSupport`, `SourceScan`) go to `test-support` or to their only user's module, decided
+  by imports and then by compiling.
+- The 15 specs with hard-coded `app/` paths need a base directory.
+- The shared `test/resources/application.conf`, and `Test / fork` and `javaOptions` per module.
+- `jsTest`'s dependency, `testGrouping` (QueryPlanSpec's own JVM, in the db module), and scoverage
+  aggregation.
+- Whether `testOnly x.y.Spec` from the root aggregate still works, so docs and agent commands stay
+  as they are.
+- The CI jobs.
+
+Effort: about 2–4 agent days.
+
 ## 6. Stage-2 measurement protocol
 
 **Conditions:**
@@ -237,6 +265,12 @@ This answers where the heap goes: specs2 specs, Gatling, or Twirl, routes and th
 **E. Cheaper levers.** A and B are repeated after each of: §5.1 items 1–5, sbt 1.13.x, and test-JVM
 heap 768m vs 1g.
 
+**G. Test-only split (§5.4).** On a throwaway branch with 4–5 test modules compiled one at a time:
+- the cold test compile's peak heap after GC, the lowest passing `-Xmx` and the time, against
+  baseline A;
+- B's incremental cases;
+- a check that root `testOnly` and the full `test` find the same examples as today (4,186).
+
 **F. Fresh worktree, time to green.** From `git worktree add` to `Test/compile` plus
 `testOnly controllers.ContestFilesPageSpec`, measured with no cache, with the shared sbt 1 remote
 cache, and later with sbt 2's disk cache.
@@ -257,7 +291,9 @@ time** in idle batches, not half a day.
 - **Incremental compiles (B):** a lever is worth keeping if it cuts the common case, editing one spec
   or a non-API main line, by ≥ 30 %, or brings it under 20 s.
 - **MUnit over ScalaTest** only with ≥ 15 % more gain than ScalaTest assertions-only.
-- **Module split** if A shows the main code, Twirl and routes, or the non-web tests as a large share
+- **Test-only split** (G): adopt it if it reaches the target, or cuts the cold test compile's peak
+  heap by ≥ 30 %, and finds the same 4,186 examples.
+- **App module split** if A shows the main code, Twirl and routes, or the non-web tests as a large share
   and E misses the target.
 - **Path, if migrating** (both frameworks run side by side; MUnit already does):
   1. a neutral `AutoRollback` loan fixture;
@@ -275,26 +311,30 @@ time** in idle batches, not half a day.
 1. §0's docs fix now.
 2. Stage-2 baseline (A–C) on master, so later gains are attributed.
 3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured.
-4. The pilot (D), then the decision by §7.
-5. The module split only if still needed, or for its architecture. The untangling can start
+4. The test-only split (§5.4, G). It needs no app refactoring and may reach §7's target alone.
+5. The pilot (D), only if the target is still missed; then the decision by §7.
+6. The app module split only if still needed, or for its architecture. The untangling can start
    earlier as ordinary refactoring.
-6. sbt 2 after Play 3.1 is final and two weeks old, with Gatling upgraded.
+7. sbt 2 after Play 3.1 is final and two weeks old, with Gatling upgraded.
 
 ## 9. Open questions for the maintainer (recommended defaults)
 
 - **Q1.** Raise CI's sbt heap from 2g? *Default: no, while CI passes; revisit after A3.*
 - **Q2.** Is §7's target (pass at 2g, ≤ 150 s cold) right? *Default: yes.*
 - **Q3.** May stage 2 take the heavy-run slot for 2–3 days of idle batches? *Default: yes, one
-  part (A–F) per idle window.*
+  part (A–G) per idle window.*
 - **Q4.** May §5.1 items 1–3 go ahead before the framework decision? *Default: yes, one PR after
   baseline A.*
 - **Q5.** If migrating, to what? *Default: ScalaTest `AnyWordSpec` assertions-only, unless MUnit
   wins by §7's margin.*
-- **Q6.** Is the module split wanted for architecture regardless? *Default: no; decide after stage
+- **Q6.** Is the app module split wanted for architecture regardless? *Default: no; decide after stage
   2.*
 - **Q7.** Adopt sbt 1's remote cache in a shared local folder? *Default: yes, if F halves a fresh
   worktree's time to green.*
 - **Q8.** sbt 2? *Default: track it; spike when Play 3.1.0 is final.*
+- **Q9.** Split only the test sources (§5.4) before any framework pilot or app split? *Default: yes:
+  measure it in G right after the cheap fixes. If G meets §7, adopt it, with the grouping by
+  imports, and skip the pilot.*
 
 ## Sources (accessed 2026-11-30)
 
