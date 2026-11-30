@@ -38,9 +38,31 @@ object RoundSourceSnapshot {
     * records it and the file's disposition by the rule (the one change a version's disposition gets);
     * `no_time`: Commons answered with no upload time, never asked again.
     */
-  val Modes: Seq[String] = Seq("all", "category", "previous", "list")
+  val Modes: Seq[String] = Seq("all", "category", "previous", "list", CommonsCategory)
   val Dispositions: Seq[String] = Seq("eligible", "ineligible", "deleted") ++ org.intracer.wmua.UploadWindow.Dispositions
   val Outcomes: Seq[String] = Seq("pending", "found", "renamed", "duplicate", "missing", "unreadable", "unresolved")
+
+  /** A Commons category taken directly (R6b, V122): "Commons category (all its files)", beside "Category within
+    * contest files" (`category`). Its version is a list's: the round's fill lists the files of the round's category
+    * rule's categories on Commons ([[intakeCategories]]) as the version's lines, then looks them up as a pasted
+    * list's ([[RoundDistributionHandler.intakeStep]]).
+    */
+  val CommonsCategory = "commons_category"
+
+  /** The modes whose version has lines and checked files (`round_source_input`, `round_source_file`): a pasted or
+    * uploaded list, and a Commons category's files listed by the fill.
+    */
+  val Checked: Set[String] = Set("list", CommonsCategory)
+
+  /** The categories whose files a Commons category source takes: its rule's first category, and its second
+    * too for "either category" (`or`); the rule's other operations (`and`, `minus`) filter those files as the
+    * rule does for any source ([[RoundDistributionHandler.Context.filter]]). A saved round's categories are
+    * named with their namespace (`Round.withFixedCategories`: `Foo` is `Category:Foo`).
+    */
+  def intakeCategories(round: Round): Seq[String] = {
+    val rule = round.categoryRule
+    (rule.first.toSeq ++ rule.second.filter(_ => rule.operation == CategoryOperation.Union)).distinct
+  }
 
   /** The outcomes of a line that names no file. */
   val NotFound: Seq[String] = Seq("missing", "unresolved", "unreadable")
@@ -135,7 +157,7 @@ object RoundSourceSnapshot {
 
   /** The versions (round, id, mode), each with a list's counts of files (by disposition, V121) and lines. */
   private def withListCounts(latest: Seq[(Long, Long, String)])(implicit session: DBSession): Seq[(Long, Summary)] = {
-    val lists = latest.collect { case (_, id, "list") => id }
+    val lists = latest.collect { case (_, id, mode) if Checked(mode) => id }
     val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int, Int)] else
       sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
                    COUNT(CASE WHEN disposition <> 'eligible' THEN 1 END),
@@ -243,6 +265,15 @@ object RoundSourceSnapshot {
     id
   }
 
+  /** A Commons category version's files as its lines (R6b): each title a `pending` line, numbered from 1 in the
+    * order given (Commons' order), in JDBC batches of [[InsertBatch]]; in the intake step's transaction, the round
+    * locked. Lock order: round, then `round_source_input`.
+    */
+  def writeLines(sourceId: Long, titles: Seq[String])(implicit session: DBSession): Unit =
+    titles.zipWithIndex.map { case (title, i) => Seq(sourceId, i + 1, title, "pending") }.grouped(InsertBatch).foreach(batch =>
+      SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
+        .batch(batch: _*).apply())
+
   // ── a source preview's proposed version (R2b, V120) ──────────────────────────
 
   /** The proposed version a source preview job wrote, if it is still kept. */
@@ -269,10 +300,14 @@ object RoundSourceSnapshot {
 
   /** The proposed version's lookup undone, for a Retry that starts the preview again from the start: its files
     * deleted and each line's outcome as on saving ([[parse]]: unreadable, a duplicate title, else pending).
+    * A Commons category's version (R6b) has its lines deleted too: the next run lists the category again.
     * Under the round's lock (`job`, `round`, `round_source_file`, `round_source_input`).
     */
   def resetLookup(sourceId: Long)(implicit session: DBSession): Unit = {
     sql"DELETE FROM round_source_file WHERE source_id = $sourceId".update()
+    // a Commons category's (R6b): its files listed again too, by the next run's intake
+    if (sql"SELECT mode FROM round_source WHERE id = $sourceId".map(_.string(1)).single().contains(CommonsCategory))
+      sql"DELETE FROM round_source_input WHERE source_id = $sourceId".update()
     val lines = sql"SELECT line_number, submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
       .map(rs => rs.int(1) -> rs.string(2)).list()
     // as [[parse]] has them (a line giving a file_id, R6a, never a duplicate by its title), in JDBC batches
@@ -292,7 +327,8 @@ object RoundSourceSnapshot {
   }
 
   /** The round's list as saved (its non-empty lines), for the form. */
-  def inputOf(roundId: Long): Option[String] = DistributionSource.currentList(roundId).map { id =>
+  def inputOf(roundId: Long): Option[String] =
+    DistributionSource.currentSource(roundId)(AutoSession).collect { case (id, "list") => id }.map { id =>
     DB.readOnly { implicit session =>
       sql"SELECT submitted FROM round_source_input WHERE source_id = $id ORDER BY line_number"
         .map(_.string(1)).list().mkString("\n")
@@ -354,10 +390,10 @@ object RoundSourceSnapshot {
   }
 
   /** The list version's round and contest, and its preview job if it is a source preview's proposed version
-    * (V120); None if it is no list's.
+    * (V120); None if it is no list's (a pasted or uploaded list, or a Commons category's files, [[Checked]]).
     */
   def listRound(sourceId: Long): Option[(Long, Long, Option[Long])] = DB.readOnly { implicit s =>
-    sql"SELECT round_id, contest_id, preview_job_id FROM round_source WHERE id = $sourceId AND mode = 'list'"
+    sql"SELECT round_id, contest_id, preview_job_id FROM round_source WHERE id = $sourceId AND mode IN ($Checked)"
       .map(rs => (rs.long(1), rs.long(2), rs.longOpt(3))).single()
   }
 

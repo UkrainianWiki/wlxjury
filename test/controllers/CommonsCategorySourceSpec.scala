@@ -1,0 +1,165 @@
+package controllers
+
+import db.scalikejdbc.{ImageJdbc, PlayTestDb, Round, RoundImageJdbc, TestDb, User, UserContestJdbc}
+import org.intracer.wmua.Image
+import org.intracer.wmua.cmd.DistributeImages
+import org.jsoup.Jsoup
+import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
+import play.api.inject.bind
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
+import services.distribution.{DistributionSource, RoundSourceSnapshot}
+import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+
+import scala.jdk.CollectionConverters._
+
+/** The round form's "Commons category (all its files)" (R6b, V122): offered and labelled apart from "Category within
+  * contest files", with its own "Also add these files to the contest's files" box, unticked; saved by the round
+  * form's one button, its files listed and looked up by the fill; its lines browsable as a list's. Saved only by the
+  * contest's admins (the round form's permission), with the CSRF token.
+  */
+class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
+  sequential
+
+  private val Intake = "Category:Intake"
+
+  private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 1000, 800)
+
+  /** Commons: the contest's files 1-3 and file 101, outside the contest; the category has 1 and 101. */
+  private val commons = new FakeCommonsSource((Seq(1L, 2L, 3L, 101L)).map(i => FakeFile(image(i))),
+    members = Map(Intake -> Seq(1L, 101L)))
+
+  /** The category filter's files, from the same members. */
+  private val distributeImages = new DistributeImages(ImageJdbc) {
+    override def categoryFileIds(category: Option[String]): Iterable[Long] =
+      category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(1L, 101L))
+  }
+
+  private def app[T](body: Application => T): T =
+    testDbAppWith(bind[CommonsSource].toInstance(commons), bind[DistributeImages].toInstance(distributeImages))(body)
+
+  "a Commons category source" should {
+
+    "be offered on the round form apart from Category within contest files, with its own box unticked" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val label = page.select("label[for=source-mode-commons_category]").text
+        val box = page.select("#source-panel-commons_category input[type=checkbox][name=categoryToContest]")
+        (label === messages("round.source.commons_category")) and
+          (page.select("label[for=source-mode-category]").text === messages("round.source.category")) and
+          (box.size === 1) and (box.hasAttr("checked") must beFalse) and
+          (page.select("#source-panel-commons_category a[data-help-topic=commons-category]").size === 1)
+      }
+    }
+
+    "be saved with the one button, take the category's files from Commons and link the outside ones when ticked" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val saved = postAs(app, Some(admin.email), fields(contest.getId) :+ ("categoryToContest" -> "true"))
+        // the save (and its inline fill) done before the round is read
+        status(saved) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val sourceId = DistributionSource.currentList(round.getId).get
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        val browse = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$sourceId")))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val category = contestDao.findById(contest.getId).get.categoryId.get
+        (status(saved) === SEE_OTHER) and (redirectLocation(saved) must beSome(contain("/review"))) and
+          (DistributionSource.currentSource(round.getId).map(_._2) must beSome(RoundSourceSnapshot.CommonsCategory)) and
+          (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
+          (review.select(s"#round-review-source a[href^='/admin/rounds/source/$sourceId']").text ===
+            messages("round.source.summary.commons_category", 2, 0, 0)) and
+          (browse.select("h1").text must startWith(messages("round.source.page.title.commons_category", round.number,
+            round.description))) and
+          (browse.select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq === Seq("found", "found")) and
+          (DB.readOnly(implicit s => ImageJdbc.linkedIn(category, Seq(101L))) === Set(101L))
+      }
+    }
+
+    "keep its outside files the round's only when unticked" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val category = contestDao.findById(contest.getId).get.categoryId.get
+        (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
+          (DB.readOnly(implicit s => ImageJdbc.linkedIn(category, Seq(101L))) must beEmpty)
+      }
+    }
+
+    "be refused without a category, and take a name without its namespace as the category" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val none = postAs(app, Some(admin.email), fields(contest.getId, ""))
+        val refused = (status(none), Jsoup.parse(contentAsString(none)).text.contains(messages("round.source.mode.required")),
+          Round.findByContest(contest.getId).size)
+        status(postAs(app, Some(admin.email), fields(contest.getId, "Intake"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        (refused === ((BAD_REQUEST, true, 0))) and (round.category must beSome(Intake)) and
+          (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L))
+      }
+    }
+
+    "not be saved by an organizer, a juror, another contest's admin, an inactive member or a signed-out user" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val other = contestDao.create(None, "WLM", 2026, "Nepal")
+        val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
+        val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
+        val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
+        val inactive = userDao.create(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
+        UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+        val denied = Seq(organizer -> contest.getId, juror -> contest.getId, outsider -> other.getId,
+          inactive -> other.getId).map { case (u, current) =>
+          status(postAs(app, Some(u.email), fields(contest.getId), Secured.CurrentContestId -> current.toString))
+        }
+        val signedOut = postAs(app, None, fields(contest.getId))
+        val versions = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get)
+        (denied === Seq.fill(4)(FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
+          (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
+          (Round.findByContest(contest.getId) must beEmpty) and (versions === 0)
+      }
+    }
+  }
+
+  "the round form's POST with a Commons category" should {
+
+    "be refused without the CSRF token, writing nothing" in {
+      CsrfTestApp.withCsrfApp { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val response = route(app, FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields(contest.getId): _*)
+          .withSession(Secured.UserName -> admin.email)).get
+        (status(response) === FORBIDDEN) and (Round.findByContest(contest.getId) must beEmpty) and
+          (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single().get) === 0)
+      }
+    }
+  }
+
+  /** A contest with files 1-3 in its category, and its admin. */
+  private def contestWithFiles()(implicit app: Application) = {
+    val contest = contestDao.create(None, "WLE", 2026, "Nepal")
+    TestDb.setSource(contest.getId, Some("Category:Contest"))
+    val images = Seq(1L, 2L, 3L).map(image)
+    imageDao.batchInsert(images)
+    db.scalikejdbc.CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, images)
+    (contest, userDao.create(User("Admin", s"admin${contest.getId}@example.com", None, Set("admin"), contestId = contest.id)))
+  }
+
+  private def fields(contestId: Long, category: String = Intake): Seq[(String, String)] =
+    Seq("number" -> "0", "name" -> "Final", "contest" -> contestId.toString, "roles" -> "jury", "rates" -> "1",
+      "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "sourceMode" -> RoundSourceSnapshot.CommonsCategory,
+      "sourceControlsShown" -> "true", "source" -> category)
+
+  private def getAs(app: Application, user: User, path: String) =
+    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email)).get
+
+  private def postAs(app: Application, email: Option[String], fields: Seq[(String, String)], session: (String, String)*) = {
+    val request = FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields: _*)
+    route(app, email.fold(request)(e => request.withSession(((Secured.UserName -> e) +: session): _*)).withCSRFToken).get
+  }
+}

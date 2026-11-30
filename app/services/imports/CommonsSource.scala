@@ -113,6 +113,11 @@ object NameProbe {
   */
 final case class FilePage(pageIds: Seq[Long], next: Option[JsObject])
 
+/** One page of a source's files with their titles (page id, title), in the order Commons lists them, and
+  * the cursor of the next page (None: this was the last).
+  */
+final case class FileTitlePage(files: Seq[(Long, String)], next: Option[JsObject])
+
 /** Commons, one bounded request at a time: what a step of a
   * [[ImageImportHandler]] job fetches. Blocking: called on the job scheduler's fetch lane.
   */
@@ -125,6 +130,11 @@ trait CommonsSource {
 
   /** One page of at most `limit` files of the source, from `cursor` (`{}`: the first). */
   def listFiles(source: ImportSource, cursor: JsObject, limit: Int): FilePage
+
+  /** [[listFiles]] with the files' titles, in Commons' order: a round's Commons category source (R6b) lists
+    * its category's files as the lines of its version, which the round's fill then looks up by title.
+    */
+  def listFileTitles(source: ImportSource, cursor: JsObject, limit: Int): FileTitlePage
 
   /** The files (at most [[maxIdsPerRequest]]), with their image info and/or their page text. */
   def files(pageIds: Seq[Long], info: Boolean, text: Boolean): Seq[Page]
@@ -238,6 +248,16 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
   def maxIdsPerRequest: Int = login.idsPerRequest
 
   def listFiles(source: ImportSource, cursor: JsObject, limit: Int): FilePage = {
+    val (pages, next) = listPage(source, cursor, limit)
+    FilePage(pages.flatMap(_.id).sorted, next)
+  }
+
+  def listFileTitles(source: ImportSource, cursor: JsObject, limit: Int): FileTitlePage = {
+    val (pages, next) = listPage(source, cursor, limit)
+    FileTitlePage(pages.flatMap(p => p.id.map(_ -> p.title)), next)
+  }
+
+  private def listPage(source: ImportSource, cursor: JsObject, limit: Int): (Seq[Page], Option[JsObject]) = {
     // an illegal title makes the API answer an error that scalawiki fails to read (`JsError.get`): refused here
     if (!WikiTitle.isLegal(source.title))
       throw MwException("invalidtitle", s"Not a title: ${controllers.Secured.logValue(source.title)}")
@@ -249,8 +269,7 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
     val generator = ListArgs.toDsl(module, generatorTitle, None, Set(Namespace.FILE), Some(limit.toString)).get
     val params: Seq[QueryParam[Any]] =
       pageTitle.toSeq.flatMap(t => Seq(TitlesParam(Seq(t)), RedirectsParam())) :+ Generator(generator)
-    val (pages, next) = api.page(Action(Query(params: _*)), cursor)
-    FilePage(pages.flatMap(_.id).sorted, next)
+    api.page(Action(Query(params: _*)), cursor)
   }
 
   def files(pageIds: Seq[Long], info: Boolean, text: Boolean): Seq[Page] =

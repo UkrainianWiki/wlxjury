@@ -1,13 +1,21 @@
 @(source: services.distribution.RoundSourceSnapshot.Summary)(implicit messages: Messages)
 @* A round's file source in one line (the review page, the Rounds page): a list with its counts and a
    link to its lines (RoundSourceController.browse), being checked while its fill looks them up; a round
-   from before sources were recorded, the source its settings establish, or "not recorded" *@
+   from before sources were recorded, the source its settings establish, or "not recorded"; a Commons
+   category's files (R6b) as a list's, with its counts and page *@
 @(source.mode, source.id) match {
     case (Some("list"), Some(id)) => {
         @if(source.pending > 0) {
             <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.list.pending")</a>
         } else {
             <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.list", source.eligible, source.ineligible, source.notFound)</a>
+        }
+    }
+    case (Some("commons_category"), Some(id)) => {
+        @if(source.pending > 0) {
+            <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.commons_category.pending")</a>
+        } else {
+            <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
         }
     }
     case (Some("all"), _) => { @Messages("round.source.summary.all") }

@@ -263,7 +263,8 @@ class RoundService @Inject() (
     // the previous rounds' rules and rating, read under their lock (RoundService.distributionSettings)
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
     val sourceVersion = if (listOnly || distribute) None else DistributionSource.currentSource(round.getId)
-    val sourceId = sourceVersion.collect { case (id, "list") => id }
+    // a list's version, or a Commons category's (R6b): the job looks its lines up
+    val sourceId = sourceVersion.collect { case (id, mode) if RoundSourceSnapshot.Checked(mode) => id }
     jobs.enqueue(
       NewJob(
         kind = RoundDistributionHandler.Kind,
@@ -321,7 +322,8 @@ class RoundService @Inject() (
     *
     * @param titles   a pasted list of files to add to the round, whatever its filters
     * @param newFiles also the images that qualify for the round; without, only the list
-    *                 (but for a round still being created, which its filters must fill)
+    *                 (but for a round still being created, which its filters must fill); a Commons category
+    *                 source's category is read again, as a new version (R6b)
     * @param topUpWaiting also give out the files waiting for a juror (round-editing plan §7): the
     *                 distribute's `topup` pass after its `assign`. Alone (no new files, no list), only a
     *                 distribute is queued, on a distributed round (`distribution` > 0): no fill. Ignored
@@ -395,7 +397,14 @@ class RoundService @Inject() (
                 // the waiting files are topped up by the distribute after the fill: only a distributed round's
                 topUpWaiting = topUpWaiting && distributeAfter && !round.distributing && round.distribution > 0,
                 toContest = RoundService.ToContest(extras = extrasToContest),
-                underLocks = s => before = if (round.distributing) RoundChanges.snapshot(roundId)(s).map(_._2) else None)
+                underLocks = { s =>
+                  before = if (round.distributing) RoundChanges.snapshot(roundId)(s).map(_._2) else None
+                  // a Commons category source (R6b): its category read again, as a new version of the same source,
+                  // so that its files added on Commons since are found; the fill lists and looks it up first
+                  if (newFiles) for (by <- createdBy; (_, mode) <- DistributionSource.currentSource(roundId)(s)
+                       if mode == RoundSourceSnapshot.CommonsCategory)
+                    RoundSourceSnapshot.write(roundId, round.contestId, by, mode, None)(s)
+                })
               for (b <- before; (r, after) <- RoundChanges.snapshot(roundId))
                 RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), r, after, createdBy, RoundChanges.Path.Reinstate)
               // "Also add these files to the contest's files" (R6a), as the queued job's params have it: logged only
@@ -633,7 +642,7 @@ class RoundService @Inject() (
                   // (RoundChanges), committed only with them and the job
                   RoundChanges.logged(roundId, createdBy, ContestChangeJdbc.RoundFiltersReapplied,
                     RoundChanges.Path.Reapply, topImagesBasis,
-                    toContest.logged(list = explicitSource.contains("list"), extras = titles.nonEmpty)) {
+                    toContest.logged(list = explicitSource.exists(RoundSourceSnapshot.Checked), extras = titles.nonEmpty)) {
                     Round.updateFilters(roundId, configured)(s)
                     // the caller's other changes (the form's name, score rule), committed only with the job
                     alsoWrite(s)
@@ -942,7 +951,7 @@ object RoundService {
 
   /** Whether the source chosen on the form fits the round: "all" and "list" without previous rounds, a
     * category with an including category rule and no previous rounds ("all" without one), "previous" with
-    * them; a list
+    * them; a Commons category (R6b) as a category; a list
     * with a line naming a file, within its limits. None: a form without the choice (legacy).
     */
   def validSource(mode: Option[String], list: Option[String], round: Round, by: Option[Long]): Boolean =
@@ -950,6 +959,9 @@ object RoundService {
       case None             => true
       case Some("all")      => round.previousIds.isEmpty && !RoundSourceSnapshot.includesCategory(round)
       case Some("category") => round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
+      // R6b: the categories whose files the fill lists on Commons (`Round.withFixedCategories` names them as such)
+      case Some(RoundSourceSnapshot.CommonsCategory) =>
+        round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
       case Some("previous") => round.previousIds.nonEmpty
       case Some("list")     => round.previousIds.isEmpty &&
         list.exists(l => RoundSourceSnapshot.readable(l) && !RoundSourceSnapshot.tooLong(l))

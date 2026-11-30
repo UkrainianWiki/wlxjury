@@ -7,7 +7,7 @@ import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc._
 import services.ImageService
-import services.imports.{CommonsSource, FirstUploadIntake, ImageText}
+import services.imports.{CommonsSource, FirstUploadIntake, ImageText, ImportSource}
 import services.jobs._
 import services.regions.ContestKind
 
@@ -271,6 +271,9 @@ class RoundDistributionHandler @Inject() (
   /** The list source's next lines and their files on Commons, of each job's next "resolve" step. */
   private val resolveChunks = TrieMap.empty[Long, ResolveChunk]
 
+  /** A Commons category source's files, listed on Commons, of each job's intake step (R6b). */
+  private val intakeChunks = TrieMap.empty[Long, IntakeChunk]
+
   /** The candidates' first uploads not known yet, looked up on Commons, of each job's next "uploads" step. */
   private val uploadChunks = TrieMap.empty[Long, UploadChunk]
 
@@ -306,6 +309,8 @@ class RoundDistributionHandler @Inject() (
         listChunks.put(job.id, listChunk(c.round, st.listIndex, titlesOf(job, st.listIndex, commons.maxIdsPerRequest)))
       // the list's next lines, looked up on Commons here, outside any transaction
       if (st.phase == Phase.Resolve) c.listSource.foreach { sourceId =>
+        // a Commons category's files, listed first as the version's lines (R6b)
+        nextIntakeChunk(c.round, sourceId, intakeChunks.get(job.id)).foreach(intakeChunks.put(job.id, _))
         nextResolveChunk(c.round, sourceId, resolveChunks.get(job.id)).foreach(resolveChunks.put(job.id, _))
       }
       // the candidates' first uploads not known yet (the round's upload-date rule, V121), looked up
@@ -326,6 +331,63 @@ class RoundDistributionHandler @Inject() (
     val lines = DB.readOnly(implicit s => DistributionSource.pendingLines(sourceId, commons.maxIdsPerRequest))
     Option.when(lines.nonEmpty && !current.exists(_.firstLine == lines.head._1))(resolveChunk(round, lines))
   }
+
+  /** A Commons category version's files (R6b), listed on Commons, if the version still needs them
+    * ([[DistributionSource.needsIntake]]: no line yet) and `current` doesn't hold them: read outside any
+    * transaction, by a handler's `prepare`, a request per [[IntakePage]] files. The categories are the round's
+    * ([[RoundSourceSnapshot.intakeCategories]]); each one's file count is asked first, and none is listed when
+    * one has over [[RoundSourceSnapshot.MaxLines]] files. Shared by the fill's `resolve` and the source preview's
+    * ([[RoundSourcePreviewHandler]]).
+    */
+  private[distribution] def nextIntakeChunk(round: Round, sourceId: Long, current: Option[IntakeChunk]): Option[IntakeChunk] =
+    if (current.exists(_.sourceId == sourceId) || !DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId))) None
+    else Some(intakeChunk(round, sourceId))
+
+  private def intakeChunk(round: Round, sourceId: Long): IntakeChunk = {
+    val categories = RoundSourceSnapshot.intakeCategories(round)
+    val max = RoundSourceSnapshot.MaxLines
+    // a category Commons counts over the limit: not listed (a version takes at most `max` files)
+    val counted = categories.flatMap(commons.categoryFileCount).maxOption.getOrElse(0L)
+    if (counted > max) IntakeChunk(sourceId, categories, Nil, over = true)
+    else {
+      // the files of each category, each once (by page id), in Commons' order; stopped past the limit
+      val files = mutable.LinkedHashMap.empty[Long, String]
+      categories.foreach { category =>
+        var cursor: Option[JsObject] = Some(Json.obj())
+        while (cursor.isDefined && files.size <= max) {
+          val page = commons.listFileTitles(ImportSource.Category(category), cursor.get, IntakePage)
+          page.files.foreach { case (id, title) => if (!files.contains(id)) files(id) = title }
+          cursor = page.next
+        }
+      }
+      IntakeChunk(sourceId, categories, files.values.toSeq.take(max), over = files.size > max)
+    }
+  }
+
+  /** One step of a Commons category version's intake (R6b): the files [[nextIntakeChunk]] listed written as the
+    * version's lines, `pending`, so that [[resolveStep]] looks them up as a pasted list's; under the round's lock,
+    * only while the version has no line ([[DistributionSource.needsIntake]]: a repeated step writes nothing).
+    * Refused with a key, nothing written: categories with no file, or one over [[RoundSourceSnapshot.MaxLines]]
+    * files. Lock order: the caller's `job`, `round`, `round_source_input`.
+    */
+  private[distribution] def intakeStep(roundId: Long, sourceId: Long, chunk: Option[IntakeChunk])(implicit
+      session: DBSession): IntakeStep =
+    if (!DistributionSource.needsIntake(sourceId)) IntakeStep.Unneeded
+    else chunk.filter(_.sourceId == sourceId) match {
+      case None => IntakeStep.NotPrepared
+      case Some(listed) if listed.over =>
+        IntakeStep.Refused(JobError(CategoryTooLargeKey, Seq(listed.categories.mkString(", "), RoundSourceSnapshot.MaxLines.toString)))
+      case Some(listed) if listed.titles.isEmpty =>
+        IntakeStep.Refused(JobError(CategoryEmptyKey, Seq(listed.categories.mkString(", "))))
+      case Some(listed) =>
+        RoundWrites.lock(Seq(roundId))
+        // read again under the round's lock
+        if (!DistributionSource.needsIntake(sourceId)) IntakeStep.Unneeded
+        else {
+          RoundSourceSnapshot.writeLines(sourceId, listed.titles)
+          IntakeStep.Listed(listed.titles.size)
+        }
+    }
 
   /** The job's context, built once per run; or the refusal of the round's rounds to leave out
     * ([[excludedRounds]], [[requireNoExcluderBusy]]): a refusal of our own checks, which fails the
@@ -353,6 +415,7 @@ class RoundDistributionHandler @Inject() (
 
   override def forget(jobId: Long): Unit = {
     contexts.remove(jobId)
+    intakeChunks.remove(jobId)
     listChunks.remove(jobId)
     resolveChunks.remove(jobId)
     uploadChunks.remove(jobId)
@@ -604,7 +667,9 @@ class RoundDistributionHandler @Inject() (
       val topN = prevIds.headOption.flatMap(_ => round.topImages)
       // a re-apply (P3-5) scans the round's files first (after the top-N's ranking)
       // a list source's lines are looked up first (its version not resolved yet)
-      val unresolved = DistributionSource.currentList(round.getId).exists(DistributionSource.hasPending)
+      // (a Commons category's files listed first, R6b)
+      val unresolved = DistributionSource.currentList(round.getId).exists(id =>
+        DistributionSource.hasPending(id) || DistributionSource.needsIntake(id))
       // with an upload-date rule (V121), the candidates' first uploads not known yet are looked up first
       // (a list being resolved looks its files up there): every fill and re-apply asks again
       val dated = Round.findById(round.getId).fold(round.uploadWindow)(_.uploadWindow).isDefined
@@ -702,7 +767,8 @@ class RoundDistributionHandler @Inject() (
       if (!st.verifyFailed) st.copy(rebase = true)
       else
         st.copy(phase = if (distributeMode(job)) Phase.Assign else if (listOnly(job)) Phase.List
-            else if ((job.params \ "sourceId").asOpt[Long].exists(DistributionSource.hasPending)) Phase.Resolve
+            else if ((job.params \ "sourceId").asOpt[Long].exists(id =>
+              DistributionSource.hasPending(id) || DistributionSource.needsIntake(id))) Phase.Resolve
             else if (reapplyMode(job)) Phase.Scan else Phase.Distribute,
           cursor = 0L, candidatesSeen = 0L,
           pruned = st.pruned.copy(count = 0L, leftOut = 0L, leftOutTitles = Nil, uploads = UploadTally()),
@@ -990,6 +1056,24 @@ class RoundDistributionHandler @Inject() (
   private def resolve(job: Job, ctx: StepContext, st: DistributionState, c: Context)(implicit
       session: DBSession): StepResult = {
     val sourceId = c.listSource.getOrElse(throw new IllegalStateException(s"Job ${job.id}: no list to resolve"))
+    // a Commons category's files first, written as the version's lines (R6b)
+    intakeStep(roundIdOf(job), sourceId, intakeChunks.get(job.id)) match {
+      case IntakeStep.Unneeded => resolveLines(job, st, c, sourceId)
+      // prepared for no run of ours: the next turn prepares it
+      case IntakeStep.NotPrepared => continue(st)
+      // the lines counted by the next step (the progress' total)
+      case IntakeStep.Listed(_) =>
+        intakeChunks.remove(job.id)
+        continue(st.copy(total = None))
+      case IntakeStep.Refused(error) =>
+        logger.warn(s"Job ${job.id} (${job.kind}): round ${roundIdOf(job)}'s category source refused: ${error.key}")
+        StepResult.Failed(error, Json.toJsObject(st), progress(st))
+    }
+  }
+
+  /** [[resolve]]'s lookup of the version's lines ([[resolveStep]]). */
+  private def resolveLines(job: Job, st: DistributionState, c: Context, sourceId: Long)(implicit
+      session: DBSession): StepResult = {
     // the job page's progress: the list's lines to look up, counted before the first chunk (a line found to name
     // a file another line named becomes a duplicate, which the count leaves out)
     val total = st.total.getOrElse(DistributionSource.lineCount(sourceId))
@@ -1748,6 +1832,33 @@ object RoundDistributionHandler {
       firstUploads: CommonsSource.FirstUploads = CommonsSource.FirstUploads.empty
   )
 
+  /** A Commons category version's files as [[RoundDistributionHandler.nextIntakeChunk]] listed them (R6b): the
+    * categories, the files' titles in Commons' order (each file once), and whether they have more than
+    * [[RoundSourceSnapshot.MaxLines]] files (`over`: then not all are listed).
+    */
+  final case class IntakeChunk(sourceId: Long, categories: Seq[String], titles: Seq[String], over: Boolean)
+
+  /** Files per request of a Commons category's listing (the API's limit without `apihighlimits`). */
+  val IntakePage = 500
+
+  /** A Commons category source whose categories have no file (R6b): the job fails, nothing written. */
+  val CategoryEmptyKey = "round.source.commons.category.empty"
+
+  /** A Commons category source over the files a version takes (R6b): the job fails, nothing written. */
+  val CategoryTooLargeKey = "round.source.commons.category.too.large"
+
+  /** What one step of a Commons category version's intake did ([[RoundDistributionHandler.intakeStep]]): the
+    * version needs none (it has its lines), the listed files were not prepared, they were written as that many
+    * lines, or the intake was refused.
+    */
+  sealed trait IntakeStep
+  object IntakeStep {
+    case object Unneeded extends IntakeStep
+    case object NotPrepared extends IntakeStep
+    final case class Listed(lines: Int) extends IntakeStep
+    final case class Refused(error: JobError) extends IntakeStep
+  }
+
   /** What one step of a list version's lookup did ([[RoundDistributionHandler.resolveStep]]): no line was
     * pending (the lookup is finished), the prepared lines were not the next ones (the next turn prepares them),
     * or that many lines were resolved.
@@ -2148,8 +2259,19 @@ object DistributionSource {
     sql"SELECT id, mode FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL ORDER BY id DESC LIMIT 1"
       .map(rs => rs.long(1) -> rs.string(2)).single()
 
+  /** The round's current version if it has lines and checked files: a pasted or uploaded list, or a Commons
+    * category's files (R6b, [[RoundSourceSnapshot.Checked]]).
+    */
   def currentList(roundId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
-    currentSource(roundId).collect { case (id, "list") => id }
+    currentSource(roundId).collect { case (id, mode) if RoundSourceSnapshot.Checked(mode) => id }
+
+  /** A Commons category version whose files are not listed yet (R6b): it has no line. A category with no file
+    * gets none, and its intake is refused ([[RoundDistributionHandler.CategoryEmptyKey]]), so it never passes
+    * as listed.
+    */
+  def needsIntake(sourceId: Long)(implicit session: DBSession = AutoSession): Boolean =
+    sql"""SELECT 1 FROM round_source s WHERE s.id = $sourceId AND s.mode = ${RoundSourceSnapshot.CommonsCategory}
+          AND NOT EXISTS (SELECT 1 FROM round_source_input i WHERE i.source_id = s.id)""".map(_ => true).single().isDefined
 
   /** A list version's next lines still to look up: (line number, as submitted), in order. */
   def pendingLines(sourceId: Long, limit: Int)(implicit session: DBSession): Seq[(Int, String)] =

@@ -116,7 +116,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         val source = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
         val version = source.flatMap(_.id)
         val mode = source.flatMap(_.mode).getOrElse("")
-        val listVersion = version.filter(_ => source.flatMap(_.mode).contains("list"))
+        // a list's version, or a Commons category's (R6b): its lines and dispositions
+        val listVersion = version.filter(_ => source.flatMap(_.mode).exists(RoundSourceSnapshot.Checked))
         val lineOf = listVersion.fold(Map.empty[Long, Int])(RoundSourceSnapshot.lineOfFiles)
         val rows = Source.unfoldAsync(Option(0L)) {
           case None => Future.successful(None)

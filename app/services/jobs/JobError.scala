@@ -79,7 +79,10 @@ object JobError {
     // a top N cutting inside a tie, refused by the job's Rank step (the save's backstop), as the form says it
     Set(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey) +
     // a list's source preview whose proposed version is no longer kept (R2b PR 2, V120)
-    services.distribution.SourcePreview.ListGoneKey
+    services.distribution.SourcePreview.ListGoneKey +
+    // a Commons category source with no file, or over the files a version takes (R6b)
+    services.distribution.RoundDistributionHandler.CategoryEmptyKey +
+    services.distribution.RoundDistributionHandler.CategoryTooLargeKey
 
   /** A stored `job.error`; anything that isn't one of ours (an older row's exception text)
     * reads as [[UnknownKey]], so it is never shown.

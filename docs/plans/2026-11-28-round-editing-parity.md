@@ -516,6 +516,64 @@ job's params (a Retry repeats it) and in the change log. The guide explains the 
   add of the contest's category is read again, and an edit's "Add files" choice is logged by
   `distributeNewFiles` with the job that does it. Linked files get no country categories (documented).
 
+*As built (R6b, `feature/round-category-intake`, V122): direct Commons category intake* (bullet 1's "direct
+Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-30 above):
+
+- **The source:** a new mode `commons_category`, labelled **Commons category (all its files)** beside **Category
+  within contest files** on the File source (`round/edit/sourceChoice`), with its own help link
+  (`round-files.md#a-commons-category`). **V122** replaces V117's `round_source_mode_chk` to allow it (a copy of
+  the small `round_source`; rollback SQL in the migration, the roadmap and deployment). The category is the round's
+  own category rule, as for `category`, so nothing new is stored: `RoundSourceSnapshot.intakeCategories` takes the
+  first category, and the second too for "either category" (`or`); `and` and `minus` filter as for any source
+  (`Round.withFixedCategories` adds the namespace to a name typed without it). Like the existing
+  category handling (`DistributeImages.categoryFileIds`, `freshCategoryIds`), only direct File-namespace members:
+  no subcategories, no depth setting.
+- **A list's version:** `RoundSourceSnapshot.Checked` (`list`, `commons_category`) is every place a version with
+  lines and files was `list`: `DistributionSource.currentList` (so `c.listSource`, the fill's candidates, the
+  count, "leftOut", "also add"), the summaries, `listRound` (browse and the line report), the entries export, the
+  review page's dated counts, the source preview's proposed version (written with no lines), its Cancel and Retry
+  (Retry also deletes a category version's lines: the run lists it again). `inputOf` (the form's list) stays `list`
+  only.
+- **The intake, reusing #256's resolve:** a `commons_category` version is written with no line. In the fill's
+  `resolve` phase, `prepare` lists the categories' files on Commons outside any transaction
+  (`RoundDistributionHandler.nextIntakeChunk`: `CommonsSource.listFileTitles`, a new paged listing that keeps
+  titles, 500 a request, each file once by page id, in Commons' order), after asking each category's file count
+  (`categoryFileCount`); the step (`intakeStep`) writes them as the version's lines, `pending`, in batches of 1,000,
+  under the round's lock, only while the version has none (`DistributionSource.needsIntake`). Then #256's
+  `resolveStep` looks them up as a pasted list's lines: the same evaluator (filters, marked deleted, conflicts of
+  interest, the rounds left out, R3a's upload-date dispositions), outcomes, browsing, the line report, the counts
+  and the preview all work unchanged. The source preview (R2b) runs the same intake on its proposed version before
+  its `resolve` (`RoundSourcePreviewHandler.step`). **The cap:** over `RoundSourceSnapshot.MaxLines` (100,000, as
+  lists, #258) by Commons' count, or by the listing (stopped one past it), the job fails with
+  `round.source.commons.category.too.large`, nothing written; a category with no file fails with
+  `round.source.commons.category.empty`, so no round opens on an empty source. Retry lists it again. The listing
+  records no `continue` cursor (integrations practices §5, I3): a restart lists the category again, so its one
+  step writes a whole listing.
+- **Also add to the contest's files:** the round form's `categoryToContest` box in the category's panel (unticked;
+  the R2b source edit page has no box, as for a list), bound to `ToContest.list` when the source is a Commons
+  category, so #258's `ListToContestParam` and `alsoToContest` link the outside files the fill admits, and the change
+  log records `listToContest`.
+- **"Distribute new files"** (decision below, a question): on a Commons category round it writes a new version of
+  the same source under the round's lock in its queueing transaction (`RoundService.distributeNewFiles`), so the fill
+  lists the category again and takes its new files; files that left the category stay in the round (Distribute new
+  files only adds). A failed fill resumed instead keeps its version. "Count new files" counts the current version's
+  files (it doesn't read Commons on the request), so it may count fewer than the distribute then takes; the guide
+  says so.
+- **Tests:** `services.distribution.CommonsCategoryIntakeSpec` (a stubbed Commons category: its files in order, a
+  contest file, files outside the contest, a small one, one marked deleted, one Commons no longer has; the
+  checkbox ticked and unticked; the upload-date rule's early, unknown and in-window files; count and fill agree;
+  Distribute new files reads the category again; empty, over the limit by count and by listing; no category
+  refused; a source preview's Added against a re-apply of the same source on a twin round in review, the round
+  untouched). `controllers.CommonsCategorySourceSpec` (the form's two labels and the box; saved with the one button,
+  the review's summary and the lines' page; linked when ticked, not when unticked; a name without its namespace taken as the category; none refused;
+  an organizer, a juror, another contest's admin, an inactive member refused, signed out sent to sign in; no
+  CSRF token refused; nothing written).
+
+**Open question for the maintainer (R6b).** Should "Distribute new files" on a Commons category round read the
+category again (built: a new version, so files added to the category since are taken), or keep the version read
+when the round was saved (a fixed snapshot, as a pasted list)? Default as built: read again, since a live category
+is the point of taking one.
+
 ## Decisions to record before implementation
 
 1. **Category intake.** Approve the first slice using the existing contest set and the R6 direct Commons intake. For direct intake, decide whether confirmed files also enter the contest's shared file inventory. Label the two scopes separately wherever both are offered.

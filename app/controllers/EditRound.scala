@@ -60,6 +60,9 @@ case class EditRound(
     // "Also add these files to the contest's files" (R6a), for the list source and for "Add files"; unticked
     toContest: services.RoundService.ToContest = services.RoundService.ToContest()
 ) {
+  /** A Commons category is the chosen source (R6b). */
+  def commonsCategory: Boolean = sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)
+
   /** The upload-date choice shown: the posted one, else the round's saved rule. */
   def uploadChoice: EditRound.UploadChoice = upload.getOrElse(EditRound.UploadChoice.of(round.uploadWindow))
 }
@@ -353,7 +356,9 @@ object EditRound {
         "uploadSaveAnyway" -> boolean,
         // "Also add these files to the contest's files" (R6a): beside File list and beside Add extra files
         "listToContest" -> boolean,
-        "extrasToContest" -> boolean)
+        "extrasToContest" -> boolean,
+        // and beside Commons category (R6b): the same choice for that source's files
+        "categoryToContest" -> boolean)
     )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
         worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
         sourceFileList, sourceControlsShown, details) => {
@@ -392,7 +397,9 @@ object EditRound {
         upload = Option.when(details._8)(UploadChoice(details._5.getOrElse(org.intracer.wmua.UploadWindow.NoRule),
           details._6, details._7)),
         uploadShown = details._8, uploadSaveAnyway = details._9,
-        toContest = services.RoundService.ToContest(details._10, details._11))
+        toContest = services.RoundService.ToContest(
+          if (sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)) details._12 else details._10,
+          details._11))
     })(edit => Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
       edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam), edit.round.rejectedByFilter.map(_.toString),
       edit.round.criterionIds.map(_.toString), edit.criteriaShown, edit.round.halfStar,
@@ -403,7 +410,8 @@ object EditRound {
       edit.sourceFileList, edit.sourceControlsShown,
       (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown,
         Some(edit.uploadChoice.mode), edit.uploadChoice.firstDay, edit.uploadChoice.lastDay, edit.uploadShown,
-        edit.uploadSaveAnyway, edit.toContest.list, edit.toContest.extras))))
+        edit.uploadSaveAnyway, edit.toContest.list && !edit.commonsCategory, edit.toContest.extras,
+        edit.toContest.list && edit.commonsCategory))))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)
@@ -415,13 +423,16 @@ object EditRound {
           // this one too for a category source with no category the round takes its files from
           case "all" | "list" => true
           case "category" => services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
+          // a Commons category (R6b): the category boxes name the categories it takes all files of
+          case services.distribution.RoundSourceSnapshot.CommonsCategory =>
+            services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
           case "previous" => edit.round.previousIds.nonEmpty
           case _          => false
         }))
       // previous rounds chosen (a panel the admin left: without a script it still posts them) while
       // another source is: said at the previous rounds, whose panel then shows
       .verifying("round.source.previous.unused", edit => edit.round.previousIds.isEmpty ||
-        !edit.sourceMode.exists(Set("all", "category", "list")))
+        !edit.sourceMode.exists(Set("all", "category", "list", services.distribution.RoundSourceSnapshot.CommonsCategory)))
       // all contest files with a category the round only takes files from is the category source
       .verifying("round.source.all.category", edit => !(edit.sourceMode.contains("all") &&
         services.distribution.RoundSourceSnapshot.includesCategory(edit.round)))

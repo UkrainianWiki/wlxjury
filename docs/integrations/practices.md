@@ -174,3 +174,8 @@ with `oauth.connectTimeout`/`readTimeout`; at most `oauth.maxConcurrent` exchang
   Commons file paths (no personal data), but the lines are not key-value (operations §1.1).
 - **I2 (1.4):** API requests use scalawiki's generic agent (`ScalaWiki/0.7`), not one naming the
   jury tool; set `SCALAWIKI_USER_AGENT` on the server or pass an agent from wlxjury.
+- **I3 (1.6):** a round's Commons category source (R6b, `RoundDistributionHandler.nextIntakeChunk`) lists the
+  category's files in one `prepare`, page after page (500 a request, at most 100,000 files: 200 requests), and
+  records no `continue` cursor: a restart or Retry lists the category again from the start. Outside any
+  transaction and on no request thread, as 1.6 asks; its one step then writes all the lines, so a version never
+  holds a partial listing. Resuming would need the cursor in the job's state, which is at Play JSON's 22 fields.
