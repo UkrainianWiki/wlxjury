@@ -1,8 +1,8 @@
 # Preview a source or filter change on a distributed round (R2b)
 
-**Status:** design, 2026-11-30, for R2's bullets 2–3 of the
+**Status:** design, decided 2026-11-30, for R2's bullets 2–3 of the
 [round-editing parity plan](2026-11-28-round-editing-parity.md); the open questions are at the
-end. Line references are to `master` at `083045b1` (#248). "RDH" is
+end (decided). Line references are to `master` at `083045b1` (#248). "RDH" is
 `app/services/distribution/RoundDistributionHandler.scala`.
 
 **Decided (user, 2026-11-30):** a source or filter edit on a distributed round may remove files.
@@ -253,13 +253,14 @@ R2b is M overall.
 | 1 or 2 | The UI: `sourceChoice`, edit page, POST, preview page, `cutList`, messages, docs, authorization specs, browser story | ~35% | none |
 | 2 | List previews: V120, the three reader filters, the shared resolve, browse of a proposed version, Cancel cleanup, rollback notes, list specs | ~30% | V120 |
 
-## Open questions (recommended default first)
+## Decisions (user, 2026-11-30)
 
-1. **Old rounds' rows.** `legacy` and `repair` rows (every round from before V84): are they judged
-   by the new rules and able to leave? Recommended: yes, marked as such in the lists. The
-   alternative treats them as exceptions, so older rounds could only gain files.
-2. **Entry before R4.** Show the entry before R4 ships, as a read-only "what would change" whose
-   page says applying comes later? Recommended: yes. The alternative hides it until R4.
+1. **Old rounds' rows are judged too.** `legacy` and `repair` rows (every round from before V84)
+   are checked against the new rules like any other row and can leave, marked as older rows in
+   the lists.
+2. **The entry stays hidden until R4.** R2b ships without the **Edit source and filters…** link
+   (behind a flag or simply not linked); the link appears in the release that can apply the
+   change, so admins never meet a preview they cannot act on. Specs reach the routes directly.
 
 Taken as defaults unless the maintainer says otherwise:
 - organizers view previews read-only (D20);
