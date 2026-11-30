@@ -109,9 +109,11 @@ Playwright fixture server alike) by prefixing the command with
   `target/checks/` and prints a summary):
 
   ```bash
-  python scripts/agent-check.py -- java -Xmx512m -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly views.LargeViewSideSpec'
+  python scripts/agent-check.py -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly views.LargeViewSideSpec'
   ```
 
+  `-Xmx3g` is sbt's own heap (scalac runs there): a fresh checkout's first test compile needs
+  about 3 GB, and the process then takes 3.5–4 GB besides the 768m test JVM and MariaDB.
   Run one test JVM at a time.
 - **Jest** (page scripts in `public/javascripts/`): `cd javascript-test && npm ci && npm test`;
   the lint: `npm --prefix javascript-test run lint`.
