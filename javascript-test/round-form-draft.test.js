@@ -121,6 +121,58 @@ test("restores the source choice and the list", () => {
     expect(reload.el('[name="sourceFileList"]').value).toBe("File:One.jpg");
 });
 
+describe("the directions, coordinator note and deadline", () => {
+    const fields = '<textarea name="directions">Look for the light</textarea>' +
+        '<textarea name="coordinatorNote"></textarea>' +
+        '<input type="date" name="deadline" min="2000-01-01" max="2099-12-31" value="2026-12-01">' +
+        '<input type="hidden" name="detailsShown" value="true">';
+    const edits = [
+        ["directions", "Look for the light\nand the people"],
+        ["coordinatorNote", "Ask the board first"],
+        ["deadline", "2026-12-15"]
+    ];
+
+    test.each(edits)("an edit of %s alone warns, and its revert does not", (name, value) => {
+        const page = boot(form(fields));
+        const original = page.el(`[name="${name}"]`).value;
+        expect(page.warn()).toBe(false);
+        page.el(`[name="${name}"]`).value = value;
+        page.event(page.el(`[name="${name}"]`), "input");
+        expect(page.warn()).toBe(true);
+        expect(JSON.parse(page.data.get(slot)).changes[name]).toEqual({ before: [original], after: [value] });
+        page.change(`[name="${name}"]`, original);
+        expect(page.warn()).toBe(false);
+        expect(page.data.has(slot)).toBe(false);
+    });
+
+    test("a draft restores them and a submit clears its warning", () => {
+        const data = new Map();
+        const first = boot(form(fields), data);
+        edits.forEach(([name, value]) => first.change(`[name="${name}"]`, value));
+        const reload = boot(form(fields), data);
+        edits.forEach(([name, value]) => expect(reload.el(`[name="${name}"]`).value).toBe(value));
+        expect(reload.el("#round-draft-restored").hidden).toBe(false);
+        expect(reload.warn()).toBe(true);
+        expect(data.get(slot)).not.toContain("detailsShown");
+        reload.event(reload.el("form"), "submit");
+        expect(reload.warn()).toBe(false);
+        boot('<span hidden data-round-draft-saved="' + key + '"></span>', data);
+        expect(data.has(slot)).toBe(false);
+        const saved = boot(form(fields), data);
+        expect(saved.el('[name="deadline"]').value).toBe("2026-12-01");
+        expect(saved.warn()).toBe(false);
+    });
+
+    test("an empty deadline restores as empty", () => {
+        const data = new Map();
+        const first = boot(form(fields), data);
+        first.change('[name="deadline"]', "");
+        const reload = boot(form(fields), data);
+        expect(reload.el('[name="deadline"]').value).toBe("");
+        expect(reload.warn()).toBe(true);
+    });
+});
+
 test("leaves the posted values on a refused save and keeps the draft through reload", () => {
     const stored = '<input name="name" value="Saved name">';
     const page = boot(form(stored));
