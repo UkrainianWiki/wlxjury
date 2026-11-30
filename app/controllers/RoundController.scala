@@ -234,7 +234,7 @@ class RoundController @Inject() (
         // a distributed round: its source, and "Edit source and filters…" for those who may (R2b, R4)
         source = stored.filter(services.distribution.SourcePreview.editable)
           .flatMap(s => services.distribution.RoundSourceSnapshot.summariesFor(Seq(s)).get(s.getId).map(s.getId -> _)),
-        sourceEditOffered = stored.exists(RoundSourcePreviewController.sourceEditOffered(user, _)))
+        sourceEdit = stored.flatMap(RoundSourcePreviewController.sourceEditState(user, _)))
     )
   }
 
@@ -1631,7 +1631,8 @@ object RoundController {
   * @param summaryHeading the error summary's heading, if not "Nothing was saved" (a saved edit's refused distribution)
   * @param cutPicker      the cut control, rendered with the page after a save refused its cut (§10.4); otherwise cut-list.js loads it in place
   * @param source         a distributed round's id and source, shown with "Edit source and filters…"
-  * @param sourceEditOffered the viewer may edit that source ([[RoundSourcePreviewController.sourceEditOffered]])
+  * @param sourceEdit     beside that source: "Edit source and filters…", or why not
+  *                       ([[RoundSourcePreviewController.sourceEditState]])
   */
 final case class RoundFormState(
     reapply: Boolean = false,
@@ -1649,7 +1650,7 @@ final case class RoundFormState(
     contest: Option[org.intracer.wmua.ContestJury] = None,
     storedUpload: Option[org.intracer.wmua.UploadWindow] = None,
     source: Option[(Long, services.distribution.RoundSourceSnapshot.Summary)] = None,
-    sourceEditOffered: Boolean = false
+    sourceEdit: Option[SourceEditState] = None
 )
 
 /** The round form's conflict-of-interest counts: the contest's files that are conflicts of

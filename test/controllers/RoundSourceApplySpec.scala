@@ -368,6 +368,34 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "while half applied, show no Edit link but the state, with the job and its reference, on the review page and " +
+      "the round form: the admin asks the tool's administrators, root may abandon it; nothing to an organizer (F23, Q4)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val job = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status,
+          params, state, error) VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
+            ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
+            '{"phase": "remove", "committed": true}',
+            ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ab12cd34")).encode})"""
+          .updateAndReturnGeneratedKey())
+        def pages(email: String) = Seq(s"/admin/rounds/$r/review", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+          .map(p => Jsoup.parse(contentAsString(get(app, Some(email), p))))
+        val Seq(review, form) = pages("admin@example.com")
+        val Seq(rootReview, rootForm) = pages("root@example.com")
+        val Seq(organizerReview, _) = pages("organizer@example.com")
+        def note(doc: org.jsoup.nodes.Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
+        val adminNotes = Seq(note(review, "round-review-source-half-applied"), note(form, "round-form-source-half-applied"))
+        val rootNotes = Seq(note(rootReview, "round-review-source-half-applied"), note(rootForm, "round-form-source-half-applied"))
+        (review.getElementById("round-review-source-edit") must beNull) and (form.getElementById("round-form-source-edit") must beNull) and
+          (rootReview.getElementById("round-review-source-edit") must beNull) and
+          (adminNotes.forall(n => n.contains("ask the tool's administrators") && n.contains(s"job $job") &&
+            n.contains("reference ab12cd34")) must beTrue) and
+          (rootNotes.forall(n => n.contains("abandon it there") && n.contains(s"job $job")) must beTrue) and
+          (organizerReview.getElementById("round-review-source-half-applied") must beNull)
+      }
+    }
+
     "refuse a second apply of the same preview (409, its message, no form); one job" in {
       testDbApp { app =>
         val (open, _) = setUp()

@@ -338,7 +338,9 @@ and filters…**).
 While the change runs, **Cancel** on its job stops it before anything is saved; once the change is
 saved it can only finish, or, after a failure, be retried from where it stopped (**Retry**). While
 a saved change waits for its Retry, the round's form can't be saved and no other change of its
-files starts. If a Retry is no
+files starts: the round form and the review page say so in place of **Edit source and filters…**,
+with the job's number and reference. If a Retry can't finish it, give those to the tool's
+administrators. If a Retry is no
 longer possible (the round's source or settings changed since), **root** can **Abandon** the change
 on the Rounds page, with a reason: the change stays partly applied, the files it removed stay
 disqualified with their votes aside, and the round's files can be changed again.

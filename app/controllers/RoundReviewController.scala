@@ -111,7 +111,7 @@ class RoundReviewController @Inject() (
             contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
             source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId),
             // a distributed round's "Edit source and filters…" (R2b, R4), and its latest change of them, linked
-            sourceEditOffered = RoundSourcePreviewController.sourceEditOffered(sessionUser, round),
+            sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
             sourceChange = RoundSourcePreviewController.latestChange(user, round),
             // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
             // checked files it left out (decided 2026-11-29: skip and report)
@@ -437,8 +437,8 @@ final case class RoundReview(
     showNote: Boolean = false,
     /** The files its upload-date rule left out in its latest fill (V121): a round with a rule only. */
     uploadsLeftOut: Option[services.distribution.UploadTally] = None,
-    /** "Edit source and filters…" offered to the viewer ([[RoundSourcePreviewController.sourceEditOffered]]). */
-    sourceEditOffered: Boolean = false,
+    /** Beside its source: "Edit source and filters…", or why not ([[RoundSourcePreviewController.sourceEditState]]). */
+    sourceEdit: Option[SourceEditState] = None,
     /** Its latest change of source and filters, for a viewer who sees other jurors' votes in it. */
     sourceChange: Option[SourceChange] = None
 ) {

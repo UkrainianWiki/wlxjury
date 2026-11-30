@@ -370,9 +370,10 @@ class RoundSourcePreviewController @Inject() (
     val stale = if (!job.isDone || applyHolds) Nil
       else (applyOutOfDate.getOrElse(Nil) ++ SourcePreview.staleness(job, round)).distinct
     // the round's latest source edit failed after saving its change: its Retry (or root's Abandon) first
-    val halfApplied = mayApply && job.isDone && changeable && !applyHolds &&
-      RoundMembershipHandler.halfApplied(roundId).isDefined
-    val offered = mayApply && job.isDone && changeable && !applyHolds && !halfApplied
+    val halfApplied = Option.when(mayApply && job.isDone && changeable && !applyHolds)(
+      RoundMembershipHandler.halfApplied(roundId)).flatten
+      .map(SourceEditState.HalfApplied(_, services.AccountSearch.isRoot(sessionUser)))
+    val offered = mayApply && job.isDone && changeable && !applyHolds && halfApplied.isEmpty
     val again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten
     val rounds = Round.findByContest(round.contestId)
     val proposed = SourcePreview.proposedOf(job, round)
@@ -483,12 +484,24 @@ object RoundSourcePreviewController {
         .orElse(SourcePreview.latestPreview(roundId).filter(_.isDone).map(p => SourceChange(p.id, None, p.finishedAt)))
     }
 
-  /** Whether the round form and the review page offer "Edit source and filters…" to `sessionUser`: the round
-    * distributed ([[SourcePreview.editable]]), its contest not retired, and [[mayEditSource]].
+  /** What the round form and the review page show `sessionUser` beside a distributed round's source (its contest not
+    * retired): "Edit source and filters…" to those who may edit it ([[mayEditSource]]), unless the round's latest
+    * source edit is half applied (F23: its form would be refused), when that is said instead, with the job and its
+    * reference (Q4). None: nothing.
+    */
+  def sourceEditState(sessionUser: User, round: Round): Option[SourceEditState] =
+    if (!SourcePreview.editable(round) || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
+    else if (mayEditSource(sessionUser, round))
+      Some(RoundMembershipHandler.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
+        SourceEditState.HalfApplied(_, services.AccountSearch.isRoot(sessionUser))))
+    else None
+
+  /** Whether the round form and the review page offer "Edit source and filters…" to `sessionUser`
+    * ([[sourceEditState]]): the round distributed ([[SourcePreview.editable]]), its contest not retired,
+    * [[mayEditSource]], and no source edit of the round half applied.
     */
   def sourceEditOffered(sessionUser: User, round: Round): Boolean =
-    SourcePreview.editable(round) && !ContestJuryJdbc.findById(round.contestId).exists(_.retired) &&
-      mayEditSource(sessionUser, round)
+    sourceEditState(sessionUser, round).contains(SourceEditState.Offered)
 
   val NotDistributedKey = "round.source.preview.not.distributed"
   val RetiredKey = "round.source.preview.retired"
@@ -497,6 +510,22 @@ object RoundSourcePreviewController {
   val OtherRunningKey = "round.source.preview.other.running"
   val FailedKey = "round.source.preview.failed"
   val FailedReferenceKey = "round.source.preview.failed.reference"
+}
+
+/** What the round form and the review page show beside a distributed round's source
+  * ([[RoundSourcePreviewController.sourceEditState]]).
+  */
+sealed trait SourceEditState
+
+object SourceEditState {
+  /** "Edit source and filters…". */
+  case object Offered extends SourceEditState
+  /** The round's latest source edit failed after saving its change: said, with its job and reference, in place of
+    * the link (F23, Q4: an admin asks the tool's administrators; `root` may abandon it on the Rounds page).
+    */
+  final case class HalfApplied(job: Job, root: Boolean) extends SourceEditState {
+    def reference: String = job.failure.flatMap(_.reference).getOrElse("-")
+  }
 }
 
 /** A round's latest change of source and filters (the review page's line): the preview it links, and its apply if it
@@ -528,8 +557,8 @@ object ApplyForm {
   *                  abandoned): its job says what it did
   * @param apply     the apply form, when offered: the viewer may apply, the preview is done and current, and no
   *                  apply of it holds (one cancelled before saving anything doesn't)
-  * @param halfApplied the form held back: the round's latest source edit failed after saving its change (its Retry,
-  *                  or root's Abandon, first); shown in its place
+  * @param halfApplied the form held back: the round's latest source edit (another preview's) failed after saving its
+  *                  change (its Retry, or root's Abandon, first); said in its place, with that job and its reference
   * @param refusal   an apply refused: its message key and arguments (shown in the form, or above when the page
   *                  offers none: an out-of-date preview, one not done)
   * @param again     an out-of-date preview the viewer may apply: its own filters, posted again by "Preview again"
@@ -554,7 +583,7 @@ final case class PreviewView(
     stale: Seq[String],
     apply: Option[ApplyForm],
     refusal: Option[(String, Seq[String])],
-    halfApplied: Boolean,
+    halfApplied: Option[SourceEditState.HalfApplied],
     again: Option[Seq[(String, String)]],
     editAgain: Boolean,
     applyJob: Option[Job],

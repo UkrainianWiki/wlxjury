@@ -44,8 +44,9 @@
                         else if (services.distribution.RoundMembershipHandler.stateOf(a).abandonedBy.isDefined) "round.source.apply.state.abandoned"
                         else "round.source.apply.state.cancelled")</p>
                 }
+                @* beside its Retry (to those who may act on it): Retry here; else the tool's administrators (Q4) *@
                 @if(services.distribution.RoundMembershipHandler.abandonOffered(a)) {
-                    <p class="mb-0" id="round-source-apply-half">@Messages("round.membership.half.applied", round.number)</p>
+                    <p class="mb-0" id="round-source-apply-half">@if(v.mayManage) {@Messages("round.membership.half.applied.here", round.number, a.id, a.failure.flatMap(_.reference).getOrElse("-"))} else {@Messages("round.membership.half.applied", round.number)}</p>
                 }
             } else {
                 @defining(services.distribution.RoundMembershipHandler.stateOf(a).counts) { c =>
@@ -177,8 +178,8 @@
             @views.html.round.applyForm(v, form)
         }
         @* in its place while the round's latest source edit is half applied: its Retry, or root's Abandon, first *@
-        @if(v.halfApplied) {
-            <p class="alert alert-warning" id="round-source-apply-half-applied" role="status">@Messages("round.membership.half.applied", round.number)</p>
+        @for(h <- v.halfApplied) {
+            <p class="alert alert-warning" id="round-source-apply-half-applied" role="status" data-job="@h.job.id">@if(h.root) {@Messages("round.membership.half.applied.state.root", round.number, h.job.id)} else {@Messages("round.membership.half.applied.state", round.number, h.job.id, h.reference)}</p>
         }
 
         <ul class="nav nav-tabs mb-2" id="round-source-preview-tabs">
