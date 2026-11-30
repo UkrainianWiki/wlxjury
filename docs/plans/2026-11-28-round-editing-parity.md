@@ -176,7 +176,7 @@ or `userhidden`, so this needs a change of the API's format. Reading the raw ans
 `titleTargets` does) would make it detectable; until then the recorded first upload is the oldest
 version Commons returned.
 
-**Decided (user, 2026-11-30), decision 4 below** (recorded on the source preview plan's PR #251):
+**Decided (user, 2026-11-30), decision 4 below:**
 
 1. **The date rule is the first upload:** the file's first revision on Commons (V118's
    `first_upload_ms`), so a later overwrite never makes an on-time entry late. Capture date is not
@@ -189,6 +189,10 @@ version Commons returned.
 3. **The contest's named timezone decides the days.** Each contest gets a timezone (default
    Europe/Kyiv for new contests); the period runs from local midnight of the first day to the local
    midnight after the last day (exclusive), daylight-saving changes included.
+4. **Extra files obey the date rule** (user, 2026-11-30, after R3a's review): a file added with
+   **Add extra files** is checked as the source's files are, a hard block too; one left out (outside
+   the dates, or with no answer from Commons when added) is reported with the job and not looked up
+   again later: the admin adds it again.
 
 **As built (R3a, `feature/round-upload-dates`, V121):** the contest's upload period (two nullable
 dates on `contest_jury`, both or neither) and its IANA timezone (`contest_jury.timezone`, NOT NULL
@@ -279,7 +283,7 @@ pre-deploy queries and the rollback SQL are in the roadmap's
 1. **Category intake.** Approve the first slice using the existing contest set and the R6 direct Commons intake. For direct intake, decide whether confirmed files also enter the contest's shared file inventory. Label the two scopes separately wherever both are offered.
 2. **List permissions and exceptions.** Confirm that a deliberate round list can refer to valid Commons files outside the contest's current set, like existing Add files. Decide whether specific rules such as COI or date are hard blocks or can be overridden by an authorized admin with a recorded reason. *Decided (user, 2026-11-29): both as built; hard blocks, no override (decision 3 above).*
 3. **Live changes.** Approve the proposed preview-and-pause flow and the default of keeping voted files. Confirm the no-vote/no-downstream correction rule for rating/criteria. Separately decide whether to allow excluding a departing juror's votes or exposing a new stats visibility setting. *Decided for source and filter edits (user, 2026-11-30): "yes, should be able to remove files from round".* A source or filter edit on a distributed round may remove files, as the edit rules table above says, following D16/D16a: no row is deleted; removal happens only after a preview; an unvoted file leaves on confirmation and its open assignments are removed; a voted file is shown separately and leaves only through an explicit disqualify choice, its votes kept aside. This supersedes D19 ("filter edits after distribution only add files", [two-step plan](2026-11-02-round-images-two-step.md)) for distributed rounds. Still open: the rating/criteria correction rule, excluding a departing juror's votes, and a stats visibility setting.
-4. **Eligibility.** Approve first Commons upload as the initial date rule, strict handling of unknown metadata, the local date boundary and the use of a contest timezone. Confirm whether any contest needs capture date.
+4. **Eligibility.** Approve first Commons upload as the initial date rule, strict handling of unknown metadata, the local date boundary and the use of a contest timezone. Confirm whether any contest needs capture date. *Decided (user, 2026-11-30): first upload, strict, local days in the contest's timezone; see R3.*
 
 ## Checks and related work
 
