@@ -753,15 +753,19 @@ class RoundService @Inject() (
   /** Starts or stops a round (and stops `prevRoundIds`, logged for `by` like the round's own change, RoundJurorChanges). A frozen round takes the change
     * when its distribution ends; a round still being created can't be started.
     *
-    * @return false if the round can't be started: it is still being distributed
+    * @param refuseWhileHeld the round's start or stop is refused while a job of its own holds it
+    *                        ([[Round.setActiveGuarded]]): the Rounds page's
+    * @return false if the round can't be started: it is still being distributed; or with `refuseWhileHeld`, a job
+    *         of its own holds it
     */
-  def setCurrentRound(prevRoundIds: Seq[Long], round: Round, by: Option[Long] = None): Boolean = {
+  def setCurrentRound(prevRoundIds: Seq[Long], round: Round, by: Option[Long] = None,
+      refuseWhileHeld: Boolean = false): Boolean = {
     logger.info(
       s"Setting current round ${if (prevRoundIds.nonEmpty) s"from ${prevRoundIds.mkString(", ")}" else ""} to ${round.getId}"
     )
 
     prevRoundIds.foreach(rId => Round.setActiveGuarded(rId, active = false, by))
-    Round.setActiveGuarded(round.getId, active = round.active, by)
+    Round.setActiveGuarded(round.getId, active = round.active, by, refuseWhileHeld)
   }
 }
 
