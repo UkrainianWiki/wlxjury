@@ -10,6 +10,9 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FileTitlePa
 import services.jobs.{Job, JobJdbc, JobStatus}
 import services.{RoundService, TestRoundServices}
 
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+
 /** A round's source taken directly from a Commons category (R6b, V122; docs/plans/2026-11-28-round-editing-parity.md,
   * decision 1 "Category intake" and the maintainer's decision of 2026-11-30): the fill lists the category's files on
   * Commons as the version's lines and looks them up with the list's resolve; the same evaluator decides each file
@@ -41,24 +44,44 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         .map(at => CommonsSource.FirstUpload(Some(at), Some("Uploader")))))) {
     @volatile var members: Map[String, Seq[Long]] = Map.empty
     @volatile var count: Option[Long] = None
+    /** Requests of the category listing, and the next ones to fail: counts, listings, the files' lookups. */
+    val listings = new AtomicInteger()
+    @volatile var failCounts = 0
+    @volatile var failListings = 0
+    @volatile var failLookups = 0
+    def reset(): Unit = { listings.set(0); failCounts = 0; failListings = 0; failLookups = 0 }
     override def listFileTitles(source: ImportSource, cursor: play.api.libs.json.JsObject, limit: Int): FileTitlePage = {
+      listings.incrementAndGet()
+      if (failListings > 0) { failListings -= 1; throw new java.util.concurrent.TimeoutException("Commons timed out") }
       val ids = members.getOrElse(source.title, Nil)
       val from = (cursor \ "offset").asOpt[Int].getOrElse(0)
       val known = ((1L to 6L) ++ Seq(100L, 101L, 102L)).toSet
       FileTitlePage(ids.slice(from, from + limit).map(id => id -> (if (known(id)) image(id).title else s"File:Gone $id.jpg")),
         Option.when(from + limit < ids.size)(play.api.libs.json.Json.obj("offset" -> (from + limit))))
     }
-    override def categoryFileCount(category: String): Option[Long] =
+    override def categoryFileCount(category: String): Option[Long] = {
+      if (failCounts > 0) { failCounts -= 1; throw new RuntimeException("Commons API error") }
       count.orElse(Some(members.getOrElse(category, Nil).size.toLong))
+    }
+    override def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[org.scalawiki.dto.Page] = {
+      if (failLookups > 0) { failLookups -= 1; throw new RuntimeException("Commons API error") }
+      super.filesByTitles(titles, info, text)
+    }
   }
 
   private val commons = new Commons
 
-  /** The category filter's files, read from the same Commons. */
+  /** The category filter's files, read from the same Commons; the categories it was asked for, in order. */
+  private val filterReads = new ConcurrentLinkedQueue[String]()
   private val distributeImages = new DistributeImages(ImageJdbc) {
-    override def categoryFileIds(category: Option[String]): Iterable[Long] =
+    override def categoryFileIds(category: Option[String]): Iterable[Long] = {
+      category.foreach(filterReads.add)
       category.flatMap(commons.members.get).getOrElse(Nil)
+    }
   }
+  private def filtered: Seq[String] = filterReads.toArray.toSeq.map(_.toString)
+
+  private val Second = "Category:Second"
 
   private val distribution = TestRoundServices.handler(chunkRows = 3, commons = commons, distributeImages = distributeImages)
   private val preview = new RoundSourcePreviewHandler(distribution)
@@ -70,6 +93,8 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
   private def setUp(): (ContestJury, Seq[User]) = {
     commons.members = Map(Intake -> Seq(1L, 2L, 3L, 100L, 101L, 102L, 999L))
     commons.count = None
+    commons.reset()
+    filterReads.clear()
     implicit val contest: ContestJury = createContests(10).head
     val images = (1L to 6L).map(image)
     imageDao.batchInsert(images)
@@ -202,6 +227,81 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         (roundDao.findById(plain.getId).flatMap(_.category) must beSome(Intake)) and
         (inRound(plain.getId) === Set(1L, 2L, 100L, 101L))
     }
+
+    "be refused by its file count before anything lists a category, the filter's second one included" in {
+      val (contest, jurors) = setUp()
+      commons.members = Map(Intake -> Seq(1L, 100L), Second -> Seq(1L))
+      commons.count = Some(RoundSourceSnapshot.MaxLines + 1L)
+      val round = submit(categoryRound(contest).copy(excludeCategory = Some(Second), categoryClause = Some("and")), jurors)
+      val job = fills(round.getId).head
+      (job.status === JobStatus.Failed) and
+        (job.failure.map(_.key) must beSome(RoundDistributionHandler.CategoryTooLargeKey)) and
+        // neither the category listed nor the filter's categories read
+        (commons.listings.get === 0) and (filtered must beEmpty) and
+        (lines(DistributionSource.currentList(round.getId).get) must beEmpty)
+    }
+
+    "filter by \"in both\" with its second category alone, never reading the first one whole" in {
+      val (contest, jurors) = setUp()
+      commons.members = Map(Intake -> Seq(1L, 2L, 100L, 101L), Second -> Seq(1L, 100L, 5L))
+      val both = submit(categoryRound(contest, "Both").copy(excludeCategory = Some(Second), categoryClause = Some("and")), jurors)
+      val minus = submit(categoryRound(contest, "Minus").copy(excludeCategory = Some(Second), categoryClause = Some("minus")),
+        jurors)
+      (inRound(both.getId) === Set(1L, 100L)) and (inRound(minus.getId) === Set(2L, 101L)) and
+        (filtered.toSet === Set(Second))
+    }
+
+    "take a file of both categories once with \"either category\", reading neither as a filter" in {
+      val (contest, jurors) = setUp()
+      commons.members = Map(Intake -> Seq(1L, 100L), Second -> Seq(100L, 2L, 101L))
+      val round = submit(categoryRound(contest).copy(excludeCategory = Some(Second), categoryClause = Some("or")), jurors)
+      val sourceId = DistributionSource.currentList(round.getId).get
+      (lines(sourceId).map(_._3) === Seq(Some(1L), Some(100L), Some(2L), Some(101L))) and
+        (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and (filtered must beEmpty)
+    }
+
+    "fail with its key, no exception text, while Commons fails to count or list it, and list it again on Retry" in {
+      val (contest, jurors) = setUp()
+      commons.failCounts = 1
+      val round = submit(categoryRound(contest), jurors)
+      val counting = fills(round.getId).head
+      commons.failListings = 1
+      val listing = scheduler.retry(counting.id).map(_ => JobJdbc.findById(counting.id).get)
+      val listed = scheduler.retry(counting.id).map(_ => JobJdbc.findById(counting.id).get)
+      def unavailable(j: Job) = (j.status === JobStatus.Failed) and
+        (j.failure.map(_.key) must beSome(RoundDistributionHandler.CategoryUnavailableKey)) and
+        (j.failure.toSeq.flatMap(_.args).mkString must not(contain("Commons")))
+      unavailable(counting) and (listing must beRight) and unavailable(listing.toOption.get) and
+        (listed.map(_.status) must beRight(JobStatus.Done)) and
+        (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and (commons.listings.get === 2)
+    }
+
+    "fill on Retry after an empty category's refusal, once the category has files" in {
+      val (contest, jurors) = setUp()
+      commons.members = Map(Intake -> Nil)
+      val round = submit(categoryRound(contest), jurors)
+      val empty = fills(round.getId).head
+      commons.members = Map(Intake -> Seq(1L, 100L))
+      val retried = scheduler.retry(empty.id).map(_ => JobJdbc.findById(empty.id).get)
+      (empty.failure.map(_.key) must beSome(RoundDistributionHandler.CategoryEmptyKey)) and
+        (retried.map(_.status) must beRight(JobStatus.Done)) and (inRound(round.getId) === Set(1L, 100L))
+    }
+
+    "keep \"Also add these files to the contest's files\" when Distribute new files reads the category again" in {
+      val (contest, jurors) = setUp()
+      commons.members = Map(Intake -> Seq(1L, 2L, 100L))
+      val ticked = submit(categoryRound(contest, "Ticked"), jurors, toContest = true)
+      val unticked = submit(categoryRound(contest, "Unticked"), jurors)
+      // a file outside the contest added to the category on Commons since
+      commons.members = Map(Intake -> Seq(1L, 2L, 100L, 101L))
+      service.distributeNewFiles(unticked.getId, createdBy = Some(jurors.head.getId))
+      val uncheckedLinks = contestFiles(contest, Seq(101L))
+      service.distributeNewFiles(ticked.getId, createdBy = Some(jurors.head.getId))
+      def toContest(r: Round) = (fills(r.getId).head.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean]
+      (uncheckedLinks must beEmpty) and (toContest(unticked) must beNone) and
+        (inRound(ticked.getId) === Set(1L, 2L, 100L, 101L)) and (toContest(ticked) must beSome(true)) and
+        (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L))
+    }
   }
 
   "a source preview of a Commons category on a distributed round" should {
@@ -230,6 +330,29 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         (st.diff.ids(SourcePreview.Category.Added).toSet === Set(100L, 101L)) and
         (unchanged ++ st.diff.ids(SourcePreview.Category.Added) === inRound(b)) and
         ((inRound(a), DistributionSource.currentSource(a)) === before)
+    }
+
+    "list the category again on Retry, its earlier listing's lines deleted" in {
+      val (contest, jurors) = setUp()
+      val a = service.createNewRound(Round(None, 0, Some("A"), contest.getId, active = true), jurors.map(_.getId)).getId
+      val stored = roundDao.findById(a).get
+      val proposed = RoundService.withFilters(stored, categoryRound(contest).copy(id = stored.id))
+        .withFixedCategories.withCanonicalCategoryRule
+      // listed and written as the version's lines; then its lookup fails
+      commons.failLookups = 1
+      val failed = previews.start(proposed, RoundSourceSnapshot.CommonsCategory, Some(jurors.head.getId), None) match {
+        case SourcePreviewService.Started(j) => JobJdbc.findById(j.id).get
+        case other                           => throw new IllegalStateException(s"not started: $other")
+      }
+      val version = RoundSourceSnapshot.proposedOf(failed.id).get
+      val listedFirst = lines(version).size
+      commons.members = Map(Intake -> Seq(1L, 2L, 100L))
+      val retried = scheduler.retry(failed.id).map(_ => JobJdbc.findById(failed.id).get)
+      (failed.status === JobStatus.Failed) and (listedFirst === 7) and
+        (retried.map(_.status) must beRight(JobStatus.Done)) and
+        (lines(version) === Seq(("File:Image1.jpg", "found", Some(1L)), ("File:Image2.jpg", "found", Some(2L)),
+          ("File:Image100.jpg", "found", Some(100L)))) and
+        (SourcePreview.stateOf(retried.toOption.get).diff.ids(SourcePreview.Category.Added).toSet === Set(100L))
     }
   }
 }

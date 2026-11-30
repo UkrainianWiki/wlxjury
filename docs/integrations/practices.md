@@ -179,3 +179,8 @@ with `oauth.connectTimeout`/`readTimeout`; at most `oauth.maxConcurrent` exchang
   records no `continue` cursor: a restart or Retry lists the category again from the start. Outside any
   transaction and on no request thread, as 1.6 asks; its one step then writes all the lines, so a version never
   holds a partial listing. Resuming would need the cursor in the job's state, which is at Play JSON's 22 fields.
+  The categories' file counts are asked first (`intakeCount`, in `prepare` before the job's context is built), so a
+  category over the limit is refused before anything lists one. The version's files are its categories', so the
+  category filter doesn't read them again: only "in both"'s or "leave out"'s second category is read, by scalawiki's
+  unpaged `categoryMembers` as for any round (`RoundSourceSnapshot.filterRule`). Commons failing (an API error, a
+  timeout) fails the job with `round.source.commons.category.unavailable`, never its text; Retry reads again.

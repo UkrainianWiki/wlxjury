@@ -1,7 +1,7 @@
 package services.distribution
 
 import db.scalikejdbc.Round
-import org.intracer.wmua.{CategoryOperation, Image}
+import org.intracer.wmua.{CategoryOperation, CategoryRule, Image}
 import play.api.libs.json.{Json, OFormat}
 import scalikejdbc._
 import services.imports.FileTitles
@@ -64,6 +64,21 @@ object RoundSourceSnapshot {
     val rule = round.categoryRule
     (rule.first.toSeq ++ rule.second.filter(_ => rule.operation == CategoryOperation.Union)).distinct
   }
+
+  /** The category rule that filters a version's files (R6b): a Commons category version's files are its
+    * categories' ([[intakeCategories]]), so being in them is given, not read from Commons again (a whole
+    * category's unpaged listing, which [[MaxLines]] doesn't bound): "in both categories" filters by the second
+    * category alone, "leave out" leaves out its files, "only" and "either" filter by no category. Any other mode
+    * (none: a round from before V117), the round's rule.
+    */
+  def filterRule(rule: CategoryRule, mode: Option[String]): CategoryRule =
+    if (!mode.contains(CommonsCategory)) rule
+    else rule.operation match {
+      case CategoryOperation.Include | CategoryOperation.Union => CategoryRule(CategoryOperation.Unrestricted, None, None)
+      case CategoryOperation.And   => CategoryRule(CategoryOperation.Include, rule.second, None)
+      case CategoryOperation.Minus => CategoryRule(CategoryOperation.Exclude, rule.second, None)
+      case _                       => rule
+    }
 
   /** The outcomes of a line that names no file. */
   val NotFound: Seq[String] = Seq("missing", "unresolved", "unreadable")

@@ -525,8 +525,11 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   (`round-files.md#a-commons-category`). **V122** replaces V117's `round_source_mode_chk` to allow it (a copy of
   the small `round_source`; rollback SQL in the migration, the roadmap and deployment). The category is the round's
   own category rule, as for `category`, so nothing new is stored: `RoundSourceSnapshot.intakeCategories` takes the
-  first category, and the second too for "either category" (`or`); `and` and `minus` filter as for any source
-  (`Round.withFixedCategories` adds the namespace to a name typed without it). Like the existing
+  first category, and the second too for "either category" (`or`); `and` and `minus` filter by the second category
+  (`Round.withFixedCategories` adds the namespace to a name typed without it). The version's files are its
+  categories', so the filter takes being in them as given (`RoundSourceSnapshot.filterRule`, the review of #263):
+  "only" and "either" read no category to filter, "in both" and "leave out" only the second one, and never a whole
+  first category, which the cap doesn't bound. Like the existing
   category handling (`DistributeImages.categoryFileIds`, `freshCategoryIds`), only direct File-namespace members:
   no subcategories, no depth setting.
 - **A list's version:** `RoundSourceSnapshot.Checked` (`list`, `commons_category`) is every place a version with
@@ -539,7 +542,8 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   `resolve` phase, `prepare` lists the categories' files on Commons outside any transaction
   (`RoundDistributionHandler.nextIntakeChunk`: `CommonsSource.listFileTitles`, a new paged listing that keeps
   titles, 500 a request, each file once by page id, in Commons' order), after asking each category's file count
-  (`categoryFileCount`); the step (`intakeStep`) writes them as the version's lines, `pending`, in batches of 1,000,
+  (`categoryFileCount`, `intakeCount`: in `prepare` before the job's context, which reads the filter's category, is
+  built, so a category over the cap is refused before anything lists one); the step (`intakeStep`) writes them as the version's lines, `pending`, in batches of 1,000,
   under the round's lock, only while the version has none (`DistributionSource.needsIntake`). Then #256's
   `resolveStep` looks them up as a pasted list's lines: the same evaluator (filters, marked deleted, conflicts of
   interest, the rounds left out, R3a's upload-date dispositions), outcomes, browsing, the line report, the counts
@@ -547,13 +551,17 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   its `resolve` (`RoundSourcePreviewHandler.step`). **The cap:** over `RoundSourceSnapshot.MaxLines` (100,000, as
   lists, #258) by Commons' count, or by the listing (stopped one past it), the job fails with
   `round.source.commons.category.too.large`, nothing written; a category with no file fails with
-  `round.source.commons.category.empty`, so no round opens on an empty source. Retry lists it again. The listing
-  records no `continue` cursor (integrations practices §5, I3): a restart lists the category again, so its one
-  step writes a whole listing.
+  `round.source.commons.category.empty`, so no round opens on an empty source; Commons failing to count or list it
+  (an API error, a timeout) fails it with `round.source.commons.category.unavailable`, never the exception's text.
+  Retry lists it again. The listing records no `continue` cursor (integrations practices §5, I3): a restart lists the
+  category again, so its one step writes a whole listing (up to 100,000 rows in one transaction, as a pasted list's
+  save; not split across steps, since a version has all its lines or none: db practices).
 - **Also add to the contest's files:** the round form's `categoryToContest` box in the category's panel (unticked;
   the R2b source edit page has no box, as for a list), bound to `ToContest.list` when the source is a Commons
   category, so #258's `ListToContestParam` and `alsoToContest` link the outside files the fill admits, and the change
-  log records `listToContest`.
+  log records `listToContest`. Reading the category again ("Distribute new files", "Find files again") keeps the
+  choice: `RoundService.categoryToContest` takes it from the fill of the current version, so each reading's fill
+  carries it on.
 - **"Distribute new files"** (decided below, user 2026-11-30): on a Commons category round it writes a new version of
   the same source under the round's lock in its queueing transaction (`RoundService.distributeNewFiles`), so the fill
   lists the category again and takes its new files; files that left the category stay in the round (Distribute new
@@ -563,9 +571,11 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
 - **Tests:** `services.distribution.CommonsCategoryIntakeSpec` (a stubbed Commons category: its files in order, a
   contest file, files outside the contest, a small one, one marked deleted, one Commons no longer has; the
   checkbox ticked and unticked; the upload-date rule's early, unknown and in-window files; count and fill agree;
-  Distribute new files reads the category again; empty, over the limit by count and by listing; no category
-  refused; a source preview's Added against a re-apply of the same source on a twin round in review, the round
-  untouched). `controllers.CommonsCategorySourceSpec` (the form's two labels and the box; saved with the one button,
+  Distribute new files reads the category again and keeps "Also add"; empty, over the limit by count and by
+  listing; refused by its count before any category is listed or read as a filter; "in both" and "leave out" read
+  only the second category; "either" takes a file of both once; Commons failing to count or list it, then Retry;
+  Retry after an empty category's refusal; no category refused; a source preview's Added against a re-apply of the
+  same source on a twin round in review, the round untouched; a preview's Retry lists the category again). `controllers.CommonsCategorySourceSpec` (the form's two labels and the box; saved with the one button,
   the review's summary and the lines' page; linked when ticked, not when unticked; a name without its namespace taken as the category; none refused;
   an organizer, a juror, another contest's admin, an inactive member refused, signed out sent to sign in; no
   CSRF token refused; nothing written).

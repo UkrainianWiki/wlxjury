@@ -82,7 +82,9 @@ object JobError {
     services.distribution.SourcePreview.ListGoneKey +
     // a Commons category source with no file, or over the files a version takes (R6b)
     services.distribution.RoundDistributionHandler.CategoryEmptyKey +
-    services.distribution.RoundDistributionHandler.CategoryTooLargeKey
+    services.distribution.RoundDistributionHandler.CategoryTooLargeKey +
+    // a Commons category source Commons failed to count or list (R6b)
+    services.distribution.RoundDistributionHandler.CategoryUnavailableKey
 
   /** A stored `job.error`; anything that isn't one of ours (an older row's exception text)
     * reads as [[UnknownKey]], so it is never shown.

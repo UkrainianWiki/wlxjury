@@ -408,8 +408,11 @@ A Commons category source (R6b, V122, `commons_category`) has its files listed o
 preview's) `prepare`, outside any transaction, then written as its version's lines by one step
 (`RoundDistributionHandler.intakeStep`): `job` → `round` → `round_source_input` (up to 100,000 lines in JDBC
 batches of 1,000, only while the version has none, read again under the round's lock); its lookup is then the
-list's above. "Distribute new files" on such a round writes a new version of the same source in its queueing
-transaction, as a save does: `round` → `round_source`.
+list's above. That step writes all the lines in one transaction, as saving a pasted list of 100,000 lines does
+(`RoundSourceSnapshot.write`, above), and is not split across steps: a version has all its lines or none, which is
+how the next run knows whether to list the category (`DistributionSource.needsIntake`); a split would need a
+"listed completely" mark on the version. "Distribute new files" on such a round writes a new version of the same
+source in its queueing transaction, as a save does: `round` → `round_source`.
 "Also add these files to the contest's files" (R6a, `RoundDistributionHandler.alsoToContest`,
 `ImageService.linkToContest`): a fill's Distribute step (a list source) or List step (extra files)
 links the files it admits after their `images` rows and before the round's own rows: `job` → `round`

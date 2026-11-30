@@ -396,7 +396,9 @@ class RoundService @Inject() (
                 distributeAfter = distributeAfter, fromReview = round.inReview,
                 // the waiting files are topped up by the distribute after the fill: only a distributed round's
                 topUpWaiting = topUpWaiting && distributeAfter && !round.distributing && round.distribution > 0,
-                toContest = RoundService.ToContest(extras = extrasToContest),
+                // a Commons category read again keeps the round's "Also add these files to the contest's files"
+                toContest = RoundService.ToContest(list = newFiles && RoundService.categoryToContest(roundId),
+                  extras = extrasToContest),
                 underLocks = { s =>
                   before = if (round.distributing) RoundChanges.snapshot(roundId)(s).map(_._2) else None
                   // a Commons category source (R6b): its category read again, as a new version of the same source,
@@ -784,6 +786,19 @@ object RoundService {
         (job.params \ RoundDistributionHandler.ExtrasToContestParam).asOpt[Boolean].contains(true))
         .logged(list = true, extras = true)
   }
+
+  /** A Commons category round's "Also add these files to the contest's files" (R6b): as the fill of its current
+    * version had it (the creation's, a re-apply's or the last reading's, each carrying it on), so that reading the
+    * category again ("Distribute new files", "Find the matching files again") keeps the round's choice. False for
+    * any other source.
+    */
+  def categoryToContest(roundId: Long)(implicit session: DBSession): Boolean =
+    DistributionSource.currentSource(roundId).exists { case (id, mode) =>
+      mode == RoundSourceSnapshot.CommonsCategory &&
+        JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
+          RoundDistributionHandler.Mode.Fill, sourceVersion = Some(id))
+          .exists(j => (j.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].contains(true))
+    }
 
   /** `stored` with the settings that choose a round's files taken from `edited` ([[Round.updateFilters]]'
     * columns), the rest kept: the merge of "Re-apply filters", of the source preview of a distributed

@@ -114,8 +114,9 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val inactive = userDao.create(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
         UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+        // the inactive member in the round's contest, where its membership is 'no'
         val denied = Seq(organizer -> contest.getId, juror -> contest.getId, outsider -> other.getId,
-          inactive -> other.getId).map { case (u, current) =>
+          inactive -> contest.getId).map { case (u, current) =>
           status(postAs(app, Some(u.email), fields(contest.getId), Secured.CurrentContestId -> current.toString))
         }
         val signedOut = postAs(app, None, fields(contest.getId))

@@ -20,7 +20,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   files**. With **Either category** under **More category options**, the files of both categories are
   taken; with the other options the second category filters them as it does for any source. A category
   can give at most 100,000 files: the round's search for files stops with a message if it has more,
-  or if it has none. When you press **Save and find matching files**, the round's search for files
+  or if it has none. A category that only redirects to another one (it has {{Category redirect}}) is
+  read as it is, usually with no files: enter the category it redirects to. When you press **Save and find matching files**, the round's search for files
   lists the category's files on Commons and checks each one as a [file list](#a-file-list)'s line is
   checked, with the same filters, upload dates and conflicts of interest. Step 2 links the files
   found, with their statuses, as for a file list: **Eligible**, **Not eligible** (marked deleted on
@@ -333,8 +334,10 @@ distribution of these files to the round's jurors, by the same filters as before
 A round whose source is a [Commons category](#a-commons-category) reads the category on Commons again
 each time: **Distribute N new files**, and **Find the matching files again** on the Rounds page, save
 a new reading of the category and add its eligible files that the round doesn't have yet. Files that
-left the category since stay in the round. **Count** counts only the files of the last reading (it
-doesn't ask Commons), so it may show fewer files than the distribution then takes.
+left the category since stay in the round. The round keeps its choice of **Also add these files to the
+contest's files**, as made when the round was saved or its filters last re-applied: if it was ticked,
+the new files from outside the contest join the contest's files too. **Count** counts only the files of the last reading (it doesn't ask Commons), so
+it may show fewer files than the distribution then takes.
 
 The round keeps its own settings. For example, a next round whose files were taken from this
 round by its score keeps the rule it started with.

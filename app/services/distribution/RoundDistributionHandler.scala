@@ -2,7 +2,8 @@ package services.distribution
 
 import db.scalikejdbc._
 import org.intracer.wmua.cmd.DistributeImages
-import org.intracer.wmua.{AverageRule, BinaryOrder, Image, ImageWithRating, RejectedMode, UploadWindow, Vote}
+import org.intracer.wmua.{AverageRule, BinaryOrder, CategoryRule, Image, ImageWithRating, RejectedMode, UploadWindow,
+  Vote}
 import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc._
@@ -301,7 +302,21 @@ class RoundDistributionHandler @Inject() (
       "uploadsUnknown" -> st.pruned.uploads.unknown, "uploadsNoTime" -> st.pruned.uploads.noTime)
   }
 
-  override def prepare(job: Job): Unit =
+  override def prepare(job: Job): Unit = {
+    // a Commons category version still to list (R6b): its file counts asked before the context reads any
+    // category; refused (over the limit, Commons failing): nothing else prepared, the step fails the job
+    val counted = stateOf(job).phase == Phase.Resolve && (job.params \ "sourceId").asOpt[Long].exists { sourceId =>
+      Round.findById(roundIdOf(job)).exists { round =>
+        val pending = !intakeChunks.get(job.id).exists(_.sourceId == sourceId) &&
+          DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId))
+        if (pending) intakeCount(round, sourceId, None).foreach(intakeChunks.put(job.id, _))
+        pending
+      }
+    }
+    if (!intakeChunks.get(job.id).exists(c => c.over || c.unavailable)) prepareSteps(job, counted)
+  }
+
+  private def prepareSteps(job: Job, counted: Boolean): Unit =
     // refused: nothing to prepare, the step fails the job with the refusal
     contextOf(job).foreach { c =>
       val st = stateOf(job)
@@ -310,7 +325,7 @@ class RoundDistributionHandler @Inject() (
       // the list's next lines, looked up on Commons here, outside any transaction
       if (st.phase == Phase.Resolve) c.listSource.foreach { sourceId =>
         // a Commons category's files, listed first as the version's lines (R6b)
-        nextIntakeChunk(c.round, sourceId, intakeChunks.get(job.id)).foreach(intakeChunks.put(job.id, _))
+        nextIntakeChunk(c.round, sourceId, intakeChunks.get(job.id), counted).foreach(intakeChunks.put(job.id, _))
         nextResolveChunk(c.round, sourceId, resolveChunks.get(job.id)).foreach(resolveChunks.put(job.id, _))
       }
       // the candidates' first uploads not known yet (the round's upload-date rule, V121), looked up
@@ -335,21 +350,38 @@ class RoundDistributionHandler @Inject() (
   /** A Commons category version's files (R6b), listed on Commons, if the version still needs them
     * ([[DistributionSource.needsIntake]]: no line yet) and `current` doesn't hold them: read outside any
     * transaction, by a handler's `prepare`, a request per [[IntakePage]] files. The categories are the round's
-    * ([[RoundSourceSnapshot.intakeCategories]]); each one's file count is asked first, and none is listed when
-    * one has over [[RoundSourceSnapshot.MaxLines]] files. Shared by the fill's `resolve` and the source preview's
-    * ([[RoundSourcePreviewHandler]]).
+    * ([[RoundSourceSnapshot.intakeCategories]]); each one's file count is asked first ([[intakeCount]], unless
+    * `counted`: the caller asked it), and none is listed when one has over [[RoundSourceSnapshot.MaxLines]] files.
+    * Commons failing: a chunk refusing with [[RoundDistributionHandler.CategoryUnavailableKey]]. Shared by the
+    * fill's `resolve` and the source preview's ([[RoundSourcePreviewHandler]]).
     */
-  private[distribution] def nextIntakeChunk(round: Round, sourceId: Long, current: Option[IntakeChunk]): Option[IntakeChunk] =
+  private[distribution] def nextIntakeChunk(round: Round, sourceId: Long, current: Option[IntakeChunk],
+      counted: Boolean = false): Option[IntakeChunk] =
     if (current.exists(_.sourceId == sourceId) || !DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId))) None
-    else Some(intakeChunk(round, sourceId))
+    else Some((if (counted) None else intakeCount(round, sourceId, None)).getOrElse(intakeChunk(round, sourceId)))
+
+  /** The file counts of a Commons category version still to list (R6b), asked before anything lists a category:
+    * by a handler's `prepare` before it builds its context, which reads the round's category rule
+    * ([[RoundDistributionHandler.filterRuleOf]]: "in both"'s or "leave out"'s second category), so a version over
+    * [[RoundSourceSnapshot.MaxLines]] files is refused without reading a whole category. Some(chunk) refusing
+    * ([[intakeRefusal]]): over the limit, or Commons failing; None: within it, no intake to do, or `current`
+    * already holds this version's chunk.
+    */
+  private[distribution] def intakeCount(round: Round, sourceId: Long, current: Option[IntakeChunk]): Option[IntakeChunk] =
+    if (current.exists(_.sourceId == sourceId) || !DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId))) None
+    else {
+      val categories = RoundSourceSnapshot.intakeCategories(round)
+      fromCommons(round, sourceId, categories) {
+        // a category Commons counts over the limit: not listed (a version takes at most MaxLines files)
+        val counted = categories.flatMap(commons.categoryFileCount).maxOption.getOrElse(0L)
+        Option.when(counted > RoundSourceSnapshot.MaxLines)(IntakeChunk(sourceId, categories, Nil, over = true))
+      }(chunk => Some(chunk))
+    }
 
   private def intakeChunk(round: Round, sourceId: Long): IntakeChunk = {
     val categories = RoundSourceSnapshot.intakeCategories(round)
     val max = RoundSourceSnapshot.MaxLines
-    // a category Commons counts over the limit: not listed (a version takes at most `max` files)
-    val counted = categories.flatMap(commons.categoryFileCount).maxOption.getOrElse(0L)
-    if (counted > max) IntakeChunk(sourceId, categories, Nil, over = true)
-    else {
+    fromCommons(round, sourceId, categories) {
       // the files of each category, each once (by page id), in Commons' order; stopped past the limit
       val files = mutable.LinkedHashMap.empty[Long, String]
       categories.foreach { category =>
@@ -361,32 +393,60 @@ class RoundDistributionHandler @Inject() (
         }
       }
       IntakeChunk(sourceId, categories, files.values.toSeq.take(max), over = files.size > max)
-    }
+    }(identity)
   }
+
+  /** `read` from Commons; Commons failing (an API error, a timeout): logged by its class at WARN (no text), and
+    * `failed` of a chunk refusing with [[RoundDistributionHandler.CategoryUnavailableKey]]. Retry reads again.
+    */
+  private def fromCommons[A](round: Round, sourceId: Long, categories: Seq[String])(read: => A)(
+      failed: IntakeChunk => A): A =
+    try read
+    catch {
+      case NonFatal(e) =>
+        logger.warn(s"Round ${round.getId}: Commons category source $sourceId not read from Commons " +
+          s"(${e.getClass.getSimpleName})")
+        failed(IntakeChunk(sourceId, categories, Nil, over = false, unavailable = true))
+    }
+
+  /** The refusal of a listed or counted chunk (R6b), if it refuses: Commons failing, over the limit, or no file. */
+  private[distribution] def intakeRefusal(chunk: IntakeChunk): Option[JobError] =
+    if (chunk.unavailable) Some(JobError(CategoryUnavailableKey, Seq(chunk.categories.mkString(", "))))
+    else if (chunk.over)
+      Some(JobError(CategoryTooLargeKey, Seq(chunk.categories.mkString(", "), RoundSourceSnapshot.MaxLines.toString)))
+    else if (chunk.titles.isEmpty) Some(JobError(CategoryEmptyKey, Seq(chunk.categories.mkString(", "))))
+    else None
+
+  /** The refusal [[intakeCount]] prepared for a job's Commons category version still to list (R6b), if any: the
+    * step fails with it before building its context, so no category is read.
+    */
+  private[distribution] def countRefusal(chunk: Option[IntakeChunk])(implicit session: DBSession): Option[JobError] =
+    chunk.filter(c => c.over || c.unavailable).filter(c => DistributionSource.needsIntake(c.sourceId)).flatMap(intakeRefusal)
 
   /** One step of a Commons category version's intake (R6b): the files [[nextIntakeChunk]] listed written as the
     * version's lines, `pending`, so that [[resolveStep]] looks them up as a pasted list's; under the round's lock,
     * only while the version has no line ([[DistributionSource.needsIntake]]: a repeated step writes nothing).
-    * Refused with a key, nothing written: categories with no file, or one over [[RoundSourceSnapshot.MaxLines]]
-    * files. Lock order: the caller's `job`, `round`, `round_source_input`.
+    * Refused with a key, nothing written ([[intakeRefusal]]): Commons failing, categories with no file, or over
+    * [[RoundSourceSnapshot.MaxLines]] files. All its lines in this one step (up to 100,000 rows, as a pasted list's
+    * save writes its lines in one transaction; db practices): a version has all its lines or none, which
+    * [[DistributionSource.needsIntake]] reads. Lock order: the caller's `job`, `round`, `round_source_input`.
     */
   private[distribution] def intakeStep(roundId: Long, sourceId: Long, chunk: Option[IntakeChunk])(implicit
       session: DBSession): IntakeStep =
     if (!DistributionSource.needsIntake(sourceId)) IntakeStep.Unneeded
     else chunk.filter(_.sourceId == sourceId) match {
       case None => IntakeStep.NotPrepared
-      case Some(listed) if listed.over =>
-        IntakeStep.Refused(JobError(CategoryTooLargeKey, Seq(listed.categories.mkString(", "), RoundSourceSnapshot.MaxLines.toString)))
-      case Some(listed) if listed.titles.isEmpty =>
-        IntakeStep.Refused(JobError(CategoryEmptyKey, Seq(listed.categories.mkString(", "))))
-      case Some(listed) =>
-        RoundWrites.lock(Seq(roundId))
-        // read again under the round's lock
-        if (!DistributionSource.needsIntake(sourceId)) IntakeStep.Unneeded
-        else {
-          RoundSourceSnapshot.writeLines(sourceId, listed.titles)
-          IntakeStep.Listed(listed.titles.size)
-        }
+      case Some(listed) => intakeRefusal(listed) match {
+        case Some(error) => IntakeStep.Refused(error)
+        case None =>
+          RoundWrites.lock(Seq(roundId))
+          // read again under the round's lock
+          if (!DistributionSource.needsIntake(sourceId)) IntakeStep.Unneeded
+          else {
+            RoundSourceSnapshot.writeLines(sourceId, listed.titles)
+            IntakeStep.Listed(listed.titles.size)
+          }
+      }
     }
 
   /** The job's context, built once per run; or the refusal of the round's rounds to leave out
@@ -427,14 +487,15 @@ class RoundDistributionHandler @Inject() (
   protected def beforePrune(round: Round, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
   protected def afterInsert(round: Round, rows: Seq[Vote])(implicit session: DBSession): Unit = ()
 
-  /** The files of `round`'s category rule (its first and second operands), read from Commons now,
-    * uncached, as a fill reads them ([[contextFor]] without `categoryIds`): the source preview
+  /** The files of `round`'s category rule (its first and second operands) as the version `sourceId` filters by
+    * them ([[RoundDistributionHandler.filterRuleOf]]: a Commons category's, its second category only), read from
+    * Commons now, uncached, as a fill reads them ([[contextFor]] without `categoryIds`): the source preview
     * ([[RoundSourcePreviewHandler]]) reads them once per run, outside any transaction, and builds its
     * two contexts (with and without the conflicts of interest) from the same files.
     */
-  private[distribution] def freshCategoryIds(round: Round): (Iterable[Long], Iterable[Long]) = {
-    val rule = round.categoryRule
-    rule.requireValid()
+  private[distribution] def freshCategoryIds(round: Round, sourceId: Option[Long]): (Iterable[Long], Iterable[Long]) = {
+    round.categoryRule.requireValid()
+    val rule = RoundDistributionHandler.filterRuleOf(round.categoryRule, sourceId)
     (distributeImages.categoryFileIds(rule.first), distributeImages.categoryFileIds(rule.second))
   }
 
@@ -479,11 +540,15 @@ class RoundDistributionHandler @Inject() (
     if (checkJurors && !countOnly) DistributeImages.checkJury(round, jurors)
     val categoryRule = round.categoryRule
     if (!distribute) categoryRule.requireValid()
+    val listSource = if (jobSource) sourceId else round.id.flatMap(DistributionSource.currentList(_))
+    // a Commons category version's files are its categories' (R6b): only "in both"'s or "leave out"'s second
+    // category is read
+    val filterRule = RoundDistributionHandler.filterRuleOf(categoryRule, listSource)
     // from Commons: a distribute applies no filter, so it fetches none (and runs while Commons is down)
     val (firstCategoryIds, secondCategoryIds) =
       if (distribute) (Nil, Nil)
       else categoryIds.getOrElse(
-        (distributeImages.categoryFileIds(categoryRule.first), distributeImages.categoryFileIds(categoryRule.second)))
+        (distributeImages.categoryFileIds(filterRule.first), distributeImages.categoryFileIds(filterRule.second)))
     val prev = prevRounds.headOption
     val perImage = if (round.distribution == 0) jurors.size else round.distribution
     // read once per job run: a membership changed later applies to the next distribution
@@ -507,7 +572,7 @@ class RoundDistributionHandler @Inject() (
       perImage = perImage,
       // The preview needs every passing source row until it has applied and counted the vote filters.
       filter = distributeImages.perImageFilters(imageRound, prevRounds, firstCategoryIds, secondCategoryIds, coi.keySet,
-        distinctFiles = voteSelection.isEmpty),
+        distinctFiles = voteSelection.isEmpty, filterRule = Some(filterRule)),
       coi = coi,
       votes = votes,
       topN = prev.flatMap(_ => round.topImages),
@@ -515,7 +580,7 @@ class RoundDistributionHandler @Inject() (
       topOrder = prev.filter(_.isBinary).flatMap(_ => round.topBinaryOrder),
       categoryId =
         if (prevRounds.isEmpty) ContestJuryJdbc.findById(round.contestId).flatMap(_.categoryId) else None,
-      listSource = if (jobSource) sourceId else round.id.flatMap(DistributionSource.currentList),
+      listSource = listSource,
       // a file's row of each previous round is scored by that round's ([[DistributionSource.rank]])
       denominators = prevRounds.map(p => p.getId -> denominatorOf(p)),
       excluded = excluded,
@@ -796,6 +861,14 @@ class RoundDistributionHandler @Inject() (
     if (!sourceIsCurrent(job))
       return refused(job, ExcludeRoundsRefused(ExcludeRoundsRefusal("round.source.stale"),
         "round source changed since job was queued"))
+    // a Commons category version refused by its count (R6b): before the context, which would read a category
+    val countRefused = if (stateOf(job).phase == Phase.Resolve) countRefusal(intakeChunks.get(job.id)) else None
+    countRefused match {
+      case Some(error) =>
+        logger.warn(s"Job ${job.id} (${job.kind}): round $roundId's category source refused: ${error.key}")
+        return StepResult.Failed(error, Json.toJsObject(stateOf(job)), progress(stateOf(job)))
+      case None => ()
+    }
     val c = contextOf(job) match {
       case Right(context) => context
       case Left(refusal)  => return refused(job, refusal)
@@ -1578,8 +1651,9 @@ class RoundDistributionHandler @Inject() (
     * only a tie at N. Accepted (maintainer, 2026-11-26).
     */
   private[distribution] def pickerCategoryIds(round: Round): (Iterable[Long], Iterable[Long]) = {
-    val rule = round.categoryRule
-    rule.requireValid()
+    round.categoryRule.requireValid()
+    // by the rule its context filters with: its current version's ([[contextFor]] without a job's source)
+    val rule = RoundDistributionHandler.filterRuleOf(round.categoryRule, round.id.flatMap(DistributionSource.currentList(_)))
     (cachedCategoryIds(rule.first), cachedCategoryIds(rule.second))
   }
 
@@ -1836,7 +1910,8 @@ object RoundDistributionHandler {
     * categories, the files' titles in Commons' order (each file once), and whether they have more than
     * [[RoundSourceSnapshot.MaxLines]] files (`over`: then not all are listed).
     */
-  final case class IntakeChunk(sourceId: Long, categories: Seq[String], titles: Seq[String], over: Boolean)
+  final case class IntakeChunk(sourceId: Long, categories: Seq[String], titles: Seq[String], over: Boolean,
+      unavailable: Boolean = false)
 
   /** Files per request of a Commons category's listing (the API's limit without `apihighlimits`). */
   val IntakePage = 500
@@ -1846,6 +1921,17 @@ object RoundDistributionHandler {
 
   /** A Commons category source over the files a version takes (R6b): the job fails, nothing written. */
   val CategoryTooLargeKey = "round.source.commons.category.too.large"
+
+  /** A Commons category source Commons failed to count or list (an API error, a timeout; R6b): the job fails,
+    * nothing written; Retry reads it again.
+    */
+  val CategoryUnavailableKey = "round.source.commons.category.unavailable"
+
+  /** The category rule that filters the files of the version `sourceId` ([[RoundSourceSnapshot.filterRule]]; none:
+    * the round's rule).
+    */
+  def filterRuleOf(rule: CategoryRule, sourceId: Option[Long]): CategoryRule =
+    RoundSourceSnapshot.filterRule(rule, sourceId.flatMap(DistributionSource.sourceMode(_)))
 
   /** What one step of a Commons category version's intake did ([[RoundDistributionHandler.intakeStep]]): the
     * version needs none (it has its lines), the listed files were not prepared, they were written as that many
@@ -2258,6 +2344,10 @@ object DistributionSource {
   def currentSource(roundId: Long)(implicit session: DBSession = AutoSession): Option[(Long, String)] =
     sql"SELECT id, mode FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL ORDER BY id DESC LIMIT 1"
       .map(rs => rs.long(1) -> rs.string(2)).single()
+
+  /** The mode of the version `sourceId` (any: applied or proposed). */
+  def sourceMode(sourceId: Long)(implicit session: DBSession = AutoSession): Option[String] =
+    sql"SELECT mode FROM round_source WHERE id = $sourceId".map(_.string(1)).single()
 
   /** The round's current version if it has lines and checked files: a pasted or uploaded list, or a Commons
     * category's files (R6b, [[RoundSourceSnapshot.Checked]]).
