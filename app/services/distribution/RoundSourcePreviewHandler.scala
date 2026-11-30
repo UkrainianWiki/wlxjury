@@ -15,18 +15,29 @@ import scala.collection.concurrent.TrieMap
   * (RoundDistributionHandler's `contextFor`, `nextWindow`, `candidates`, `eligibleFilter` (the per-image filters
   * and the upload-date rule, V121) and ranking, opened to this
   * package) as a re-apply's fill does (D17), and classifies the round's `round_image` rows. It never
-  * writes `round_image`, `vote`, the round's settings or status, and freezes no round: every step but
-  * `uploads` reads plainly, in its short transaction, with only its own job row locked.
+  * writes `round_image`, `vote`, the round's settings or status, and freezes no round: every step but a
+  * list's `resolve` and `uploads` reads plainly, in its short transaction, with only its own job row locked. A
+  * `resolve` step (below) locks the round, the files whose first upload it records (`images`), and writes the
+  * version's `round_source_file` and `round_source_input` rows, a new eligible file's shared `images` row and
+  * first uploads.
   *
-  * Phases, each step one window in one transaction: `uploads` (a round with an upload-date rule: the first
-  * uploads not checked yet of the candidates and the round's own files, looked up in [[prepare]] and recorded
-  * as the fill's `uploads` step records them, the round locked, then the files: facts about Commons files,
-  * not membership; R4's apply does the same first, so both judge by the same facts), `rank` (a top-N only: its rankings), `added`
-  * (pass A: the files a fill would add now), `members` (pass B: the round's rows by page id, each
+  * Phases, each step one window in one transaction: `resolve` (a list only: its proposed version's lines
+  * looked up on Commons, a chunk per step, with the fill's own code), `uploads` (a round with an upload-date rule:
+  * the first uploads not checked yet of the candidates and the round's own files, looked up in [[prepare]] and
+  * recorded as the fill's `uploads` step records them, the round locked, then the files: facts about Commons
+  * files, not membership; R4's apply does the same first, so both judge by the same facts), `rank` (a top-N only:
+  * its rankings), `added` (pass A: the files a fill would add now), `members` (pass B: the round's rows by page id, each
   * classified, [[SourcePreview.Category]]); then done, with the fingerprint (§5). The contexts are
-  * built in [[prepare]], outside any transaction, with the category files read fresh from Commons.
+  * built in [[prepare]], outside any transaction, with the category files read fresh from Commons, and so
+  * are a list's next lines.
   *
-  * A list source is R2b's PR 2: refused before a job is queued ([[SourcePreviewService]]).
+  * A list preview (R2b PR 2, V120) evaluates the proposed version its POST wrote with the job
+  * ([[RoundSourceSnapshot.proposedOf]]): `resolve` decides its files' dispositions by the proposed context and,
+  * like a fill's lookup, inserts a shared `images` row only for a new eligible file, under the round's lock
+  * (job, round, images, `round_source_file`, `round_source_input`), changing no membership. A Cancel deletes
+  * the version; a failure keeps it for Retry. A version deleted while its preview runs (a rollback's `DELETE`, a
+  * hand's) fails the run with [[SourcePreview.ListGoneKey]], checked at each step and again before Done: its
+  * lookup would otherwise find no line pending and its passes classify the round against an empty list.
   */
 @Singleton
 class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandler) extends JobHandler with Logging {
@@ -37,6 +48,9 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   val kind: String = SourcePreview.Kind
 
   private val prepared = TrieMap.empty[Long, Either[JobError, Prepared]]
+
+  /** A list preview's next lines of its proposed version and their files on Commons, for its next `resolve` step. */
+  private val resolveChunks = TrieMap.empty[Long, RoundDistributionHandler.ResolveChunk]
 
   /** The next `uploads` step's lookup, per job. */
   private val uploadChunks = TrieMap.empty[Long, RoundDistributionHandler.UploadChunk]
@@ -63,7 +77,13 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   override def prepare(job: Job): Unit = {
     if (!prepared.contains(job.id)) prepared.put(job.id, build(job))
     val st = SourcePreview.stateOf(job)
-    // the first uploads not checked yet, looked up on Commons here, outside any transaction
+    // a list's next lines, looked up on Commons here, outside any transaction
+    if (st.phase == Phase.Resolve) prepared.get(job.id).foreach {
+      case Right(p) => p.c.listSource.foreach(sourceId =>
+        distribution.nextResolveChunk(p.c.round, sourceId, resolveChunks.get(job.id)).foreach(resolveChunks.put(job.id, _)))
+      case Left(_) => ()
+    }
+    // the first uploads not checked yet, likewise
     if (st.phase == Phase.Uploads) prepared.get(job.id).foreach {
       case Right(p) if p.c.upload.isDefined && !uploadChunks.get(job.id).exists(_.cursor == st.cursor) =>
         uploadChunks.put(job.id, distribution.uploadChunk(p.c, st.cursor, members = Some(p.roundId)))
@@ -73,26 +93,36 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
 
   override def forget(jobId: Long): Unit = {
     prepared.remove(jobId)
+    resolveChunks.remove(jobId)
     uploadChunks.remove(jobId)
   }
 
-  /** The job's contexts, or the refusal of its rounds to leave out (a job's failure with its key). */
+  /** The job's contexts, or the refusal of its rounds to leave out (a job's failure with its key); a list
+    * preview's whose proposed version is no longer kept fails with [[SourcePreview.ListGoneKey]].
+    */
   private def build(job: Job): Either[JobError, Prepared] = {
     val roundId = SourcePreview.roundIdOf(job)
     val stored = Round.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
-    try Right(prepare(stored, SourcePreview.proposedOf(job, stored),
-      Some(RoundDistributionHandler.jobAverageRules(job)), Some(RoundDistributionHandler.jobRejectedMode(job))))
-    catch {
-      case refused: RoundDistributionHandler.ExcludeRoundsRefused =>
-        logger.warn(s"Job ${job.id} (${job.kind}): round $roundId's preview refused: ${refused.text}")
-        Left(JobError(refused.refusal.key, refused.refusal.args))
-    }
+    val list = SourcePreview.sourceModeOf(job).contains("list")
+    val source = if (list) RoundSourceSnapshot.proposedOf(job.id) else None
+    if (list && source.isEmpty) {
+      logger.warn(s"Job ${job.id} (${job.kind}): round $roundId's proposed list version is no longer kept")
+      Left(JobError(SourcePreview.ListGoneKey))
+    } else
+      try Right(prepare(stored, SourcePreview.proposedOf(job, stored),
+        Some(RoundDistributionHandler.jobAverageRules(job)), Some(RoundDistributionHandler.jobRejectedMode(job)), source))
+      catch {
+        case refused: RoundDistributionHandler.ExcludeRoundsRefused =>
+          logger.warn(s"Job ${job.id} (${job.kind}): round $roundId's preview refused: ${refused.text}")
+          Left(JobError(refused.refusal.key, refused.refusal.args))
+      }
   }
 
   /** The contexts of `proposed` (the round with the proposed filters): the fill's, read only
-    * (`countOnly`: no busy or jury checks; `jobSource`: no fallback to the current list), and, with
-    * conflicts of interest left out and some in the contest, the same without leaving them out. The
-    * category files are read once, fresh, here, outside any transaction.
+    * (`countOnly`: no busy or jury checks; `jobSource`: no fallback to the current list, a list preview's
+    * source its proposed version `proposedSource`), and, with conflicts of interest left out and some in the
+    * contest, the same without leaving them out. The category files are read once, fresh, here, outside any
+    * transaction.
     */
   private[distribution] def prepare(stored: Round, proposed: Round,
       averageRules: Option[Long => org.intracer.wmua.AverageRule],
@@ -113,6 +143,8 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       // prepared for no run of ours (forgotten meanwhile): the next turn prepares it
       case None => StepResult.Continue(job.state, progress(st))
       case Some(Left(error)) => StepResult.Failed(error, job.state, progress(st))
+      // a list's proposed version no longer kept: before the step, so neither the lookup nor a pass runs on it
+      case Some(Right(p)) if listGone(job, p) => gone(job, p, st)
       // Commons answered none of the lookup's requests: failed at its cursor, as a fill's (Retry starts again)
       case Some(Right(_)) if st.phase == Phase.Uploads && uploadChunks.get(job.id).exists(c => c.cursor == st.cursor &&
           c.uploads.allFailed) =>
@@ -120,8 +152,10 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         StepResult.Failed(JobError(services.imports.FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference),
           job.state, progress(st))
       case Some(Right(p)) =>
-        val next = advance(p, st, uploadChunks.get(job.id))
+        val next = advance(p, st, resolveChunks.get(job.id), uploadChunks.get(job.id))
         if (next.phase != Phase.Done) StepResult.Continue(Json.toJsObject(next), progress(next))
+        // and once more before Done (read in the step's transaction)
+        else if (listGone(job, p)) gone(job, p, st)
         else {
           val base = SourcePreview.baseOf(job)
           // a list's: its proposed version (V120)
@@ -142,37 +176,90 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     }
   }
 
+  /** A list preview whose proposed version is no longer its own (deleted, so none): the version its run was
+    * prepared with.
+    */
+  private def listGone(job: Job, p: Prepared)(implicit session: DBSession): Boolean =
+    p.c.listSource.isDefined && RoundSourceSnapshot.proposedOf(job.id) != p.c.listSource
+
+  private def gone(job: Job, p: Prepared, st: State): StepResult = {
+    logger.warn(s"Job ${job.id} (${job.kind}): round ${p.roundId}'s proposed list version is no longer kept")
+    StepResult.Failed(JobError(SourcePreview.ListGoneKey), job.state, progress(st))
+  }
+
   /** A Retry starts the preview again from the start (its contexts read again, so no part of it mixes two
-    * reads of the category or the votes); refused when a newer preview of the round exists.
+    * reads of the category or the votes; a list's proposed version looked up again,
+    * [[RoundSourceSnapshot.resetLookup]], under the round's lock: `job`, `round`, `round_source_file`,
+    * `round_source_input`); refused when a newer preview of the round exists, or a list's proposed version is no
+    * longer kept.
     */
   override def onRetry(job: Job, ctx: StepContext): JsObject = {
     implicit val session: DBSession = ctx.session
     forget(job.id)
     val roundId = SourcePreview.roundIdOf(job)
     if (SourcePreview.latestPreview(roundId).exists(_.id > job.id)) throw JobScheduler.RetryRefusal(SourcePreview.SupersededKey)
+    if (SourcePreview.sourceModeOf(job).contains("list")) {
+      Round.lock(Seq(roundId))
+      RoundSourceSnapshot.proposedOf(job.id) match {
+        case None         => throw JobScheduler.RetryRefusal(SourcePreview.ListGoneKey)
+        case Some(source) => RoundSourceSnapshot.resetLookup(source)
+      }
+    }
     // when this run starts, by the database's clock: a fill finished before it is in its result
     val now = sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs => db.scalikejdbc.DbTime.instantOpt(rs, 1)).single().flatten
     Json.toJsObject(initialState.copy(attemptStart = now.map(_.toEpochMilli)))
   }
 
-  private def progress(st: State) = Progress(done = Some(st.seen), total = st.total, unit = Some("images"))
-
-  /** One step: the next window of the state's phase, or the move to the next phase. `uploads`: the lookup
-    * [[prepare]] made for the `uploads` phase. `collect`: given every removal (`unvoted` and `voted`) of a
-    * `members` window (R4's recheck keeps them all; the state's lists stop at [[SourcePreview.MaxIds]]).
+  /** A Cancel (of a queued, running or failed preview) deletes a list's proposed version, under the round's
+    * lock: `job` (locked by the scheduler), `round`, `round_source` (its lines and files with it, by their keys).
     */
-  private[distribution] def advance(p: Prepared, st: State, uploads: Option[RoundDistributionHandler.UploadChunk] = None,
+  override def onCancelled(job: Job, ctx: StepContext): JsObject = {
+    implicit val session: DBSession = ctx.session
+    if (SourcePreview.sourceModeOf(job).contains("list")) {
+      Round.lock(Seq(SourcePreview.roundIdOf(job)))
+      RoundSourceSnapshot.deleteProposedOf(job.id)
+    }
+    job.state
+  }
+
+  private def progress(st: State) = Progress(done = Some(st.seen), total = st.total,
+    unit = Some(if (st.phase == Phase.Resolve) "lines" else "images"))
+
+  /** One step: the next window of the state's phase, or the move to the next phase. `chunk`: a list's next
+    * lines as [[prepare]] looked them up (the `resolve` phase); `uploads`: the lookup [[prepare]] made for the
+    * `uploads` phase. `collect`: given every removal (`unvoted` and `voted`) of a `members` window (R4's recheck
+    * keeps them all; the state's lists stop at [[SourcePreview.MaxIds]]).
+    */
+  private[distribution] def advance(p: Prepared, st: State, chunk: Option[RoundDistributionHandler.ResolveChunk] = None,
+      uploads: Option[RoundDistributionHandler.UploadChunk] = None,
       collect: Option[scala.collection.mutable.Buffer[Long]] = None)(implicit session: DBSession): State = {
     val c = p.c
     val roundId = p.roundId
     st.phase match {
+      // a list's proposed version, a chunk of its lines per step, with the fill's code; the lookup's progress set
+      // aside after it (the passes count their own)
+      case Phase.Resolve => c.listSource match {
+        case None => st.copy(phase = Phase.Uploads, cursor = 0L)
+        case Some(sourceId) =>
+          // the lines to look up, counted before the first chunk (a line found to name a file another line named
+          // becomes a duplicate, which the count leaves out: the progress never passes its total)
+          val total = st.total.orElse(Some(DistributionSource.lineCount(sourceId)))
+          distribution.resolveStep(roundId, sourceId, chunk, c, previewOnly = true) match {
+            case RoundDistributionHandler.ResolveStep.Finished =>
+              st.copy(phase = Phase.Uploads, cursor = 0L, seen = 0L, total = None)
+            // prepared for other lines: the next turn prepares these
+            case RoundDistributionHandler.ResolveStep.NotPrepared => st
+            case RoundDistributionHandler.ResolveStep.Resolved(lines, _) => st.copy(seen = st.seen + lines, total = total)
+          }
+      }
+
       // the first uploads not checked yet (a round with an upload-date rule), a chunk per step; then the passes
-      case Phase.Uploads if c.upload.isEmpty => st.copy(phase = Phase.Rank, cursor = 0L)
+      case Phase.Uploads if c.upload.isEmpty => afterUploads(p, st)
       case Phase.Uploads =>
         uploads.filter(_.cursor == st.cursor) match {
           // prepared for another position: the next turn prepares this one
           case None => st
-          case Some(chunk) if chunk.ids.isEmpty => st.copy(phase = Phase.Rank, cursor = 0L)
+          case Some(chunk) if chunk.ids.isEmpty => afterUploads(p, st)
           case Some(chunk) =>
             distribution.writeUploads(roundId, chunk, c)
             st.copy(cursor = chunk.ids.max)
@@ -298,15 +385,30 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   private def conflictsOfInterest(p: Prepared, rankedNoCoi: Option[Seq[Long]], roundId: Long, from: Long, to: Long,
       failing: Seq[Long])(implicit session: DBSession): Set[Long] =
     p.noCoi.filter(_ => failing.nonEmpty).fold(Set.empty[Long]) { noCoi =>
-      val passing: Set[Long] =
-        if (p.c.topN.isDefined) rankedNoCoi.getOrElse(Nil).toSet.intersect(failing.toSet)
-        // a file not checked yet counts as passing the date rule here: its conflict of interest is what fails it
-        else distribution.eligibleFilter(noCoi, unknownPasses = true)
-          .apply(distribution.candidates(noCoi, roundId, from, to, restrictTo = Some(failing))).map(_.pageId).toSet
-      if (passing.isEmpty) Set.empty
-      else ImageJdbc.findByPageIds(passing.toSeq).values
-        .filter(image => CoiMembers.matchOf(p.c.coi)(image.author).isDefined).map(_.pageId).toSet
+      def stored(ids: Iterable[Long]) = if (ids.isEmpty) Nil else ImageJdbc.findByPageIds(ids.toSeq).values.toSeq
+      // the files passing without the author exclusion, each with the author the filter judged; a file not checked
+      // yet counts as passing the date rule here: its conflict of interest is what fails it
+      val passing: Seq[org.intracer.wmua.Image] =
+        if (p.c.topN.isDefined) stored(rankedNoCoi.getOrElse(Nil).toSet.intersect(failing.toSet))
+        else noCoi.listSource match {
+          // a list's files not eligible too: its lookup decided them with the conflicts of interest left out, by
+          // the author Commons gave then (the version's checked file, which may differ from the shared row's)
+          case Some(sourceId) => distribution.eligibleFilter(noCoi, unknownPasses = true).apply(
+            DistributionSource.listCandidates(sourceId, roundId, from, to, noCoi.excluded, Some(failing), anyChecked = true))
+            .map(_.image)
+          case None => stored(distribution.eligibleFilter(noCoi, unknownPasses = true).apply(
+            distribution.candidates(noCoi, roundId, from, to, restrictTo = Some(failing))).map(_.pageId).distinct)
+        }
+      passing.filter(image => CoiMembers.matchOf(p.c.coi)(image.author).isDefined).map(_.pageId).toSet
     }
+
+  /** The `uploads` phase done: on to `rank`, with a list's version's files whose first upload is still not checked
+    * (`unknown`) that the round doesn't have, counted as "not checked yet" (a fill's `uploads` phase looks them up
+    * again, so an apply may add some of them, as the Added pass counts its own).
+    */
+  private def afterUploads(p: Prepared, st: State)(implicit session: DBSession): State =
+    st.copy(phase = Phase.Rank, cursor = 0L,
+      unchecked = st.unchecked + p.c.listSource.fold(0L)(RoundSourceSnapshot.uncheckedOutside(_, p.roundId)))
 
   /** The whole preview of `proposed` (the round `stored` with the proposed filters, canonical) in one
     * read-only session, as "Count new files" runs: the same steps as the job, with no job. For specs and
@@ -314,12 +416,15 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     * category files are read before the session. The rated previous rounds' rules and the rejected-by
     * mode: the rounds' own, as a job queued now records them.
     */
-  def computeAll(stored: Round, proposed: Round): State = {
-    val p = prepare(stored, proposed, None, None)
+  def computeAll(stored: Round, proposed: Round, proposedSource: Option[Long] = None): State = {
+    val p = prepare(stored, proposed, None, None, proposedSource)
     DB.readOnly { implicit session =>
-      // no lookup on Commons: the first uploads as recorded (a job's `uploads` step writes)
-      var st = initialState.copy(phase = Phase.Rank)
-      while (st.phase != Phase.Done) st = advance(p, st)
+      // a list's version looked up already: the lookup writes (a job's step), never this read
+      require(proposedSource.forall(id => !DistributionSource.hasPending(id)), "the proposed list is not looked up yet")
+      // from `resolve`, as the job: with no line pending it only reads; no lookup of first uploads on Commons (the
+      // first uploads as recorded: a job's `uploads` step writes), ending as the job's lookup ends
+      var st = initialState
+      while (st.phase != Phase.Done) st = if (st.phase == Phase.Uploads) afterUploads(p, st) else advance(p, st)
       st
     }
   }
@@ -337,10 +442,8 @@ object RoundSourcePreviewHandler {
     def roundId: Long = stored.getId
   }
 
-  /** A new preview's state: its first phase (a round with an upload-date rule looks its first uploads up there, any
-    * other moves on).
-    */
-  val initialState: SourcePreview.State = SourcePreview.State(SourcePreview.Phase.Uploads)
+  /** A new preview's state: its first phase (a list looks its lines up there, any other source moves on). */
+  val initialState: SourcePreview.State = SourcePreview.State(SourcePreview.Phase.Resolve)
 
   /** A window's rows by category ([[RoundSourcePreviewHandler.classifyWindow]]); `failing`: the removals, voted or
     * not (the caller reads their work); `in`: the rows `in` the round.

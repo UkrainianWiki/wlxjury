@@ -1,5 +1,6 @@
 @import controllers.{Global, PreviewView}
 @import db.scalikejdbc.User
+@import services.distribution.RoundSourceSnapshot
 @import services.distribution.SourcePreview.Category
 @(user: User, v: PreviewView)(implicit messages: Messages, req: RequestHeader)
 @* A source preview of a distributed round (R2b, RoundSourcePreviewController.page): while its job runs,
@@ -142,6 +143,18 @@
         </table>
         </div>
         @if(v.settings.isEmpty) { <p id="round-source-preview-settings-none">@Messages("round.source.preview.settings.none")</p> }
+
+        @* a list's proposed version (V120): its lines not found and its files not eligible, paged on the list's page *@
+        @for(list <- v.proposedList; sourceId <- list.id) {
+            <section class="mb-3" id="round-source-preview-list" aria-labelledby="round-source-preview-list-heading">
+                <h2 class="h6" id="round-source-preview-list-heading">@Messages("round.source.preview.list")</h2>
+                <ul class="mb-0">
+                    <li><a id="round-source-preview-list-notfound" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.NotFoundLines)">@Messages("round.source.show.notfound")@snippets.count(list.notFound)</a></li>
+                    <li><a id="round-source-preview-list-ineligible" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.Ineligible)">@Messages("round.source.show.ineligible")@snippets.count(list.ineligible)</a></li>
+                    <li><a id="round-source-preview-list-all" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.All)">@Messages("round.source.show.all")</a></li>
+                </ul>
+            </section>
+        }
 
         @if(v.takingFiles.nonEmpty || v.excluding.nonEmpty) {
             <div class="alert alert-warning" id="round-source-preview-affects">

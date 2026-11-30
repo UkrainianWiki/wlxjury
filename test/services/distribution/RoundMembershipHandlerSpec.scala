@@ -792,4 +792,43 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (st.removals.deltas must beEmpty) and (sourceDq(r) must beEmpty) and (roundState(r) === OpenState)
     }
   }
+
+  "a list's change" should {
+    "promote the preview's version, keep three applied versions at Done (the base until then), and fill from the new list" in {
+      val commons = new services.imports.FakeCommonsSource((1L to 12L).map(i => services.imports.FakeFile(images(Seq(i)).head)))
+      val s = new Setup(commons = commons)
+      val (contest, jurors, admin) = contestOf()
+      def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
+      val r = s.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
+        jurors.map(_.getId), createdBy = admin.id, review = false, explicitSource = Some("list"),
+        sourceList = Some(titles(5, 6, 7))).round.getId
+      def versions = DB.readOnly(implicit autoSession =>
+        sql"SELECT id, preview_job_id FROM round_source WHERE round_id = $r ORDER BY id".map(rs => rs.long(1) -> rs.longOpt(2)).list())
+      val v1 = versions.head._1
+      // two more applied versions: three kept
+      DB.localTx { implicit autoSession =>
+        RoundWrites.lock(Seq(r))
+        RoundSourceSnapshot.write(r, contest.getId, admin.getId, "all", None)
+        RoundSourceSnapshot.write(r, contest.getId, admin.getId, "all", None)
+      }
+      val pv = JobJdbc.findById(s.previews.start(proposed(round(r), identity), "list", admin.id, Some(titles(5, 6, 8)))
+        .asInstanceOf[SourcePreviewService.Started].job.id).get
+      val proposedVersion = RoundSourceSnapshot.proposedOf(pv.id)
+      val atCommit = mutable.Buffer.empty[Seq[(Long, Option[Long])]]
+      s.membership.afterPhases(RoundMembershipHandler.Phase.Commit) = () => atCommit += versions
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Wrong list"))
+      val fill = fills(r).last
+      val pst = SourcePreview.stateOf(pv)
+      (pv.status === JobStatus.Done) and (pst.diff.ids(Category.Unvoted) === Seq(7L)) and
+        (pst.diff.ids(Category.Added) === Seq(8L)) and (proposedVersion must beSome) and (job.status === JobStatus.Done) and
+        // at commit: promoted, the base and the older versions still kept (the undo's)
+        (atCommit.toSeq.map(_.map(_._1)) === Seq(Seq(v1, v1 + 1, v1 + 2, proposedVersion.get))) and
+        (atCommit.headOption.exists(_.forall(_._2.isEmpty)) must beTrue) and
+        // at Done: three applied versions, the promoted one current
+        (versions === Seq(v1 + 1, v1 + 2, proposedVersion.get).map(_ -> None)) and
+        (DistributionSource.currentSource(r) === proposedVersion.map(_ -> "list")) and
+        (sourceDq(r) === Seq(7L)) and ((fill.params \ "sourceId").asOpt[Long] === proposedVersion) and
+        (RoundDistributionHandler.imagesAdded(fill) === 1L) and (ins(r).toSet === Set(5L, 6L, 8L))
+    }
+  }
 }

@@ -219,6 +219,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundSourcePreviewController.scala" -> (1, "othersVotesSeen: a source preview's page, form, POST and " +
       "apply, the edit link (mayEditSource) and the review page's latest-change line (latestChange): its voted and unvoted " +
       "files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
+    "app/controllers/RoundSourceController.scala" -> (1, "a source preview's proposed file list (V120): its preview page's " +
+      "visibility, 404 to a juror of the open round"),
     "app/views/roundStat.scala.html" -> (1, "the statistics' comments report link: the viewer's own list in an open round they judge"),
     "app/controllers/RoundController.scala" -> (2, "the statistics' entries of the round stopped, started again or closed by " +
       "a juror of it: none for a juror of the open round; the round form's cut control's link to the previous round's " +

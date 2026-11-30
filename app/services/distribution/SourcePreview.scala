@@ -29,6 +29,9 @@ object SourcePreview {
   /** A Retry refused: a newer preview of the round exists (§3, Gate). */
   val SupersededKey = "round.source.preview.retry.superseded"
 
+  /** A list preview's proposed version is no longer kept (§3, Gate): its Retry refused, its run failed. */
+  val ListGoneKey = "round.source.preview.list.gone"
+
   /** The ids kept per category (the first, ascending); counts stay exact. */
   val MaxIds = 2000
 
@@ -167,6 +170,8 @@ object SourcePreview {
       Category.Removals.forall(c => preview.digests.getOrElse(c, Digest.empty) == now.digests.getOrElse(c, Digest.empty))
 
   object Phase {
+    /** A list's proposed version looked up on Commons (R2b PR 2, V120); any other source moves on at once. */
+    val Resolve = "resolve"
     /** The first uploads not checked yet of the candidates and the round's own files, looked up on Commons (a
       * round with an upload-date rule, V121; as the fill's and R4's apply's `uploads`): the preview and the
       * apply judge by the same facts.
