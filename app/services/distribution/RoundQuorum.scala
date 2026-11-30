@@ -266,14 +266,16 @@ object RoundQuorum {
     }
   }
 
-  /** Per round file with eligible jurors' rows only in `vote_aside` (a file restored with a juror's row still set
-    * aside: rare), how many such jurors.
+  /** Per acted-on round file ([[actedOn]]) with eligible jurors' rows only in `vote_aside` (a file restored with a
+    * juror's row still set aside: rare), how many such jurors. Files the change doesn't act on (disqualified, deleted)
+    * are left out: their aside rows are many in a large round, and the buckets read only acted-on files.
     */
-  private def asideHeld(roundId: Long, ids: Seq[Long])(implicit session: DBSession): Map[Long, Int] =
+  private[distribution] def asideHeld(roundId: Long, ids: Seq[Long])(implicit session: DBSession): Map[Long, Int] =
     if (ids.isEmpty) Map.empty
     else
       sql"""SELECT a.page_id, COUNT(DISTINCT a.jury_id) FROM vote_aside a
-            WHERE a.round_id = $roundId AND a.jury_id IN ($ids)
+            JOIN round_image ri ON ri.round_id = a.round_id AND ri.page_id = a.page_id
+            WHERE a.round_id = $roundId AND a.jury_id IN ($ids) AND ${actedOn(roundId)}
               AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.round_id = $roundId AND v.page_id = a.page_id
                               AND v.jury_id = a.jury_id)
             GROUP BY a.page_id""".map(rs => rs.long(1) -> rs.int(2)).list().toMap

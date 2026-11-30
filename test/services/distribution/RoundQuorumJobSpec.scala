@@ -238,6 +238,31 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
         (preview.added === st.added) and pairsUnique(r) and clean(r)
     }
 
+    "count a juror holding an acted-on file only aside, never the aside rows of a file the change leaves out" in {
+      val (round, js, admin) = setUp(6, 1, jurors = 2)
+      val r = round.getId
+      val Seq(a, b) = js
+      val Seq(p1, p2) = jurorPages(r, a.getId).take(2)
+      val p3 = jurorPages(r, b.getId).head
+      // p1 in the round, b's row only aside (as a restore can leave it); p2 deleted on Commons, its rows aside;
+      // p3 disqualified, b's row aside
+      DB.localTx { implicit autoSession =>
+        VoteJdbc.create(p1, 0, b.getId, r)
+        Seq(p1, p3).foreach { p =>
+          sql"INSERT INTO vote_aside SELECT * FROM vote WHERE round_id = $r AND page_id = $p AND jury_id = ${b.getId}".update()
+          sql"DELETE FROM vote WHERE round_id = $r AND page_id = $p AND jury_id = ${b.getId}".update()
+        }
+        sql"""UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq}, dq_code = ${RoundImageJdbc.DqCode.Manual}
+              WHERE round_id = $r AND page_id = $p3""".update()
+        DeletedFiles.markDeleted(Seq(p2))
+      }
+      val held = DB.readOnly(s => RoundQuorum.asideHeld(r, js.map(_.getId))(s))
+      val preview = plan(round, 2)
+      (asideRows(r).map(_._1).toSet === Set(p1, p2, p3)) and (held === Map(p1 -> 1)) and
+        // p1: a holds it, b only aside: no taker left, short of 2 for want of jurors
+        (preview.shortBy(RoundQuorum.Reason.Jurors) === 1L) and (admin.getId must be_>(0L))
+    }
+
     "refuse more jurors per file than eligible jurors (an inactive membership doesn't count), nothing written" in {
       val (round, js, admin) = setUp(6, 1, jurors = 3)
       val r = round.getId
