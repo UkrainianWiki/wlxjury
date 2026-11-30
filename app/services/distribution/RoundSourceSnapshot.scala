@@ -21,10 +21,14 @@ object RoundSourceSnapshot {
     */
   final case class Summary(id: Option[Long], mode: Option[String], eligible: Int = 0, ineligible: Int = 0,
       notFound: Int = 0, pending: Int = 0, early: Int = 0, late: Int = 0, unknown: Int = 0, noTime: Int = 0,
-      // a Commons category version whose files are not listed yet (R6b, review F51): being read, or its reading
-      // failed (`readFailure`, the fill's refusal or crash), so no count of 0 files is shown for it
-      unread: Boolean = false, readFailure: Option[services.jobs.JobError] = None) {
+      // a Commons category version whose files are not listed yet (R6b, review F51, G3): its reading's state
+      // ([[Reading]]), so no count of 0 files is shown for it; `shownId`, the round's last version read, whose
+      // counts these are and whose lines the page links instead (the maintainer's decision of 2026-11-30)
+      reading: Option[Reading] = None, shownId: Option[Long] = None) {
     def recorded: Boolean = id.isDefined
+
+    /** A Commons category version not read yet ([[reading]]). */
+    def unread: Boolean = reading.isDefined
 
     /** A list's files its round's upload-date rule left out (V121): counted among `ineligible`. */
     def dated: Boolean = early + late + unknown + noTime > 0
@@ -134,7 +138,7 @@ object RoundSourceSnapshot {
       val latest = sql"""SELECT s.round_id, s.id, s.mode FROM round_source s JOIN
               (SELECT round_id, MAX(id) latest FROM round_source WHERE round_id IN ($roundIds)
                  AND preview_job_id IS NULL GROUP BY round_id) x
-              ON x.latest = s.id""".map(rs => (rs.long(1), rs.long(2), rs.string(3))).list()
+              ON x.latest = s.id""".map(rs => (rs.long(1), rs.long(2), rs.string(3), Option.empty[Long])).list()
       withListCounts(latest).toMap
     }
 
@@ -173,14 +177,47 @@ object RoundSourceSnapshot {
 
   /** The summary of one version, applied or proposed (a source preview's, V120), if it exists. */
   def summaryOf(sourceId: Long): Option[Summary] = DB.readOnly { implicit session =>
-    val version = sql"SELECT round_id, id, mode FROM round_source WHERE id = $sourceId"
-      .map(rs => (rs.long(1), rs.long(2), rs.string(3))).single().toSeq
+    val version = sql"SELECT round_id, id, mode, preview_job_id FROM round_source WHERE id = $sourceId"
+      .map(rs => (rs.long(1), rs.long(2), rs.string(3), rs.longOpt(4))).single().toSeq
     withListCounts(version).headOption.map(_._2)
   }
 
-  /** The versions (round, id, mode), each with a list's counts of files (by disposition, V121) and lines. */
-  private def withListCounts(latest: Seq[(Long, Long, String)])(implicit session: DBSession): Seq[(Long, Summary)] = {
-    val lists = latest.collect { case (_, id, mode) if Checked(mode) => id }
+  /** A Commons category version's reading while it has no line (R6b, the review of G3): its job queued or running
+    * (`Underway`), failed (its reason and id), or neither (`NotRead`: none, or cancelled). The job: a proposed
+    * version's own source preview, else the round's latest fill of this version.
+    */
+  sealed trait Reading
+  object Reading {
+    case object Underway extends Reading
+    final case class Failed(error: services.jobs.JobError, jobId: Long) extends Reading
+    case object NotRead extends Reading
+  }
+
+  private def readingOf(roundId: Long, sourceId: Long, previewJobId: Option[Long])(implicit session: DBSession): Reading =
+    previewJobId.fold(services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
+      RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, Some(sourceId)))(
+      services.jobs.JobJdbc.findById(_)) match {
+      case Some(job) if job.isActive => Reading.Underway
+      case Some(job) if job.isFailed =>
+        Reading.Failed(job.failure.getOrElse(services.jobs.JobError(services.jobs.JobError.UnknownKey)), job.id)
+      case _ => Reading.NotRead
+    }
+
+  /** The round's newest applied Commons category version that has its lines (read), if any: what the round's page
+    * shows while a newer one is not read, and what [[retain]] keeps (the maintainer's decision of 2026-11-30).
+    */
+  def lastRead(roundId: Long)(implicit session: DBSession): Option[Long] =
+    sql"""SELECT s.id FROM round_source s WHERE s.round_id = $roundId AND s.preview_job_id IS NULL
+            AND s.mode = $CommonsCategory AND EXISTS (SELECT 1 FROM round_source_input i WHERE i.source_id = s.id)
+          ORDER BY s.id DESC LIMIT 1""".map(_.long(1)).single()
+
+  /** The versions (round, id, mode, a proposed one's preview job), each with a list's counts of files (by
+    * disposition, V121) and lines; a Commons category version not read yet with its reading's state, and an
+    * applied one with the counts of the round's last version read ([[lastRead]]), if any.
+    */
+  private def withListCounts(latest: Seq[(Long, Long, String, Option[Long])])(implicit session: DBSession)
+      : Seq[(Long, Summary)] = {
+    val lists = latest.collect { case (_, id, mode, _) if Checked(mode) => id }
     val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int, Int)] else
       sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
                    COUNT(CASE WHEN disposition <> 'eligible' THEN 1 END),
@@ -193,27 +230,34 @@ object RoundSourceSnapshot {
                    COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
             FROM round_source_input WHERE source_id IN ($lists) GROUP BY source_id"""
         .map(rs => rs.long(1) -> (rs.int(2), rs.int(3))).list().toMap
-    latest.map { case (roundId, id, mode) =>
+    latest.map { case (roundId, id, mode, previewJobId) =>
       val (eligible, ineligible, early, late, unknown, noTime) = files.getOrElse(id, (0, 0, 0, 0, 0, 0))
       val (notFound, pending) = lines.getOrElse(id, (0, 0))
-      // a Commons category version with no line: its reading's state, by the latest fill of this version
-      val unread = mode == CommonsCategory && !lines.contains(id)
-      val failure = if (!unread) None else services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
-          RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, Some(id))
-        .filter(_.isFailed).flatMap(_.failure)
-      roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown, noTime,
-        unread, failure)
+      // a Commons category version with no line: its reading's state
+      val reading = Option.when(mode == CommonsCategory && !lines.contains(id))(readingOf(roundId, id, previewJobId))
+      // and, applied, the round's last version read, shown until a newer reading succeeds
+      val shown = if (reading.isEmpty || previewJobId.isDefined) None else lastRead(roundId).filter(_ != id)
+      shown.flatMap(s => withListCounts(Seq((roundId, s, mode, None))).headOption.map(_._2)) match {
+        case Some(last) => roundId -> last.copy(id = Some(id), reading = reading, shownId = shown)
+        case None => roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late,
+          unknown, noTime, reading)
+      }
     }
   }
 
-  /** When the round's current version, if a Commons category's (R6b), was saved to be read: what "Count new files"
-    * counts from (review F52), since Count doesn't read Commons; "Distribute new files" reads the category again.
+  /** What "Count new files" of a Commons category round counts from (R6b, review F52, G3), since Count doesn't read
+    * Commons: its current version read (`Right`), with when its fill finished, if it did; or not read yet
+    * (`Left`, its reading's state). None for any other source.
     */
-  def categoryReadAt(roundId: Long)(implicit session: DBSession = AutoSession): Option[java.time.Instant] =
-    sql"""SELECT mode, created_at FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL
-          ORDER BY id DESC LIMIT 1"""
-      .map(rs => rs.string(1) -> rs.timestamp(2).toInstant).single()
-      .collect { case (CommonsCategory, at) => at }
+  def categoryCountBasis(roundId: Long): Option[Either[Reading, Option[java.time.Instant]]] = DB.readOnly {
+    implicit session =>
+      DistributionSource.currentSource(roundId).collect { case (id, CommonsCategory) => id }.map { id =>
+        if (DistributionSource.needsIntake(id)) Left(readingOf(roundId, id, None))
+        else Right(services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
+          RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, Some(id))
+          .filter(_.isDone).flatMap(_.finishedAt))
+      }
+  }
 
   /** A list's text with its line endings as LF: a browser posts a textarea's as CRLF. */
   def lines(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n')
@@ -317,8 +361,12 @@ object RoundSourceSnapshot {
     * of it uses them). [[write]]'s, and R4's apply's at its end.
     */
   def retain(roundId: Long)(implicit session: DBSession): Int = {
+    // never the round's last Commons category version read while its current one isn't (the maintainer's decision
+    // of 2026-11-30): its page and counts are what the round shows until a newer reading succeeds
+    val shown = DistributionSource.currentSource(roundId).filter(_._2 == CommonsCategory)
+      .flatMap(_ => lastRead(roundId)).toSet
     val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL
-                           ORDER BY id DESC LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
+                           ORDER BY id DESC LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list().filterNot(shown)
     if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update() else 0
   }
 

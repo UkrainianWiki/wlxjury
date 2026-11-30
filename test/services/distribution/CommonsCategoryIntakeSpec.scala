@@ -263,8 +263,12 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
     "fail with its key, no exception text, while Commons fails to count or list it, and list it again on Retry" in {
       val (contest, jurors) = setUp()
       commons.failCounts = 1
-      val round = submit(categoryRound(contest), jurors)
+      val (round, logged) = controllers.LogCapture(classOf[RoundDistributionHandler].getName)(
+        submit(categoryRound(contest), jurors))
       val counting = fills(round.getId).head
+      val reference = counting.failure.flatMap(_.reference)
+      // the reference the job's message shows is the one logged with the exception
+      val loggedRefs = logged(classOf[RoundDistributionHandler].getName).filter(_.startsWith("commons_category_unread"))
       commons.failListings = 1
       val listing = scheduler.retry(counting.id).map(_ => JobJdbc.findById(counting.id).get)
       val listed = scheduler.retry(counting.id).map(_ => JobJdbc.findById(counting.id).get)
@@ -272,7 +276,10 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
       def unavailable(j: Job) = (j.status === JobStatus.Failed) and
         (j.failure.map(_.key) must beSome(RoundDistributionHandler.CategoryUnavailableKey)) and
         (j.failure.map(_.args) must beSome(Seq(Intake))) and (j.failure.flatMap(_.reference) must beSome)
-      unavailable(counting) and (listing must beRight) and unavailable(listing.toOption.get) and
+      unavailable(counting) and (reference must beSome) and
+        (loggedRefs === Seq(s"commons_category_unread roundId=${round.getId} " +
+          s"sourceId=${DistributionSource.currentList(round.getId).get} ref=${reference.get}")) and
+        (listing must beRight) and unavailable(listing.toOption.get) and
         (listed.map(_.status) must beRight(JobStatus.Done)) and
         (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and (commons.listings.get === 2)
     }
@@ -285,21 +292,56 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         (job.failure.map(_.args) must beSome(Seq("Category:Bad[name]"))) and (commons.listings.get === 0)
     }
 
-    "say in its summary that the category is being read, or why its reading failed, never 0 files (review F51)" in {
+    "say in its summary how its reading stands, never 0 files: failed, under way, not read, cancelled (F51, G3)" in {
+      import RoundSourceSnapshot.Reading
       val (contest, jurors) = setUp()
       commons.members = Map(Intake -> Nil)
       val failed = submit(categoryRound(contest, "Empty"), jurors)
-      val failure = RoundSourceSnapshot.summaries(Seq(failed.getId))(failed.getId)
-      // a version saved and not read yet (its fill not run): being read
-      val reading = roundDao.findById(submit(categoryRound(contest, "Read"), jurors).getId).get
+      val fill = fills(failed.getId).head
+      def summary = RoundSourceSnapshot.summaries(Seq(failed.getId))(failed.getId)
+      val failure = summary
+      // its fill queued or running again (a Retry): under way; cancelled: not read
+      def setStatus(status: String) = DB.autoCommit(implicit s => sql"UPDATE job SET status = $status WHERE id = ${fill.id}".update())
+      setStatus(JobStatus.Running)
+      val underway = summary
+      setStatus(JobStatus.Cancelled)
+      val cancelled = summary
+      // a version saved with no fill of it at all: not read (not "being read")
+      val other = submit(categoryRound(contest, "Other"), jurors)
       DB.localTx { implicit s =>
-        RoundWrites.lock(Seq(reading.getId))
-        RoundSourceSnapshot.write(reading.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None)
+        RoundWrites.lock(Seq(other.getId))
+        RoundSourceSnapshot.write(other.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None)
       }
-      val pending = RoundSourceSnapshot.summaries(Seq(reading.getId))(reading.getId)
-      (failure.unread must beTrue) and
-        (failure.readFailure.map(f => f.key -> f.args) must beSome(RoundDistributionHandler.CategoryEmptyKey -> Seq(Intake, "1"))) and
-        (pending.unread must beTrue) and (pending.readFailure must beNone)
+      val noJob = RoundSourceSnapshot.summaries(Seq(other.getId))(other.getId)
+      (failure.reading must beSome(Reading.Failed(
+        services.jobs.JobError(RoundDistributionHandler.CategoryEmptyKey, Seq(Intake, "1")), fill.id))) and
+        (failure.shownId must beNone) and (failure.eligible === 0) and
+        (underway.reading === Some(Reading.Underway: Reading)) and (cancelled.reading === Some(Reading.NotRead: Reading)) and
+        (noJob.reading === Some(Reading.NotRead: Reading))
+    }
+
+    "keep showing the last version read, and keep it past retain's limit, while a newer reading fails (decided 2026-11-30)" in {
+      import RoundSourceSnapshot.Reading
+      val (contest, jurors) = setUp()
+      val round = submit(categoryRound(contest), jurors)
+      val read = DistributionSource.currentList(round.getId).get
+      val before = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
+      // a newer reading fails: the category empty on Commons now
+      commons.members = Map(Intake -> Nil)
+      service.distributeNewFiles(round.getId, createdBy = Some(jurors.head.getId))
+      val newest = DistributionSource.currentList(round.getId).get
+      val after = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
+      // more versions than retain keeps, none read: the last one read is kept
+      DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(round.getId))
+        (1 to RoundSourceSnapshot.KeptVersions + 1).foreach(_ =>
+          RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None))
+      }
+      val kept = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source WHERE id = $read".map(_.int(1)).single().get)
+      (newest must be_>(read)) and (after.id must beSome(newest)) and (after.shownId must beSome(read)) and
+        (after.eligible === before.eligible) and (after.notFound === before.notFound) and
+        (after.reading.collect { case Reading.Failed(e, _) => e.key } must beSome(RoundDistributionHandler.CategoryEmptyKey)) and
+        (kept === 1) and (inRound(round.getId) === Set(1L, 2L, 100L, 101L))
     }
 
     "fill on Retry after an empty category's refusal, once the category has files" in {
@@ -356,6 +398,24 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         (st.diff.ids(SourcePreview.Category.Added).toSet === Set(100L, 101L)) and
         (unchanged ++ st.diff.ids(SourcePreview.Category.Added) === inRound(b)) and
         ((inRound(a), DistributionSource.currentSource(a)) === before)
+    }
+
+    "give a proposed version's reading state from its own preview job, not a fill (review of G3)" in {
+      import RoundSourceSnapshot.Reading
+      val (contest, jurors) = setUp()
+      val a = service.createNewRound(Round(None, 0, Some("A"), contest.getId, active = true), jurors.map(_.getId)).getId
+      val stored = roundDao.findById(a).get
+      val proposed = RoundService.withFilters(stored, categoryRound(contest).copy(id = stored.id))
+        .withFixedCategories.withCanonicalCategoryRule
+      commons.members = Map(Intake -> Nil)
+      val job = previews.start(proposed, RoundSourceSnapshot.CommonsCategory, Some(jurors.head.getId), None) match {
+        case SourcePreviewService.Started(j) => JobJdbc.findById(j.id).get
+        case other                           => throw new IllegalStateException(s"not started: $other")
+      }
+      val version = RoundSourceSnapshot.proposedOf(job.id).get
+      (job.status === JobStatus.Failed) and
+        (RoundSourceSnapshot.summaryOf(version).flatMap(_.reading) must beSome(Reading.Failed(
+          services.jobs.JobError(RoundDistributionHandler.CategoryEmptyKey, Seq(Intake, "1")), job.id)))
     }
 
     "list the category again on Retry, its earlier listing's lines deleted" in {

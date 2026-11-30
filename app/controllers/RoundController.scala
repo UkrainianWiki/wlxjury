@@ -490,8 +490,15 @@ class RoundController @Inject() (
                 // (R6b, review F52): each said beside the count
                 val notes = Seq(
                   Option.when(found.unchecked > 0)(m(RoundController.UploadUncheckedCountKey, found.unchecked)),
-                  services.distribution.RoundSourceSnapshot.categoryReadAt(round.getId).map(at =>
-                    m(RoundController.CategoryReadCountKey, RoundController.ReadAtFormat.format(at)))).flatten
+                  services.distribution.RoundSourceSnapshot.categoryCountBasis(round.getId).map {
+                    case Right(Some(at)) => m(RoundController.CategoryReadCountKey, RoundController.ReadAtFormat.format(at))
+                    case Right(None)     => m(RoundController.CategoryReadCountKey + ".untimed")
+                    case Left(services.distribution.RoundSourceSnapshot.Reading.Underway) =>
+                      m(RoundController.CategoryReadCountKey + ".reading")
+                    case Left(_: services.distribution.RoundSourceSnapshot.Reading.Failed) =>
+                      m(RoundController.CategoryReadCountKey + ".failed")
+                    case Left(_) => m(RoundController.CategoryReadCountKey + ".unread")
+                  }).flatten
                 Ok(Json.obj("count" -> found.count) ++
                   (if (notes.isEmpty) Json.obj() else Json.obj("note" -> notes.mkString(" "))))
               }(RoundController.countContext)
@@ -1639,8 +1646,9 @@ object RoundController {
   /** "Count new files": candidates with no recorded upload time yet, which the fill looks up first (V121). */
   val UploadUncheckedCountKey = "round.upload.count.unchecked"
 
-  /** "Count new files" of a Commons category round (R6b, review F52): counted from the category's last reading,
-    * at the time given; "Distribute new files" reads it again.
+  /** "Count new files" of a Commons category round (R6b, review F52, G3): counted from the category's last
+    * reading, at the time its fill finished (`.untimed` without one); not read yet: `.reading`, `.failed` or
+    * `.unread` instead. "Distribute new files" reads it again.
     */
   val CategoryReadCountKey = "count.new.files.commons.category"
 

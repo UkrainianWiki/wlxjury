@@ -144,22 +144,63 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         val review = Jsoup.parse(contentAsString(getAs(app, admin, redirectLocation(saved).get)))
         val reason = messages(RoundDistributionHandler.CategoryEmptyKey, Empty, 1L)
         (status(saved) === SEE_OTHER) and
-          (review.select(".round-source-unread").text === messages("round.source.summary.commons_category.failed", reason)) and
+          (review.select(".round-source-unread").text must startWith(messages("round.source.summary.commons_category.failed", reason))) and
           (review.text must not(contain(messages("round.source.summary.commons_category", 0, 0, 0))))
       }
     }
 
-    "say beside Count that it counts the category's last reading, which Distribute new files reads again (F52)" in {
+    "say beside Count that it counts the category's last reading and when, or that it isn't read (F52, G3)" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
+        // the database's clock around the reading (DbTime: whatever the JVM's and the session's zones)
+        def dbNow = DB.readOnly(implicit s => sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs =>
+          db.scalikejdbc.DbTime.fromEpochSeconds(rs.bigDecimal(1))).single().get)
+        val from = dbNow.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
         status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
+        val to = dbNow
         val round = Round.findByContest(contest.getId).head
+        status(postAs(app, Some(admin.email), fields(contest.getId, Empty).map {
+          case ("name", _) => "name" -> "Empty"; case p => p })) must_== SEE_OTHER
+        val empty = Round.findByContest(contest.getId).find(_.name.contains("Empty")).get
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        val count = getAs(app, admin, s"/admin/rounds/newfiles?id=${round.getId}")
-        val at = RoundSourceSnapshot.categoryReadAt(round.getId).map(RoundController.ReadAtFormat.format)
-        (status(count) === OK) and (at must beSome) and
-          ((contentAsJson(count) \ "note").asOpt[String] must
-            beSome(messages(RoundController.CategoryReadCountKey, at.get)))
+        def note(r: Round) = (contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${r.getId}")) \ "note").asOpt[String]
+        val Time = """.*(\d{4}-\d{2}-\d{2} \d{2}:\d{2} UTC).*""".r
+        val read = note(round)
+        val at = read.collect { case Time(t) => java.time.Instant.from(RoundController.ReadAtFormat.parse(t)) }
+        (read must beSome(messages(RoundController.CategoryReadCountKey, at.map(RoundController.ReadAtFormat.format).getOrElse("?")))) and
+          (at must beSome[java.time.Instant].which(t => !t.isBefore(from) && !t.isAfter(to))) and
+          (note(empty) must beSome(messages(RoundController.CategoryReadCountKey + ".failed")))
+      }
+    }
+
+    "render both choices of the refusals' category count, through the job's message (review of G3)" in {
+      app { implicit app =>
+        implicit val messages: play.api.i18n.Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        import services.jobs.JobError
+        val max = RoundSourceSnapshot.MaxLines.toString
+        (JobError(RoundDistributionHandler.CategoryEmptyKey, Seq("Category:A", "1")).message ===
+          "The category Category:A has no files directly in it, or does not exist (files of subcategories are not taken).") and
+          (JobError(RoundDistributionHandler.CategoryEmptyKey, Seq("Category:A, Category:B", "2")).message ===
+            "The categories Category:A, Category:B have no files directly in them, or do not exist (files of subcategories are not taken).") and
+          (JobError(RoundDistributionHandler.CategoryTooLargeKey, Seq("Category:A", max, "1")).message ===
+            "The category Category:A has more than 100,000 files: a round takes at most 100,000 files from a Commons category or a file list.") and
+          (JobError(RoundDistributionHandler.CategoryTooLargeKey, Seq("Category:A, Category:B", max, "2")).message ===
+            "The categories Category:A, Category:B together have more than 100,000 files: a round takes at most 100,000 files from a Commons category or a file list.")
+      }
+    }
+
+    "show a failed reading on the Rounds page with its reason and its job's link (review of G3)" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        status(postAs(app, Some(admin.email), fields(contest.getId, Empty))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val job = services.RoundService.latestFillJob(round).get
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
+        val unread = page.select(".round-source-unread")
+        (unread.text must contain(messages("round.source.summary.commons_category.failed",
+          messages(RoundDistributionHandler.CategoryEmptyKey, Empty, 1L)))) and
+          (unread.select(s"a[href='/admin/jobs/${job.id}']").size === 1)
       }
     }
 

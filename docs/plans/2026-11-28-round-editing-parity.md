@@ -579,8 +579,17 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   choices; the empty and too-large refusals name one category or several ("together"), say a missing or
   subcategory-only category reads as empty, and that the cap is for a Commons category or a file list. Commons
   failing is logged with its exception and a reference, which the job's message gives; a name that is no title is
-  refused by `round.source.commons.category.invalid` before Commons is asked. The version stays current after a
-  failed reading (its Retry is pinned to it); the summary says why it wasn't read.
+  refused by `round.source.commons.category.invalid` before Commons is asked.
+- **Decided (user, 2026-11-30): a failed reading's version stays current, and the last version read is kept.** The
+  version stays current after a failed reading, so its Retry (pinned to it) works; but the round's newest version
+  that was read successfully is never deleted by `retain`'s three-version limit while the current one is a Commons
+  category's (`RoundSourceSnapshot.lastRead`). Until a new reading succeeds, the summary (review and Rounds pages)
+  shows that version's counts and links its lines (`Summary.shownId`), and the review page its fill's left-out files,
+  with the newest reading's state: under way (its job queued or running), failed (its reason and a link to its job,
+  which has Retry), or not read (cancelled, or no job). A proposed version's state is its source preview's. "Count new
+  files" gives the reading's time when its fill finished, else says it is being read, failed or not read
+  (`RoundSourceSnapshot.categoryCountBasis`). A category's name is checked without its `Category:` prefix, by the form
+  and the job alike (`WikiTitle.isLegalCategory`).
 - **Tests:** `services.distribution.CommonsCategoryIntakeSpec` (a stubbed Commons category: its files in order, a
   contest file, files outside the contest, a small one, one marked deleted, one Commons no longer has; the
   checkbox ticked and unticked; the upload-date rule's early, unknown and in-window files; count and fill agree;

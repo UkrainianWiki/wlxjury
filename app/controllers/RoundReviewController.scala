@@ -83,6 +83,12 @@ class RoundReviewController @Inject() (
           // (its first page of the round's files in all places), not on every page or place of the list
           val mainView = page <= 1 && region == "all" && country.isEmpty && status == RoundImageJdbc.Status.In
           val nextStep = RoundNextStep.of(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))
+          val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
+          // the fill whose left-out files the page shows: the round's latest, or, for a Commons category round whose
+          // newest reading isn't done, the latest fill of the version it shows (R6b, decided 2026-11-30)
+          val shownFill = source.flatMap(_.shownId).fold(RoundService.latestFillJob(round))(shown =>
+            JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+              round.getId, RoundDistributionHandler.Mode.Fill, Some(shown)))
           val summary = RoundReview(
             round = round,
             statusCounts = counts,
@@ -109,15 +115,16 @@ class RoundReviewController @Inject() (
             // step 2's heading once the matching has ended: the contest's files (a count over its
             // category), read only then, not on each view while the files are being matched
             contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
-            source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId),
+            source = source,
             // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
-            // checked files it left out (decided 2026-11-29: skip and report)
-            listLeftOut = RoundService.latestFillJob(round).map { j =>
+            // checked files it left out (decided 2026-11-29: skip and report); a Commons category round's, of the
+            // version it shows while a newer reading isn't done (R6b, the maintainer's decision of 2026-11-30)
+            listLeftOut = shownFill.map { j =>
               val pruned = RoundDistributionHandler.stateOf(j).pruned
               ListLeftOut(pruned.leftOut, pruned.leftOutTitles)
             },
             // the files its upload-date rule (V121) left out, as its latest fill counted them
-            uploadsLeftOut = round.uploadWindow.flatMap(_ => RoundService.latestFillJob(round))
+            uploadsLeftOut = round.uploadWindow.flatMap(_ => shownFill)
               .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads),
             // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
             // distribute that fill queued, which links nothing)
