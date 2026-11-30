@@ -181,7 +181,7 @@ def start_server(log_path, csp=None):
     for f in (SERVER_JSON, STOP_FILE):
         if f.exists():
             f.unlink()
-    cmd = ["java", "-Xmx512m", "-Dfile.encoding=UTF-8", "-jar", SBT_LAUNCHER,
+    cmd = ["java", "-Xmx3g", "-Dfile.encoding=UTF-8", "-jar", SBT_LAUNCHER,
            'set Test / javaOptions ++= Seq("-Xmx1g", "-Dfile.encoding=UTF-8")',
            # the test classpath has no public/ assets (Play's Assets serves them from the
            # classpath): add the packaged assets jar, as the production classpath has it

@@ -16,21 +16,25 @@ import javax.inject.Inject
   * round and queues the job, refused (nothing queued) while a job of the round's distribution key is
   * active (fill, distribute, rebalance, reassign), and answering with the running preview while one is
   * queued or running. Authorization is the caller's: the round's contest's admins and root.
+  *
+  * Proposed versions (R2b PR 2, V120): the queueing transaction deletes the round's earlier proposed version (a
+  * round keeps at most one) and, for a list, writes the new one, its lines pending, with the new job's id. Lock
+  * order: `round`, then the job's insert, then `round_source` (the delete, then the insert and its lines).
   */
 class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
 
   import SourcePreviewService._
 
   /** Queues the preview of `proposed` (the stored round with the posted filters, canonical and
-    * validated) with the source `sourceMode`, by `by`.
+    * validated) with the source `sourceMode` (a list's text `list`, validated), by `by`.
     */
-  def start(proposed: Round, sourceMode: String, by: Option[Long]): Outcome = {
+  def start(proposed: Round, sourceMode: String, by: Option[Long], list: Option[String] = None): Outcome = {
     val roundId = proposed.getId
-    // step 2: the round's earlier failed preview cancelled (its own transaction); the one write a POST
-    // refused in step 3 may leave
+    // step 2: the round's earlier failed preview cancelled (its own transaction, its proposed list deleted by
+    // its Cancel); the one write a POST refused in step 3 may leave
     SourcePreview.latestPreview(roundId).filter(_.isFailed).foreach(j => jobs.cancelOrRefuse(j.id, by))
     try {
-      val job = WriteTx.write { implicit session => queue(proposed, sourceMode, by) }
+      val job = WriteTx.write { implicit session => queue(proposed, sourceMode, by, list) }
       logger.info(s"Round $roundId: source preview queued (job ${job.id}) by user ${by.getOrElse("-")}")
       jobs.started(job.id)
       Started(JobJdbc.findById(job.id).getOrElse(job))
@@ -43,7 +47,8 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
     * preview queued or running (read plainly before the insert, so that the insert never waits on a
     * running job's row through the unique key), then the job.
     */
-  private def queue(proposed: Round, sourceMode: String, by: Option[Long])(implicit session: DBSession): Job = {
+  private def queue(proposed: Round, sourceMode: String, by: Option[Long], list: Option[String])(implicit
+      session: DBSession): Job = {
     val roundId = proposed.getId
     Round.lock(Seq(roundId))
     val fresh = Round.findById(roundId).filter(SourcePreview.editable).getOrElse(throw Refused(NotEditable))
@@ -77,7 +82,13 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
       progress = Progress(unit = Some("images")),
       createdBy = by
     )) match {
-      case Right(job)   => job
+      case Right(job) =>
+        // after the job (round, job, round_source): the earlier proposed version gone, a list's written
+        RoundSourceSnapshot.deleteProposed(roundId)
+        if (sourceMode == "list")
+          RoundSourceSnapshot.write(roundId, fresh.contestId, by.getOrElse(throw new IllegalArgumentException("no account")),
+            sourceMode, list, previewJobId = Some(job.id))
+        job
       case Left(active) => throw Refused(Running(active))
     }
   }

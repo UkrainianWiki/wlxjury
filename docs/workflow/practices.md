@@ -167,6 +167,30 @@ after the host slept mid-run, a stopped agent's forked test JVM and its containe
 memory and the lock, and the next runs waited on them; cleaning up by name alone (`taskkill /IM
 java.exe`) would have killed a parallel batch's run.
 
+**4.7 Free memory, and two builders.** Before a heavy run (sbt, the fixture server, Playwright),
+check free RAM: about 5 GB when it includes a fresh worktree's first test compile, about 3.5 GB
+otherwise. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
+"Running checks as an agent"): a process of about 3.5–4 GB, plus the 768m forked test JVM and
+MariaDB. scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
+heap, not a larger `Test / javaOptions`. CI's test jobs, the browser tests' fixture server and
+`scripts/ui-shots.py` start sbt at 3g too.
+
+The heavy-run slot is the file `.heavy-run.lock` in the folder that holds the repository and its
+worktrees, next to §4.2's `.sbt-jvm.lock`
+(`SLOT="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.heavy-run.lock"`); it covers sbt,
+fixture-server and Playwright runs. Read it before writing; create it only if absent, atomically
+(`set -o noclobber; printf '%s %s\n' <branch> "$(date -u -Iseconds)" > "$SLOT"`), with the branch
+name and the UTC time; delete it after the run, a failed one too, and only if its text is yours.
+One older than 90 minutes is reported to the orchestrator, not deleted. Two builders
+(implementers, §2.1) work at once and share the slot: one heavy run at a time, while the other
+codes or writes (decided 2026-11-30). A builder opens its draft PR early, once the affected specs
+pass locally, so CI runs the full suite and all three browsers; locally it runs the affected specs
+plus `security.*`, and Playwright on Chromium only. *Why:* several heavy runs at once made the
+host kill processes (2026-11-16/17), and builders that wrote the lock without reading it
+overwrote each other's (2026-11-26); fresh-worktree compiles ran out of heap at 1536m, and a CI
+fixture server's at 2g (2026-11-30); the documented `-Xmx512m` dated from about 242 test sources
+(now about 455).
+
 ## 5. Commits
 
 **5.1 Commit only your paths.** `git commit -- <paths>`, never `git commit -a` in a shared tree.
@@ -369,7 +393,7 @@ Inspect a named failing block only if the summary is insufficient. A successful 
 may log `[error]`; use test totals and the process exit code, not that prefix alone. `--lock`
 takes the shared sbt lock (§4.2); `--timeout` stops a stalled run (testing §8.1a). Compile
 changed Scala/tests before a costly run; on Windows use the direct sbt launcher from Git Bash
-(§4.4).
+(§4.4), with `-Xmx3g` and about 5 GB free for a fresh worktree's first test compile (§4.7).
 
 **9.5 Long runs and waits.** The Bash tool's foreground limit is 600 s (10 min): run a check
 expected to take longer (a cold compile, the full suite, a Gatling or stress run) with

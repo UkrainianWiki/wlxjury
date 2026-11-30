@@ -59,7 +59,9 @@ object RoundSourceSnapshot {
   /** The lines a version's write inserts per JDBC batch. */
   val InsertBatch = 1000
 
-  /** A round's versions kept: its current one and the two before it (older ones go on a new save). */
+  /** A round's applied versions kept: its current one and the two before it (older ones go on a new save);
+    * besides them, at most one proposed version of a source preview (V120).
+    */
   val KeptVersions = 3
 
   /** The round only takes the files of a category (its rule's first category, not only an exclusion). */
@@ -83,29 +85,16 @@ object RoundSourceSnapshot {
     rounds.flatMap(r => r.id.map(id => id -> recorded.getOrElse(id, Summary(None, legacyMode(r))))).toMap
   }
 
+  /** The rounds' current sources: each round's latest applied version (a source preview's proposed version,
+    * V120, is never one).
+    */
   def summaries(roundIds: Seq[Long]): Map[Long, Summary] =
     if (roundIds.isEmpty) Map.empty else DB.readOnly { implicit session =>
       val latest = sql"""SELECT s.round_id, s.id, s.mode FROM round_source s JOIN
-              (SELECT round_id, MAX(id) latest FROM round_source WHERE round_id IN ($roundIds) GROUP BY round_id) x
+              (SELECT round_id, MAX(id) latest FROM round_source WHERE round_id IN ($roundIds)
+                 AND preview_job_id IS NULL GROUP BY round_id) x
               ON x.latest = s.id""".map(rs => (rs.long(1), rs.long(2), rs.string(3))).list()
-      val lists = latest.collect { case (_, id, "list") => id }
-      val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int, Int)] else
-        sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
-                     COUNT(CASE WHEN disposition <> 'eligible' THEN 1 END),
-                     COUNT(CASE WHEN disposition = 'early' THEN 1 END), COUNT(CASE WHEN disposition = 'late' THEN 1 END),
-                     COUNT(CASE WHEN disposition = 'unknown' THEN 1 END), COUNT(CASE WHEN disposition = 'no_time' THEN 1 END)
-              FROM round_source_file WHERE source_id IN ($lists) GROUP BY source_id"""
-          .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7))).list().toMap
-      val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int)] else
-        sql"""SELECT source_id, COUNT(CASE WHEN outcome IN ($NotFound) THEN 1 END),
-                     COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
-              FROM round_source_input WHERE source_id IN ($lists) GROUP BY source_id"""
-          .map(rs => rs.long(1) -> (rs.int(2), rs.int(3))).list().toMap
-      latest.map { case (roundId, id, mode) =>
-        val (eligible, ineligible, early, late, unknown, noTime) = files.getOrElse(id, (0, 0, 0, 0, 0, 0))
-        val (notFound, pending) = lines.getOrElse(id, (0, 0))
-        roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown, noTime)
-      }.toMap
+      withListCounts(latest).toMap
     }
 
   /** What follows a line's file name when the line also gives the file's Commons page id (an uploaded
@@ -136,6 +125,35 @@ object RoundSourceSnapshot {
   /** The line's file title; none for a line whose given page id is no page id (`unreadable`). */
   def titleOf(raw: String): Option[String] =
     if (givenId(raw).contains(None)) None else FileTitles.title(nameOf(raw).trim)
+
+  /** The summary of one version, applied or proposed (a source preview's, V120), if it exists. */
+  def summaryOf(sourceId: Long): Option[Summary] = DB.readOnly { implicit session =>
+    val version = sql"SELECT round_id, id, mode FROM round_source WHERE id = $sourceId"
+      .map(rs => (rs.long(1), rs.long(2), rs.string(3))).single().toSeq
+    withListCounts(version).headOption.map(_._2)
+  }
+
+  /** The versions (round, id, mode), each with a list's counts of files (by disposition, V121) and lines. */
+  private def withListCounts(latest: Seq[(Long, Long, String)])(implicit session: DBSession): Seq[(Long, Summary)] = {
+    val lists = latest.collect { case (_, id, "list") => id }
+    val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int, Int)] else
+      sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
+                   COUNT(CASE WHEN disposition <> 'eligible' THEN 1 END),
+                   COUNT(CASE WHEN disposition = 'early' THEN 1 END), COUNT(CASE WHEN disposition = 'late' THEN 1 END),
+                   COUNT(CASE WHEN disposition = 'unknown' THEN 1 END), COUNT(CASE WHEN disposition = 'no_time' THEN 1 END)
+            FROM round_source_file WHERE source_id IN ($lists) GROUP BY source_id"""
+        .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7))).list().toMap
+    val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int)] else
+      sql"""SELECT source_id, COUNT(CASE WHEN outcome IN ($NotFound) THEN 1 END),
+                   COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
+            FROM round_source_input WHERE source_id IN ($lists) GROUP BY source_id"""
+        .map(rs => rs.long(1) -> (rs.int(2), rs.int(3))).list().toMap
+    latest.map { case (roundId, id, mode) =>
+      val (eligible, ineligible, early, late, unknown, noTime) = files.getOrElse(id, (0, 0, 0, 0, 0, 0))
+      val (notFound, pending) = lines.getOrElse(id, (0, 0))
+      roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown, noTime)
+    }
+  }
 
   /** A list's text with its line endings as LF: a browser posts a textarea's as CRLF. */
   def lines(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n')
@@ -196,15 +214,20 @@ object RoundSourceSnapshot {
   def tooLong(list: String): Boolean = list.length > MaxChars || parse(list).size > MaxLines
 
   /** Writes the round's new source version, of `mode`, with a list's lines; in the round's
-    * transaction, the round locked (no image is locked: the job looks the lines up). The round's versions
-    * before the last [[KeptVersions]] are deleted with their lines and files: no job can use them (a
+    * transaction, the round locked (no image is locked: the job looks the lines up). The round's applied
+    * versions before the last [[KeptVersions]] are deleted with their lines and files: no job can use them (a
     * version's job runs only while it is the round's current one, and none runs now, under the lock).
     * Lock order: round, then `round_source`, then its lines (db practices §7.1).
+    *
+    * With `previewJobId` (R2b, V120): a source preview's proposed version, written after its job in the
+    * preview's queueing transaction ([[SourcePreviewService]]); never the round's current one
+    * ([[DistributionSource.currentSource]]), and outside the applied versions' retention (a round keeps at
+    * most one: [[deleteProposed]] before it is written).
     */
-  def write(roundId: Long, contestId: Long, by: Long, mode: String, list: Option[String])(implicit
-      session: DBSession): Long = {
-    val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
-                   VALUES ($roundId, $contestId, $by, $mode)""".updateAndReturnGeneratedKey()
+  def write(roundId: Long, contestId: Long, by: Long, mode: String, list: Option[String],
+      previewJobId: Option[Long] = None)(implicit session: DBSession): Long = {
+    val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode, preview_job_id)
+                   VALUES ($roundId, $contestId, $by, $mode, $previewJobId)""".updateAndReturnGeneratedKey()
     val rows = list.filter(_ => mode == "list").toSeq.flatMap(parse).map { case (line, raw, outcome) =>
       Seq(id, line, raw, outcome)
     }
@@ -212,10 +235,60 @@ object RoundSourceSnapshot {
     rows.grouped(InsertBatch).foreach(batch =>
       SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
         .batch(batch: _*).apply())
-    val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId ORDER BY id DESC
-                           LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
-    if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update()
+    if (previewJobId.isEmpty) {
+      val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL
+                             ORDER BY id DESC LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
+      if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update()
+    }
     id
+  }
+
+  // ── a source preview's proposed version (R2b, V120) ──────────────────────────
+
+  /** The proposed version a source preview job wrote, if it is still kept. */
+  def proposedOf(jobId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
+    sql"SELECT id FROM round_source WHERE preview_job_id = $jobId".map(_.long(1)).single()
+
+  /** Deletes the round's proposed versions (it keeps at most one), with their lines and files: a new
+    * preview's queueing transaction, the round locked (round, then `round_source`).
+    */
+  def deleteProposed(roundId: Long)(implicit session: DBSession): Int =
+    sql"DELETE FROM round_source WHERE round_id = $roundId AND preview_job_id IS NOT NULL".update()
+
+  /** Deletes the proposed version of the preview job `jobId` (its Cancel: `job`, `round`, `round_source`). */
+  def deleteProposedOf(jobId: Long)(implicit session: DBSession): Int =
+    sql"DELETE FROM round_source WHERE preview_job_id = $jobId".update()
+
+  /** The version's files whose first upload is not checked yet (`unknown`, V121) that round `roundId` has no row
+    * of: those a fill's `uploads` phase may still add (the source preview's "not checked yet" count of a list).
+    */
+  def uncheckedOutside(sourceId: Long, roundId: Long)(implicit session: DBSession): Long =
+    sql"""SELECT COUNT(*) FROM round_source_file sf WHERE sf.source_id = $sourceId AND sf.disposition = 'unknown'
+          AND NOT EXISTS (SELECT 1 FROM round_image ri WHERE ri.round_id = $roundId AND ri.page_id = sf.page_id)"""
+      .map(_.long(1)).single().getOrElse(0L)
+
+  /** The proposed version's lookup undone, for a Retry that starts the preview again from the start: its files
+    * deleted and each line's outcome as on saving ([[parse]]: unreadable, a duplicate title, else pending).
+    * Under the round's lock (`job`, `round`, `round_source_file`, `round_source_input`).
+    */
+  def resetLookup(sourceId: Long)(implicit session: DBSession): Unit = {
+    sql"DELETE FROM round_source_file WHERE source_id = $sourceId".update()
+    val lines = sql"SELECT line_number, submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
+      .map(rs => rs.int(1) -> rs.string(2)).list()
+    // as [[parse]] has them (a line giving a file_id, R6a, never a duplicate by its title), in JDBC batches
+    val seen = scala.collection.mutable.Set.empty[String]
+    val rows = lines.map { case (number, raw) =>
+      val byTitle = givenId(raw).isEmpty
+      val outcome = titleOf(raw) match {
+        case None                          => "unreadable"
+        case Some(t) if byTitle && seen(t) => "duplicate"
+        case Some(t)                       => if (byTitle) seen.add(t); "pending"
+      }
+      Seq(outcome, sourceId, number)
+    }
+    rows.grouped(InsertBatch).foreach(batch =>
+      SQL("UPDATE round_source_input SET outcome = ?, page_id = NULL WHERE source_id = ? AND line_number = ?")
+        .batch(batch: _*).apply())
   }
 
   /** The round's list as saved (its non-empty lines), for the form. */
@@ -280,10 +353,12 @@ object RoundSourceSnapshot {
     val Values: Seq[String] = Seq(All, Eligible, Ineligible, NotFoundLines)
   }
 
-  /** The list version's round and contest, if it is a list's. */
-  def listRound(sourceId: Long): Option[(Long, Long)] = DB.readOnly { implicit s =>
-    sql"SELECT round_id, contest_id FROM round_source WHERE id = $sourceId AND mode = 'list'"
-      .map(rs => rs.long(1) -> rs.long(2)).single()
+  /** The list version's round and contest, and its preview job if it is a source preview's proposed version
+    * (V120); None if it is no list's.
+    */
+  def listRound(sourceId: Long): Option[(Long, Long, Option[Long])] = DB.readOnly { implicit s =>
+    sql"SELECT round_id, contest_id, preview_job_id FROM round_source WHERE id = $sourceId AND mode = 'list'"
+      .map(rs => (rs.long(1), rs.long(2), rs.longOpt(3))).single()
   }
 
   private val linesJoin = sqls"""FROM round_source_input i LEFT JOIN round_source_file f

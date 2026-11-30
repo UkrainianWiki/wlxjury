@@ -14,25 +14,38 @@ import scala.concurrent.Future
   * gave then, and whether the round's rules took that file. Paged; all lines, or those of one status.
   * For the round's contest's admins and organizers, as its review page; anyone else gets the same 404
   * as for a version that doesn't exist, so the page tells nobody else whether it does.
+  *
+  * A source preview's proposed version (R2b PR 2, V120) is shown with its preview page's visibility
+  * ([[RoundSourcePreviewController.page]]): besides those roles, only to a viewer who sees other jurors' votes
+  * in the round ([[services.GalleryService.othersVotesVisible]]: not a juror of the open round), the same 404
+  * otherwise; its page links back to the preview.
   */
 class RoundSourceController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext)
     extends Secured(cc) with play.api.i18n.I18nSupport {
 
-  /** The list version `id` and its round, with the user as a member of the round's contest, if they may see
-    * it (the review page's roles there); anyone else is logged as denied and gets None, as for a version
-    * that doesn't exist.
+  /** The list version `id` with its round, its preview job if it is a source preview's proposed version (V120),
+    * and the user as a member of the round's contest, if they may see it (the review page's roles there; a
+    * proposed version as its preview page: also seeing other jurors' votes in the round); anyone else is
+    * logged as denied and gets None, as for a version that doesn't exist.
     */
-  private def visibleList(sessionUser: User, id: Long)(implicit request: RequestHeader): Option[(Round, User)] =
+  private def visibleList(sessionUser: User, id: Long)(implicit request: RequestHeader): Option[(Round, Option[Long], User)] =
     RoundSourceSnapshot.listRound(id)
-      .flatMap { case (roundId, contestId) => Round.findById(roundId).filter(_.contestId == contestId) }
-      .flatMap(round => visibleRound(sessionUser, round))
+      .flatMap { case (roundId, contestId, previewJob) =>
+        Round.findById(roundId).filter(_.contestId == contestId).map(_ -> previewJob) }
+      .flatMap { case (round, previewJob) =>
+        // a preview's proposed list: as its preview page (CLAUDE.md "own votes")
+        visibleRound(sessionUser, round, extra = user =>
+          previewJob.isEmpty || services.GalleryService.othersVotesVisible(user, round))
+          .map { case (r, user) => (r, previewJob, user) }
+      }
 
-  /** The round with the user as a member of its contest, if they may see its review page; else logged as a
-    * denial (security.authz) and None.
+  /** The round with the user as a member of its contest, if they may see its review page (and pass `extra`);
+    * else logged as a denial (security.authz) and None.
     */
-  private def visibleRound(sessionUser: User, round: Round)(implicit request: RequestHeader): Option[(Round, User)] = {
+  private def visibleRound(sessionUser: User, round: Round, extra: User => Boolean = _ => true)(implicit
+      request: RequestHeader): Option[(Round, User)] = {
     val user = Secured.inContest(sessionUser, round.contestId)
-    val allowed = contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user)
+    val allowed = contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) && extra(user)
     if (!allowed) Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
     Option.when(allowed)(round -> user)
   }
@@ -45,15 +58,18 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
     rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
     visibleList(sessionUser, id) match {
       case None => notFound(sessionUser)
-      case Some((round, user)) =>
+      case Some((round, previewJob, user)) =>
         val filter = RoundSourceSnapshot.Show.Values.find(_ == show).getOrElse(RoundSourceSnapshot.Show.All)
         val count = RoundSourceSnapshot.lineCount(id, filter)
         val last = math.max(1, (count + Pager.pageSize - 1) / Pager.pageSize)
         val pager = Pager(math.min(math.max(1, page), last), count)
         val lines = RoundSourceSnapshot.linesPage(id, filter, pager.pageSize, pager.offset)
-        val summary = RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId).filter(_.id.contains(id))
+        // the round's current version, or the proposed one itself (never current)
+        val summary =
+          if (previewJob.isDefined) RoundSourceSnapshot.summaryOf(id)
+          else RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId).filter(_.id.contains(id))
         Secured.switchingContest(sessionUser, user)(
-          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary)))
+          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob)))
     }
   })
 
@@ -66,7 +82,7 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
     rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
     visibleList(sessionUser, id) match {
       case None => notFound(sessionUser)
-      case Some((round, _)) =>
+      case Some((round, _, _)) =>
         val messages = request2Messages(request)
         // a list of up to RoundSourceSnapshot.MaxLines lines: read Csv.Chunk lines at a time as they are sent
         val rows = Source.unfoldAsync(Option(0)) {

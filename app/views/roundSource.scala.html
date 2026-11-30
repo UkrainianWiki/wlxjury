@@ -3,10 +3,11 @@
 @import org.intracer.wmua.Image
 @import services.distribution.RoundSourceSnapshot
 @(user: User, round: Round, sourceId: Long, pager: Pager, lines: Seq[RoundSourceSnapshot.Line], show: String,
-  summary: Option[RoundSourceSnapshot.Summary])(implicit messages: Messages, request: RequestHeader)
+  summary: Option[RoundSourceSnapshot.Summary], previewJob: Option[Long] = None)(implicit messages: Messages, request: RequestHeader)
 
 @* A round's list source, read only (RoundSourceController.browse): its lines with what the round's fill
-   found for each, paged; all of them or those of one status, each status tab with its count. *@
+   found for each, paged; all of them or those of one status, each status tab with its count. A source
+   preview's proposed list (`previewJob`, V120) says so and links back to its preview, not to the review. *@
 @counted(filter: String) = @{
     summary.flatMap(s => filter match {
         case RoundSourceSnapshot.Show.Eligible      => Some(s.eligible)
@@ -18,8 +19,16 @@
 @mainAdmin("round.source.checked", user, contestId = Some(round.contestId),
     pager = pagerNav(pager, page => routes.RoundSourceController.browse(sourceId, page, show).url)) {
     <h1 class="h4">@Messages("round.source.page.title", round.number, round.description) @snippets.helpLink("file-list")</h1>
-    <p><a id="round-source-review" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a>
-        · <a id="round-source-report" href="@routes.RoundSourceController.report(sourceId)" download>@Messages("round.source.report.download")</a></p>
+    @previewJob match {
+        case Some(jobId) => {
+            <p id="round-source-proposed">@Messages("round.source.proposed")</p>
+            <p><a id="round-source-preview" href="@routes.RoundSourcePreviewController.page(round.getId, jobId)">@Messages("round.source.preview.back")</a></p>
+        }
+        case None => {
+            <p><a id="round-source-review" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a></p>
+        }
+    }
+    <p><a id="round-source-report" href="@routes.RoundSourceController.report(sourceId)" download>@Messages("round.source.report.download")</a></p>
     @for(s <- summary if s.pending > 0) {
         <p class="alert alert-info" id="round-source-pending">@Messages("round.source.pending", s.pending)</p>
     }

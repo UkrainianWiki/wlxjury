@@ -412,10 +412,18 @@ again) → `category_members` (a switching contest's previous files copied) → 
 contest's row, only when it switches to its own category) → `category_members` (the links) → `vote` →
 `round_image`. An import takes `images` → `category_members` too, and its queueing writes `category`
 and `contest_jury` with no round held, so neither waits on the other in the opposite order.
-A source preview (R2b, `round_source_preview`, no list yet) writes nothing but its job: its steps
-lock only their own `job` row and read plainly; its POST cancels an earlier failed preview in its own
-transaction (`job`) and then queues in another: `round`, then the job's insert, as a distribution's
-queueing does.
+A source preview (R2b, `round_source_preview`) has its own dedupe key, so it runs beside a fill of the
+round: "a save and a fill never run together" does not cover it, and its writes are only its job and
+its list's proposed version (V120, `round_source.preview_job_id`, never the round's current source).
+Its POST cancels an earlier failed preview in its own transaction (as Cancel below), then queues in
+another: `round`, then the job's insert, then `round_source` (the round's earlier proposed version
+deleted, a list's written with its lines). Its Cancel (and that cancel of the POST): `job`, `round`,
+`round_source` (the job's proposed version deleted, its lines and files by their keys); its Retry of a
+list: `job`, `round`, `round_source_file`, `round_source_input` (the lookup undone). Its `resolve`
+step (a list's lookup, the fill's code) takes the fill's order: `job` → `round` (`RoundWrites.lock`,
+briefly: it blocks no vote, which never locks the round, §7.2, but the counts' recompute, which locks
+the round for update, waits for it) → `images` → `round_source_file` → `round_source_input`. Its other
+steps lock only their own `job` row and read plainly.
 Accounts (the account join plan's J-2): `users` (ascending id) → `user_contest`,
 `account_token` come before `round` in a transaction that holds both (an account join's step,
 `AccountJoinHandler`, and the retirement it ends with, `AccountRetirement.retireIn`): `job` →
