@@ -543,15 +543,17 @@ of it add the contest's files (and a re-apply removes listed files from outside 
 of it still looking its list up (phase `resolve`) fails there instead: the older release doesn't
 know the phase. One past that phase takes the contest's files when it runs or is retried. **On the new release, before restoring an older one**:
 
-1. With V120 (a source preview's proposed list, `round_source.preview_job_id`), first cancel the source previews
-   that are queued or running (each on its job page), then delete the proposed lists, which an older release would
-   read as the rounds' sources (their latest rows): `DELETE FROM round_source WHERE preview_job_id IS NOT NULL;`,
-   also when the column is kept. Until then, a round with a proposed list counts as a list round in the next
-   step's queries.
+1. With V120 (a source preview's proposed list, `round_source.preview_job_id`, which an older release would read
+   as the round's source, its latest row), also when the column is kept, in this order: stop request handling
+   (maintenance on, the jobs running behind it, or the app stopped), so that no new preview writes a proposed list
+   after the delete; let the source previews that are queued or running finish, or cancel each on its job page
+   before maintenance goes on; then run `DELETE FROM round_source WHERE preview_job_id IS NOT NULL;`. Until the
+   delete, a round with a proposed list counts as a list round in the next step's queries.
 2. Let the distribution jobs of list rounds finish or cancel them, and don't use those actions on list rounds
    while the older release runs. With V121, also let the fills of rounds with a date rule finish (or cancel
    them): a job of such a round in its `uploads` phase fails under an older release, which also fills such a
    round without its rule.
+3. Then start the older release.
 
 Rolling back after `reopen` first removes V121 if the release has it (the contests' upload periods and timezones
 on `contest_jury` and the rounds' upload-date rules on `round`, with a list's `early`, `late`, `unknown` and

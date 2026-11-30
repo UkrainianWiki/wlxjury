@@ -32,7 +32,9 @@ class SourcePreviewListSpec extends Specification with TestDb with BeforeAll wit
 
   /** Commons has the contest's files 1-12, 100 (large) and 101 (small), neither stored. */
   private class Commons(maxIds: Int = 500)
-      extends FakeCommonsSource(((1L to 12L) ++ Seq(100L, 101L)).map(i => FakeFile(image(i))), maxIdsPerRequest = maxIds) {
+      extends FakeCommonsSource(((1L to 12L) ++ Seq(100L, 101L)).map(i => FakeFile(image(i),
+        // file 12 by the board member, as its page says
+        text = Option.when(i == 12)("{{Information|author=[[User:Board_member|Board member]]}}"))), maxIdsPerRequest = maxIds) {
     @volatile var down = false
     /** Run before each lookup of titles (the n-th, from 1). */
     @volatile var beforeLookup: Int => Unit = _ => ()
@@ -212,6 +214,22 @@ class SourcePreviewListSpec extends Specification with TestDb with BeforeAll wit
         (withSecond.count(_._2.isEmpty) === 3) and (secondVersion must beSome) and (firstAfterSecond must beNone) and
         // a preview of another source deletes it too, writing none
         (third.status === JobStatus.Done) and (versions(r).map(_._1) === written)
+    }
+  }
+
+  "a list preview's conflicts of interest" should {
+
+    "be found by the author Commons gave the version, not a stored author that differs" in {
+      val (contest, jurors) = setUp()
+      val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
+      DB.localTx(implicit s => Round.writeExcludeCoi(r, excludeCoi = true))
+      // the shared row's author, from before (the lookup changes no stored file's author)
+      sql1(sql"UPDATE images SET author = 'Someone else' WHERE page_id = 12")
+      val job = listPreview(r, titles(5, 12))
+      val st = SourcePreview.stateOf(job)
+      (job.status === JobStatus.Done) and (st.diff.ids(Category.Coi) === Seq(12L)) and
+        (st.diff.ids(Category.Unvoted) must not(contain(12L))) and
+        (ImageJdbc.findById(12L).flatMap(_.author) === Some("Someone else"))
     }
   }
 

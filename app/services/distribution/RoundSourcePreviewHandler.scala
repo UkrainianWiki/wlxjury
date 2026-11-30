@@ -314,18 +314,19 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   private def conflictsOfInterest(p: Prepared, st: State, roundId: Long, from: Long, to: Long, failing: Seq[Long])(implicit
       session: DBSession): Set[Long] =
     p.noCoi.filter(_ => failing.nonEmpty).fold(Set.empty[Long]) { noCoi =>
-      val passing: Set[Long] =
-        if (p.c.topN.isDefined) st.rankedNoCoi.getOrElse(Nil).toSet.intersect(failing.toSet)
+      def stored(ids: Iterable[Long]) = if (ids.isEmpty) Nil else ImageJdbc.findByPageIds(ids.toSeq).values.toSeq
+      // the files passing without the author exclusion, each with the author the filter judged
+      val passing: Seq[org.intracer.wmua.Image] =
+        if (p.c.topN.isDefined) stored(st.rankedNoCoi.getOrElse(Nil).toSet.intersect(failing.toSet))
         else noCoi.listSource match {
-          // a list's files not eligible too: its lookup decided them with the conflicts of interest left out
+          // a list's files not eligible too: its lookup decided them with the conflicts of interest left out, by
+          // the author Commons gave then (the version's checked file, which may differ from the shared row's)
           case Some(sourceId) => distribution.eligibleFilter(noCoi).apply(DistributionSource.listCandidates(sourceId, roundId,
-            from, to, noCoi.excluded, Some(failing), anyChecked = true)).map(_.pageId).toSet
-          case None => distribution.eligibleFilter(noCoi).apply(
-            distribution.candidates(noCoi, roundId, from, to, restrictTo = Some(failing))).map(_.pageId).toSet
+            from, to, noCoi.excluded, Some(failing), anyChecked = true)).map(_.image)
+          case None => stored(distribution.eligibleFilter(noCoi).apply(
+            distribution.candidates(noCoi, roundId, from, to, restrictTo = Some(failing))).map(_.pageId).distinct)
         }
-      if (passing.isEmpty) Set.empty
-      else ImageJdbc.findByPageIds(passing.toSeq).values
-        .filter(image => CoiMembers.matchOf(p.c.coi)(image.author).isDefined).map(_.pageId).toSet
+      passing.filter(image => CoiMembers.matchOf(p.c.coi)(image.author).isDefined).map(_.pageId).toSet
     }
 
   /** The whole preview of `proposed` (the round `stored` with the proposed filters, canonical) in one
