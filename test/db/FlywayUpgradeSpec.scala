@@ -1206,7 +1206,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     "DELETE FROM flyway_schema_history WHERE version = '119'")
 
   "V119's round directions, coordinator note and deadline" should {
-    "run after V118, keep the rounds as they were, take the values, rerun as a no-op, and roll back" in {
+    "run after V118 instantly, keep the rounds as they were, take the values, rerun as a no-op, and roll back" in {
       val before = versions.takeWhile(_ != "119").last
       emptyDb("fw_v119_prev")
       flyway("fw_v119_prev", production.copy(target = Some(before))).migrate()
@@ -1225,7 +1225,9 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         "UPDATE round SET directions = 'Дивіться уважно 📷', coordinator_note = 'Note', deadline = '2026-12-15', " +
           "created_at = created_at WHERE id = 1")))
       val stored = values("fw_v119")
-      (history("fw_v119").map(_.split(" \\| ")(1)) === upTo("119")) and
+      // instant, as V118: a server that would copy `round` refuses it (it ran here, on 10.6)
+      (statements("V119__Round_directions_deadline.sql").exists(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) must beTrue) and
+        (history("fw_v119").map(_.split(" \\| ")(1)) === upTo("119")) and
         (history("fw_v119").map(_.split(" \\| ")(1)) must contain("118")) and
         (existing === List(("R1", None, None, None, "2020-01-02 03:04:05"))) and
         (stored === List(("R1", Some("Дивіться уважно 📷"), Some("Note"), Some("2026-12-15"), "2020-01-02 03:04:05"))) and

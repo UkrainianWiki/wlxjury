@@ -15,15 +15,17 @@
 -- db.scalikejdbc.RoundChanges) as part of the save's round_changed or round_created entry, its texts
 -- cut there as every text value is; no new kind, so the kind CHECK is left as it is.
 --
--- Schema only: three nullable columns, no data changes. Rerunnable (ADD COLUMN IF NOT EXISTS). No
--- ALGORITHM clause: MariaDB adds last nullable columns instantly where it can (round: one row per round,
--- milliseconds otherwise). A 60 s lock_wait_timeout (a long transaction or backup: it fails with nothing
--- changed).
+-- Schema only: three nullable columns, no data changes. Rerunnable (ADD COLUMN IF NOT EXISTS).
+-- ALGORITHM=INSTANT, LOCK=NONE, as V118: nullable TEXT and DATE columns are added instantly on MariaDB
+-- 10.6+; a server that would copy the table refuses the statement instead, and the deploy stops with V119
+-- failed before `round` changed. A 60 s lock_wait_timeout (a long transaction or backup: it fails with
+-- nothing changed).
 SET STATEMENT lock_wait_timeout = 60 FOR
 ALTER TABLE round
   ADD COLUMN IF NOT EXISTS directions TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
   ADD COLUMN IF NOT EXISTS coordinator_note TEXT CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci NULL DEFAULT NULL,
-  ADD COLUMN IF NOT EXISTS deadline DATE NULL DEFAULT NULL;
+  ADD COLUMN IF NOT EXISTS deadline DATE NULL DEFAULT NULL,
+  ALGORITHM=INSTANT, LOCK=NONE;
 
 -- An older binary runs on this schema: it neither reads nor writes the columns, so its pages show none
 -- of them and its saves keep them; its change log shows an entry's new fields by their stored names.
