@@ -305,10 +305,11 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
 
     "end out of date when a file it would remove got a vote since the preview, found at its pause or its commit: " +
       "Done, nothing changed, the round back as it was, the change log entry, no Retry and no half-applied change" in {
-      // the vote cast once the job runs: after "uploads" ("pause" finds it, nothing frozen yet) or after "pause"
-      // ("commit" finds it, the round frozen meanwhile); the round open, and stopped
-      Seq(false, true).flatMap(stopped => Seq(RoundMembershipHandler.Phase.Uploads, RoundMembershipHandler.Phase.Pause)
-          .map(stopped -> _)).map { case (stopped, at) =>
+      // the vote cast once the job runs: after "uploads" ("pause" finds it, nothing frozen yet), after "pause"
+      // ("commit" finds it in the recheck's digests, the round frozen meanwhile), or after the recheck's "members"
+      // (its digests as they were: "commit" reads the removals' votes again); the round open, and stopped
+      Seq(false, true).flatMap(stopped => Seq(RoundMembershipHandler.Phase.Uploads, RoundMembershipHandler.Phase.Pause,
+          RoundMembershipHandler.Phase.Members).map(stopped -> _)).map { case (stopped, at) =>
         SharedTestDb.truncateAll()
         val s = new Setup()
         val (contest, jurors, admin) = contestOf()

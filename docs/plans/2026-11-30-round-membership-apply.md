@@ -312,8 +312,11 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   contest only), so a list longer than the form may be (#258's limit) previews again too; it is not offered once a
   newer preview replaced that version (a POST naming it is refused with `round.source.preview.again.replaced`). A
   refused Preview again of a list preview (another preview running, the round busy, a cut inside a tie, Commons
-  unavailable) shows that preview's page again with the refusal and its own Preview again, never the form, which
-  couldn't carry a long list back (`RoundSourcePreviewController.Again`). A half-applied round refuses the apply
+  unavailable, a cut inside a tie, the settings refused) shows that preview's page again with the refusal
+  (`round-source-preview-again-error`) and "Edit source and filters…" beside it, never the form, which couldn't
+  carry a long list back (`RoundSourcePreviewController.Again`); its "Preview again" stays only for a refusal that
+  passes by itself (`AgainRetryKeys`). A POST naming a list preview that was applied (its version promoted) says so
+  (`round.source.preview.again.applied`) instead of "replaced". A half-applied round refuses the apply
   (`round.membership.half.applied`, A1's service), shown on the preview page.
 - **Review of #262:** an abandoned apply shows as such on the review page's line and holds the preview (no form
   again); the form is held back, with the half-applied message, while the round's latest source edit is half
@@ -375,3 +378,11 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   (`round.source.apply.state.out.of.date.again`, or `.edit` for "Edit source and filters…") only when the banner
   offers it; the locked Filters of a half-applied round, or of an admin who is a juror of the open round, point to the
   note beside the source (`round.filters.locked.source.note`).
+- **CodeRabbit's review of #262:** `commit` reads the recheck's removals' votes again on every run
+  (`votedSinceRecheck`: the removals without work now, as a digest, against the recheck's unvoted digest), so a vote
+  written after the recheck's `members` (a request that passed the pause check before `pause`) ends the job out of
+  date (Q3) instead of setting the file aside (decision Q1); the preview keeps the round's filters as it found them
+  (`params.baseFilters`, `baseExcludeCoi`) and its page's settings diff starts from them
+  (`SourcePreview.baseRoundOf`; older previews: the live round), so an applied preview still shows its change; the
+  review page's line falls back to the latest done preview (`SourcePreview.latestDonePreview`), whatever newer one
+  runs or failed.

@@ -313,6 +313,13 @@ object SourcePreview {
   def excludeCoiOf(job: Job): Boolean = (job.params \ "excludeCoi").asOpt[Boolean].getOrElse(false)
   def filtersOf(job: Job): JsObject = (job.params \ "filters").asOpt[JsObject].getOrElse(Json.obj())
 
+  /** The round as the preview found it: `stored` with the filters and conflict-of-interest choice it was previewed
+    * against (`params.baseFilters`); None for a preview from before they were kept.
+    */
+  def baseRoundOf(job: Job, stored: Round): Option[Round] =
+    (job.params \ "baseFilters").asOpt[JsObject].map(f =>
+      withFiltersJson(stored, f, (job.params \ "baseExcludeCoi").asOpt[Boolean].getOrElse(stored.excludeCoi)))
+
   /** The round the job previews: `stored` with the job's filters and conflict-of-interest choice, canonical. */
   def proposedOf(job: Job, stored: Round): Round =
     withFiltersJson(stored, filtersOf(job), excludeCoiOf(job))
@@ -335,6 +342,10 @@ object SourcePreview {
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
     services.SettingsHash.of(services.RoundService.canonicalSettings(round, previous, currentMode(round)))
   }
+
+  /** The round's latest done preview, if any (a newer one running, failed or cancelled skipped). */
+  def latestDonePreview(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+    JobJdbc.latestOfSubjectWithStatus(Kind, SubjectType, roundId, services.jobs.JobStatus.Done)
 
   /** The round's latest preview job, if any. */
   def latestPreview(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =

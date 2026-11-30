@@ -77,8 +77,11 @@ class RoundSourcePreviewController @Inject() (
             case None =>
               implicit val again: Again = Again(sessionUser, againPreviewOf(stored))
               again.job match {
+                // its list gone: promoted by an apply of it (the round's source now), or replaced by a newer preview
                 case Some(job) if RoundSourceSnapshot.proposedOf(job.id).isEmpty =>
-                  refused(user, stored, editRoundForm, AgainReplacedKey)
+                  val applied = JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind,
+                    RoundDistributionHandler.SubjectType, stored.getId, job.id).exists(_.isDone)
+                  refused(user, stored, editRoundForm, if (applied) AgainAppliedKey else AgainReplacedKey)
                 case _ => RoundSourceSnapshot.withParseMemo(validated(user, stored, bind(stored, again.job)))
               }
           }
@@ -300,9 +303,14 @@ class RoundSourcePreviewController @Inject() (
         val placed = RoundFormErrors.placed(form)
         val (key, args) = (placed.globalErrors ++ placed.errors).headOption
           .map(e => (e.message, e.args.map(_.toString))).getOrElse((RoundService.SourceRefusedKey, Nil))
+        val view = previewView(user, again.sessionUser, stored, job, SourcePreview.Category.Tabs.head, 1,
+          ApplyForm.empty.refused(key, args, None))
+        // "Edit source and filters…" beside the refusal always; "Preview again" only for a refusal that passes by
+        // itself (another preview, a job of the round, Commons), never one that would repeat (a cut inside a tie, the
+        // settings or the source refused)
         FormRefusal.refused(FormId, user, Some(stored.contestId), stored.id, Seq(key))(
-          BadRequest(views.html.round.sourcePreview(user, previewView(user, again.sessionUser, stored, job,
-            SourcePreview.Category.Tabs.head, 1, ApplyForm.empty.refused(key, args, None)))))
+          BadRequest(views.html.round.sourcePreview(user, view.copy(apply = None,
+            again = view.again.filter(_ => AgainRetryKeys(key)), editAgain = false, againRefused = true))))
       case None =>
         RoundController.formPage(FormRefusal.badRequest(FormId, user, Some(stored.contestId), stored.id,
           RoundFormErrors.placed(form))(formPage(user, stored, form, cutPicker)))
@@ -451,7 +459,10 @@ class RoundSourcePreviewController @Inject() (
       applyJobTitle = applyJob.map(jobs.title).getOrElse(""),
       followUp = followUp,
       followUpTitle = followUp.map(jobs.title).getOrElse(""),
-      settings = RoundChanges.diff(Some(RoundChanges.values(round, Nil)), RoundChanges.values(proposed, Nil))
+      // what the preview proposed, from the round as it found it (kept with the job): the same after an apply of it
+      // or a later edit, which change the live round; a preview from before that: the live round
+      settings = RoundChanges.diff(Some(RoundChanges.values(SourcePreview.baseRoundOf(job, round).getOrElse(round), Nil)),
+        RoundChanges.values(proposed, Nil))
         .filter { case (field, _, _) => SettingsShown.contains(field) }
         .map { case (field, from, to) =>
           (views.RoundChangeText.label(field), views.RoundChangeText.value(field, from), views.RoundChangeText.value(field, to))
@@ -507,6 +518,16 @@ object RoundSourcePreviewController {
   /** "Preview again" of a list preview whose proposed version a newer preview replaced: its list is gone. */
   val AgainReplacedKey = "round.source.preview.again.replaced"
 
+  /** "Preview again" of a list preview that was applied: its list is the round's source now. */
+  val AgainAppliedKey = "round.source.preview.again.applied"
+
+  /** (lazy: the keys it names are defined further down this object) A refused "Preview again" that passes by itself (another preview running, a job of the round or of a round it
+    * reads, Commons unavailable, an unexpected error, a half-applied change retried): its "Preview again" stays.
+    */
+  lazy val AgainRetryKeys: Set[String] = Set(OtherRunningKey, BusyKey, FailedReferenceKey, RoundController.CommonsUnavailableKey,
+    RoundDistributionHandler.ExcludeRoundsBusy, RoundDistributionHandler.PreviousRebalancing,
+    RoundMembershipHandler.HalfAppliedKey)
+
   /** A preview POST's "Preview again" of a list preview ([[AgainPreviewField]]), if it is one: its refusals show that
     * preview's page (`sessionUser` decides what it offers, as on its GET).
     */
@@ -542,7 +563,8 @@ object RoundSourcePreviewController {
     if (!othersVotesSeen(user, round)) None
     else {
       val roundId = round.getId
-      val previewed = SourcePreview.latestPreview(roundId).filter(_.isDone).map(p => SourceChange(p.id, None, p.finishedAt))
+      // the latest done preview, whatever newer one runs or failed
+      val previewed = SourcePreview.latestDonePreview(roundId).map(p => SourceChange(p.id, None, p.finishedAt))
       // its latest source edit (by its action, so that a later action of the kind, PR B's, never hides it)
       JobJdbc.latestOfSubjectWithAction(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
           RoundMembershipHandler.Action.SourceEdit)
@@ -662,6 +684,8 @@ object ApplyForm {
   *                     [[RoundSourceController.browse]]
   * @param tasks     a removal tab's files: (open tasks, cast votes)
   * @param addedHow  a removal tab's files: how each was added (older rows marked)
+  * @param againRefused the page shows a refused "Preview again" (of a list preview): its refusal with "Edit source and
+  *                  filters…" beside it
   */
 final case class PreviewView(
     round: Round,
@@ -690,5 +714,6 @@ final case class PreviewView(
     pager: Pager,
     files: Seq[org.intracer.wmua.Image],
     tasks: Map[Long, (Int, Int)],
-    addedHow: Map[Long, String]
+    addedHow: Map[Long, String],
+    againRefused: Boolean = false
 )

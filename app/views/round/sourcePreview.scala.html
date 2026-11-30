@@ -22,9 +22,17 @@
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page))) {
     <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", round.number, round.description) @snippets.helpLink("edit-source")</h1>
     <p id="round-source-preview-help">@Messages("round.source.preview.help")</p>
-    @* an apply refused while the page offers no form (out of date, not done, no longer distributed) *@
-    @for((key, args) <- v.refusal if v.apply.isEmpty) {
-        <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, args: _*)</div>
+    @* an apply refused while the page offers no form (out of date, not done, no longer distributed); a refused
+       "Preview again" of a list preview (RoundSourcePreviewController.Again): its own id, with "Edit source and
+       filters…" beside it (where a tie's other N is chosen, or the refused settings changed) *@
+    @for((key, args) <- v.refusal if v.apply.isEmpty || v.againRefused) {
+        @if(v.againRefused) {
+            <div class="alert alert-danger" role="alert" id="round-source-preview-again-error" data-key="@key">@Messages(key, args: _*)
+                <p class="mb-0 mt-2">@Messages("round.source.preview.again.refused.edit") <a id="round-source-preview-edit-again" href="@routes.RoundSourcePreviewController.edit(round.getId)">@Messages("round.source.edit.link")</a></p>
+            </div>
+        } else {
+            <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, args: _*)</div>
+        }
     }
 
     @* the apply of this preview (R4): its job while it runs or failed, then what it did and its "Distribute new files" *@

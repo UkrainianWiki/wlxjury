@@ -345,10 +345,14 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val now = SourcePreview.Fingerprint(roundId, Some(pv.id), DistributionSource.currentSource(roundId).map(_._1),
       p.c.listSource, SourcePreview.settingsHashOf(round), SourcePreview.proposedHashOf(pv).getOrElse(""),
       st.recheck.diff.digests)
-    // checked before this step writes anything: out of date, not a failure (nothing saved, the round released)
-    if (!pvState.fingerprint.exists(SourcePreview.matches(_, now))) {
-      val voted = Option.when(VoteJdbc.workRecorded(roundId, pvState.diff.ids(SourcePreview.Category.Unvoted),
-        p.stored.hasCriteria).nonEmpty)(SourcePreview.Stale.Votes)
+    // checked before this step writes anything: out of date, not a failure (nothing saved, the round released). A
+    // vote since the recheck (a juror's request that passed the pause check before "pause" and wrote after "members")
+    // on a file the recheck removes as unvoted leaves the digests as they were: read under the lock here, on every
+    // commit, so that no such file is set aside (decision Q1: a file voted after the recheck stays)
+    val votedSince = votedSinceRecheck(roundId, st, p.stored.hasCriteria) ||
+      VoteJdbc.workRecorded(roundId, pvState.diff.ids(SourcePreview.Category.Unvoted), p.stored.hasCriteria).nonEmpty
+    if (votedSince || !pvState.fingerprint.exists(SourcePreview.matches(_, now))) {
+      val voted = Option.when(votedSince)(SourcePreview.Stale.Votes)
       val changed = pvState.fingerprint.fold(Seq.empty[String])(SourcePreview.changes(_, now)) ++ voted
       return endOutOfDate(job, ctx, st, round, pv, changed)
     }
@@ -381,6 +385,17 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     logger.info(s"Round $roundId: source edit job ${job.id} saved the change of preview ${pv.id} by user $by " +
       s"(source version ${version.getOrElse("-")})")
     remove(job, ctx, st.copy(phase = Phase.Remove, cursor = 0L, committed = true, sourceVersion = version), p)
+  }
+
+  /** Whether a file the recheck removes as unvoted has work recorded now: the recheck's removals (every one, its
+    * unvoted and voted files) without work now, as a digest, differ from its unvoted removals' digest. Read in
+    * windows of the removals, under the caller's locks.
+    */
+  private def votedSinceRecheck(roundId: Long, st: MembershipState, criteria: Boolean)(implicit
+      session: DBSession): Boolean = {
+    val removals = st.removals.ids
+    val worked = removals.grouped(SourcePreview.MembersWindow).flatMap(VoteJdbc.workRecorded(roundId, _, criteria)).toSet
+    SourcePreview.Digest.of(removals.filterNot(worked)) != st.recheck.diff.digest(SourcePreview.Category.Unvoted)
   }
 
   /** "remove": one window of the round's rows by the saved settings; its failing files leave or stay. */

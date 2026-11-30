@@ -183,6 +183,12 @@ object JobJdbc {
           AND JSON_VALUE(params, '$$.previewJobId') = ${previewJobId.toString} ORDER BY id DESC LIMIT 1"""
       .map(extract).single()
 
+  /** The subject's latest job of the kind in `status` (the source preview's latest done one), on the job subject index. */
+  def latestOfSubjectWithStatus(kind: String, subjectType: String, subjectId: Long, status: String)(implicit
+      session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND status = $status ORDER BY id DESC LIMIT 1""".map(extract).single()
+
   /** The subject's latest job of the kind whose params' `action` is `action` (R4's `round_membership`: `source_edit`),
     * on the job subject index.
     */

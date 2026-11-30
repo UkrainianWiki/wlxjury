@@ -115,7 +115,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       sql"SELECT page_id, jury_id, rate FROM vote WHERE round_id = $r ORDER BY page_id, jury_id"
         .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list(),
       sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r".map(_.long(1)).single(),
-      Round.findById(r).map(x => (x.minMpx, x.active, x.lifecycle)),
+      Round.findById(r).map(x => (x.minMpx, x.minImageSize, x.active, x.lifecycle)),
       sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single(),
       memberships(r))
   }
@@ -161,6 +161,9 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (entry must beSome((Some("source_edit"), Some("Only 1 Mpx and up")))) and
           (shown must contain("id=\"round-source-apply-done\"")) and (shown must contain("data-unvoted=\"2\"")) and
           (shown must not(contain("id=\"round-source-apply-form\""))) and
+          // the settings it changed, from the round as the preview found it: not empty once applied
+          (shown must not(contain("id=\"round-source-preview-settings-none\""))) and
+          (Jsoup.parse(shown).select("#round-source-preview-settings tbody tr").size must be_>(1)) and
           // its own change wrote the round's source and settings: the page never calls it out of date (F21)
           (SourcePreview.staleness(JobJdbc.findById(pv).get, Round.findById(r).get) must not(beEmpty)) and
           (shown must not(contain("id=\"round-source-preview-stale\""))) and
@@ -586,6 +589,73 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "refuse a cut inside a tie with its message and Edit source and filters, without a Preview again that would " +
+      "repeat it" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val juror = User.findByEmail("juror@example.com").head
+        // file 3 approved in the open round: it ranks first, the others tie at 0 below it
+        DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update())
+        val next = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Next"), contestId, active = true,
+          previous = Some(open.getId.toString), topImages = Some(1),
+          topBinaryOrder = Some(org.intracer.wmua.BinaryOrder.Default)), Seq(juror.getId)).getId
+        require(status(post(app, Some("admin@example.com"), submit(next), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(next).get.id
+        DB.localTx(implicit s => Round.updateFilters(next, Round.findById(next).get.copy(minImageSize = Some(5))))
+        // its Preview again carrying a top 2 of the open round: the cut falls inside the tie at 0
+        val result = post(app, Some("admin@example.com"), submit(next), "sourceMode" -> "previous",
+          "sourceControlsShown" -> "true", "previousRound[0]" -> open.getId.toString, "topImages" -> "2", "minMpx" -> "No",
+          "minSize" -> "No", "mediaType" -> MediaType.All, "sourcePreview" -> "true",
+          RoundSourcePreviewController.AgainPreviewField -> pv.toString)
+        val doc = Jsoup.parse(contentAsString(result))
+        val error = doc.getElementById("round-source-preview-again-error")
+        (status(result) === BAD_REQUEST) and (error must not(beNull)) and
+          (error.attr("data-key") === services.TopNCandidates.InTieKey) and
+          (error.getElementById("round-source-preview-edit-again").attr("href") === s"/admin/rounds/$next/source/edit") and
+          (doc.getElementById("round-source-preview-again") must beNull) and
+          (doc.getElementById("round-source-apply-error") must beNull) and
+          (SourcePreview.latestPreview(next).map(_.id) must beSome(pv))
+      }
+    }
+
+    "refuse while the round is busy with its message, Edit source and filters, and Preview again kept" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
+        val fields = againFields(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
+          VALUES (${RoundDistributionHandler.Kind}, $contestId, 'round', $r, ${RoundDistributionHandler.dedupeKey(r)},
+            'queued', '{"mode": "distribute"}', '{}')""".update())
+        val result = post(app, Some("admin@example.com"), submit(r), fields: _*)
+        val doc = Jsoup.parse(contentAsString(result))
+        (status(result) === BAD_REQUEST) and
+          (doc.getElementById("round-source-preview-again-error").attr("data-key") === RoundSourcePreviewController.BusyKey) and
+          (doc.getElementById("round-source-preview-edit-again") must not(beNull)) and
+          (doc.getElementById("round-source-preview-again") must not(beNull)) and
+          (SourcePreview.latestPreview(r).map(_.id) must beSome(pv))
+      }
+    }
+
+    "say the change was applied, not replaced, when the list it names was applied" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
+        val fields = againFields(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = None)))
+        require(status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Two files")) == SEE_OTHER)
+        val result = post(app, Some("admin@example.com"), submit(r), fields: _*)
+        val html = contentAsString(result)
+        (memberships(r).map(_._2) === Seq(JobStatus.Done)) and (status(result) === BAD_REQUEST) and
+          (html must contain("change was applied")) and (html must not(contain("replaced by a newer preview")))
+      }
+    }
+
     "say when a newer preview replaced the list it names: Edit source and filters, not the generic refusal" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _) = setUp()
@@ -890,6 +960,20 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (organizerPage must not(contain("round-source-apply-form"))) and
           (judging must not(contain("round-review-source-change"))) and
           (appliedLine must not(contain("round-review-source-newer")))
+      }
+    }
+
+    "link the latest done preview, whatever newer one failed or runs" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${SourcePreview.Kind}, $contestId, 'round', $r, 'failed', ${s"""{"roundId": $r}"""}, '{"phase": "members"}')"""
+          .update())
+        val line = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review")))
+          .getElementById("round-review-source-change")
+        (line must not(beNull)) and (line.attr("data-preview") === pv.toString)
       }
     }
 
