@@ -77,10 +77,11 @@ class RoundSourcePreviewController @Inject() (
             case None =>
               implicit val again: Again = Again(sessionUser, againPreviewOf(stored))
               again.job match {
-                // its list gone: promoted by an apply of it (the round's source now), or replaced by a newer preview
+                // its list gone: promoted by an apply of it that saved its change (the round's source now), or
+                // replaced by a newer preview (also after an apply of it that ended out of date, which saved nothing)
                 case Some(job) if RoundSourceSnapshot.proposedOf(job.id).isEmpty =>
                   val applied = JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind,
-                    RoundDistributionHandler.SubjectType, stored.getId, job.id).exists(_.isDone)
+                    RoundDistributionHandler.SubjectType, stored.getId, job.id).exists(RoundMembershipHandler.stateOf(_).committed)
                   refused(user, stored, editRoundForm, if (applied) AgainAppliedKey else AgainReplacedKey)
                 case _ => RoundSourceSnapshot.withParseMemo(validated(user, stored, bind(stored, again.job)))
               }

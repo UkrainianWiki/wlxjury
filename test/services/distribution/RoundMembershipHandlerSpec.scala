@@ -336,6 +336,38 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       }.reduce(_ and _)
     }
 
+    "end out of date at its commit on the recheck's own reading of its removals' work: a vote after the recheck " +
+      "(votes), a voted removal's vote cleared (the files), the preview's kept ids not involved" in {
+      // the preview's kept "no votes" ids cleared (its digests kept): only the commit's read of the recheck's
+      // removals (changedSinceRecheck) can tell; the round open, and stopped
+      Seq(false, true).flatMap(stopped => Seq("vote", "clear").map(stopped -> _)).map { case (stopped, what) =>
+        SharedTestDb.truncateAll()
+        val s = new Setup()
+        val (contest, jurors, admin) = contestOf()
+        val r = openRound(s, contest, jurors)
+        // file 2 voted: a voted removal
+        VoteJdbc.rate(2, jurors.head.getId, r, 1)
+        if (stopped) stop(r)
+        val pv = previewOf(s, r, minSize, by = admin)
+        DB.autoCommit(implicit autoSession => sql"""UPDATE job SET state = JSON_SET(state, '$$.diff.categories.unvoted.ids',
+          JSON_ARRAY()) WHERE id = ${pv.id}""".update())
+        val cleared = JobJdbc.findById(pv.id).get
+        val before = (rows(r), aside(r), round(r).minMpx, DistributionSource.currentSource(r))
+        s.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () =>
+          if (what == "vote") cast(r, 3, jurors.head) else cast(r, 2, jurors.head, 0)
+        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+        val label = s"stopped=$stopped $what after the recheck"
+        (SourcePreview.stateOf(cleared).diff.ids(Category.Unvoted) must beEmpty) and
+          (SourcePreview.stateOf(cleared).diff.count(Category.Unvoted) === 3L) and
+          (job.status aka label must_== JobStatus.Done) and
+          (RoundMembershipHandler.outOfDate(job) aka label must beSome(
+            Seq(if (what == "vote") SourcePreview.Stale.Votes else SourcePreview.Stale.Files))) and
+          (RoundMembershipHandler.stateOf(job).committed must beFalse) and
+          ((rows(r), aside(r), round(r).minMpx, DistributionSource.currentSource(r)) === before) and
+          (roundState(r) aka label must_== (if (stopped) StoppedState else OpenState))
+      }.reduce(_ and _)
+    }
+
     "after ending out of date, preview again and apply that: the newly voted file stays as a voted one" in {
       val s = new Setup()
       val (contest, jurors, admin) = contestOf()

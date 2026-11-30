@@ -378,10 +378,12 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   (`round.source.apply.state.out.of.date.again`, or `.edit` for "Edit source and filters…") only when the banner
   offers it; the locked Filters of a half-applied round, or of an admin who is a juror of the open round, point to the
   note beside the source (`round.filters.locked.source.note`).
-- **CodeRabbit's review of #262:** `commit` reads the recheck's removals' votes again on every run
-  (`votedSinceRecheck`: the removals without work now, as a digest, against the recheck's unvoted digest), so a vote
+- **CodeRabbit's review of #262:** `commit` reads the recheck's removals' work again on every run
+  (`changedSinceRecheck`: the removals without work now, as a digest, against the recheck's unvoted digest), so a vote
   written after the recheck's `members` (a request that passed the pause check before `pause`) ends the job out of
-  date (Q3) instead of setting the file aside (decision Q1); the preview keeps the round's filters as it found them
+  date (Q3, `stale.votes`; a voted removal that lost its work, `stale.files`). This narrows the window without
+  closing it: a vote landing between that read and a `remove` window's FOR UPDATE is counted there as voted after the
+  check (§3), and keeping such a file whatever the voted choice (decision Q1) is G6's; the preview keeps the round's filters as it found them
   (`params.baseFilters`, `baseExcludeCoi`) and its page's settings diff starts from them
   (`SourcePreview.baseRoundOf`; older previews: the live round), so an applied preview still shows its change; the
   review page's line falls back to the latest done preview (`SourcePreview.latestDonePreview`), whatever newer one

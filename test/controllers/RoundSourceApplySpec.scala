@@ -656,6 +656,26 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "say replaced, not applied, when the list's apply ended out of date and Preview again replaced it" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        outOfDateApply(r, pv)
+        val fields = againFields(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        // Preview again: a newer preview, the round's one proposed version now its
+        require(status(post(app, Some("admin@example.com"), submit(r), fields: _*)) == SEE_OTHER)
+        val newer = SourcePreview.latestPreview(r).get.id
+        // the same POST again (a second press, a stale tab)
+        val result = post(app, Some("admin@example.com"), submit(r), fields: _*)
+        val html = contentAsString(result)
+        (newer must be_>(pv)) and (status(result) === BAD_REQUEST) and
+          (html must contain("list was replaced by a newer preview")) and (html must not(contain("change was applied"))) and
+          (SourcePreview.latestPreview(r).map(_.id) must beSome(newer))
+      }
+    }
+
     "say when a newer preview replaced the list it names: Edit source and filters, not the generic refusal" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _) = setUp()
