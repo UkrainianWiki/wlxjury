@@ -172,7 +172,7 @@ check free RAM: about 5 GB when it includes a fresh worktree's first test compil
 otherwise. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
 "Running checks as an agent"): a process of about 3.5–4 GB, plus the 768m forked test JVM and
 MariaDB. scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
-heap, not a larger `Test / javaOptions`. CI's sbt jobs, the browser tests' fixture server and
+heap, not a larger `Test / javaOptions`. CI's test jobs, the browser tests' fixture server and
 `scripts/ui-shots.py` start sbt at 3g too.
 
 The heavy-run slot is the file `.heavy-run.lock` in the folder that holds the repository and its
