@@ -143,11 +143,13 @@
                             }</td>
                             <td>@roundsStat.getOrElse(round.getId, 0) </td>
                             @* a distribution's job while it matters (a fill that left the round in review: the
-                               review line below instead); a juror's add (round_rebalance) also done, with the files it
-                               gave, until the round's next job *@
+                               review line below instead); a juror's add (round_rebalance) or a source edit's apply
+                               (round_membership) also done, with what it did, until the round's next job; the apply's
+                               Cancel hidden once it saved the change (it can only finish) *@
                             <td>@for(job <- jobs.get(round.getId) if !job.isDone || (round.distributing && !round.inReview) ||
-                                    job.kind == services.distribution.RoundRebalanceHandler.Kind) {
-                                @snippets.jobStatus(job, req.uri, label = jobTitles.get(job.id))
+                                    services.distribution.RoundRebalanceHandler.PausingKinds.contains(job.kind)) {
+                                @snippets.jobStatus(job, req.uri, label = jobTitles.get(job.id),
+                                    cancellable = services.distribution.RoundMembershipHandler.cancellable(job))
                             }
                             @* a round in review (P3): its images ready and to review; its jurors form, where it is
                                distributed, is linked from its state in the Active column (one Distribute per row) *@

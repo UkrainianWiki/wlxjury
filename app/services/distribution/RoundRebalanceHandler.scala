@@ -810,6 +810,14 @@ object RoundRebalanceHandler {
 
   val Kind = "round_rebalance"
 
+  /** The kinds whose jobs hold their round paused for its jurors under its distribution key: a juror's add or a
+    * reassign, and R4's apply of a source edit ([[RoundMembershipHandler]]). The readers of "a rebalance of the
+    * round" read these ([[Round.pausedCond]], [[RoundFreezes.FreezingKinds]],
+    * [[RoundDistributionHandler.requireNoPreviousRebalance]], [[RoundStartBlock.latestJobs]], the Rounds page,
+    * [[controllers.RoundFormWait]], [[services.AccountRetirement.RoundJobKinds]]).
+    */
+  val PausingKinds: Seq[String] = Seq(Kind, RoundMembershipHandler.Kind)
+
   /** Files per "give" step when `jobs.roundRebalance.chunkRows` isn't set: a 22,577-file round in
     * about 12 steps.
     */

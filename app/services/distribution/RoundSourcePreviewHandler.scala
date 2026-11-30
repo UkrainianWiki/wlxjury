@@ -15,10 +15,13 @@ import scala.collection.concurrent.TrieMap
   * (RoundDistributionHandler's `contextFor`, `nextWindow`, `candidates`, `eligibleFilter` (the per-image filters
   * and the upload-date rule, V121) and ranking, opened to this
   * package) as a re-apply's fill does (D17), and classifies the round's `round_image` rows. It never
-  * writes `round_image`, `vote`, the round's settings or status, and freezes no round: every step reads
-  * plainly, in its short transaction, with only its own job row locked.
+  * writes `round_image`, `vote`, the round's settings or status, and freezes no round: every step but
+  * `uploads` reads plainly, in its short transaction, with only its own job row locked.
   *
-  * Phases, each step one window in one transaction: `rank` (a top-N only: its rankings), `added`
+  * Phases, each step one window in one transaction: `uploads` (a round with an upload-date rule: the first
+  * uploads not checked yet of the candidates and the round's own files, looked up in [[prepare]] and recorded
+  * as the fill's `uploads` step records them, the round locked, then the files: facts about Commons files,
+  * not membership; R4's apply does the same first, so both judge by the same facts), `rank` (a top-N only: its rankings), `added`
   * (pass A: the files a fill would add now), `members` (pass B: the round's rows by page id, each
   * classified, [[SourcePreview.Category]]); then done, with the fingerprint (§5). The contexts are
   * built in [[prepare]], outside any transaction, with the category files read fresh from Commons.
@@ -34,6 +37,9 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   val kind: String = SourcePreview.Kind
 
   private val prepared = TrieMap.empty[Long, Either[JobError, Prepared]]
+
+  /** The next `uploads` step's lookup, per job. */
+  private val uploadChunks = TrieMap.empty[Long, RoundDistributionHandler.UploadChunk]
 
   override def title(job: Job): String = s"Previewing a change of round ${job.subjectId.getOrElse("?")}'s files"
 
@@ -54,10 +60,21 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     job.subjectId.flatMap(Round.findById(_)).exists(round =>
       !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
 
-  override def prepare(job: Job): Unit =
+  override def prepare(job: Job): Unit = {
     if (!prepared.contains(job.id)) prepared.put(job.id, build(job))
+    val st = SourcePreview.stateOf(job)
+    // the first uploads not checked yet, looked up on Commons here, outside any transaction
+    if (st.phase == Phase.Uploads) prepared.get(job.id).foreach {
+      case Right(p) if p.c.upload.isDefined && !uploadChunks.get(job.id).exists(_.cursor == st.cursor) =>
+        uploadChunks.put(job.id, distribution.uploadChunk(p.c, st.cursor, members = Some(p.roundId)))
+      case _ => ()
+    }
+  }
 
-  override def forget(jobId: Long): Unit = prepared.remove(jobId)
+  override def forget(jobId: Long): Unit = {
+    prepared.remove(jobId)
+    uploadChunks.remove(jobId)
+  }
 
   /** The job's contexts, or the refusal of its rounds to leave out (a job's failure with its key). */
   private def build(job: Job): Either[JobError, Prepared] = {
@@ -79,11 +96,11 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     */
   private[distribution] def prepare(stored: Round, proposed: Round,
       averageRules: Option[Long => org.intracer.wmua.AverageRule],
-      rejectedMode: Option[org.intracer.wmua.RejectedMode]): Prepared = {
+      rejectedMode: Option[org.intracer.wmua.RejectedMode], proposedSource: Option[Long] = None): Prepared = {
     val categoryIds = distribution.freshCategoryIds(proposed)
     def context(round: Round) = distribution.contextFor(round, averageRules, rejectedMode, countOnly = true,
-      distribute = false, checkPrevious = true, checkJurors = false, categoryIds = Some(categoryIds), sourceId = None,
-      jobSource = true)
+      distribute = false, checkPrevious = true, checkJurors = false, categoryIds = Some(categoryIds),
+      sourceId = proposedSource, jobSource = true)
     val c = context(proposed)
     val noCoi = Option.when(proposed.excludeCoi && c.coi.nonEmpty)(context(proposed.copy(excludeCoi = false)))
     Prepared(stored, c, noCoi)
@@ -96,13 +113,21 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       // prepared for no run of ours (forgotten meanwhile): the next turn prepares it
       case None => StepResult.Continue(job.state, progress(st))
       case Some(Left(error)) => StepResult.Failed(error, job.state, progress(st))
+      // Commons answered none of the lookup's requests: failed at its cursor, as a fill's (Retry starts again)
+      case Some(Right(_)) if st.phase == Phase.Uploads && uploadChunks.get(job.id).exists(c => c.cursor == st.cursor &&
+          c.uploads.allFailed) =>
+        val chunk = uploadChunks(job.id)
+        StepResult.Failed(JobError(services.imports.FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference),
+          job.state, progress(st))
       case Some(Right(p)) =>
-        val next = advance(p, st)
+        val next = advance(p, st, uploadChunks.get(job.id))
         if (next.phase != Phase.Done) StepResult.Continue(Json.toJsObject(next), progress(next))
         else {
           val base = SourcePreview.baseOf(job)
-          val fingerprint = SourcePreview.Fingerprint(p.roundId, Some(job.id), base.flatMap(_.sourceVersion), None,
-            base.map(_.settingsHash).getOrElse(""), SourcePreview.proposedHashOf(job).getOrElse(""), next.diff.digests)
+          // a list's: its proposed version (V120)
+          val fingerprint = SourcePreview.Fingerprint(p.roundId, Some(job.id), base.flatMap(_.sourceVersion),
+            p.c.listSource, base.map(_.settingsHash).getOrElse(""), SourcePreview.proposedHashOf(job).getOrElse(""),
+            next.diff.digests)
           // the rankings were the steps' only: the done state keeps the result
           val done = next.copy(fingerprint = Some(fingerprint), ranked = Nil, rankedPlain = Nil, rankedNoCoi = None)
           // ids and counts only (R2b plan §7)
@@ -131,11 +156,26 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
 
   private def progress(st: State) = Progress(done = Some(st.seen), total = st.total, unit = Some("images"))
 
-  /** One step: the next window of the state's phase, or the move to the next phase. */
-  private[distribution] def advance(p: Prepared, st: State)(implicit session: DBSession): State = {
+  /** One step: the next window of the state's phase, or the move to the next phase. `uploads`: the lookup
+    * [[prepare]] made for the `uploads` phase.
+    */
+  private[distribution] def advance(p: Prepared, st: State, uploads: Option[RoundDistributionHandler.UploadChunk] = None)(
+      implicit session: DBSession): State = {
     val c = p.c
     val roundId = p.roundId
     st.phase match {
+      // the first uploads not checked yet (a round with an upload-date rule), a chunk per step; then the passes
+      case Phase.Uploads if c.upload.isEmpty => st.copy(phase = Phase.Rank, cursor = 0L)
+      case Phase.Uploads =>
+        uploads.filter(_.cursor == st.cursor) match {
+          // prepared for another position: the next turn prepares this one
+          case None => st
+          case Some(chunk) if chunk.ids.isEmpty => st.copy(phase = Phase.Rank, cursor = 0L)
+          case Some(chunk) =>
+            distribution.writeUploads(roundId, chunk, c)
+            st.copy(cursor = chunk.ids.max)
+        }
+
       // not a top-N: nothing to rank
       case Phase.Rank if c.topN.isEmpty => st.copy(phase = Phase.Added, cursor = 0L)
 
@@ -181,50 +221,71 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         val rows = RoundImageJdbc.previewWindow(roundId, st.cursor, math.min(SourcePreview.MembersWindow, c.windowSize))
         if (rows.isEmpty) st.copy(phase = Phase.Done, total = total)
         else {
-          val ids = rows.map(_.pageId)
-          val (from, to) = (st.cursor, ids.max)
-          val passing: Set[Long] =
-            if (c.topN.isDefined) st.ranked.toSet
-            else distribution.eligibleFilter(c).apply(distribution.candidates(c, roundId, from, to, restrictTo = Some(ids))).map(_.pageId).toSet
-          val in = RoundImageJdbc.Status.In
-          val dq = rows.filter(_.status == RoundImageJdbc.Status.Dq).map(_.pageId)
-          val deleted = rows.filter(r => r.status != RoundImageJdbc.Status.Dq && (r.status != in || r.imageDeleted))
-            .map(_.pageId)
-          val live = rows.filter(r => r.status == in && !r.imageDeleted)
-          val exceptions = live.filter(r => Exceptions.contains(r.addedHow)).map(_.pageId)
-          val checked = live.filterNot(r => Exceptions.contains(r.addedHow)).map(_.pageId)
-          val (unchanged, failing) = checked.partition(passing.contains)
-          val coi = conflictsOfInterest(p, st, roundId, from, to, failing)
-          val rest = failing.filterNot(coi.contains)
-          val worked = VoteJdbc.workRecorded(roundId, rest, criteria = p.stored.hasCriteria)
-          val (voted, unvoted) = rest.partition(worked.contains)
-          st.copy(cursor = to, seen = st.seen + rows.size, total = total, inRows = st.inRows + rows.count(_.status == in),
-            diff = st.diff
-              .add(Category.Dq, dq)
-              // a top-N's ranking skips the round's disqualified files: none passes it (always 0)
-              .add(Category.DqPassing, if (c.topN.isDefined) Nil else dq.filter(passing.contains))
-              .add(Category.Deleted, deleted)
-              .add(Category.Exceptions, exceptions)
-              .add(Category.ExceptionsNotMatching, exceptions.filterNot(passing.contains))
-              .add(Category.Unchanged, unchanged)
-              .add(Category.Coi, coi)
-              .add(Category.Unvoted, unvoted)
-              .add(Category.Voted, voted))
+          val to = rows.map(_.pageId).max
+          val cl = classifyWindow(p, st.ranked, st.rankedNoCoi, rows, st.cursor)
+          val worked = VoteJdbc.workRecorded(roundId, cl.failing, criteria = p.stored.hasCriteria)
+          val (voted, unvoted) = cl.failing.partition(worked.contains)
+          st.copy(cursor = to, seen = st.seen + rows.size, total = total, inRows = st.inRows + cl.in,
+            diff = cl.addTo(st.diff).add(Category.Unvoted, unvoted).add(Category.Voted, voted),
+            votedCast = st.votedCast + VoteJdbc.castCount(roundId, voted))
         }
 
       case other => throw new IllegalStateException(s"source preview: unknown phase $other")
     }
   }
 
+  /** One window of the round's rows (`rows`, read after `from` by [[RoundImageJdbc.previewWindow]]) classified by
+    * the proposed rules of `p` (§4), each row in the first category that matches: disqualified, deleted (status or
+    * image), a manual or list exception, unchanged (passes), a conflict of interest (fails only by the
+    * conflict-of-interest filter), upload time not checked (fails, its first upload unknown under the date rule:
+    * kept), else failing: a removal, voted or not by its recorded work, which the caller reads (the preview
+    * plainly, R4's apply under the votes' locks). A top N passes by `ranked` (ranked with the round's disqualified
+    * files skipped, D17), its conflicts of interest by `rankedNoCoi`. Shared by the preview's `members`, R4's
+    * recheck and R4's `remove` ([[RoundMembershipHandler]]).
+    */
+  private[distribution] def classifyWindow(p: Prepared, ranked: Seq[Long], rankedNoCoi: Option[Seq[Long]],
+      rows: Seq[RoundImageJdbc.PreviewRow], from: Long)(implicit session: DBSession): Classified = {
+    val c = p.c
+    val roundId = p.roundId
+    val ids = rows.map(_.pageId)
+    val to = if (ids.isEmpty) from else ids.max
+    val passing: Set[Long] =
+      if (ids.isEmpty) Set.empty
+      else if (c.topN.isDefined) ranked.toSet
+      else distribution.eligibleFilter(c).apply(distribution.candidates(c, roundId, from, to, restrictTo = Some(ids))).map(_.pageId).toSet
+    val in = RoundImageJdbc.Status.In
+    val dq = rows.filter(_.status == RoundImageJdbc.Status.Dq).map(_.pageId)
+    val deleted = rows.filter(r => r.status != RoundImageJdbc.Status.Dq && (r.status != in || r.imageDeleted)).map(_.pageId)
+    val live = rows.filter(r => r.status == in && !r.imageDeleted)
+    val exceptions = live.filter(r => Exceptions.contains(r.addedHow)).map(_.pageId)
+    val checked = live.filterNot(r => Exceptions.contains(r.addedHow)).map(_.pageId)
+    val (unchanged, failing) = checked.partition(passing.contains)
+    val coi = conflictsOfInterest(p, rankedNoCoi, roundId, from, to, failing)
+    val notCoi = failing.filterNot(coi.contains)
+    val unchecked = distribution.uploadUnknown(c, notCoi)
+    Classified(
+      in = rows.count(_.status == in),
+      dq = dq,
+      // a top-N's ranking skips the round's disqualified files: none passes it (always 0)
+      dqPassing = if (c.topN.isDefined) Nil else dq.filter(passing.contains),
+      deleted = deleted,
+      exceptions = exceptions,
+      exceptionsNotMatching = exceptions.filterNot(passing.contains),
+      unchanged = unchanged,
+      coi = coi.toSeq.sorted,
+      unchecked = notCoi.filter(unchecked.contains),
+      failing = notCoi.filterNot(unchecked.contains))
+  }
+
   /** Of the window's failing `in` files, those that fail only because of the conflict-of-interest filter
     * (§3): they pass the same filter without the author exclusion (a top-N: they are in the ranking done
     * without it) and are a conflict-of-interest account's files.
     */
-  private def conflictsOfInterest(p: Prepared, st: State, roundId: Long, from: Long, to: Long, failing: Seq[Long])(implicit
-      session: DBSession): Set[Long] =
+  private def conflictsOfInterest(p: Prepared, rankedNoCoi: Option[Seq[Long]], roundId: Long, from: Long, to: Long,
+      failing: Seq[Long])(implicit session: DBSession): Set[Long] =
     p.noCoi.filter(_ => failing.nonEmpty).fold(Set.empty[Long]) { noCoi =>
       val passing: Set[Long] =
-        if (p.c.topN.isDefined) st.rankedNoCoi.getOrElse(Nil).toSet.intersect(failing.toSet)
+        if (p.c.topN.isDefined) rankedNoCoi.getOrElse(Nil).toSet.intersect(failing.toSet)
         else distribution.eligibleFilter(noCoi).apply(distribution.candidates(noCoi, roundId, from, to, restrictTo = Some(failing))).map(_.pageId).toSet
       if (passing.isEmpty) Set.empty
       else ImageJdbc.findByPageIds(passing.toSeq).values
@@ -240,7 +301,8 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   def computeAll(stored: Round, proposed: Round): State = {
     val p = prepare(stored, proposed, None, None)
     DB.readOnly { implicit session =>
-      var st = initialState
+      // no lookup on Commons: the first uploads as recorded (a job's `uploads` step writes)
+      var st = initialState.copy(phase = Phase.Rank)
       while (st.phase != Phase.Done) st = advance(p, st)
       st
     }
@@ -259,6 +321,27 @@ object RoundSourcePreviewHandler {
     def roundId: Long = stored.getId
   }
 
-  /** A new preview's state: its first phase (a top-N ranks there, any other moves on). */
-  val initialState: SourcePreview.State = SourcePreview.State(SourcePreview.Phase.Rank)
+  /** A new preview's state: its first phase (a round with an upload-date rule looks its first uploads up there, any
+    * other moves on).
+    */
+  val initialState: SourcePreview.State = SourcePreview.State(SourcePreview.Phase.Uploads)
+
+  /** A window's rows by category ([[RoundSourcePreviewHandler.classifyWindow]]); `failing`: the removals, voted or
+    * not (the caller reads their work); `in`: the rows `in` the round.
+    */
+  final case class Classified(in: Int, dq: Seq[Long], dqPassing: Seq[Long], deleted: Seq[Long], exceptions: Seq[Long],
+      exceptionsNotMatching: Seq[Long], unchanged: Seq[Long], coi: Seq[Long], unchecked: Seq[Long], failing: Seq[Long]) {
+    import SourcePreview.Category
+
+    /** `diff` with the window's categories but the removals. */
+    def addTo(diff: SourcePreview.Diff): SourcePreview.Diff = diff
+      .add(Category.Dq, dq)
+      .add(Category.DqPassing, dqPassing)
+      .add(Category.Deleted, deleted)
+      .add(Category.Exceptions, exceptions)
+      .add(Category.ExceptionsNotMatching, exceptionsNotMatching)
+      .add(Category.Unchanged, unchanged)
+      .add(Category.Coi, coi)
+      .add(Category.Unchecked, unchecked)
+  }
 }

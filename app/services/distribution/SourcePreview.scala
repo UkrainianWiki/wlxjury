@@ -48,6 +48,10 @@ object SourcePreview {
     val Exceptions = "exceptions"
     val Dq = "dq"
     val Deleted = "deleted"
+    /** An `in` file failing the proposed rules whose first upload the round's date rule can't decide yet (not
+      * checked, even after the job's lookup): never removed (R4), "upload time not checked: kept".
+      */
+    val Unchecked = "unchecked"
 
     /** Sub-counts: added files that take the places of the round's disqualified files in a top-N (D17);
       * disqualified files that pass the new rules; manually added exceptions no longer matching.
@@ -57,7 +61,7 @@ object SourcePreview {
     val ExceptionsNotMatching = "exceptions_not_matching"
 
     /** The page's tabs, in order. */
-    val Tabs: Seq[String] = Seq(Added, Unvoted, Voted, Coi, Exceptions, Dq, Deleted, Unchanged)
+    val Tabs: Seq[String] = Seq(Added, Unvoted, Voted, Coi, Unchecked, Exceptions, Dq, Deleted, Unchanged)
 
     /** The categories whose digests [[matches]] compares: the removals. */
     val Removals: Seq[String] = Seq(Unvoted, Voted)
@@ -163,6 +167,11 @@ object SourcePreview {
       Category.Removals.forall(c => preview.digests.getOrElse(c, Digest.empty) == now.digests.getOrElse(c, Digest.empty))
 
   object Phase {
+    /** The first uploads not checked yet of the candidates and the round's own files, looked up on Commons (a
+      * round with an upload-date rule, V121; as the fill's and R4's apply's `uploads`): the preview and the
+      * apply judge by the same facts.
+      */
+    val Uploads = "uploads"
     /** A top-N's rankings (with and without the round's disqualified files, and without the conflicts of interest). */
     val Rank = "rank"
     /** Pass A: the files the proposed settings would add. */
@@ -182,6 +191,8 @@ object SourcePreview {
     * @param inRows      the round's rows `in` it: "before"
     * @param attemptStart when its latest Retry started it again (the database's clock, epoch millis): a fill
     *                    finished before then is in this run's result ([[staleness]]); None: since the POST
+    * @param votedCast   the cast votes (`vote.rate <> 0`) of the voted removals: the effect on the round's results
+    *                    of disqualifying them (R4)
     */
   final case class State(
       phase: String,
@@ -197,7 +208,8 @@ object SourcePreview {
       attemptStart: Option[Long] = None,
       // the candidates the round's upload-date rule (V121) left out as not checked yet: a top N's ranked ones, or
       // the files Added read; an apply (R4) looks them up first, so it may take some of them
-      unchecked: Long = 0L
+      unchecked: Long = 0L,
+      votedCast: Long = 0L
   ) {
     def before: Long = inRows
 

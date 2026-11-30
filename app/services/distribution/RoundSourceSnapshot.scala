@@ -135,8 +135,11 @@ object RoundSourceSnapshot {
     * before the last [[KeptVersions]] are deleted with their lines and files: no job can use them (a
     * version's job runs only while it is the round's current one, and none runs now, under the lock).
     * Lock order: round, then `round_source`, then its lines (db practices §7.1).
+    *
+    * @param retain delete the versions past [[KeptVersions]] now; R4's apply of a source edit writes its version
+    *               without (its base version must outlive the job, for a later undo) and calls [[retain]] at its end
     */
-  def write(roundId: Long, contestId: Long, by: Long, mode: String, list: Option[String])(implicit
+  def write(roundId: Long, contestId: Long, by: Long, mode: String, list: Option[String], retain: Boolean = true)(implicit
       session: DBSession): Long = {
     val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
                    VALUES ($roundId, $contestId, $by, $mode)""".updateAndReturnGeneratedKey()
@@ -146,11 +149,26 @@ object RoundSourceSnapshot {
     if (rows.nonEmpty)
       SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
         .batch(rows: _*).apply()
-    val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId ORDER BY id DESC
-                           LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
-    if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update()
+    if (retain) this.retain(roundId)
     id
   }
+
+  /** Deletes the round's versions before its last [[KeptVersions]], with their lines and files (the round
+    * locked: no job of it uses them). [[write]]'s, and R4's apply's at its end.
+    */
+  def retain(roundId: Long)(implicit session: DBSession): Int = {
+    val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId ORDER BY id DESC
+                           LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
+    if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update() else 0
+  }
+
+  /** R4's apply of a list's source edit: the preview's proposed version (V120) made the round's current one, its
+    * `preview_job_id` cleared (its id is above the base's). Lock order: round, then `round_source`.
+    *
+    * @return whether the preview job had a version to promote
+    */
+  def promote(previewJobId: Long)(implicit session: DBSession): Boolean =
+    sql"UPDATE round_source SET preview_job_id = NULL WHERE preview_job_id = $previewJobId".update() > 0
 
   /** The round's list as saved (its non-empty lines), for the form. */
   def inputOf(roundId: Long): Option[String] = DistributionSource.currentList(roundId).map { id =>

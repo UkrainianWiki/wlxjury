@@ -76,7 +76,9 @@ object JobError {
     */
   val RefusalKeys: Set[String] = services.distribution.RoundDistributionHandler.ExcludeRoundsKeys ++
     // a top N cutting inside a tie, refused by the job's Rank step (the save's backstop), as the form says it
-    Set(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey)
+    Set(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey) ++
+    // R4's apply of a source edit refused as it runs (its preview out of date, the round no longer editable)
+    services.distribution.RoundMembershipHandler.RefusalKeys
 
   /** A stored `job.error`; anything that isn't one of ours (an older row's exception text)
     * reads as [[UnknownKey]], so it is never shown.
