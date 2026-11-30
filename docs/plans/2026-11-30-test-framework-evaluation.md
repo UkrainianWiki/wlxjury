@@ -5,7 +5,8 @@ Nothing here is decided. Date: 2026-11-30.
 
 **Goal.** Lower the test compile's memory and time and the test run's time. The levers compared
 are: a framework change (§4); cheaper fixes that keep specs2 (§5.1); an sbt module split of the app (§5.2);
-sbt's caches (§5.3); and a split of only the test sources (§5.4). They can be combined (§8). Stage 1 ran no sbt.
+sbt's caches (§5.3); a split of only the test sources (§5.4); and the test database's cost (§5.5). They
+can be combined (§8). Stage 1 ran no sbt.
 
 ## 0. Immediate fix, independent of the evaluation
 
@@ -223,6 +224,73 @@ each module should need a fraction of that heap. An incremental compile touches 
 
 Effort: about 2–4 agent days.
 
+### 5.5 Test the database in DAO specs, mock it in service specs?
+
+**The option** (the maintainer's question, 2026-12-01): test the database mostly through the DAO
+methods, and have service specs use database mocks.
+
+**Assessment: broad database mocks for services are not recommended here.**
+- Much of the behaviour is in SQL and in the database. Bugs found in reviews on 2026-11-30 that
+  mocks would have hidden:
+  - a case-insensitive `LOCATE` (`utf8mb4_general_ci`) against case-sensitive Scala code;
+  - a `TIMESTAMP` read without `DbTime` (the time zone);
+  - lock order, and races between `FOR UPDATE` and `LOCK IN SHARE MODE`;
+  - job steps that rely on a transaction's commit or rollback.
+- Services call the DAOs as Scala objects (`Round.findById`, `VoteJdbc…`; about 210 such calls in
+  `app/services`), not through injected interfaces: only `RoundRepo`/`ImageRepo` are bound in
+  `AppModule`, and one service file uses them. Mocking needs that refactor first, in every service.
+- The gain is bounded: DB-only suites took 171 s of the run (§2), and only the service specs among
+  them would change.
+
+**Already done: the test MariaDB is tuned.** `SharedTestDb.forTests`
+(`test/db/scalikejdbc/SharedTestDb.scala`), used by the shared container and by the specs that start
+a MariaDB of their own, puts `/var/lib/mysql` on tmpfs (capped at 1 GB, so a runaway spec fails with
+"table is full"), with `--innodb-flush-method=fsync` (O_DIRECT doesn't work on tmpfs),
+`--innodb-flush-log-at-trx-commit=0`, `--innodb-doublewrite=0`, and a 128M buffer pool, a 48M redo
+log and larger table caches instead of Testcontainers' my.cnf. Its comment records the effect:
+`truncateAll` went from 0.5–1 s on disk to 30–40 ms on tmpfs. `PlanDb` (`test/plans/PlanDb.scala`,
+QueryPlanSpec's own container) has the same flush and doublewrite settings but keeps its data on disk
+on purpose, with production's 256M buffer pool, since it checks query plans. The Gatling fixture
+stays production-like. `sync_binlog` matters only with the binary log on, which the `mariadb` image
+leaves off. Server tuning is therefore not a new step.
+
+**Recommended instead, in this order:**
+1. **Measure** where the run's time goes (part of §6 C): the Play app's start per spec
+   (`running(app)`), the container's start, the per-example `SharedTestDb.truncateAll()`
+   (`SharedPlayApp.truncateAll` alike), or the queries. Sources:
+   - CI's JUnit XML, as in §2;
+   - the `target/checks/*.log` files that `scripts/agent-check.py` writes, one folder per
+     builder: specs2's per-specification "Total for specification" and
+     "Finished in" lines. Sample the last few full `test` runs on master, and a few
+     `testOnly` runs of DB-heavy and Play-app specs. The logs are local and stay uncommitted; the
+     figures go here with the log's file name (`<stamp>-<pid>.log`) and its commit.
+   - A rough bound to check: `truncateAll` truncates 33 tables, 30–40 ms on tmpfs (the comment on
+     `SharedTestDb.forTests`); before each of up to ~2,900 DB and app examples, that is up to
+     about 100 s.
+2. **Truncate only the tables a spec touched:** for example, compare each table's `AUTO_INCREMENT`
+   or row count with the empty state, or record the tables a spec's DAOs wrote, and truncate those.
+   It needs no change to the specs, only to the two `truncateAll`s; the risk is a table missed,
+   which a debug mode (truncate all and compare) can catch.
+3. **Extract pure logic from services** (a functional core with an imperative shell) and test it
+   without a database. Examples: `RoundQuorum.plan` and `RoundQuorum.trimWindow` (pure functions
+   over the buckets a query returns, #261), and the CSV parsing (`RoundListCsv`, #258;
+   `User.parseList`). The database specs then keep the SQL, locks and transactions; the
+   combinations move to fast specs. This is ordinary refactoring, done when a service is touched.
+4. **Parallel forks,** each with its own schema in the one container: `testGrouping` into N JVMs,
+   each running the migrations into `wlxjury_<n>`. Costs: each fork's heap (768m) and Play app
+   against the run-slot's free-RAM check; the migrations once per fork; the specs that use fixed
+   schema names or a container of their own.
+5. **How these relate to the other levers:**
+   - §5.4's test-only split already groups the specs as pure, db/DAO, services and controllers.
+     Item 3 grows the pure module, which needs no container; item 4's forks map onto those
+     modules' own `Test / fork`.
+   - §5.2's app split puts `core` (model, DB, services) without Play; item 3's pure logic is what
+     its tests can reach without the database.
+   - sbt 2's incremental `test` (§5.3) reruns only the specs whose code changed. The more logic
+     sits in pure specs, the less a change reruns database specs.
+   - None of these changes the framework question (§4): they cut run time, which §2 puts mostly in
+     MariaDB and Play.
+
 ## 6. Stage-2 measurement protocol
 
 **Conditions:**
@@ -317,7 +385,8 @@ time** in idle batches, not half a day.
 ## 8. Recommended order (default)
 
 1. §0's docs fix now.
-2. Stage-2 baseline (A–C) on master, so later gains are attributed.
+2. Stage-2 baseline (A–C) on master, so later gains are attributed; C includes §5.5's split of the
+   run time, which picks its run-time lever (Q10).
 3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured.
 4. The test-only split (§5.4, G). It needs no app refactoring and may reach §7's target alone.
 5. The pilot (D), only if the target is still missed; then the decision by §7.
@@ -343,6 +412,11 @@ time** in idle batches, not half a day.
 - **Q9.** Split only the test sources (§5.4) before any framework pilot or app split? *Default: yes:
   measure it in G right after the cheap fixes. If G meets §7, adopt it, with the grouping by
   imports, and skip the pilot.*
+- **Q10.** Which of §5.5's run-time levers to try first, instead of database mocks for services?
+  *Default: measure first (§5.5 item 1, with §6 C); the server is tuned already. The next change
+  follows the measurement: targeted truncation (item 2) if `truncateAll` is a large share, parallel
+  forks (item 4) if the queries and app starts are; extracting pure logic (item 3) goes on as
+  ordinary refactoring when a service is touched.*
 
 ## Sources (accessed 2026-11-30)
 
