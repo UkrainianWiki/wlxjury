@@ -273,8 +273,8 @@ round by its score keeps the rule it started with.
 
 Once a round is distributed (open or stopped for its jurors, not finalized or cancelled), its form
 shows the source and the filters read only. To change them, use **Edit source and filters…** beside
-the round's source, on the round form or on its [review page](round-review.md#a-review). The link
-is there for the contest's admins and root, not for organizers, and not for an admin who is a juror
+the round's source, on the round form (where it opens in a new tab, so the form's unsaved changes are
+kept) or on its [review page](round-review.md#a-review). The link is there for the contest's admins and root, not for organizers, and not for an admin who is a juror
 of the round while it is open (who sees only their own votes there).
 
 1. **Edit.** The page shows the round's **File source** and **Filters**, as for a new round. Change
