@@ -341,7 +341,44 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             '{"phase": "remove", "committed": true}')""".update())
         val before = snapshot(r)
         val result = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Again")
-        (status(result) === CONFLICT) and (contentAsString(result) must contain("half applied")) and (snapshot(r) === before)
+        val code = status(result)
+        val shown = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
+        (code === CONFLICT) and (contentAsString(result) must contain("half applied")) and (snapshot(r) === before) and
+          // the page holds the form back, saying why
+          (shown must contain("id=\"round-source-apply-half-applied\"")) and
+          (shown must not(contain("id=\"round-source-apply-form\"")))
+      }
+    }
+
+    "refuse a second apply of the same preview (409, its message, no form); one job" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        val first = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Once"))
+        val before = snapshot(r)
+        val second = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Twice")
+        val html = contentAsString(second)
+        (first === SEE_OTHER) and (status(second) === CONFLICT) and
+          (html must contain("id=\"round-source-apply-error\"")) and (html must not(contain("id=\"round-source-apply-form\""))) and
+          (memberships(r).size === 1) and (snapshot(r) === before)
+      }
+    }
+
+    "not offer the form again once root abandoned its apply; the review page's line says so" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'cancelled',
+            ${s"""{"roundId": $r, "previewJobId": $pv, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
+            '{"phase": "remove", "committed": true, "abandonedBy": 1}')""".update())
+        val shown = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
+        val review = contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review"))
+        (shown must not(contain("id=\"round-source-apply-form\""))) and
+          (shown must contain("id=\"round-source-apply-state\"")) and
+          (review must contain("abandoned by root")) and (review must not(contain("cancelled (")))
       }
     }
 
@@ -504,8 +541,17 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           Secured.CurrentContestId -> old.toString).withCSRFToken).get
         val review = as(s"/admin/rounds/$rOld/review")
         val form = as(s"/admin/rounds/edit?contestId=$old&id=$rOld")
+        // a preview of the round by root; its apply refused to the series admin, nothing written
+        require(status(route(app, FakeRequest(POST, submit(rOld)).withSession(Secured.UserName -> "root@example.com",
+          Secured.CurrentContestId -> old.toString).withFormUrlEncodedBody(narrowed: _*).withCSRFToken).get) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(rOld).get.id
+        val before = snapshot(rOld)
+        val applied = status(route(app, FakeRequest(POST, apply(rOld, pv)).withSession(Secured.UserName -> sa.email,
+          Secured.CurrentContestId -> old.toString).withFormUrlEncodedBody("reason" -> "Series").withCSRFToken).get)
         (status(review) === OK) and (contentAsString(review) must not(contain("/source/edit"))) and
           (contentAsString(form) must not(contain("/source/edit"))) and
+          (Seq(FORBIDDEN, NOT_FOUND) must contain(applied)) and (snapshot(rOld) === before) and
+          (memberships(rOld) must beEmpty) and
           (RoundSourcePreviewController.sourceEditOffered(User.findByEmail("series@example.com").head, Round.findById(rOld).get)
             must beFalse)
       }

@@ -45,6 +45,7 @@
                 case Some(a) if a.isDone => "round.review.source.change.applied"
                 case Some(a) if a.isActive => "round.review.source.change.running"
                 case Some(a) if a.isFailed => "round.review.source.change.failed"
+                case Some(a) if services.distribution.RoundMembershipHandler.stateOf(a).abandonedBy.isDefined => "round.review.source.change.abandoned"
                 case Some(_) => "round.review.source.change.cancelled"
             }, change.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
             <a class="text-decoration-underline" href="@routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId)">@Messages("round.review.source.change.view")</a>

@@ -2454,4 +2454,6 @@ round.review.source.change.applied = Остання зміна джерела і
 round.review.source.change.running = Остання зміна джерела і фільтрів: застосовується.
 round.review.source.change.failed = Остання зміна джерела і фільтрів: застосувати не вдалося ({0}).
 round.review.source.change.cancelled = Остання зміна джерела і фільтрів: скасовано ({0}).
+round.review.source.change.abandoned = Остання зміна джерела і фільтрів: залишилася застосованою частково, root відмовився від неї ({0}).
+round.change.reason = Причина: {0}
 round.review.source.change.view = Відкрити перегляд

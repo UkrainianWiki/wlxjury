@@ -2462,4 +2462,6 @@ round.review.source.change.applied = Dernière modification de la source et des 
 round.review.source.change.running = Dernière modification de la source et des filtres : en cours d''application.
 round.review.source.change.failed = Dernière modification de la source et des filtres : son application a échoué ({0}).
 round.review.source.change.cancelled = Dernière modification de la source et des filtres : annulée ({0}).
+round.review.source.change.abandoned = Dernière modification de la source et des filtres : laissée partiellement appliquée, abandonnée par root ({0}).
+round.change.reason = Raison : {0}
 round.review.source.change.view = Voir la prévisualisation

@@ -14,7 +14,6 @@
    posted once (submit-once.js); out of date, "Preview again", posting the preview's own filters. Once applied,
    the apply's job (its poll, Retry and Cancel to those who may act on it, its state to organizers), then its
    result and its "Distribute new files". *@
-@votedRemovals = @{ st.diff.count(Category.Voted) }
 @st = @{ v.state }
 @round = @{ v.round }
 @pageUrl(tab: String, page: Int) = @{ routes.RoundSourcePreviewController.page(round.getId, v.job.id, tab, page).url }
@@ -169,6 +168,10 @@
 
         @for(form <- v.apply) {
             @views.html.round.applyForm(v, form)
+        }
+        @* in its place while the round's latest source edit is half applied: its Retry, or root's Abandon, first *@
+        @if(v.halfApplied) {
+            <p class="alert alert-warning" id="round-source-apply-half-applied" role="status">@Messages("round.membership.half.applied", round.number)</p>
         }
 
         <ul class="nav nav-tabs mb-2" id="round-source-preview-tabs">

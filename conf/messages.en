@@ -2478,4 +2478,6 @@ round.review.source.change.applied = Latest change of source and filters: applie
 round.review.source.change.running = Latest change of source and filters: being applied.
 round.review.source.change.failed = Latest change of source and filters: applying it failed ({0}).
 round.review.source.change.cancelled = Latest change of source and filters: cancelled ({0}).
+round.review.source.change.abandoned = Latest change of source and filters: left partly applied, abandoned by root ({0}).
+round.change.reason = Reason: {0}
 round.review.source.change.view = View the preview

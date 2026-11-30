@@ -103,9 +103,14 @@ test.describe('an admin', () => {
       await expect(page.locator('input[name="voted"]')).toHaveCount(0);
       if (browserName === 'chromium') expect(await serious(page)).toEqual([]);
 
-      // the reason is required: the browser keeps the form until it is given
+      // the reason is required: without it the browser keeps the form (nothing posted, no apply's job)
       const apply = page.getByRole('button', { name: 'Apply the change' });
-      await page.getByLabel('Reason for the change').fill(`Only one monument (${browserName})`);
+      const reason = page.getByLabel('Reason for the change');
+      await apply.click();
+      expect(await reason.evaluate((el) => el.validity.valueMissing)).toBe(true);
+      await expect(page.locator('#round-source-apply-job')).toHaveCount(0);
+      await expect(applyForm).toBeVisible();
+      await reason.fill(`Only one monument (${browserName})`);
       await apply.click();
       await expect(page).toHaveURL((url) => url.pathname === previewUrl);
 
@@ -118,7 +123,8 @@ test.describe('an admin', () => {
 
       // the review page: the files that left are out; the latest change, applied, links the preview
       await page.goto(reviewPath);
-      await expect(page.locator('#round-review-tab-in')).toContainText(String(before - leaving));
+      // the tab's name, then its count, exactly (not a number that merely ends with it)
+      await expect(page.locator('#round-review-tab-in')).toHaveText(new RegExp(`[^0-9]${before - leaving}$`));
       const change = page.locator('#round-review-source-change');
       await expect(change).toContainText('applied');
       await expect(change).not.toContainText('not applied');
