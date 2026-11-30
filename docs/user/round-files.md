@@ -336,11 +336,11 @@ each time: **Distribute N new files**, and **Find the matching files again** on 
 a new reading of the category and add its eligible files that the round doesn't have yet. Files that
 left the category since stay in the round. The round keeps its choice of **Also add these files to the
 contest's files**, as made when the round was saved or its filters last re-applied: if it was ticked,
-the new files from outside the contest join the contest's files too. **Count** counts only the files of the last
-reading (it doesn't ask Commons) and says when that reading was, so it may show fewer files than the distribution
-then takes. While a new reading is under way, or after it failed, the round's pages keep showing the last reading's
-files and lines, with the new reading's state; a failed one says why and links its job, whose **Retry** reads the
-category again.
+the new files from outside the contest join the contest's files too. **Count** doesn't ask Commons: once the
+category is read, it counts the files of that reading and says when it was, so it may show fewer files than the
+distribution then takes; while a new reading is under way, or after it failed, it says so instead. Meanwhile the
+round's pages keep showing the last reading's files and lines, with the new reading's state; a failed one says why,
+and **Retry** beside the round's job status (for its admins) reads the category again.
 
 The round keeps its own settings. For example, a next round whose files were taken from this
 round by its score keeps the rule it started with.

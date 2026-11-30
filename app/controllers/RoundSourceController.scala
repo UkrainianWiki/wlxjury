@@ -69,7 +69,7 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         val summary =
           if (previewJob.isDefined) RoundSourceSnapshot.summaryOf(id)
           else RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId)
-            .filter(s => s.id.contains(id) || s.shownId.contains(id))
+            .filter(s => s.shownId.orElse(s.id).contains(id))
         Secured.switchingContest(sessionUser, user)(
           Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob)))
     }
@@ -117,7 +117,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
       case None => notFound(sessionUser)
       case Some((round, _)) =>
         val source = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
-        val version = source.flatMap(_.id)
+        // the version the round shows: its last one read while a newer Commons category reading isn't (R6b)
+        val version = source.flatMap(s => s.shownId.orElse(s.id))
         val mode = source.flatMap(_.mode).getOrElse("")
         // a list's version, or a Commons category's (R6b): its lines and dispositions
         val listVersion = version.filter(_ => source.flatMap(_.mode).exists(RoundSourceSnapshot.Checked))

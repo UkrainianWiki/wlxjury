@@ -28,8 +28,18 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
   private def image(id: Long) = Image(id, s"File:Image$id.jpg", None, None, 1000, 800)
 
   /** Commons: the contest's files 1-3 and file 101, outside the contest; the category has 1 and 101. */
-  private val commons = new FakeCommonsSource((Seq(1L, 2L, 3L, 101L)).map(i => FakeFile(image(i))),
-    members = Map(Intake -> Seq(1L, 101L), Empty -> Nil))
+  private class Commons extends FakeCommonsSource((Seq(1L, 2L, 3L, 101L)).map(i => FakeFile(image(i))),
+      members = Map(Intake -> Seq(1L, 101L), Empty -> Nil)) {
+    /** The category Intake with no file on Commons now (a newer reading of it fails). */
+    @volatile var intakeEmptied = false
+    override def listFileTitles(source: services.imports.ImportSource, cursor: play.api.libs.json.JsObject,
+        limit: Int): services.imports.FileTitlePage =
+      if (intakeEmptied && source.title == Intake) services.imports.FileTitlePage(Nil, None)
+      else super.listFileTitles(source, cursor, limit)
+    override def categoryFileCount(category: String): Option[Long] =
+      if (intakeEmptied && category == Intake) Some(0L) else super.categoryFileCount(category)
+  }
+  private val commons = new Commons
 
   /** A category with no file on Commons. */
   private lazy val Empty = "Category:Empty"
@@ -40,8 +50,10 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
       category.filter(_ == Intake).fold(Seq.empty[Long])(_ => Seq(1L, 101L))
   }
 
-  private def app[T](body: Application => T): T =
+  private def app[T](body: Application => T): T = {
+    commons.intakeEmptied = false
     testDbAppWith(bind[CommonsSource].toInstance(commons), bind[DistributeImages].toInstance(distributeImages))(body)
+  }
 
   "a Commons category source" should {
 
@@ -189,18 +201,78 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show a failed reading on the Rounds page with its reason and its job's link (review of G3)" in {
+    "show a failed reading on the Rounds page with its reason, Retry beside the job's status for an admin only" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val organizer = userDao.create(User("Org", s"org${contest.getId}@example.com", None, Set("organizer"),
+          contestId = contest.id))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val saved = postAs(app, Some(admin.email), fields(contest.getId, Empty))
+        status(saved) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val job = services.RoundService.latestFillJob(round).get
+        val reason = messages("round.source.summary.commons_category.failed",
+          messages(RoundDistributionHandler.CategoryEmptyKey, Empty, 1L))
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
+        // an organizer sees the reason on the review page, with no Retry and no job link
+        val asOrganizer = Jsoup.parse(contentAsString(getAs(app, organizer, redirectLocation(saved).get)))
+        (page.select(".round-source-unread").text === reason) and
+          (page.select(".round-source-unread a").size === 0) and
+          (page.select(s"form.job-retry[action='/admin/jobs/${job.id}/retry']").size === 1) and
+          (asOrganizer.select(".round-source-unread").text === reason) and
+          (asOrganizer.select("form.job-retry").size === 0) and (asOrganizer.select(".round-source-unread a").size === 0)
+      }
+    }
+
+    "keep the last reading's lines, left-out files and entries on the review page while a newer reading fails" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        status(postAs(app, Some(admin.email), fields(contest.getId, Empty))) must_== SEE_OTHER
+        val saved = postAs(app, Some(admin.email), fields(contest.getId))
+        status(saved) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        val job = services.RoundService.latestFillJob(round).get
-        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
-        val unread = page.select(".round-source-unread")
-        (unread.text must contain(messages("round.source.summary.commons_category.failed",
-          messages(RoundDistributionHandler.CategoryEmptyKey, Empty, 1L)))) and
-          (unread.select(s"a[href='/admin/jobs/${job.id}']").size === 1)
+        val read = DistributionSource.currentList(round.getId).get
+        // the files its fill left out, as a fill records them
+        val fill = services.RoundService.latestFillJob(round).get
+        DB.autoCommit(implicit s => sql"""UPDATE job SET state = JSON_SET(state, '$$.pruned',
+          JSON_OBJECT('leftOut', 1, 'leftOutTitles', JSON_ARRAY('File:Left.jpg'))) WHERE id = ${fill.id}""".update())
+        // a newer reading fails: the category empty on Commons now
+        commons.intakeEmptied = true
+        app.injector.instanceOf[services.RoundService].distributeNewFiles(round.getId, Some(admin.getId))
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, redirectLocation(saved).get)))
+        val entries = contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/entries"))(defaultAwaitTimeout,
+          app.materializer)
+        (DistributionSource.currentList(round.getId).get must be_>(read)) and
+          (review.select(s"#round-review-source a[href^='/admin/rounds/source/$read']").text ===
+            messages("round.source.summary.commons_category", 2, 0, 0)) and
+          (review.select(".round-source-unread").text === messages("round.source.summary.commons_category.newest.failed",
+            messages(RoundDistributionHandler.CategoryEmptyKey, Intake, 1L))) and
+          (review.select("#round-review-left-out").text must contain(messages("round.source.left.out", 1))) and
+          (entries must contain(s",$read,commons_category,"))
+      }
+    }
+
+    "say on Count that the category is being read, not read, or read at a time not known (review of G3)" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        def note(r: Round) = (contentAsJson(getAs(app, admin, s"/admin/rounds/newfiles?id=${r.getId}")) \ "note").asOpt[String]
+        def setStatus(jobId: Long, status: String) =
+          DB.autoCommit(implicit s => sql"UPDATE job SET status = $status WHERE id = $jobId".update())
+        status(postAs(app, Some(admin.email), fields(contest.getId, Empty))) must_== SEE_OTHER
+        val empty = Round.findByContest(contest.getId).head
+        val emptyFill = services.RoundService.latestFillJob(empty).get
+        setStatus(emptyFill.id, services.jobs.JobStatus.Running)
+        val reading = note(empty)
+        setStatus(emptyFill.id, services.jobs.JobStatus.Cancelled)
+        val unread = note(empty)
+        // a version read whose fill didn't end done (failed after its listing): read, at a time not known
+        status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
+        val read = Round.findByContest(contest.getId).maxBy(_.getId)
+        setStatus(services.RoundService.latestFillJob(read).get.id, services.jobs.JobStatus.Failed)
+        (reading must beSome(messages(RoundController.CategoryReadCountKey + ".reading"))) and
+          (unread must beSome(messages(RoundController.CategoryReadCountKey + ".unread"))) and
+          (note(read) must beSome(messages(RoundController.CategoryReadCountKey + ".untimed")))
       }
     }
 

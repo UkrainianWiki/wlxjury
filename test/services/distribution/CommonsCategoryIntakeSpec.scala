@@ -400,6 +400,44 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         ((inRound(a), DistributionSource.currentSource(a)) === before)
     }
 
+    "read normally once a Retry succeeds: no reading state, its counts (review of G3)" in {
+      val (contest, jurors) = setUp()
+      commons.members = Map(Intake -> Nil)
+      val round = submit(categoryRound(contest), jurors)
+      val failed = fills(round.getId).head
+      commons.members = Map(Intake -> Seq(1L, 2L, 100L))
+      scheduler.retry(failed.id) must beRight
+      val summary = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
+      (summary.reading must beNone) and (summary.shownId must beNone) and (summary.eligible === 3) and
+        (inRound(round.getId) === Set(1L, 2L, 100L))
+    }
+
+    "not show a reading from before a change to another source, nor keep it past retain (review of G3)" in {
+      val (contest, jurors) = setUp()
+      val round = submit(categoryRound(contest), jurors)
+      val c1 = DistributionSource.currentList(round.getId).get
+      // a file list since, then the category again, not read
+      DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(round.getId))
+        RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, "list", Some("File:Image1.jpg"))
+        RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None)
+        RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None)
+      }
+      val summary = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
+      val kept = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source WHERE id = $c1".map(_.int(1)).single().get)
+      (DB.readOnly(implicit s => RoundSourceSnapshot.lastRead(round.getId)) must beNone) and
+        (summary.shownId must beNone) and (summary.unread must beTrue) and (summary.eligible === 0) and (kept === 0)
+    }
+
+    "take a category whose name is about 250 bytes, counted without its prefix as the form counts it (review of G3)" in {
+      val (contest, jurors) = setUp()
+      val long = "Category:" + "x" * 250
+      commons.members = Map(long -> Seq(1L, 100L))
+      val round = submit(categoryRound(contest).copy(category = Some(long)), jurors)
+      (fills(round.getId).head.status === JobStatus.Done) and (inRound(round.getId) === Set(1L, 100L)) and
+        (services.imports.WikiTitle.isLegal(long) must beFalse) and (services.imports.WikiTitle.isLegalCategory(long) must beTrue)
+    }
+
     "give a proposed version's reading state from its own preview job, not a fill (review of G3)" in {
       import RoundSourceSnapshot.Reading
       val (contest, jurors) = setUp()

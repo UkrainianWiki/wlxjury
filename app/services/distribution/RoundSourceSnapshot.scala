@@ -203,12 +203,15 @@ object RoundSourceSnapshot {
       case _ => Reading.NotRead
     }
 
-  /** The round's newest applied Commons category version that has its lines (read), if any: what the round's page
+  /** The round's newest applied Commons category version that has its lines (read), with no applied version of
+    * another mode after it (a source changed since: not the same category's reading), if any: what the round's page
     * shows while a newer one is not read, and what [[retain]] keeps (the maintainer's decision of 2026-11-30).
     */
   def lastRead(roundId: Long)(implicit session: DBSession): Option[Long] =
     sql"""SELECT s.id FROM round_source s WHERE s.round_id = $roundId AND s.preview_job_id IS NULL
             AND s.mode = $CommonsCategory AND EXISTS (SELECT 1 FROM round_source_input i WHERE i.source_id = s.id)
+            AND NOT EXISTS (SELECT 1 FROM round_source n WHERE n.round_id = s.round_id AND n.preview_job_id IS NULL
+                              AND n.id > s.id AND n.mode <> $CommonsCategory)
           ORDER BY s.id DESC LIMIT 1""".map(_.long(1)).single()
 
   /** The versions (round, id, mode, a proposed one's preview job), each with a list's counts of files (by
@@ -246,16 +249,16 @@ object RoundSourceSnapshot {
   }
 
   /** What "Count new files" of a Commons category round counts from (R6b, review F52, G3), since Count doesn't read
-    * Commons: its current version read (`Right`), with when its fill finished, if it did; or not read yet
+    * Commons: its current version read (`Right`), with when the fill that read it finished, if one did; or not read yet
     * (`Left`, its reading's state). None for any other source.
     */
   def categoryCountBasis(roundId: Long): Option[Either[Reading, Option[java.time.Instant]]] = DB.readOnly {
     implicit session =>
       DistributionSource.currentSource(roundId).collect { case (id, CommonsCategory) => id }.map { id =>
         if (DistributionSource.needsIntake(id)) Left(readingOf(roundId, id, None))
-        else Right(services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
-          RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, Some(id))
-          .filter(_.isDone).flatMap(_.finishedAt))
+        // the fill that read it: the version's first done fill (a later one, a re-apply's, reads no category)
+        else Right(services.jobs.JobJdbc.firstDoneOfSubjectWithMode(RoundDistributionHandler.Kind,
+          RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, id).flatMap(_.finishedAt))
       }
   }
 

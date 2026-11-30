@@ -585,10 +585,12 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   that was read successfully is never deleted by `retain`'s three-version limit while the current one is a Commons
   category's (`RoundSourceSnapshot.lastRead`). Until a new reading succeeds, the summary (review and Rounds pages)
   shows that version's counts and links its lines (`Summary.shownId`), and the review page its fill's left-out files,
-  with the newest reading's state: under way (its job queued or running), failed (its reason and a link to its job,
-  which has Retry), or not read (cancelled, or no job). A proposed version's state is its source preview's. "Count new
-  files" gives the reading's time when its fill finished, else says it is being read, failed or not read
-  (`RoundSourceSnapshot.categoryCountBasis`). A category's name is checked without its `Category:` prefix, by the form
+  with the newest reading's state: under way (its job queued or running), failed (its reason; Retry is beside the
+  round's job status, for its admins), or not read (cancelled, or no job). A proposed version's state is its source
+  preview's. The last version read is the newest one with lines and no applied version of another mode after it (a
+  source changed since isn't the same category's reading); the entries export and the lines page follow it. "Count new
+  files" gives the time the version's first done fill (the one that read it) finished, else says it is being read,
+  failed or not read (`RoundSourceSnapshot.categoryCountBasis`). A category's name is checked without its `Category:` prefix, by the form
   and the job alike (`WikiTitle.isLegalCategory`).
 - **Tests:** `services.distribution.CommonsCategoryIntakeSpec` (a stubbed Commons category: its files in order, a
   contest file, files outside the contest, a small one, one marked deleted, one Commons no longer has; the

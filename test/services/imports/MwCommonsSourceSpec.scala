@@ -61,6 +61,14 @@ class MwCommonsSourceSpec extends Specification with JuryTestHelpers {
       second("continue") === "gcmcontinue||"
     }
 
+    "ask the API for a category whose name is up to 255 bytes without its Category: prefix (R6b)" in {
+      val bot = mockBot()
+      bot.post(any[Map[String, String]]) returns Future.successful(lastPage)
+      val long = "Category:" + "x" * 250
+      (source(bot).listFileTitles(ImportSource.Category(long), Json.obj(), 50) ===
+        FileTitlePage(Seq(13L -> "File:C.jpg"), None)) and (postedParams(bot, 1).head("gcmtitle") === long)
+    }
+
     "refuse an illegal title before asking the API (#111)" in {
       val bot = mockBot()
       val refused = try { source(bot).listFiles(ImportSource.Category("Category:A{B}"), Json.obj(), 50); None }

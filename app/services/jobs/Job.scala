@@ -174,6 +174,15 @@ object JobJdbc {
           AND JSON_VALUE(params, '$$.mode') = $mode $version ORDER BY id DESC LIMIT 1""".map(extract).single()
   }
 
+  /** The subject's first done job of the kind whose params have this `mode` and `sourceVersion` (the job subject
+    * index): a Commons category version's fill that read it (R6b, "Count new files"' time).
+    */
+  def firstDoneOfSubjectWithMode(kind: String, subjectType: String, subjectId: Long, mode: String,
+      sourceVersion: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND JSON_VALUE(params, '$$.mode') = $mode AND JSON_VALUE(params, '$$.sourceVersion') = ${sourceVersion.toString}
+          AND status = ${JobStatus.Done} ORDER BY id LIMIT 1""".map(extract).single()
+
   /** Whether the subject has a job of the kind whose params' `mode` isn't `exceptMode` (none counts) that ran
     * after `sinceMillis` (epoch milliseconds, the database's clock): created after then, queued or running now
     * (a Retry clears `finished_at` and queues it again), or finished after then; with `newerThan`, also any job

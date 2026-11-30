@@ -13,8 +13,8 @@
     }
     case (Some("commons_category"), Some(id)) => {
         @* not listed yet (review F51, G3): the round's last version read, if any, with its counts and page, and the
-           newest reading's state: under way, failed (its reason, and its job, which has Retry), or not read; no link
-           to a page with no line *@
+           newest reading's state: under way, failed (its reason; Retry is beside the round's job status, for its
+           admins), or not read; no link to a page with no line *@
         @if(source.unread) {
             @for(shown <- source.shownId) {
                 <a href="@routes.RoundSourceController.browse(shown)">@Messages("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
@@ -22,8 +22,7 @@
             @defining(if (source.shownId.isDefined) "round.source.summary.commons_category.newest." else "round.source.summary.commons_category.") { prefix =>
             @source.reading match {
                 case Some(services.distribution.RoundSourceSnapshot.Reading.Failed(failure, jobId)) => {
-                    <span class="round-source-unread text-danger">@Messages(prefix + "failed", failure.message)
-                        <a href="@routes.JobController.status(jobId)">@Messages("round.source.summary.job")</a></span>
+                    <span class="round-source-unread text-danger">@Messages(prefix + "failed", failure.message)</span>
                 }
                 case Some(services.distribution.RoundSourceSnapshot.Reading.Underway) => {
                     <span class="round-source-unread">@Messages(prefix + "reading")</span>

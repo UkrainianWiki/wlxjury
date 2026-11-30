@@ -258,8 +258,13 @@ class MwCommonsSource @Inject() (bot: MwBot, login: CommonsLogin) extends Common
   }
 
   private def listPage(source: ImportSource, cursor: JsObject, limit: Int): (Seq[Page], Option[JsObject]) = {
-    // an illegal title makes the API answer an error that scalawiki fails to read (`JsError.get`): refused here
-    if (!WikiTitle.isLegal(source.title))
+    // an illegal title makes the API answer an error that scalawiki fails to read (`JsError.get`): refused here; a
+    // category's counted without its prefix, as the round form and its job check it (R6b, WikiTitle.isLegalCategory)
+    val legal = source match {
+      case ImportSource.Category(t) => WikiTitle.isLegalCategory(t)
+      case other                    => WikiTitle.isLegal(other.title)
+    }
+    if (!legal)
       throw MwException("invalidtitle", s"Not a title: ${controllers.Secured.logValue(source.title)}")
     val (module, generatorTitle, pageTitle) = source match {
       case ImportSource.Category(t)  => ("categorymembers", Some(t), None)
