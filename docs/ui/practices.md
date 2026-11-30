@@ -309,9 +309,18 @@ texts, for view specs. Each can get a browser test with its fix.
   host's critical memory pressure (`CacheLimitPrunedOnCriticalMemoryPressure`, seen in full
   parallel runs on a 16 GB Windows host), the check takes the reloaded page's stored vote instead,
   as in Firefox and WebKit, annotated `U23` "not checked" with the reasons on the console; on CI
-  that reason fails, and any other reason fails everywhere (2026-11-19). A fix would
-  reload on `pageshow` with `persisted` (`Secured.noStore`'s comment weighs that against a flash
-  of the old votes), or change a cookie on a vote.
+  that reason fails, and any other reason fails everywhere (2026-11-19). The checks' context
+  refreshes the saved session before the large view loads (2026-11-30): the server refreshes a
+  session on a page response once its `last_seen` is 5 minutes old (`wlxjury.session.touchMinutes`,
+  `SessionLifetimeFilter`), so a large view loaded that long after the sign-in, as late in a CI
+  run, set the HttpOnly session cookie, and Chromium kept it out of the cache
+  (`CacheControlNoStoreHTTPOnlyCookieModified`), failing the four checks; they now fail with a clear
+  message if a page GET from the load to Back gives a cookie a value (GETs only, so a vote that
+  changes a cookie, as below, shows as the page not restored). A fix would reload on `pageshow`
+  with `persisted` (`Secured.noStore`'s comment weighs that against a flash of the old votes), or
+  change a cookie on a vote: the flake shows that Chromium 156 keeps a `no-store` page out of the
+  cache once an HttpOnly cookie changed, so the second would work if that cookie is HttpOnly
+  (untested as a fix).
 - **U24 (1.1), low: the job status line's words are English.** `job-status.js` writes "Queued",
   "Done", "Failed at …" and the labels of the older counts in a job's details (`JOB_COUNTS`: new,
   linked, not found, …) as literals, and `views.JobStatusText` renders the first text the same way.
