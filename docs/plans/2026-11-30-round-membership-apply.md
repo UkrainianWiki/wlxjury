@@ -301,3 +301,9 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   proposed version); "Preview again" posts the proposed version's lines (`RoundSourceSnapshot.versionInput`), and is
   not offered once a newer preview replaced that version. A half-applied round refuses the apply
   (`round.membership.half.applied`, A1's service), shown on the preview page.
+- **Review of #262:** an abandoned apply shows as such on the review page's line and holds the preview (no form
+  again); the form is held back, with the half-applied message, while the round's latest source edit is half
+  applied; the apply and the review page's line find their job by its params (`JobJdbc.latestOfSubjectForPreview`,
+  `latestOfSubjectWithAction`), so a later action of the kind (PR B) never hides it; the reason shows in the
+  round's change list on the statistics page (`RoundChangeText.reason`, `source_edit` and `source_edit_abandoned`
+  entries, as plain text, to those who see that list).

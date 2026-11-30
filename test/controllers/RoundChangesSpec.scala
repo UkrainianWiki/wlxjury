@@ -161,6 +161,27 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "show a source edit's and its Abandon's reason as plain text, not another entry's comment; not to a juror of " +
+      "the open round [A-35]" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        def entry(path: String, comment: String) = scalikejdbc.DB.localTx { implicit s =>
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundFiltersReapplied,
+            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> path), comment = Some(comment))
+        }
+        entry(RoundChanges.Path.Reapply, "Not shown")
+        entry(RoundChanges.Path.SourceEdit, "<b>Only</b> 1 Mpx")
+        entry(RoundChanges.Path.SourceEditAbandoned, "Settings changed by hand")
+        def doc(email: String) = Jsoup.parse(contentAsString(page(app, email, s"/roundstat/${round.getId}")))
+        val reasons = doc("admin@example.com").select("#round-setting-changes .round-change-reason").eachText().asScala
+        val html = contentAsString(page(app, "organizer@example.com", s"/roundstat/${round.getId}"))
+        (reasons.toSeq must containTheSameElementsAs(Seq("Reason: Settings changed by hand", "Reason: <b>Only</b> 1 Mpx"))) and
+          (html must contain("&lt;b&gt;Only&lt;/b&gt; 1 Mpx")) and (html must not(contain("Not shown"))) and
+          (doc("adminj@example.com").select(".round-change-reason").size === 0)
+      }
+    }
+
     "keep a juror's entry on its statistics however many settings entries follow it (a limit each)" in {
       testDbApp { app =>
         val round = setUp()

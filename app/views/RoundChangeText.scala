@@ -107,4 +107,11 @@ object RoundChangeText {
 
   /** The round's number, as the entry stored it. */
   def number(c: ContestChange): String = (c.detail \ "number").asOpt[Long].fold("?")(_.toString)
+
+  /** The paths whose entry carries the admin's (or root's) reason as its comment: R4's source edit and its Abandon. */
+  val ReasonPaths: Set[String] = Set(RoundChanges.Path.SourceEdit, RoundChanges.Path.SourceEditAbandoned)
+
+  /** The reason given for the change, shown with its entry as plain text (escaped by the page), if it has one. */
+  def reason(c: ContestChange): Option[String] =
+    (c.detail \ "path").asOpt[String].filter(ReasonPaths.contains).flatMap(_ => c.comment.map(_.trim).filter(_.nonEmpty))
 }

@@ -145,14 +145,15 @@
         }
 
         @* the round's settings saved by the round form, a start or stop, or its jurors form
-           (RoundChanges), newest first: what changed, from and to, with who and when; for the same
-           viewers as the entries above *@
+           (RoundChanges), newest first: what changed, from and to, with who and when; a source edit's
+           (R4) and its Abandon's reason, as plain text (RoundChangeText.reason); for the same viewers as
+           the entries above *@
         @if(settingChanges.nonEmpty) {
             <div id="round-setting-changes">
                 <p class="mb-1">@Messages("round.changes") @snippets.helpLink("round-changes")</p>
                 <ul class="small">
                 @for((c, name) <- settingChanges) {
-                    <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages("round.change." + c.kind, views.RoundChangeText.number(c), name)@if(views.RoundChangeText.items(c).nonEmpty) {: @roundChangeItems(c)}</li>
+                    <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages("round.change." + c.kind, views.RoundChangeText.number(c), name)@if(views.RoundChangeText.items(c).nonEmpty) {: @roundChangeItems(c)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</li>
                 }
                 </ul>
             </div>

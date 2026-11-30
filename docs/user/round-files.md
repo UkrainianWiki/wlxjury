@@ -317,7 +317,8 @@ of the round while it is open (who sees only their own votes there).
      **Disqualify them**: they leave the round and their cast votes are set aside, so the round's
      results no longer count them.
    - <a id="a-apply-reason"></a>**Reason for the change** (required, at most 255 characters): kept
-     with the change in the round's change log, with your name.
+     with the change in the round's change log, with your name, and shown there as "Reason: …"
+     ([Changes to a round](statistics.md#o-round-changes)).
 
 The apply is refused, with nothing changed, while the round or a round linked to it (one taking its
 files or leaving them out) has a job running, while the round's jurors couldn't take the added
