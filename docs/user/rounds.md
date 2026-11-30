@@ -27,14 +27,18 @@ The **Rating type** of a round is one of:
   mark](scoring.md#a-worst-mark).
 - **Comments only**: jurors take no votes, only write comments.
 
-The rating type is chosen when the round is created and can't be changed afterwards.
+A new round's rating type is chosen on its jurors form, step 3 of its setup ([Choosing the
+jurors](round-jurors.md#a-round-jurors)), together with the [file score](scoring.md#a-score-rule),
+the criteria and the worst mark. It can be changed there, or on the round form, until the round is
+distributed, unless a later round already takes its files; after that it can't be changed.
 
 A **rated round with criteria** (for example Aesthetics, Technical quality, Usefulness for
 Wikipedia) asks for stars on each criterion; a file's rate is the sum. You choose 1 to 10
-criteria for the round from the shared **Criteria catalogue**, which has a link on the round
-form: **Add criteria** shows a criterion's list, **Add another criterion** one more, and × beside
-a criterion removes it. With one criterion the round is rated as usual (the file's rate is that
-criterion's stars, and the digit keys rate it), and the large view shows the criterion's name.
+criteria for the round from the shared **Criteria catalogue**, which has a link beside the
+criteria on the jurors form and on an existing round's form, while they can be changed: **Add
+criteria** shows a criterion's list, **Add another criterion** one more, and × beside a criterion removes it. With one
+criterion the round is rated as usual (the file's rate is that criterion's stars, and the digit
+keys rate it), and the large view shows the criterion's name.
 If the contest's latest round has criteria, a new round starts with them and with that round's
 rating type; otherwise it starts as Yes/No without criteria. Choose another rating type, or remove
 the criteria with ×, to drop them. Once a round is started (running, or with a vote), its criteria can't be
@@ -50,13 +54,25 @@ mark](scoring.md#a-worst-mark).
 <a id="a-stages"></a>
 ## The life of a round
 
-1. You create the round on the round form. The tool then gives its files to its jurors in the
-   background. While it does, the round is hidden from jurors.
-2. When all files are given, the round starts: jurors see it and vote.
-3. You follow the voting on the [statistics page](statistics.md#o-statistics), as the
+A new round is set up in three steps, shown in a step bar at the top of their pages. Until it is
+distributed, the round is hidden from jurors.
+
+1. **Which files:** you fill in the round form and press **Save and find matching files**. The
+   tool finds the contest's files that match the round's settings, in the background
+   ([Creating a round](round-create.md#a-create-round)).
+2. **Check the matching files:** the round's review page shows them. If they aren't right, change
+   the settings on the round form and press **Re-apply filters** ([Reviewing a round's
+   images](round-review.md#a-review)).
+3. **Jurors:** **Distribute to jurors** opens the round's jurors form. There you choose the
+   jurors, the file distribution and the rating type, then press **Distribute to jurors**. The
+   tool gives each juror their share in the background ([Choosing the
+   jurors](round-jurors.md#a-round-jurors)).
+4. When all files are given, the round opens to its jurors (**Open to jurors** in the step bar):
+   they see it and vote.
+5. You follow the voting on the [statistics page](statistics.md#o-statistics), as the
    contest's organizers do.
-4. You stop the round when the voting ends. Votes are kept.
-5. You read the results and, if there is a next round, create it from these results.
+6. You stop the round when the voting ends. Votes are kept.
+7. You read the results and, if there is a next round, create it from these results.
 
 <a id="a-rounds-list"></a>
 ## The rounds list
@@ -66,6 +82,26 @@ round form), its **Name** (a link to the round's statistics), the **File distrib
 **Active** (started), the number of **Images** and the state of its distribution. The
 **Contest health** link under the contest's name opens the contest's health report (see
 [Importing the contest's files](contest-files.md#a-import-files)).
+
+Under a round's name:
+
+- its **Source:** line, where its files come from: **Source: all contest files**, **Source:
+  category within contest files**, **Source: previous rounds**, or for a [file
+  list](round-files.md#a-file-list) **Source: file list (N eligible, N not eligible, N lines not
+  found)**, or **Source: file list (being checked)** while its lines are looked up; a file list's
+  line links to the list's lines (see [File source](round-files.md#a-file-source)). A round made
+  before the tool recorded sources shows the source its settings give, or **Source: not recorded
+  (the round's filters chose its files)**;
+- its deadline, if it has one: **Deadline:** and the date. It is for information only; see
+  [Deadline](round-create.md#a-round-deadline).
+
+A round that is still being set up has no Start button. Its **Active** column shows its step and
+the button for that step: **Setting up – step 2 of 3: check files** with **Check the files** (the
+review page), or **Setting up – step 3 of 3: choose jurors** with **Distribute to jurors** (the
+jurors form). A re-apply of its filters that failed or was cancelled shows that, with
+**Change the settings**. A round whose creation was cancelled or didn't finish says so, for
+example **Not started – its creation didn't finish**; one whose distribution failed shows **Not
+started – its distribution failed**, and its **Retry** is in the job's column.
 
 Before each name, an icon shows the round's type: a tick and a cross for **Yes/No**, a star for
 **Rated** (a criteria round is rated too; a comments-only round has no icon). The icons are in
