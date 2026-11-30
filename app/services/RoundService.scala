@@ -244,6 +244,10 @@ class RoundService @Inject() (
     // refused here, before an insert whose duplicate key would lock the running job's row, which
     // its step holds before the round (break 11 of the write-path plan)
     JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).foreach(active => throw AlreadyDistributing(active))
+    // nor while a change of its files or tasks is half applied, read again under the round's lock: a source edit or a
+    // quorum change records its failure under that lock (its onFailed), so one failing after the caller's own check
+    // is seen here (review of #261)
+    services.distribution.RoundJobGate.requireNotHalfApplied(round)
     underLocks(session)
     // under those locks: no round it leaves out, nor one leaving it out, being distributed now
     // (refused, rolling back; the round form shows the message). The job checks again as it runs.
@@ -340,7 +344,7 @@ class RoundService @Inject() (
   ): DistributionStart = {
     val round = dao.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
     // not while a change of its files is half applied (R4: its source edit failed after saving it): its Retry first
-    services.distribution.RoundMembershipHandler.requireNotHalfApplied(round)
+    services.distribution.RoundJobGate.requireNotHalfApplied(round)
     val latest = distributionJob(roundId)
     latest match {
       case Some(j) if j.isActive => AlreadyRunning(j)
@@ -360,6 +364,12 @@ class RoundService @Inject() (
             throw RoundDistributionHandler.ExcludeRoundsRefused(
               RoundDistributionHandler.ExcludeRoundsRefusal(refused.messageKey, refused.args),
               s"a previous round of round $roundId is having a juror added: distribute again when that has finished")
+          // a source edit or a quorum change failed after its commit since the check above (the job's onRetry reads
+          // it under the round's lock): its refusal, as the check's
+          case Left(refused) if services.distribution.RoundJobGate.HalfAppliedKeys(refused.messageKey) =>
+            throw RoundDistributionHandler.ExcludeRoundsRefused(
+              RoundDistributionHandler.ExcludeRoundsRefusal(refused.messageKey, refused.args),
+              s"round $roundId: a change of its files or tasks failed after saving it, retry it first")
           case Left(_)    => AlreadyRunning(distributionJob(roundId).getOrElse(j))
         }
       case _ =>
@@ -609,7 +619,7 @@ class RoundService @Inject() (
       case Some(stored) =>
         val roundId = stored.getId
         // not while a change of its files is half applied (R4): its settings must stay as that change saved them
-        services.distribution.RoundMembershipHandler.requireNotHalfApplied(stored)
+        services.distribution.RoundJobGate.requireNotHalfApplied(stored)
         // a list round whose creation's fill failed: not in review, but its list may be checked and
         // applied again (its creation completes as a re-apply's fill does, held in review)
         val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)

@@ -326,7 +326,9 @@ a new round, a resubmit and "Distribute new files"), `round_image_check`
 every round's and the criteria rates of no vote by root), `round_source_preview`
 (`RoundSourcePreviewHandler`: a distributed round's source or filter change previewed, read only, with
 its own dedupe key, R2b), `round_membership` (`RoundMembershipHandler`: a previewed source or filter change
-applied to a distributed round under the round's dedupe key, its round paused meanwhile, R4), and the import jobs. A round being
+applied to a distributed round under the round's dedupe key, its round paused meanwhile, R4), `round_rebalance`
+(`RoundRebalanceHandler`: a juror's add, a reassign, and a change of the jurors per file, R5, under the round's
+dedupe key, its round paused meanwhile), and the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the
@@ -452,6 +454,15 @@ a job failed after `commit` (`RoundMembershipService.abandon`, its own transacti
 planned undo (docs/plans/2026-11-30-round-membership-apply.md §8) would take `job` → the round(s) →
 `images` (for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` →
 `round_image_event`, as `RoundConflicts.requalify`, then `round_source` and `contest_change`.
+R5's change of a round's jurors per file (a `round_rebalance` job of action `quorum`, the round's dedupe key,
+docs/plans/2026-11-30-round-quorum.md): its queueing transaction locks the round, reads the figures plainly,
+then inserts the job. Its `stop` (the commit): `job` → `round` (`lockRun`, then its freeze and its new N) →
+`contest_change`. Each `trim` window: `job` → `round` → `images` (the window's files, share mode, page order) →
+`vote` (all their rows `FOR UPDATE`, by id) → `criteria_rate` (share-locked, then the removed rows' rate-0
+rates deleted) → `round_image` (`syncPairs`). Each `fill` window, as the distribution's top-up (both through
+`RoundTopUp.window`): `job` → `round` → `images` (share mode, page order) → `vote` (inserted) →
+`round_image` (`addVoted`). Root's Abandon of one failed after its commit: `job` → `round` →
+`contest_change` → the job's update.
 Accounts (the account join plan's J-2): `users` (ascending id) → `user_contest`,
 `account_token` come before `round` in a transaction that holds both (an account join's step,
 `AccountJoinHandler`, and the retirement it ends with, `AccountRetirement.retireIn`): `job` →

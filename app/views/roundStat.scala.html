@@ -7,7 +7,8 @@
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, noActiveJuror: Boolean = false,
   roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,
   lineage: Option[services.RoundLineage.Lineage] = None,
-  setupStep: Option[controllers.RoundNextStep] = None, administers: Boolean = false)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+  setupStep: Option[controllers.RoundNextStep] = None, administers: Boolean = false,
+  quorumChange: Option[Boolean] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
 @template(key: String) = @{ Messages(key, "{0}") }
@@ -81,7 +82,7 @@
         @* the jurors table scrolls sideways in its own box on a phone, never the page *@
         <div class="row">
             <div class="table-responsive">
-            @roundStatTable(user, round, stat)
+            @roundStatTable(user, round, stat, quorumChange)
             </div>
         </div>
 

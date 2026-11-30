@@ -220,7 +220,7 @@ of four jurors per file, yes/no:
 - **Leave out files that are in round(s)**: Q-01.
 - **Minimum resolution (Mpx)**: 4.
 - **Regions**: **Select all** (the special nominations' files have no region of the list).
-- **Jurors**: the four jurors; **File distribution**: each file to 1 juror; **Rating type**: Yes/No.
+- **Jurors**: the four jurors; **Jurors per file**: each file to 1 juror; **Rating type**: Yes/No.
 
 The round keeps the setting: "Distribute new files" later leaves out the files that are in Q-01
 then. The files of the rounds to leave out are read while the round's distribution runs, so a file

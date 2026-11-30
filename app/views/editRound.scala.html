@@ -25,6 +25,9 @@
 @waiting = @{ state.waiting }
 @lockedCriteria = @{ state.lockedCriteria }
 @nextStep = @{ state.nextStep }
+@* where its jobs' Retry and Cancel return (views.ReturnTo): a refused save is rendered by POST /admin/rounds/save, so
+   the form's GET URL (state.resolveUrl), else the Rounds page *@
+@formReturnTo = @{ views.ReturnTo.here(state.resolveUrl.getOrElse(routes.RoundController.rounds(contestId).url)) }
 @ratesEditable = @{ state.ratesEditable }
 @resolveUrl = @{ state.resolveUrl }
 @* `reapply`: a round held in review with no vote and no job (P3-5): its filters editable, the main
@@ -154,7 +157,8 @@
 
             @for(job <- distributionJob if !job.isDone) {
                 <div class="card card-body p-2 mb-3">
-                    @snippets.jobStatus(job, req.uri, label = Some(Messages("job.status")))
+                    @* Retry and Cancel back to the form's GET URL: a refused save is rendered by POST /admin/rounds/save *@
+                    @snippets.jobStatus(job, formReturnTo, label = Some(Messages("job.status")))
                 </div>
                 <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
             }
@@ -294,14 +298,25 @@
                         }
 
                     @defining(jurorsMapping.bind(editRoundForm.data).getOrElse(Nil).size) { numJurors =>
-                        @* the file distribution is the jurors form's for a new round *@
+                        @* the jurors per file are the jurors form's for a new round; locked here, with "Change…" to
+                           their own page on a running or stopped round (F33 of the workflow review; an admin who is a
+                           juror of the round is told why not, F26, once: the reason beside the source says it for both,
+                           round.own.votes.changes). The options reach the stored number, which a change of jurors per
+                           file may have set to as many as the round's jurors *@
                         @if(!newRound) {
+                        @defining(editRoundForm("distribution").value.flatMap(v => scala.util.Try(v.toInt).toOption).getOrElse(0)) { stored =>
                         @bs.select(editRoundForm("distribution"),
                             Seq(("0", Messages("each.file.to.all.jurors"))) ++
-                                    (1 until numJurors).map(x => (x.toString, Messages("each.file.to.i.juror.s", x))),
+                                    (1 until math.max(numJurors, stored + 1)).map(x => (x.toString, Messages("each.file.to.i.juror.s", x))),
                             Symbol("_label") -> Messages("file.distribution"),
-                            Symbol("_help") -> Messages("round.distribution.locked"),
+                            Symbol("_help") -> (state.quorumChange match {
+                                case Some(true) => round.edit.quorumChange(editRoundForm("id").value)
+                                case Some(false) if state.sourceEdit.contains(controllers.SourceEditState.Juror) => ""
+                                case Some(false) => Messages("round.own.votes.changes")
+                                case None => Messages("round.distribution.locked")
+                            }),
                             Symbol("readonly") -> (noEdit || numJurors == 0), Symbol("_locked") -> (noEdit || numJurors == 0))
+                        }
                         }
 
                         @if(newRound) {
@@ -521,7 +536,7 @@
                 <button type="submit" class="btn btn-outline-secondary">@Messages("round.images.check")</button>
               </form>
               @for(job <- imageCheckJob) {
-                @snippets.imageCheckStatus(job, req.uri)
+                @snippets.imageCheckStatus(job, formReturnTo)
               }
             }
 }

@@ -13,7 +13,7 @@
 @labelId = @{ label.map(_ => s"job-status-label-${job.id}").orElse(labelledBy) }
 <div class="job-status" data-src="@routes.JobController.status(job.id)" data-status="@job.status"
      data-denied-text="@Messages("job.status.denied")" data-count-texts="@views.JsTexts.jobCounts.body"
-     @if(reloadOnDone) {data-reload-on-done="true"} @for(id <- labelId) {data-labelled="true" aria-describedby="@id"}>
+     @if(reloadOnDone) {data-reload-on-done="true"} @if(req.method != "GET") {data-reload-url="@returnTo"} @for(id <- labelId) {data-labelled="true" aria-describedby="@id"}>
     @for(l <- label; id <- labelId) {<div class="job-status-label" id="@id">@l</div>}
     <span class="job-status-text">@views.JobStatusText.text(job)</span>
     <form method="post" action="@routes.JobController.retry(job.id)" class="job-retry"

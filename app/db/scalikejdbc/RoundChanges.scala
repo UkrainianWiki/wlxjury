@@ -46,13 +46,21 @@ object RoundChanges {
       * partly applied, the files it removed staying out ([[services.distribution.RoundMembershipService.abandon]]).
       */
     val SourceEditAbandoned = "source_edit_abandoned"
+    /** R5's change of a running or stopped round's jurors per file (a `round_rebalance` quorum job, its "stop"): the
+      * job and the preview's figures in the entry ([[record]]'s `extra`).
+      */
+    val Quorum = "quorum"
+    /** Root's Abandon of a quorum change failed after saving the new N, with no Retry possible: the tasks left as the
+      * job left them ([[services.distribution.RoundMembershipService.abandon]]).
+      */
+    val QuorumAbandoned = "quorum_abandoned"
     /** R4's apply ended out of date: the round changed since the preview, nothing changed (no setting in the entry;
       * the job, the preview and what changed in its detail, the admin's reason as its comment).
       */
     val SourceEditOutOfDate = "source_edit_out_of_date"
 
     val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
-      SourceEditOutOfDate)
+      SourceEditOutOfDate, Quorum, QuorumAbandoned)
   }
 
   /** The track label (V115, round lineage slice A): its change is an entry of its own kind,

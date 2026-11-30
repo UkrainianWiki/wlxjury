@@ -12,11 +12,20 @@
  * pollJobStatus(el)  – the fetch/poll loop for one element; shows the Retry button of a
  *                      failed job and the Cancel button of an active or failed one, and
  *                      reloads the page when a job finishes (data-reload-on-done), so its
- *                      results (image counts, the round's state) show. On 401 or 403
+ *                      results (image counts, the round's state) show; a page rendered by a
+ *                      POST (a refused form) is opened at its GET URL instead
+ *                      (data-reload-url, reloadTarget), never posted again. On 401 or 403
  *                      (signed out, or no access to the job) it stops and shows the
  *                      element's data-denied-text; on other failures it retries, slower.
+ * reloadTarget(el)   – pure: the element's data-reload-url if it is a path of this site
+ *                      ("/…", not "//…"), else null (a plain reload).
  * initJobStatuses()  – starts pollJobStatus for every .job-status element.
  */
+
+function reloadTarget(el) {
+    var url = el.getAttribute("data-reload-url");
+    return typeof url === "string" && url.charAt(0) === "/" && url.charAt(1) !== "/" && url.charAt(1) !== "\\" ? url : null;
+}
 
 function formatCount(n) {
     return Number(n).toLocaleString("en-US");
@@ -101,7 +110,12 @@ function isActiveJob(p) {
 function pollJobStatus(el, options) {
     var opts = options || {};
     var interval = opts.interval || 3000;
-    var reload = opts.reload || function () { window.location.reload(); };
+    // a page a POST rendered: its GET URL, the history entry replaced (a reload would post the form again)
+    var reload = opts.reload || function () {
+        var target = reloadTarget(el);
+        if (target) window.location.replace(target);
+        else window.location.reload();
+    };
     var wasActive = el.getAttribute("data-status") === "queued" || el.getAttribute("data-status") === "running";
     // the partial shows a label (the job's title, or the page's name for it) above the text
     var labelled = el.getAttribute("data-labelled") === "true";
@@ -172,6 +186,7 @@ if (typeof module !== "undefined") {
         formatJobProgress: formatJobProgress,
         formatJobCounts: formatJobCounts,
         pollJobStatus: pollJobStatus,
+        reloadTarget: reloadTarget,
         initJobStatuses: initJobStatuses
     };
 }
