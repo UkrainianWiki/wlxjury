@@ -125,5 +125,7 @@ for a file list the file's **list_line** and **list_status** there, and a disqua
 **dq_reason** and **dq_at_utc**. Times are in UTC.
 
 The file can be uploaded as another round's [file list](round-files.md#a-file-list-csv): its filename and
-file_id columns are read, the others are ignored. Cells that start with a character that a spreadsheet
+file_id columns are read, and only the files with status `in` are taken. The others (`dq`, `deleted`) are
+listed in the new round's line report as not taken, with their status in the exported round; the file
+itself keeps every file of the round. Cells that start with a character that a spreadsheet
 would read as a formula, or with `'`, get a `'` in front, which an upload removes again.

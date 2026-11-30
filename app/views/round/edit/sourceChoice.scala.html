@@ -45,11 +45,14 @@
                         @defining(editRoundForm("sourceFileList")) { listField =>
                         @defining(listField.value.exists(_.length > services.distribution.RoundSourceSnapshot.InlineChars)) { hidden =>
                         @defining(editRoundForm(controllers.RoundController.SourceListKeptField).value.contains("true")) { kept =>
-                        @bs.textarea(if (hidden) listField.copy(value = None) else listField, Symbol("_label") -> Messages("round.source.list.input"),
-                            Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8)
+                        @* a kept list (review F40): the box read only, since typed lines would replace the whole list;
+                           the round form replaces it by a CSV file, the source edit page (no file field) can't yet (F41) *@
+                        @bs.textarea(if (hidden || kept) listField.copy(value = None) else listField, Symbol("_label") -> Messages("round.source.list.input"),
+                            Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8,
+                            Symbol("readonly") -> kept, Symbol("aria-describedby") -> (if (kept) "source-list-kept" else ""))
                         @if(kept) {
                             <input type="hidden" name="@controllers.RoundController.SourceListKeptField" value="true">
-                            <p class="form-text" id="source-list-kept">@Messages("round.source.list.kept")</p>
+                            <p class="form-text" id="source-list-kept">@Messages(if (fileUpload) "round.source.list.kept" else "round.source.list.kept.here")</p>
                         } else {
                             @if(hidden) {<p class="form-text text-danger" id="source-list-reupload">@Messages("round.source.list.reupload")</p>}
                         }

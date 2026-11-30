@@ -106,10 +106,36 @@ object RoundSourceSnapshot {
 
   private val PageIdPattern = "[0-9]{1,18}".r
 
-  /** The line without the page id it gives, if any ([[GivenIdMarker]]). */
-  def nameOf(raw: String): String = raw.lastIndexOf(GivenIdMarker) match {
+  /** What ends a line read from a round's entries export whose status there is not `in` (Q8, [[RoundListCsv]]):
+    * `A.jpg<TAB>file_id=12345<TAB>round_status=dq`. Such a line names no file to take ([[titleOf]]: stored as
+    * `unreadable`, never looked up nor a duplicate) and shows as not taken, with that status ([[Line.shownOutcome]]).
+    */
+  val SkippedMarker = "\tround_status="
+
+  /** A status as a skipped line records it: `dq` or `deleted`, else `other` (one edited in the file). */
+  def skippedCode(status: String): String =
+    if (Seq(db.scalikejdbc.RoundImageJdbc.Status.Dq, db.scalikejdbc.RoundImageJdbc.Status.Deleted).contains(status)) status
+    else "other"
+
+  /** The status a line read from an entries export carries ([[SkippedMarker]]), if any. */
+  def skippedStatus(raw: String): Option[String] = raw.lastIndexOf(SkippedMarker) match {
+    case -1 => None
+    case at => Some(raw.substring(at + SkippedMarker.length).trim)
+  }
+
+  /** The line without a skipped row's status ([[SkippedMarker]]). */
+  private def withoutSkipped(raw: String): String = raw.lastIndexOf(SkippedMarker) match {
     case -1 => raw
     case at => raw.substring(0, at)
+  }
+
+  /** The line without the page id it gives, if any ([[GivenIdMarker]]). */
+  def nameOf(raw: String): String = {
+    val line = withoutSkipped(raw)
+    line.lastIndexOf(GivenIdMarker) match {
+      case -1 => line
+      case at => line.substring(0, at)
+    }
   }
 
   /** The page id the line gives: None if it gives none, Some(None) if what it gives is no page id (not
@@ -121,14 +147,19 @@ object RoundSourceSnapshot {
   /** What the line gives as its page id, as entered (trimmed), a page id or not (`1.49673E+08`); None if it
     * gives none.
     */
-  def givenIdText(raw: String): Option[String] = raw.lastIndexOf(GivenIdMarker) match {
-    case -1 => None
-    case at => Some(raw.substring(at + GivenIdMarker.length).trim)
+  def givenIdText(raw: String): Option[String] = {
+    val line = withoutSkipped(raw)
+    line.lastIndexOf(GivenIdMarker) match {
+      case -1 => None
+      case at => Some(line.substring(at + GivenIdMarker.length).trim)
+    }
   }
 
-  /** The line's file title; none for a line whose given page id is no page id (`unreadable`). */
+  /** The line's file title; none for a line whose given page id is no page id, or for an entries export's row not
+    * `in` the round (Q8: both stored as `unreadable`).
+    */
   def titleOf(raw: String): Option[String] =
-    if (givenId(raw).contains(None)) None else FileTitles.title(nameOf(raw).trim)
+    if (givenId(raw).contains(None) || skippedStatus(raw).isDefined) None else FileTitles.title(nameOf(raw).trim)
 
   /** The summary of one version, applied or proposed (a source preview's, V120), if it exists. */
   def summaryOf(sourceId: Long): Option[Summary] = DB.readOnly { implicit session =>
@@ -370,6 +401,7 @@ object RoundSourceSnapshot {
       * `unreadable`).
       */
     def shownOutcome: String = outcome match {
+      case "unreadable" if skippedStatus(submitted).isDefined => Skipped + "_" + skippedStatus(submitted).get
       case "unresolved" if pageId.isDefined && givenPageId.isDefined => Mismatch
       case "unreadable" if givenId(submitted).contains(None)   => BadId
       case other                                               => other
@@ -382,16 +414,23 @@ object RoundSourceSnapshot {
     def status: String = file.fold(shownOutcome)(_.disposition)
   }
 
+  /** An entries export's row not `in` the round (Q8): not taken, by its status there (stored as `unreadable`).
+    * Defined before [[DerivedOutcomes]], which reads them: an object's vals are set in order.
+    */
+  val Skipped = "skipped"
+  val SkippedOutcomes: Seq[String] = Seq("dq", "deleted", "other").map(Skipped + "_" + _)
+
   /** A line whose `file_id` disagrees with the page id Commons gives for its name: not taken (R6a). */
   val Mismatch = "mismatch"
 
   /** A line whose `file_id` is no page id. */
   val BadId = "badid"
 
-  /** The outcomes a line giving a page id may show besides [[Outcomes]] (no stored value of their own:
-    * [[Line.shownOutcome]]); both count as not found.
+  /** The outcomes a line may show besides [[Outcomes]] (no stored value of their own: [[Line.shownOutcome]]): a
+    * line giving a page id's two, and an entries export's row not `in` the round's ([[SkippedOutcomes]]); all
+    * count as not found.
     */
-  val DerivedOutcomes: Seq[String] = Seq(Mismatch, BadId)
+  val DerivedOutcomes: Seq[String] = Seq(Mismatch, BadId) ++ SkippedOutcomes
 
   /** The lines of a status: all, eligible, not eligible (or marked deleted), not found. */
   object Show {

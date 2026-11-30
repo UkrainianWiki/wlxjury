@@ -15,7 +15,10 @@ import scala.util.control.NonFatal
   *  - **With a header row** (its first non-empty row names a `filename` column, else `img_name`, and
   *    optionally `file_id`, in any case, a BOM ignored; comma, semicolon or tab separated): each later row's
   *    file name, with its `file_id` after [[RoundSourceSnapshot.GivenIdMarker]]; other columns are ignored.
-  *    A header with only `file_id` is refused (page ids alone aren't looked up). A file whose header is one
+  *    A header with only `file_id` is refused (page ids alone aren't looked up). A round's entries export
+  *    (`controllers.RoundSourceController.entries`: its header has `status` and `added_how`) gives only its files
+  *    with status `in` to take (the maintainer's decision Q8 of 2026-11-30): another row's line carries its status
+  *    ([[RoundSourceSnapshot.SkippedMarker]]), so the line report lists it as not taken, and why. A file whose header is one
   *    cell, `filename`, is read as a list after its header (a name may hold a comma); a header with empty
   *    cells after it (a spreadsheet's stray columns) is read as columns.
   *  - **Without one:** one file name or Commons link per line, as pasted; a line that is one quoted CSV
@@ -62,6 +65,10 @@ object RoundListCsv {
   /** The file name's columns, by preference (Montage's too). */
   val NameColumns: Seq[String] = Seq("filename", "img_name")
   val IdColumn = "file_id"
+
+  /** An entries export's columns (`controllers.RoundSourceController.EntriesHeader`): with both, a row's status. */
+  val StatusColumn = "status"
+  val AddedHowColumn = "added_how"
 
   /** The separators a header row is read with, in this order. */
   val Delimiters: Seq[Char] = Seq(',', ';', '\t')
@@ -190,12 +197,17 @@ object RoundListCsv {
         listLines(None, lines, out)
       case Some(nameAt) =>
         val idAt = Some(columns.indexOf(IdColumn)).filter(_ >= 0)
+        // an entries export (Q8): its rows' status, a row not `in` the round not taken
+        val statusAt = Some(columns.indexOf(StatusColumn)).filter(_ >= 0 && columns.contains(AddedHowColumn))
         records(text, start, separator) { (row, cells) =>
           if (row <= headerRow) out.add("")
           else {
             val name = cellText(cells.lift(nameAt).getOrElse(""))
             val id = idAt.flatMap(cells.lift).map(cellText).getOrElse("")
-            out.add(if (id.isEmpty) name else name + RoundSourceSnapshot.GivenIdMarker + id)
+            val skipped = statusAt.map(at => cellText(cells.lift(at).getOrElse("")))
+              .filter(status => name.nonEmpty && status != db.scalikejdbc.RoundImageJdbc.Status.In)
+              .fold("")(status => RoundSourceSnapshot.SkippedMarker + RoundSourceSnapshot.skippedCode(status))
+            out.add((if (id.isEmpty) name else name + RoundSourceSnapshot.GivenIdMarker + id) + skipped)
           }
         }.map(_ => out.result)
     }

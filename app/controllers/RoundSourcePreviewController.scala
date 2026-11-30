@@ -154,12 +154,16 @@ class RoundSourcePreviewController @Inject() (
     */
   private def bind(stored: Round)(implicit request: Request[AnyContent]): Form[EditRound] = {
     val asPosted = editRoundForm.bindFromRequest().data.filter { case (k, _) => isFilterKey(k) }
-    // the kept saved list (R6a: too long for the form) with an empty box: the round's current version's, read here
-    val posted = if (asPosted.get(RoundController.SourceListKeptField).contains("true") &&
-        !asPosted.get("sourceFileList").exists(_.trim.nonEmpty))
+    val kept = asPosted.get(RoundController.SourceListKeptField).contains("true")
+    // lines typed into the kept list's box (read only there; this page has no file field to replace it, review
+    // F40, F41): refused, the saved list kept
+    val typedOverKept = kept && asPosted.get("sourceFileList").exists(_.trim.nonEmpty)
+    // the kept saved list (R6a: too long for the form): the round's current version's, read here
+    val posted = if (kept)
       RoundSourceSnapshot.inputOf(stored.getId).fold(asPosted)(saved => asPosted.updated("sourceFileList", saved))
     else asPosted - RoundController.SourceListKeptField
-    editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
+    val bound = editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
+    if (typedOverKept) bound.withError("sourceFileList", RoundController.KeptTypedHereKey) else bound
   }
 
   private def formPage(user: User, round: Round, form: Form[EditRound], cutPicker: Option[services.CutPicker])(implicit

@@ -131,6 +131,22 @@ class RoundListCsvSpec extends Specification {
       lines("filename,,,\nA.jpg,,,\nB.jpg,,,\n") === Seq((2, "A.jpg", None), (3, "B.jpg", None))
     }
 
+    "take only an entries export's rows with status in, the others lines not taken, with their status (Q8)" in {
+      val export = controllers.RoundSourceController.EntriesHeader.mkString(",") + "\n" +
+        "A.jpg,101,File:A.jpg,in,fill,,,,,,,,\nB.jpg,102,File:B.jpg,dq,fill,,,,,,,coi,\n" +
+        "C.jpg,103,File:C.jpg,deleted,fill,,,,,,,,\nD.jpg,104,File:D.jpg,odd,fill,,,,,,,,\n"
+      val list = RoundListCsv.toList(utf8(export)).toOption.get
+      val parsed = RoundSourceSnapshot.parse(list)
+      def line(n: Int) = RoundSourceSnapshot.Line(n, parsed.find(_._1 == n).get._2, parsed.find(_._1 == n).get._3, None)
+      // a file's own status column, not an export's (no added_how): read as any other column, ignored
+      val own = RoundListCsv.toList(utf8("filename,status\nE.jpg,dq\n")).toOption.get
+      (parsed.map(l => l._1 -> l._3) === Seq(2 -> "pending", 3 -> "unreadable", 4 -> "unreadable", 5 -> "unreadable")) and
+        (Seq(3, 4, 5).map(line(_).shownOutcome) === Seq("skipped_dq", "skipped_deleted", "skipped_other")) and
+        (line(3).name === "B.jpg") and (line(3).givenPageId must beSome(102L)) and
+        (line(3).statusKey === "round.source.outcome.skipped_dq") and
+        (RoundSourceSnapshot.parse(own).map(_._3) === Seq("pending"))
+    }
+
     "not make a later line naming the same file a duplicate when an earlier one gives a file_id (#258)" in {
       val list = RoundListCsv.toList(utf8("filename,file_id\nA.jpg,999\nA.jpg,101\nB.jpg,\nB.jpg,\n")).toOption.get
       RoundSourceSnapshot.parse(list).map(l => l._1 -> l._3) === Seq(2 -> "pending", 3 -> "pending", 4 -> "pending",

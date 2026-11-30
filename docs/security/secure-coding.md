@@ -663,14 +663,17 @@ multipart (its CSV file, R6a), and `FormFileParser` bounds it before and while i
 - **signed in first:** a multipart body whose signed session names no account, or is past its
   lifetime (`Secured.signedInSession`, from the cookie, no database read), is refused at once with
   the sign-in redirect, its body not read: a signed-out request holds no file in memory;
-- **two at once:** at most `FormFileParser.MaxInFlight` (2) multipart bodies are read and converted at
-  a time; past them a 503 page (`round.form.busy`), the body not read; the permit is released
-  however the read ends. *Accepted (#258):* a signed-in session of any role can hold both permits by
-  sending two slow bodies until the server's idle timeout; then only uploads get the 503, nothing
-  else waits on them;
+- **two large ones at once:** at most `FormFileParser.MaxInFlight` (2) multipart bodies larger than the
+  form's 2 MB by their `Content-Length`, or without one, are read and converted at a time; past them a
+  503 page (`round.form.busy`, with a link back to the form), the body not read; the permit is released
+  however the read ends. A body within 2 MB takes no permit, as a url-encoded form of that size takes
+  none: a save with no file or a small one never waits on uploads (the workflow review's F43). *Accepted
+  (#258):* a signed-in session of any role can hold both permits by sending two slow large bodies until
+  the server's idle timeout; then only large uploads get the 503, nothing else waits on them;
 - **per request:** its fields at most 2 MB, its file at most `FormFileParser.MaxFileBytes` (10 MB,
-  bytes past that dropped as they stream in, then a 413 whose page says to upload a long list as
-  CSV), in memory, never to disk. The file is converted to the list's text inside the body parser, on
+  bytes past that dropped as they stream in, then a 413 whose page says the file is over 10 MB,
+  `round.form.file.too.large`; fields over their limit, that a long list goes in a CSV file), in memory,
+  never to disk. The file is converted to the list's text inside the body parser, on
   the blocking pool (not a stream thread), and its bytes dropped: the action gets the text only, and
   a field named as a conversion's (`FormFileParser.ConvertedPrefix`, `upload:`) is dropped from any
   posted body, so only the parser writes those. The decoded text is read in place (no copy for its BOM
