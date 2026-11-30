@@ -297,3 +297,7 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   jurors' votes: organizers open the preview read only there.
 - **Guide:** round-files.md "Changing the files of a running round" (`a-edit-source`, `a-apply-source`,
   `a-apply-voted`, `a-apply-reason`); round-review.md, round-create.md and statistics.md link it.
+- **List previews (after #256):** the apply takes a list preview as any other (A1's service and job promote its
+  proposed version); "Preview again" posts the proposed version's lines (`RoundSourceSnapshot.versionInput`), and is
+  not offered once a newer preview replaced that version. A half-applied round refuses the apply
+  (`round.membership.half.applied`, A1's service), shown on the preview page.

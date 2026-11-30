@@ -224,16 +224,21 @@ class RoundSourcePreviewController @Inject() (
     editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
   }
 
-  /** The preview's own source and filters as the form posts them (its proposed settings, its source mode), for
-    * "Preview again" on an out-of-date preview: the POST takes these, as it takes the form's ([[bind]]).
+  /** The preview's own source and filters as the form posts them (its proposed settings, its source mode; a list's
+    * lines from its proposed version, V120), for "Preview again" on an out-of-date preview: the POST takes these, as
+    * it takes the form's ([[bind]]). None for a list whose proposed version is gone (a newer preview replaced it):
+    * "Edit source and filters…" then.
     */
-  private def againFields(round: Round, job: Job): Seq[(String, String)] = {
+  private def againFields(round: Round, job: Job): Option[Seq[(String, String)]] = {
     val proposed = SourcePreview.proposedOf(job, round)
     val mode = SourcePreview.sourceModeOf(job)
-    val form = editRoundForm.fill(EditRound(proposed.copy(topImages = proposed.topImages.filter(_ > 0)), Nil, None,
-      sourceMode = mode, sourceFileList = if (mode.contains("list")) RoundSourceSnapshot.inputOf(round.getId) else None))
-    (form.data.toSeq.filter { case (k, _) => isFilterKey(k) && k != "sourceControlsShown" } ++
-      Seq("sourceControlsShown" -> "true", "sourcePreview" -> "true")).sortBy(_._1)
+    val list = if (mode.contains("list")) RoundSourceSnapshot.proposedOf(job.id).map(RoundSourceSnapshot.versionInput) else None
+    Option.when(!mode.contains("list") || list.isDefined) {
+      val form = editRoundForm.fill(EditRound(proposed.copy(topImages = proposed.topImages.filter(_ > 0)), Nil, None,
+        sourceMode = mode, sourceFileList = list))
+      (form.data.toSeq.filter { case (k, _) => isFilterKey(k) && k != "sourceControlsShown" } ++
+        Seq("sourceControlsShown" -> "true", "sourcePreview" -> "true")).sortBy(_._1)
+    }
   }
 
   private def formPage(user: User, round: Round, form: Form[EditRound], cutPicker: Option[services.CutPicker])(implicit
@@ -372,7 +377,7 @@ class RoundSourcePreviewController @Inject() (
       stale = stale,
       apply = Option.when(offered && stale.isEmpty)(applyForm),
       refusal = applyForm.error,
-      again = Option.when(offered && stale.nonEmpty)(againFields(round, job)),
+      again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten,
       applyJob = applyJob,
       applyJobTitle = applyJob.map(jobs.title).getOrElse(""),
       followUp = followUp,

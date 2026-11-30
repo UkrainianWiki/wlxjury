@@ -5,12 +5,15 @@ import db.scalikejdbc._
 import org.intracer.wmua.Image
 import org.jsoup.Jsoup
 import play.api.Application
+import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import services.TestRoundServices
-import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, SourcePreview}
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundMembershipHandler, RoundSourceSnapshot,
+  SourcePreview}
+import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 
 import scala.concurrent.Future
@@ -86,6 +89,18 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
     require(status(post(app, Some("admin@example.com"), submit(r), narrowed: _*)) == SEE_OTHER)
     SourcePreview.latestPreview(r).get.id
   }
+
+  /** Commons for a list's lookup: the contest's files. */
+  private def commons = new FakeCommonsSource((1L to 6L).map(i =>
+    FakeFile(Image(i, s"File:Image$i.jpg", None, None, if (i <= 2) 1000 else 3000, if (i <= 2) 800 else 2000, Some(s"14-101-$i")))))
+
+  /** A list of two of the contest's large files (3 and 4): the round's others leave. */
+  private val TwoFiles = "File:Image3.jpg\nFile:Image4.jpg"
+
+  /** The form's filters with a file list as the source. */
+  private def listed(list: String): Seq[(String, String)] =
+    narrowed.filterNot(f => f._1 == "sourceMode" || f._1 == "minMpx") ++
+      Seq("sourceMode" -> "list", "sourceFileList" -> list, "minMpx" -> "No")
 
   private def memberships(r: Long): Seq[(Long, String)] = DB.readOnly(implicit s =>
     sql"SELECT id, status FROM job WHERE kind = ${RoundMembershipHandler.Kind} AND subject_id = $r ORDER BY id"
@@ -349,6 +364,43 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         (refused === FORBIDDEN) and (after === before) and
           (status(send(apply(r, pv), Seq("reason" -> "Token", "csrfToken" -> sessionToken))) === SEE_OTHER) and
           (memberships(r).size === 1)
+      }
+    }
+  }
+
+  "a file list's preview (V120)" should {
+
+    "be applied: the files the list doesn't name out, the list's version the round's source" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val version = RoundSourceSnapshot.proposedOf(pv)
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Two files"))
+        val codes = dqCodes(r)
+        (version must beSome) and (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
+          (codes.collect { case (p, Some(_)) => p }.toSeq.sorted === Seq(1L, 2L, 5L, 6L)) and
+          (DistributionSource.currentSource(r).map(_._2) must beSome("list"))
+      }
+    }
+
+    "offer Preview again on an out-of-date list preview, posting its lines: a new list preview" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
+        val form = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+          .getElementById("round-source-preview-again")
+        val fields = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value"))
+          .filterNot(_._1 == "csrfToken").toSeq
+        val code = status(post(app, Some("admin@example.com"), form.attr("action"), fields: _*))
+        val newer = SourcePreview.latestPreview(r).get
+        (fields must contain("sourceMode" -> "list")) and (code === SEE_OTHER) and (newer.id must be_>(pv)) and
+          (RoundSourceSnapshot.proposedOf(newer.id).map(RoundSourceSnapshot.versionInput) must
+            beSome(TwoFiles))
       }
     }
   }

@@ -279,8 +279,10 @@ of the round while it is open (who sees only their own votes there).
 
 1. **Edit.** The page shows the round's **File source** and **Filters**, as for a new round. Change
    them and press **Preview the change**. The round's other settings (its name, conflicts of
-   interest, extra files, jurors) keep their own controls on the round form. A changed file list
-   can't be previewed yet.
+   interest, extra files, jurors) keep their own controls on the round form. A [file
+   list](#a-file-list) can be chosen or changed too: the preview looks its lines up on Commons, and
+   links them by status (not found, not eligible, all), as the review page links a list round's.
+   Applying it makes that list the round's source.
 2. **Preview.** A preview runs in the background and changes nothing: not the round's files, its
    settings or its jurors' tasks. When it is done, it shows the files before and after (with the
    voted files kept, and with them disqualified), the settings before and after, the rounds the
@@ -321,7 +323,9 @@ The apply is refused, with nothing changed, while the round or a round linked to
 files or leaving them out) has a job running, while the round's jurors couldn't take the added
 files, and when the preview is out of date. An out-of-date preview (a newer preview, a changed
 source or settings, files added to the round since, or the round no longer distributed) shows
-**Preview again**, which previews the same change against the round as it is now.
+**Preview again**, which previews the same change against the round as it is now (for a file list,
+while its preview's list is kept: a newer preview replaces it, and then you start from **Edit source
+and filters…**).
 
 While the change runs, **Cancel** on its job stops it before anything is saved; once the change is
 saved it can only finish, or, after a failure, be retried from where it stopped (**Retry**). While
