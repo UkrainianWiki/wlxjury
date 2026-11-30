@@ -331,9 +331,14 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val before = jobCount
         val admin = get(app, Some("admin@example.com"), browse + "?show=notfound")
         // an inactive member (no role in the contest): refused by the action's role gate before the version is looked up (403), as for any list
-        val codes = Seq("organizer@example.com", "root@example.com", "organizer-juror@example.com", "admin-juror@example.com",
-          "juror@example.com", "inactive@example.com", "other-admin@example.com").map(e => e -> status(get(app, Some(e), browse)))
+        val emails = Seq("organizer@example.com", "root@example.com", "organizer-juror@example.com", "admin-juror@example.com",
+          "juror@example.com", "inactive@example.com", "other-admin@example.com")
+        val codes = emails.map(e => e -> status(get(app, Some(e), browse)))
+        // its line report (R6a, #258) answers as its page: the own-votes 404 too
+        val report = s"$browse/report"
+        val reportCodes = emails.map(e => e -> status(get(app, Some(e), report)))
         val signedOut = get(app, None, browse)
+        val reportSignedOut = get(app, None, report)
         (status(admin) === OK) and (contentAsString(admin) must contain("id=\"round-source-proposed\"")) and
           (contentAsString(admin) must contain(s"/admin/rounds/$r/source/preview/$job")) and
           (contentAsString(admin) must contain("File:Missing.jpg")) and
@@ -341,7 +346,8 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (codes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> NOT_FOUND,
             "admin-juror@example.com" -> NOT_FOUND, "juror@example.com" -> NOT_FOUND, "inactive@example.com" -> FORBIDDEN,
             "other-admin@example.com" -> NOT_FOUND)) and
-          (status(signedOut) === SEE_OTHER) and (jobCount === before)
+          (reportCodes === codes) and
+          (status(signedOut) === SEE_OTHER) and (status(reportSignedOut) === SEE_OTHER) and (jobCount === before)
       }
     }
 
