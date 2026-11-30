@@ -1,6 +1,8 @@
 # Round sources, editing after distribution, and Montage parity
 
-**Status:** R1 built on `feature/round-file-sources` (V117), in review, for 26.11.18; R2–R6 proposed. Written 2026-11-28. Baseline: WLX `origin/master` at `994b9cbb`, including the cut picker (#237–238), vote-filter counts (#240), rating choices on the Jurors step (#245) and cut-list and gallery paging fixes (#246–247).
+**Status:** R1 built on `feature/round-file-sources` (V117), in review, for 26.11.18; R2's first item
+(directions, coordinator note, deadline; V119) built on `feature/round-directions-deadline`; the rest of
+R2 and R3–R6 proposed. Written 2026-11-28. Baseline: WLX `origin/master` at `994b9cbb`, including the cut picker (#237–238), vote-filter counts (#240), rating choices on the Jurors step (#245) and cut-list and gallery paging fixes (#246–247).
 
 ## Why this work
 
@@ -117,9 +119,24 @@ metadata, is a later stacked branch with its own notes; it adds columns to `roun
 
 ### R2. Edit low-impact settings and preview membership changes (M)
 
-- [ ] Add directions to the juror-facing round page, a coordinator description and an informational deadline with consistent timezone display. Keep existing name, track, score and worst-mark controls. Gate organizer statistics visibility only if there is a concrete use case and define who sees what before adding a control.
+- [x] Add directions to the juror-facing round page, a coordinator description and an informational deadline with consistent timezone display. Keep existing name, track, score and worst-mark controls. Gate organizer statistics visibility only if there is a concrete use case and define who sees what before adding a control.
 - [ ] Expose **Edit source and filters** on distributed rounds. Compare the current round membership with proposed candidates and report added, unchanged, unrated removals, voted removals, disqualified, and manually added exceptions. Show changed source lineage, before/after counts, and a sample or paginated list. Generating the preview changes no membership or settings.
 - [ ] Reuse the same source evaluator from R1 and the review page's candidate display. Use `RoundChanges` for metadata and the applied diff, and `round_image_event` for individual disqualification and restoration. Record who applied a change, what changed, counts and the job reference.
+
+*As built (R2a, `feature/round-directions-deadline`, V119):* three nullable `round` columns,
+`directions` and `coordinator_note` (TEXT, plain text, at most 2,000 characters as a textarea counts
+them, line breaks normalized and kept, shown escaped with `white-space: pre-line`) and `deadline`
+(DATE: a date only, no time and no timezone, so it reads the same for everyone without deciding R3's
+contest timezone; it blocks nothing). Set on the round form, under the track label, for a new round and
+an existing one in any state, by its own setter in the edit's (or re-apply's) transaction, so a
+distributed round's are saved directly while its jurors vote; the same permission as the name (the
+contest's admins and root: "organizer" above means the coordinator, which is admin work in WLX). Each
+change is part of the save's round change log entry (`RoundChanges`, with who and the old and new
+values, texts cut there as every text is); app logs never carry the texts. Directions and deadline are
+shown in the juror's galleries and the large view's side column, on the round's statistics and review
+pages; the deadline also on the Rounds page; the coordinator note only to those who see the round's
+organisation info (`User.canViewOrgInfo`: root, the contest's admins and organizers), never to jurors.
+No statistics visibility control (no use case yet).
 
 **Accept when:** an organizer can update directions and the deadline while jurors continue voting. A file-change preview leaves membership and tasks untouched. An old preview cannot authorize the removal of a file that has since received a vote.
 

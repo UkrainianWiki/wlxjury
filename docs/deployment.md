@@ -543,7 +543,9 @@ of it add the contest's files (and a re-apply removes listed files from outside 
 of it still looking its list up (phase `resolve`) fails there instead: the older release doesn't
 know the phase. One past that phase takes the contest's files when it runs or is retried. **On the new release, before restoring an older one**, let the distribution
 jobs of list rounds finish or cancel them, and don't use those actions on list rounds while the
-older release runs. Rolling back after `reopen` first removes V118 (the first-upload columns on
+older release runs. Rolling back after `reopen` first removes V119 if the release has it (a
+round's directions, coordinator note and deadline: three columns on `round`, and its history row;
+the older release needs nothing else for it), then V118 (the first-upload columns on
 `images` and `round_source_file`, and its history row), then drops the source tables (or keeps
 them) and deletes V117's `flyway_schema_history` row; the queries and SQL are in the
 [roadmap](plans/2026-11-02-roadmap.md#before-any-production-deploy-of-261118).
