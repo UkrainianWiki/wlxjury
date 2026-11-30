@@ -132,6 +132,20 @@ metadata, is a later stacked branch with its own notes; it adds columns to `roun
 
 **Accept when:** a file at the first boundary passes, a file at the exclusive final boundary fails, and missing metadata is reported independently. Cover a timezone transition, a renamed file, a file overwritten after the contest, legacy imports and mixed-date lists. The same file receives the same decision in preview and apply.
 
+**Decided (user, 2026-11-30), decision 4 below:**
+
+1. **The date rule is the first upload:** the file's first revision on Commons (V118's
+   `first_upload_ms`), so a later overwrite never makes an on-time entry late. Capture date is not
+   a rule; it is a separate proposal only if a contest asks for it.
+2. **Unknown first upload: leave out, report, recheck.** With a date rule, a file whose first
+   upload time is unknown is not taken, is listed separately as "Upload time unknown" (not counted
+   as late), and is looked up again by every later fill or re-apply, entering once Commons answers.
+   Hard block with no per-file override, as D8. This replaces the proposed "hold for review with a
+   recorded exception".
+3. **The contest's named timezone decides the days.** Each contest gets a timezone (default
+   Europe/Kyiv for new contests); the period runs from local midnight of the first day to the local
+   midnight after the last day (exclusive), daylight-saving changes included.
+
 ### R4. Apply file changes on distributed rounds and generalize disqualification (L)
 
 - [ ] Build the apply action on the shared round job gate. Keep the round in its previous state once the work ends. Give newly eligible files to jurors incrementally. Remove open assignments for files that leave the round after confirmation. Require a reason and a separate explicit choice for voted files, with a count showing the effect on the round's results.
