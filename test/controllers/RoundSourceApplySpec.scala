@@ -492,8 +492,11 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           .map(p => contentAsString(get(app, Some(email), p)))
         val Seq(review, form) = pages("admin@example.com")
         val Seq(rootReview, rootForm) = pages("root@example.com")
+        // on the form's page, above the form (outside it): a link of the tool, in the same tab
+        val formLink = Jsoup.parse(form).getElementById("round-form-source-edit")
         (review must contain("id=\"round-review-source-edit\"")) and (review must contain(s"/admin/rounds/$r/source/edit")) and
-          (form must contain("id=\"round-form-source-edit\"")) and (form must contain(s"/admin/rounds/$r/source/edit")) and
+          (formLink.attr("href") === s"/admin/rounds/$r/source/edit") and (formLink.hasAttr("target") must beFalse) and
+          (formLink.parents().asScala.exists(_.id == "round-form") must beFalse) and
           (rootReview must contain("round-review-source-edit")) and (rootForm must contain("round-form-source-edit"))
       }
     }
