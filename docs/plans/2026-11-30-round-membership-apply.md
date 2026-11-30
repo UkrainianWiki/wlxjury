@@ -218,6 +218,24 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   `Classified`) is shared by the preview's `members`, the recheck and `remove`. A window's failing files are
   share-locked in `images`, then their `vote` rows locked `FOR UPDATE` by page and id, and
   `VoteJdbc.workRecorded` is read again under the lock.
+- **Freeze:** `pause` freezes the round and the previous rounds of the *proposed* settings (those the recheck
+  reads); a Retry after `commit` freezes the round and its stored previous rounds (the same, once saved).
+- **Removals tied to the recheck (review of #257):** `state.removals` keeps every `unvoted` and `voted` file of
+  the recheck, delta-encoded in base 36 (`Removals`, a few hundred KB for tens of thousands of files); `remove`
+  acts only on a window's failing files in that set, so a run after a Retry or a lease takeover, which reads the
+  categories, conflicts of interest and previous rounds' votes again, never removes a file the admin didn't
+  preview. `commit` checks again, under the round's lock, that the round is editable.
+- **Half applied (review of #257):** a Retry after `commit` is refused (`round.membership.retry.changed`) unless the
+  round is editable, its current source is the version the job wrote and its settings hash is the preview's
+  proposed one. While the round's latest `round_membership` job is failed after `commit`, a new apply, a source
+  preview and "Distribute new files" are refused with `round.membership.half.applied`
+  (`RoundMembershipHandler.halfApplied`, `requireNotHalfApplied`).
+- **Rounds it leaves out:** the refusals also check that no round in `excludeRounds` (stored or proposed) is
+  being distributed (`round.membership.refused.excluded.busy`).
+- **Upload not checked:** a member is kept as "upload time not checked" only if it passes every other rule, the
+  date rule taken as passed (`eligibleFilter(.., unknownPasses = true)`; a top N's `rankedUnknownPass`); one
+  failing another rule is an ordinary removal.
+- **Voted choice:** forced to `keep` when the preview has no voted removal.
 - **Before-state:** `state.before` (the stored filters as `SourcePreview.filtersJson`, "Leave out conflicts of
   interest", the base source version and mode), written by the first `pause`. Retention:
   `RoundSourceSnapshot.write(.., retain = false)` at `commit`, `RoundSourceSnapshot.retain` at Done; a list is
@@ -233,6 +251,7 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   fill; the round's own `in` files not checked yet are looked up too, `DistributionSource.membersToCheck`), the
   category `unchecked` ("Kept: upload time not checked", a tab), and `State.votedCast`. `computeAll` starts at
   `rank` (no lookup in a read-only session).
+- **Changelog:** `changes/unreleased/feature-round-membership-apply.md` (the paused text).
 - **Messages:** `round.membership.*`, `round.source.apply.stale`, `job.error.membership.*`, `coi.code.source`,
   `round.source.preview.tab.unchecked`, `round.source.preview.about.unchecked`; the paused texts say "being
   updated"; `error.previous.round.rebalancing` names a change of files too. The refusal keys a job can fail with
