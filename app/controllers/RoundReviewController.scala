@@ -110,6 +110,9 @@ class RoundReviewController @Inject() (
             // category), read only then, not on each view while the files are being matched
             contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
             source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId),
+            // a distributed round's "Edit source and filters…" (R2b, R4), and its latest change of them, linked
+            sourceEditOffered = RoundSourcePreviewController.sourceEditOffered(sessionUser, round),
+            sourceChange = RoundSourcePreviewController.latestChange(user, round),
             // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
             // checked files it left out (decided 2026-11-29: skip and report)
             listLeftOut = RoundService.latestFillJob(round).map { j =>
@@ -433,7 +436,11 @@ final case class RoundReview(
     /** The viewer sees the round's organisation info ([[User.canViewOrgInfo]]): its coordinator note. */
     showNote: Boolean = false,
     /** The files its upload-date rule left out in its latest fill (V121): a round with a rule only. */
-    uploadsLeftOut: Option[services.distribution.UploadTally] = None
+    uploadsLeftOut: Option[services.distribution.UploadTally] = None,
+    /** "Edit source and filters…" offered to the viewer ([[RoundSourcePreviewController.sourceEditOffered]]). */
+    sourceEditOffered: Boolean = false,
+    /** Its latest change of source and filters, for a viewer who sees other jurors' votes in it. */
+    sourceChange: Option[SourceChange] = None
 ) {
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
 }

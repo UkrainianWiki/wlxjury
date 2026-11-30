@@ -266,3 +266,27 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   `round.source.preview.tab.unchecked`, `round.source.preview.about.unchecked`; the paused texts say "being
   updated"; `error.previous.round.rebalancing` names a change of files too. The refusal keys a job can fail with
   are in `JobError.RefusalKeys`.
+
+## As built (A2, `feature/round-membership-apply-form`)
+
+- **POST** `/admin/rounds/:id/source/apply/:jobId` (`RoundSourcePreviewController.applyChange`): the preview POST's
+  gate (`withAdminRound`: `Secured.realAdminOf` and other jurors' votes visible; an organizer 403, a juror of the open
+  round and anyone else 404), the job a preview of the round in its contest (404), CSRF. `reason` (trimmed, 1 to 255)
+  and `voted` (required with voted removals) are checked first (400), then `RoundMembershipService.applySourceEdit`
+  (its refusals 409; the reason and the choice 400). A refusal renders the preview page with its message, logged as
+  `form_refused` (form `round_source_apply`, its key and field only). Success redirects to the preview page.
+- **The preview page** (`round/applyForm`): to those who may apply (`RoundSourcePreviewController.mayEditSource`),
+  while the preview is done and current and no apply of it holds (one cancelled doesn't): the counts (added,
+  unvoted, voted with `votedCast`, unchanged, COI, exceptions, unchecked), §5's warnings (`RoundLineage.links(..).next`,
+  `excluders`, the results), the voted files' choice (radios, none checked, `required`) and the reason
+  (`maxlength` 255), posted once. Out of date: "Preview again", a form posting the preview's own filters
+  (`againFields`) to the preview POST. Once applied: the apply's job (status, Retry and Cancel as
+  `RoundMembershipHandler.cancellable`; organizers its state), then its counts, the files voted after the check
+  and its "Distribute new files" job.
+- **The link** "Edit source and filters…" (`RoundSourcePreviewController.sourceEditOffered`: `SourcePreview.editable`,
+  the contest not retired, `mayEditSource`) beside the source on the round form (`RoundFormState.source`) and the
+  review page, with the help link `edit-source`. The review page's "latest change of source and filters" line
+  (`latestChange`: the round's latest apply's preview, else its latest done preview) for viewers who see other
+  jurors' votes: organizers open the preview read only there.
+- **Guide:** round-files.md "Changing the files of a running round" (`a-edit-source`, `a-apply-source`,
+  `a-apply-voted`, `a-apply-reason`); round-review.md, round-create.md and statistics.md link it.

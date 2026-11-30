@@ -20,7 +20,7 @@ import scala.concurrent.Future
   * admin 404 (also with a mismatched round and job, or a distribution job's id), an inactive membership
   * refused, a series admin below their start year refused on the form, signed out sent to sign in; the
   * POST refused for a list, for a round in review, and without its CSRF token, with nothing written; the
-  * GETs write nothing; no page links to it (decision 2).
+  * GETs write nothing; the review page and the round form link it (decision 2: once R4 applies the change).
   */
 class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
 
@@ -138,12 +138,14 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "never be linked from the round's pages (R2b, decision 2)" in {
+    "be linked from the review page and the round form once R4 can apply the change (decision 2), not from the " +
+      "statistics or the Rounds page" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
-        val pages = Seq(s"/admin/rounds/${open.getId}/review", s"/admin/rounds/edit?contestId=$contestId&id=${open.getId}",
-          s"/roundstat/${open.getId}", s"/admin/rounds?contestId=$contestId")
-        pages.map(p => contentAsString(get(app, Some("admin@example.com"), p)) must not(contain("/source/edit")))
+        val linked = Seq(s"/admin/rounds/${open.getId}/review", s"/admin/rounds/edit?contestId=$contestId&id=${open.getId}")
+        val unlinked = Seq(s"/roundstat/${open.getId}", s"/admin/rounds?contestId=$contestId")
+        (linked.map(p => contentAsString(get(app, Some("admin@example.com"), p)) must contain(edit(open.getId))) ++
+          unlinked.map(p => contentAsString(get(app, Some("admin@example.com"), p)) must not(contain("/source/edit"))))
           .reduce(_ and _)
       }
     }

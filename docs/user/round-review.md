@@ -60,5 +60,11 @@ asked again.
   its form reinstates it: its images are selected again and it waits for review again. The tool
   records who did it.
 
+- Once the round is distributed, its source and filters can still change: **Edit source and
+  filters…** beside the round's source previews the change and applies it, see [Changing the files of
+  a running round](round-files.md#a-edit-source). The page then shows the round's latest change of
+  source and filters (previewed, applied, failed or cancelled), with a link to its preview.
+
 The contest's organizers see the review page too, without the Distribute button; they can't
-open the jurors form or re-apply the filters.
+open the jurors form or re-apply the filters. They open the latest change's preview read only,
+without **Edit source and filters…** or the apply form.

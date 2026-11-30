@@ -8,8 +8,8 @@ import play.api.data.Form
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import services.RoundService
-import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot, SourcePreview,
-  SourcePreviewService}
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundMembershipHandler, RoundMembershipService,
+  RoundSourceSnapshot, SourcePreview, SourcePreviewService}
 import services.imports.FileTitles
 import services.jobs.{Job, JobJdbc, JobScheduler}
 
@@ -21,8 +21,9 @@ import scala.util.control.NonFatal
   * ([[services.distribution.RoundSourcePreviewHandler]]), and its result ([[page]]). Generating a
   * preview changes no membership, setting or task.
   *
-  * Decision 2 (user, 2026-11-30): no page links here until R4 can apply the change; the routes exist
-  * and the specs reach them directly (the places the link goes say so).
+  * Decision 2 (user, 2026-11-30): linked once R4 can apply the change (A2, [[applyChange]]): "Edit source and
+  * filters…" beside the source on the round form and the review page ([[sourceEditOffered]]); the review page's
+  * "latest change of source and filters" line links a preview read only for its organizers.
   *
   * Authorization (§6): the form and the POST for the round's contest's admins by a real Admin row or
   * account reach and root ([[Secured.realAdminOf]], the rule of the job's poll, Cancel and Retry); an
@@ -38,6 +39,7 @@ class RoundSourcePreviewController @Inject() (
     contestsController: ContestController,
     roundsService: RoundService,
     previews: SourcePreviewService,
+    memberships: RoundMembershipService,
     jobs: JobScheduler
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport
@@ -74,37 +76,104 @@ class RoundSourcePreviewController @Inject() (
     }
 
   /** The preview's page: its job's progress while it runs, then the counts, the settings and source
-    * before and after, the rounds it affects, and the files of each category.
+    * before and after, the rounds it affects, and the files of each category; to those who may apply it
+    * ([[mayEditSource]]), the apply form (R4 A2) while it is done and current, else "Preview again"; once applied,
+    * the apply's job and its result.
     */
   def page(id: Long, jobId: Long, show: String, page: Int): EssentialAction =
     withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
-      val found = for {
-        round <- Round.findById(id)
-        job   <- JobJdbc.findById(jobId)
-        if job.kind == SourcePreview.Kind && job.subjectId.contains(id) && job.contestId.contains(round.contestId)
-      } yield (round, job)
-      found match {
-        case None => notFound(sessionUser)
-        case Some((round, job)) =>
-          val user = Secured.inContest(sessionUser, round.contestId)
-          // the voted and unvoted files, and the tiles' tasks and votes, are other jurors' votes: only for a viewer
-          // who sees them (CLAUDE.md "own votes": not a juror of the open round), else the same 404 as the galleries
-          if (!contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) ||
-              !services.GalleryService.othersVotesVisible(user, round)) {
-            Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
-            notFound(sessionUser)
-          } else
-            Secured.switchingContest(sessionUser, user)(
-              Ok(views.html.round.sourcePreview(user, previewView(user, sessionUser, round, job, show, page))))
+      withPreview(sessionUser, id, jobId) { (user, round, job) =>
+        Secured.switchingContest(sessionUser, user)(
+          Ok(views.html.round.sourcePreview(user, previewView(user, sessionUser, round, job, show, page, ApplyForm.empty))))
+      }
+    }
+
+  /** The apply (R4 A2, docs/plans/2026-11-30-round-membership-apply.md §2): the preview `jobId`'s change applied to
+    * round `id` by a `round_membership` job ([[RoundMembershipService.applySourceEdit]], which checks every refusal
+    * again under the round's lock), then to the preview's page, which shows the job and its result. For those who
+    * may edit the round's source ([[withAdminRound]]: an organizer 403, a juror of the open round and anyone else
+    * 404); the job must be a preview of the round in its contest (404). Fields: `voted` (`keep` or `disqualify`,
+    * required when the preview has voted removals) and `reason` (1 to 255 characters, trimmed; the change log's
+    * comment, never logged). A refusal: the page again with its message, 400 for a field, 409 otherwise, logged
+    * as `form_refused` with its key only; nothing written. A POST with the CSRF token; no contest switch.
+    */
+  def applyChange(id: Long, jobId: Long): EssentialAction =
+    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
+      withAdminRound(sessionUser, id) { (user, round) =>
+        JobJdbc.findById(jobId).filter(job => isPreviewOf(job, round)) match {
+          case None => notFound(sessionUser)
+          case Some(job) =>
+            val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
+            def field(name: String) = form.get(name).flatMap(_.headOption)
+            val posted = ApplyForm(voted = field("voted").filter(_.nonEmpty), reason = field("reason").getOrElse(""))
+            val votedRemovals = SourcePreview.stateOf(job).diff.count(SourcePreview.Category.Voted)
+            val reason = posted.reason.trim
+            val fieldRefusal =
+              if (reason.isEmpty || reason.length > RoundMembershipHandler.ReasonMaxLength)
+                Some(RoundMembershipHandler.ReasonKey -> "reason")
+              else if (posted.voted.exists(v => !RoundMembershipHandler.Voted.All.contains(v)) ||
+                  (votedRemovals > 0 && posted.voted.isEmpty))
+                Some(RoundMembershipHandler.VotedChoiceKey -> "voted")
+              else None
+            fieldRefusal match {
+              case Some((key, name)) =>
+                applyRefused(user, sessionUser, round, job, posted.refused(key, Nil, Some(name)), BadRequest)
+              case None =>
+                memberships.applySourceEdit(user, round.getId, job.id, posted.voted, reason) match {
+                  case RoundMembershipService.Started(_) =>
+                    Redirect(routes.RoundSourcePreviewController.page(round.getId, job.id))
+                  case RoundMembershipService.Refused(key, args) =>
+                    val fieldOf = Map(RoundMembershipHandler.ReasonKey -> "reason", RoundMembershipHandler.VotedChoiceKey -> "voted")
+                    applyRefused(user, sessionUser, round, job, posted.refused(key, args, fieldOf.get(key)),
+                      if (fieldOf.contains(key)) BadRequest else Conflict)
+                }
+            }
+        }
       }
     }
 
   // ── authorization and refusals ─────────────────────────────────────────────
 
-  /** `f` with the round if `sessionUser` may edit its source ([[Secured.realAdminOf]]) and sees other jurors'
-    * votes in it (not a juror of the open round: its preview's voted and unvoted files are others' votes, as
-    * its page and the job's poll refuse them); an organizer of its contest (one who may see its review page)
-    * gets 403, anyone else, such a juror and a missing round 404.
+  /** `f` with the round and its preview job if `sessionUser` may see the preview page: the review page's
+    * [[RoundReviewController.ViewRoles]] in the round's contest and other jurors' votes visible (CLAUDE.md "own
+    * votes": not a juror of the open round; its voted and unvoted files, and the tiles' tasks and votes, are others'
+    * votes), else the same 404 as the galleries; 404 unless the job is a preview of the round in its contest.
+    */
+  private def withPreview(sessionUser: User, id: Long, jobId: Long)(f: (User, Round, Job) => Result)(implicit
+      request: Request[AnyContent]): Result = {
+    val found = for {
+      round <- Round.findById(id)
+      job   <- JobJdbc.findById(jobId)
+      if isPreviewOf(job, round)
+    } yield (round, job)
+    found match {
+      case None => notFound(sessionUser)
+      case Some((round, job)) =>
+        val user = Secured.inContest(sessionUser, round.contestId)
+        if (!contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) || !othersVotesSeen(user, round)) {
+          Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
+          notFound(sessionUser)
+        } else f(user, round, job)
+    }
+  }
+
+  private def isPreviewOf(job: Job, round: Round): Boolean =
+    job.kind == SourcePreview.Kind && round.id.exists(job.subjectId.contains) && job.contestId.contains(round.contestId)
+
+  /** The preview's page again with the apply form's refusal, logged as `form_refused` (its key and field, never
+    * the reason).
+    */
+  private def applyRefused(user: User, sessionUser: User, round: Round, job: Job, form: ApplyForm,
+      status: Status)(implicit request: Request[AnyContent]): Result = {
+    FormRefusal.refused(ApplyFormId, user, Some(round.contestId), round.id, form.error.map(_._1).toSeq, form.field.toSeq)(
+      status(views.html.round.sourcePreview(user,
+        previewView(user, sessionUser, round, job, SourcePreview.Category.Tabs.head, 1, form))))
+  }
+
+  /** `f` with the round if `sessionUser` may edit its source ([[mayEditSource]]: [[Secured.realAdminOf]], and
+    * sees other jurors' votes in it, not a juror of the open round: its preview's voted and unvoted files are
+    * others' votes, as its page and the job's poll refuse them); an organizer of its contest (one who may see its
+    * review page) gets 403, anyone else, such a juror and a missing round 404.
     */
   private def withAdminRound(sessionUser: User, id: Long)(f: (User, Round) => Result)(implicit
       request: Request[AnyContent]): Result =
@@ -113,7 +182,7 @@ class RoundSourcePreviewController @Inject() (
       case Some(round) =>
         val user = Secured.inContest(sessionUser, round.contestId)
         val admin = Secured.realAdminOf(sessionUser, Some(round.contestId))
-        if (admin && services.GalleryService.othersVotesVisible(user, round)) f(user, round)
+        if (mayEditSource(sessionUser, round)) f(user, round)
         else if (admin) {
           Secured.logDenial(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           notFound(sessionUser)
@@ -153,6 +222,18 @@ class RoundSourcePreviewController @Inject() (
   private def bind(stored: Round)(implicit request: Request[AnyContent]): Form[EditRound] = {
     val posted = editRoundForm.bindFromRequest().data.filter { case (k, _) => isFilterKey(k) }
     editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
+  }
+
+  /** The preview's own source and filters as the form posts them (its proposed settings, its source mode), for
+    * "Preview again" on an out-of-date preview: the POST takes these, as it takes the form's ([[bind]]).
+    */
+  private def againFields(round: Round, job: Job): Seq[(String, String)] = {
+    val proposed = SourcePreview.proposedOf(job, round)
+    val mode = SourcePreview.sourceModeOf(job)
+    val form = editRoundForm.fill(EditRound(proposed.copy(topImages = proposed.topImages.filter(_ > 0)), Nil, None,
+      sourceMode = mode, sourceFileList = if (mode.contains("list")) RoundSourceSnapshot.inputOf(round.getId) else None))
+    (form.data.toSeq.filter { case (k, _) => isFilterKey(k) && k != "sourceControlsShown" } ++
+      Seq("sourceControlsShown" -> "true", "sourcePreview" -> "true")).sortBy(_._1)
   }
 
   private def formPage(user: User, round: Round, form: Form[EditRound], cutPicker: Option[services.CutPicker])(implicit
@@ -253,9 +334,23 @@ class RoundSourcePreviewController @Inject() (
 
   // ── the page ───────────────────────────────────────────────────────────────
 
-  private def previewView(user: User, sessionUser: User, round: Round, job: Job, show: String, page: Int)(implicit
-      messages: Messages): PreviewView = {
+  private def previewView(user: User, sessionUser: User, round: Round, job: Job, show: String, page: Int,
+      applyForm: ApplyForm)(implicit messages: Messages): PreviewView = {
     val st = SourcePreview.stateOf(job)
+    val roundId = round.getId
+    val stale = if (job.isDone) SourcePreview.staleness(job, round) else Nil
+    // the apply of this preview: the round's latest source edit, if it is this preview's
+    val applyJob = JobJdbc.latestBySubjects(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId))
+      .get(roundId).filter(j => (j.params \ "previewJobId").asOpt[Long].contains(job.id))
+    // its "Distribute new files": the round's distribution job queued after it (a fill, then its distribute)
+    val followUp = applyJob.filter(_.isDone).flatMap(a =>
+      JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId))
+        .get(roundId).filter(_.id > a.id))
+    val mayApply = mayEditSource(sessionUser, round)
+    val changeable = SourcePreview.editable(round) && !ContestJuryJdbc.findById(round.contestId).exists(_.retired)
+    // an apply cancelled before it saved anything leaves the preview to apply again
+    val applyHolds = applyJob.exists(_.status != services.jobs.JobStatus.Cancelled)
+    val offered = mayApply && job.isDone && changeable && !applyHolds
     val rounds = Round.findByContest(round.contestId)
     val proposed = SourcePreview.proposedOf(job, round)
     val tab = SourcePreview.Category.Tabs.find(_ == show).getOrElse(SourcePreview.Category.Tabs.head)
@@ -270,9 +365,16 @@ class RoundSourcePreviewController @Inject() (
       round = round,
       job = job,
       jobTitle = jobs.title(job),
-      mayManage = Secured.realAdminOf(sessionUser, Some(round.contestId)),
+      mayManage = mayApply,
       state = st,
-      stale = if (job.isDone) SourcePreview.staleness(job, round) else Nil,
+      stale = stale,
+      apply = Option.when(offered && stale.isEmpty)(applyForm),
+      refusal = applyForm.error,
+      again = Option.when(offered && stale.nonEmpty)(againFields(round, job)),
+      applyJob = applyJob,
+      applyJobTitle = applyJob.map(jobs.title).getOrElse(""),
+      followUp = followUp,
+      followUpTitle = followUp.map(jobs.title).getOrElse(""),
       settings = RoundChanges.diff(Some(RoundChanges.values(round, Nil)), RoundChanges.values(proposed, Nil))
         .filter { case (field, _, _) => SettingsShown.contains(field) }
         .map { case (field, from, to) =>
@@ -320,6 +422,43 @@ object RoundSourcePreviewController {
     "topImages", "topBinaryOrder", "category", "excludeCategory", "categoryClause", "regions", "monuments", "minImageSize",
     "minMpx", "mediaType", "specialNomination", "excludeRounds", "excludeCoi")
 
+  /** The apply form's id in `form_refused` lines. */
+  val ApplyFormId = "round_source_apply"
+
+  /** Whether `sessionUser` may edit the round's source and apply a preview (R2b plan §6, R4): an admin of its contest
+    * by a real Admin row or account reach, or root ([[Secured.realAdminOf]]: not a series-derived role without
+    * reach, nor an organizer), who sees other jurors' votes in it ([[services.GalleryService.othersVotesVisible]]:
+    * not a juror of the open round, since a preview's voted and unvoted files are others' votes).
+    */
+  def mayEditSource(sessionUser: User, round: Round): Boolean =
+    Secured.realAdminOf(sessionUser, Some(round.contestId)) &&
+      othersVotesSeen(Secured.inContest(sessionUser, round.contestId), round)
+
+  /** Whether `user` (in the round's contest) sees other jurors' votes in the round
+    * ([[services.GalleryService.othersVotesVisible]]): a preview's page, its apply and the review page's line
+    * linking it are for them only.
+    */
+  def othersVotesSeen(user: User, round: Round): Boolean = services.GalleryService.othersVotesVisible(user, round)
+
+  /** The round's latest change of source and filters, as the review page links it: its latest apply (its preview),
+    * else its latest done preview; None for a viewer who doesn't see other jurors' votes in it ([[othersVotesSeen]]).
+    */
+  def latestChange(user: User, round: Round): Option[SourceChange] =
+    if (!othersVotesSeen(user, round)) None
+    else {
+      val roundId = round.getId
+      JobJdbc.latestBySubjects(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId)).get(roundId)
+        .flatMap(a => (a.params \ "previewJobId").asOpt[Long].map(SourceChange(_, Some(a))))
+        .orElse(SourcePreview.latestPreview(roundId).filter(_.isDone).map(p => SourceChange(p.id, None, p.finishedAt)))
+    }
+
+  /** Whether the round form and the review page offer "Edit source and filters…" to `sessionUser`: the round
+    * distributed ([[SourcePreview.editable]]), its contest not retired, and [[mayEditSource]].
+    */
+  def sourceEditOffered(sessionUser: User, round: Round): Boolean =
+    SourcePreview.editable(round) && !ContestJuryJdbc.findById(round.contestId).exists(_.retired) &&
+      mayEditSource(sessionUser, round)
+
   val NotDistributedKey = "round.source.preview.not.distributed"
   val RetiredKey = "round.source.preview.retired"
   val ListLaterKey = "round.source.preview.list.later"
@@ -328,10 +467,38 @@ object RoundSourcePreviewController {
   val FailedReferenceKey = "round.source.preview.failed.reference"
 }
 
+/** A round's latest change of source and filters (the review page's line): the preview it links, and its apply if it
+  * was applied; `at` when the apply ended, else when the preview did.
+  */
+final case class SourceChange(previewJobId: Long, apply: Option[Job], previewedAt: Option[java.time.Instant] = None) {
+  def at: Option[java.time.Instant] = apply.fold(previewedAt)(a => a.finishedAt.orElse(Some(a.createdAt)))
+}
+
+/** The apply form as posted (R4 A2): the voted files' choice, the reason, and a refusal's message key with its
+  * arguments and the field it is about.
+  */
+final case class ApplyForm(voted: Option[String] = None, reason: String = "", error: Option[(String, Seq[String])] = None,
+    field: Option[String] = None) {
+  def refused(key: String, args: Seq[String], field: Option[String]): ApplyForm =
+    copy(error = Some(key -> args), field = field)
+}
+
+object ApplyForm {
+  val empty: ApplyForm = ApplyForm()
+}
+
 /** The preview page's figures ([[RoundSourcePreviewController.page]]).
   *
-  * @param mayManage the viewer may poll, cancel and retry the job (organizers see its state only)
+  * @param mayManage the viewer may poll, cancel and retry the job, and apply the preview
+  *                  ([[RoundSourcePreviewController.mayEditSource]]; organizers see its state only)
   * @param stale     the "out of date" reasons, message keys ([[SourcePreview.staleness]])
+  * @param apply     the apply form, when offered: the viewer may apply, the preview is done and current, and no
+  *                  apply of it holds (one cancelled before saving anything doesn't)
+  * @param refusal   an apply refused: its message key and arguments (shown in the form, or above when the page
+  *                  offers none: an out-of-date preview, one not done)
+  * @param again     an out-of-date preview the viewer may apply: its own filters, posted again by "Preview again"
+  * @param applyJob  this preview's apply (the round's latest `round_membership` job, if it is this preview's)
+  * @param followUp  after the apply, its "Distribute new files" (the round's distribution job queued after it)
   * @param settings  the settings changed: label, before, after
   * @param tasks     a removal tab's files: (open tasks, cast votes)
   * @param addedHow  a removal tab's files: how each was added (older rows marked)
@@ -343,6 +510,13 @@ final case class PreviewView(
     mayManage: Boolean,
     state: SourcePreview.State,
     stale: Seq[String],
+    apply: Option[ApplyForm],
+    refusal: Option[(String, Seq[String])],
+    again: Option[Seq[(String, String)]],
+    applyJob: Option[Job],
+    applyJobTitle: String,
+    followUp: Option[Job],
+    followUpTitle: String,
     settings: Seq[(String, String, String)],
     sourceBefore: RoundSourceSnapshot.Summary,
     sourceAfter: RoundSourceSnapshot.Summary,

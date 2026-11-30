@@ -29,9 +29,25 @@
     @for(source <- r.source) {
         <p id="round-review-source">
             @snippets.roundSource(source)
-            @* R2b: a distributed round's "Edit source and filters…" (routes.RoundSourcePreviewController.edit, for
-               the users Secured.realAdminOf lets in) goes here, beside its source, in the release whose R4 can apply
-               the change: no link before (R2b plan, decision 2) *@
+            @* a distributed round's "Edit source and filters…" (R2b, R4), beside its source, for those who may change
+               it (RoundSourcePreviewController.sourceEditOffered: a real admin or root who sees its other jurors' votes) *@
+            @if(r.sourceEditOffered) {
+                <a class="ms-2" id="round-review-source-edit" href="@routes.RoundSourcePreviewController.edit(r.round.getId)">@Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")
+            }
+        </p>
+    }
+    @* its latest change of source and filters, linking its preview (read only to its organizers): for those who see
+       its other jurors' votes (RoundSourcePreviewController.latestChange) *@
+    @for(change <- r.sourceChange) {
+        <p id="round-review-source-change" data-preview="@change.previewJobId">
+            @Messages(change.apply match {
+                case None => "round.review.source.change.previewed"
+                case Some(a) if a.isDone => "round.review.source.change.applied"
+                case Some(a) if a.isActive => "round.review.source.change.running"
+                case Some(a) if a.isFailed => "round.review.source.change.failed"
+                case Some(_) => "round.review.source.change.cancelled"
+            }, change.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
+            <a class="text-decoration-underline" href="@routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId)">@Messages("round.review.source.change.view")</a>
         </p>
     }
     @* its upload-date rule (V121, R3a): the window's days and timezone, and what it left out: a list's by its

@@ -351,6 +351,8 @@ R2b is M overall.
 2. **The entry stays hidden until R4.** R2b ships without the **Edit source and filters…** link
    (behind a flag or simply not linked); the link appears in the release that can apply the
    change, so admins never meet a preview they cannot act on. Specs reach the routes directly.
+   *As built:* R4 A2 (`feature/round-membership-apply-form`) adds the link on the round form and the review page,
+   with the apply form on the preview page.
 
 Taken as defaults unless the maintainer says otherwise:
 - organizers view previews read-only (D20);

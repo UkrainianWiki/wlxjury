@@ -116,7 +116,8 @@ first, each with the time in UTC. A list shows only when it has entries, and eac
 - **Round 3 changed by** a name: a save of the round form, a start or stop on the rounds list, or
   the jurors per file on the round's jurors form;
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
-  [review](round-review.md#a-review);
+  [review](round-review.md#a-review), or a change applied with [Edit source and
+  filters](round-files.md#a-edit-source) on a running round;
 - **Round 3: track label changed by** a name, see [Tracks](tracks.md#a-tracks).
 
 Each entry lists the settings that changed, as "setting: old → new", for example "File score:

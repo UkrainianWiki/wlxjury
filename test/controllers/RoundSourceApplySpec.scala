@@ -1,0 +1,486 @@
+package controllers
+
+import controllers.CsrfTestApp.{token, withCsrfApp}
+import db.scalikejdbc._
+import org.intracer.wmua.Image
+import org.jsoup.Jsoup
+import play.api.Application
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
+import services.TestRoundServices
+import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, SourcePreview}
+import services.jobs.{JobJdbc, JobStatus}
+
+import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
+
+/** The apply of a source preview (R4 A2, docs/plans/2026-11-30-round-membership-apply.md §2;
+  * [[RoundSourcePreviewController.applyChange]]) through the router, jobs run inline: the round's contest's admin
+  * and root apply it (a `round_membership` job, the files without votes out, the voted ones kept or disqualified,
+  * the change log entry with the reason), back to the preview page with the result; refused to another contest's
+  * admin, an organizer, a juror, an admin who is a juror of the open round, an inactive membership, a series-derived
+  * admin without account reach, signed out, and without the CSRF token; every refusal (the reason, the voted
+  * files' choice, an out-of-date preview, a round no longer distributed, a round or a linked round busy, the jurors,
+  * a half-applied change, a preview not done, another round's preview) writes nothing. The preview page: the apply
+  * form only for those who may apply a current preview, "Preview again" for an out-of-date one. "Edit source and
+  * filters…" on the round form and the review page per role, and the review page's latest change line [A-35] [O-10].
+  */
+class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
+
+  sequential
+
+  private val contestId = 10L
+
+  private def member(email: String, role: String, contest: Long = contestId): User =
+    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
+
+  /** Contest 10: files 1-2 small, 3-6 large; a distributed round of its juror and a round in review; its organizer,
+    * admin, a member with no role, an admin who is a juror of the open round; contest 20's admin; root.
+    */
+  private def setUp(): (Round, Round) = {
+    createContests(contestId, 20)
+    val imgs = (1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, if (i <= 2) 1000 else 3000,
+      if (i <= 2) 800 else 2000, Some(s"14-101-$i")))
+    imageDao.batchInsert(imgs)
+    CategoryLinkJdbc.addToCategory(contestDao.findById(contestId).get.categoryId.get, imgs)
+    val juror = member("juror@example.com", "jury")
+    member("organizer@example.com", "organizer")
+    member("admin@example.com", "admin")
+    member("inactive@example.com", User.NO_ROLE)
+    member("other-admin@example.com", "admin", contest = 20)
+    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"), isRoot = true))
+    val service = TestRoundServices.roundService()
+    val open = service.createNewRound(Round(None, 0, Some("Open"), contestId, active = true), Seq(juror.getId))
+    val review = service.submit(Round(None, 0, Some("Review"), contestId, active = true), Seq(juror.getId), None,
+      review = true).round
+    val judging = member("admin-juror@example.com", "admin")
+    DB.autoCommit(implicit s =>
+      sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, ${open.getId}, 'jury', TRUE)".update())
+    (open, review)
+  }
+
+  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) = {
+    val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
+    val contest = if (email.exists(_.startsWith("other-"))) 20L else contestId
+    email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString)).withCSRFToken
+  }
+
+  private def get(app: Application, email: Option[String], path: String): Future[Result] =
+    route(app, request(GET, email, path, Nil)).get
+
+  private def post(app: Application, email: Option[String], path: String, body: (String, String)*): Future[Result] =
+    route(app, request(POST, email, path, body)).get
+
+  private def submit(r: Long) = s"/admin/rounds/$r/source/preview"
+  private def page(r: Long, job: Long) = s"/admin/rounds/$r/source/preview/$job"
+  private def apply(r: Long, job: Long) = s"/admin/rounds/$r/source/apply/$job"
+
+  /** The form's filters as a browser posts them: all contest files, at least 1 Mpx (files 1-2 leave). */
+  private val narrowed = Seq("sourceMode" -> "all", "sourceControlsShown" -> "true", "minMpx" -> "1", "minSize" -> "No",
+    "mediaType" -> MediaType.All, "sourcePreview" -> "true")
+
+  /** The round's preview of `narrowed`, done (jobs run inline), by its admin. */
+  private def previewed(app: Application, r: Long): Long = {
+    require(status(post(app, Some("admin@example.com"), submit(r), narrowed: _*)) == SEE_OTHER)
+    SourcePreview.latestPreview(r).get.id
+  }
+
+  private def memberships(r: Long): Seq[(Long, String)] = DB.readOnly(implicit s =>
+    sql"SELECT id, status FROM job WHERE kind = ${RoundMembershipHandler.Kind} AND subject_id = $r ORDER BY id"
+      .map(rs => rs.long(1) -> rs.string(2)).list())
+
+  /** The round's rows (page, status, dq code), its votes and aside rows, its settings and the change log: what an
+    * apply writes.
+    */
+  private def snapshot(r: Long) = DB.readOnly { implicit s =>
+    (sql"SELECT page_id, status, dq_code FROM round_image WHERE round_id = $r ORDER BY page_id"
+      .map(rs => (rs.long(1), rs.string(2), rs.stringOpt(3))).list(),
+      sql"SELECT page_id, jury_id, rate FROM vote WHERE round_id = $r ORDER BY page_id, jury_id"
+        .map(rs => (rs.long(1), rs.long(2), rs.int(3))).list(),
+      sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r".map(_.long(1)).single(),
+      Round.findById(r).map(x => (x.minMpx, x.active, x.lifecycle)),
+      sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single(),
+      memberships(r))
+  }
+
+  private def dqCodes(r: Long): Map[Long, Option[String]] = DB.readOnly(implicit s =>
+    sql"SELECT page_id, dq_code FROM round_image WHERE round_id = $r".map(rs => rs.long(1) -> rs.stringOpt(2)).list().toMap)
+
+  private def vote(r: Long, pageId: Long, rate: Int): Unit =
+    DB.autoCommit(implicit s => sql"UPDATE vote SET rate = $rate WHERE round_id = $r AND page_id = $pageId".update())
+
+  "POST /admin/rounds/:id/source/apply/:jobId" should {
+
+    "apply the preview for the round's admin: the files without votes out, the reason in the change log; to the " +
+      "preview page, which shows the result and no form [A-35]" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        val result = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "  Only 1 Mpx and up  ")
+        val code = status(result)
+        val entry = DB.readOnly(implicit s => sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')), comment
+          FROM contest_change ORDER BY id DESC LIMIT 1""".map(rs => (rs.stringOpt(1), rs.stringOpt(2))).single())
+        val shown = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
+        val codes = dqCodes(r)
+        (code === SEE_OTHER) and (redirectLocation(result) must beSome(page(r, pv))) and
+          (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
+          (codes.collect { case (p, Some(c)) => p -> c } === Map(1L -> RoundImageJdbc.DqCode.Source, 2L -> RoundImageJdbc.DqCode.Source)) and
+          (Round.findById(r).flatMap(_.minMpx) must beSome(1)) and
+          (entry must beSome((Some("source_edit"), Some("Only 1 Mpx and up")))) and
+          (shown must contain("id=\"round-source-apply-done\"")) and (shown must contain("data-unvoted=\"2\"")) and
+          (shown must not(contain("id=\"round-source-apply-form\"")))
+      }
+    }
+
+    "disqualify the voted files with `disqualify`, their votes aside; keep them with `keep`" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        vote(r, 1L, 1)
+        val pv = previewed(app, r)
+        val shown = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "voted" -> "disqualify", "reason" -> "Small files"))
+        val codes = dqCodes(r)
+        val aside = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM vote_aside WHERE round_id = $r AND page_id = 1"
+          .map(_.long(1)).single().get)
+        val radios = Jsoup.parse(shown).select("input[name=voted]").asScala.toSeq
+        (radios.map(_.attr("value")) === Seq("keep", "disqualify")) and
+          (radios.filter(_.hasAttr("checked")) must beEmpty) and (radios.forall(_.hasAttr("required")) must beTrue) and (shown must contain("id=\"round-source-apply-results\"")) and
+          (code === SEE_OTHER) and (codes(1L) must beSome(RoundImageJdbc.DqCode.Source)) and
+          (codes(2L) must beSome(RoundImageJdbc.DqCode.Source)) and (aside must be_>(0L))
+      }
+    }
+
+    "keep the voted files with `keep`" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        vote(r, 1L, 1)
+        val pv = previewed(app, r)
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "voted" -> "keep", "reason" -> "Small files"))
+        val codes = dqCodes(r)
+        (code === SEE_OTHER) and (codes(1L) must beNone) and (codes(2L) must beSome(RoundImageJdbc.DqCode.Source))
+      }
+    }
+
+    "be allowed to root" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        (status(post(app, Some("root@example.com"), apply(r, pv), "reason" -> "Root")) === SEE_OTHER) and
+          (memberships(r).map(_._2) === Seq(JobStatus.Done))
+      }
+    }
+
+    "be refused to an organizer, a juror, an inactive member (403), another contest's admin and an admin who is a " +
+      "juror of the open round (404); sign-in when signed out; nothing written" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        val before = snapshot(r)
+        def as(email: Option[String]) = status(post(app, email, apply(r, pv), "reason" -> "No", "voted" -> "keep"))
+        (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
+          (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
+          (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(None) === SEE_OTHER) and (snapshot(r) === before)
+      }
+    }
+
+    "be 404 for another round's preview, a distribution job and a missing job; nothing written" in {
+      testDbApp { app =>
+        val (open, review) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        val fill = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(r)).get(r).get.id
+        val before = snapshot(r)
+        def code(round: Long, job: Long) = status(post(app, Some("admin@example.com"), apply(round, job), "reason" -> "No"))
+        (code(review.getId, pv) === NOT_FOUND) and (code(r, fill) === NOT_FOUND) and (code(r, 999999L) === NOT_FOUND) and
+          (code(999999L, pv) === NOT_FOUND) and (snapshot(r) === before)
+      }
+    }
+
+    "refuse a missing, blank or too long reason, and a missing or unknown voted choice (400, the page with its " +
+      "message, the reason kept); nothing written" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        vote(r, 1L, 1)
+        val pv = previewed(app, r)
+        val before = snapshot(r)
+        def send(body: (String, String)*) = post(app, Some("admin@example.com"), apply(r, pv), body: _*)
+        val noReason = send("voted" -> "keep")
+        val blank = send("voted" -> "keep", "reason" -> "   ")
+        val long = send("voted" -> "keep", "reason" -> "x" * 256)
+        val noChoice = send("reason" -> "Kept reason")
+        val unknown = send("voted" -> "maybe", "reason" -> "Kept reason")
+        val noChoiceHtml = contentAsString(noChoice)
+        (status(noReason) === BAD_REQUEST) and (status(blank) === BAD_REQUEST) and (status(long) === BAD_REQUEST) and
+          (contentAsString(long) must contain("Give a reason for the change")) and
+          (contentAsString(long) must contain("id=\"round-source-apply-reason\"")) and
+          (status(noChoice) === BAD_REQUEST) and (status(unknown) === BAD_REQUEST) and
+          (noChoiceHtml must contain("Choose whether the voted files")) and
+          (noChoiceHtml must contain("value=\"Kept reason\"")) and (noChoiceHtml must contain("aria-invalid=\"true\"")) and
+          (snapshot(r) === before)
+      }
+    }
+
+    "take a reason of exactly 255 characters" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "y" * 255)) === SEE_OTHER
+      }
+    }
+
+    "refuse an out-of-date preview (409, its message, Preview again offered); nothing written" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        // the round's settings changed since: its hash differs
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
+        val before = snapshot(r)
+        val result = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Late")
+        val html = contentAsString(result)
+        (status(result) === CONFLICT) and (html must contain("The preview is out of date")) and
+          (html must contain("id=\"round-source-preview-again\"")) and (html must not(contain("id=\"round-source-apply-form\""))) and
+          (snapshot(r) === before)
+      }
+    }
+
+    "refuse a round no longer distributed, a preview not done, and a round with a job running (409); nothing written" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
+          VALUES (${RoundDistributionHandler.Kind}, $contestId, 'round', $r, ${RoundDistributionHandler.dedupeKey(r)},
+            'queued', '{"mode": "distribute"}', '{}')""".update())
+        val before = snapshot(r)
+        val busy = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Busy")
+        val busyCode = status(busy)
+        val busyHtml = contentAsString(busy)
+        DB.localTx(implicit s => sql"DELETE FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND status = 'queued'".update())
+        val running = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${SourcePreview.Kind}, $contestId, 'round', $r, 'failed', ${s"""{"roundId": $r}"""}, '{"phase": "members"}')"""
+          .updateAndReturnGeneratedKey())
+        val notDone = status(post(app, Some("admin@example.com"), apply(r, running), "reason" -> "Not done"))
+        DB.localTx(implicit s => Round.setStatus(r, Round.Status.Finalized, None))
+        val finalized = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Finalized")
+        (busyCode === CONFLICT) and (busyHtml must contain("has a job running")) and (notDone === CONFLICT) and
+          (status(finalized) === CONFLICT) and (contentAsString(finalized) must contain("be changed now: it is not distributed")) and
+          (snapshot(r)._1 === before._1) and (snapshot(r)._3 === before._3) and (memberships(r) must beEmpty)
+      }
+    }
+
+    "refuse while a round taking this round's files has a job running (409); nothing written" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val juror = User.findByEmail("juror@example.com").head
+        val next = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Next"), contestId, active = true,
+          previous = Some(r.toString)), Seq(juror.getId))
+        val pv = previewed(app, r)
+        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
+          VALUES (${RoundDistributionHandler.Kind}, $contestId, 'round', ${next.getId}, ${RoundDistributionHandler.dedupeKey(next.getId)},
+            'queued', '{"mode": "fill"}', '{}')""".update())
+        val before = snapshot(r)
+        val result = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Linked")
+        (status(result) === CONFLICT) and
+          (contentAsString(result) must contain("Round Next, which takes this round")) and (snapshot(r) === before)
+      }
+    }
+
+    "refuse added files the round's jurors can't take (409); nothing written" in {
+      testDbApp { app =>
+        setUp()
+        val juror = User.findByEmail("juror@example.com").head
+        // created at 1 Mpx and up (files 3-6), previewed with all files: 1 and 2 added
+        val r = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Big"), contestId, active = true,
+          minMpx = Some(1)), Seq(juror.getId)).getId
+        require(status(post(app, Some("admin@example.com"), submit(r),
+          narrowed.filterNot(_._1 == "minMpx") :+ ("minMpx" -> "No"): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get
+        DB.autoCommit(implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $r".update())
+        val before = snapshot(r)
+        val result = post(app, Some("admin@example.com"), apply(r, pv.id), "reason" -> "Jury")
+        (SourcePreview.stateOf(pv).diff.count(SourcePreview.Category.Added) === 2L) and (status(result) === CONFLICT) and
+          (contentAsString(result) must contain("take the added files")) and
+          (snapshot(r) === before)
+      }
+    }
+
+    "refuse while the round's latest source edit failed after saving its change (409); nothing written" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
+            ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
+            '{"phase": "remove", "committed": true}')""".update())
+        val before = snapshot(r)
+        val result = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Again")
+        (status(result) === CONFLICT) and (contentAsString(result) must contain("half applied")) and (snapshot(r) === before)
+      }
+    }
+
+    "be refused without its CSRF token, nothing written; with it, applied" in {
+      withCsrfApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val sessionToken = token(app)
+        def send(path: String, body: Seq[(String, String)]) =
+          route(app, FakeRequest(POST, path)
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+              "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody(body: _*)).get
+        status(send(submit(r), narrowed :+ ("csrfToken" -> sessionToken))) === SEE_OTHER
+        val pv = SourcePreview.latestPreview(r).get.id
+        val before = snapshot(r)
+        val refused = status(send(apply(r, pv), Seq("reason" -> "No token")))
+        val after = snapshot(r)
+        (refused === FORBIDDEN) and (after === before) and
+          (status(send(apply(r, pv), Seq("reason" -> "Token", "csrfToken" -> sessionToken))) === SEE_OTHER) and
+          (memberships(r).size === 1)
+      }
+    }
+  }
+
+  "the preview page" should {
+
+    "show the apply form to the admin, with the counts and no choice preselected; to the organizer read only, without it" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        val admin = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
+        val organizer = get(app, Some("organizer@example.com"), page(r, pv))
+        (admin must contain("id=\"round-source-apply-form\"")) and (admin must contain(apply(r, pv))) and
+          (admin must contain("id=\"round-source-apply-unvoted\">2<")) and (admin must contain("data-submit-once")) and
+          (admin must contain("maxlength=\"255\"")) and
+          (status(organizer) === OK) and (contentAsString(organizer) must not(contain("round-source-apply-form"))) and
+          (contentAsString(organizer) must not(contain("round-source-preview-again")))
+      }
+    }
+
+    "offer Preview again on an out-of-date preview, posting its own filters: a new preview of the same change" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
+        val html = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
+        val form = Jsoup.parse(html).getElementById("round-source-preview-again")
+        val fields = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value"))
+          .filterNot(_._1 == "csrfToken").toSeq
+        val again = post(app, Some("admin@example.com"), form.attr("action"), fields: _*)
+        // done before the preview is read
+        val againCode = status(again)
+        val newer = SourcePreview.latestPreview(r).get
+        (html must not(contain("id=\"round-source-apply-form\""))) and
+          ((againCode, redirectLocation(again)) === (SEE_OTHER, Some(page(r, newer.id)))) and
+          (newer.id aka s"the latest preview after posting ${fields.sorted}" must be_>(pv)) and
+          (SourcePreview.proposedOf(newer, Round.findById(r).get).minMpx must beSome(1)) and
+          (SourcePreview.stateOf(newer).diff.ids(SourcePreview.Category.Unvoted) === Seq(1L, 2L))
+      }
+    }
+  }
+
+  "Edit source and filters…" should {
+
+    "be on the round form and the review page of a distributed round for its admin and root [A-35]" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        def pages(email: String) = Seq(s"/admin/rounds/$r/review", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+          .map(p => contentAsString(get(app, Some(email), p)))
+        val Seq(review, form) = pages("admin@example.com")
+        val Seq(rootReview, rootForm) = pages("root@example.com")
+        (review must contain("id=\"round-review-source-edit\"")) and (review must contain(s"/admin/rounds/$r/source/edit")) and
+          (form must contain("id=\"round-form-source-edit\"")) and (form must contain(s"/admin/rounds/$r/source/edit")) and
+          (rootReview must contain("round-review-source-edit")) and (rootForm must contain("round-form-source-edit"))
+      }
+    }
+
+    "not be offered to an organizer, an admin who is a juror of the open round, nor on a round in review or finalized" in {
+      testDbApp { app =>
+        val (open, review) = setUp()
+        val r = open.getId
+        val organizer = get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review")
+        val judgingReview = get(app, Some("admin-juror@example.com"), s"/admin/rounds/$r/review")
+        val judgingForm = get(app, Some("admin-juror@example.com"), s"/admin/rounds/edit?contestId=$contestId&id=$r")
+        val inReview = get(app, Some("admin@example.com"), s"/admin/rounds/${review.getId}/review")
+        DB.localTx(implicit s => Round.setStatus(r, Round.Status.Finalized, None))
+        val finalized = get(app, Some("admin@example.com"), s"/admin/rounds/$r/review")
+        (status(organizer) === OK) and (contentAsString(organizer) must not(contain("/source/edit"))) and
+          (status(judgingReview) === OK) and (contentAsString(judgingReview) must not(contain("/source/edit"))) and
+          (status(judgingForm) === OK) and (contentAsString(judgingForm) must not(contain("/source/edit"))) and
+          (status(inReview) === OK) and (contentAsString(inReview) must not(contain("/source/edit"))) and
+          (status(finalized) === OK) and (contentAsString(finalized) must not(contain("/source/edit")))
+      }
+    }
+
+    "not be offered to a series-derived admin without account reach" in {
+      testDbApp { app =>
+        val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+          .toOption.get
+        val thisYear = java.time.Year.now().getValue
+        val Seq(old, now) = Seq(2019, thisYear).map { y =>
+          val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
+          services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
+          val category = TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
+          val imgs = Seq(Image(c.getId * 100 + 1, s"File:C${c.getId}.jpg", None, None, 3000, 2000, Some("12-345-1")))
+          imageDao.batchInsert(imgs)
+          CategoryLinkJdbc.addToCategory(category, imgs)
+          c.getId
+        }
+        val sa = member("series@example.com", "organizer", contest = now)
+        services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
+        UserContestJdbc.delete(sa.getId, now)
+        val juror = member("j@example.com", "jury", contest = old)
+        val rOld = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Open"), old, active = true),
+          Seq(juror.getId)).getId
+        def as(path: String) = route(app, FakeRequest(GET, path).withSession(Secured.UserName -> sa.email,
+          Secured.CurrentContestId -> old.toString).withCSRFToken).get
+        val review = as(s"/admin/rounds/$rOld/review")
+        val form = as(s"/admin/rounds/edit?contestId=$old&id=$rOld")
+        (status(review) === OK) and (contentAsString(review) must not(contain("/source/edit"))) and
+          (contentAsString(form) must not(contain("/source/edit"))) and
+          (RoundSourcePreviewController.sourceEditOffered(User.findByEmail("series@example.com").head, Round.findById(rOld).get)
+            must beFalse)
+      }
+    }
+  }
+
+  "the review page's latest change of source and filters" should {
+
+    "link the latest preview, then its apply, for the admin and the organizer (read only); not for a juror of the " +
+      "open round [O-10]" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        val review = s"/admin/rounds/$r/review"
+        val previewedLine = contentAsString(get(app, Some("organizer@example.com"), review))
+        status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Applied"))
+        val appliedLine = contentAsString(get(app, Some("organizer@example.com"), review))
+        val organizerPage = contentAsString(get(app, Some("organizer@example.com"), page(r, pv)))
+        val judging = contentAsString(get(app, Some("admin-juror@example.com"), review))
+        (previewedLine must contain("id=\"round-review-source-change\"")) and (previewedLine must contain("not applied")) and
+          (previewedLine must contain(page(r, pv))) and (appliedLine must contain("applied")) and
+          (appliedLine must not(contain("not applied"))) and (appliedLine must contain(page(r, pv))) and
+          (organizerPage must contain("id=\"round-source-apply-done\"")) and
+          (organizerPage must not(contain("round-source-apply-form"))) and
+          (judging must not(contain("round-review-source-change")))
+      }
+    }
+  }
+}

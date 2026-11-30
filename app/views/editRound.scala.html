@@ -220,9 +220,17 @@
                             @* the File source (R1), shared with a distributed round's source edit page (R2b) *@
                             @round.edit.sourceChoice(editRoundForm, rounds, noEdit && !reapply, state.cutPicker, state.contestFileCount)
                         }
-                        @* R2b: a distributed round's source summary and "Edit source and filters…"
-                           (routes.RoundSourcePreviewController.edit, for the users Secured.realAdminOf lets in) go
-                           here, in the release whose R4 can apply the change: no link before (R2b plan, decision 2) *@
+                        @* a distributed round's source summary and, for those who may change it
+                           (RoundSourcePreviewController.sourceEditOffered: a real admin or root who sees the round's
+                           other jurors' votes), "Edit source and filters…": its preview and apply (R2b, R4) *@
+                        @for((sourceRoundId, source) <- state.source) {
+                            <p id="round-form-source">
+                                <span class="fw-semibold">@Messages("round.source.heading"):</span> @snippets.roundSource(source)
+                                @if(state.sourceEditOffered) {
+                                    <a class="ms-2" id="round-form-source-edit" href="@routes.RoundSourcePreviewController.edit(sourceRoundId)">@Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")
+                                }
+                            </p>
+                        }
                         @* the filters every source's files pass; beside the File source "Filters", without the previous
                            rounds (the source has them) *@
                         @round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit && !reapply, specialNominations,
