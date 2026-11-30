@@ -39,8 +39,8 @@ N and then trims or fills the open tasks to it. PR 2 adds the full jury page and
 - **Dispatch on `params.action`:** `add` | `reassign` | `quorum` (and `replace` for PR 2). RRH:289
   dispatches on `from` today; a job without `action` keeps reading as before (`from` means
   reassign, `add` means add).
-- **Params:** `{roundId, action: "quorum", from, to, by, shown}`; `shown` is the preview's digest
-  (§5).
+- **Params:** `{roundId, action: "quorum", from, to, by, shown}`; `shown` is the preview's
+  outcome (§4; as built).
 - **`QuorumState`:** `phase`, `cursor`, `frozen`, `committed`, `checks` (`VerifyChecks`),
   `ratedBefore`, `added`, `removed`, `above`, `short` (with `shortReasons`), `rescanned`.
 
@@ -189,23 +189,30 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
 - **Fill and the top-up:** `RoundTopUp.window` (files waiting for a juror with N > 0, every acted-on file with
   N = 0) and `RoundTopUp.takeable` (the count check, the author rule applied) serve the quorum's `fill`/`verify` and
   the distribution's top-up tick; `RoundReassign.waitingTakeable` is gone. The author is matched by
-  `CoiMembers.matchOf` against the jurors' wiki accounts (`RoundQuorum.authors`). A short file's reason is
-  `author` only if one more taker would have been enough.
+  stored, normalized author against the jurors' wiki accounts (`RoundQuorum.authors`: account → every juror id
+  with it, since one person may hold several juror accounts and `users.wiki_account` isn't unique; review of #261),
+  each excluded. A short file's reason is `author` only if the author's accounts would have been enough.
 - **Preview:** `RoundQuorum.preview` (the busy and half-applied refusals first, then `RoundQuorum.refusal`),
   `RoundQuorum.buckets` (one aggregate query of `(rows, rated, positive, partly, departed, held, blocked)`;
   `positive` was added so that the Assigned rule's predicted changes equal the rank keys: a file rated only with
-  ✗ has no grade and its key stays 0), the pure `RoundQuorum.plan` and `perFile`, `RoundQuorum.blockedPages` (the
-  files whose author is an eligible juror without a row, through `CoiMembers.roundFiles`), `RoundQuorum.digest`
-  (vote rows and rated rows).
+  ✗ has no grade and its key stays 0), the pure `RoundQuorum.plan` and `perFile`. `held` is counted from the joined
+  vote rows (`COUNT(DISTINCT IF(...))`) plus a small grouped lookup of eligible jurors holding a file only aside;
+  `blocked` is a count, `RoundQuorum.blockedCounts` (the author's juror accounts without a row, through
+  `CoiMembers.roundFiles`); both enter the query as a `CASE` over short page lists.
 - **POST and page:** `RoundQuorumController` (`GET`/`POST /admin/rounds/:id/quorum`), the view
   `round/quorum.scala.html` (a select of 0..max(eligible, N) and `preview-confirm.js`), the queueing
-  `RoundRebalanceService.quorum` (stale figures → `JuryChanged`, the page again with `round.quorum.stale`). The
+  `RoundRebalanceService.quorum` (stale figures → `JuryChanged`, the page again with `round.quorum.stale`). Stale
+  means `from` or the jury signature changed, or the confirmed **outcome** did (`Plan.outcome`: tasks added and
+  removed, files above N, files short by reason; computed once, under the round's lock), not any new vote: a rating
+  on a running round that changes none of these passes (review of #261; the design's row and rated-row digest
+  refused every confirm while jurors voted). The
   preview and the POST answer 404 to a juror of the open round (`GalleryService.othersVotesVisible`, as the source
   preview), since the figures count others' votes. `RoundRebalanceService.juryOf` (the jury as the add page lists
   it) moved to the companion so the preview reads it without a service.
 - **Entry:** the stat table's "Jurors per file: N — Change…" (`round-quorum-line`, `round-quorum-link`, a help link
   to `round-jurors.md#a-jurors-per-file`) for the contest's admins and organizers, the link only while
-  `RoundQuorum.offered` and for a viewer who sees the other jurors' votes.
+  `RoundQuorum.offered` (read by `RoundController`, passed to the templates) and for a viewer who sees the other
+  jurors' votes.
 - **Gate:** `RoundJobGate` (`halfApplied`, `refusal`, `requireNotHalfApplied`, `cancellable`, `abandonOffered`)
   replaces the callers of `RoundMembershipHandler.halfApplied`/`requireNotHalfApplied` (the round form, the
   re-apply, the source preview's POST, "Distribute new files", the source apply) and is new in the add, reassign and

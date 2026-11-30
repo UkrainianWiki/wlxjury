@@ -16,7 +16,7 @@
    removed, files above or short of N, files set aside, stopped jurors' open tasks, the rounds created from this one,
    the effect on the scores per rule, the round's own highlighted), or why it can't be done now; and for the
    contest's admins the confirm form, a POST with the CSRF token, the N shown before and chosen, the jury and the
-   votes' digest as shown (checked again under the round's lock: changed, the page again), sent once
+   plan's outcome as shown (checked again under the round's lock: changed, the page again), sent once
    (submit-once.js). preview-confirm.js disables it while the select differs from the figures shown. Organizers see
    the figures only. *@
 @import helper._
@@ -139,7 +139,7 @@
                             <input type="hidden" name="from" value="@round.distribution">
                             <input type="hidden" name="to" value="@plan.to">
                             <input type="hidden" name="jury" value="@p.signature">
-                            <input type="hidden" name="digest" value="@p.digest">
+                            <input type="hidden" name="outcome" value="@plan.outcome">
                             <button type="submit" class="btn btn-primary">@Messages("round.quorum.confirm", nOf(plan.to))</button>
                         }
                     } else {

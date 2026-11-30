@@ -49,16 +49,16 @@ object RoundTopUp {
       val load = scala.collection.mutable.Map.from(RoundRebalanceHandler.unratedCounts(roundId, ids))
       val given = listed.flatMap { case (page, count) =>
         images.get(page).filterNot(_._3).map { case (monumentId, author, _) =>
-          val byJuror = RoundQuorum.authorOf(members)(author)
+          val byJurors = RoundQuorum.authorOf(members)(author)
           val free = jurors.filterNot(j => holders.getOrElse(page, Set.empty[Long]).contains(j.getId))
-          val takers = free.filterNot(j => byJuror.contains(j.getId))
+          val takers = free.filterNot(j => byJurors.contains(j.getId))
           val need = if (perFile > 0) perFile - count else takers.size
           val chosen = takers.sortBy(j => (load.getOrElse(j.getId, 0L), j.getId)).take(math.max(0, need))
           chosen.foreach(j => load.update(j.getId, load.getOrElse(j.getId, 0L) + 1))
           val rows = chosen.map(j => Vote(pageId = page, juryId = j.getId, roundId = roundId, rate = 0, monumentId = monumentId))
-          // short of N: the author's block is the reason only if one more taker would have been enough
+          // short of N: the author's block is the reason only if the author's accounts would have been enough
           val short = Option.when(perFile > 0 && chosen.size < need)(
-            page -> (if (free.size > takers.size && takers.size + 1 >= need) RoundQuorum.Reason.Author
+            page -> (if (free.size > takers.size && free.size >= need) RoundQuorum.Reason.Author
                      else RoundQuorum.Reason.Jurors))
           (rows, short)
         }

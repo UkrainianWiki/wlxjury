@@ -504,7 +504,8 @@ class RoundController @Inject() (
   def roundStatTable(roundId: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
       withAdminRound(user, roundId, NotFound(""), request) { round =>
-        Ok(views.html.roundStatTable(user, round, roundsService.getRoundStat(roundId, round)))
+        Ok(views.html.roundStatTable(user, round, roundsService.getRoundStat(roundId, round),
+          services.distribution.RoundQuorum.offered(round)))
       }
     }
 
@@ -1255,7 +1256,9 @@ class RoundController @Inject() (
 
               Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.roundStat(user, round, stat, comments, filter, noActiveJuror,
-                  roundChanges, lineage, setupStep, Secured.administersRound(user, round))))
+                  roundChanges, lineage, setupStep, Secured.administersRound(user, round),
+                  // "Change…" beside the jurors per file (R5): read here, not by the template
+                  user.canViewOrgInfo(round) && services.distribution.RoundQuorum.offered(round))))
             }
           }
           .getOrElse {

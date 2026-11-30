@@ -234,13 +234,15 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
 
   /** Queues the change of the round's jurors per file from `from` to `to` by `by` (R5,
     * docs/plans/2026-11-30-round-quorum.md), if the page's figures still hold under the round's lock: its N still
-    * `from`, its jury still `shownJury` ([[signature]]) and its votes still `shownDigest` ([[RoundQuorum.digest]]);
-    * otherwise [[JuryChanged]] (the page again, fresh figures). Refused, nothing written: a job of the round's key
+    * `from`, its jury still `shownJury` ([[signature]]) and its plan's outcome still `shownOutcome`
+    * ([[RoundQuorum.Plan.outcome]]: the tasks added and removed, the files above N and short by reason, computed once,
+    * under the lock; a vote meanwhile that changes none of these passes); otherwise [[JuryChanged]] (the page again,
+    * fresh figures). Refused, nothing written: a job of the round's key
     * running ([[Busy]]); its latest source edit or quorum change half applied ([[RoundJobGate]]); the round's own
     * refusals ([[RoundQuorum.refusal]]). The job carries the preview's figures for its change log entry; it runs
     * once this has committed.
     */
-  def quorum(round: Round, from: Int, to: Int, by: User, shownJury: String, shownDigest: String): Outcome = {
+  def quorum(round: Round, from: Int, to: Int, by: User, shownJury: String, shownOutcome: String): Outcome = {
     val outcome = WriteTx.write { implicit session =>
       (lockRun(round.getId), Round.findById(round.getId)) match {
         case (Some(run), Some(fresh)) =>
@@ -254,18 +256,18 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
                 else RoundQuorum.refusal(fresh, run, frozenByUs = false, to, eligible.size))
               refused match {
                 case Some(error) => Refused(error)
-                case None if fresh.distribution != from || signature(jury(fresh).jurors) != shownJury ||
-                    RoundQuorum.digest(fresh.getId) != shownDigest => JuryChanged
+                case None if fresh.distribution != from || signature(jury(fresh).jurors) != shownJury => JuryChanged
                 case None =>
                   val plan = RoundQuorum.plan(RoundQuorum.buckets(fresh.getId, eligible), from, to, eligible.size)
-                  jobs.enqueue(NewJob(
+                  if (plan.outcome != shownOutcome) JuryChanged
+                  else jobs.enqueue(NewJob(
                     kind = Kind,
                     contestId = Some(fresh.contestId),
                     subjectType = Some(RoundDistributionHandler.SubjectType),
                     subjectId = fresh.id,
                     dedupeKey = Some(RoundDistributionHandler.dedupeKey(fresh.getId)),
                     params = Json.obj("roundId" -> fresh.getId, "action" -> Action.Quorum, "from" -> from, "to" -> to,
-                      "by" -> by.getId, "shown" -> shownDigest,
+                      "by" -> by.getId, "shown" -> shownOutcome,
                       "preview" -> Json.obj("added" -> plan.added, "removed" -> plan.removed, "above" -> plan.aboveFiles,
                         "short" -> plan.shortFiles)),
                     state = Json.toJsObject(QuorumState()),

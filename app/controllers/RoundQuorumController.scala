@@ -40,7 +40,7 @@ class RoundQuorumController @Inject() (
       }
     }
 
-  /** Queues the change if the page's figures still hold (`from`, `jury`, `digest`); otherwise the page again with
+  /** Queues the change if the page's figures still hold (`from`, `jury`, `outcome`); otherwise the page again with
     * fresh figures. To the rounds list, whose job column shows its progress.
     */
   def change(id: Long): EssentialAction =
@@ -49,9 +49,9 @@ class RoundQuorumController @Inject() (
         val messages = messagesApi.preferred(request)
         changeForm.bindFromRequest().fold(
           _ => BadRequest(view(sessionUser, user, round, None, Some(messages(RoundQuorum.InvalidKey)))),
-          { case (from, to, shownJury, shownDigest) =>
+          { case (from, to, shownJury, shownOutcome) =>
             def again(notice: String) = Conflict(view(sessionUser, user, round, Some(to), Some(notice)))
-            rebalance.quorum(round, from, to, user, shownJury, shownDigest) match {
+            rebalance.quorum(round, from, to, user, shownJury, shownOutcome) match {
               case Queued(job) =>
                 val n = if (to == 0) messages("round.quorum.to.all") else to.toString
                 val text =
@@ -98,11 +98,11 @@ class RoundQuorumController @Inject() (
   private def notFound(user: User)(implicit request: Request[AnyContent]): Result =
     NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
 
-  /** The N the page showed, the N chosen (0: every file to all jurors), the jury and the votes' digest as shown. */
+  /** The N the page showed, the N chosen (0: every file to all jurors), the jury and the plan's outcome as shown. */
   private val changeForm: Form[(Int, Int, String, String)] = Form(tuple(
     "from" -> number(min = 0, max = 10000),
     "to" -> number(min = 0, max = 10000),
     "jury" -> nonEmptyText(maxLength = 20000),
-    "digest" -> nonEmptyText(maxLength = 100)
+    "outcome" -> nonEmptyText(maxLength = 200)
   ))
 }

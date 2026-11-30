@@ -105,13 +105,16 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
           WHERE JSON_EXTRACT(detail, '$$.round') = $r ORDER BY id"""
       .map(rs => (rs.string(1), rs.stringOpt(2), rs.stringOpt(3))).list()
 
-  private def shown(round: Round): (String, String) =
-    (RoundRebalanceService.signature(RoundRebalanceService.juryOf(round).jurors), DB.readOnly(s => RoundQuorum.digest(round.getId)(s)))
+  /** The jury and the plan's outcome as the page shows them for N `to`. */
+  private def shown(round: Round, to: Int): (String, String) = {
+    val p = RoundQuorum.preview(round, Some(to))
+    (p.signature, p.plan.fold("-")(_.outcome))
+  }
 
   private def change(service: RoundRebalanceService, round: Round, to: Int, admin: User): RoundRebalanceService.Outcome = {
     val fresh = Round.findById(round.getId).get
-    val (jury, digest) = shown(fresh)
-    service.quorum(fresh, fresh.distribution, to, admin, jury, digest)
+    val (jury, outcome) = shown(fresh, to)
+    service.quorum(fresh, fresh.distribution, to, admin, jury, outcome)
   }
 
   private def queued(outcome: RoundRebalanceService.Outcome): Job = outcome match {
@@ -217,6 +220,24 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
         (distribution(r) === 3) and (flags(r) === (true -> 0)) and clean(r)
     }
 
+    "never give a file to any juror account of its author: one person with two accounts" in {
+      val (round, js, admin) = setUp(8, 1, jurors = 4)
+      val r = round.getId
+      val Seq(a, _, c, d) = js
+      // c and d: one person's two juror accounts
+      sql"UPDATE users SET wiki_account = 'Juror 3' WHERE id = ${d.getId}".update()
+      val fx = jurorPages(r, a.getId).head
+      sql"UPDATE images SET author = 'Juror 3' WHERE page_id = $fx".update()
+      val preview = plan(round, 3)
+      implicit val (service, _) = inline(new Hooks(chunkRows = 3))
+      val job = queued(change(service, round, 3, admin))
+      val st = RoundRebalanceHandler.quorumStateOf(job)
+      (job.status === JobStatus.Done) and (rows(r, fx).map(_._1) must not(contain(c.getId))) and
+        (rows(r, fx).map(_._1) must not(contain(d.getId))) and (perPage(r)(fx) === 2) and
+        (preview.short === Map(RoundQuorum.Reason.Author -> 1L)) and (st.shortBy(RoundQuorum.Reason.Author) === 1L) and
+        (preview.added === st.added) and pairsUnique(r) and clean(r)
+    }
+
     "refuse more jurors per file than eligible jurors (an inactive membership doesn't count), nothing written" in {
       val (round, js, admin) = setUp(6, 1, jurors = 3)
       val r = round.getId
@@ -242,6 +263,32 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
         (rows(r, 1L).map(_._1) must contain(js.head.getId)) and
         (up.status === JobStatus.Done) and (perPage(r).values.toSet === Set(3)) and pairsUnique(r) and
         (distribution(r) === 0) and clean(r)
+    }
+  }
+
+  // ── a stale page ─────────────────────────────────────────────────────────
+
+  "the confirm of a page shown before a vote" should {
+
+    "pass when the vote changes none of the figures confirmed, show the page again when it does" in {
+      val (round, js, admin) = setUp(3, 2, jurors = 2)
+      val r = round.getId
+      val Seq(a, b) = js
+      implicit val (service, _) = inline(new Hooks(chunkRows = 10))
+      val before = shown(round, 1)
+      // one juror rates file 1: its other row still goes, the same tasks removed
+      VoteJdbc.rate(1L, a.getId, r, 1)
+      val passed = service.quorum(Round.findById(r).get, 2, 1, admin, before._1, before._2)
+      SharedTestDb.truncateAll()
+      val (round2, js2, admin2) = setUp(3, 2, jurors = 2)
+      val r2 = round2.getId
+      val shown2 = shown(round2, 1)
+      // both rate file 2: nothing removed from it, now above N
+      VoteJdbc.rate(2L, js2.head.getId, r2, 1); VoteJdbc.rate(2L, js2(1).getId, r2, -1)
+      val refreshed = service.quorum(Round.findById(r2).get, 2, 1, admin2, shown2._1, shown2._2)
+      (passed must beAnInstanceOf[RoundRebalanceService.Queued]) and (b.getId must be_>(0L)) and
+        (refreshed === RoundRebalanceService.JuryChanged) and (distribution(r2) === 2) and
+        (sql"SELECT COUNT(*) FROM job WHERE subject_id = $r2 AND kind = ${RoundRebalanceHandler.Kind}".map(_.int(1)).single() must beSome(0))
     }
   }
 
@@ -290,11 +337,60 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
         // file 4 keeps both rated rows above N: uneven coverage for Sum
         (down.aboveFiles === 1L) and (down.uneven === 1L) and clean(r)
     }
+
+    "equal them in a yes/no round: no average, the files above N counted as uneven" in {
+      val (round, js, admin) = setUp(6, 3, jurors = 3)
+      val r = round.getId
+      val Seq(a, b, _) = js
+      VoteJdbc.rate(1L, a.getId, r, 1); VoteJdbc.rate(1L, b.getId, r, -1)
+      VoteJdbc.rate(2L, a.getId, r, 1)
+      val rated = keys(r, AverageRule.Rated)
+      val down = plan(round, 1)
+      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      queued(change(service, round, 1, admin))
+      (keys(r, AverageRule.Rated) === rated) and (down.aboveFiles === 1L) and (down.uneven === 1L) and
+        (perPage(r)(1L) === 2) and (perPage(r).removed(1L).values.toSet === Set(1)) and clean(r)
+    }
+
+    "equal them in a criteria round with a partly rated vote: kept, no grade, the Assigned keys as predicted" in {
+      val (round, js, admin) = setUp(4, 2, jurors = 2, rates = Round.ratesById(10), criteria = Seq(1L, 2L),
+        averageRule = AverageRule.Assigned)
+      val r = round.getId
+      val Seq(a, b) = js
+      def rateCriteria(page: Long, juror: User, rates: Seq[(Long, Int)]) =
+        rates.foreach { case (c, rate) => CriteriaRate.updateRate(VoteJdbc.findBy(page, juror.getId, r).get.getId, c, rate) }
+      rateCriteria(1L, a, Seq(1L -> 7)) // partly rated: kept, b's open row goes
+      rateCriteria(2L, b, Seq(1L -> 6, 2L -> 8)) // rated: a's open row goes, the average rises
+      val assigned = keys(r, AverageRule.Assigned)
+      val rated = keys(r, AverageRule.Rated)
+      val down = plan(round, 1)
+      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      queued(change(service, round, 1, admin))
+      val after = keys(r, AverageRule.Assigned)
+      val rose = assigned.count { case (p, k) => (k, after(p)) match { case (Some(x), Some(y)) => y > x; case _ => false } }
+      (down.partlyKept === 1L) and (down.trimmedScored === rose.toLong) and (rose === 1) and
+        (keys(r, AverageRule.Rated) === rated) and (rows(r, 1L).map(_._1) === Seq(a.getId)) and clean(r)
+    }
   }
 
   // ── pause and recovery ───────────────────────────────────────────────────
 
   "the quorum job's pause, Cancel, Retry and Abandon" should {
+
+    "leave a stopped round stopped, also after a failure and its Retry" in {
+      val (round, _, admin) = setUp(8, 2, jurors = 3)
+      val r = round.getId
+      sql"UPDATE round SET active = FALSE, status = ${Round.Status.Paused} WHERE id = $r".update()
+      val h = new Hooks(chunkRows = 2)
+      h.failAt = Some(2)
+      val (service, scheduler) = inline(h)
+      val job = queued(change(service, round, 1, admin))
+      val afterFail = flags(r)
+      scheduler.retry(job.id)
+      (job.status === JobStatus.Failed) and (afterFail === (false -> 0)) and
+        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and (flags(r) === (false -> 0)) and
+        (distribution(r) === 1) and (perPage(r).values.toSet === Set(1)) and clean(r)
+    }
 
     "change nothing when cancelled while queued" in {
       val (round, _, admin) = setUp(4, 2, jurors = 2)
@@ -345,7 +441,7 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       val (service, scheduler) = inline(h)
       val job = queued(change(service, round, 1, admin))
       val fresh = Round.findById(r).get
-      val (jury, _) = shown(fresh)
+      val (jury, _) = shown(fresh, 2)
       val half = RoundJobGate.halfApplied(r).map(_.id)
       val add = refusedKey(service.add(fresh, js.head.getId, admin, jury))
       val reassign = refusedKey(service.reassign(fresh, js.head.getId, admin, jury, js.tail.map(_.getId)))

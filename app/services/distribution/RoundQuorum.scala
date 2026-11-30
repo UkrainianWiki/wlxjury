@@ -122,18 +122,24 @@ object RoundQuorum {
     }
   }
 
-  /** The jurors as [[CoiMembers]] people, by normalized wiki account: a file's author ([[CoiMembers.matchOf]]) gets
-    * no task of it (D2). A juror without a wiki account authors nothing.
+  /** The jurors by normalized wiki account (as [[CoiMembers]] keys a contest's people), every juror of each: a
+    * file's author gets no task of it (D2), under any of their juror accounts (one person with several juror accounts
+    * is normal, and `users.wiki_account` isn't unique). A juror without a wiki account authors nothing.
     */
-  def authors(jurors: Seq[User]): Map[String, CoiMembers.Member] =
-    jurors.sortBy(_.getId).flatMap { j =>
-      j.wikiAccount.map(_.trim).filter(a => CoiMembers.normalize(a).nonEmpty)
-        .map(a => CoiMembers.normalize(a) -> CoiMembers.Member(j.getId, a, User.JURY_ROLE))
-    }.foldLeft(Map.empty[String, CoiMembers.Member]) { case (acc, (k, m)) => if (acc.contains(k)) acc else acc + (k -> m) }
+  def authors(jurors: Seq[User]): Map[String, Set[Long]] =
+    jurors.flatMap { j =>
+      j.wikiAccount.map(a => CoiMembers.normalize(a)).filter(_.nonEmpty).map(_ -> j.getId)
+    }.groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
 
-  /** The juror who authored the file (stored author), if one of `members`. */
-  def authorOf(members: Map[String, CoiMembers.Member])(author: Option[String]): Option[Long] =
-    CoiMembers.matchOf(members)(author).map(_.userId)
+  /** The jurors who authored the file (its stored author, normalized by the import, as [[CoiMembers.matchOf]] reads
+    * it): none if no juror's account.
+    */
+  def authorOf(authors: Map[String, Set[Long]])(author: Option[String]): Set[Long] =
+    author.flatMap(authors.get).getOrElse(Set.empty)
+
+  /** The jurors as [[CoiMembers]] people (one per account), for [[CoiMembers.roundFiles]]. */
+  private def members(authors: Map[String, Set[Long]]): Map[String, CoiMembers.Member] =
+    authors.map { case (account, ids) => account -> CoiMembers.Member(ids.min, account, User.JURY_ROLE) }
 
   // ── the preview ────────────────────────────────────────────────────────────
 
@@ -147,10 +153,10 @@ object RoundQuorum {
     * @param openDeparted of the unrated rows, those of jurors not eligible ([[eligibleJurors]]: stopped, no active
     *                     jury membership): removed first, counted toward coverage
     * @param held         eligible jurors with a row of it in `vote` or `vote_aside`
-    * @param blocked      its author is an eligible juror without a row of it (D2: one taker fewer)
+    * @param blocked      eligible jurors without a row of it who are its author (D2: takers fewer by as many)
     */
   final case class FileFacts(rows: Int, rated: Int, positive: Int, partly: Int, openDeparted: Int, held: Int,
-      blocked: Boolean) {
+      blocked: Int) {
     /** Rows a trim may remove: neither rated nor partly rated. */
     def open: Int = rows - rated - partly
     /** Rows a trim never removes. */
@@ -168,10 +174,10 @@ object RoundQuorum {
   /** The per-file rule the job applies: to N > 0, a file above N loses up to `rows − N` unrated rows (departed
     * jurors' first; rated and partly rated ones never), one below N gets up to `N − rows` eligible jurors without a
     * row of it, never its author; to N = 0, each eligible juror without a row of it (not its author) gets it, and
-    * nothing is removed.
+    * nothing is removed. A short file's reason is "author" only if its author's accounts would have been enough.
     */
   def perFile(f: FileFacts, to: Int, eligible: Int): FilePlan = {
-    val free = math.max(0, eligible - f.held - (if (f.blocked) 1 else 0))
+    val free = math.max(0, eligible - f.held - f.blocked)
     if (to <= 0) FilePlan(added = free)
     else if (f.rows > to) {
       val removed = math.min(f.rows - to, math.max(0, f.open))
@@ -179,8 +185,7 @@ object RoundQuorum {
     } else if (f.rows < to) {
       val need = to - f.rows
       val added = math.min(need, free)
-      // the author's block is the reason only if one more taker would have been enough
-      val short = Option.when(added < need)(if (f.blocked && free + 1 >= need) Reason.Author else Reason.Jurors)
+      val short = Option.when(added < need)(if (f.blocked > 0 && free + f.blocked >= need) Reason.Author else Reason.Jurors)
       FilePlan(added = added, short = short)
     } else FilePlan()
   }
@@ -210,6 +215,13 @@ object RoundQuorum {
     /** Files whose number of jurors differs from the others' (Sum and yes/no rounds: uneven coverage). */
     def uneven: Long = aboveFiles + shortFiles
     def changes: Boolean = added + removed > 0
+
+    /** What the admin confirms: the tasks added and removed, the files above N, the files short by reason. The POST
+      * carries it back and is refused (the page again) only if the plan as it is now differs: a vote that changes none
+      * of these passes.
+      */
+    def outcome: String =
+      Seq(added, removed, aboveFiles, shortBy(Reason.Jurors), shortBy(Reason.Author)).mkString(":")
   }
 
   /** The figures from the buckets: a pure function. */
@@ -239,33 +251,53 @@ object RoundQuorum {
     sqls"""ri.round_id = $roundId AND ri.status = ${RoundImageJdbc.Status.In}
            AND NOT EXISTS (SELECT 1 FROM images i WHERE i.page_id = ri.page_id AND i.deleted_at IS NOT NULL)"""
 
-  /** The round's files whose author is an eligible juror without a row of them (D2): one taker fewer. Their few
-    * pages: [[CoiMembers.roundFiles]] of the jurors' accounts, less those the author holds.
+  /** Per round file whose author is an eligible juror, how many of the author's juror accounts have no row of it
+    * (D2: takers fewer by as many). Few files: [[CoiMembers.roundFiles]] of the jurors' accounts.
     */
-  def blockedPages(roundId: Long, eligible: Seq[User])(implicit session: DBSession): Set[Long] = {
-    val authored = CoiMembers.roundFiles(roundId, authors(eligible), Seq(RoundImageJdbc.Status.In))
-      .map { case (page, _, member) => page -> member.userId }
-    if (authored.isEmpty) Set.empty
+  def blockedCounts(roundId: Long, eligible: Seq[User])(implicit session: DBSession): Map[Long, Int] = {
+    val byAccount = authors(eligible)
+    val authored = CoiMembers.roundFiles(roundId, members(byAccount), Seq(RoundImageJdbc.Status.In))
+      .map { case (page, _, member) => page -> byAccount.getOrElse(CoiMembers.normalize(member.account), Set.empty) }
+    if (authored.isEmpty) Map.empty
     else {
-      val holders = RoundReassign.holders(roundId, authored.map(_._1), authored.map(_._2).distinct)
-      authored.collect { case (page, juror) if !holders.getOrElse(page, Set.empty).contains(juror) => page }.toSet
+      val holders = RoundReassign.holders(roundId, authored.map(_._1), authored.flatMap(_._2).distinct)
+      authored.map { case (page, ids) => page -> ids.count(j => !holders.getOrElse(page, Set.empty).contains(j)) }
+        .filter(_._2 > 0).toMap
     }
   }
 
-  /** The round's acted-on files ([[actedOn]]) grouped by their [[FileFacts]]: one aggregate query, a few dozen
-    * buckets for a round of any size.
+  /** Per round file with eligible jurors' rows only in `vote_aside` (a file restored with a juror's row still set
+    * aside: rare), how many such jurors.
+    */
+  private def asideHeld(roundId: Long, ids: Seq[Long])(implicit session: DBSession): Map[Long, Int] =
+    if (ids.isEmpty) Map.empty
+    else
+      sql"""SELECT a.page_id, COUNT(DISTINCT a.jury_id) FROM vote_aside a
+            WHERE a.round_id = $roundId AND a.jury_id IN ($ids)
+              AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.round_id = $roundId AND v.page_id = a.page_id
+                              AND v.jury_id = a.jury_id)
+            GROUP BY a.page_id""".map(rs => rs.long(1) -> rs.int(2)).list().toMap
+
+  /** `ri.page_id`'s value in `values` (pages by value), 0 for any other: a CASE over a few short lists. */
+  private def caseOf(values: Map[Long, Int]): SQLSyntax =
+    if (values.isEmpty) sqls"0"
+    else {
+      val whens = values.toSeq.groupMap(_._2)(_._1).toSeq.sortBy(_._1).map { case (n, pages) =>
+        sqls"WHEN ri.page_id IN (${pages.sorted}) THEN $n"
+      }
+      sqls"CASE ${sqls.join(whens, sqls" ")} ELSE 0 END"
+    }
+
+  /** The round's acted-on files ([[actedOn]]) grouped by their [[FileFacts]]: one aggregate query over the files and
+    * their vote rows, a few dozen buckets for a round of any size. The eligible jurors holding a row are counted from
+    * the joined rows, those holding one only aside and the blocked authors from two small lookups.
     */
   def buckets(roundId: Long, eligible: Seq[User])(implicit session: DBSession): Seq[Bucket] = {
     val ids = eligible.map(_.getId)
-    val blocked = blockedPages(roundId, eligible).toSeq.sorted
+    val blocked = caseOf(blockedCounts(roundId, eligible))
+    val aside = caseOf(asideHeld(roundId, ids))
     val departed = if (ids.isEmpty) sqls"TRUE" else sqls"v.jury_id NOT IN ($ids)"
-    val held =
-      if (ids.isEmpty) sqls"0"
-      else sqls"""(SELECT COUNT(*) FROM users u WHERE u.id IN ($ids) AND (
-                     EXISTS (SELECT 1 FROM vote y WHERE y.round_id = $roundId AND y.page_id = ri.page_id AND y.jury_id = u.id)
-                     OR EXISTS (SELECT 1 FROM vote_aside a WHERE a.round_id = $roundId AND a.page_id = ri.page_id
-                                AND a.jury_id = u.id)))"""
-    val isBlocked = if (blocked.isEmpty) sqls"0" else sqls"(ri.page_id IN ($blocked))"
+    val heldVote = if (ids.isEmpty) sqls"0" else sqls"COUNT(DISTINCT IF(v.jury_id IN ($ids), v.jury_id, NULL))"
     val criterion = sqls"EXISTS (SELECT 1 FROM criteria_rate cr WHERE cr.vote_id = v.id AND cr.rate > 0)"
     sql"""SELECT t.n, t.rated, t.positive, t.partly, t.departed, t.held, t.blocked, COUNT(*) FROM (
             SELECT ri.page_id, COUNT(v.id) n,
@@ -273,22 +305,15 @@ object RoundQuorum {
                    COALESCE(SUM(v.rate > 0), 0) positive,
                    COALESCE(SUM(v.rate = 0 AND $criterion), 0) partly,
                    COALESCE(SUM(v.rate = 0 AND NOT $criterion AND $departed), 0) departed,
-                   $held held, $isBlocked blocked
+                   $heldVote + $aside held, $blocked blocked
             FROM round_image ri LEFT JOIN vote v ON v.round_id = $roundId AND v.page_id = ri.page_id
             WHERE ${actedOn(roundId)}
             GROUP BY ri.page_id) t
           GROUP BY t.n, t.rated, t.positive, t.partly, t.departed, t.held, t.blocked"""
-      .map(rs => Bucket(FileFacts(rs.int(1), rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7) != 0),
+      .map(rs => Bucket(FileFacts(rs.int(1), rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7)),
         rs.long(8)))
       .list()
   }
-
-  /** The round's vote rows and rated rows (`rate <> 0`): the page's digest, checked again by the POST under the
-    * round's lock (a vote or a task changed since: the page again with fresh figures).
-    */
-  def digest(roundId: Long)(implicit session: DBSession): String =
-    sql"SELECT COUNT(*), COALESCE(SUM(rate <> 0), 0) FROM vote WHERE round_id = $roundId"
-      .map(rs => s"${rs.long(1)}:${rs.long(2)}").single().getOrElse("0:0")
 
   /** The round's rated rows, in vote and vote_aside ([[RoundReassign.unrated]] false): "verify" expects no fewer. */
   def ratedRows(roundId: Long)(implicit session: DBSession): Long =
@@ -319,14 +344,14 @@ object RoundQuorum {
   }
 
   /** What the page shows: the plan (None when refused before any figure), the refusal, and what the POST carries
-    * back (`signature`, `digest`).
+    * back (`signature`, and the plan's [[Plan.outcome]]).
     *
     * @param next   the rounds created from this one ([[services.RoundLineage]]): a later Sum round's cut picker scales
     *               by this round's N
     * @param aside  files with rows set aside: untouched
     */
   final case class Preview(round: Round, to: Option[Int], eligible: Seq[User], plan: Option[Plan], refusal: Option[JobError],
-      signature: String, digest: String, aside: Long, next: Seq[Round])
+      signature: String, aside: Long, next: Seq[Round])
 
   /** The page's figures for `to` (None: the form only), from plain reads. */
   def preview(round: Round, to: Option[Int]): Preview = DB.readOnly { implicit session =>
@@ -339,7 +364,7 @@ object RoundQuorum {
     val plan = to.filter(_ => refused.isEmpty)
       .map(n => RoundQuorum.plan(buckets(round.getId, eligible), round.distribution, n, eligible.size))
     val sig = RoundRebalanceService.signature(RoundRebalanceService.juryOf(round).jurors)
-    Preview(round, to, eligible, plan, refused, sig, digest(round.getId), asideFiles(round.getId),
+    Preview(round, to, eligible, plan, refused, sig, asideFiles(round.getId),
       services.RoundLineage.links(round, Round.findByContest(round.contestId)).next)
   }
 

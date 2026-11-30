@@ -92,7 +92,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
     val fresh = Round.findById(round.getId).get
     Seq("from" -> fresh.distribution.toString, "to" -> to.toString,
       "jury" -> RoundRebalanceService.signature(RoundRebalanceService.juryOf(fresh).jurors),
-      "digest" -> DB.readOnly(s => RoundQuorum.digest(fresh.getId)(s)))
+      "outcome" -> RoundQuorum.preview(fresh, Some(to)).plan.fold("-")(_.outcome))
   }
 
   private def rebalanceJobs(): Long =
@@ -187,7 +187,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = f.round.getId
         // each answered before the next change of the round or its contest
         val stale = post(app, f, Some("admin@example.com"), r, body(f.round, 1).map {
-          case ("digest", _) => "digest" -> "0:0"
+          case ("outcome", _) => "outcome" -> "9:9:9:9:9"
           case other         => other
         })
         val (staleStatus, stalePage) = (status(stale), contentAsString(stale))
@@ -218,6 +218,28 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         (status(send(b: _*)) === FORBIDDEN) and (status(send(b :+ ("csrfToken" -> "forged"): _*)) === FORBIDDEN) and
           (rebalanceJobs() === 0L) and
           (status(send(b :+ ("csrfToken" -> sessionToken): _*)) === SEE_OTHER) and (distribution(r) === 1)
+      }
+    }
+  }
+
+  "a viewer who is a juror of the open round [A-38]" should {
+
+    "get 404 for the page and the POST, nothing queued, and no link, as an admin or an organizer" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val juring = Seq("admin-juror@example.com" -> "admin", "organizer-juror@example.com" -> "organizer").map { case (e, role) =>
+          val u = member(e, role, f.now)
+          sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
+          e
+        }
+        val b = body(f.round, 1)
+        val seen = juring.map { e =>
+          (status(get(app, f, Some(e), page(r, Some(1)))), status(post(app, f, Some(e), r, b)),
+            contentAsString(get(app, f, Some(e), s"/roundstat/$r")).contains("round-quorum-link"))
+        }
+        (seen === Seq((NOT_FOUND, NOT_FOUND, false), (NOT_FOUND, FORBIDDEN, false))) and (rebalanceJobs() === 0L) and
+          (distribution(r) === 2)
       }
     }
   }

@@ -9,8 +9,9 @@ import services.distribution.RoundQuorum.{Bucket, FileFacts, FilePlan, Reason}
 class RoundQuorumPlanSpec extends Specification {
 
   private def f(rows: Int, rated: Int = 0, positive: Int = 0, partly: Int = 0, departed: Int = 0, held: Int = -1,
-      blocked: Boolean = false) =
-    FileFacts(rows, rated, positive, partly, departed, if (held < 0) rows else held, blocked)
+      blocked: Boolean = false, blockedAccounts: Int = 0) =
+    FileFacts(rows, rated, positive, partly, departed, if (held < 0) rows else held,
+      if (blockedAccounts > 0) blockedAccounts else if (blocked) 1 else 0)
 
   "the per-file rule, to fewer jurors (2 → 1)" should {
     "keep a file both jurors rated: above N" in {
@@ -37,6 +38,11 @@ class RoundQuorumPlanSpec extends Specification {
     }
     "leave a file short when its author is the only juror left: reason author" in {
       RoundQuorum.perFile(f(1, held = 1, blocked = true), 3, eligible = 3) === FilePlan(added = 1, short = Some(Reason.Author))
+    }
+    "count every juror account of the author as blocked: one person with two juror accounts" in {
+      // four eligible, one holds it, the author has two juror accounts: one taker left, two needed
+      RoundQuorum.perFile(f(1, held = 1, blockedAccounts = 2), 3, eligible = 4) ===
+        FilePlan(added = 1, short = Some(Reason.Author))
     }
     "leave a file short for too few jurors when the author's block isn't what stops it" in {
       RoundQuorum.perFile(f(0, held = 0, blocked = true), 4, eligible = 2) === FilePlan(added = 1, short = Some(Reason.Jurors))
@@ -74,7 +80,7 @@ class RoundQuorumPlanSpec extends Specification {
       )
       val p = RoundQuorum.plan(buckets, from = 1, to = 3, eligible = 3)
       (p.added === 7L * 2 + 2L * 1 + 3L) and (p.filledScored === 7L) and (p.short === Map(Reason.Author -> 2L)) and
-        (p.after === Map(3 -> 8L, 2 -> 2L)) and (p.uneven === 2L)
+        (p.after === Map(3 -> 8L, 2 -> 2L)) and (p.uneven === 2L) and (p.outcome === "19:0:0:0:2")
     }
   }
 }
