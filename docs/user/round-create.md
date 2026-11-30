@@ -35,7 +35,8 @@ see [Reviewing a round's images](round-review.md#a-review).
 
 Reference links such as **Criteria catalogue** open in a new tab, keeping your draft in the
 form tab. With unsaved edits, your browser can warn you before you reload or leave. Reopening
-the form in the same tab can restore those edits and shows a notice when it does. **Reset form**
+the form in the same tab can restore those edits and shows a notice when it does. A browser
+can't restore a chosen CSV file, so the form asks you to choose it again. **Reset form**
 asks for confirmation, then discards the draft and brings back the form’s starting values.
 **Cancel** discards the draft and returns to the rounds list.
 

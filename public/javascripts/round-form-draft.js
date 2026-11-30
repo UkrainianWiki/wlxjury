@@ -10,8 +10,12 @@
     'monumentIds', 'minMpx', 'minSize', 'specialNomination', 'excludeCoi', 'fileList', 'jurors',
     'distribution', 'rates', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting',
     // R6a: "Also add these files to the contest's files" beside File list and Add extra files, and the CSV
-    // file: choosing one marks the form changed, but a file can't be restored (only its name is kept)
-    'listToContest', 'extrasToContest', 'sourceFile'
+    // file: choosing one marks the form changed, but a file can't be restored (only its name is kept, and
+    // the restored form shows its data-round-draft-file-again hint: choose the file again)
+    'listToContest', 'extrasToContest', 'sourceFile',
+    // R3a: the upload period (no rule, the contest's dates, or custom days) and, after a refused top N,
+    // "Save anyway"
+    'uploadRule', 'uploadFirstDay', 'uploadLastDay', 'uploadSaveAnyway'
   ];
   var cutFields = ['topImages', 'minAvgRate', 'cutKeep', 'cutHeldRate'];
 
@@ -144,6 +148,24 @@
       else changes[name] = { before: before, after: after };
     }
 
+    /** A file input's "choose the file again" hint: shown, and describing the input, after a draft had a file. */
+    function fileAgain(name, show) {
+      var hint = form.querySelector('[data-round-draft-file-again="' + name + '"]');
+      if (!hint || !hint.id) return;
+      hint.hidden = !show;
+      groups[name].forEach(function (el) {
+        var ids = (el.getAttribute('aria-describedby') || '').split(/\s+/)
+          .filter(function (id) { return id && id !== hint.id; });
+        if (show) ids.push(hint.id);
+        if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+        else el.removeAttribute('aria-describedby');
+      });
+    }
+
+    function isFile(name) {
+      return name !== 'cut' && groups[name][0].type === 'file';
+    }
+
     function beforeUnload(event) {
       if (skipUnload) {
         skipUnload = false;
@@ -181,7 +203,11 @@
           // The server has echoed the posted values. Keep its corrections and errors on that page.
           original[name] = entry.before;
         } else if (name === 'cut') restoreCut(cutBox, entry.after);
-        else restoreFields(groups[name], entry.after);
+        else {
+          restoreFields(groups[name], entry.after);
+          // A browser never lets a page choose a file, so the draft can't bring one back: say so instead.
+          if (isFile(name) && entry.after.length) fileAgain(name, true);
+        }
         collect(name);
       });
       if (!refused && Object.keys(changes).length) {
@@ -198,6 +224,7 @@
       if (!original[name]) return;
       skipUnload = false;
       collect(name);
+      if (isFile(name) && valuesOf(groups[name]).length) fileAgain(name, false);
       // Changing the jurors can change the distribution select at the same time.
       if (name === 'jurors' && original.distribution) collect('distribution');
       persist();

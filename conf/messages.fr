@@ -2071,6 +2071,7 @@ round.form.save.find.help = L’application choisit les fichiers du concours qui
 round.form.draft.restored = Vos modifications non enregistrées ont été restaurées depuis cet onglet.
 round.form.draft.reset = Réinitialiser le formulaire
 round.form.draft.reset.confirm = Abandonner vos modifications non enregistrées et réinitialiser ce formulaire ?
+round.form.draft.file.again = Choisissez de nouveau le fichier : un brouillon restauré ne peut pas garder un fichier choisi.
 round.setup.steps = Préparation du tour
 round.setup.step.1 = Quels fichiers
 round.setup.step.2 = Vérifier les fichiers correspondants

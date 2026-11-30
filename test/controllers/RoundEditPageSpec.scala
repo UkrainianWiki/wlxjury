@@ -554,6 +554,19 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         doc.select(".wlx-locked, .wlx-locked-reason, [data-wlx-locked]").size === 0
       }
     }
+
+    "carry the CSV field's hidden choose-again hint for a restored draft (F32)" in {
+      testDbApp { implicit app =>
+        val (contest, admin, _) = fixture()
+        val doc = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get))
+        val hint = doc.select("#sourceFile_field [data-round-draft-file-again=sourceFile]")
+        (hint.size === 1) and (hint.hasAttr("hidden") must beTrue) and
+          (hint.attr("id") === "sourceFile-again") and
+          (hint.text must startWith("Choose the file again")) and
+          (doc.select("input[type=file][name=sourceFile]").attr("aria-describedby") === "sourceFile-help")
+      }
+    }
   }
 
   "the round edit page's criteria and worst mark, by the round's stored rating" should {

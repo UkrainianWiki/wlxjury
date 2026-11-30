@@ -2087,6 +2087,7 @@ round.form.save.find.help = The app picks the contest’s files that match these
 round.form.draft.restored = Restored your unsaved changes from this tab.
 round.form.draft.reset = Reset form
 round.form.draft.reset.confirm = Discard your unsaved changes and reset this form?
+round.form.draft.file.again = Choose the file again: a restored draft can''t keep a chosen file.
 round.setup.steps = Round setup
 round.setup.step.1 = Which files
 round.setup.step.2 = Check the matching files
