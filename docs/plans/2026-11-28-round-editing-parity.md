@@ -1,8 +1,9 @@
 # Round sources, editing after distribution, and Montage parity
 
 **Status:** R1 built on `feature/round-file-sources` (V117), in review, for 26.11.18; R2's first item
-(directions, coordinator note, deadline; V119) built on `feature/round-directions-deadline`; the rest of
-R2 and R3–R6 proposed. Written 2026-11-28. Baseline: WLX `origin/master` at `994b9cbb`, including the cut picker (#237–238), vote-filter counts (#240), rating choices on the Jurors step (#245) and cut-list and gallery paging fixes (#246–247).
+(directions, coordinator note, deadline; V119) built on `feature/round-directions-deadline`; R3a
+(contest upload dates and the round's upload-date rule; V121) built on `feature/round-upload-dates`;
+the rest of R2, R3b and R4–R6 proposed. Written 2026-11-28. Baseline: WLX `origin/master` at `994b9cbb`, including the cut picker (#237–238), vote-filter counts (#240), rating choices on the Jurors step (#245) and cut-list and gallery paging fixes (#246–247).
 
 ## Why this work
 
@@ -143,8 +144,8 @@ No statistics visibility control (no use case yet).
 ### R3. Add contest upload dates and eligibility rules (M–L)
 
 - [ ] Take up [support diagnostics D-6](2026-11-18-support-diagnostics.md#4-recommendation-and-pr-split) for first Commons upload time and provenance. Store original uploader separately from credited author. The archived model notes describe earliest revision metadata and the public Montage guide warns that updates can affect eligibility. WLX should define the rule explicitly as the first file upload so a later overwrite cannot make a timely submission late. Read first revision metadata via Commons, store timestamps in UTC and backfill in resumable batches. Keep missing metadata explicit and report its coverage.
-- [ ] Configure the contest's eligible upload period with a named timezone. Offer **Use contest upload dates** and a **Custom upload range** on the round. Include the first local day and all of the last local day by using an exclusive boundary at the next local midnight. Save the effective window applied to the round. Changing the contest default requires a new round preview and apply to affect that round.
-- [ ] Use the same rule for source previews, review/re-apply and later additions. Count early, late and unknown uploads separately. Proposed default for a strict date rule is to hold unknown uploads for review and allow an explicit, recorded exception. Preserve an existing round with no date rule. Make the effective date boundaries visible in source summaries and eligibility reports.
+- [x] Configure the contest's eligible upload period with a named timezone. Offer **Use contest upload dates** and a **Custom upload range** on the round. Include the first local day and all of the last local day by using an exclusive boundary at the next local midnight. Save the effective window applied to the round. Changing the contest default requires a new round preview and apply to affect that round.
+- [x] Use the same rule for source previews, review/re-apply and later additions. Count early, late and unknown uploads separately. Proposed default for a strict date rule is to hold unknown uploads for review and allow an explicit, recorded exception. Preserve an existing round with no date rule. Make the effective date boundaries visible in source summaries and eligibility reports.
 - [ ] Follow with a MIME allowlist using stored MIME types and with matching the first uploader for COI alongside the credited author. Reuse size and resolution filters. Treat capture date as a separate proposal if contests request it.
 
 **Accept when:** a file at the first boundary passes, a file at the exclusive final boundary fails, and missing metadata is reported independently. Cover a timezone transition, a renamed file, a file overwritten after the contest, legacy imports and mixed-date lists. The same file receives the same decision in preview and apply.
@@ -172,6 +173,60 @@ first upload; a page dropped whole is left unchecked. Real answers carry ISO tim
 or `userhidden`, so this needs a change of the API's format. Reading the raw answer (as
 `titleTargets` does) would make it detectable; until then the recorded first upload is the oldest
 version Commons returned.
+
+**Decided (user, 2026-11-30), decision 4 below** (recorded on the source preview plan's PR #251):
+
+1. **The date rule is the first upload:** the file's first revision on Commons (V118's
+   `first_upload_ms`), so a later overwrite never makes an on-time entry late. Capture date is not
+   a rule; it is a separate proposal only if a contest asks for it.
+2. **Unknown first upload: leave out, report, recheck.** With a date rule, a file whose first
+   upload time is unknown is not taken, is listed separately as "Upload time unknown" (not counted
+   as late), and is looked up again by every later fill or re-apply, entering once Commons answers.
+   Hard block with no per-file override, as D8. This replaces the proposed "hold for review with a
+   recorded exception".
+3. **The contest's named timezone decides the days.** Each contest gets a timezone (default
+   Europe/Kyiv for new contests); the period runs from local midnight of the first day to the local
+   midnight after the last day (exclusive), daylight-saving changes included.
+
+**As built (R3a, `feature/round-upload-dates`, V121):** the contest's upload period (two nullable
+dates on `contest_jury`, both or neither) and its IANA timezone (`contest_jury.timezone`, NOT NULL
+DEFAULT `Europe/Kyiv`, checked against `java.time.ZoneId`'s region ids), set on the contest's files
+page by those who set its files source (its admins, root, series admins where they administer it:
+`contestPermission(ADMIN_ROLES, derived = true)`; the Contests page is root's and only adds
+contests), logged by ids. The round's rule (`round.upload_rule`: NULL, `contest` or `custom`) is
+chosen on the round form for a new round and a re-apply only (the same condition as the file source),
+and saved as the effective window, `[upload_start_ms, upload_end_ms)` in UTC milliseconds with the
+zone it was read in (`upload_zone`); a contest's later change never touches it (a re-apply with
+`contest` takes the contest's dates as they are then, and the form says when they differ). A
+distributed round shows its rule read only: changing it is R2b's preview and R4's apply (the source
+edit), which must compute the window the same way (`EditRound.uploadWindowOf`) and treat a new window
+as a source change. One evaluator (`RoundDistributionHandler.eligible`: the per-image filters, then
+the rule) serves the fill, a re-apply's scan, "Distribute new files", "Count new files", the top-N's
+ranking and the cut picker; a list version's files are decided by their own recorded first upload
+(`round_source_file`), others by the shared `images` row; unknown means not checked or no time. A
+fill with a rule starts with an `uploads` phase: the candidates' files not checked yet (the contest's
+category, the previous rounds' files, or a list's `unknown` files), 500 per step, looked up in
+`prepare` outside any transaction (`FirstUploadIntake`) and recorded in the step; a list's `unknown`
+file gets its first upload and its disposition by the rule recorded there (`eligible`, `early`,
+`late`; the one change a version's disposition gets; `unknown` files have a shared `images` row so a
+later fill can take them). The resolve step gives a list's files the dispositions `early`, `late` and
+`unknown` (V121 widens the CHECK). The rule also applies to **Add extra files** (decision 2: no
+per-file exception). Counts: the fill's state (`Pruned.uploads`: early, late, unknown, the first 100
+unknown titles; the job's details and status line), the review page (the rule's days and timezone,
+the counts: a list's from its dispositions, any other round's from its latest fill), the list's
+statuses ("Not eligible: uploaded before/after the contest period", "Upload time unknown"). The
+lookups are by primary key (`images`, `round_source_file`) and the `uploads` phase's reads go through
+`category_members (category_id, page_id)` and `round_image`'s primary key: no new index. A top N
+reports the files the rule left out while ranking its first N + 1 (each once). Not in R3a: the MIME
+allowlist, uploader COI matching and capture date (R3b).
+
+**V121 deploy notes.** Columns on `contest_jury` and `round` added instantly, and the
+`round_source_file` disposition CHECK replaced in one statement (a copy of that small table). V120 is
+reserved for R2b's list preview: Flyway refuses a migration older than the applied top, so V121 must
+not reach production before V120; if R3a ships first, it takes V120 and R2b the next number. The
+pre-deploy queries and the rollback SQL are in the roadmap's
+[Before any production deploy of 26.11.18](2026-11-02-roadmap.md#before-any-production-deploy-of-261118)
+("if included") and in [deployment](../deployment.md#before-rolling-back-past-round-file-lists).
 
 ### R4. Apply file changes on distributed rounds and generalize disqualification (L)
 
