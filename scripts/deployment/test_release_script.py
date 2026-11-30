@@ -72,11 +72,22 @@ elif action == 'start':
     (state / (unit + '.on')).touch()
 elif action == 'stop' and unit == SERVICE:
     if alive(unit):
-        os.kill(int((state / 'app.pid').read_text()), signal.SIGTERM)
+        pid = int((state / 'app.pid').read_text())
+        os.kill(pid, signal.SIGTERM)
         for _ in range(100):
             if not alive(unit):
                 break
             time.sleep(0.1)
+        else:
+            # as systemd after its stop timeout: a stuck app must not keep the next test's fixed port
+            try:
+                os.killpg(pid, signal.SIGKILL)  # its own session (start_new_session), children too
+            except ProcessLookupError:
+                pass
+            for _ in range(50):
+                if not alive(unit):
+                    break
+                time.sleep(0.1)
 elif action == 'stop':
     (state / (unit + '.on')).unlink(missing_ok=True)
 else:
@@ -1047,6 +1058,24 @@ class ReleaseScriptTest(unittest.TestCase):
         self.assertIn('maintenance is on', blocked.stderr)
         self.flag.unlink()
         self.assertUnchanged()
+
+    def test_the_stub_kills_an_app_that_ignores_sigterm_and_frees_its_port(self):
+        # The stand-in's stop, as systemd's: SIGTERM, then SIGKILL, so no test leaves the fixed port taken.
+        self.systemctl('stop', SERVICE)
+        stuck = self.root / 'releases' / 'stuck'
+        self.write_release(stuck, {'build': 'stuck', 'version': 'legacy', 'schemaVersion': '53', 'legacy': True})
+        (stuck / 'bin' / 'wlxjury').write_text(FAKE_APP.replace(
+            'import json, os, subprocess, sys\n',
+            'import json, os, signal, subprocess, sys\nsignal.signal(signal.SIGTERM, signal.SIG_IGN)\n', 1))
+        (self.root / 'current.next').symlink_to(stuck)
+        os.replace(str(self.root / 'current.next'), str(self.root / 'current'))
+        self.systemctl('start', SERVICE)
+        self.wait_for_app('stuck')
+        started = time.monotonic()
+        self.systemctl('stop', SERVICE)
+        self.assertGreater(time.monotonic() - started, 9)  # SIGTERM was ignored for its 10 s
+        self.assertFalse(self.active(SERVICE))
+        assert_port_free(APP_PORT)
 
     def test_a_concurrent_operation_is_refused(self):
         archive, sha = self.release_zip()

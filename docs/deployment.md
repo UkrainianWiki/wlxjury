@@ -703,7 +703,7 @@ docker run --rm --mount type=bind,source="$PWD",target=/s,readonly koalaman/shel
 
 From Git Bash on Windows prefix the `docker run` lines with `MSYS_NO_PATHCONV=1`, or `/workspace` is
 rewritten to a Windows path. At a release build run only the 6 restore tests, which start and
-restore the build's real ZIP from `target/universal` (add `test_release_script`, 62 tests on
+restore the build's real ZIP from `target/universal` (add `test_release_script`, 63 tests on
 synthetic ZIPs, only when `scripts/deployment/` changed since the last release; `-e CI` makes a
 missing ZIP fail instead of skipping):
 
