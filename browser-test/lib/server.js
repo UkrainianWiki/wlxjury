@@ -9,6 +9,14 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '
 export const SERVER_JSON = path.join(ROOT, 'target', 'ui-shots', 'server.json');
 export const OUT = path.join(ROOT, 'target', 'browser-test');
 
+/** The fixture's `wlxjury.session.touchMinutes` (fixture-server.mjs; the app's default is 5): how
+  * old a session's `last_seen` gets before a response refreshes it, a Set-Cookie of the HttpOnly
+  * session cookie. A day is longer than any run, so a saved session (auth.setup.js) is never
+  * refreshed during one: such a refresh between a large view's load and Back keeps Chromium from
+  * restoring the page (voting.spec.js, U23), as when a vote's POST came exactly 5 minutes after the
+  * sign-in. global-setup.js refuses a server with a shorter one. */
+export const SESSION_TOUCH_MINUTES = 1440;
+
 export function readServer() {
   if (!fs.existsSync(SERVER_JSON)) {
     throw new Error(`${SERVER_JSON} is missing: start the fixture first (node fixture-server.mjs start)`);

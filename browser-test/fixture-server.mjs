@@ -4,6 +4,8 @@
 // app with the production filters, the production content security policy (-Dui.csp=production)
 // and CSRF checked on POSTs (-Dui.csrf=on); its image proxy fetches from a placeholder stub,
 // never from Commons (-Dui.images=stub; -Dui.images=docs for the guides' screenshots, below).
+// A session's last_seen is refreshed once a day, not every 5 minutes (-Dwlxjury.session.touchMinutes,
+// lib/server.js SESSION_TOUCH_MINUTES), so a run's saved sessions never get a new cookie.
 // docs/testing/practices.md §10.
 //
 //   node fixture-server.mjs start   # compiles, starts it in the background, waits for server.json
@@ -17,7 +19,7 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { docsScreenshotsOn } from './lib/server.js';
+import { docsScreenshotsOn, SESSION_TOUCH_MINUTES } from './lib/server.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const SHOTS = path.join(ROOT, 'target', 'ui-shots');
@@ -49,7 +51,7 @@ for (const name of PHOTOS) {
   if (!/^[a-z]+(-[a-z]+)*$/.test(name)) throw new Error(`DOCS_PHOTOS: '${name}' is not a list name (wlm-ua, wlm-intl, wle-ua, wle-intl)`);
 }
 const SBT_COMMANDS = [
-  `set Test / javaOptions ++= Seq("-Xmx1g", "-Dfile.encoding=UTF-8", "-Dui.csp=production", "-Dui.csrf=on", "-Dui.images=${IMAGES}", "-Dui.photos=${PHOTOS.join(',')}")`,
+  `set Test / javaOptions ++= Seq("-Xmx1g", "-Dfile.encoding=UTF-8", "-Dui.csp=production", "-Dui.csrf=on", "-Dui.images=${IMAGES}", "-Dui.photos=${PHOTOS.join(',')}", "-Dwlxjury.session.touchMinutes=${SESSION_TOUCH_MINUTES}")`,
   // Play's Assets serves public/ from the classpath, which the test classpath lacks
   'set Test / unmanagedClasspath += Attributed.blank((Assets / packageBin).value)',
   'Test/runMain gatling.setup.UiShotsServer',
@@ -86,6 +88,12 @@ async function start() {
     if (running.images !== IMAGES) {
       throw new Error(`already serving ${running.baseUrl} with images '${running.images ?? 'unknown'}', ` +
         `not '${IMAGES}': stop it first (node fixture-server.mjs stop)`);
+    }
+    // a server refreshing sessions every few minutes changes the session cookie during a run
+    // (voting.spec.js, U23): never reuse it
+    if (running.sessionTouchMinutes !== SESSION_TOUCH_MINUTES) {
+      throw new Error(`already serving ${running.baseUrl} with sessionTouchMinutes ${running.sessionTouchMinutes ?? 'unknown'}, ` +
+        `not ${SESSION_TOUCH_MINUTES}: stop it first (node fixture-server.mjs stop)`);
     }
     console.log(`[fixture-server] already serving ${running.baseUrl} (images: ${IMAGES})`);
     return;
