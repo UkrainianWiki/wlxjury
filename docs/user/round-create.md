@@ -35,7 +35,8 @@ see [Reviewing a round's images](round-review.md#a-review).
 
 Reference links such as **Criteria catalogue** open in a new tab, keeping your draft in the
 form tab. With unsaved edits, your browser can warn you before you reload or leave. Reopening
-the form in the same tab can restore those edits and shows a notice when it does. **Reset form**
+the form in the same tab can restore those edits and shows a notice when it does. A browser
+can't restore a chosen CSV file, so the form asks you to choose it again. **Reset form**
 asks for confirmation, then discards the draft and brings back the form’s starting values.
 **Cancel** discards the draft and returns to the rounds list.
 
@@ -87,8 +88,11 @@ Open the round from the rounds list: its number is a link. On an existing round 
 - **Leave out conflicts of interest**, see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts);
 - **Add extra files** and **Distribute N new files**.
 
-The rest of the form is shown but can't be changed: the files' filters, the rating type and the
-jurors per file (on a running or stopped round, its **Change…** opens [their own page](round-jurors.md#a-jurors-per-file)). To start over, create another round. The panel **Jurors** shows each
+The rest of the form is shown but can't be changed here: the files' filters, the rating type and the
+jurors per file. A distributed round's source and filters are changed with **Edit source and
+filters…** beside its source, which previews the change first, see [Changing the files of a running
+round](round-files.md#a-edit-source); on a running or stopped round, the jurors per file's **Change…**
+opens [their own page](round-jurors.md#a-jurors-per-file). To start over, create another round. The panel **Jurors** shows each
 juror's counts, as the [statistics page](statistics.md#o-statistics) does.
 
 **Cancel** leaves without saving anything.

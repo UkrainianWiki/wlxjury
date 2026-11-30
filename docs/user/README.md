@@ -15,6 +15,13 @@ it needs, in order:
 Labels in **bold** are the ones the tool shows in English. The pages are in English; in the tool,
 the same buttons and menus are in the same places in every language.
 
+**Help in the tool.** A question-mark icon beside a page's heading or a setting opens this guide
+at the section that explains it; pointing at the icon says what it explains, for example "More
+about tracks". The guide opens in English, in a new tab, so a form you are filling in stays as it
+was, and it is the guide of the tool's version that your contest's server runs. Jurors have one
+such icon, **Help**, in their gallery's top bar after the pager; it opens the [juror
+guide](juror-guide.md).
+
 ## All the pages
 
 **For everyone**

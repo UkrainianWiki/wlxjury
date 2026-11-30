@@ -9,7 +9,9 @@ The bar at the top of the gallery has, from left to right:
 - the **filters**, which choose the files you see: the round, the votes menu, the
   **Comments** menu, and the **Region** menu (or the chip of one monument, see below);
 - after a thin line, the **order** of the files;
-- the **pager**.
+- the **pager**;
+- a question-mark icon, **Help** when you point at it: it opens the [juror guide](juror-guide.md),
+  in English, in a new tab, so the gallery stays as it was.
 
 On a narrow window the groups move to a new line as a whole, the pager first.
 

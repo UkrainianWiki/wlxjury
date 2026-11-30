@@ -107,4 +107,21 @@ object RoundChangeText {
 
   /** The round's number, as the entry stored it. */
   def number(c: ContestChange): String = (c.detail \ "number").asOpt[Long].fold("?")(_.toString)
+
+  /** The paths whose entry carries the admin's (or root's) reason as its comment: R4's source edit, its Abandon, and
+    * an apply that ended out of date.
+    */
+  val ReasonPaths: Set[String] = Set(RoundChanges.Path.SourceEdit, RoundChanges.Path.SourceEditAbandoned,
+    RoundChanges.Path.SourceEditOutOfDate)
+
+  /** The entry's line's message key (its round's number and who are its arguments): by its kind, but an apply that
+    * ended out of date (R4) has its own, since it changed nothing.
+    */
+  def headKey(c: ContestChange): String =
+    if ((c.detail \ "path").asOpt[String].contains(RoundChanges.Path.SourceEditOutOfDate)) "round.change.source.edit.out.of.date"
+    else "round.change." + c.kind
+
+  /** The reason given for the change, shown with its entry as plain text (escaped by the page), if it has one. */
+  def reason(c: ContestChange): Option[String] =
+    (c.detail \ "path").asOpt[String].filter(ReasonPaths.contains).flatMap(_ => c.comment.map(_.trim).filter(_.nonEmpty))
 }

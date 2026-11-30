@@ -14,8 +14,8 @@
 @* A distributed round's File source and filters (R2b, RoundSourcePreviewController.edit): the round form's
    File source (round/edit/sourceChoice) and Filters, posted to the preview, which changes nothing. Its
    other settings (conflicts of interest, extras, jurors) keep their own actions; they and the rest of
-   the stored round are carried hidden, as the cut list (cut-list.js) posts the whole form. No page links
-   here yet (R2b plan, decision 2). *@
+   the stored round are carried hidden, as the cut list (cut-list.js) posts the whole form. Linked as "Edit
+   source and filters…" from the round form and the review page (R4 A2, RoundSourcePreviewController.sourceEditOffered). *@
 @formScripts = {
     @snippets.multiSelectScripts()
     <script src="@routes.Assets.versioned("javascripts/round-form.js")"></script>

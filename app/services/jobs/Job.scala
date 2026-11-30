@@ -182,6 +182,29 @@ object JobJdbc {
           AND JSON_VALUE(params, '$$.mode') = $mode $version ORDER BY id DESC LIMIT 1""".map(extract).single()
   }
 
+  /** The subject's latest job of the kind whose params' `previewJobId` is `previewJobId` (a source preview's apply,
+    * R4), on the job subject index.
+    */
+  def latestOfSubjectForPreview(kind: String, subjectType: String, subjectId: Long, previewJobId: Long)(implicit
+      session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND JSON_VALUE(params, '$$.previewJobId') = ${previewJobId.toString} ORDER BY id DESC LIMIT 1"""
+      .map(extract).single()
+
+  /** The subject's latest job of the kind in `status` (the source preview's latest done one), on the job subject index. */
+  def latestOfSubjectWithStatus(kind: String, subjectType: String, subjectId: Long, status: String)(implicit
+      session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND status = $status ORDER BY id DESC LIMIT 1""".map(extract).single()
+
+  /** The subject's latest job of the kind whose params' `action` is `action` (R4's `round_membership`: `source_edit`),
+    * on the job subject index.
+    */
+  def latestOfSubjectWithAction(kind: String, subjectType: String, subjectId: Long, action: String)(implicit
+      session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND JSON_VALUE(params, '$$.action') = $action ORDER BY id DESC LIMIT 1""".map(extract).single()
+
   /** Whether the subject has a job of the kind whose params' `mode` isn't `exceptMode` (none counts) that ran
     * after `sinceMillis` (epoch milliseconds, the database's clock): created after then, queued or running now
     * (a Retry clears `finished_at` and queues it again), or finished after then; with `newerThan`, also any job

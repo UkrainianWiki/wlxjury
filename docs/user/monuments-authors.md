@@ -36,8 +36,12 @@ the box shows the id and **Gallery N**, or just the id when the file is the list
 the monument or the list already has only the monument's files.
 
 The page counts files only in a contest you are a member of, and a round you may see; opened
-from elsewhere it shows the monument alone. **Monuments** (`/monuments`) opens a monument's page
-by its id.
+from elsewhere it shows the monument alone.
+
+<a id="o-monument-search"></a>**Finding a monument by its id.** The page **Monuments** (the tool's
+address followed by `/monuments`) has one field, **Monument id**: type an id, for example
+`68-104-0222`, and press **Open** to go to the monument's page. For an id the tool's monument
+lists don't have, the page says **There is no monument …** under the field.
 
 <a id="o-authors"></a>
 ## Authors
