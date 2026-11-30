@@ -208,3 +208,32 @@ restored, and both change log entries.
 
 Specs to run: `security.*` (`SeriesReachGuardSpec` if callers change), `RoundDistributionJobSpec`,
 the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
+
+## As built (A1, `feature/round-membership-apply`)
+
+- **Job and service:** `services.distribution.RoundMembershipHandler` (kind `round_membership`, the round's
+  dedupe key, `priority`, `jobs.concurrency.round_membership = 1`) and `RoundMembershipService.applySourceEdit`
+  (no route). `RoundRebalanceHandler.PausingKinds` (rebalance and membership) is what the readers of §1 read.
+- **Phases** as §3. The recheck runs `RoundSourcePreviewHandler.advance` from `rank`; `classifyWindow` (and its
+  `Classified`) is shared by the preview's `members`, the recheck and `remove`. A window's failing files are
+  share-locked in `images`, then their `vote` rows locked `FOR UPDATE` by page and id, and
+  `VoteJdbc.workRecorded` is read again under the lock.
+- **Before-state:** `state.before` (the stored filters as `SourcePreview.filtersJson`, "Leave out conflicts of
+  interest", the base source version and mode), written by the first `pause`. Retention:
+  `RoundSourceSnapshot.write(.., retain = false)` at `commit`, `RoundSourceSnapshot.retain` at Done; a list is
+  promoted by `RoundSourceSnapshot.promote` (V120, after #256).
+- **Change log:** `RoundChanges.Path.SourceEdit`; `RoundChanges.logged`/`record` take `extra` (written even with no
+  setting changed) and `comment` (the reason).
+- **Cancel:** `onCancelled` throws `CancelRefusal("round.membership.cancel.committed")` once committed; the status
+  JSON's `details.cancellable` and `RoundMembershipHandler.cancellable(job)` (the Rounds page) hide the button.
+- **Follow-up:** `RoundDistributionHandler.sourceEditFollowUp` (a fill with `distributeAfter`, `skipDq`, pinned to
+  the new version; its previous rounds frozen in `onFollowUpQueued`), queued when the preview added files or left
+  some out as not checked yet; the service checks the jury in the same case.
+- **Preview (§5):** an `uploads` phase (`RoundDistributionHandler.uploadChunk` / `writeUploads`, shared with the
+  fill; the round's own `in` files not checked yet are looked up too, `DistributionSource.membersToCheck`), the
+  category `unchecked` ("Kept: upload time not checked", a tab), and `State.votedCast`. `computeAll` starts at
+  `rank` (no lookup in a read-only session).
+- **Messages:** `round.membership.*`, `round.source.apply.stale`, `job.error.membership.*`, `coi.code.source`,
+  `round.source.preview.tab.unchecked`, `round.source.preview.about.unchecked`; the paused texts say "being
+  updated"; `error.previous.round.rebalancing` names a change of files too. The refusal keys a job can fail with
+  are in `JobError.RefusalKeys`.

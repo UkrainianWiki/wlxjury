@@ -325,7 +325,8 @@ a new round, a resubmit and "Distribute new files"), `round_image_check`
 (`RoundImageCheckHandler`: repairs `round_image` against the votes, a round's by its admins or
 every round's and the criteria rates of no vote by root), `round_source_preview`
 (`RoundSourcePreviewHandler`: a distributed round's source or filter change previewed, read only, with
-its own dedupe key, R2b), and the import jobs. A round being
+its own dedupe key, R2b), `round_membership` (`RoundMembershipHandler`: a previewed source or filter change
+applied to a distributed round under the round's dedupe key, its round paused meanwhile, R4), and the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the
@@ -404,10 +405,24 @@ other order, and a save and a fill of one round never run together (the round's 
 active job). Recording first uploads (the resolve step, an import, "Add files", the backfill) locks
 only `images` rows, in page order and in one set with the files the step locks anyway, before it
 inserts any, never the files' rounds: upload facts are not round membership.
-A source preview (R2b, `round_source_preview`, no list yet) writes nothing but its job: its steps
-lock only their own `job` row and read plainly; its POST cancels an earlier failed preview in its own
-transaction (`job`) and then queues in another: `round`, then the job's insert, as a distribution's
-queueing does.
+A source preview (R2b, `round_source_preview`, no list yet) writes nothing but its job and upload facts:
+its steps lock only their own `job` row and read plainly, but for its `uploads` step (a round with an
+upload-date rule), which records first uploads as a fill's does: `job` → `round` → `images` (page order);
+its POST cancels an earlier failed preview in its own transaction (`job`) and then queues in another:
+`round`, then the job's insert, as a distribution's queueing does.
+R4's apply of a source edit (`round_membership`, `RoundMembershipHandler`, the round's dedupe key):
+its queueing transaction locks the round, its previous rounds (stored and proposed), the rounds it
+leaves out and those leaving it out, in id order, then inserts the job. Its `uploads` step is the
+fill's. Its `pause` takes `job` → the round and the previous rounds it reads, by id (then their
+freeze). Its `commit` step: `job` → the round(s) by id → `round_source` (a new version, or a list's
+proposed one promoted) → `contest_change` → then the first `remove` window's tables below. Each
+`remove` window: `job` → the round(s) → `images` (the window's failing files, share mode, page order)
+→ `vote` (their rows `FOR UPDATE`, by page and id) → `criteria_rate` → `vote_aside` (the votes moved
+aside) → `round_image` → `round_image_event`, as `RoundConflicts`' disqualification. Its `verify`:
+`job` → the round(s) → `round_source` (the old versions pruned) → the follow-up job's insert. The
+planned undo (docs/plans/2026-11-30-round-membership-apply.md §8) would take `job` → the round(s) →
+`images` (for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` →
+`round_image_event`, as `RoundConflicts.requalify`, then `round_source` and `contest_change`.
 Accounts (the account join plan's J-2): `users` (ascending id) → `user_contest`,
 `account_token` come before `round` in a transaction that holds both (an account join's step,
 `AccountJoinHandler`, and the retirement it ends with, `AccountRetirement.retireIn`): `job` →
