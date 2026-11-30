@@ -89,8 +89,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
     }
 
     "record a listed stored file's first upload without locking the rounds it is in, another contest's too [R3]" in {
-      import scala.concurrent.{Await, Future}
-      import scala.concurrent.ExecutionContext.Implicits.global
+      import scala.concurrent.Await
       import scala.concurrent.duration._
       val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
       val image = Image(101L, "File:One.jpg", None, None, 2000, 1500)
@@ -102,19 +101,10 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val otherRound = roundDao.create(Round(None, 1, Some("O"), other.getId, active = true))
         DB.autoCommit(implicit s => sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 101, 'in')".update())
         // another transaction holds that round for update while the list's fill runs
-        val locked = new java.util.concurrent.CountDownLatch(1)
-        val release = new java.util.concurrent.CountDownLatch(1)
-        val holder = Future(DB.localTx { implicit s =>
-          sql"SELECT id FROM round WHERE id = ${otherRound.getId} FOR UPDATE".map(_.long(1)).single()
-          locked.countDown()
-          release.await(60, java.util.concurrent.TimeUnit.SECONDS)
-        })
-        locked.await(20, java.util.concurrent.TimeUnit.SECONDS)
-        val saved =
-          try scala.util.Try(Await.result(postAs(app, Some(admin.email), "/admin/rounds/save",
-            listFields(contest.getId, image.title)), 25.seconds).header.status)
-          finally release.countDown()
-        Await.result(holder, 30.seconds)
+        val saved = db.scalikejdbc.HeldRoundLock.whileHeld(otherRound.getId) {
+          Await.result(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, image.title)),
+            2.minutes).header.status
+        }
         val round = Round.findByContest(contest.getId).headOption
         (saved must beSuccessfulTry(SEE_OTHER)) and (round.map(r => inRound(r.getId)) === Some(Set(101L))) and
           (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L)) ===

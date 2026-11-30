@@ -101,9 +101,6 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
     }
 
     "store the first uploads of added files, without locking the other rounds a stored one is in" in {
-      import scala.concurrent.{Await, Future}
-      import scala.concurrent.ExecutionContext.Implicits.global
-      import scala.concurrent.duration._
       val (contest, jurors) = setUp()
       val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
       val upload = Some(services.imports.CommonsSource.FirstUpload(Some(at), Some("Uploader")))
@@ -115,19 +112,9 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
       val otherRound = roundDao.create(Round(None, 1, Some("O"), other.getId, active = true))
       DB.autoCommit(implicit s => sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 3, 'in')".update())
       // another transaction holds that round for update while the files are added
-      val locked = new java.util.concurrent.CountDownLatch(1)
-      val release = new java.util.concurrent.CountDownLatch(1)
-      val holder = Future(DB.localTx { implicit s =>
-        sql"SELECT id FROM round WHERE id = ${otherRound.getId} FOR UPDATE".map(_.long(1)).single()
-        locked.countDown()
-        release.await(60, java.util.concurrent.TimeUnit.SECONDS)
-      })
-      locked.await(20, java.util.concurrent.TimeUnit.SECONDS)
-      val added =
-        try scala.util.Try(Await.result(Future(svc.distributeNewFiles(round.getId, titles = Seq(onCommons.title, image(3).title),
-          newFiles = false)), 25.seconds))
-        finally release.countDown()
-      Await.result(holder, 30.seconds)
+      val added = HeldRoundLock.whileHeld(otherRound.getId) {
+        svc.distributeNewFiles(round.getId, titles = Seq(onCommons.title, image(3).title), newFiles = false)
+      }
       (added must beSuccessfulTry) and (jobOf(round.getId).status === JobStatus.Done) and
         (FirstUploadJdbc.find(Seq(3L, 100L)) === Map(3L -> FirstUploadJdbc.Checked(Some(at), Some("Uploader")),
           100L -> FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))

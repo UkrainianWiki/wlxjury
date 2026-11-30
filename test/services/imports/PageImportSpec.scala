@@ -97,9 +97,6 @@ class PageImportSpec extends Specification with TestDb with BeforeAll with Befor
     }
 
     "record a stored file's first upload without locking the rounds it is in, another contest's too" in {
-      import scala.concurrent.{Await, Future}
-      import scala.concurrent.ExecutionContext.Implicits.global
-      import scala.concurrent.duration._
       val c = contest()
       val other = contestDao.create(Some(2), "Wiki Loves Earth", 2025, "Nepal")
       // file 1 stored as Commons has it (an import changes nothing of it), in a round of the other contest
@@ -109,18 +106,9 @@ class PageImportSpec extends Specification with TestDb with BeforeAll with Befor
       val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
       val commons = new FakeCommonsSource(Seq(files.head.copy(firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))))
       // another transaction holds that round for update while the import runs
-      val locked = new java.util.concurrent.CountDownLatch(1)
-      val release = new java.util.concurrent.CountDownLatch(1)
-      val holder = Future(DB.localTx { implicit s =>
-        sql"SELECT id FROM round WHERE id = ${round.getId} FOR UPDATE".map(_.long(1)).single()
-        locked.countDown()
-        release.await(60, java.util.concurrent.TimeUnit.SECONDS)
-      })
-      locked.await(20, java.util.concurrent.TimeUnit.SECONDS)
-      val imported =
-        try scala.util.Try(Await.result(Future(new TestImportServices(commons).imageService.importFiles(c, winners, "")), 25.seconds))
-        finally release.countDown()
-      Await.result(holder, 30.seconds)
+      val imported = db.scalikejdbc.HeldRoundLock.whileHeld(round.getId) {
+        new TestImportServices(commons).imageService.importFiles(c, winners, "")
+      }
       (imported.toOption.flatMap(_.toOption).flatMap(j => JobJdbc.findById(j.id)).map(_.status) must beSome(JobStatus.Done)) and
         (db.scalikejdbc.FirstUploadJdbc.find(Seq(1L)).get(1L) must
           beSome(db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
