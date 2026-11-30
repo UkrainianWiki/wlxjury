@@ -74,6 +74,8 @@
            contest's rounds the statistics already read; only those the viewer may see *@
         @if(user.canViewOrgInfo(round)) {
             @snippets.roundLinks(services.RoundLineage.links(round, stat.rounds).visibleTo(user))
+            @* its deadline, its directions for jurors and its coordinator note (V119) *@
+            @snippets.roundDetails(round, showNote = true)
         }
 
         @* the jurors table scrolls sideways in its own box on a phone, never the page *@

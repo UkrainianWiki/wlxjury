@@ -1199,6 +1199,51 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V119's rollback SQL after reopen (the script's last comment): the three columns dropped. */
+  private val v119Rollback = Seq(
+    "ALTER TABLE round DROP COLUMN IF EXISTS directions, DROP COLUMN IF EXISTS coordinator_note, " +
+      "DROP COLUMN IF EXISTS deadline",
+    "DELETE FROM flyway_schema_history WHERE version = '119'")
+
+  "V119's round directions, coordinator note and deadline" should {
+    "run after V118, keep the rounds as they were, take the values, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "119").last
+      emptyDb("fw_v119_prev")
+      flyway("fw_v119_prev", production.copy(target = Some(before))).migrate()
+      emptyDb("fw_v119")
+      flyway("fw_v119", production.copy(target = Some(before))).migrate().success must beTrue
+      Using.resource(connect("fw_v119"))(c => run(c, Seq(
+        "INSERT INTO round (id, number, contest_id, name, created_at) VALUES (1, 1, 1, 'R1', '2020-01-02 03:04:05')")))
+      flyway("fw_v119", production.copy(target = Some("119"))).migrate().success must beTrue
+      val once = schema("fw_v119")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      def values(db: String) = Using.resource(connect(db))(c =>
+        rows(c, "SELECT name, directions, coordinator_note, deadline, created_at FROM round ORDER BY id")(rs =>
+          (rs.getString(1), Option(rs.getString(2)), Option(rs.getString(3)), Option(rs.getString(4)), rs.getString(5))))
+      val existing = values("fw_v119")
+      Using.resource(connect("fw_v119"))(c => run(c, Seq(
+        "UPDATE round SET directions = 'Дивіться уважно 📷', coordinator_note = 'Note', deadline = '2026-12-15', " +
+          "created_at = created_at WHERE id = 1")))
+      val stored = values("fw_v119")
+      (history("fw_v119").map(_.split(" \\| ")(1)) === upTo("119")) and
+        (history("fw_v119").map(_.split(" \\| ")(1)) must contain("118")) and
+        (existing === List(("R1", None, None, None, "2020-01-02 03:04:05"))) and
+        (stored === List(("R1", Some("Дивіться уважно 📷"), Some("Note"), Some("2026-12-15"), "2020-01-02 03:04:05"))) and
+        {
+          Using.resource(connect("fw_v119"))(c => run(c, Seq(
+            "UPDATE round SET directions = NULL, coordinator_note = NULL, deadline = NULL, created_at = created_at")))
+          Using.resource(connect("fw_v119"))(c => run(c, statements("V119__Round_directions_deadline.sql")))
+          schema("fw_v119") === once
+        } and {
+          Using.resource(connect("fw_v119"))(c => run(c, v119Rollback))
+          (history("fw_v119").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (tablesOnly(schema("fw_v119")) === tablesOnly(schema("fw_v119_prev"))) and
+            (flyway("fw_v119", production.copy(target = Some("119"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v119")) === tablesOnly(once))
+        }
+    }
+  }
+
   /** V96's rollback SQL after reopen (CHANGELOG, the account change log): the live unsent
     * invitations revoked first, since an older release would show one as mailed; the log dropped.
     */

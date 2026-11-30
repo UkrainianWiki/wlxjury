@@ -44,6 +44,11 @@ You see only the files of your rounds: the contest's other files aren't shown to
 
 <img src="images/juror-large-view-worst-mark.png" alt="The large view of a file with the worst mark: the worst-mark button and the eraser under the stars" width="820">
 
+If the round has directions for jurors or a deadline, the side column has a section **Directions
+for jurors** under the stars with them, as at the top of the gallery (see [The round's directions
+and deadline](juror-gallery.md#j-round-directions)). Like the column's other sections, its heading
+hides or shows it, and the large view remembers your choice.
+
 <a id="j-vote-large-view"></a>
 ## Voting in the large view
 

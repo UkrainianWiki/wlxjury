@@ -1,0 +1,299 @@
+package controllers
+
+import controllers.CsrfTestApp.{token, withCsrfApp}
+import db.scalikejdbc._
+import org.intracer.wmua._
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import play.api.Application
+import play.api.libs.json.JsObject
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
+
+import java.time.LocalDate
+import scala.concurrent.Future
+
+/** A round's directions for jurors, coordinator note and informational deadline (V119, round editing
+  * parity plan R2's first item): saved on the round form for a new round and for a distributed one
+  * while its jurors vote (the round stays open, its votes kept), each change in the round change log
+  * with who and the old and new values; kept by a client without the fields; limited (the texts'
+  * length as a textarea counts it, line breaks normalized; the deadline a date in range), a refusal
+  * saving nothing; refused, unchanged, to another contest's admin, an organizer, a juror, an inactive
+  * membership and the signed out, and without the CSRF token. Shown as plain text (a `<script>` as
+  * text): directions and deadline to the round's jurors (galleries, large view) and its staff; the
+  * coordinator note only to those who see its organisation info, never to a juror.
+  */
+class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
+
+  sequential
+
+  private case class Fixture(contest: ContestJury, binary: Round, rated: Round, admin: User, organizer: User,
+      juror: User, adminB: User, inactive: User)
+
+  private def fixture(): Fixture = {
+    val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
+    val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
+    def user(name: String, role: String, c: ContestJury) =
+      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
+    val admin = user("Admin", "admin", contest)
+    val organizer = user("Org", "organizer", contest)
+    val juror = user("Juror", "jury", contest)
+    val adminB = user("AdminB", "admin", other)
+    // an admin of the other contest whose membership in this one is inactive (no role)
+    val inactive = user("Inactive", "admin", other)
+    UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+    // distributed and open: the juror votes in both
+    val binary = roundDao.create(Round(None, 1, Some("Selection"), contest.getId, active = true))
+    val rated = roundDao.create(Round(None, 2, Some("Rating"), contest.getId, active = true, rates = Round.ratesById(5)))
+    val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
+    imageDao.batchInsert(images)
+    Seq(binary, rated).foreach { r =>
+      r.addUsers(Seq(RoundUser(r.getId, juror.getId, "jury", active = true)))
+      selectionDao.batchInsert(images.map(i => Vote(i, juror, r, if (i.pageId == 1L && r.isBinary) 1 else 0)))
+    }
+    Fixture(contest, binary, rated, admin, organizer, juror, adminB, inactive)
+  }
+
+  private def signedIn[A](request: FakeRequest[A], viewer: User, contestId: Long): FakeRequest[A] =
+    request.withSession(Secured.UserName -> viewer.email, Secured.CurrentContestId -> contestId.toString)
+
+  private def get(app: Application, viewer: User, path: String, contestId: Long): Future[Result] =
+    route(app, signedIn(FakeRequest(GET, path), viewer, contestId).withCSRFToken).get
+
+  private def page(app: Application, viewer: User, path: String, contestId: Long): Document = {
+    val result = get(app, viewer, path, contestId)
+    status(result) aka path must_== OK
+    Jsoup.parse(contentAsString(result))
+  }
+
+  /** The round form's fields as its edit page posts them (a new round's with a source and a token). */
+  private def form(round: Option[Round], contestId: Long, extra: (String, String)*): Seq[(String, String)] =
+    RoundFormSource.withSource(
+      (Seq("number" -> round.fold("0")(_.number.toString), "name" -> round.flatMap(_.name).getOrElse("New"),
+        "contest" -> contestId.toString, "roles" -> "jury", "distribution" -> "0",
+        "rates" -> round.fold("1")(_.rates.id.toString), "minMpx" -> "", "minSize" -> "", "mediaType" -> "all") ++
+        round.map("id" -> _.getId.toString) ++
+        Option.when(round.isEmpty)("submitToken" -> java.util.UUID.randomUUID().toString))
+        .filterNot(f => extra.exists(_._1 == f._1)) ++ extra)
+
+  private def save(app: Application, viewer: Option[User], round: Option[Round], contestId: Long,
+      extra: (String, String)*): Future[Result] = {
+    val request = FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(form(round, contestId, extra: _*): _*)
+    route(app, viewer.fold(request)(v => signedIn(request, v, contestId)).withCSRFToken).get
+  }
+
+  private def details(directions: String, note: String, deadline: String): Seq[(String, String)] =
+    Seq("directions" -> directions, "coordinatorNote" -> note, "deadline" -> deadline, "detailsShown" -> "true")
+
+  private def stored(r: Round): (Option[String], Option[String], Option[LocalDate]) = {
+    val s = roundDao.findById(r.getId).get
+    (s.directions, s.coordinatorNote, s.deadline)
+  }
+
+  private def votes(r: Round): List[(Long, Int)] = DB.readOnly { implicit s =>
+    sql"SELECT page_id, rate FROM vote WHERE round_id = ${r.getId} ORDER BY page_id".map(rs => rs.long(1) -> rs.int(2)).list()
+  }
+
+  private def entries(f: Fixture, r: Round): Seq[ContestChange] =
+    ContestChangeJdbc.findByRound(f.contest.getId, r.getId, 50, ContestChangeJdbc.RoundSettingKinds)
+
+  "the round form's directions, coordinator note and deadline" should {
+
+    "be saved directly on a distributed round while its jurors vote, logged with who and the old and new values" in {
+      testDbApp { app =>
+        val f = fixture()
+        val before = votes(f.binary)
+        val result = save(app, Some(f.admin), Some(f.binary), f.contest.getId,
+          details("Look at the photo,\r\nnot the monument.", "Set up from the regional lists.", "2026-12-15"): _*)
+        // the save done before anything is read
+        val code = status(result)
+        val saved = roundDao.findById(f.binary.getId).get
+        val entry = entries(f, f.binary).find(_.kind == ContestChangeJdbc.RoundChanged)
+        val changed = entry.flatMap(e => (e.detail \ "changed").asOpt[JsObject]).getOrElse(JsObject.empty)
+        val stat = page(app, f.organizer, s"/roundstat/${f.binary.getId}", f.contest.getId)
+        (code === SEE_OTHER) and
+          (stored(f.binary) === ((Some("Look at the photo,\nnot the monument."), Some("Set up from the regional lists."),
+            Some(LocalDate.of(2026, 12, 15))))) and
+          // still open to its jurors, its votes as they were
+          (saved.active must beTrue) and (saved.lifecycle === Round.Status.Active) and (votes(f.binary) === before) and
+          (entry.map(_.actorId) must beSome(f.admin.getId)) and
+          (changed.keys.toSet === Set("directions", "coordinatorNote", "deadline")) and
+          ((changed \ "deadline" \ "to").as[String] === "2026-12-15") and
+          ((changed \ "directions" \ "from").toOption.map(_.toString) must beSome("null")) and
+          (stat.select(".round-change-item[data-field=deadline]").text must contain("Deadline: — → 2026-12-15")) and {
+            // a client without the fields keeps them; an empty field clears it
+            val kept = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId))
+            val cleared = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "  ", ""): _*))
+            (kept === SEE_OTHER) and (cleared === SEE_OTHER) and (stored(f.binary) === ((None, None, None))) and
+              (votes(f.binary) === before)
+          }
+      }
+    }
+
+    "be saved on a stopped round and on a new round" in {
+      testDbApp { app =>
+        val f = fixture()
+        Round.setActive(f.rated.getId, active = false)
+        val stopped = status(save(app, Some(f.admin), Some(f.rated), f.contest.getId,
+          details("Rate composition.", "", "2027-01-31"): _*))
+        val created = status(save(app, Some(f.admin), None, f.contest.getId,
+          (Seq("name" -> "Final", "previousRound[0]" -> f.binary.getId.toString) ++
+            details("Choose ten.", "Jury of five.", "2027-02-01")): _*))
+        val fresh = roundDao.findByContest(f.contest.getId).find(_.name.contains("Final"))
+        (stopped === SEE_OTHER) and (stored(f.rated) === ((Some("Rate composition."), None, Some(LocalDate.of(2027, 1, 31))))) and
+          (created === SEE_OTHER) and (fresh.flatMap(_.directions) must beSome("Choose ten.")) and
+          (fresh.flatMap(_.coordinatorNote) must beSome("Jury of five.")) and
+          (fresh.flatMap(_.deadline) must beSome(LocalDate.of(2027, 2, 1)))
+      }
+    }
+
+    "be offered on the form with their limits and help links" in {
+      testDbApp { app =>
+        val f = fixture()
+        val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.binary.getId}", f.contest.getId)
+        val deadline = doc.getElementById("deadline")
+        (doc.getElementById("directions").attr("maxlength") === "2000") and
+          (doc.getElementById("coordinatorNote").attr("maxlength") === "2000") and
+          (deadline.attr("type") === "date") and (deadline.attr("min") === "2000-01-01") and (deadline.attr("max") === "2099-12-31") and
+          (doc.select("input[name=detailsShown][type=hidden]").attr("value") === "true") and
+          (doc.select("#directions_field a[data-help-topic=round-directions]").attr("href") must
+            endWith("/docs/user/round-create.md#a-round-directions")) and
+          (doc.select("#coordinatorNote_field a[data-help-topic=coordinator-note]").size === 1) and
+          (doc.select("#deadline_field a[data-help-topic=round-deadline]").size === 1) and
+          // the new-round form has them too
+          (page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}", f.contest.getId)
+            .getElementById("directions") must not(beNull))
+      }
+    }
+
+    "refuse a text over the limit and a date out of range, saving nothing; count a line break once" in {
+      testDbApp { app =>
+        val f = fixture()
+        Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        val keptValues = stored(f.binary)
+        val long = save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("x" * 2001, "", ""): _*)
+        val longDoc = Jsoup.parse(contentAsString(long))
+        val longNote = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "y" * 2001, ""): _*))
+        val badDate = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "", "2026-02-30"): _*))
+        val early = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "", "1999-12-31"): _*))
+        val notDate = save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "", "next week"): _*)
+        val unchanged = stored(f.binary)
+        // 1,000 lines posted with CR LF: 2,999 characters sent, 1,999 stored
+        val lines = Seq.fill(1000)("a").mkString("\r\n")
+        val manyLines = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details(lines, "", ""): _*))
+        (status(long) === BAD_REQUEST) and
+          (longDoc.select("#directions_field .invalid-feedback").text must contain("2,000")) and
+          (longNote === BAD_REQUEST) and (badDate === BAD_REQUEST) and (early === BAD_REQUEST) and
+          (status(notDate) === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(notDate)).select("#deadline_field .invalid-feedback").text must
+            contain("2000-01-01")) and
+          (unchanged === keptValues) and
+          (manyLines === SEE_OTHER) and (stored(f.binary)._1.map(_.length) must beSome(1999))
+      }
+    }
+
+    "be refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out" in {
+      testDbApp { app =>
+        val f = fixture()
+        val body = details("Changed", "Changed", "2026-12-24")
+        val refused = Seq(f.adminB, f.organizer, f.juror, f.inactive).map(u =>
+          status(save(app, Some(u), Some(f.binary), f.contest.getId, body: _*)))
+        // another contest's admin posting their own contest with this round
+        val otherContest = status(save(app, Some(f.adminB), Some(f.binary), f.adminB.currentContest.get, body: _*))
+        val signedOut = save(app, None, Some(f.binary), f.contest.getId, body: _*)
+        (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (otherContest === FORBIDDEN) and
+          (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
+          (stored(f.binary) === ((None, None, None))) and (entries(f, f.binary) must beEmpty)
+      }
+    }
+
+    "need the CSRF token" in {
+      withCsrfApp { app =>
+        val f = fixture()
+        val csrf = token(app)
+        def send(extra: (String, String)*) = route(app, FakeRequest(POST, "/admin/rounds/save")
+          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+          .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString,
+            "csrfToken" -> csrf)
+          .withFormUrlEncodedBody(form(Some(f.binary), f.contest.getId,
+            (details("With token", "", "2026-12-15") ++ extra): _*): _*)).get
+        val missing = status(send())
+        val forged = status(send("csrfToken" -> "forged"))
+        val unchanged = stored(f.binary)
+        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (unchanged === ((None, None, None))) and
+          (status(send("csrfToken" -> csrf)) === SEE_OTHER) and (stored(f.binary)._1 must beSome("With token"))
+      }
+    }
+  }
+
+  "a round's directions, coordinator note and deadline" should {
+
+    "be shown to its juror where they vote, without the coordinator note" in {
+      testDbApp { app =>
+        val f = fixture()
+        Seq(f.binary, f.rated).foreach(r =>
+          Round.setDetails(r.getId, Some("Look closely.\nTake your time."), Some("Organisers only"), Some(LocalDate.of(2026, 12, 15))))
+        val binary = page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+        val rated = page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+        val large = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        forall(Seq(binary, rated, large)) { doc =>
+          (doc.select("#round-directions").text === "Look closely. Take your time.") and
+            (doc.getElementById("round-directions").wholeText === "Look closely.\nTake your time.") and
+            (doc.select("#round-deadline time").attr("datetime") === "2026-12-15") and
+            (doc.getElementById("round-coordinator-note") must beNull) and
+            (doc.outerHtml must not(contain("Organisers only")))
+        } and (large.select("#large-round-details #round-directions").size === 1) and
+          (binary.select("details.round-directions[open] > summary").text === "Directions for jurors")
+      }
+    }
+
+    "show the coordinator note to the contest's organizers and admins" in {
+      testDbApp { app =>
+        val f = fixture()
+        Round.setDetails(f.binary.getId, Some("Look closely."), Some("Organisers only"), Some(LocalDate.of(2026, 12, 15)))
+        val stat = page(app, f.organizer, s"/roundstat/${f.binary.getId}", f.contest.getId)
+        val review = page(app, f.organizer, s"/admin/rounds/${f.binary.getId}/review", f.contest.getId)
+        val gallery = page(app, f.organizer, s"/gallery/round/${f.binary.getId}/user/0/page/1", f.contest.getId)
+        val rounds = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}", f.contest.getId)
+        forall(Seq(stat, review, gallery)) { doc =>
+          (doc.select("#round-coordinator-note").text === "Organisers only") and
+            (doc.select("#round-directions").text === "Look closely.") and
+            (doc.select("#round-deadline time").text === "2026-12-15")
+        } and (rounds.select(s".round-deadline[data-round=${f.binary.getId}] time").text === "2026-12-15") and
+          (rounds.select(s".round-deadline[data-round=${f.rated.getId}]").size === 0)
+      }
+    }
+
+    "show only what a round has, and nothing for a round without them" in {
+      testDbApp { app =>
+        val f = fixture()
+        Round.setDetails(f.rated.getId, None, None, Some(LocalDate.of(2026, 12, 15)))
+        val none = page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+        val noneLarge = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        val deadlineOnly = page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+        (none.getElementById("round-details") must beNull) and (noneLarge.getElementById("large-round-details") must beNull) and
+          (deadlineOnly.select("#round-deadline").size === 1) and (deadlineOnly.select("details.round-directions").size === 0)
+      }
+    }
+
+    "be plain text: markup shown as typed, never run" in {
+      testDbApp { app =>
+        val f = fixture()
+        val hostile = "<script>alert(1)</script> <b>bold</b> **md**"
+        status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details(hostile, hostile, ""): _*)) must_== SEE_OTHER
+        val gallery = contentAsString(get(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1",
+          f.contest.getId))
+        val stat = contentAsString(get(app, f.organizer, s"/roundstat/${f.binary.getId}", f.contest.getId))
+        forall(Seq(gallery, stat)) { html =>
+          val doc = Jsoup.parse(html)
+          (doc.select("#round-directions").text === hostile) and
+            (doc.select("#round-directions script, #round-directions b, #round-coordinator-note script").size === 0) and
+            (html must not(contain("<script>alert(1)"))) and
+            (html must contain("&lt;script&gt;alert(1)&lt;/script&gt;"))
+        } and (Jsoup.parse(stat).select("#round-coordinator-note").text === hostile)
+      }
+    }
+  }
+}

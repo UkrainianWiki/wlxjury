@@ -792,6 +792,11 @@ a:has(> .btn) { text-decoration: none; }
 @media (prefers-reduced-motion: reduce) { .wlx-disclosure-icon { transition: none; } }
 summary.wlx-disclosure { list-style: none; }
 summary.wlx-disclosure::-webkit-details-marker { display: none; }
+
+/* A round's directions for jurors and coordinator note (V119, snippets/roundDetails): plain text, escaped by
+   the template, its line breaks kept; a long word or URL wraps instead of widening the page */
+.wlx-plain-text { white-space: pre-line; overflow-wrap: break-word; }
+.round-details summary { font-weight: 600; }
 .card-header.wlx-card-toggle-header { padding: 0; }
 .wlx-card-toggle {
     display: flex; align-items: center; padding: var(--bs-card-cap-padding-y) var(--bs-card-cap-padding-x);

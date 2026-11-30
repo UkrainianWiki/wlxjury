@@ -25,6 +25,8 @@
             @* the page's title, for screen readers: the navbar shows where it is *@
             <h1 class="visually-hidden">@Messages("gallery")</h1>
             @large.voteMoved(list)
+            @* the round's deadline and directions for jurors; its coordinator note for the organisers (V119) *@
+            @snippets.roundDetails(list.round, showNote = user.canViewOrgInfo(list.round))
 
         @* a vote on a tile (ug-theme-tiles.js) sends the session's CSRF token; a failed one shows
            why (voteTexts) *@

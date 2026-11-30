@@ -11,6 +11,8 @@ Press **Add round**. The page **Create round** has these parts, from the top:
 
 - **Round name (optional)**: a name for the round next to its number.
 - **Track label (optional)**: usually left empty; see [Tracks](tracks.md#a-tracks).
+- **Directions for jurors**, **Coordinator note** and **Deadline**, all optional: see [Directions,
+  coordinator note and deadline](#a-round-details).
 - **File source** and **Filters**: which files the round takes. [Choosing files](round-files.md#a-choose-files) describes them.
 - **Leave out conflicts of interest**: see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts).
 - **Add extra files**: a list of files to add, see [Adding files by name](round-files.md#a-add-files).
@@ -75,6 +77,8 @@ Open the round from the rounds list: its number is a link. On an existing round 
 
 - the round's name;
 - the track label, at any time, see [Tracks](tracks.md#a-tracks);
+- the directions for jurors, the coordinator note and the deadline, at any time, also while the
+  jurors vote, see [Directions, coordinator note and deadline](#a-round-details);
 - the [file score](scoring.md#a-score-rule) and, in a rated round, the [worst mark](scoring.md#a-worst-mark), at any time;
 - in a rated round, the criteria, only before the round is started (not running and no vote
   yet; a yes/no or comments-only round's form has neither);
@@ -91,6 +95,37 @@ At the bottom of the form of an existing round there are also **Download images 
 fills the [local image cache](contest-files.md#a-image-cache) with this round's files, the button
 **Conflicts of interest of this round**, and **Check round images**, see [Checking a round's
 images](#a-image-check).
+
+<a id="a-round-details"></a>
+## Directions, coordinator note and deadline
+
+Three optional settings under the track label tell people about the round. They can be set on a
+new round and changed at any time, also on a distributed round while its jurors vote: **Save**
+saves them at once and the jurors go on voting. Each change is listed in the round's changes on
+its [statistics page](statistics.md#o-round-changes), with who made it and the old and new values.
+
+Both texts are plain text, up to 2,000 characters each. Line breaks are kept; HTML and wiki or
+Markdown formatting are shown as typed, not formatted.
+
+<a id="a-round-directions"></a>
+**Directions for jurors** is shown to the round's jurors at the top of their gallery and in a
+section of the large view's side column, under the stars (see [The gallery](juror-gallery.md#j-round-directions)).
+It is also shown to the contest's admins and organizers on the round's statistics and review
+pages. Use it for what the jurors should look at, for example "Rate the photo, not the monument's
+fame", or how many files to select.
+
+<a id="a-coordinator-note"></a>
+**Coordinator note** is for the round's organisers: it is shown to root and the contest's admins and
+organizers, on the round's statistics and review pages, in the galleries when they view them, and
+on this form. It is never shown to jurors. Use it for notes such as how the round was set up or what
+is still to do.
+
+<a id="a-round-deadline"></a>
+**Deadline** is a date, with no time and no time zone, so everyone sees the same date. It is for
+information only: voting stays open after it, and the round is stopped only when you stop it
+([Starting and stopping a round](rounds.md#a-rounds-list)). Jurors see it above the directions
+in their gallery and in the large view; the rounds list shows it under the round's name, and the
+statistics and review pages at the top. Leave it empty for none.
 
 <a id="a-image-check"></a>
 ## Checking a round's images

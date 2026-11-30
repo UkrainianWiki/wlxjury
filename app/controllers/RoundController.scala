@@ -788,6 +788,8 @@ class RoundController @Inject() (
                     writeRating(stored, edited)(s)
                     Round.updateRound(roundId, edited)(s)
                     if (editForm.trackShown) Round.setTrack(roundId, round.track, trackMainNames)(s)
+                    // the directions, the coordinator note and the deadline (V119); a client without them keeps them
+                    if (editForm.detailsShown) Round.setDetails(roundId, round.directions, round.coordinatorNote, round.deadline)(s)
                     // newly ticked: the conflicts disqualified (dq, code coi, their events) under the held
                     // lock, before the job; the fill leaves out later ones by the flag
                     if (round.excludeCoi && !stored.excludeCoi)
@@ -850,6 +852,10 @@ class RoundController @Inject() (
                     // the track label (round lineage decision 4), by its own setter; a client without
                     // the field keeps it
                     if (editForm.trackShown) Round.setTrack(roundId, round.track, trackMainNames)
+                    // the directions for jurors, the coordinator note and the informational deadline (V119,
+                    // round editing parity plan R2): saved in any state, also while the round's jurors vote;
+                    // a client without the fields keeps them
+                    if (editForm.detailsShown) Round.setDetails(roundId, round.directions, round.coordinatorNote, round.deadline)
                     leaveOutConflictsIn(roundId, round.excludeCoi, user)
                   }
                 })

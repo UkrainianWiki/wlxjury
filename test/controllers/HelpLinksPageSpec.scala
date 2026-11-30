@@ -77,6 +77,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
           (topics(jurors) must containAllOf(Seq("score-rule", "worst-mark", "criteria"))) and
           // the field links in the fields' help, which describes the field
           (doc.select("#trackLabel_field a.help-link").attr("data-help-topic") === "tracks") and
+          // the directions, the coordinator note and the deadline (V119), each to its own paragraph
+          (doc.select("#directions_field a.help-link").attr("data-help-topic") === "round-directions") and
+          (doc.select("#coordinatorNote_field a.help-link").attr("data-help-topic") === "coordinator-note") and
+          (doc.select("#deadline_field a.help-link").attr("data-help-topic") === "round-deadline") and
           (doc.select("#source_field a.help-link").attr("data-help-topic") === "categories") and
           (doc.select("#excludeCategory_field a.help-link").attr("data-help-topic") === "category-second") and
           (doc.select("#category-more_field a.help-link").attr("data-help-topic") === "category-options") and

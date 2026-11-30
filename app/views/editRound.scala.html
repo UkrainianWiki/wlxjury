@@ -198,6 +198,23 @@
                     </datalist>
                     <input type="hidden" name="trackShown" value="true" />
 
+                    @* the round's directions for jurors, its coordinator note and its informational deadline
+                       (V119, round editing parity plan R2), for a new round and an existing one in any state,
+                       saved directly also while its jurors vote (Round.setDetails). Plain text, shown escaped
+                       with its line breaks; the native maxlength is the form's limit (Round.DetailsMaxLength,
+                       counted as the browser counts it); the deadline a date only, which blocks nothing. The
+                       hidden field says the form had them *@
+                    @bs.textarea(editRoundForm("directions"), Symbol("_label") -> Messages("round.directions.label"),
+                        Symbol("_help") -> Messages("round.directions.help", Round.DetailsMaxLength), Symbol("_helpTopic") -> "round-directions",
+                        Symbol("rows") -> 4)
+                    @bs.textarea(editRoundForm("coordinatorNote"), Symbol("_label") -> Messages("round.coordinator.note.label"),
+                        Symbol("_help") -> Messages("round.coordinator.note.help", Round.DetailsMaxLength), Symbol("_helpTopic") -> "coordinator-note",
+                        Symbol("rows") -> 3)
+                    @bs.inputType("date", editRoundForm("deadline"), Symbol("_label") -> Messages("round.deadline.field"),
+                        Symbol("_help") -> Messages("round.deadline.help"), Symbol("_helpTopic") -> "round-deadline",
+                        Symbol("min") -> controllers.EditRound.DeadlineMin.toString, Symbol("max") -> controllers.EditRound.DeadlineMax.toString)
+                    <input type="hidden" name="detailsShown" value="true" />
+
                     @defining(!newRound) { noEdit =>
                         @if(newRound || reapply) {
                             <input type="hidden" name="sourceControlsShown" value="true">
