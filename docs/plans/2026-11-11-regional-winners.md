@@ -16,6 +16,8 @@ no small-region rule.
 **Priority:** the round improvements of 26.11.17 and 26.11.18 come first. 26.11.18 brings the
 numbered setup steps that §10.4–§10.5 build on, and now also the cut picker for main rounds' top-N
 (SN, question 14 **[user]**). Then this plan's work in the order of §10.8.
+**Status (2026-11-30):** phase 1 designed, not built; paused for round editing parity. The
+builder's notes, with two questions (own votes, the counts path), are §7.6.
 
 **Status (updated 2026-11-25):** recovered 2026-11-25 after its file was lost; all decisions made (4
 and 9 replaced by "show, don't pick"); ready to build after lineage slice A. Order of work (v4:
@@ -1127,6 +1129,129 @@ what-if; about 0.5 s each, including `docker exec`.
 - **Deleted and CoI (decisions 12–13):** 9 files deleted on Commons, 2 set aside while open
   (Q-00, Qn-00), no `dq`, none in a later round. An approximate author match: 55 files of one juror
   in Qn-00 (49) and Qn-00-1 (6), none later.
+
+### 7.6 Phase 1 build notes (2026-11-30, not yet built)
+
+The builder's design after reading the code at `origin/master` `3e974152`, saved when the work was
+paused for round editing parity. Nothing of it is built yet; whoever resumes builds from here. The
+estimate is unchanged: phase 1 is 2.5–3 agent days.
+
+**Column model** (pure, no query; a new `app/services/RegionalWinners.scala`), built on
+`services.RoundLineage.of(Round.findByContest(contestId), contest)` (lineage slice A, on master):
+- **`X`** (§2.1 item 1): `deletedAt` set; `lifecycle` `cancelled` or `draft`; `inReview`; a
+  comments-only round (`rates.id == Round.commentsOnlyRound.id`). Each with its reason key, for the
+  header.
+- **Effective previous rounds:** a round's `previousIds` that exist in the contest, each one in `X`
+  replaced by its own effective previous rounds (the walk passes through `X`). Ancestors are their
+  transitive closure.
+- **Depth** over the whole contest graph (0 for a root, else 1 + the deepest previous round). A
+  non-empty `lineage.cycle` means no columns, with the cycle named. Previous ids that don't exist
+  (`lineage.missingPrevious`) are named in the header.
+- **Kinds** (§2.1 item 2), tested in this order: nomination (its own or an ancestor's
+  `specialNomination`, or a lineage track of kind `Nomination`); regional (its `regionIds`, taken to
+  top-level ids with `Region.of`, a real subset of the country's regions); leave-out (non-empty
+  `excludeRounds`); rejected review (`prevRejectedMode` `only`); plain.
+- **`F`:** the `round` parameter if it is a contest round outside `X` (`picked`). Else, with an
+  explicit `rounds` list, the Main track's deepest round if the list holds it, otherwise the page
+  asks, the listed rounds as candidates. Else the deepest round outside `X` on the real Main track
+  (`track.isMain`; never `Lineage.shownAsMain`, which is display only). With no Main track, or two
+  Main rounds at the same depth, the page asks: the plain leaves outside `X`, deepest first, each a
+  `round=` link, plus a link to the Tracks guide section.
+- **Columns** (§2.3): `A` (`F` and its ancestors), `G` (regional rounds outside `A` with an ancestor
+  in `A`) and `B` (leave-out and rejected-review rounds outside `A` with an ancestor in `A`). `F`
+  first, then `A ∪ G` by depth descending and id descending. Each add-on sits next to its anchor,
+  the first round of that order among its ancestors in `A`: a leave-out directly before its anchor;
+  a rejected review directly after it; any add-on of `F` directly after `F`; several in one place
+  newest first. With an explicit list, the listed rounds (plus `F`) are classified the same way and
+  all shown.
+- **Shown by default:** `F`, then a walk back from it: the effective previous round on the Main
+  track (the deepest, if several); else the only previous round; else, at a merge, stop and note
+  that round. `all=true` shows every column. The header's chain line is that walk, reversed.
+- **Other end rounds** (§2.1 item 3): plain leaves at `F`'s depth, not `F`, not on the Main track.
+  Named in the header, each a `round=` link.
+- **A yes/no column's order** (§2.5): the stored `topBinaryOrder` of the rounds that have it among
+  their previous rounds, those in `A` first (ascending id), then the others newest first; the first
+  one stored wins; else `BinaryOrder.Default`. The column names the order it used.
+- **The small-root warning** (§2.4 item 5) is a separate function over the cached counts
+  (`RoundImageCounts.get(ids)(ImageJdbc.imageCountByRounds)`, and the category's
+  `RegionCountCache.category(categoryId)(ImageJdbc.categoryRegionCounts(categoryId))`): the
+  largest root of `A` under 10% of the contest's files.
+
+**SQL** (an object `RegionalBest` inside `app/db/scalikejdbc/rewrite/ImageDbNew.scala`). The
+rank-key columns (`RankKey.of(round, order).columns`) and `regionOf` need `createUnsafely`, which
+`security.RawSqlSpec` allows only in its listed files; that file is one, so the guard needs no
+change. The votes path only (gap 3):
+- **The aggregate per file:** `SELECT s.page_id, COUNT(*) AS assigned, SUM(s.rate > 0) AS approvals,
+  SUM(s.rate < 0) AS rejections, SUM(s.rate <> 0) AS voted, <rate sum> AS rs, <key columns> AS k0,
+  k1 FROM vote s WHERE s.round_id = ? GROUP BY s.page_id`. The rate sum is `VoteSql.GradeSum` in a
+  rated round and `VoteSql.RateSum` in a yes/no round. "Positive" is `approvals > 0` in a yes/no
+  round and a grade sum above 0 in a rated round.
+- **Eligible:** `i.deleted_at IS NULL AND NOT (i.author IS NOT NULL AND BINARY i.author IN (<the
+  conflict-of-interest accounts>))` (gap 1). Only `i.deleted_at IS NULL` when the list is empty.
+- **Region summary** (§4.1), one statement per shown column: the aggregate joined to `images` on
+  `page_id`, grouped by `regionOf(i.monument_id)`: files, positive and eligible, excluded, votes
+  cast, and unrated (`assigned - voted`, for "provisional").
+- **Top N** (§4.3), one statement per shown column. A derived table adds `regionOf(...) AS region`
+  to the eligible, positive rows of the country's regions (a bound `IN` list). One level up, the
+  window (a window can't use an alias of its own level): `RANK() OVER (PARTITION BY region ORDER BY
+  k0 <dir>, k1 <dir>) AS rk` and `COUNT(*) OVER (PARTITION BY region, k0, k1) AS tied`, which give the
+  rank range "rk–(rk + tied − 1)". The outer query keeps `rk <= N` (every file tied at place N),
+  joins `images` for the file and orders by region, `rk`, `page_id`.
+- **Rows** are mapped to grouped `ImageWithRating`s, as `SelectionQuery`'s grouped reader does: one
+  vote of juror 0 holding the sum, `countFromDb` = assigned, approvals and rejections filled. So
+  `rateText`, `ratedVotes` and the `AverageRule` denominators work unchanged.
+- **National winners** (`national=k`): one more top statement on `F`, without the region partition.
+  **`hideNational`:** `i.page_id NOT IN (<those files>)` added to the eligible condition of `F`'s
+  top query only, before ranking, so the next file takes the place.
+- **Hidden and unlinked rounds** (§4.2), one statement and only when a region has no file in any
+  shown column: `SELECT ri.round_id, ri.region, COUNT(*) FROM round_image ri WHERE ri.round_id IN
+  (<hidden columns and the other rounds outside X>) AND ri.status = 'in' AND ri.region IN (<those
+  regions>) GROUP BY ri.round_id, ri.region`.
+
+**Gaps and choices:**
+1. **The conflict-of-interest match** uses `BINARY i.author IN (...)` over `CoiMembers.forContest`'s
+   keys, as `CoiMembers.filesCount` does. The plan's `i.author NOT IN (...)` would exclude more
+   than the conflicts, because the column's collation ignores case.
+2. **The own-votes rule (a question for the maintainer).** An admin or organizer who is a juror of
+   an open round sees only their own votes in it (`GalleryService.othersVotesVisible`), and the plan
+   doesn't say what the report shows for such a round. The proposal: check the columns with
+   `GalleryService.othersVotesVisibleIn(user, columns)`. Keep a hidden round's column, but show
+   only a note ("you are a juror of this open round"), with no counts, ranks or files, and no
+   national winners when `F` is such a round. The alternative is to refuse the whole page with a
+   404. Open: to be asked before building.
+3. **The counts path is deferred.** Phase 1 in §7 includes the counts path behind `roundImage.read`
+   with its proof. That setting is off by default and in production, and the exact consumers read
+   the votes anyway. The proposal: build the votes path only and add the counts path after the P2b
+   pilot turns it on. A deviation, to be confirmed.
+4. **Criteria rounds:** a criteria column needs its round's criteria (`RoundCriterion.ofRound`),
+   with `criteriaCount` and `criterionIds` copied onto the round, as `LargeViewController` does.
+   Otherwise `criteriaRateString` draws the wrong stars.
+5. **"Hide regions with no files"** (§3.2 item 4) has no parameter in §3.1's route. Add
+   `hideEmpty: Boolean ?= false`, which hides the rows with no file in any shown column.
+6. **The link from the round statistics:** show it only for a contest with regions
+   (`ContestKind.monumentIdTemplate(contest)` defined, and not a contest of many countries). The
+   template doesn't query, so the controller passes `roundStat` a flag. The Rounds page has the
+   contest already and links the page next to its contest health link.
+
+**Permission and tests:**
+- **Permission:** `withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES ++ User.ORG_COM_ROLES,
+  Some(contestId), derived = true))`, as `GalleryController.contestFiles` uses. A page GET, so it
+  switches the session's contest. A missing contest is the 404 `errorPage`.
+- **Negative tests:** as `test/controllers/ContestHealthPageSpec.scala` does, with `LogCapture` on
+  `security.authz`: a juror (`jury`), an inactive member (`no`), a board member, and an admin of
+  another contest (from its own session's contest and from this one's) each get 403. Signed out
+  gets a 303 to `/auth`. Admins, organizers and root get 200.
+
+**Help links, guide, thumbnails:**
+- **Help links:** a new topic page `docs/user/regional-winners.md` with explicit `<a id="o-…">`
+  anchors, one per control (final round, Show all rounds, N, national, hideNational, hideEmpty).
+  Each is a topic in `app/views/HelpLinks.scala`, with a `help.more.<key>` text in all four
+  `conf/messages.*` files (`test/views/HelpLinksSpec.scala` checks them). The organizer and admin
+  contents pages list the new page.
+- **Thumbnails:** `Global.resizeTo(image, Global.thumbSizeX, Global.thumbSizeY)` and `Global.srcSet`
+  with the same box (a served size), `loading="lazy"`, the file's `width` and `height`. Each links
+  to the large view `/large/round/:r/user/0/region/:region/pageid/:p`; each cell links the region's
+  by-rate gallery `/byrate/round/:r/user/0/region/:region/page/1`.
 
 ---
 
