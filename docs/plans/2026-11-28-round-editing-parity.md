@@ -169,7 +169,8 @@ but a pasted list, with no migration, as decided in
   preview while one runs shows the running one; `onRetry` refuses once a newer preview exists, and
   otherwise starts again from the first phase (contexts read again), a fill finished before that start no
   longer marking it out of date.
-- **Lists** are refused with `round.source.preview.list.later`; V120 and the resolve phase are PR 2.
+- **Lists** are refused with `round.source.preview.list.later`; V120 and the resolve phase are PR 2 (built:
+  below; the refusal is gone).
 - **Tests:** `services.distribution.SourcePreviewSpec`:
   - parity with re-apply as the oracle, each case with every §8 decoration (an exclusion, a disqualified
     file, a list and a manual extra, a legacy row passing today's rules, a `deleted` row, an image marked
@@ -198,6 +199,52 @@ but a pasted list, with no migration, as decided in
   each row joined to `images` by its key) and of the work lookup (`VoteJdbc.workRecorded`: `page_id IN` one
   window under `round_id`, the `(round_id, page_id, rate)` index) on the Gatling fixture, and a 50k-file
   preview's time, are not recorded yet (db practices §3.1).
+
+**As built (R2b PR 2).** A changed pasted file list previewed on a distributed round, with **V120**
+(`round_source.preview_job_id`, nullable, indexed, a foreign key to `job(id)` `ON DELETE CASCADE`), as the
+[source preview plan](2026-11-30-round-source-preview.md)'s §3 "List version" and its §9 PR 2 row decide:
+
+- **The proposed version.** The POST's queueing transaction, after the job's insert, deletes the round's earlier
+  proposed version and, for a list, writes the new one with its lines `pending` and the job's id
+  (`RoundSourceSnapshot.write(..., previewJobId)`). Lock order there: `round`, the job's insert, `round_source`. A
+  round keeps three applied versions (the retention counts only those) and at most one proposed version. The
+  list is validated as a re-apply's (`RoundService.validSource` with the list, the form's limits); PR 1's
+  `round.source.preview.list.later` refusal and its key are gone.
+- **Never current.** `DistributionSource.currentSource`, `RoundSourceSnapshot.summaries` and the applied versions'
+  retention in `RoundSourceSnapshot.write` take only `preview_job_id IS NULL`; every other reader of
+  `round_source` goes through them (`currentList`, `inputOf`, `latestFillJob`, `sourceIsCurrent`,
+  `failedListCreation`, the preview's own base and "out of date") or reads one version by its id
+  (`listRound`, `lineCount`, `linesPage`, the list's lookup and candidates).
+- **`resolve`,** the preview's first phase (any other source moves on at once): RoundDistributionHandler's lookup
+  extracted, not copied (`nextResolveChunk` in `prepare`, `resolveStep` in the step, used by the fill's `resolve`
+  too), against the proposed version with the proposed context's dispositions; a shared `images` row only for a
+  new eligible file, under the round's lock; no membership change. The conflict-of-interest category of a list
+  also checks the version's files found not eligible (`listCandidates(..., anyChecked = true)`), since the
+  lookup decided them with the conflicts left out. The fingerprint's proposed source is the version.
+- **Cancel** (`onCancelled`) deletes the job's proposed version (`job`, `round`, `round_source`); a failure keeps
+  it. **Retry** refuses with `round.source.preview.retry.superseded` once a newer preview exists and with
+  `round.source.preview.list.gone` when the version is no longer kept; otherwise it undoes the version's lookup
+  (`RoundSourceSnapshot.resetLookup`, under the round's lock) and starts from `resolve`, so no part of a run mixes
+  two lookups. A run whose version is gone fails with the same key.
+- **Browse.** `RoundSourceController.browse` shows a proposed version's lines (paged by `lineCount` and
+  `linesPage`, the tabs as for a list round) with the preview page's visibility: `ViewRoles` and
+  `GalleryService.othersVotesVisible` (404 to a juror of the open round); it says the list is a preview's and
+  links back to the preview instead of the review. The preview page shows the proposed list's summary as the
+  source after and links to its lines not found, not eligible and all.
+- **Docs:** db practices §7.1 (the preview's lock orders, and "a save and a fill never run together" not covering
+  it), the roadmap's 26.11.18 notes and [deployment](../deployment.md#before-rolling-back-past-round-file-lists)
+  (the rollback's `DELETE`). No changelog fragment: the feature stays unlinked (decision 2).
+- **Tests:** `services.distribution.SourcePreviewListSpec`: parity with a re-apply of the same list on a twin round
+  in review (each §8 decoration, a small and a Commons-only file, a missing line; shared rows only for new
+  eligible files; the round untouched); a list round's proposed version never current ("Distribute new files" from
+  the old list, the summaries, the form's list, the latest fill, the mode) and out of date once the source
+  changes; retention of three applied and one proposed version (a preview of another source deletes it too);
+  failure keeps it, Retry looks it up again, Cancel deletes it, Retry refused once newer or gone.
+  `controllers.RoundSourcePreviewSpec`: a list's POST queued with its version and the page's links, an empty list
+  refused; browse of the proposed version (admin, organizer and root allowed; a juror of the open round, organizer
+  or admin, a juror, an inactive member and another contest's admin 404; signed out to sign in; nothing written).
+  `db.FlywayUpgradeSpec` V120. No browser test: the new paths are server-rendered links and text with no script
+  (testing practices §10.7), covered by the router specs.
 
 ### R3. Add contest upload dates and eligibility rules (M–L)
 

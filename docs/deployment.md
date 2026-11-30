@@ -543,7 +543,11 @@ of it add the contest's files (and a re-apply removes listed files from outside 
 of it still looking its list up (phase `resolve`) fails there instead: the older release doesn't
 know the phase. One past that phase takes the contest's files when it runs or is retried. **On the new release, before restoring an older one**, let the distribution
 jobs of list rounds finish or cancel them, and don't use those actions on list rounds while the
-older release runs. Rolling back after `reopen` first removes V119 if the release has it (a
+older release runs. A release with V120 (a source preview's proposed list, `round_source.preview_job_id`)
+first deletes the proposed lists, which an older release would read as the rounds' sources (their latest
+rows): `DELETE FROM round_source WHERE preview_job_id IS NOT NULL;`, also when the column is kept. Rolling
+back after `reopen` first removes V120 if the release has it (that `DELETE`, then its foreign key, index and
+column, and its history row), then V119 if the release has it (a
 round's directions, coordinator note and deadline: three columns on `round`, and its history row;
 the older release needs nothing else for it), then V118 (the first-upload columns on
 `images` and `round_source_file`, and its history row), then drops the source tables (or keeps
