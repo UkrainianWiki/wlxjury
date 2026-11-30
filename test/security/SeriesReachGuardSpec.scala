@@ -34,8 +34,9 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundReviewController.scala" -> (5, "round review"),
     "app/controllers/RoundSourceController.scala" -> (3, "browse a round's file list, download its line report and " +
       "the round's entries (R6a), each with round review visibility"),
-    "app/controllers/RoundSourcePreviewController.scala" -> (3, "a distributed round's source preview: form and POST a " +
-      "coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with round review visibility"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (4, "a distributed round's source preview: form, POST and " +
+      "the apply's POST (R4) a coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with " +
+      "round review visibility"),
     "app/controllers/RoundConflictsController.scala" -> (3, "conflicts of interest"),
     "app/controllers/RoundImageCheckController.scala" -> (1, "a round's file check"),
     "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
@@ -59,7 +60,9 @@ class SeriesReachGuardSpec extends Specification {
     // realAdminOf: a real Admin row or account reach, checked on inContestReal (Secured.realAdminOf)
     "app/controllers/JobController.scala" -> (1, "a job's poll, Cancel and Retry (adminOf)"),
     "app/controllers/RoundController.scala" -> (1, "the cut list posted from a distributed round's source edit page"),
-    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's form and POST; its page's job buttons"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's form, POST and apply (withAdminRound's " +
+      "403 or 404); mayEditSource: those, the page's job buttons and apply form, and the round form's and review page's " +
+      "\"Edit source and filters…\" link"),
     "app/controllers/UserController.scala" -> (11, "users page, search, adds, import, invitations, share and password links, edit"),
     "app/controllers/AccountChangeController.scala" -> (1, "the contest's change log"),
     "app/controllers/AccountJoinController.scala" -> (3, "account joins: preview, start, mayManage"),
@@ -214,8 +217,9 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/AuthorsController.scala" -> (2, "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
     "app/views/roundStatTable.scala.html" -> (1, "the statistics: other jurors' selections, rejections, lists, totals"),
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
-    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's page, form and POST: its voted and " +
-      "unvoted files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (1, "othersVotesSeen: a source preview's page, form, POST and " +
+      "apply, the edit link (mayEditSource) and the review page's latest-change line (latestChange): its voted and unvoted " +
+      "files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
     "app/controllers/RoundSourceController.scala" -> (1, "a source preview's proposed file list (V120): its preview page's " +
       "visibility, 404 to a juror of the open round"),
     "app/views/roundStat.scala.html" -> (1, "the statistics' comments report link: the viewer's own list in an open round they judge"),

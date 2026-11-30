@@ -87,8 +87,10 @@ Open the round from the rounds list: its number is a link. On an existing round 
 - **Leave out conflicts of interest**, see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts);
 - **Add extra files** and **Distribute N new files**.
 
-The rest of the form is shown but can't be changed: the files' filters, the rating type and the
-file distribution. To start over, create another round. The panel **Jurors** shows each
+The rest of the form is shown but can't be changed here: the files' filters, the rating type and the
+file distribution. A distributed round's source and filters are changed with **Edit source and
+filters…** beside its source, which previews the change first, see [Changing the files of a running
+round](round-files.md#a-edit-source). To start over, create another round. The panel **Jurors** shows each
 juror's counts, as the [statistics page](statistics.md#o-statistics) does.
 
 **Cancel** leaves without saving anything.

@@ -1,7 +1,9 @@
 # Choosing a round's files
 
 Choose a file source, then use **Filters** and the other controls to narrow the round's files. (On
-a round whose source can no longer be changed, the filters are under **Media filtering**.)
+a round whose source can no longer be changed on its form, the filters are under **Media
+filtering**; a running round's source and filters are changed with
+[Edit source and filters](#a-edit-source).)
 
 <a id="a-choose-files"></a>
 ## Choosing the round's files
@@ -316,3 +318,85 @@ distribution of these files to the round's jurors, by the same filters as before
 
 The round keeps its own settings. For example, a next round whose files were taken from this
 round by its score keeps the rule it started with.
+
+<a id="a-edit-source"></a>
+## Changing the files of a running round
+
+Once a round is distributed (open or stopped for its jurors, not finalized or cancelled), its form
+shows the source and the filters read only, and its **Filters** point to the link. To change them, use **Edit source and filters…** beside
+the round's source, at the top of the round form (above its fields) or on its [review
+page](round-review.md#a-review). The link is there for the contest's admins and root, not for organizers, and not for an admin who is a juror
+of the round while it is open (who sees only their own votes there: the page tells them so, and
+another admin, or root, changes the round's files).
+
+1. **Edit.** The page shows the round's **File source** and **Filters**, as for a new round. Change
+   them and press **Preview the change**. The round's other settings (its name, conflicts of
+   interest, extra files, jurors) keep their own controls on the round form. A [file
+   list](#a-file-list) can be chosen or changed too: the preview looks its lines up on Commons, and
+   links them by status (not found, not eligible, all), as the review page links a list round's.
+   Applying it makes that list the round's source.
+2. **Preview.** A preview runs in the background and changes nothing: not the round's files, its
+   settings or its jurors' tasks. One preview of a round runs at a time: while another admin's runs,
+   yours is not started and the form says so; preview yours when it has finished. When it is done, it shows the files before and after (with the
+   voted files kept, and with them disqualified), the settings before and after, the rounds the
+   change affects, and the files by what would happen to them: **Added**; **Leaving, no votes**
+   (with their open tasks); **Leaving, voted**; **Conflicts of interest** (not removed here: they
+   have their own page); **Kept: upload time not checked**; **Added by hand or list** (kept);
+   **Already disqualified** (they stay disqualified, even if they match again); **Deleted on
+   Commons**; **Unchanged**. Older files of the round (from before the tool recorded how a file was
+   added) are judged like any other and marked "older entry".
+3. **Apply.** <a id="a-apply-source"></a>Under the counts, **Apply this change** repeats what the
+   change does, with the number of cast votes of the voted files that no longer match, and warns
+   about the rounds that take files from this round (their files and votes don't change; their next
+   **Distribute new files** takes only files still in this round), the rounds that leave this
+   round's files out (their files don't change; their next **Distribute new files** also leaves out
+   the files added here), and the results (disqualified files' votes no longer count). Pressing
+   **Apply the change** starts a job:
+   - the round is paused for its jurors while it runs, and is open or stopped again as it was
+     when it ends (if someone starts or stops it meanwhile, that choice stays);
+   - <a id="a-apply-out-of-date"></a>the round is checked again first; if it changed since the
+     preview (a file that would leave without votes got a vote, its source or settings changed, or
+     the files that would leave are not the same), nothing changes: the job ends as "Not applied:
+     the round changed since this preview", the round is open or stopped again as it was, the
+     round's change log notes it with your reason, and the page offers only **Preview again**
+     (no Retry, which would find the same);
+   - files without votes leave the round with their open tasks; the voted files that no longer
+     match stay or are disqualified, as you chose; nothing is deleted: a file that leaves is
+     disqualified with the code "source", its votes and tasks kept aside;
+   - files the change adds are given to the jurors by a **Distribute new files** that follows.
+
+   The preview page shows the job while it runs, then what it did: the files that left, the voted
+   files disqualified or kept, the files kept because their upload time is not checked yet, and any
+   file that got its first vote after the check (kept or disqualified with the voted files, never
+   lost); then the **Distribute new files** job. An applied preview is not called out of date: its
+   own change is what changed the round.
+   - <a id="a-apply-voted"></a>**Voted files that no longer match** (asked only when there are
+     some, with nothing chosen for you): **Keep them in the round, with their votes**, or
+     **Disqualify them**: they leave the round and their cast votes are set aside, so the round's
+     results no longer count them.
+   - <a id="a-apply-reason"></a>**Reason for the change** (required, at most 255 characters): kept
+     with the change in the round's change log, with your name, and shown there as "Reason: …"
+     ([Changes to a round](statistics.md#o-round-changes)).
+
+The apply is refused, with nothing changed, while the round or a round linked to it (one taking its
+files or leaving them out) has a job running, while the round's jurors couldn't take the added
+files, and when the preview is out of date. An out-of-date preview (a newer preview, a changed
+source or settings, files added to the round since, a vote since on a file that would leave without
+votes, or the round no longer distributed) says why and shows
+**Preview again**, which previews the same change against the round as it is now (for a file list,
+while its preview's list is kept: a newer preview replaces it, and then you start from **Edit source
+and filters…**).
+
+While the change runs, **Cancel** on its job stops it before anything is saved; once the change is
+saved it can only finish, or, after a failure, be retried from where it stopped (**Retry**). While
+a saved change waits for its Retry, the round's form can't be saved and no other change of its
+files starts: the round form and the review page say so in place of **Edit source and filters…**,
+with the job's number and reference. If a Retry can't finish it, give those to the tool's
+administrators. If a Retry is no
+longer possible (the round's source or settings changed since), **root** can **Abandon** the change
+on the Rounds page, with a reason: the change stays partly applied, the files it removed stay
+disqualified with their votes aside, and the round's files can be changed again.
+
+The review page shows the round's latest change of source and filters, with a link to its preview:
+the contest's organizers open it read only, without the apply form. A change previewed after the
+latest apply, and not applied, has a line and a link of its own there.

@@ -46,8 +46,13 @@ object RoundChanges {
       * partly applied, the files it removed staying out ([[services.distribution.RoundMembershipService.abandon]]).
       */
     val SourceEditAbandoned = "source_edit_abandoned"
+    /** R4's apply ended out of date: the round changed since the preview, nothing changed (no setting in the entry;
+      * the job, the preview and what changed in its detail, the admin's reason as its comment).
+      */
+    val SourceEditOutOfDate = "source_edit_out_of_date"
 
-    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned)
+    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
+      SourceEditOutOfDate)
   }
 
   /** The track label (V115, round lineage slice A): its change is an entry of its own kind,
