@@ -179,10 +179,12 @@ GET         /admin/rounds/:id/jurors                                            
 POST        /admin/rounds/:id/distribute                                            @controllers.RoundReviewController.distribute(id: Long)
 # a distributed round's source and filters previewed (R2b, round_source_preview jobs): the form and its POST by the
 # round's contest's admins (a real row or account reach) and root; the preview for them and its organizers (read only).
-# No page links here until R4 can apply the change (R2b plan, decision 2)
+# Linked from the round form and the review page ("Edit source and filters…"); the apply POST (R4 A2) for the same
+# admins, queueing a round_membership job.
 GET         /admin/rounds/:id/source/edit                                           @controllers.RoundSourcePreviewController.edit(id: Long)
 POST        /admin/rounds/:id/source/preview                                        @controllers.RoundSourcePreviewController.preview(id: Long)
 GET         /admin/rounds/:id/source/preview/:jobId                                 @controllers.RoundSourcePreviewController.page(id: Long, jobId: Long, show: String ?= "added", page: Int ?= 1)
+POST        /admin/rounds/:id/source/apply/:jobId                                   @controllers.RoundSourcePreviewController.applyChange(id: Long, jobId: Long)
 # adding a juror to a running round (round_rebalance jobs): the page and its POST, by the round's contest's admins and root
 GET         /admin/rounds/:id/add-juror                                             @controllers.RoundJurorsController.addPage(id: Long, juror: Option[Long] ?= None)
 POST        /admin/rounds/:id/add-juror                                             @controllers.RoundJurorsController.add(id: Long)

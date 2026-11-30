@@ -1,5 +1,5 @@
 // A distributed round's source preview (R2b, docs/plans/2026-11-30-round-source-preview.md), reached by
-// its routes: no page links to it until R4 can apply a change (decision 2). As the contest's admin: the
+// its routes (the review page's "Edit source and filters…" and the apply: source-apply.spec.js). As the contest's admin: the
 // source edit form (the round form's File source and Filters), "Preview the change" queues a preview
 // job and lands on its page, which shows its progress, then the counts before and after, the settings
 // and the categories' tabs (links, aria-current on the one shown); the organizer sees the same page

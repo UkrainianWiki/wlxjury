@@ -116,6 +116,9 @@ class RoundReviewController @Inject() (
             // category), read only then, not on each view while the files are being matched
             contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
             source = source,
+            // a distributed round's "Edit source and filters…" (R2b, R4), and its latest change of them, linked
+            sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
+            sourceChange = RoundSourcePreviewController.latestChange(user, round),
             // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
             // checked files it left out (decided 2026-11-29: skip and report); a Commons category round's, of the
             // version it shows while a newer reading isn't done (R6b, the maintainer's decision of 2026-11-30)
@@ -445,6 +448,10 @@ final case class RoundReview(
     showNote: Boolean = false,
     /** The files its upload-date rule left out in its latest fill (V121): a round with a rule only. */
     uploadsLeftOut: Option[services.distribution.UploadTally] = None,
+    /** Beside its source: "Edit source and filters…", or why not ([[RoundSourcePreviewController.sourceEditState]]). */
+    sourceEdit: Option[SourceEditState] = None,
+    /** Its latest change of source and filters, for a viewer who sees other jurors' votes in it. */
+    sourceChange: Option[SourceChange] = None,
     /** Its latest job's files also added to the contest's files (R6a), if it did any, and whether the box was
       * ticked but the contest's files are a shared category (none added).
       */

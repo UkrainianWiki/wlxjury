@@ -459,12 +459,14 @@ object RoundSourceSnapshot {
 
   /** The round's list as saved (its non-empty lines), for the form. */
   def inputOf(roundId: Long): Option[String] =
-    DistributionSource.currentSource(roundId)(AutoSession).collect { case (id, "list") => id }.map { id =>
+    DistributionSource.currentSource(roundId)(AutoSession).collect { case (id, "list") => id }.map(versionInput)
+
+  /** A list version's lines as submitted (a source preview's proposed version: its "Preview again" posts them). */
+  def versionInput(sourceId: Long): String =
     DB.readOnly { implicit session =>
-      sql"SELECT submitted FROM round_source_input WHERE source_id = $id ORDER BY line_number"
+      sql"SELECT submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
         .map(_.string(1)).list().mkString("\n")
     }
-  }
 
   // ── a list version's page (RoundSourceController.browse) ────────────────────
 

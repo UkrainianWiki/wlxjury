@@ -29,10 +29,34 @@
     @for(source <- r.source) {
         <p id="round-review-source">
             @snippets.roundSource(source)
-            @* R2b: a distributed round's "Edit source and filters…" (routes.RoundSourcePreviewController.edit, for
-               the users Secured.realAdminOf lets in) goes here, beside its source, in the release whose R4 can apply
-               the change: no link before (R2b plan, decision 2) *@
+            @* a distributed round's "Edit source and filters…" (R2b, R4), beside its source, for those who may change
+               it (RoundSourcePreviewController.sourceEditState: a real admin or root who sees its other jurors' votes),
+               or, while a change of its files is half applied, what to do (round/sourceEditNote) *@
+            @views.html.round.sourceEditNote(r.round.getId, r.round.number, r.sourceEdit, "round-review")
         </p>
+    }
+    @* its latest change of source and filters, linking its preview (read only to its organizers): for those who see
+       its other jurors' votes (RoundSourcePreviewController.latestChange) *@
+    @for(change <- r.sourceChange) {
+        <p id="round-review-source-change" data-preview="@change.previewJobId">
+            @Messages(change.apply match {
+                case None => "round.review.source.change.previewed"
+                case Some(a) if services.distribution.RoundMembershipHandler.outOfDate(a).isDefined => "round.review.source.change.out.of.date"
+                case Some(a) if a.isDone => "round.review.source.change.applied"
+                case Some(a) if a.isActive => "round.review.source.change.running"
+                case Some(a) if a.isFailed => "round.review.source.change.failed"
+                case Some(a) if services.distribution.RoundMembershipHandler.stateOf(a).abandonedBy.isDefined => "round.review.source.change.abandoned"
+                case Some(_) => "round.review.source.change.cancelled"
+            }, change.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
+            <a class="text-decoration-underline" href="@routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId)">@Messages("round.review.source.change.view")</a>
+        </p>
+        @* a change previewed since the apply above, not applied: reached from here too (F24) *@
+        @for(newer <- change.newer) {
+            <p id="round-review-source-newer" data-preview="@newer.previewJobId">
+                @Messages("round.review.source.change.newer", newer.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
+                <a class="text-decoration-underline" href="@routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId)">@Messages("round.review.source.change.view")</a>
+            </p>
+        }
     }
     @* its upload-date rule (V121, R3a): the window's days and timezone, and what it left out: a list's by its
        files' dispositions (its page lists them), any other round's by its latest fill *@

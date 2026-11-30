@@ -79,6 +79,9 @@
                                 <input type="file" class="form-control" id="sourceFile" name="sourceFile"
                                     accept=".csv,.tsv,.txt,text/plain" aria-describedby="sourceFile-help">
                                 <div class="form-text" id="sourceFile-help">@Messages("round.source.csv.help")</div>
+                                @* shown by round-form-draft.js when a restored draft had a file chosen: a browser
+                                   never lets a page choose a file, so it has to be chosen again *@
+                                <p class="form-text text-danger mb-0" id="sourceFile-again" data-round-draft-file-again="sourceFile" hidden>@Messages("round.form.draft.file.again")</p>
                             </div>
                         </div>
                         @bs.checkbox(field = editRoundForm("listToContest"),

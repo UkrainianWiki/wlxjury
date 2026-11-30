@@ -18,8 +18,11 @@ Videos play in the large view.
 <a id="j-monument-page"></a>
 ## The monument's page
 
-In a monuments contest, the monument's box in **File details** ends with one line: the
-monument's id, **Gallery N** and **Page →**, for example `46-233-0012 · Gallery 2 · Page →`.
+In a monuments contest, the monument's box in **File details** starts with the monument's
+region and settlement, its name and its location. A monument of a special nomination that has
+ids of its own is placed by the nomination's name and, where its id gives one, the region, not by
+its id's first number. The box ends with one line:
+the monument's id, **Gallery N** and **Page →**, for example `46-233-0012 · Gallery 2 · Page →`.
 **Page →** opens the monument's page:
 
 - its name, place, year and type, as its Wikipedia list has them;

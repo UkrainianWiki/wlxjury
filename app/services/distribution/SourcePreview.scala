@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{Round, RoundImageJdbc}
+import db.scalikejdbc.{Round, RoundImageJdbc, VoteJdbc}
 import org.intracer.wmua.{BinaryOrder, RejectedMode}
 import play.api.libs.json._
 import scalikejdbc.{AutoSession, DBSession}
@@ -82,6 +82,9 @@ object SourcePreview {
     */
   final case class Digest(count: Long = 0L, h1: Long = 0L, h2: Long = 0L) {
     def add(id: Long): Digest = Digest(count + 1, h1 + Digest.h1(id), h2 + Digest.h2(id))
+
+    /** The digest of both digests' files together (the sums are order-independent). */
+    def plus(other: Digest): Digest = Digest(count + other.count, h1 + other.h1, h2 + other.h2)
   }
 
   object Digest {
@@ -168,6 +171,23 @@ object SourcePreview {
       preview.proposedSource == now.proposedSource && preview.baseSettings == now.baseSettings &&
       preview.proposedSettings == now.proposedSettings &&
       Category.Removals.forall(c => preview.digests.getOrElse(c, Digest.empty) == now.digests.getOrElse(c, Digest.empty))
+
+  /** What differs between a preview's fingerprint and one taken now ([[matches]] false), as [[Stale]] keys, in this
+    * order: the source (either version), the settings (either hash), the votes (the removals' files the same
+    * together, moved between "no votes" and "voted"), the files (the removals' files not the same). Empty when they
+    * match. R4's apply records them when it ends out of date (it adds [[Stale.Votes]] from the votes themselves).
+    */
+  def changes(preview: Fingerprint, now: Fingerprint): Seq[String] = {
+    def removals(fp: Fingerprint) = Category.Removals.map(c => fp.digests.getOrElse(c, Digest.empty))
+    val together = Seq(preview, now).map(fp => removals(fp).foldLeft(Digest.empty)(_ plus _))
+    Seq(
+      Option.when(preview.roundId != now.roundId || preview.baseSource != now.baseSource ||
+        preview.proposedSource != now.proposedSource)(Stale.Source),
+      Option.when(preview.baseSettings != now.baseSettings || preview.proposedSettings != now.proposedSettings)(Stale.Settings),
+      Option.when(together.head == together(1) && removals(preview) != removals(now))(Stale.Votes),
+      Option.when(together.head != together(1))(Stale.Files)
+    ).flatten
+  }
 
   object Phase {
     /** A list's proposed version looked up on Commons (R2b PR 2, V120); any other source moves on at once. */
@@ -293,6 +313,13 @@ object SourcePreview {
   def excludeCoiOf(job: Job): Boolean = (job.params \ "excludeCoi").asOpt[Boolean].getOrElse(false)
   def filtersOf(job: Job): JsObject = (job.params \ "filters").asOpt[JsObject].getOrElse(Json.obj())
 
+  /** The round as the preview found it: `stored` with the filters and conflict-of-interest choice it was previewed
+    * against (`params.baseFilters`); None for a preview from before they were kept.
+    */
+  def baseRoundOf(job: Job, stored: Round): Option[Round] =
+    (job.params \ "baseFilters").asOpt[JsObject].map(f =>
+      withFiltersJson(stored, f, (job.params \ "baseExcludeCoi").asOpt[Boolean].getOrElse(stored.excludeCoi)))
+
   /** The round the job previews: `stored` with the job's filters and conflict-of-interest choice, canonical. */
   def proposedOf(job: Job, stored: Round): Round =
     withFiltersJson(stored, filtersOf(job), excludeCoiOf(job))
@@ -316,12 +343,18 @@ object SourcePreview {
     services.SettingsHash.of(services.RoundService.canonicalSettings(round, previous, currentMode(round)))
   }
 
+  /** The round's latest done preview, if any (a newer one running, failed or cancelled skipped). */
+  def latestDonePreview(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+    JobJdbc.latestOfSubjectWithStatus(Kind, SubjectType, roundId, services.jobs.JobStatus.Done)
+
   /** The round's latest preview job, if any. */
   def latestPreview(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
     JobJdbc.latestBySubjects(Kind, SubjectType, Seq(roundId)).get(roundId)
 
-  /** Why a done preview is out of date (§5), each a message key; none: current. Votes are not checked
-    * here (only at apply).
+  /** Why a done preview is out of date (§5), each a message key; none: current. Votes: a file the preview removes
+    * as having none got one since ([[votedSince]]: its first [[MaxIds]] such files, read now; the apply's recheck
+    * compares every one). A vote on a file the preview keeps, or on one it removes as voted, changes nothing it
+    * removes.
     */
   def staleness(job: Job, round: Round)(implicit session: DBSession = AutoSession): Seq[String] = {
     val roundId = round.getId
@@ -336,9 +369,18 @@ object SourcePreview {
       Option.when(JobJdbc.ranSince(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
         RoundDistributionHandler.Mode.Distribute, stateOf(job).attemptStart.getOrElse(job.createdAt.toEpochMilli),
         newerThan = Option.when(stateOf(job).attemptStart.isEmpty)(job.id)))(Stale.Fill),
+      Option.when(votedSince(job, round))(Stale.Votes),
       // no longer distributed; a move between active and paused is not a change
       Option.when(!editable(round))(Stale.NotDistributed)
     ).flatten
+  }
+
+  /** Whether a file the preview removes as having no votes (its kept ids, the first [[MaxIds]]) has work recorded now
+    * ([[VoteJdbc.workRecorded]]: a cast vote, one set aside, or a criteria mark): the apply would no longer match.
+    */
+  def votedSince(job: Job, round: Round)(implicit session: DBSession = AutoSession): Boolean = {
+    val unvoted = stateOf(job).diff.ids(Category.Unvoted)
+    unvoted.nonEmpty && VoteJdbc.workRecorded(round.getId, unvoted, round.hasCriteria).nonEmpty
   }
 
   /** The "out of date" banner's reasons. */
@@ -347,8 +389,14 @@ object SourcePreview {
     val Source = "round.source.preview.stale.source"
     val Settings = "round.source.preview.stale.settings"
     val Fill = "round.source.preview.stale.fill"
+    /** A file the preview removes as having no votes got one since. */
+    val Votes = "round.source.preview.stale.votes"
+    /** The files the preview removes are not the same now (categories, conflicts of interest, files deleted): found
+      * by R4's apply's recheck only.
+      */
+    val Files = "round.source.preview.stale.files"
     val NotDistributed = "round.source.preview.stale.not.distributed"
-    val All: Seq[String] = Seq(Newer, Source, Settings, Fill, NotDistributed)
+    val All: Seq[String] = Seq(Newer, Source, Settings, Fill, Votes, Files, NotDistributed)
   }
 
   /** The older rows of a round (from before V84, or found missing by the image check): marked in the lists. */
