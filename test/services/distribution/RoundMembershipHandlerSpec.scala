@@ -692,6 +692,9 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       val pv = previewOf(s, r, minSize, by = admin)
       s.membership.failAtRemove = Some(2)
       val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      // a failure that needn't repeat (not a crash, nor its final check): its Retry would finish it
+      DB.autoCommit(implicit autoSession => sql"""UPDATE job SET error = ${services.jobs.JobError(
+        RoundMembershipHandler.MissingKey, Seq(r.toString)).encode} WHERE id = ${failed.id}""".update())
       val asAdmin = s.edits.abandon(admin, failed.id, "Stuck")
       // its Retry still possible: refused
       val whileRetryable = s.edits.abandon(root, failed.id, "Stuck")
@@ -714,6 +717,32 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (again must beAnInstanceOf[SourcePreviewService.Started]) and (roundState(r) === OpenState) and
         // an abandoned job is no longer failed: a second Abandon refused
         (s.edits.abandon(root, failed.id, "Again") === RoundMembershipService.Refused(RoundMembershipHandler.AbandonNotKey))
+    }
+
+    "be the last resort of a failure that repeats, a Retry possible or not: a crashed step, or its final check" in {
+      Seq("crashed", "invariants").map { how =>
+        SharedTestDb.truncateAll()
+        val s = new Setup(chunkRows = 3)
+        val (contest, jurors, admin) = contestOf()
+        val root = User.create(User("Root", "root@example.com", isRoot = true))
+        val r = openRound(s, contest, jurors)
+        val pv = previewOf(s, r, minSize, by = admin)
+        if (how == "crashed") s.membership.failAtRemove = Some(2)
+        // its final check fails: a vote row of a file the change removed (invariant 1), after the change was saved
+        else s.membership.afterPhases(RoundMembershipHandler.Phase.Remove) = () =>
+          // by hand, as a broken writer would (the guarded writers refuse a vote of a disqualified file)
+          DB.autoCommit(implicit autoSession =>
+            sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, ${jurors.head.getId}, $r, 0)".update(): Unit)
+        val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+        val retryPossible = DB.readOnly(implicit autoSession => RoundMembershipHandler.retryPossible(failed, round(r)))
+        val abandoned = s.edits.abandon(root, failed.id, "It keeps failing")
+        (failed.status aka how must_== JobStatus.Failed) and
+          (failed.failure.map(_.key) must beSome(if (how == "crashed") services.jobs.JobError.CrashedKey
+            else RoundRebalanceHandler.InvariantsKey)) and
+          (retryPossible must beTrue) and (abandoned must beAnInstanceOf[RoundMembershipService.Started]) and
+          (JobJdbc.findById(failed.id).map(_.status) must beSome(JobStatus.Cancelled)) and
+          (RoundMembershipHandler.halfApplied(r) must beNone) and (roundState(r) === OpenState)
+      }.reduce(_ and _)
     }
 
     "be refused for a job failed before saving its change, which Cancel ends" in {
@@ -829,6 +858,50 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (DistributionSource.currentSource(r) === proposedVersion.map(_ -> "list")) and
         (sourceDq(r) === Seq(7L)) and ((fill.params \ "sourceId").asOpt[Long] === proposedVersion) and
         (RoundDistributionHandler.imagesAdded(fill) === 1L) and (ins(r).toSet === Set(5L, 6L, 8L))
+    }
+  }
+
+  "a list's change with an upload-date rule" should {
+    "record a new file's first upload from Commons, give it its shared row and fill it; leave one outside the dates out" in {
+      val (contest, jurors, admin) = contestOf()
+      val inside = java.time.Instant.parse("2026-05-10T12:00:00Z")
+      val early = java.time.Instant.parse("2026-04-10T12:00:00Z")
+      def file(i: Long, at: Option[java.time.Instant]) = services.imports.FakeFile(images(Seq(i)).head,
+        firstUpload = at.map(a => services.imports.CommonsSource.FirstUpload(Some(a), Some("Uploader"))))
+      // Commons has files 1-12 (stored) and 13, 14 (not stored); the preview's doesn't answer their first uploads,
+      // the apply's does: 13 inside the dates, 14 before them
+      val silent = new Setup(commons = new services.imports.FakeCommonsSource(((1L to 14L).map(file(_, None)))))
+      val answering = new Setup(commons = new services.imports.FakeCommonsSource(
+        (1L to 12L).map(file(_, None)) ++ Seq(file(13L, Some(inside)), file(14L, Some(early)))))
+      def titles(ids: Long*) = ids.map(i => images(Seq(i)).head.title).mkString("\n")
+      val r = silent.rounds.submit(Round(None, 0, Some("L"), contest.getId, active = true, rates = Round.binaryRound),
+        jurors.map(_.getId), createdBy = admin.id, review = false, explicitSource = Some("list"),
+        sourceList = Some(titles(5, 6))).round.getId
+      DB.autoCommit(implicit autoSession =>
+        sql"UPDATE images SET first_upload_ms = ${inside.toEpochMilli}, first_upload_checked = TRUE".update())
+      val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
+        java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      val pv = JobJdbc.findById(silent.previews.start(proposed(round(r), identity), "list", admin.id, Some(titles(5, 6, 13, 14)))
+        .asInstanceOf[SourcePreviewService.Started].job.id).get
+      val version = RoundSourceSnapshot.proposedOf(pv.id).get
+      def dispositions = DB.readOnly(implicit autoSession =>
+        sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $version AND page_id IN (13, 14) ORDER BY page_id"
+          .map(rs => rs.long(1) -> rs.string(2)).list())
+      def sharedRows = DB.readOnly(implicit autoSession =>
+        sql"SELECT page_id, first_upload_checked FROM images WHERE page_id IN (13, 14) ORDER BY page_id"
+          .map(rs => rs.long(1) -> rs.boolean(2)).list())
+      val atPreview = (dispositions, sharedRows, SourcePreview.stateOf(pv).unchecked)
+      val job = started(answering.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "New files"))
+      val fill = fills(r).last
+      (pv.status === JobStatus.Done) and
+        // the preview: both not checked, no shared row (a preview keeps them in its version only)
+        (atPreview === ((Seq(13L -> "unknown", 14L -> "unknown"), Nil, 2L))) and (job.status === JobStatus.Done) and
+        // the apply's lookup decided them in the version; its commit gave the one inside the dates its shared row
+        (dispositions === Seq(13L -> "eligible", 14L -> "early")) and (sharedRows === Seq(13L -> true)) and
+        (DistributionSource.currentSource(r) === Some(version -> "list")) and
+        ((fill.params \ "sourceId").asOpt[Long] === Some(version)) and
+        (ins(r).toSet === Set(5L, 6L, 13L)) and (RoundImageInvariants.violations(r) must beEmpty)
     }
   }
 }
