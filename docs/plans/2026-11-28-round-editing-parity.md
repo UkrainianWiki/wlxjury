@@ -316,7 +316,10 @@ carries `uploadFirstDay`, `uploadLastDay` and `timezone`; they are read-only the
 ignore them; the derived Tapir schema shares one case class for input and output, so they stay in the
 input schema, documented as ignored in `docs/api.md`). A contest whose stored timezone this Java
 doesn't know reads as `Europe/Kyiv`, its older name `Europe/Kiev` on old time zone data, else UTC,
-logged once.
+logged once. With R2b's source preview (#253): the preview evaluates with the same rule
+(`eligibleFilter` in its rankings and windows) and the round's own saved window (its form shows the
+rule read only), and `RoundService.canonicalSettings` includes the window (mode, start, end, zone),
+so a changed rule or window makes a preview stale.
 
 **V121 deploy notes.** Columns on `contest_jury` and `round` added instantly, and the
 `round_source_file` disposition CHECK replaced in one statement (a copy of that small table). V120 is

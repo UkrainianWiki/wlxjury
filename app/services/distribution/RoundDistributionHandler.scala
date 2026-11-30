@@ -482,7 +482,7 @@ class RoundDistributionHandler @Inject() (
   /** [[eligible]] as a filter, for the top-N's ranking and the cut picker: with `tally`, the files its
     * rule left out added to it (by page id: each file once, whatever rows of it the ranking read).
     */
-  private def eligibleFilter(c: Context, tally: Option[mutable.LinkedHashMap[Long, (String, UploadWindow.Decision)]] = None)(
+  private[distribution] def eligibleFilter(c: Context, tally: Option[mutable.LinkedHashMap[Long, (String, UploadWindow.Decision)]] = None)(
       implicit session: DBSession): Seq[ImageWithRating] => Seq[ImageWithRating] =
     if (c.upload.isEmpty) c.filter
     else files => {

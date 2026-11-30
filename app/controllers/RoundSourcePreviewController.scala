@@ -182,7 +182,8 @@ class RoundSourcePreviewController @Inject() (
     bound.value match {
       case None => refusedForm(user, stored, bound, None)
       case Some(edit) =>
-        val posted = edit.round
+        // the round's own upload-date rule (V121): its form shows it read only, so the cut is ranked by it
+        val posted = edit.round.copy(uploadWindow = stored.uploadWindow)
         val roundId = stored.getId
         lazy val listNotChosen = !edit.sourceMode.contains("list") && edit.sourceFileList.exists { list =>
           list.trim.nonEmpty && !RoundSourceSnapshot.inputOf(roundId).exists(RoundSourceSnapshot.sameLines(_, list))
@@ -202,7 +203,7 @@ class RoundSourcePreviewController @Inject() (
             try {
               // a top N inside a tie refused, its picker shown; ranked without the round's disqualified
               // files, as a re-apply ranks (D17)
-              val (cutRound, _) = RoundController.checkCut(roundsService, posted, Some(roundId))
+              val (cutRound, _) = RoundController.checkCut(roundsService, posted, Some(roundId), edit.uploadSaveAnyway)
               val canonical = RoundService.withFilters(stored, cutRound).withFixedCategories.withCanonicalCategoryRule
               val prevRounds = RoundDistributionHandler.previousRounds(canonical)
               if (canonical.previousIds.exists(_ >= roundId))
