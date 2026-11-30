@@ -507,12 +507,14 @@ class RoundDistributionHandler @Inject() (
     */
   private def eligible(c: Context, files: Seq[ImageWithRating], list: Boolean = true)(implicit
       session: DBSession): (Seq[ImageWithRating], UploadTally) = {
-    val (passed, leftOut) = decided(c, files, list)
+    val (passed, leftOut) = decided(c, files, list, unknownPasses = false)
     (passed, UploadTally.of(leftOut))
   }
 
-  /** [[eligible]]'s files taken, and those its upload-date rule left out (page id, title, decision). */
-  private def decided(c: Context, files: Seq[ImageWithRating], list: Boolean)(implicit
+  /** [[eligible]]'s files taken, and those its upload-date rule left out (page id, title, decision). `unknownPasses`:
+    * a file whose first upload is not checked yet is taken too (and not left out).
+    */
+  private def decided(c: Context, files: Seq[ImageWithRating], list: Boolean, unknownPasses: Boolean)(implicit
       session: DBSession): (Seq[ImageWithRating], Seq[(Long, String, UploadWindow.Decision)]) = {
     val passed = c.filter(files)
     c.upload match {
@@ -521,20 +523,24 @@ class RoundDistributionHandler @Inject() (
         val ids = passed.map(_.pageId).distinct
         val known = c.listSource.filter(_ => list).fold(DistributionSource.firstUploadsOf(ids))(
           DistributionSource.listFirstUploadsOf(_, ids))
+        def takes(d: UploadWindow.Decision) = d == UploadWindow.InWindow || (unknownPasses && d == UploadWindow.Unknown)
         val each = passed.map(f => (f, window.decide(known.get(f.pageId))))
-        (each.collect { case (f, UploadWindow.InWindow) => f },
-          each.collect { case (f, d) if d != UploadWindow.InWindow => (f.pageId, f.image.title, d) })
+        (each.collect { case (f, d) if takes(d) => f },
+          each.collect { case (f, d) if !takes(d) => (f.pageId, f.image.title, d) })
     }
   }
 
   /** [[eligible]] as a filter, for the top-N's ranking and the cut picker: with `tally`, the files its
-    * rule left out added to it (by page id: each file once, whatever rows of it the ranking read).
+    * rule left out added to it (by page id: each file once, whatever rows of it the ranking read). `unknownPasses`:
+    * the date rule taken as passed by a file whose first upload is not checked yet (the source preview's and R4's
+    * "upload time not checked: kept", which must pass every other rule).
     */
-  private[distribution] def eligibleFilter(c: Context, tally: Option[mutable.LinkedHashMap[Long, (String, UploadWindow.Decision)]] = None)(
+  private[distribution] def eligibleFilter(c: Context, tally: Option[mutable.LinkedHashMap[Long, (String, UploadWindow.Decision)]] = None,
+      unknownPasses: Boolean = false)(
       implicit session: DBSession): Seq[ImageWithRating] => Seq[ImageWithRating] =
     if (c.upload.isEmpty) c.filter
     else files => {
-      val (passed, leftOut) = decided(c, files, list = true)
+      val (passed, leftOut) = decided(c, files, list = true, unknownPasses)
       tally.foreach(t => leftOut.foreach { case (id, title, d) => if (!t.contains(id)) t(id) = (title, d) })
       passed
     }

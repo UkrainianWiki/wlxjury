@@ -186,6 +186,7 @@ object SourcePreview {
     * @param ranked      a top-N's files, ranked as a re-apply ranks (the round's disqualified files skipped, D17), ascending
     * @param rankedPlain the same top-N ranked without skipping them, as "Count new files" ranks: the replacements' sub-count
     * @param rankedNoCoi the top-N ranked without leaving out the conflicts of interest (only with some): the COI category
+    * @param rankedUnknownPass a dated top-N ranked with the date rule passed by files not checked yet: the `unchecked` category
     * @param seen        rows and candidates read (the progress)
     * @param total       pass B's rows, for the progress
     * @param inRows      the round's rows `in` it: "before"
@@ -200,6 +201,9 @@ object SourcePreview {
       ranked: Seq[Long] = Nil,
       rankedPlain: Seq[Long] = Nil,
       rankedNoCoi: Option[Seq[Long]] = None,
+      // a top N with an upload-date rule ranked with that rule taken as passed by a file not checked yet: the
+      // members "upload time not checked: kept" must be in it (they pass every other rule)
+      rankedUnknownPass: Option[Seq[Long]] = None,
       seen: Long = 0L,
       total: Option[Long] = None,
       inRows: Long = 0L,

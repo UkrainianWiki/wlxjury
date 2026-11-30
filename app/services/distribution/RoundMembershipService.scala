@@ -25,7 +25,9 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     * ([[RoundMembershipHandler.refusal]], then): a reason not given or longer than
     * [[RoundMembershipHandler.ReasonMaxLength]] (trimmed; stored as the change log's comment, never logged); a
     * preview with voted removals and no `voted` choice; added files and jurors that can't take them
-    * ([[DistributeImages.checkJury]]).
+    * ([[DistributeImages.checkJury]]); the round's latest source edit failed after saving its change
+    * ([[RoundMembershipHandler.HalfAppliedKey]]: its Retry finishes it first). Without voted removals `voted` is
+    * `keep` whatever is given.
     *
     * @param voted [[RoundMembershipHandler.Voted]]: what happens to the voted files that leave
     */
@@ -58,6 +60,8 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     // read again under the locks
     val fresh = Round.findById(roundId).getOrElse(refuse(PreviewKey))
     val preview = JobJdbc.findById(previewJobId).getOrElse(refuse(PreviewKey))
+    // its latest source edit failed after saving its change: that one is retried first
+    RoundMembershipHandler.halfApplied(roundId).foreach(_ => refuse(HalfAppliedKey, Seq(fresh.number.toString)))
     RoundMembershipHandler.refusal(fresh, preview, SourcePreview.proposedOf(preview, fresh), stale = true)
       .foreach(e => refuse(e.key, e.args))
     val st = SourcePreview.stateOf(preview)
@@ -67,7 +71,8 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     if (st.diff.count(SourcePreview.Category.Added) > 0 || st.unchecked > 0)
       try DistributeImages.checkJury(fresh, User.distributionJurors(roundId))
       catch { case _: IllegalArgumentException => refuse(JuryKey, Seq(fresh.number.toString)) }
-    val choice = voted.getOrElse(Voted.Keep)
+    // no voted removal: nothing to disqualify, whatever was posted
+    val choice = if (votedRemovals == 0) Voted.Keep else voted.getOrElse(Voted.Keep)
     val job = jobs.enqueue(NewJob(
       kind = Kind,
       contestId = Some(fresh.contestId),

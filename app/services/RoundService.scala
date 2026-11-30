@@ -323,6 +323,8 @@ class RoundService @Inject() (
       topUpWaiting: Boolean = false
   ): DistributionStart = {
     val round = dao.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
+    // not while a change of its files is half applied (R4: its source edit failed after saving it): its Retry first
+    services.distribution.RoundMembershipHandler.requireNotHalfApplied(round)
     val latest = distributionJob(roundId)
     latest match {
       case Some(j) if j.isActive => AlreadyRunning(j)
