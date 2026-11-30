@@ -274,7 +274,10 @@ class RoundSourcePreviewController @Inject() (
       tab = tab,
       pager = pager,
       files = { val found = ImageJdbc.findByPageIds(ids); ids.flatMap(found.get) },
-      tasks = if (removals) VoteJdbc.taskCounts(round.getId, ids) else Map.empty,
+      // every juror's tasks and votes of a file: only for a viewer who sees other jurors' votes (not a juror of the
+      // open round), as the galleries (GalleryService.othersVotesVisible); the tiles show none otherwise
+      tasks = if (removals && services.GalleryService.othersVotesVisible(user, round)) VoteJdbc.taskCounts(round.getId, ids)
+        else Map.empty,
       addedHow = if (removals) RoundImageJdbc.addedHowOf(round.getId, ids) else Map.empty
     )
   }

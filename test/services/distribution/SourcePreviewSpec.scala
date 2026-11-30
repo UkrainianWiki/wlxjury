@@ -425,6 +425,26 @@ class SourcePreviewSpec extends Specification with TestDb with BeforeAll with Be
 
   "the fill signal" should {
 
+    "count an older fill retried after the preview, whatever its id; not while it stays failed" in {
+      val (contest, jurors) = setUp(4)
+      val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
+      val fill = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key,
+        status, params, state, finished_at) VALUES (${RoundDistributionHandler.Kind}, ${contest.getId}, 'round', $r, NULL,
+        'failed', '{"mode": "fill"}', '{}', NOW(3))""".updateAndReturnGeneratedKey())
+      Thread.sleep(5)
+      val job = previews.start(proposed(round(r), identity), "all", Some(1L)).asInstanceOf[SourcePreviewService.Started].job
+      def stale() = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
+      val whileFailed = stale()
+      Thread.sleep(5)
+      // its Retry: queued again (finished_at cleared), then done
+      sql1(sql"UPDATE job SET status = 'running', finished_at = NULL WHERE id = $fill")
+      val whileRunning = stale()
+      sql1(sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $fill")
+      val whenDone = stale()
+      (fill must beLessThan(job.id)) and (whileFailed must beEmpty) and
+        (whileRunning === Seq(SourcePreview.Stale.Fill)) and (whenDone === Seq(SourcePreview.Stale.Fill))
+    }
+
     "find a fill after more than a hundred later jobs of the round (no limit), not counting distributes" in {
       val (contest, jurors) = setUp(4)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId

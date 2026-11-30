@@ -307,9 +307,11 @@ object SourcePreview {
       Option.when(!base.exists(_.sourceVersion == DistributionSource.currentSource(roundId).map(_._1)))(Stale.Source),
       Option.when(!base.exists(_.settingsHash == settingsHashOf(round)))(Stale.Settings),
       // a fill since: a distribution job that adds files (a distribute and its top-up give out files already in
-      // it), queued after the preview; after a Retry, one queued or still running when the preview started again
-      Option.when(JobJdbc.existsOfSubjectAfter(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
-        job.id, RoundDistributionHandler.Mode.Distribute, stateOf(job).attemptStart))(Stale.Fill),
+      // it) that ran after the preview's latest run started (its Retry's start, else the POST: then also any fill
+      // queued after it), whatever its id: an older fill retried or resumed since counts
+      Option.when(JobJdbc.ranSince(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
+        RoundDistributionHandler.Mode.Distribute, stateOf(job).attemptStart.getOrElse(job.createdAt.toEpochMilli),
+        newerThan = Option.when(stateOf(job).attemptStart.isEmpty)(job.id)))(Stale.Fill),
       // no longer distributed; a move between active and paused is not a change
       Option.when(!editable(round))(Stale.NotDistributed)
     ).flatten
