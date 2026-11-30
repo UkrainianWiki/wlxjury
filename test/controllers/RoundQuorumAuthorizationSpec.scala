@@ -103,6 +103,9 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   private def distribution(r: Long): Int = Round.findById(r).get.distribution
 
+  /** The round form's "Change…" link, as rendered (its id attribute). */
+  private val FormLink = "id=\"round-quorum-form-link\""
+
   "the jurors per file page [A-38]" should {
 
     "show its admin, organizer and root the figures; the confirm only to admins and root; write nothing" in {
@@ -329,11 +332,30 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val admin = get(app, f, Some("admin@example.com"), form(r, f.now))
         val root = get(app, f, Some("root@example.com"), form(r, f.now), contest = Some(f.now))
         val adminJuror = get(app, f, Some("admin-juror@example.com"), form(r, f.now))
-        (status(admin) === OK) and (contentAsString(admin) must contain("round-quorum-form-link")) and
+        (status(admin) === OK) and (contentAsString(admin) must contain(FormLink)) and
           (contentAsString(admin) must contain(s"/admin/rounds/$r/quorum")) and
-          (status(root) === OK) and (contentAsString(root) must contain("round-quorum-form-link")) and
-          (status(adminJuror) === OK) and (contentAsString(adminJuror) must not(contain("round-quorum-form-link"))) and
+          (status(root) === OK) and (contentAsString(root) must contain(FormLink)) and
+          (status(adminJuror) === OK) and (contentAsString(adminJuror) must not(contain(FormLink))) and
           (contentAsString(adminJuror) must contain("You are a juror of this round"))
+      }
+    }
+
+    "read the viewer in the round's own contest: an admin of two contests, the session in the other, gets the link, no juror reason" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val two = member("two-admin@example.com", "admin", f.now)
+        UserContestJdbc.createMembership(two.getId, f.other, User.ADMIN_ROLE)
+        val formPage = get(app, f, Some("two-admin@example.com"), form(r, f.now), contest = Some(f.other))
+        val stats = get(app, f, Some("two-admin@example.com"), s"/roundstat/$r", contest = Some(f.other))
+        val table = get(app, f, Some("two-admin@example.com"), s"/roundstat/$r/table", contest = Some(f.other))
+        // the edit page's panel (a script's GET, which switches nothing; the page's GET has switched the session to the
+        // round's contest before it loads): no false reason, whatever the session's contest
+        val tableOk = status(table) != OK || !contentAsString(table).contains("round-quorum-own-juror")
+        (status(formPage) === OK) and (contentAsString(formPage) must contain(FormLink)) and
+          (contentAsString(formPage) must not(contain("You are a juror of this round"))) and
+          (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-link")) and
+          (contentAsString(stats) must not(contain("round-quorum-own-juror"))) and (tableOk must beTrue)
       }
     }
 
@@ -343,7 +365,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = f.round.getId
         DB.localTx { implicit autoSession => Round.setStatus(r, Round.Status.Finalized) }
         val finished = get(app, f, Some("admin@example.com"), form(r, f.now))
-        (status(finished) === OK) and (contentAsString(finished) must not(contain("round-quorum-form-link"))) and
+        (status(finished) === OK) and (contentAsString(finished) must not(contain(FormLink))) and
           (contentAsString(finished) must not(contain("You are a juror of this round")))
       }
     }
@@ -356,7 +378,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
           .map(e => e -> get(app, f, Some(e), form(r, f.now), contest = Some(contestOf(f, e))))
         val signedOut = get(app, f, None, form(r, f.now))
         (refused.filter(x => status(x._2) == OK) must beEmpty) and
-          (refused.filter(x => contentAsString(x._2).contains("round-quorum-form-link")) must beEmpty) and
+          (refused.filter(x => contentAsString(x._2).contains(FormLink)) must beEmpty) and
           (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue)
       }
     }

@@ -399,6 +399,35 @@ class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with
         (RoundReassign.waitingCount(Round.findById(r).get) must beNone) and
         (roundFiles(r).forall(_._2 == "in") must beTrue) and (RoundImageInvariants.violations(r) must beEmpty)
     }
+
+    "leave with the juror a file no other active juror has (Q6: its author wasn't given it), in vote and aside" in {
+      val (round, js, admin) = setUp(6, 0, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      // a authored files 2 and 3 and lacks them (an added juror isn't given their own files); b is paused, so of the
+      // active jurors only x has them; file 3 is deleted on Commons, its rows set aside
+      sql"UPDATE users SET wiki_account = 'Juror_A' WHERE id = ${a.getId}".update()
+      sql"UPDATE images SET author = 'Juror A' WHERE page_id IN (2, 3)".update()
+      DB.localTx { implicit autoSession =>
+        RoundWrites.lock(Seq(r))
+        sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN (2, 3)".update()
+        ImageJdbc.moveVotesAsideInRound(r, Seq(3L))
+        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = 3".update()
+        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 3".update()
+        RoundImageJdbc.syncPairs(Seq(r -> 2L))
+      }
+      sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = ${b.getId}".update()
+      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      val preview = service.reassignPreview(round, x.getId)
+      val job = queued(service.reassign(round, x.getId, admin, signature(round), Nil))
+      val st = stateOf(job.id)
+      (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (preview.refusal must beNone) and
+        (preview.kept === 2L) and (st.kept === 2L) and (st.removed === 4L) and (st.asideRemoved === 0L) and
+        (rows(r, x.getId).map(_._1) === Seq(2L)) and (asideRows(r, x.getId) === Seq(3L)) and
+        // x's and the paused b's tasks of file 2 stay
+        (perPage(r).get(2L) must beSome(2)) and (roundUser(r, x.getId) must beSome(false)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
   }
 
   // ── refusals ─────────────────────────────────────────────────────────────

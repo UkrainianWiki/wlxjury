@@ -217,17 +217,16 @@ class SeriesReachGuardSpec extends Specification {
     "app/views/roundStatTable.scala.html" -> (1, "the statistics: other jurors' selections, rejections, lists, totals"),
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
     "app/controllers/RoundQuorumController.scala" -> (1, "the jurors per file preview and POST: their figures count " +
-      "other jurors' votes and tasks: 404 to a juror of the open round"),
+      "other jurors' votes and tasks: 404 to a juror of the open round; its mayPreview, read in the round's own contest, " +
+      "also decides the statistics' and the round form's \"Change…\" (a juror of the round: the reason instead)"),
     "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's page, form and POST: its voted and " +
       "unvoted files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
     "app/controllers/RoundSourceController.scala" -> (1, "a source preview's proposed file list (V120): its preview page's " +
       "visibility, 404 to a juror of the open round"),
     "app/views/roundStat.scala.html" -> (1, "the statistics' comments report link: the viewer's own list in an open round they judge"),
-    "app/controllers/RoundController.scala" -> (3, "the statistics' entries of the round stopped, started again or closed by " +
+    "app/controllers/RoundController.scala" -> (2, "the statistics' entries of the round stopped, started again or closed by " +
       "a juror of it: none for a juror of the open round; the round form's cut control's link to the previous round's " +
-      "rating view (all the jurors' votes): none for a juror of that open round (withCutLinks); the round form's " +
-      "jurors per file \"Change…\" (the quorum preview counts others' votes): a juror of the round gets the reason " +
-      "instead (RoundFormState.quorumChange, F26 of the workflow review)")
+      "rating view (all the jurors' votes): none for a juror of that open round (withCutLinks)")
   )
 
   /** The queries that read every juror's votes of a round together outside [[controllers.RoundList]]

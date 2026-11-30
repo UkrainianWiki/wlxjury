@@ -1,6 +1,6 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@(user: User, round: Round, stat: RoundStat, quorumOffered: Boolean = false)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@(user: User, round: Round, stat: RoundStat, quorumChange: Option[Boolean] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* the jurors' pause and resume buttons only for those the pause endpoint lets in
    (RoundController.setRoundUser): the contest's admins. Its organizers (who monitor the voting)
    and jurors see each juror's state as text instead. *@
@@ -172,13 +172,13 @@
     }
 }
 @* the round's jurors per file (R5): for its contest's admins and organizers once distributed; "Change…" opens the
-   preview (organizers see its figures only) while N can change (`quorumOffered`, RoundQuorum.offered computed by the
-   controller: running or stopped, not held by a job, not finished), and only for a viewer who sees the other jurors'
-   votes, as the preview needs *@
-@* an admin who is a juror of the round (own votes only, so no preview) is told why there is no "Change…"
-   (F26 of the workflow review) *@
+   preview (organizers see its figures only) while N can change (`quorumChange`, computed by the controller: Some
+   while RoundQuorum.offered, running or stopped, not held by a job, not finished), and only for a viewer who sees the
+   other jurors' votes in the round's own contest, as the preview needs (Some(true), RoundQuorumController.mayPreview);
+   an admin who is a juror of the round (Some(false): own votes only, so no preview) is told why there is no
+   "Change…" (F26 of the workflow review) *@
 @if(user.canViewOrgInfo(round) && !round.inReview && !round.distributing) {
-    <p id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(others && quorumOffered) { — <a href="@routes.RoundQuorumController.page(round.getId, None)" id="round-quorum-link">@Messages("round.quorum.change")</a> @snippets.helpLink("jurors-per-file")}@if(mayPause && !others && quorumOffered) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.quorum.own.juror")</span>}</p>
+    <p id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(quorumChange.contains(true)) { — <a href="@routes.RoundQuorumController.page(round.getId, None)" id="round-quorum-link">@Messages("round.quorum.change")</a> @snippets.helpLink("jurors-per-file")}@if(mayPause && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.quorum.own.juror")</span>}</p>
 }
 @* "Add juror…" for the round's admins (RoundJurorsController): the page lists the contest's jurors
    outside the round and says what the add does, or why it can't be done now *@

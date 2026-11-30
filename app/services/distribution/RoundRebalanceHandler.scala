@@ -382,10 +382,13 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         if (ids.isEmpty) continue(st.copy(phase = Phase.Verify))
         else {
           // the files' images in share mode, in page order (h6): the rows carry the monument id as
-          // committed now; one marked deleted on Commons since the window's read is left out
-          val images = sql"""SELECT page_id, monument_id FROM images WHERE page_id IN ($ids) AND deleted_at IS NULL
+          // committed now; one marked deleted on Commons since the window's read is left out, and one whose author
+          // is the juror as committed now (Q6: the window's plain read checked it before the lock)
+          val own = RoundReassign.accountOf(jurorId)
+          val images = sql"""SELECT page_id, monument_id, author FROM images WHERE page_id IN ($ids) AND deleted_at IS NULL
                              ORDER BY page_id LOCK IN SHARE MODE"""
-            .map(rs => rs.long(1) -> rs.stringOpt(2)).list()
+            .map(rs => (rs.long(1), rs.stringOpt(2), rs.stringOpt(3))).list()
+            .collect { case (pageId, monumentId, author) if !authoredBy(own, author) => pageId -> monumentId }
           val rows = images.map { case (pageId, monumentId) =>
             Vote(pageId = pageId, juryId = jurorId, roundId = roundId, rate = 0, monumentId = monumentId)
           }
@@ -447,8 +450,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     if (window.isEmpty) continue(st.copy(phase = Phase.Move))
     else {
       val pages = window.map(_._1)
-      val images = sql"""SELECT page_id, monument_id FROM images WHERE page_id IN ($pages) AND deleted_at IS NULL
-                         ORDER BY page_id LOCK IN SHARE MODE""".map(rs => rs.long(1) -> rs.stringOpt(2)).list()
+      // the author as committed now too (Q6: the window's plain read checked it before the lock)
+      val own = RoundReassign.accountOf(jurorId)
+      val images = sql"""SELECT page_id, monument_id, author FROM images WHERE page_id IN ($pages) AND deleted_at IS NULL
+                         ORDER BY page_id LOCK IN SHARE MODE""".map(rs => (rs.long(1), rs.stringOpt(2), rs.stringOpt(3))).list()
+        .collect { case (pageId, monumentId, author) if !authoredBy(own, author) => pageId -> monumentId }
       val rows = images.map { case (pageId, monumentId) =>
         Vote(pageId = pageId, juryId = jurorId, roundId = roundId, rate = 0, monumentId = monumentId)
       }
@@ -502,9 +508,12 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val candidates = windows.flatMap(_._3)
     if (candidates.nonEmpty) beforeLock(roundId, candidates.map(_._1))
     val pages = candidates.map(_._2).distinct.sorted
-    // the lock order: the round (held), the files' images in share mode, then the rows by id
-    if (pages.nonEmpty)
-      sql"SELECT page_id FROM images WHERE page_id IN ($pages) ORDER BY page_id LOCK IN SHARE MODE".map(_.long(1)).list()
+    // the lock order: the round (held), the files' images in share mode, then the rows by id; a file whose author
+    // is the new juror as committed now stays with its donor (Q6: the candidates' plain read checked it before the lock)
+    val ownPages =
+      if (pages.isEmpty) Set.empty[Long]
+      else sql"SELECT page_id, author FROM images WHERE page_id IN ($pages) ORDER BY page_id LOCK IN SHARE MODE"
+        .map(rs => rs.long(1) -> rs.stringOpt(2)).list().collect { case (p, author) if authoredBy(account, author) => p }.toSet
     val ids = candidates.map(_._1).sorted
     val locked =
       if (ids.isEmpty) Nil
@@ -517,7 +526,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       else sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
         .map(_.long(1)).list().toSet
     val byDonor = windows.map(_._1).toSet
-    val moving = locked.filter { case (id, _, jury, rate, _) => rate == 0 && byDonor(jury) && !criteriaRated(id) }
+    val moving = locked.filter { case (id, page, jury, rate, _) =>
+        rate == 0 && byDonor(jury) && !criteriaRated(id) && !ownPages(page) }
       .distinctBy(_._2) // one row per page: two donors may both hold a file the new juror takes once
     val movingPages = moving.map(_._2).sorted
     if (moving.nonEmpty) {
@@ -615,8 +625,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           fromRatedBefore = st.fromRatedBefore.map(_ => RoundReassign.ratedCount(roundId, fromOf(job).get)))
       else
         st.copy(quotasSet = false, quota = Map.empty, given = Map.empty, asideGiven = Map.empty, cursor = 0L, waiting = 0L,
-          removed = 0L, asideRemoved = 0L, receiverRowsBefore = Map.empty, fromRatedBefore = None, total = None,
-          repassed = false, verifyFailed = false)
+          removed = 0L, asideRemoved = 0L, kept = 0L, asideCursor = 0L, receiverRowsBefore = Map.empty,
+          fromRatedBefore = None, total = None, repassed = false, verifyFailed = false)
     Json.toJsObject(resumed.copy(phase = Phase.Stop, frozen = Nil))
   }
 
@@ -635,6 +645,10 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     reassignRefusal(round, run, from, receivers, frozenByUs = st.frozen.contains(roundId)).foreach(e => return fail(e))
     val shares = round.distribution > 0
     val to = if (shares) receivers else Nil
+    // every file to every juror (N = 0): a row of the juror is removed only where another active juror of the round
+    // has its file; one only they have (its author among the others isn't given it, Q6) stays with them
+    def keptOf(pages: Seq[Long]): Set[Long] =
+      if (shares || pages.isEmpty) Set.empty else RoundReassign.noOtherHolder(roundId, pages, RoundReassign.otherActive(round, from))
 
     st.phase match {
       case Phase.Stop =>
@@ -691,7 +705,9 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           val criteriaRated = sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
             .map(_.long(1)).list().toSet
           // rated just before its lock (the juror's vote in flight before the stop): it stays
-          val moving = locked.filter { case (id, _, jury, rate, _) => rate == 0 && jury == from && !criteriaRated(id) }
+          val open = locked.filter { case (id, _, jury, rate, _) => rate == 0 && jury == from && !criteriaRated(id) }
+          val keep = keptOf(open.map(_._2).distinct)
+          val moving = open.filterNot(r => keep(r._2))
           val (choices, _) = RoundReassign.allocate(moving.map(_._2),
             RoundReassign.takenOrOwn(roundId, moving.map(_._2), to), to, st.remaining(to))
           val receiverOf = choices.toMap
@@ -730,16 +746,18 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             given = givenNow.foldLeft(st.given) { case (acc, (r, n)) => acc.updated(r.toString, st.givenTo(r) + n) },
             waiting = st.waiting + (if (shares) unplaced else 0L),
             removed = st.removed + (if (shares) 0L else unplaced),
+            kept = st.kept + (open.size - moving.size),
             movedAny = st.movedAny || moving.nonEmpty))
         }
 
       case Phase.Aside =>
         // the juror's unrated rows aside (files deleted on Commons or disqualified): each goes to an
         // eligible receiver in place (its id kept), so a restore or requalify gives the file to them, not
-        // to the stopped juror; with none, it is deleted. The files' images in share mode first, then
-        // the rows (vote_aside before criteria_rate, the lock order)
+        // to the stopped juror; with none, it is deleted (with every file to every juror, only where another active
+        // juror has the file: else it stays, `keptOf`). The files' images in share mode first, then the rows
+        // (vote_aside before criteria_rate, the lock order); by id after `asideCursor`, past the rows kept
         val plain = sql"""SELECT v.id, v.page_id FROM vote_aside v WHERE v.round_id = $roundId AND v.jury_id = $from
-                          AND ${RoundReassign.unrated(sqls"v")} ORDER BY v.id LIMIT $chunkRows"""
+                          AND v.id > ${st.asideCursor} AND ${RoundReassign.unrated(sqls"v")} ORDER BY v.id LIMIT $chunkRows"""
           .map(rs => rs.long(1) -> rs.long(2)).list()
         if (plain.isEmpty) reassignContinue(st.copy(phase = Phase.Verify))
         else {
@@ -750,7 +768,9 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()
           val criteriaRated = sql"SELECT DISTINCT vote_id FROM criteria_rate WHERE vote_id IN ($ids) AND rate > 0 LOCK IN SHARE MODE"
             .map(_.long(1)).list().toSet
-          val rows = locked.filter { case (id, _, jury, rate) => rate == 0 && jury == from && !criteriaRated(id) }
+          val open = locked.filter { case (id, _, jury, rate) => rate == 0 && jury == from && !criteriaRated(id) }
+          val keep = keptOf(open.map(_._2).distinct)
+          val rows = open.filterNot(r => keep(r._2))
           val remaining = st.remaining(to).map { case (r, n) => r -> (n - st.asideGivenTo(r)) }
           val (choices, _) = RoundReassign.allocate(rows.map(_._2), RoundReassign.takenOrOwn(roundId, rows.map(_._2), to), to,
             remaining)
@@ -772,6 +792,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           val next = st.copy(
             asideGiven = givenNow.foldLeft(st.asideGiven) { case (acc, (r, n)) => acc.updated(r.toString, st.asideGivenTo(r) + n) },
             asideRemoved = st.asideRemoved + choices.count(_._2.isEmpty),
+            kept = st.kept + (open.size - rows.size),
+            asideCursor = plain.map(_._1).max,
             movedAny = st.movedAny || rows.nonEmpty)
           // rows rated meanwhile stay; fewer than asked: none left
           reassignContinue(if (plain.size < chunkRows) next.copy(phase = Phase.Verify) else next)
@@ -781,8 +803,12 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         beforeReassignVerify(roundId)
         // rescanned from the start: a file restored or requalified meanwhile brings back a row the
         // windows had passed
-        val left = RoundReassign.unratedCount(roundId, from, sqls"vote") + RoundReassign.unratedCount(roundId, from, sqls"vote_aside")
-        if (left > 0 && !st.repassed) reassignContinue(st.copy(phase = Phase.Move, cursor = 0L, repassed = true))
+        // with every file to every juror, less the rows left with the juror (`keptOf`), counted again now
+        val kept = if (shares) 0L else RoundReassign.keptRows(roundId, from, RoundReassign.otherActive(round, from))
+        val left = RoundReassign.unratedCount(roundId, from, sqls"vote") + RoundReassign.unratedCount(roundId, from, sqls"vote_aside") -
+          kept
+        if (left > 0 && !st.repassed)
+          reassignContinue(st.copy(phase = Phase.Move, cursor = 0L, asideCursor = 0L, repassed = true))
         else if (left > 0)
           StepResult.Failed(JobError(ReassignVerifyKey, Seq(round.number.toString, from.toString, left.toString)),
             Json.toJsObject(st.copy(verifyFailed = true)), reassignProgress(st))
@@ -808,9 +834,10 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
               .map(r => s"$r:${st.givenTo(r.toLong) + st.asideGivenTo(r.toLong)}").mkString(",")
             adminLog.info(s"action=juror_reassign accountId=${byOf(job).getOrElse(0L)} contestId=${round.contestId} " +
               s"roundId=$roundId jurorId=$from moved=${st.moved} waiting=${st.waiting} removed=${st.removed} " +
-              s"aside=${st.asideMoved} asideRemoved=${st.asideRemoved} " + (if (toText.nonEmpty) s"to=$toText " else "") +
-              s"jobId=${job.id} state=done")
-            StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), reassignProgress(st))
+              s"aside=${st.asideMoved} asideRemoved=${st.asideRemoved} kept=$kept " +
+              (if (toText.nonEmpty) s"to=$toText " else "") + s"jobId=${job.id} state=done")
+            val done = st.copy(frozen = Nil, kept = kept)
+            StepResult.Done(Json.toJsObject(done), reassignProgress(done))
           }
         }
 
@@ -1537,6 +1564,12 @@ object RoundRebalanceHandler {
     Seq(sqls"vote", sqls"vote_aside").map { table =>
       sql"SELECT COUNT(*) FROM $table WHERE round_id = $roundId AND jury_id = $jurorId".map(_.long(1)).single().getOrElse(0L)
     }.sum
+
+  /** Whether a file's stored `author` is `account` ([[RoundReassign.accountOf]]), byte for byte, as
+    * [[RoundReassign.notAuthoredBy]] matches: an add's steps check it again on the image rows they share-lock.
+    */
+  private def authoredBy(account: Option[String], author: Option[String]): Boolean =
+    account.exists(a => author.contains(a))
 
   /** The round's files the juror would get: `in`, not deleted on Commons, no row of the juror in
     * `vote` or `vote_aside`, not a file they authored (`account`: no juror gets their own file, the

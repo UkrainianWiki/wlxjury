@@ -131,9 +131,10 @@ one. Opened directly, the page says why there is nothing to do.
   active membership**: they can't receive files.
 - Files that every ticked juror already has, or that only their author among the ticked jurors
   lacks, can't move: the page says how many. They stay in the round **waiting for a juror**,
-  counted under the statistics table while the round is running. A file that only its author
-  among the round's active jurors lacks is counted there apart, as such, not as waiting: only a new
-  juror can take it. Adding a juror (see above) gives waiting files to the new juror first. Or tick
+  counted under the statistics table while the round is running. A file that every active juror of
+  the round but its author already has, and its author can't take, is counted there apart, as such,
+  not as waiting: a juror added to the round, or a paused one started again with a fair share, can
+  take it. Adding a juror (see above) gives waiting files to the new juror first. Or tick
   **Also give out the N files waiting for a juror** on the round form (it is off by default; N
   leaves out the files only their author could take) to give each its missing jurors from the
   round's active jurors who don't have it, the least loaded first, never the file's author. Ticked alone,
@@ -143,7 +144,9 @@ one. Opened directly, the page says why there is nothing to do.
 - The juror's unrated files set aside go to ticked jurors too, so that a file restored on Commons
   or requalified comes back to an active juror, not to the stopped one.
 - In a round where every file goes to every juror, nothing is given: the other jurors have the
-  files already. The juror's unrated files are only taken from them.
+  files already. The juror's unrated files are only taken from them, except a file no other active
+  juror has (its author, a juror, isn't given it): it stays with the juror, as the page says, so
+  that it keeps a juror.
 - Fewer ticked jurors than the files' number of jurors is refused: add a juror first. So are a
   juror without an active jury membership of the contest, a round that isn't running (start it
   first), and rounds from before the rounds' jurors were stored.
@@ -168,7 +171,7 @@ membership of the contest). Choose the new number (or **Each file to all jurors*
 this does**: nothing changes until you confirm. If you change the number after showing the
 figures, the confirm button is greyed out until you show them again.
 
-An admin who is also a juror of the round sees only their own votes in it, so they get no
+An admin who is also a juror of a running round sees only their own votes in it, so they get no
 **Change…**: the line says that another admin, or root, changes its jurors per file.
 
 The page shows:

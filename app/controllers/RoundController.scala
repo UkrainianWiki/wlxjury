@@ -227,7 +227,7 @@ class RoundController @Inject() (
         waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
         // a distributed round's jurors per file: "Change…" beside the locked field, or why not (F33, F26)
         quorumChange = stored.filter(r => services.distribution.RoundQuorum.offered(r))
-          .map(r => services.GalleryService.othersVotesVisible(user, r)),
+          .map(r => RoundQuorumController.mayPreview(user, r)),
         nextStep = stored.flatMap(s => RoundNextStep.of(s, job, RoundNextStep.inCount(s))),
         ratesEditable = ratesEditable,
         resolveUrl = resolveUrl,
@@ -512,7 +512,7 @@ class RoundController @Inject() (
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
       withAdminRound(user, roundId, NotFound(""), request) { round =>
         Ok(views.html.roundStatTable(user, round, roundsService.getRoundStat(roundId, round),
-          services.distribution.RoundQuorum.offered(round)))
+          Option.when(services.distribution.RoundQuorum.offered(round))(RoundQuorumController.mayPreview(user, round))))
       }
     }
 
@@ -1278,8 +1278,9 @@ class RoundController @Inject() (
               Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.roundStat(user, round, stat, comments, filter, noActiveJuror,
                   roundChanges, lineage, setupStep, Secured.administersRound(user, round),
-                  // "Change…" beside the jurors per file (R5): read here, not by the template
-                  user.canViewOrgInfo(round) && services.distribution.RoundQuorum.offered(round))))
+                  // "Change…" beside the jurors per file (R5), or an admin juror's reason: read here, not by the template
+                  Option.when(user.canViewOrgInfo(round) && services.distribution.RoundQuorum.offered(round))(
+                    RoundQuorumController.mayPreview(sessionUser, round)))))
             }
           }
           .getOrElse {
@@ -1748,7 +1749,8 @@ final case class RoundFormState(
     contest: Option[org.intracer.wmua.ContestJury] = None,
     storedUpload: Option[org.intracer.wmua.UploadWindow] = None,
     // a running or stopped round whose jurors per file can change (RoundQuorum.offered): whether the viewer sees the
-    // other jurors' votes (true: "Change…"; false: a juror of the round, told why not); None: the locked text only
+    // other jurors' votes in the round's own contest (RoundQuorumController.mayPreview; true: "Change…"; false: a juror
+    // of the round, told why not); None: the locked text only
     quorumChange: Option[Boolean] = None
 )
 

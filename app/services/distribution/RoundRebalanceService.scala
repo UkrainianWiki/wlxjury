@@ -179,12 +179,14 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
           (choices.flatMap(_._2).groupMapReduce(identity)(_ => 1L)(_ + _), choices.count(_._2.isEmpty).toLong,
             asideChoices.count(_._2.isDefined).toLong)
         }
+      // every file to every juror: the juror's unrated rows of files no other active juror has stay with them (Q6)
+      val kept = if (shares) 0L else RoundReassign.keptRows(round.getId, from, RoundReassign.otherActive(round, from))
       ReassignPreview(round, j.jurors.find(_.user.id.contains(from)), refused, files, j, signature(j.jurors), ticked,
         unrated, given, waiting, asideGiven,
         restarted = ticked.filter(r => others.exists(o => o.user.id.contains(r) && !o.active)),
         noMembership = others.map(_.user.getId).filter(id => eligibleJuror(round.contestId, id).isEmpty).toSet,
         tooFewReceivers = !RoundReassign.enoughReceivers(from, RoundReassign.possibleReceivers(round.getId, round.contestId),
-          round.distribution))
+          round.distribution), kept = kept)
   }
 
   /** Queues the reassign of `from`'s unrated files by `by` to `receivers`, if the round's jury is still
@@ -432,18 +434,20 @@ object RoundRebalanceService {
     * @param receivers  the jurors ticked to receive files
     * @param unrated    each other round juror's unrated files now
     * @param given      per receiver, the files it gets (N > 0)
-    * @param waiting    the files that can't move: every ticked receiver has them (N > 0)
+    * @param waiting    the files that can't move: every ticked receiver has them or is their author (N > 0)
     * @param asideGiven the juror's unrated files set aside that go to receivers too
     * @param restarted  ticked receivers who are stopped: started again
     * @param noMembership the round's other jurors with no active jury membership of the contest: they can't
     *                   receive files (listed unticked, marked)
     * @param tooFewReceivers too few other jurors could take the files ([[RoundReassign.enoughReceivers]]):
     *                   refused ([[RoundRebalanceHandler.AloneKey]]), no receivers to tick
+    * @param kept       every file to every juror: the juror's unrated files no other active juror has, which stay
+    *                   with them (Q6: a file's author isn't given it; removed, the file would have no juror)
     */
   final case class ReassignPreview(round: Round, from: Option[JurorRow], refusal: Option[JobError],
       files: RoundReassign.JurorFiles, jury: Jury, signature: String, receivers: Seq[Long], unrated: Map[Long, Long],
       given: Map[Long, Long], waiting: Long, asideGiven: Long, restarted: Seq[Long], noMembership: Set[Long] = Set.empty,
-      tooFewReceivers: Boolean = false) {
+      tooFewReceivers: Boolean = false, kept: Long = 0L) {
 
     /** Files given in all (N > 0). */
     def moved: Long = given.values.sum

@@ -266,6 +266,18 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
   - **F36:** the page's stale hint is its own `round.quorum.preview.stale` ("The number changed").
   - **F37:** `round.quorum.confirm`, `.queued` and `.done` word the number with a choice pattern (0: all jurors);
     the controller passes the number.
+  - **Review of G2:**
+    - with every file to every juror (N = 0), a reassign removes the juror's unrated row only where another
+      active juror of the round has the file; one no other active juror has (its author among them isn't given
+      it) stays with the juror (`RoundReassign.noOtherHolder`, `keptRows`; `ReassignState.kept`, and
+      `asideCursor` so the "aside" windows pass the rows kept). The page and the result say how many
+      (`round.juror.reassign.all.kept`, `.done.kept`); `round.juror.reassign.all` counts only the rows removed;
+    - `RoundQuorumController.mayPreview(sessionUser, round)` reads the conflict-of-interest rule as the user in
+      the round's own contest (`Secured.inContest`): the preview and POST, the statistics' and the round form's
+      "Change…" (`quorumChange`, an `Option[Boolean]` on both templates) all use it, so an admin of two contests
+      with the session in the other gets no false juror reason;
+    - the add's "give", "waiting" and "move" check the author again on the image rows they share-lock, as
+      `RoundTopUp.window` does: a file whose author became the new juror after the plain read isn't given.
 - **No migration** (Q1): V122 stays free.
 - **Specs:** `RoundQuorumPlanSpec` (pure), `RoundQuorumJobSpec` (the job, the scores against `AverageRule.key`, the
   pause, Cancel, Retry, the half-applied refusals, root's Abandon, the author rule in the top-up tick),

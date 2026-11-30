@@ -119,7 +119,9 @@ class RoundEditingFormatsSpec extends Specification {
       ("round.quorum.short", Seq(1L, 2, 0L, 1L), Seq(3L, 2, 1L, 2L)),
       ("round.quorum.confirm", Seq(1), Seq(3)),
       ("round.quorum.queued", Seq(3L, 1), Seq(3L, 2)),
-      ("round.quorum.done", Seq(3L, 1, 1L, 0L), Seq(3L, 2, 4L, 2L))
+      ("round.quorum.done", Seq(3L, 1, 1L, 0L), Seq(3L, 2, 4L, 2L)),
+      ("round.juror.reassign.all.kept", Seq(1L, "X"), Seq(3L, "X")),
+      ("round.juror.reassign.done.kept", Seq(1L), Seq(3L))
     )
 
     "format for one and for several in every language, with the count in it" in {
@@ -196,7 +198,10 @@ class RoundEditingFormatsSpec extends Specification {
         (en("round.quorum.confirm", 0) === "Give each file to all jurors") and
         (en("round.quorum.confirm", 2) === "Change to 2 jurors per file") and
         (fr("round.waiting.author", 3L, 2) must contain("que le tour n'en donne")) and
-        (fr("round.quorum.departed", 3L) must contain("jurés d'un fichier"))
+        (fr("round.quorum.departed", 3L) must contain("jurés d'un fichier")) and
+        (fr("round.juror.reassign.all.kept", 3L, "X") must startWith("3 d'entre eux restent à X")) and
+        (fr("round.juror.reassign.all.kept", 1L, "X") must startWith("1 d'entre eux reste à X")) and
+        (fr("round.waiting.author", 1L, 2) must contain("son auteur l'ont déjà"))
     }
   }
 

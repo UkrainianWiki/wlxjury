@@ -26,6 +26,10 @@ import scalikejdbc._
   * @param removed            the juror's unrated rows deleted in a round where every file goes to every
   *                           juror (nothing is given there)
   * @param asideRemoved       the juror's unrated rows aside deleted with no eligible receiver
+  * @param kept               a round where every file goes to every juror: the juror's unrated rows (vote and
+  *                           vote_aside) left with them, their file held by no other active juror (its author isn't
+  *                           given it, Q6): removed, the file would have no juror. Counted again by "verify"
+  * @param asideCursor        "aside": the last vote_aside id a committed window read (kept rows stay behind it)
   * @param receiverRowsBefore each receiver's rows (vote and vote_aside) when "stop" counted
   * @param fromRatedBefore    the juror's rated rows (vote and vote_aside) when "stop" counted: they stay
   * @param total              the juror's unrated rows when "stop" counted (the progress)
@@ -49,6 +53,8 @@ final case class ReassignState(
     waiting: Long = 0L,
     removed: Long = 0L,
     asideRemoved: Long = 0L,
+    kept: Long = 0L,
+    asideCursor: Long = 0L,
     receiverRowsBefore: Map[String, Long] = Map.empty,
     fromRatedBefore: Option[Long] = None,
     total: Option[Long] = None,
@@ -69,7 +75,7 @@ final case class ReassignState(
     receivers.map(r => r -> (quota.getOrElse(r.toString, 0L) - givenTo(r))).toMap
 
   /** The juror's rows handled so far (the progress). */
-  def done: Long = moved + waiting + removed + asideMoved + asideRemoved
+  def done: Long = moved + waiting + removed + asideMoved + asideRemoved + kept
 }
 
 object ReassignState {
@@ -321,6 +327,33 @@ object RoundReassign {
           .map(rs => rs.long(1) -> rs.string(2)).list()
       }.flatMap { case (page, author) => byAccount.get(author).map(page -> _) }.toMap
       (held.keySet ++ own.keySet).map(p => p -> (held.getOrElse(p, Set.empty) ++ own.getOrElse(p, Set.empty))).toMap
+    }
+  }
+
+  /** With every file to every juror (N = 0), of `pages`, those none of `others` (the round's other active jurors,
+    * [[otherActive]]) has a row of: a reassign leaves the juror's row of them (Q6: a file's author isn't given it,
+    * so the others may lack it, and removing the row would leave the file with no juror).
+    */
+  def noOtherHolder(roundId: Long, pages: Seq[Long], others: Seq[Long])(implicit session: DBSession): Set[Long] = {
+    val held = holders(roundId, pages, others)
+    pages.filterNot(held.contains).toSet
+  }
+
+  /** The round's jurors other than `from` who are active in it, with an active jury membership. */
+  def otherActive(round: Round, from: Long)(implicit session: DBSession): Seq[Long] =
+    possibleReceivers(round.getId, round.contestId).collect { case (id, true) if id != from => id }.toSeq.sorted
+
+  /** With every file to every juror: `from`'s unrated rows (vote, as a reassign moves them, and vote_aside) of files
+    * none of `others` has ([[noOtherHolder]]): those a reassign leaves with them.
+    */
+  def keptRows(roundId: Long, from: Long, others: Seq[Long])(implicit session: DBSession): Long = {
+    val pages = unratedRows(roundId, from, 0L, Int.MaxValue).map(_._2) ++
+      sql"""SELECT v.page_id FROM vote_aside v WHERE v.round_id = $roundId AND v.jury_id = $from
+            AND ${unrated(sqls"v")}""".map(_.long(1)).list()
+    if (pages.isEmpty) 0L
+    else {
+      val none = noOtherHolder(roundId, pages.distinct, others)
+      pages.count(none).toLong
     }
   }
 

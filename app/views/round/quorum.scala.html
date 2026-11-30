@@ -116,7 +116,7 @@
                         @* paused jurors' and former jurors' open tasks; the hint to reassign them only where "Reassign
                            files…" is offered, on a running round (F35 of the workflow review) *@
                         @if(plan.openDeparted > 0) {
-                            <p id="round-quorum-departed">@Messages("round.quorum.departed", plan.openDeparted)@if(running) { <span id="round-quorum-departed-reassign">@Messages("round.quorum.departed.reassign")</span>}</p>
+                            <p id="round-quorum-departed">@Messages("round.quorum.departed", plan.openDeparted)@if(mayChange && running) { <span id="round-quorum-departed-reassign">@Messages("round.quorum.departed.reassign")</span>}</p>
                         }
                         @if(p.next.nonEmpty) {
                             <div class="alert alert-warning" role="note" id="round-quorum-next">@Messages("round.quorum.next", p.next.map(_.description).mkString(", "))</div>

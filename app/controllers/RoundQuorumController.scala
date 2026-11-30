@@ -89,7 +89,7 @@ class RoundQuorumController @Inject() (
           if (admin) Secured.administersRound(sessionUser, round)
           else contestPermission(roles, Some(round.contestId))(user)
         if (!allowed) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, roles))
-        else if (!services.GalleryService.othersVotesVisible(user, round)) {
+        else if (!RoundQuorumController.mayPreview(sessionUser, round)) {
           Secured.logDenial(sessionUser, request, Secured.Denial.round(round, roles))
           notFound(sessionUser)
         } else f(user, round)
@@ -105,4 +105,15 @@ class RoundQuorumController @Inject() (
     "jury" -> nonEmptyText(maxLength = 20000),
     "outcome" -> nonEmptyText(maxLength = 200)
   ))
+}
+
+object RoundQuorumController {
+
+  /** Whether `sessionUser` sees the other jurors' votes of `round` (the conflict-of-interest rule,
+    * [[services.GalleryService.othersVotesVisible]]), read as the user in the round's own contest
+    * ([[Secured.inContest]]), never in the session's: the jurors per file preview and POST answer 404 otherwise, the
+    * statistics and the round form show "Change…" only then, and an admin who is a juror of the round the reason.
+    */
+  def mayPreview(sessionUser: User, round: Round): Boolean =
+    services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)
 }
