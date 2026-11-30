@@ -27,8 +27,9 @@ import scala.util.control.NonFatal
   * Authorization (§6): the form and the POST for the round's contest's admins by a real Admin row or
   * account reach and root ([[Secured.realAdminOf]], the rule of the job's poll, Cancel and Retry); an
   * organizer of the contest gets 403, anyone else the round's 404. The page for the review page's
-  * [[RoundReviewController.ViewRoles]] (organizers read only, without the job's buttons), 404 unless the
-  * job is a preview of this round in the round's contest. The POST carries the CSRF token and never
+  * [[RoundReviewController.ViewRoles]] (organizers read only, without the job's buttons) who see other jurors'
+  * votes ([[services.GalleryService.othersVotesVisible]]: not a juror of the open round; its voted and unvoted
+  * files are others' votes), 404 otherwise, and unless the job is a preview of this round in the round's contest. The POST carries the CSRF token and never
   * switches the session's contest; the GETs write nothing.
   */
 class RoundSourcePreviewController @Inject() (
@@ -86,7 +87,10 @@ class RoundSourcePreviewController @Inject() (
         case None => notFound(sessionUser)
         case Some((round, job)) =>
           val user = Secured.inContest(sessionUser, round.contestId)
-          if (!contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user)) {
+          // the voted and unvoted files, and the tiles' tasks and votes, are other jurors' votes: only for a viewer
+          // who sees them (CLAUDE.md "own votes": not a juror of the open round), else the same 404 as the galleries
+          if (!contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) ||
+              !services.GalleryService.othersVotesVisible(user, round)) {
             Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
             notFound(sessionUser)
           } else
@@ -274,10 +278,8 @@ class RoundSourcePreviewController @Inject() (
       tab = tab,
       pager = pager,
       files = { val found = ImageJdbc.findByPageIds(ids); ids.flatMap(found.get) },
-      // every juror's tasks and votes of a file: only for a viewer who sees other jurors' votes (not a juror of the
-      // open round), as the galleries (GalleryService.othersVotesVisible); the tiles show none otherwise
-      tasks = if (removals && services.GalleryService.othersVotesVisible(user, round)) VoteJdbc.taskCounts(round.getId, ids)
-        else Map.empty,
+      // every juror's tasks and votes of a file: the page is only for a viewer who sees other jurors' votes (page)
+      tasks = if (removals) VoteJdbc.taskCounts(round.getId, ids) else Map.empty,
       addedHow = if (removals) RoundImageJdbc.addedHowOf(round.getId, ids) else Map.empty
     )
   }

@@ -212,8 +212,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/AuthorsController.scala" -> (2, "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
     "app/views/roundStatTable.scala.html" -> (1, "the statistics: other jurors' selections, rejections, lists, totals"),
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
-    "app/controllers/RoundSourcePreviewController.scala" -> (1, "a source preview's removal tiles: every juror's open " +
-      "tasks and votes of each file (VoteJdbc.taskCounts)"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (1, "a source preview's page: its voted and unvoted files " +
+      "and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
     "app/views/roundStat.scala.html" -> (1, "the statistics' comments report link: the viewer's own list in an open round they judge"),
     "app/controllers/RoundController.scala" -> (2, "the statistics' entries of the round stopped, started again or closed by " +
       "a juror of it: none for a juror of the open round; the round form's cut control's link to the previous round's " +
@@ -256,7 +256,7 @@ class SeriesReachGuardSpec extends Specification {
       "a round's files per rate of a juror, every juror's with asUserId 0: the gallery's tabs (asUserId from viewAs) and " +
         "GalleryService.rateDistribution; a new page needs the rule, not canViewOrgInfo alone"),
     ("""\btaskCounts\(""", Set("app/db/scalikejdbc/VoteJdbc.scala", "app/controllers/RoundSourcePreviewController.scala"),
-      "every juror's open tasks and votes of a file: the source preview's removal tiles, behind othersVotesVisible"),
+      "every juror's open tasks and votes of a file: the source preview's removal tiles, its page behind othersVotesVisible"),
     ("""RoundImageQuery\.of\(""", Set("app/controllers/RoundList.scala"),
       "a list's files with round_image's sums: RoundList only")
   )

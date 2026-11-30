@@ -302,22 +302,25 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "the removal tiles' tasks and votes" should {
+  "the preview page and other jurors' votes" should {
 
-    "show every juror's counts to the admin, and none to an organizer who is a juror of the open round" in {
+    "be 404 to an organizer who is a juror of the open round (any tab); 200 with the tiles' counts to an admin and " +
+      "an organizer who isn't" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val r = open.getId
-        val organizer = User.findByEmail("organizer@example.com").head
+        val judging = member("organizer-juror@example.com", "organizer")
         DB.autoCommit(implicit s =>
-          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${organizer.getId}, $r, 'jury', TRUE)".update())
+          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
         status(post(app, Some("admin@example.com"), submit(r), narrowed: _*))
         val job = previews(r).head._1
-        val admin = contentAsString(get(app, Some("admin@example.com"), page(r, job)))
-        val judging = get(app, Some("organizer@example.com"), page(r, job))
-        (admin must contain("data-tasks=")) and (status(judging) === OK) and
-          (contentAsString(judging) must contain("data-page-id=\"1\"")) and
-          (contentAsString(judging) must not(contain("data-tasks=")))
+        val admin = get(app, Some("admin@example.com"), page(r, job))
+        val organizer = get(app, Some("organizer@example.com"), page(r, job))
+        val tabs = Seq("unvoted", "voted", "added", "unchanged")
+          .map(t => status(get(app, Some("organizer-juror@example.com"), page(r, job, t))))
+        (status(admin) === OK) and (contentAsString(admin) must contain("data-tasks=")) and
+          (status(organizer) === OK) and (contentAsString(organizer) must contain("data-tasks=")) and
+          (tabs must contain(be_===(NOT_FOUND)).forall)
       }
     }
   }
