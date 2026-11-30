@@ -738,6 +738,13 @@ object Secured {
     * ([[SessionLifetime.live]]; [[modules.SessionLifetimeFilter]] also takes such a session's
     * sign-in out of the request and the browser).
     */
+  /** The request's signed session names an account and is within its lifetime ([[SessionLifetime.live]]):
+    * read from the cookie only, no database read; the account itself is checked by [[sessionUserOf]]. A body
+    * parser's cheap first refusal of a signed-out request (R6a, [[FormFileParser]]: a multipart body not read).
+    */
+  def signedInSession(request: RequestHeader): Boolean =
+    request.session.get(UserName).exists(_.nonEmpty) && SessionLifetime.live(request.session)
+
   def sessionUserOf(request: RequestHeader): Option[User] =
     request.session.get(UserName).filter(_ => SessionLifetime.live(request.session)).flatMap(
       sessionUser(_, request.session.get(CurrentContestId), request.session.get(AuthVersion),

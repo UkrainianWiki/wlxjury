@@ -78,19 +78,77 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val long = org.apache.pekko.util.Timeout(scala.concurrent.duration.Duration(5, "minutes"))
         val over = postMultipart(app, admin, listFields(contest.getId, ""), csv(rows :+ "One more.jpg"))
         val overText = Jsoup.parse(contentAsString(over)(long)).text
+        val started = System.nanoTime()
         val saved = status(postMultipart(app, admin, listFields(contest.getId, ""), csv(rows)))(long)
+        val savedMillis = (System.nanoTime() - started) / 1000000
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
         val counted = DB.readOnly(implicit s => sql"""SELECT COUNT(*), COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
           FROM round_source_input WHERE source_id = $sourceId""".map(rs => rs.int(1) -> rs.int(2)).single().get)
         val edit = Jsoup.parse(contentAsString(getAs(app, Some(admin),
           s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        // what a re-apply's retention costs: a 100,000-line version deleted with its lines and files (cascade)
+        val copy = DB.localTx(implicit s =>
+          services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list",
+            Some(rows.mkString("\n"))))
+        val deleting = System.nanoTime()
+        DB.localTx(implicit s => sql"DELETE FROM round_source WHERE id = $copy".update())
+        val deleteMillis = (System.nanoTime() - deleting) / 1000000
+        println(s"R6a timing: a 100,000-row CSV saved and resolved in $savedMillis ms; a 100,000-line version deleted in $deleteMillis ms")
         (status(over)(long) === BAD_REQUEST) and
           (overText must contain(messages(RoundListCsv.TooLongKey, RoundSourceSnapshot.MaxLines, RoundSourceSnapshot.MaxChars))) and
           (saved === SEE_OTHER) and (counted === (RoundSourceSnapshot.MaxLines -> 0)) and
           (inRound(round.getId) === listed.map(_.pageId).toSet) and
           (edit.select("textarea[name=sourceFileList]").text must beEmpty) and
           (edit.select(s"input[name=${RoundController.SourceListKeptField}]").size === 1)
+      }
+    }
+
+    "refuse a signed-out multipart body before reading it, and more files at once than MaxInFlight with a 503 (#258)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+          None, 1000, 800)))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        // over the file limit: read, it would be a 413; signed out, it is refused before
+        val signedOut = route(app, FakeRequest(POST, "/admin/rounds/save")
+          .withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary").withCSRFToken,
+          multipart(listFields(contest.getId, ""), Some(Array.fill[Byte](FormFileParser.MaxFileBytes.toInt + 10)('a'.toByte)))).get
+        val parser = app.injector.instanceOf[FormFileParser]
+        val csv = Some("filename\nOne.jpg\n".getBytes(StandardCharsets.UTF_8))
+        parser.inFlight.acquire(FormFileParser.MaxInFlight)
+        val busy = try postMultipart(app, admin, listFields(contest.getId, ""), csv) finally ()
+        val busyStatus = status(busy)
+        val busyText = Jsoup.parse(contentAsString(busy)).text
+        parser.inFlight.release(FormFileParser.MaxInFlight)
+        val saved = status(postMultipart(app, admin, listFields(contest.getId, ""), csv))
+        (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
+          (busyStatus === SERVICE_UNAVAILABLE) and (busyText must contain(messages("round.form.busy"))) and
+          (saved === SEE_OTHER) and (parser.inFlight.availablePermits() === FormFileParser.MaxInFlight)
+      }
+    }
+
+    "ask for the file again, never show a saved list as kept, when a refused form had a new file instead (#258)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+          None, 1000, 800)))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        // a saved list too long to show in the box
+        val long = (1 to 40000).map(i => s"File:Saved $i.jpg")
+        DB.localTx(implicit s => services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
+          "list", Some(long.mkString("\n"))))
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin),
+          s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        // a re-apply posting the kept flag, a new long CSV, and a field the form refuses
+        val reapply = listFields(round.contestId, "").filterNot(_._1 == "number") ++ Seq("id" -> round.getId.toString,
+          "number" -> round.number.toString, "reapply" -> "true", RoundController.SourceListKeptField -> "true",
+          "averageRule" -> "bogus")
+        val upload = Some(("filename\n" + (1 to 60000).map(i => s"New uploaded file number $i.jpg").mkString("\n")).getBytes(StandardCharsets.UTF_8))
+        val refused = postMultipart(app, admin, reapply, upload)
+        val page = Jsoup.parse(contentAsString(refused))
+        (form.select("#source-list-kept").size === 1) and (status(refused) === BAD_REQUEST) and
+          (page.select("#source-list-reupload").size === 1) and (page.select("#source-list-kept").size === 0) and
+          (page.select(s"input[name=${RoundController.SourceListKeptField}]").size === 0)
       }
     }
 

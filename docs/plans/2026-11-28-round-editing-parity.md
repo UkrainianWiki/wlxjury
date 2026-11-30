@@ -440,7 +440,18 @@ job's params (a Retry repeats it) and in the change log. The guide explains the 
   transaction). The lookup is the fill's, 50 titles a Commons request, a step each. The line report streams
   1,000 lines at a time (`linesAfter`). A saved list longer than `InlineChars` (500,000 characters) isn't put
   back in the form's box (it would not fit the 2 MB when posted): the form keeps it (`sourceListKept`), and a
-  refused form with a long uploaded list asks for the file again. The one-column path needs a header of exactly one cell (`filename,,,` is read as
+  refused form with a long uploaded list asks for the file again.
+- **Follow-up review (#258):** the round form's multipart body is refused unread unless the signed session
+  names an account within its lifetime (`Secured.signedInSession`, no database read); at most two are read and
+  converted at once (`FormFileParser.MaxInFlight`, a 503 page past them, `round.form.busy`); the CSV is
+  converted to the list's text inside the body parser and its bytes dropped, the decoded text read in place,
+  and a long list parsed once per request (`RoundSourceSnapshot.parse`, by the text). A file replaces a kept
+  saved list (the flag dropped, so a refused form asks for the file again). The R2b source edit page keeps a
+  long saved list on the server too. *Measured* (`RoundListCsvSpec`, the test database in Docker on a
+  developer laptop, 2026-11-30): a 100,000-row CSV saved and resolved through its fill (20 lookup steps of
+  5,000 titles against a stubbed Commons, then the fill) in 81 s; deleting a 100,000-line version with its
+  lines (a re-apply's retention, by the foreign keys) in 0.3 s. Production's lookup is 50 titles a request,
+  2,000 steps with Commons' own latency. The one-column path needs a header of exactly one cell (`filename,,,` is read as
   columns). A line giving a `file_id` is never a duplicate by its title (the fill tells lines apart by page
   id). The linking runs before the step's `vote` and `round_image` rows (db practices §7.1), a concurrent
   add of the contest's category is read again, and an edit's "Add files" choice is logged by

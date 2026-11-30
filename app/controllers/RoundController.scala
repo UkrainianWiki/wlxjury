@@ -150,11 +150,8 @@ class RoundController @Inject() (
       val sourceMode = withTopImages.id.flatMap(services.distribution.DistributionSource.currentSource).map(_._2)
         .orElse(withTopImages.id.flatMap(_ => services.distribution.RoundSourceSnapshot.legacyMode(withTopImages)))
       // a saved list too long to post back in the form (R6a, 100,000 lines): kept on the server, not shown
-      val inline = sourceList.filter(_.length <= RoundSourceSnapshot.InlineChars)
-      val filled = editRoundForm.fill(EditRound(withTopImages, jurors.flatMap(_.id), None,
-        sourceMode = sourceMode, sourceFileList = inline))
-      val filledRound = if (sourceList.isDefined && inline.isEmpty)
-        filled.copy(data = filled.data + (RoundController.SourceListKeptField -> "true")) else filled
+      val filledRound = RoundController.withSavedList(editRoundForm.fill(EditRound(withTopImages, jurors.flatMap(_.id),
+        None, sourceMode = sourceMode, sourceFileList = sourceList)), sourceList)
       RoundController.formPage(Ok(
         roundFormView(user, withTopImages, filledRound, Some(rounds), Some(jurors),
           submitToken = Option.when(withTopImages.id.isEmpty)(token),
@@ -553,7 +550,8 @@ class RoundController @Inject() (
     * at its field, the sections with an error open), logged as `form_refused`.
     */
   def saveRound(): EssentialAction =
-    withAuthOn(blocking, parser = Some(formFiles(RoundSourceController.MaxFormBytes)))(
+    withAuthOn(blocking, parser = Some(formFiles(RoundSourceController.MaxFormBytes, onUnAuthenticated,
+        RoundController.uploadedFields)))(
         rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
       RoundController.submitToken(request).flatMap(t => Round.findBySubmitToken(t).map(t -> _)) match {
         case Some((token, saved)) => savedAgain(user, token, saved)
@@ -1491,37 +1489,65 @@ object RoundController {
     */
   val SourceListKeptField = "sourceListKept"
 
-  /** The round form's request with its uploaded CSV file ([[SourceFileField]], R6a) as the list box's text
-    * ([[RoundListCsv.toList]]: one line per row, a row's `file_id` kept), the file's bytes taken out; or the
-    * request without the file, and the file's refusal, shown at the list. The box may be empty or hold the
-    * round's saved list (a re-apply form shows it there): its text is replaced; another typed list is
-    * refused ([[ListAndFileKey]]). `savedList`: the saved list of a round the user administers (another
-    * round's is never read). Without a file, the request as it is, but for a saved list too long to show
-    * ([[SourceListKeptField]]) and an empty box: the saved list.
+  /** The fields the round form's body parser makes of its CSV file ([[uploadedFields]]): the list's text, or
+    * the refusal's key and arguments.
+    */
+  val UploadedListKey = FormFileParser.ConvertedPrefix + SourceFileField + ":list"
+  val UploadedRefusalKey = FormFileParser.ConvertedPrefix + SourceFileField + ":refused"
+
+  /** The round form's CSV file ([[SourceFileField]], R6a) as its list's text ([[RoundListCsv.toList]]: one line
+    * per row, a row's `file_id` kept), or its refusal: converted in the body parser ([[FormFileParser]]), once,
+    * under its permit, so that the file's bytes never reach the action. Another file field gives nothing.
+    */
+  def uploadedFields(field: String, bytes: Array[Byte]): Map[String, Seq[String]] =
+    if (field != SourceFileField) Map.empty
+    else RoundListCsv.toList(bytes) match {
+      case Right(list)   => Map(UploadedListKey -> Seq(list))
+      case Left(refused) => Map(UploadedRefusalKey -> (refused.key +: refused.args.map(_.toString)))
+    }
+
+  /** The round form's request with its uploaded CSV file's list ([[uploadedFields]]) as the list box's text, or
+    * the request and the file's refusal, shown at the list. The box may be empty or hold the round's saved list
+    * (a re-apply form shows it there): its text is replaced; another typed list is refused ([[ListAndFileKey]]).
+    * A file replaces a kept saved list ([[SourceListKeptField]] dropped: a refused form then asks for the file
+    * again, never shows the saved list as kept). `savedList`: the saved list of a round the user administers
+    * (another round's is never read). Without a file: a kept saved list and an empty box, the saved list (the
+    * flag kept); a typed list, the flag dropped; else the request as it is.
     */
   def withUploadedList(request: Request[AnyContent], savedList: Long => Option[String])
-      : (Request[AnyContent], Option[RoundListCsv.Refused]) =
+      : (Request[AnyContent], Option[RoundListCsv.Refused]) = {
+    def withFields(f: Map[String, Seq[String]]) = request.withBody[AnyContent](AnyContentAsFormUrlEncoded(f))
     request.body.asFormUrlEncoded match {
-      case Some(data) if data.contains(FormFileParser.fileKey(SourceFileField)) =>
-        val bytes = FormFileParser.file(data, SourceFileField).getOrElse(Array.emptyByteArray)
-        val fields = data - FormFileParser.fileKey(SourceFileField)
+      case Some(data) if data.contains(UploadedListKey) || data.contains(UploadedRefusalKey) =>
+        val fields = data -- Seq(UploadedListKey, UploadedRefusalKey, SourceListKeptField)
         val typed = fields.get("sourceFileList").flatMap(_.headOption).filter(_.trim.nonEmpty)
-        val saved = fields.get("id").flatMap(_.headOption).flatMap(_.trim.toLongOption).flatMap(savedList)
-        def withFields(f: Map[String, Seq[String]]) = request.withBody[AnyContent](AnyContentAsFormUrlEncoded(f))
+        lazy val saved = fields.get("id").flatMap(_.headOption).flatMap(_.trim.toLongOption).flatMap(savedList)
         if (typed.exists(t => !saved.exists(RoundSourceSnapshot.sameLines(_, t))))
           (withFields(fields), Some(RoundListCsv.Refused(ListAndFileKey)))
-        else RoundListCsv.toList(bytes) match {
-          case Right(list)   => (withFields(fields.updated("sourceFileList", Seq(list))), None)
-          case Left(refused) => (withFields(fields), Some(refused))
+        else data.get(UploadedRefusalKey).flatMap(_.headOption) match {
+          case Some(key) =>
+            val args = data(UploadedRefusalKey).tail.map(a => a.toLongOption.getOrElse(a))
+            (withFields(fields), Some(RoundListCsv.Refused(key, args)))
+          case None => (withFields(fields.updated("sourceFileList", data(UploadedListKey).take(1))), None)
         }
-      // the saved list kept, not shown (too long to post back), and nothing typed: the saved list
-      case Some(data) if data.get(SourceListKeptField).exists(_.contains("true")) &&
-          !data.get("sourceFileList").exists(_.exists(_.trim.nonEmpty)) =>
-        data.get("id").flatMap(_.headOption).flatMap(_.trim.toLongOption).flatMap(savedList).fold((request, None: Option[RoundListCsv.Refused])) {
-          saved => (request.withBody[AnyContent](AnyContentAsFormUrlEncoded(data.updated("sourceFileList", Seq(saved)))), None)
-        }
+      case Some(data) if data.get(SourceListKeptField).exists(_.contains("true")) =>
+        if (data.get("sourceFileList").exists(_.exists(_.trim.nonEmpty))) (withFields(data - SourceListKeptField), None)
+        // the saved list kept, not shown (too long to post back), and nothing typed: the saved list
+        else data.get("id").flatMap(_.headOption).flatMap(_.trim.toLongOption).flatMap(savedList)
+          .fold((request, None: Option[RoundListCsv.Refused]))(saved =>
+            (withFields(data.updated("sourceFileList", Seq(saved))), None))
       case _ => (request, None)
     }
+  }
+
+  /** The form's list box for a saved list (R6a): the list if it fits ([[RoundSourceSnapshot.InlineChars]]), else
+    * none and the kept flag ([[SourceListKeptField]]), the list staying on the server (too long to post back
+    * within the form's 2 MB). For the round form and the source edit page (R2b).
+    */
+  def withSavedList(form: Form[EditRound], saved: Option[String]): Form[EditRound] =
+    if (saved.exists(_.length > RoundSourceSnapshot.InlineChars))
+      form.copy(data = form.data - "sourceFileList" + (SourceListKeptField -> "true"))
+    else form
 
   /** The form was posted from a distributed round's source edit page (its hidden `sourcePreview` field, R2b). */
   def sourcePreviewPosted(request: Request[AnyContent]): Boolean =

@@ -96,6 +96,27 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
 
   "the source edit form" should {
 
+    "keep a saved list too long for the form on the server, its box empty, and take it on the POST (#258)" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
+        DB.localTx(implicit s => services.distribution.RoundSourceSnapshot.write(open.getId, contestId, admin.getId, "list",
+          Some(long)))
+        val form = get(app, Some("admin@example.com"), edit(open.getId))
+        val html = org.jsoup.Jsoup.parse(contentAsString(form))
+        val posted = post(app, Some("admin@example.com"), submit(open.getId),
+          (narrowed.map { case ("sourceMode", _) => "sourceMode" -> "list"; case p => p } :+
+            (RoundController.SourceListKeptField -> "true")): _*)
+        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        (status(form) === OK) and (contentAsString(form).length must be_<(long.length)) and
+          (html.select("textarea[name=sourceFileList]").text must beEmpty) and (html.select("#source-list-kept").size === 1) and
+          (html.select(s"input[name=${RoundController.SourceListKeptField}]").size === 1) and
+          (status(posted) === BAD_REQUEST) and
+          (contentAsString(posted) must contain(messages(RoundSourcePreviewController.ListLaterKey)))
+      }
+    }
+
     "be shown to the round's contest's admin and root, the File source and Filters, writing nothing" in {
       testDbApp { app =>
         val (open, _, _) = setUp()

@@ -143,15 +143,22 @@ class RoundSourcePreviewController @Inject() (
     */
   private def filled(round: Round): Form[EditRound] = {
     val jurors = User.findRoundJurors(round.getId).flatMap(_.id)
-    editRoundForm.fill(EditRound(round.copy(topImages = round.topImages.filter(_ > 0)), jurors, None,
-      sourceMode = SourcePreview.currentMode(round), sourceFileList = RoundSourceSnapshot.inputOf(round.getId)))
+    val saved = RoundSourceSnapshot.inputOf(round.getId)
+    // a saved list too long to post back (R6a): kept on the server, its box empty with a note
+    RoundController.withSavedList(editRoundForm.fill(EditRound(round.copy(topImages = round.topImages.filter(_ > 0)),
+      jurors, None, sourceMode = SourcePreview.currentMode(round), sourceFileList = saved)), saved)
   }
 
   /** The stored round's form data, overlaid by the posted source and filter fields (§2): only those are
     * taken from the request; a field the page did not post (a disabled one) is none.
     */
   private def bind(stored: Round)(implicit request: Request[AnyContent]): Form[EditRound] = {
-    val posted = editRoundForm.bindFromRequest().data.filter { case (k, _) => isFilterKey(k) }
+    val asPosted = editRoundForm.bindFromRequest().data.filter { case (k, _) => isFilterKey(k) }
+    // the kept saved list (R6a: too long for the form) with an empty box: the round's current version's, read here
+    val posted = if (asPosted.get(RoundController.SourceListKeptField).contains("true") &&
+        !asPosted.get("sourceFileList").exists(_.trim.nonEmpty))
+      RoundSourceSnapshot.inputOf(stored.getId).fold(asPosted)(saved => asPosted.updated("sourceFileList", saved))
+    else asPosted - RoundController.SourceListKeptField
     editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
   }
 
@@ -303,7 +310,7 @@ object RoundSourcePreviewController {
   val FilterKeys: Set[String] = Set("previousRound", "minJurors", "minAvgRate", "source", "excludeCategory",
     "categoryCombine", "categoryClause", "regions", "minSize", "minMpx", "monumentIds", "topImages", "specialNomination",
     "mediaType", "topBinaryOrder", "rejectedBy", "rejectedMode", "rejectionFilter", "excludeRounds", "sourceMode",
-    "sourceFileList", "sourceControlsShown")
+    "sourceFileList", "sourceControlsShown", RoundController.SourceListKeptField)
 
   def isFilterKey(key: String): Boolean = FilterKeys.exists(f => key == f || key.startsWith(f + "["))
 

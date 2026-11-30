@@ -86,8 +86,10 @@ object RoundListCsv {
   /** The list's text of an uploaded file, or why it can't be taken. */
   def toList(bytes: Array[Byte]): Either[Refused, String] =
     decode(bytes).flatMap { decoded =>
-      val text = RoundSourceSnapshot.lines(decoded.stripPrefix(Bom))
-      val lines = new Lines(text)
+      // the decoded text read in place: from after a BOM, its lines ended by CRLF, LF or CR (no copy of it)
+      val text = decoded
+      val start = if (text.startsWith(Bom)) Bom.length else 0
+      val lines = new Lines(text, start)
       // the blank lines before the first one with text: rows too (their numbers count)
       var blank = 0
       var first: Option[String] = None
@@ -100,21 +102,26 @@ object RoundListCsv {
         case Some(line) =>
           val out = new ListText
           header(line) match {
-            case Some((separator, columns)) => withHeader(text, blank + 1, separator, columns, lines, out)
+            case Some((separator, columns)) => withHeader(text, start, blank + 1, separator, columns, lines, out)
             case None                       => withoutHeader(blank, line, lines, out)
           }
       }
     }
 
-  /** A text's lines, one at a time (`text.split("\n", -1)` without holding them all). */
-  private final class Lines(text: String) extends Iterator[String] {
-    private var at = 0
+  /** A text's lines from `start`, one at a time, each ended by CRLF, LF or CR (as FastCSV ends a row), never
+    * holding them all and never copying the whole text.
+    */
+  private final class Lines(text: String, start: Int) extends Iterator[String] {
+    private var at = start
     private var done = false
     def hasNext: Boolean = !done
     def next(): String = {
-      val end = text.indexOf('\n', at)
-      if (end < 0) { done = true; text.substring(at) }
-      else { val line = text.substring(at, end); at = end + 1; line }
+      var end = at
+      while (end < text.length && text.charAt(end) != '\n' && text.charAt(end) != '\r') end += 1
+      val line = text.substring(at, end)
+      if (end >= text.length) done = true
+      else at = if (text.charAt(end) == '\r' && end + 1 < text.length && text.charAt(end + 1) == '\n') end + 2 else end + 1
+      line
     }
   }
 
@@ -168,7 +175,7 @@ object RoundListCsv {
     }.nextOption()
 
   /** A file with a header at row `headerRow` (its rows before it blank). */
-  private def withHeader(text: String, headerRow: Int, separator: Char, columns: Seq[String], lines: Lines,
+  private def withHeader(text: String, start: Int, headerRow: Int, separator: Char, columns: Seq[String], lines: Lines,
       out: ListText): Either[Refused, String] =
     NameColumns.map(columns.indexOf).find(_ >= 0) match {
       case None => Left(Refused(NoNameKey))
@@ -178,7 +185,7 @@ object RoundListCsv {
         listLines(None, lines, out)
       case Some(nameAt) =>
         val idAt = Some(columns.indexOf(IdColumn)).filter(_ >= 0)
-        records(text, separator) { (row, cells) =>
+        records(text, start, separator) { (row, cells) =>
           if (row <= headerRow) out.add("")
           else {
             val name = cellText(cells.lift(nameAt).getOrElse(""))
@@ -193,10 +200,14 @@ object RoundListCsv {
     * quote, naming the row where its record began, or any other parse failure (the library's text is never
     * shown).
     */
-  private def records(text: String, separator: Char)(take: (Int, Seq[String]) => Boolean): Either[Refused, Unit] = {
+  private def records(text: String, start: Int, separator: Char)(take: (Int, Seq[String]) => Boolean)
+      : Either[Refused, Unit] = {
     var row = 0
     try {
-      val csv = reader(separator).build(handler(), text)
+      // the text from after its BOM, read in place
+      val in = new java.io.StringReader(text)
+      in.skip(start.toLong)
+      val csv = reader(separator).maxBufferSize(MaxFieldChars).build(handler(), in)
       try {
         val each = csv.iterator()
         var more = true

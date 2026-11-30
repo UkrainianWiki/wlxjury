@@ -147,7 +147,22 @@ object RoundSourceSnapshot {
     * checks the id (a wrong id on an earlier line must not shadow a later right one), and the fill marks
     * two lines naming one file a duplicate by its page id.
     */
-  def parse(list: String): Seq[(Int, String, String)] = {
+  def parse(list: String): Seq[(Int, String, String)] =
+    if (list.length < ParsedCacheMinChars) parseLines(list)
+    else Parsed.synchronized(Option(Parsed.get(list))).getOrElse {
+      val parsed = parseLines(list)
+      Parsed.synchronized(Parsed.put(list, parsed))
+      parsed
+    }
+
+  /** A long list's lines parsed once per request (R6a, #258: the form's checks, the service's and the version's
+    * write all read them): by the text, held only while the text is (weak keys), so a 100,000-line list is
+    * split and its titles read once. Short lists are parsed each time.
+    */
+  private val Parsed = new java.util.WeakHashMap[String, Seq[(Int, String, String)]]()
+  private val ParsedCacheMinChars = 100000
+
+  private def parseLines(list: String): Seq[(Int, String, String)] = {
     val seen = scala.collection.mutable.Set.empty[String]
     lines(list).split("\n", -1).toSeq.zipWithIndex.collect {
       case (raw, index) if raw.trim.nonEmpty =>

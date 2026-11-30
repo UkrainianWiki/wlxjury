@@ -2418,6 +2418,7 @@ round.source.list.kept=The round''s saved list is too long to show here and is k
 round.source.list.reupload=The uploaded file''s list is too long to show here: choose the file again before saving.
 round.source.csv.unclosed=Row {0} of the uploaded file: a quote is not closed.
 round.form.too.large=The form is too large to be sent. A list of more than about 30,000 files can''t be typed or pasted: upload it as a CSV file (up to 10 MB) instead.
+round.form.busy=Other lists are being uploaded right now. Wait a moment and save the form again.
 round.source.csv.no.column=The uploaded file''s first row has several columns, but none is called filename.
 round.source.csv.no.name=The uploaded file has a file_id column but no filename column: page ids alone are not read.
 round.source.csv.both=A file and a typed list were both sent. Clear the box to use the file, or don''t choose a file.

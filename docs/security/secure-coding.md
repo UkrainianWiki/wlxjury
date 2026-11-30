@@ -654,10 +654,23 @@ actions, which carry a file list (`RoundSourceController.MaxFormBytes`, 2 MB, th
 typed or pasted within the 2 MB). The
 body is read before the session is checked, as for every action: such a request needs a valid CSRF
 token (the filter runs first) but not a signed-in account, so up to 2 MB is buffered for it. The round form is
-multipart (its CSV file, R6a): `FormFileParser` reads its fields (2 MB in all) and each file (at most
-`FormFileParser.MaxFileBytes`, 10 MB, its bytes past that dropped as they stream in) into memory,
-never to disk, and refuses more with a 413 whose page says to upload a long list as CSV; an uploaded
-file is parsed by `RoundListCsv`, whose refusals are message keys, never a parser's text (FastCSV's
+multipart (its CSV file, R6a), and `FormFileParser` bounds it before and while it is read:
+- **signed in first:** a multipart body whose signed session names no account, or is past its
+  lifetime (`Secured.signedInSession`, from the cookie, no database read), is refused at once with
+  the sign-in redirect, its body not read: a signed-out request holds no file in memory;
+- **two at once:** at most `FormFileParser.MaxInFlight` (2) multipart bodies are read and converted at
+  a time; past them a 503 page (`round.form.busy`), the body not read; the permit is released
+  however the read ends;
+- **per request:** its fields at most 2 MB, its file at most `FormFileParser.MaxFileBytes` (10 MB,
+  bytes past that dropped as they stream in, then a 413 whose page says to upload a long list as
+  CSV), in memory, never to disk. The file is converted to the list's text inside the body parser
+  and its bytes dropped: the action gets the text only. The decoded text is read in place (no copy
+  for its BOM or line endings), and a long list is parsed once per request
+  (`RoundSourceSnapshot.parse`, by the text), so a request peaks at about the file (10 MB), its
+  decoded text (up to 20 MB) and the list's text and lines (up to about the same again), within the
+  two permits;
+
+an uploaded file is parsed by `RoundListCsv`, whose refusals are message keys, never a parser's text (FastCSV's
 messages may quote the input: never shown or logged). The bound is FastCSV 4.4.1's single-pass reader
 over the 10 MB at most, with explicit limits (1,024 columns, 11 MiB a cell or a row: above what 10 MB
 decodes to), an unclosed quote refused (`allowUnclosedQuote(false)`, the library's default being to
