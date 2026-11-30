@@ -716,7 +716,7 @@ docker run --rm --mount type=bind,source="$PWD",target=/s,readonly koalaman/shel
 
 From Git Bash on Windows prefix the `docker run` lines with `MSYS_NO_PATHCONV=1`, or `/workspace` is
 rewritten to a Windows path. At a release build run only the 6 restore tests, which start and
-restore the build's real ZIP from `target/universal` (add `test_release_script`, 57 tests on
+restore the build's real ZIP from `target/universal` (add `test_release_script`, 63 tests on
 synthetic ZIPs, only when `scripts/deployment/` changed since the last release; `-e CI` makes a
 missing ZIP fail instead of skipping):
 
@@ -730,6 +730,9 @@ The restore image is self-contained: Ubuntu 22.04's MariaDB 10.6 (`--build-arg U
 only for systemd and Apache; its test names list what it covers (deploy and reopen, skipped backups,
 the last-line rule, restore confirmation, deploying a restored release again, refusals, background
 jobs, stale operations, `status`, the hash, interrupted migrations and imports, rescue dumps, the
-image cache folder, pruning). `MonitCheckTest` covers `conf/monit/wlxjury-check`. The tests use
+image cache folder, pruning). Its fake app and MariaDB listen on fixed ports below Linux's
+ephemeral range (18080 and 13306, 13307 for a closed one), so no port-0 listener or connection
+takes them first; each test checks they are free, which needs the container to itself, one run at
+a time (`PortTest`). `MonitCheckTest` covers `conf/monit/wlxjury-check`. The tests use
 synthetic data: they don't certify real backups, disk capacity, Apache coverage or outage time,
 which stay rehearsal gates.
