@@ -679,4 +679,117 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       }.reduce(_ and _)
     }
   }
+
+  // ── root's Abandon, the conflicts of interest of a dated top N, a Cancel's removal list ─────────────────────
+
+  "root's Abandon of a change failed after saving it" should {
+
+    "be refused to an admin and while a Retry is possible; end it as cancelled, partly applied, the round free again" in {
+      val s = new Setup(chunkRows = 3)
+      val (contest, jurors, admin) = contestOf()
+      val root = User.create(User("Root", "root@example.com", isRoot = true))
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, minSize, by = admin)
+      s.membership.failAtRemove = Some(2)
+      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val asAdmin = s.edits.abandon(admin, failed.id, "Stuck")
+      // its Retry still possible: refused
+      val whileRetryable = s.edits.abandon(root, failed.id, "Stuck")
+      val noReason = s.edits.abandon(root, failed.id, "  ")
+      // the settings changed by hand meanwhile: no Retry possible, root abandons it
+      DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(minMpx = Some(2))))
+      val leftBefore = sourceDq(r)
+      val abandoned = s.edits.abandon(root, failed.id, "Settings changed")
+      val job = JobJdbc.findById(failed.id).get
+      // the round's files can be changed again
+      val again = s.previews.start(proposed(round(r), minSize), "all", admin.id)
+      (asAdmin === RoundMembershipService.Refused(RoundMembershipHandler.AbandonRootKey)) and
+        (whileRetryable === RoundMembershipService.Refused(RoundMembershipHandler.AbandonRetryKey, Seq(round(r).number.toString))) and
+        (noReason === RoundMembershipService.Refused(RoundMembershipHandler.ReasonKey)) and
+        (abandoned must beAnInstanceOf[RoundMembershipService.Started]) and (job.status === JobStatus.Cancelled) and
+        (RoundMembershipHandler.stateOf(job).abandonedBy === root.id) and
+        (RoundMembershipHandler.halfApplied(r) must beNone) and (sourceDq(r) === leftBefore) and (leftBefore must not(beEmpty)) and
+        (changes(r).last === ((ContestChangeJdbc.RoundFiltersReapplied, Some(RoundChanges.Path.SourceEditAbandoned),
+          Some("Settings changed")))) and
+        (again must beAnInstanceOf[SourcePreviewService.Started]) and (roundState(r) === OpenState) and
+        // an abandoned job is no longer failed: a second Abandon refused
+        (s.edits.abandon(root, failed.id, "Again") === RoundMembershipService.Refused(RoundMembershipHandler.AbandonNotKey))
+    }
+
+    "be refused for a job failed before saving its change, which Cancel ends" in {
+      val s = new Setup()
+      val (contest, jurors, admin) = contestOf()
+      val root = User.create(User("Root", "root@example.com", isRoot = true))
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, minSize, by = admin)
+      cast(r, 3, jurors.head)
+      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      s.edits.abandon(root, failed.id, "Stuck") === RoundMembershipService.Refused(RoundMembershipHandler.AbandonNotKey)
+    }
+  }
+
+  "a half-applied change" should {
+    "refuse a re-apply of the round's filters (its settings stay as saved)" in {
+      val s = new Setup(chunkRows = 3)
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, minSize, by = admin)
+      s.membership.failAtRemove = Some(2)
+      started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val refused = try { s.rounds.reapplyFilters(round(r), admin.id); None }
+        catch { case e: RoundDistributionHandler.ExcludeRoundsRefused => Some(e.refusal.key) }
+      refused must beSome(RoundMembershipHandler.HalfAppliedKey)
+    }
+  }
+
+  "a dated top N leaving out conflicts of interest" should {
+    "keep a conflict-of-interest file whose first upload is not checked as a conflict, not a removal" in {
+      val s = new Setup()
+      val (contest, jurors, admin) = contestOf()
+      User.create(User("Board", "board@example.com", None, Set(User.BOARD_ROLE), Some("h"), contest.id,
+        wikiAccount = Some("Board_member")))
+      val p = openRound(s, contest, jurors, "P")
+      for ((page, yes) <- Seq(12L -> 3, 11L -> 2, 10L -> 1); j <- jurors.take(yes)) VoteJdbc.rate(page, j.getId, p, 1)
+      val r = openRound(s, contest, jurors, "R", _.copy(previous = Some(p.toString), topImages = Some(3)))
+      val inside = java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
+      DB.autoCommit { implicit autoSession =>
+        sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE".update()
+        // file 12 by the board member, its first upload not checked
+        sql"""UPDATE images SET author = 'Board member', first_upload_ms = NULL, first_upload_checked = FALSE
+              WHERE page_id = 12""".update()
+      }
+      val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
+        java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+      DB.localTx { implicit autoSession =>
+        Round.updateFilters(r, round(r).copy(uploadWindow = Some(may)))
+        Round.writeExcludeCoi(r, excludeCoi = true)
+      }
+      val pv = previewOf(s, r, identity, mode = "previous", by = admin)
+      val pst = SourcePreview.stateOf(pv)
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      (ins(Seq(r).head) must contain(12L)) and (pst.diff.ids(Category.Coi) === Seq(12L)) and
+        (pst.diff.ids(Category.Unvoted) must not(contain(12L))) and (job.status === JobStatus.Done) and
+        (sourceDq(r) must not(contain(12L)))
+    }
+  }
+
+  "a Cancel before the change is saved" should {
+    "drop the recheck's removal list, as Done does" in {
+      val s = new Setup(chunkRows = 3)
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, minSize, by = admin)
+      val seen = mutable.Buffer.empty[Long]
+      // after the first window of the recheck's members (file 1, a removal), cancelled
+      s.membership.afterPhases(RoundMembershipHandler.Phase.Members) = () => {
+        val id = sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get
+        seen += RoundMembershipHandler.stateOf(JobJdbc.findById(id).get).removals.count
+        s.scheduler.cancel(id)
+      }
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+      val st = RoundMembershipHandler.stateOf(job)
+      (job.status === JobStatus.Cancelled) and (seen.headOption.exists(_ > 0) must beTrue) and
+        (st.removals.deltas must beEmpty) and (sourceDq(r) must beEmpty) and (roundState(r) === OpenState)
+    }
+  }
 }
