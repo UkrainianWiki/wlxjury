@@ -21,7 +21,8 @@
         findAgain: Set[Long] = Set.empty,
         setupSteps: Map[Long, controllers.RoundNextStep] = Map.empty,
         jobTitles: Map[Long, String] = Map.empty,
-        sources: Map[Long, services.distribution.RoundSourceSnapshot.Summary] = Map.empty
+        sources: Map[Long, services.distribution.RoundSourceSnapshot.Summary] = Map.empty,
+        firstUploadJob: Option[services.jobs.Job] = None
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* The rounds the Status and Type menus keep, in the Order menu's order (RoundsFilter; the
@@ -196,6 +197,12 @@
                         <button type="submit" class="btn btn-outline-secondary" title="@Messages("authors.normalize.help")">@Messages("authors.normalize")</button>
                     </form>
                     <span class="small ms-1">@snippets.helpLink("normalize-authors")</span>
+                    <form method="post" action="@routes.FirstUploadBackfillController.start()" class="d-inline">
+                        @csrfField()
+                        <input type="hidden" name="returnTo" value="@routes.RoundController.rounds(contest.id).url">
+                        <button type="submit" class="btn btn-outline-secondary" id="first-upload-backfill">@Messages("uploads.backfill.start")</button>
+                    </form>
+                    <span class="small ms-1">@snippets.helpLink("first-uploads")</span>
                 }
 
             </div>
@@ -204,6 +211,9 @@
             }
             @for(job <- authorNormalizeJob if adminUser.isRoot) {
                 @snippets.authorNormalizeStatus(job, req.uri)
+            }
+            @for(job <- firstUploadJob if adminUser.isRoot) {
+                @snippets.firstUploadStatus(job, req.uri)
             }
 
         </div>

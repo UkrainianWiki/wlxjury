@@ -17,6 +17,16 @@ object JsTexts {
   def apply(texts: (String, String)*): Html =
     Html(JsObject(texts.map { case (k, v) => k -> JsString(v) }).toString.replace("<", EscapedLt))
 
+  /** job-status.js's labels of a job's counts that have message keys, by the key of the count in the job's
+    * details; `{0}` is the count (snippets/jobStatus's `data-count-texts`). The older counts' labels are
+    * still English in the script (ui practices §9, U24).
+    */
+  def jobCounts(implicit messages: Messages): Html = apply(
+    "firstUploadsUnchecked"  -> Messages("job.count.first.uploads.unchecked"),
+    "firstUploadsRecorded"   -> Messages("job.count.first.uploads.recorded"),
+    "firstUploadsUnanswered" -> Messages("job.count.first.uploads.unanswered")
+  )
+
   /** multi-select.js's texts, bootstrap-multiselect's before. */
   def multiSelect(implicit messages: Messages): Html = apply(
     "selectAll" -> Messages("select.all"),

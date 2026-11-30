@@ -100,6 +100,26 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
         (RoundImageJdbc.byRound(round.getId) must beEmpty)
     }
 
+    "store the first uploads of added files, without locking the other rounds a stored one is in" in {
+      val (contest, jurors) = setUp()
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val upload = Some(services.imports.CommonsSource.FirstUpload(Some(at), Some("Uploader")))
+      // 100 on Commons only; 3 stored, as Commons has it, and in a round of another contest
+      val commons = new FakeCommonsSource(Seq(FakeFile(onCommons, firstUpload = upload), FakeFile(image(3), firstUpload = upload)))
+      val svc = TestRoundServices.roundService(TestRoundServices.handler(commons = commons))
+      val round = svc.createNewRound(newRound(contest), jurors.map(_.getId))
+      val other = createContests(11).head
+      val otherRound = roundDao.create(Round(None, 1, Some("O"), other.getId, active = true))
+      DB.autoCommit(implicit s => sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 3, 'in')".update())
+      // another transaction holds that round for update while the files are added
+      val added = HeldRoundLock.whileHeld(otherRound.getId) {
+        svc.distributeNewFiles(round.getId, titles = Seq(onCommons.title, image(3).title), newFiles = false)
+      }
+      (added must beSuccessfulTry) and (jobOf(round.getId).status === JobStatus.Done) and
+        (FirstUploadJdbc.find(Seq(3L, 100L)) === Map(3L -> FirstUploadJdbc.Checked(Some(at), Some("Uploader")),
+          100L -> FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
+    }
+
     "add the listed files to an existing round, whatever its filters" in {
       val (contest, jurors) = setUp()
       val svc = service

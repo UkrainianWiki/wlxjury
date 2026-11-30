@@ -7,7 +7,7 @@ import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc._
 import services.ImageService
-import services.imports.{CommonsSource, FileTitles, ImageText}
+import services.imports.{CommonsSource, FileTitles, FirstUploadIntake, ImageText}
 import services.jobs._
 import services.regions.ContestKind
 
@@ -440,7 +440,10 @@ class RoundDistributionHandler @Inject() (
     // a stored title is the stored file, as before, also when Commons now has another file
     // (another page id) of that name: the stored one was deleted there and a new one uploaded
     val fresh = images.filterNot(i => storedById.contains(i.pageId) || storedTitles.contains(i.title))
-    ListChunk(index, titles.size, stored, fresh, ImageService.changedImages(refreshed, stored), missing)
+    // their first uploads, those not checked yet (outside any transaction, as the rest)
+    val uploads = FirstUploadIntake.fetch(commons, images.map(_.pageId))
+    if (uploads.failedBatches > 0) logUnanswered(round, uploads)
+    ListChunk(index, titles.size, stored, fresh, ImageService.changedImages(refreshed, stored), missing, uploads)
   }
 
   /** The list source's `lines` (line number, as submitted) as Commons has their files: by title, and,
@@ -460,8 +463,19 @@ class RoundDistributionHandler @Inject() (
     val missing = pages.filter(_.missing).map(_.title).toSet
     val unmatched = titles.filterNot(t => byTitle.contains(t) || missing.contains(t))
     val targets = if (unmatched.isEmpty) Map.empty[String, String] else commons.titleTargets(unmatched)
-    ResolveChunk(lines.head._1, lines, byTitle, missing, targets)
+    // the files' first uploads, those not checked yet: the resolve step records them on `images` and
+    // in the list's version (round_source_file)
+    val uploads = FirstUploadIntake.fetch(commons, images.map(_.pageId))
+    if (uploads.failedBatches > 0) logUnanswered(round, uploads)
+    ResolveChunk(lines.head._1, lines, byTitle, missing, targets, uploads)
   }
+
+  /** A first-upload lookup of a fill whose requests failed: its files stay unchecked (root's backfill
+    * asks again), and the fill goes on. Logged with the first failure's reference.
+    */
+  private def logUnanswered(round: Round, uploads: CommonsSource.FirstUploads): Unit =
+    logger.warn(s"first_upload_unchecked roundId=${round.getId} files=${uploads.unanswered} " +
+      s"failedBatches=${uploads.failedBatches} of=${uploads.batches} ref=${uploads.reference.getOrElse("-")}")
 
   // ── job creation, failure, cancel, retry ───────────────────────────────────
 
@@ -727,10 +741,14 @@ class RoundDistributionHandler @Inject() (
               // then its votes) deadlocked with that
               // a structural write of this round and, through the changed stored files' monument
               // ids, of every round those files are in: all those rounds for update first
-              // (RoundWrites), then the changed files in page order (h2), then the rest
-              RoundWrites.lockForFiles(chunk.changed.map(_.pageId), Seq(roundId))
-              RoundWrites.lockFiles(chunk.changed.map(_.pageId))
+              // (RoundWrites), then the changed files in page order (h2), with the files whose first
+              // upload is recorded in the same set (their rounds are not locked: upload facts are
+              // not round membership), then the rest
+              val changedIds = chunk.changed.map(_.pageId)
+              RoundWrites.lockForFiles(changedIds, Seq(roundId))
+              RoundWrites.lockFiles((changedIds ++ chunk.firstUploads.found.keys).distinct)
               ImageJdbc.insertIgnore(chunk.fetched)
+              FirstUploadIntake.write(chunk.firstUploads.found)
               updateStored(chunk)
               if (chunk.changed.nonEmpty) ctx.afterCommit(RegionCountCache.invalidateMonumentIds())
               val listed = withLockedMonumentIds(
@@ -826,7 +844,8 @@ class RoundDistributionHandler @Inject() (
   /** One step of a list source's lookup (phase "resolve", decided 2026-11-29: the list is checked by the
     * round's fill, not on the request): the lines [[prepare]] looked up, each with its outcome, and the
     * files they name, with the information Commons gave (`round_source_file`, apart from the shared
-    * `images` row; a file not stored is inserted there, a stored one is not changed) and whether the
+    * `images` row; a file not stored is inserted there, a stored one is not changed but for its first
+    * upload, recorded once when Commons answered it, [[FirstUploadIntake]]) and whether the
     * round's rules take it now (eligible or not: its filters, conflicts of interest, the rounds it
     * leaves out). Then the next lines; when none is left, the fill (a re-apply's scan first).
     */
@@ -877,13 +896,27 @@ class RoundDistributionHandler @Inject() (
           else sql"SELECT page_id FROM images WHERE page_id IN ($ids) AND deleted_at IS NOT NULL".map(_.long(1)).list().toSet
         def disposition(id: Long) =
           if (markedDeleted(id)) "deleted" else if (passing(id) && !inExcluded(id)) "eligible" else "ineligible"
+        // the files whose first upload Commons answered: their shared rows for update in page order, in
+        // one set after the round and before any insert, as an import and the list step lock theirs
+        val idSet = ids.toSet
+        val fetched = chunk.firstUploads.found.filter { case (id, _) => idSet(id) }
+        RoundWrites.lockFiles(fetched.keys.toSeq)
         // only an eligible file needs a shared row (the fill joins it); a stored one is not changed
         ImageJdbc.insertIgnore(named.filter(i => disposition(i.pageId) == "eligible" && !stored.contains(i.pageId)))
+        // their first uploads: on the shared rows not checked yet (those locked above, and those just
+        // inserted), and in the version: as the shared row has them, else as Commons gave them (a file
+        // with no shared row, not eligible)
+        FirstUploadIntake.write(fetched)
+        val uploads = fetched ++ FirstUploadJdbc.find(ids).map { case (id, f) => id -> CommonsSource.FirstUpload(f.at, f.uploader) }
         named.foreach { image =>
           val info = Json.stringify(Json.toJson(image)(RoundSourceSnapshot.imageFormat))
           val local = stored.get(image.pageId).map(i => Json.stringify(Json.toJson(i)(RoundSourceSnapshot.imageFormat)))
-          sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition)
-                VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, ${disposition(image.pageId)})""".update()
+          val upload = uploads.get(image.pageId)
+          val uploadMs = upload.flatMap(_.at).map(_.toEpochMilli)
+          sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition,
+                  first_upload_ms, original_uploader, first_upload_checked)
+                VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, ${disposition(image.pageId)},
+                  $uploadMs, ${upload.flatMap(_.uploader)}, ${upload.isDefined})""".update()
         }
         outcomes.foreach { case (number, outcome, file) =>
           sql"""UPDATE round_source_input SET outcome = $outcome, page_id = ${file.map(_.pageId)}
@@ -1405,7 +1438,8 @@ object RoundDistributionHandler {
       stored: Seq[Image],
       fetched: Seq[Image],
       changed: Seq[Image],
-      missingTitles: Seq[String]
+      missingTitles: Seq[String],
+      firstUploads: CommonsSource.FirstUploads = CommonsSource.FirstUploads.empty
   )
 
   /** A list source's lines (number, as submitted) from `firstLine`, and their files on Commons: by title,
@@ -1416,7 +1450,8 @@ object RoundDistributionHandler {
       lines: Seq[(Int, String)],
       byTitle: Map[String, Image],
       missing: Set[String],
-      targets: Map[String, String]
+      targets: Map[String, String],
+      firstUploads: CommonsSource.FirstUploads = CommonsSource.FirstUploads.empty
   )
 
   object Phase {

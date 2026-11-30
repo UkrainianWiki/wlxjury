@@ -2209,6 +2209,7 @@ help.more.authors-list = More about the authors list
 help.more.root = More about what only root can do
 help.more.contest-settings = More about contest settings
 help.more.normalize-authors = More about normalizing stored authors
+help.more.first-uploads = More about checking first uploads
 
 round.review.rating.changed = The rating settings changed since this page was opened. Check them again before distributing.
 
@@ -2323,3 +2324,12 @@ round.source.preview.busy = Round {0} is being distributed or changed: preview a
 round.source.preview.failed = These settings can''t be previewed: check that the previous rounds are this contest''s and all of one rating. If this happens again, give the organizers this reference: {0}.
 round.source.preview.failed.reference = The change can''t be previewed. If this happens again, give the organizers this reference: {0}.
 round.source.preview.retry.superseded = A newer preview of this round exists: open that one instead.
+uploads.backfill.start=Check first uploads
+uploads.backfill.queued=First upload check queued (job {0}).
+uploads.backfill.running=First upload check is already running (job {0}).
+uploads.backfill.status=First upload check (job {0})
+uploads.backfill.coverage=First upload time known for {0} files, unknown for {1}; {2} not yet checked.
+job.error.first.uploads=Commons did not answer the first upload check (reference {0}). Retry later: it goes on from where it stopped.
+job.count.first.uploads.unchecked={0} first uploads not checked
+job.count.first.uploads.recorded={0} first uploads recorded
+job.count.first.uploads.unanswered={0} not answered by Commons

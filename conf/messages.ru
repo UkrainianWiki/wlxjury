@@ -2170,6 +2170,7 @@ help.more.authors-list = Подробнее о списке авторов
 help.more.root = Подробнее о том, что может только root
 help.more.contest-settings = Подробнее о настройках конкурса
 help.more.normalize-authors = Подробнее о нормализации сохранённых авторов
+help.more.first-uploads = Подробнее о проверке первых загрузок
 
 round.review.rating.changed = Настройки оценивания изменились с момента открытия страницы. Проверьте их перед распределением.
 
@@ -2284,3 +2285,12 @@ round.source.preview.busy = Раунд {0} сейчас распределяет
 round.source.preview.failed = Эти настройки нельзя посмотреть: проверьте, что предыдущие раунды из этого конкурса и все с одной системой оценивания. Если это повторится, сообщите организаторам этот код: {0}.
 round.source.preview.failed.reference = Не удалось посмотреть изменение. Если это повторится, сообщите организаторам этот код: {0}.
 round.source.preview.retry.superseded = Есть более новый просмотр этого раунда: откройте его.
+uploads.backfill.start=Проверить первые загрузки
+uploads.backfill.queued=Проверка первых загрузок поставлена в очередь (задание {0}).
+uploads.backfill.running=Проверка уже выполняется (задание {0}).
+uploads.backfill.status=Проверка первых загрузок (задание {0})
+uploads.backfill.coverage=Время первой загрузки известно для {0} файлов, неизвестно для {1}; ещё не проверено: {2}.
+job.error.first.uploads=Commons не ответил на проверку первых загрузок (код {0}). Повторите позже: проверка продолжится с того места, где остановилась.
+job.count.first.uploads.unchecked=первых загрузок не проверено: {0}
+job.count.first.uploads.recorded=первых загрузок записано: {0}
+job.count.first.uploads.unanswered=без ответа Commons: {0}

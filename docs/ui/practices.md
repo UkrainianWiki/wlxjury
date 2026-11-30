@@ -321,3 +321,8 @@ texts, for view specs. Each can get a browser test with its fix.
   change a cookie on a vote: the flake shows that Chromium 156 keeps a `no-store` page out of the
   cache once an HttpOnly cookie changed, so the second would work if that cookie is HttpOnly
   (untested as a fix).
+- **U24 (1.1), low: the job status line's words are English.** `job-status.js` writes "Queued",
+  "Done", "Failed at …" and the labels of the older counts in a job's details (`JOB_COUNTS`: new,
+  linked, not found, …) as literals, and `views.JobStatusText` renders the first text the same way.
+  The first-upload counts take their labels from the page (`views.JsTexts.jobCounts`, the
+  partial's `data-count-texts`, message keys `job.count.*`); the rest can move to it the same way.
