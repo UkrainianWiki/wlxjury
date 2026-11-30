@@ -190,6 +190,9 @@ GET         /admin/rounds/:id/add-juror                                         
 POST        /admin/rounds/:id/add-juror                                             @controllers.RoundJurorsController.add(id: Long)
 GET         /admin/rounds/:id/reassign-juror                                        @controllers.RoundJurorsController.reassignPage(id: Long, juror: Long)
 POST        /admin/rounds/:id/reassign-juror                                        @controllers.RoundJurorsController.reassign(id: Long)
+# a running or stopped round's jurors per file (R5): the preview (organizers read only) and its POST (admins)
+GET         /admin/rounds/:id/quorum                                                @controllers.RoundQuorumController.page(id: Long, to: Option[Int] ?= None)
+POST        /admin/rounds/:id/quorum                                                @controllers.RoundQuorumController.change(id: Long)
 # root's Release of a round left frozen with no job holding it
 POST        /admin/rounds/:id/release-freeze                                        @controllers.RoundJurorsController.releaseFreeze(id: Long)
 GET         /admin/rounds/newfiles                                                  @controllers.RoundController.newFilesCount(id: Long)

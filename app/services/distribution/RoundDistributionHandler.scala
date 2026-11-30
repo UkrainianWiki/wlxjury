@@ -780,6 +780,12 @@ class RoundDistributionHandler @Inject() (
       try RoundDistributionHandler.requireNoPreviousRebalance(round)
       catch { case e: ExcludeRoundsRefused => throw JobScheduler.RetryRefusal(e.refusal.key, e.refusal.args) }
     }
+    // nor while a source edit or a quorum change of the round is half applied, read under the round's lock, under which
+    // they record their failure (review of #261)
+    Round.findById(roundId).foreach { round =>
+      try RoundJobGate.requireNotHalfApplied(round)
+      catch { case e: ExcludeRoundsRefused => throw JobScheduler.RetryRefusal(e.refusal.key, e.refusal.args) }
+    }
     Round.release(st.frozen, close = false) // nothing, normally: a failure released them
     Round.freeze(prevIds)
     val resumed =
@@ -1233,42 +1239,28 @@ class RoundDistributionHandler @Inject() (
   /** One step of "Also give out the waiting files" (round-editing plan §7, opt-in): a keyset window of
     * the round's files waiting for a juror (`in`, not deleted on Commons, fewer vote rows than its
     * jurors per file), each given its missing jurors from the round's active jurors with no row of it in
-    * `vote` or `vote_aside`, the least loaded (unrated files) first. The files' rows keep their origin
-    * ([[RoundImageJdbc.addVoted]]); the rows given are counted apart (`toppedUp`, `topUpRows`). At the
-    * end the count check: no waiting file is left that an active juror could take (one more pass for a
-    * file restored meanwhile), then "complete".
+    * `vote` or `vote_aside`, never the file's author (the maintainer's decision D2 of 2026-11-30), the least
+    * loaded (unrated files) first ([[RoundTopUp.window]], shared with a quorum change's "fill"). The files' rows keep
+    * their origin ([[RoundImageJdbc.addVoted]]); the rows given are counted apart (`toppedUp`, `topUpRows`). At the
+    * end the count check: no waiting file is left that an active juror other than its author could take (one more
+    * pass for a file restored meanwhile), then "complete".
     */
   private def topUp(job: Job, ctx: StepContext, st: DistributionState, c: Context)(implicit session: DBSession): StepResult = {
     val roundId = roundIdOf(job)
     val perFile = c.round.distribution
-    val jurorIds = c.jurors.map(_.getId)
     RoundWrites.lock(Seq(roundId))
-    val window = RoundReassign.waitingWindow(roundId, perFile, st.cursor, c.windowSize)
-    if (window.isEmpty) {
-      val left = RoundReassign.waitingTakeable(roundId, perFile, jurorIds)
+    val window = RoundTopUp.window(roundId, perFile, c.jurors, st.cursor, c.windowSize)
+    if (window.pages.isEmpty) {
+      val left = RoundTopUp.takeable(roundId, perFile, c.jurors)
       if (left > 0 && !st.passes.topUpRescanned) continue(st.copy(cursor = 0L, passes = st.passes.copy(topUpRescanned = true)))
       else if (left > 0)
         StepResult.Failed(JobError(JobError.CountMismatchKey, Seq(roundId, left, 0L).map(_.toString)),
           Json.toJsObject(st.copy(verifyFailed = true)), progress(st))
       else continue(st.copy(phase = Phase.Complete, cursor = 0L))
     } else {
-      val pages = window.map(_._1)
-      val found = ImageJdbc.findByPageIds(pages)
-      val images = withLockedMonumentIds(pages.flatMap(found.get)).map(i => i.pageId -> i).toMap
-      val holders = RoundReassign.holders(roundId, pages, jurorIds)
-      val load = scala.collection.mutable.Map.from(RoundRebalanceHandler.unratedCounts(roundId, jurorIds))
-      val rows = window.flatMap { case (page, count) =>
-        images.get(page).toSeq.flatMap { image =>
-          val eligible = c.jurors.filterNot(j => holders.getOrElse(page, Set.empty[Long]).contains(j.getId))
-            .sortBy(j => (load.getOrElse(j.getId, 0L), j.getId)).take(perFile - count)
-          eligible.foreach(j => load.update(j.getId, load.getOrElse(j.getId, 0L) + 1))
-          eligible.map(j => Vote(image, j, c.round))
-        }
-      }
-      DistributeImages.insertRows(rows, RoundImageJdbc.Origin.Manual)
-      if (rows.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-      continue(st.copy(cursor = pages.max, passes = st.passes.copy(toppedUp = st.passes.toppedUp + rows.map(_.pageId).distinct.size,
-        topUpRows = st.passes.topUpRows + rows.size)))
+      if (window.rows.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
+      continue(st.copy(cursor = window.pages.max, passes = st.passes.copy(toppedUp = st.passes.toppedUp + window.filesGiven,
+        topUpRows = st.passes.topUpRows + window.rows.size)))
     }
   }
 

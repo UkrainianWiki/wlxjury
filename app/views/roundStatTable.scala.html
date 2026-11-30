@@ -1,6 +1,6 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@(user: User, round: Round, stat: RoundStat)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@(user: User, round: Round, stat: RoundStat, quorumChange: Option[Boolean] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* the jurors' pause and resume buttons only for those the pause endpoint lets in
    (RoundController.setRoundUser): the contest's admins. Its organizers (who monitor the voting)
    and jurors see each juror's state as text instead. *@
@@ -17,8 +17,9 @@
 @* "Reassign files…" per juror: admins, only while the round is running (round-editing plan §7, D3) *@
 @running = @{ services.distribution.RoundRebalanceHandler.isRunning(round) }
 @* the round's files with fewer jurors than its jurors per file (§7): everyone who sees the table, while
-   the round is running (a stopped or finished round has nothing to give out) *@
-@waiting = @{ if (running) services.distribution.RoundReassign.waitingCount(round).filter(_ > 0) else None }
+   the round is running (a stopped or finished round has nothing to give out); those only their author among
+   the round's active jurors lacks apart (no juror gets their own file, the workflow review's Q6) *@
+@waiting = @{ if (running) services.distribution.RoundReassign.waitingSplit(round) else None }
 @* each juror's files a reassign would hand on, as the reassign page and job count them (unrated, `in`, not
    deleted on Commons, and unrated rows set aside; the Unrated column counts every rate-0 vote): the
    button only for a juror with some and enough other jurors of the round to take them (RoundReassign.
@@ -162,8 +163,22 @@
     }
 
 </table>
-@for(n <- waiting) {
-    <p id="round-waiting" data-waiting="@n">@Messages("round.waiting", n, round.distribution)</p>
+@for(w <- waiting) {
+    @if(w.waiting > 0) {
+    <p id="round-waiting" data-waiting="@w.waiting">@Messages("round.waiting", w.waiting, round.distribution)</p>
+    }
+    @if(w.authorOnly > 0) {
+    <p id="round-waiting-author" data-author-only="@w.authorOnly">@Messages("round.waiting.author", w.authorOnly, round.distribution)</p>
+    }
+}
+@* the round's jurors per file (R5): for its contest's admins and organizers once distributed; "Change…" opens the
+   preview (organizers see its figures only) while N can change (`quorumChange`, computed by the controller: Some
+   while RoundQuorum.offered, running or stopped, not held by a job, not finished), and only for a viewer who sees the
+   other jurors' votes in the round's own contest, as the preview needs (Some(true), RoundQuorumController.mayPreview);
+   an admin who is a juror of the round (Some(false): own votes only, so no preview) is told why there is no
+   "Change…" (F26 of the workflow review) *@
+@if(user.canViewOrgInfo(round) && !round.inReview && !round.distributing) {
+    <p id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(quorumChange.contains(true)) { — <a href="@routes.RoundQuorumController.page(round.getId, None)" id="round-quorum-link">@Messages("round.quorum.change")</a> @snippets.helpLink("jurors-per-file")}@if(mayPause && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.own.votes.changes")</span>}</p>
 }
 @* "Add juror…" for the round's admins (RoundJurorsController): the page lists the contest's jurors
    outside the round and says what the add does, or why it can't be done now *@
