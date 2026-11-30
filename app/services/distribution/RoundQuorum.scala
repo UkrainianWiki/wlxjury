@@ -26,6 +26,8 @@ import services.jobs.{JobError, JobJdbc}
   * @param verifyFailed "verify" failed: a Retry runs the passes again from the start
   * @param abandonedBy  root's account, when root abandoned the job after a failure past its commit
   *                     ([[RoundMembershipService.abandon]])
+  * @param retriesAfterCommit the Retries of the job after its commit: a crash is a last resort for Abandon only once
+  *                     a Retry has crashed too ([[RoundRebalanceHandler.quorumLastResort]])
   */
 final case class QuorumState(
     phase: String = RoundRebalanceHandler.Phase.Stop,
@@ -41,7 +43,8 @@ final case class QuorumState(
     shortReasons: Map[String, Long] = Map.empty,
     rescanned: Boolean = false,
     verifyFailed: Boolean = false,
-    abandonedBy: Option[Long] = None
+    abandonedBy: Option[Long] = None,
+    retriesAfterCommit: Int = 0
 ) {
   def shortBy(reason: String): Long = shortReasons.getOrElse(reason, 0L)
 }

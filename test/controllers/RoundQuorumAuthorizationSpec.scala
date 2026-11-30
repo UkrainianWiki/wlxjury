@@ -102,7 +102,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   private def distribution(r: Long): Int = Round.findById(r).get.distribution
 
-  "the jurors per file page [A-35]" should {
+  "the jurors per file page [A-38]" should {
 
     "show its admin, organizer and root the figures; the confirm only to admins and root; write nothing" in {
       testDbApp { app =>
@@ -141,7 +141,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "the jurors per file POST [A-35]" should {
+  "the jurors per file POST [A-38]" should {
 
     "queue the change for the round's admin: done inline, the round's N saved, its change logged" in {
       testDbApp { app =>
@@ -222,7 +222,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "the round statistics' jurors per file line [A-35]" should {
+  "the round statistics' jurors per file line [A-38]" should {
 
     "offer the change to the round's admin and organizer, not to a juror" in {
       testDbApp { app =>

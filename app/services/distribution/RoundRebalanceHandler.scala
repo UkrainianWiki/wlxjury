@@ -1024,7 +1024,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         if (!st.verifyFailed) st
         else st.copy(phase = if (quorumTo(job) > 0) Phase.Trim else Phase.Fill, cursor = 0L, rescanned = false,
           verifyFailed = false)
-      Json.toJsObject(resumed.copy(frozen = Seq(roundId)))
+      Json.toJsObject(resumed.copy(frozen = Seq(roundId), retriesAfterCommit = st.retriesAfterCommit + 1))
     }
   }
 
@@ -1118,6 +1118,19 @@ object RoundRebalanceHandler {
     */
   def quorumRetryPossible(job: Job, round: Round)(implicit session: DBSession): Boolean =
     RoundMembershipHandler.editable(round) && round.distribution == quorumTo(job)
+
+  /** Whether root may abandon the failed quorum job whatever a Retry would find, by the source edit's rule
+    * ([[RoundMembershipHandler.lastResort]]): its failure would repeat. It failed in its final check ("verify": its
+    * rescan, the rated rows or the invariants), it was given up after its attempts ([[JobError.AttemptsKey]]), or a
+    * step crashed ([[JobError.CrashedKey]]) again after a Retry following its commit.
+    */
+  def quorumLastResort(job: Job): Boolean = {
+    val st = quorumStateOf(job)
+    st.phase == Phase.Verify || job.failure.exists { f =>
+      Set(RoundQuorum.VerifyKey, RoundQuorum.RatedKey, InvariantsKey, InvariantsCountKey, JobError.AttemptsKey).contains(f.key) ||
+        (f.key == JobError.CrashedKey && st.retriesAfterCommit >= 1)
+    }
+  }
 
   /** The audit lines: queued and done (`action=juror_add ...`). */
   val adminLog: Logger = Logger("round.admin")

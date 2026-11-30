@@ -211,8 +211,10 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
   re-apply, the source preview's POST, "Distribute new files", the source apply) and is new in the add, reassign and
   quorum POSTs. The Rounds page reads `RoundJobGate.cancellable` and `abandonOffered`.
 - **Abandon:** `RoundMembershipService.abandon` takes a quorum job too (`abandonQuorum`: refused with
-  `round.quorum.abandon.retry.possible` while `quorumRetryPossible`, unless its count check failed); change log path
-  `quorum_abandoned`; `RoundMembershipJobController` accepts a quorum job and flashes `round.quorum.abandoned`.
+  `round.quorum.abandon.retry.possible` while `quorumRetryPossible`, unless its failure would repeat:
+  `RoundRebalanceHandler.quorumLastResort`, the source edit's `lastResort` rule with the quorum job's own
+  `retriesAfterCommit`, counted by its Retries after the commit); change log path `quorum_abandoned`;
+  `RoundMembershipJobController` accepts a quorum job and flashes `round.quorum.abandoned`.
 - **Change log:** `RoundChanges.Path.Quorum` and `QuorumAbandoned`, kind `round_changed`, the `distribution`
   field's change shown as any other; `extra` holds the job and the preview's figures.
 - **Refusal keys** a job can fail with: `RoundQuorum.RefusalKeys` in `JobError.RefusalKeys`; its own failures are
@@ -220,5 +222,5 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
 - **No migration** (Q1): V122 stays free.
 - **Specs:** `RoundQuorumPlanSpec` (pure), `RoundQuorumJobSpec` (the job, the scores against `AverageRule.key`, the
   pause, Cancel, Retry, the half-applied refusals, root's Abandon, the author rule in the top-up tick),
-  `RoundQuorumAuthorizationSpec` (A-35); `StructuralWritesSpec` lists `quorumTrim`, `SeriesReachGuardSpec` the
+  `RoundQuorumAuthorizationSpec` (A-38); `StructuralWritesSpec` lists `quorumTrim`, `SeriesReachGuardSpec` the
   controller's opt-ins and its `othersVotesVisible`.

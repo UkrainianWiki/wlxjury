@@ -12,6 +12,7 @@ import services.{RoundService, TestRoundServices}
 
 import java.util.concurrent.atomic.AtomicInteger
 import scala.collection.mutable
+import scala.concurrent.duration._
 
 /** Changing a running or a stopped round's jurors per file (a `round_rebalance` job of action `quorum`, R5,
   * docs/plans/2026-11-30-round-quorum.md §6): the trim (rated rows never go, departed jurors' rows first), the fill
@@ -376,15 +377,48 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
           Some("Finished meanwhile"))))
     }
 
-    "refuse root's Abandon while a Retry is possible" in {
+    "refuse root's Abandon after one crash (a Retry may finish it); allow it once a Retry crashed too" in {
       val (round, _, admin) = setUp(8, 2, jurors = 3)
       val h = new Hooks(chunkRows = 2)
-      h.failAt = Some(1)
+      h.failAt = Some(2)
       val (service, scheduler) = inline(h)
       val job = queued(change(service, round, 1, admin))
       val root = User.create(User("Root", "root@example.com", isRoot = true))
-      new RoundMembershipService(scheduler).abandon(root, job.id, "Stuck") ===
-        RoundMembershipService.Refused(RoundQuorum.AbandonRetryKey, Seq(round.number.toString))
+      val edits = new RoundMembershipService(scheduler)
+      val once = edits.abandon(root, job.id, "Stuck")
+      // the Retry's first trim crashes again
+      h.failAt = Some(h.trims.get + 1)
+      scheduler.retry(job.id)
+      val again = JobJdbc.findById(job.id).get
+      val twice = edits.abandon(root, job.id, "Stuck")
+      (job.failure.map(_.key) must beSome(JobError.CrashedKey)) and
+        (once === RoundMembershipService.Refused(RoundQuorum.AbandonRetryKey, Seq(round.number.toString))) and
+        (again.status === JobStatus.Failed) and (RoundRebalanceHandler.quorumStateOf(again).retriesAfterCommit === 1) and
+        (RoundRebalanceHandler.quorumLastResort(again) must beTrue) and
+        (twice must beAnInstanceOf[RoundMembershipService.Started]) and
+        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Cancelled))
+    }
+
+    "resume frozen when another instance takes it over after its own died mid-job" in {
+      val (round, _, admin) = setUp(8, 2, jurors = 3)
+      val r = round.getId
+      // a crashed instance: a failed step leaves the state and the freeze (no cleanup ran)
+      val crashing = new Hooks(chunkRows = 2) {
+        override def onFailed(job: Job, ctx: StepContext): play.api.libs.json.JsObject = job.state
+      }
+      crashing.failAt = Some(2)
+      val (service, _) = inline(crashing)
+      val job = queued(change(service, round, 1, admin))
+      sql"""UPDATE job SET status = 'running', owner = 'dead-instance', heartbeat_at = NOW(3) - INTERVAL 120 SECOND
+            WHERE id = ${job.id}""".update()
+      val held = flags(r)
+      val bg = new JobScheduler(Seq(new Hooks(chunkRows = 2)),
+        JobScheduler.Settings(pollInterval = 50.millis, heartbeatInterval = 200.millis, lease = 60.seconds))
+      schedulers += bg
+      bg.start()
+      val done = bg.await(job.id, 30.seconds)
+      (held === (false -> 1)) and (done.status === JobStatus.Done) and (perPage(r).values.toSet === Set(1)) and
+        (distribution(r) === 1) and (flags(r) === (true -> 0)) and clean(r)
     }
   }
 
