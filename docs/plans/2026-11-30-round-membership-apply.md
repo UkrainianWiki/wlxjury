@@ -238,7 +238,9 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **Abandon (decision 5):** `RoundMembershipService.abandon`, `POST /admin/jobs/:id/abandon`
   (`RoundMembershipJobController`, root only, CSRF, a reason, logged with ids), offered to root beside such a job on
   the Rounds page; refused while `RoundMembershipHandler.retryPossible` holds, unless the failure would repeat
-  (`RoundMembershipHandler.lastResort`: failed in `verify`, a crashed step, its attempts exhausted). It prunes the
+  (`RoundMembershipHandler.lastResort`: failed in `verify`, its attempts exhausted, or a step crashed again after a
+  Retry following `commit`, counted in `state.retriesAfterCommit`: a single crash is usually finished by a Retry,
+  so root tries Retry first, as the Abandon form says). It prunes the
   source versions past the three kept, as Done would have. The
   job's state records `abandonedBy`. While a change is half applied the round form's save and a re-apply are refused
   too, so its settings can't change under it.

@@ -719,7 +719,8 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (s.edits.abandon(root, failed.id, "Again") === RoundMembershipService.Refused(RoundMembershipHandler.AbandonNotKey))
     }
 
-    "be the last resort of a failure that repeats, a Retry possible or not: a crashed step, or its final check" in {
+    "be the last resort of a failure that repeats, a Retry possible or not: a step crashing again after a Retry, " +
+      "or its final check; refused after a single crash" in {
       Seq("crashed", "invariants").map { how =>
         SharedTestDb.truncateAll()
         val s = new Setup(chunkRows = 3)
@@ -733,9 +734,21 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
           // by hand, as a broken writer would (the guarded writers refuse a vote of a disqualified file)
           DB.autoCommit(implicit autoSession =>
             sql"INSERT INTO vote (page_id, jury_id, round_id, rate) VALUES (1, ${jurors.head.getId}, $r, 0)".update(): Unit)
-        val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+        val first = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+        // a single crash: refused, a Retry first; it crashes again at its next window, then Abandon is the way out
+        val afterOneCrash = Option.when(how == "crashed") {
+          val refused = s.edits.abandon(root, first.id, "It keeps failing")
+          s.membership.failAtRemove = Some(s.membership.removes.get + 1)
+          val retried = s.scheduler.retry(first.id).toOption.get
+          (refused, retried)
+        }
+        val failed = JobJdbc.findById(first.id).get
         val retryPossible = DB.readOnly(implicit autoSession => RoundMembershipHandler.retryPossible(failed, round(r)))
         val abandoned = s.edits.abandon(root, failed.id, "It keeps failing")
+        val crashSteps = afterOneCrash.map { case (refused, retried) =>
+          (refused, retried.status, RoundMembershipHandler.stateOf(retried).retriesAfterCommit) }
+        (crashSteps aka how must_== Option.when(how == "crashed")((RoundMembershipService.Refused(
+          RoundMembershipHandler.AbandonRetryKey, Seq(round(r).number.toString)), JobStatus.Failed, 1))) and
         (failed.status aka how must_== JobStatus.Failed) and
           (failed.failure.map(_.key) must beSome(if (how == "crashed") services.jobs.JobError.CrashedKey
             else RoundRebalanceHandler.InvariantsKey)) and
