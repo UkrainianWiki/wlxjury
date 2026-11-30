@@ -35,7 +35,9 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
       activeBeforeFreeze = false)
     val j = jury(round)
     val ticked = donors.getOrElse(j.jurors.filter(_.active).map(_.user.getId)).distinct.filterNot(_ == jurorId)
+    // in the POST's order: busy, a half-applied source edit or quorum change (RoundJobGate), then the add's own
     val refused = busy.map(j => JobError(BusyKey, Seq(round.number.toString)))
+      .orElse(RoundJobGate.refusal(round))
       .orElse(alreadyJuror(round, jurorId))
       .orElse(if (round.inReview) reviewRefusal(round, jurorId) else refusal(round, run, jurorId, ticked, frozenByUs = false))
     // the donors' files the receiver could take (not those of pages they hold), and the receiver's own
@@ -161,6 +163,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
       val busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId))
       val run = RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false)
       val refused = busy.map(_ => JobError(BusyKey, Seq(round.number.toString)))
+        .orElse(RoundJobGate.refusal(round))
         .orElse(reassignRefusal(round, run, from, ticked, frozenByUs = false, fromName = Some(nameOf(j, from))))
       val files = RoundReassign.jurorFiles(round.getId, from)
       val shares = round.distribution > 0

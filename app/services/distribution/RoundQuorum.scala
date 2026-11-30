@@ -88,6 +88,10 @@ object RoundQuorum {
   val TooManyKey = "round.quorum.refused.too.many"
   /** The round's N changed since the page showed it. */
   val ChangedKey = "round.quorum.refused.changed"
+  /** The outcome the admin confirmed changed between the POST and the job's "stop" (votes cast meanwhile): nothing
+    * saved, the figures shown again first.
+    */
+  val OutcomeChangedKey = "round.quorum.refused.outcome"
   /** A job of the round runs. */
   val BusyKey = "round.quorum.refused.busy"
   /** A negative or missing N. */
@@ -107,7 +111,8 @@ object RoundQuorum {
   val VerifyKey = "job.error.quorum.verify"
   val RatedKey = "job.error.quorum.rated"
 
-  val RefusalKeys: Set[String] = Set(NotEditableKey, InReviewKey, SameKey, TooManyKey, ChangedKey, HalfAppliedKey)
+  val RefusalKeys: Set[String] = Set(NotEditableKey, InReviewKey, SameKey, TooManyKey, ChangedKey, HalfAppliedKey,
+    OutcomeChangedKey)
 
   // ── who may take a file ────────────────────────────────────────────────────
 

@@ -188,7 +188,8 @@ The page shows:
   their own file**, also in rounds that keep conflicts of interest);
 - files set aside (deleted on Commons or disqualified): they stay as they are;
 - open tasks of paused jurors and of former jurors (no longer active jury members of the contest):
-  they stay with them and count toward a file's jurors; on a running round the page adds how to give
+  a lower number removes their unrated tasks first; the remaining ones stay with them and count
+  toward a file's jurors; on a running round the page adds how to give
   them to others: the button with two arrows (**Reassign files…**) in the juror's row of the
   statistics page (above);
 - the rounds created from this one: they don't change, but a later round that ranks by the sum of
@@ -210,6 +211,9 @@ The details:
 - The round pauses for a few seconds while the tasks change, as when a juror is added; a stopped
   round stays stopped. The rounds list's job column shows the progress, and the round's change log
   the change, with who made it.
+- If jurors' votes since you confirmed change what the change does (for example, both jurors of a
+  file rated it, so it can't lose a task), nothing is changed and the job says so: show the figures
+  again and confirm.
 - **Cancel** works only until the new number is saved (at once, when the job starts). After that
   the job can only finish: if it fails, **Retry** resumes it. While such a job is failed, the
   round's other changes (adding or reassigning a juror, another change of the number, a change of

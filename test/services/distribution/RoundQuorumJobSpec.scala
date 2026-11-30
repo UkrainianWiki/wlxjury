@@ -298,6 +298,35 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
 
   "the confirm of a page shown before a vote" should {
 
+    "check the confirmed outcome again at the job's stop: votes since the POST that change it leave nothing saved" in {
+      // the votes land between the POST and the job's first step, before it locks the round
+      def run(rateBoth: Boolean) = {
+        SharedTestDb.truncateAll()
+        val (round, js, admin) = setUp(3, 2, jurors = 2)
+        val r = round.getId
+        val h = new Hooks(chunkRows = 10) {
+          @volatile var first: Option[() => Unit] = None
+          override def step(job: Job, ctx: StepContext): StepResult = {
+            first.foreach { f => first = None; f() }
+            super.step(job, ctx)
+          }
+        }
+        h.first = Some(() => {
+          VoteJdbc.rate(2L, js.head.getId, r, 1)
+          if (rateBoth) VoteJdbc.rate(2L, js(1).getId, r, -1)
+        })
+        implicit val (service, _) = inline(h)
+        val job = queued(change(service, round, 1, admin))
+        (job, distribution(r), flags(r))
+      }
+      val (refused, refusedN, refusedFlags) = run(rateBoth = true)
+      val (passed, passedN, _) = run(rateBoth = false)
+      (refused.status === JobStatus.Failed) and (refused.failure.map(_.key) must beSome(RoundQuorum.OutcomeChangedKey)) and
+        (RoundRebalanceHandler.quorumStateOf(refused).committed must beFalse) and (refusedN === 2) and
+        (refusedFlags === (true -> 0)) and
+        (passed.status === JobStatus.Done) and (passedN === 1)
+    }
+
     "pass when the vote changes none of the figures confirmed, show the page again when it does" in {
       val (round, js, admin) = setUp(3, 2, jurors = 2)
       val r = round.getId
@@ -324,12 +353,12 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
 
   "the preview's effect on the scores" should {
 
-    /** Each file's rank key under the rule, from its vote rows as they are. */
+    /** Each file's rank key under the rule, from its vote rows as they are: under Sum the sum of grades itself. */
     def keys(r: Long, rule: AverageRule): Map[Long, Option[Long]] =
       sql"""SELECT page_id, SUM(GREATEST(rate, 0)), SUM(rate <> 0), COUNT(*) FROM vote WHERE round_id = $r GROUP BY page_id"""
         .map(rs => rs.long(1) -> (rs.long(2), rs.long(3), rs.long(4))).list().map { case (p, (sum, rated, assigned)) =>
           p -> (rule match {
-            case AverageRule.Sum   => None
+            case AverageRule.Sum   => Some(sum)
             case AverageRule.Rated => Some(AverageRule.key(sum, rated))
             case _                 => Some(AverageRule.key(sum, assigned))
           })
@@ -358,6 +387,9 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       queued(change(service, round, 3, admin))
       val filled = AverageRule.all.map(rule => rule -> keys(r, rule)).toMap
       (trimmed(AverageRule.Rated) === all(AverageRule.Rated)) and (filled(AverageRule.Rated) === all(AverageRule.Rated)) and
+        // Sum: each file's sum of grades unchanged by the trim and by the fill (its coverage, below, apart)
+        (trimmed(AverageRule.Sum) === all(AverageRule.Sum)) and (filled(AverageRule.Sum) === all(AverageRule.Sum)) and
+        (all(AverageRule.Sum).values.flatten.sum must be_>(0L)) and
         (down.trimmedScored === changed(all(AverageRule.Assigned), trimmed(AverageRule.Assigned), up = true)) and
         (down.trimmedScored === 4L) and
         (up.filledScored === changed(trimmed(AverageRule.Assigned), filled(AverageRule.Assigned), up = false)) and
@@ -473,6 +505,15 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       val half = RoundJobGate.halfApplied(r).map(_.id)
       val add = refusedKey(service.add(fresh, js.head.getId, admin, jury))
       val reassign = refusedKey(service.reassign(fresh, js.head.getId, admin, jury, js.tail.map(_.getId)))
+      // the add and reassign pages say so too, as their POSTs (review of #261)
+      val addPage = service.preview(fresh, js.head.getId).refusal.map(_.key)
+      val reassignPage = service.reassignPreview(fresh, js.head.getId).refusal.map(_.key)
+      // an older add, failed before the quorum change: its Retry is refused while the change is half applied
+      val oldAdd = sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+            SELECT kind, contest_id, subject_type, subject_id, ${JobStatus.Failed},
+              ${s"""{"roundId": $r, "add": ${js.head.getId}}"""}, '{"phase": "move"}'
+            FROM job WHERE id = ${job.id}""".updateAndReturnGeneratedKey()
+      val addRetry = scheduler.retry(oldAdd).left.toOption.map(_.messageKey)
       val again = refusedKey(change(service, fresh, 2, admin))
       val distribute = scala.util.Try(RoundJobGate.requireNotHalfApplied(fresh)).failed.toOption.collect {
         case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key
@@ -490,6 +531,8 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       (job.status === JobStatus.Failed) and (half must beSome(job.id)) and
         (RoundJobGate.abandonOffered(job) must beTrue) and (RoundJobGate.cancellable(job) must beFalse) and
         (add must beSome(RoundQuorum.HalfAppliedKey)) and (reassign must beSome(RoundQuorum.HalfAppliedKey)) and
+        (addPage must beSome(RoundQuorum.HalfAppliedKey)) and (reassignPage must beSome(RoundQuorum.HalfAppliedKey)) and
+        (addRetry must beSome(RoundQuorum.HalfAppliedKey)) and
         (again must beSome(RoundQuorum.HalfAppliedKey)) and (distribute must beSome(RoundQuorum.HalfAppliedKey)) and
         (newFiles must beSome(RoundQuorum.HalfAppliedKey)) and
         (retry.left.toOption.map(_.messageKey) must beSome(RoundQuorum.RetryChangedKey)) and

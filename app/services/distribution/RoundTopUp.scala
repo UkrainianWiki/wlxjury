@@ -46,7 +46,11 @@ object RoundTopUp {
       val ids = jurors.map(_.getId)
       val holders = RoundReassign.holders(roundId, pages, ids)
       val members = RoundQuorum.authors(jurors)
-      val load = scala.collection.mutable.Map.from(RoundRebalanceHandler.unratedCounts(roundId, ids))
+      // the least loaded first: with N > 0 only (with 0 every taker gets the file, so the order doesn't matter and the
+      // round's grouped count of open work isn't read again for each of a large round's many small windows; review
+      // of #261). With N > 0 a window gives up to `chunkRows` rows to files missing a few each: few windows
+      val load = scala.collection.mutable.Map.from(
+        if (perFile > 0) RoundRebalanceHandler.unratedCounts(roundId, ids) else Map.empty[Long, Long])
       val given = listed.flatMap { case (page, count) =>
         images.get(page).filterNot(_._3).map { case (monumentId, author, _) =>
           val byJurors = RoundQuorum.authorOf(members)(author)

@@ -2549,6 +2549,7 @@ round.quorum.refused.review = Round {0} is held in review: set its jurors per fi
 round.quorum.refused.same = Round {0} already gives each file to {1,choice,0#every juror|1#1 juror|1<{1,number,integer} jurors}.
 round.quorum.refused.too.many = Round {0} has {2,choice,0#no juror|1#1 juror|1<{2,number,integer} jurors} who can take new files, too few for {1} per file. Add a juror first.
 round.quorum.refused.changed = Round {0}''s jurors per file changed since this change was asked for.
+round.quorum.refused.outcome = Round {0}''s votes changed what this change of jurors per file does since it was confirmed: nothing was changed. Show the figures again and confirm.
 round.quorum.refused.busy = Round {0} has a job running. Change its jurors per file when it has finished.
 round.quorum.refused.invalid = Choose the number of jurors per file.
 round.quorum.half.applied = A change of round {0}''s jurors per file is half applied. Retry it (its job on the Rounds page); if that isn''t possible, ask root to abandon it.

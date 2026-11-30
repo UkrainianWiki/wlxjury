@@ -410,6 +410,25 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "stay half applied when a newer source edit failed or was cancelled before its commit (review of #261)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        def insert(status: String, state: String) = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id,
+          subject_type, subject_id, status, params, state) VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', $r,
+            $status, ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
+            $state)""".updateAndReturnGeneratedKey())
+        val older = insert("failed", """{"phase": "remove", "committed": true}""")
+        val newer = Seq(insert("cancelled", """{"phase": "pause"}"""), insert("failed", """{"phase": "pause"}"""))
+        val review = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/review")))
+        (newer.forall(_ > older) must beTrue) and
+          (RoundMembershipHandler.halfApplied(r).map(_.id) must beSome(older)) and
+          (services.distribution.RoundJobGate.halfApplied(r).map(_.id) must beSome(older)) and
+          (review.getElementById("round-review-source-edit") must beNull) and
+          (review.getElementById("round-review-source-half-applied") must not(beNull))
+      }
+    }
+
     "after a half-applied change of the jurors per file (R5), show no Edit link but its own note, on the review page " +
       "and the round form (RoundJobGate)" in {
       testDbApp { app =>

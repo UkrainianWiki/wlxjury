@@ -2533,6 +2533,7 @@ round.quorum.refused.review = Le tour {0} est en revue : fixez son nombre de jur
 round.quorum.refused.same = Le tour {0} donne déjà chaque fichier à {1,choice,0#tous les jurés|1#1 juré|1<{1,number,integer} jurés}.
 round.quorum.refused.too.many = Le tour {0} a {2,choice,0#aucun juré|1#1 juré|1<{2,number,integer} jurés} pouvant prendre de nouveaux fichiers, trop peu pour {1} par fichier. Ajoutez d''abord un juré.
 round.quorum.refused.changed = Le nombre de jurés par fichier du tour {0} a changé depuis la demande de ce changement.
+round.quorum.refused.outcome = Les votes du tour {0} ont changé ce que fait ce changement du nombre de jurés par fichier depuis sa confirmation : rien n''a été changé. Affichez de nouveau les chiffres et confirmez.
 round.quorum.refused.busy = Le tour {0} a une tâche en cours. Changez son nombre de jurés par fichier quand elle sera terminée.
 round.quorum.refused.invalid = Choisissez le nombre de jurés par fichier.
 round.quorum.half.applied = Un changement du nombre de jurés par fichier du tour {0} est à moitié appliqué. Réessayez-le (sa tâche sur la page des tours) ; si ce n''est pas possible, demandez à root de l''abandonner.

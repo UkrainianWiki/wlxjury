@@ -232,7 +232,8 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
   (`JobJdbc.failedOfSubject`), not only the newest job of its kind; a distribution's queueing (`enqueueOrFail`) and
   its Retry (`RoundDistributionHandler.onRetry`) check it again under the round's lock, under which a failure is
   recorded; a quorum job's poll, Cancel and Retry are refused (404) to a juror of the open round
-  (`RoundRebalanceHandler.mayManage`); a fill window gives at most `chunkRows` rows; `RoundTopUp.takeable` pages
+  (`RoundRebalanceHandler.mayManage`); a fill window gives at most `chunkRows` rows (one file at least, so a window
+  of one file may exceed it when that file alone needs more rows); `RoundTopUp.takeable` pages
   through its candidates instead of stopping at a capped list; a Retry after the commit moves `ratedBefore` by what
   the jurors changed while the round was released (`ratedAtEnd`); "verify" reports `above`, `short` and its reasons
   as they are when it ends (`RoundTopUp.shortfall`); its log lines are written after the commit. The first
@@ -287,6 +288,22 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
       with the session in the other gets no false juror reason;
     - the add's "give", "waiting" and "move" check the author again on the image rows they share-lock, as
       `RoundTopUp.window` does: a file whose author became the new juror after the plain read isn't given.
+  - **CodeRabbit on #261 (858674e8):**
+    - `RoundMembershipHandler.halfApplied` reads every failed source edit of the round (`failedOfSubject`), as the
+      quorum check does: a newer job that failed or was cancelled before its commit no longer hides an older one
+      that saved its change;
+    - an add's and a reassign's Retry are refused under the round's lock while a source edit or a quorum change
+      is half applied (`refuseWhileHalfApplied`), and the add and reassign pages show that refusal, in the POSTs'
+      order;
+    - the quorum job's "stop" computes the plan's outcome again under the round's lock and compares it with the
+      confirmed one (`params.shown`): votes cast between the POST and "stop" that change it (both open rows of a file
+      rated) leave nothing saved and the job failed with `round.quorum.refused.outcome` (show the figures again);
+      a vote that changes none of it passes, and the trim's locked rating check still covers later votes;
+    - Abandon's last-resort rule reads a recorded failed final check (`verifyFailed`), not the phase: a first crash
+      in "verify" falls under the crash-after-Retry rule;
+    - the add's and the reassign's `state=done` lines are logged after the commit;
+    - a fill to every juror (N = 0) no longer reads the round's open work for each window: every taker gets the
+      file, so the order doesn't matter.
 - **No migration** (Q1): V122 stays free.
 - **Specs:** `RoundQuorumPlanSpec` (pure), `RoundQuorumJobSpec` (the job, the scores against `AverageRule.key`, the
   pause, Cancel, Retry, the half-applied refusals, root's Abandon, the author rule in the top-up tick),

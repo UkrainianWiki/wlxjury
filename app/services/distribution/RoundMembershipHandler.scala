@@ -694,12 +694,13 @@ object RoundMembershipHandler {
     }
   }
 
-  /** The round's latest source edit if it failed after saving the change ("half applied"): until its Retry finishes
-    * it, a new preview, apply or "Distribute new files" of the round is refused ([[HalfAppliedKey]]).
+  /** The round's newest source edit that failed after saving the change ("half applied"), also when a newer job of
+    * its kind exists (one that failed or was cancelled before its commit must not hide it, as
+    * [[RoundJobGate.quorumHalfApplied]] reads quorum jobs; review of #261): until its Retry finishes it, a new
+    * preview, apply or "Distribute new files" of the round is refused ([[HalfAppliedKey]]).
     */
   def halfApplied(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
-    JobJdbc.latestBySubjects(Kind, RoundDistributionHandler.SubjectType, Seq(roundId)).get(roundId)
-      .filter(j => j.isFailed && stateOf(j).committed)
+    JobJdbc.failedOfSubject(Kind, RoundDistributionHandler.SubjectType, roundId).find(j => stateOf(j).committed)
 
   /** [[halfApplied]] as a distribution's refusal (the round form and the preview's POST show its key). */
   def requireNotHalfApplied(round: Round)(implicit session: DBSession = AutoSession): Unit =

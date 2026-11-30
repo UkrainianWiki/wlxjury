@@ -296,6 +296,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val st = stateOf(job)
     val roundId = roundIdOf(job)
     lockRun(roundId)
+    refuseWhileHalfApplied(roundId)
     Round.release(st.frozen, close = false)
     val resumed =
       if (!st.verifyFailed) rebaseline(st, roundId, jurorOf(job))
@@ -305,6 +306,16 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         quotasSet = false, waitingQuota = 0L, waitingGiven = 0L, waitingCursor = 0L)
     Json.toJsObject(resumed.copy(phase = Phase.Stop, frozen = Nil))
   }
+
+  /** An add's or a reassign's Retry, under the round's lock: refused while a source edit or a quorum change of the
+    * round is half applied ([[RoundJobGate]], as their POSTs refuse; review of #261), so that it doesn't change the
+    * tasks before that one is finished. Possible again once it is retried or abandoned.
+    */
+  private def refuseWhileHalfApplied(roundId: Long)(implicit session: DBSession): Unit =
+    RoundJobGate.halfApplied(roundId).foreach { j =>
+      val number = Round.findById(roundId).fold(roundId.toString)(_.number.toString)
+      throw JobScheduler.RetryRefusal(RoundJobGate.keyOf(j), Seq(number))
+    }
 
   /** The count check's baselines as of now: what others changed while the job was failed. */
   protected def rebaseline(st: RebalanceState, roundId: Long, jurorId: Long)(implicit session: DBSession): RebalanceState =
@@ -421,11 +432,13 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         else {
           Round.release(st.frozen, close = false)
           ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-          adminLog.info(s"action=juror_add accountId=${byOf(job).getOrElse(0L)} contestId=${round.contestId} " +
+          // after the commit, as the reassign's and the quorum change's
+          val line = s"action=juror_add accountId=${byOf(job).getOrElse(0L)} contestId=${round.contestId} " +
             s"roundId=$roundId jurorId=$jurorId moved=${st.filesGiven} " +
             (if (st.waitingGiven > 0) s"waiting=${st.waitingGiven} " else "") +
             (if (st.given.nonEmpty) s"from=${st.given.toSeq.sortBy(_._1.toLong).map { case (d, n) => s"$d:$n" }.mkString(",")} "
-             else "") + s"jobId=${job.id} state=done")
+             else "") + s"jobId=${job.id} state=done"
+          ctx.afterCommit(adminLog.info(line))
           StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), progress(st))
         }
 
@@ -615,6 +628,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val st = reassignStateOf(job)
     val roundId = roundIdOf(job)
     lockRun(roundId)
+    refuseWhileHalfApplied(roundId)
     Round.release(st.frozen, close = false)
     val resumed =
       if (!st.verifyFailed)
@@ -832,10 +846,12 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             ctx.afterCommit(RoundImageCounts.invalidate(roundId))
             val toText = (st.given.keySet ++ st.asideGiven.keySet).toSeq.sortBy(_.toLong)
               .map(r => s"$r:${st.givenTo(r.toLong) + st.asideGivenTo(r.toLong)}").mkString(",")
-            adminLog.info(s"action=juror_reassign accountId=${byOf(job).getOrElse(0L)} contestId=${round.contestId} " +
+            // after the commit: a rolled-back step logs no completion
+            val line = s"action=juror_reassign accountId=${byOf(job).getOrElse(0L)} contestId=${round.contestId} " +
               s"roundId=$roundId jurorId=$from moved=${st.moved} waiting=${st.waiting} removed=${st.removed} " +
               s"aside=${st.asideMoved} asideRemoved=${st.asideRemoved} kept=$kept " +
-              (if (toText.nonEmpty) s"to=$toText " else "") + s"jobId=${job.id} state=done")
+              (if (toText.nonEmpty) s"to=$toText " else "") + s"jobId=${job.id} state=done"
+            ctx.afterCommit(adminLog.info(line))
             val done = st.copy(frozen = Nil, kept = kept)
             StepResult.Done(Json.toJsObject(done), reassignProgress(done))
           }
@@ -879,9 +895,17 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     if (!st.committed) {
       // "stop": the refusals under the round's lock, then the pause and the new N, in one transaction
       val eligible = RoundQuorum.eligibleJurors(round)
+      // the outcome the admin confirmed (`params.shown`, Plan.outcome: tasks added and removed, files above N, files
+      // short by reason), computed again under the round's lock as the POST did: votes cast since it was queued may
+      // have changed what the change does (both open rows of a file rated: it can't be trimmed). Then nothing is
+      // saved and the admin shows the figures again; a vote that changes none of it passes (review of #261)
+      lazy val outcomeChanged = (job.params \ "shown").asOpt[String].filter { shown =>
+        RoundQuorum.plan(RoundQuorum.buckets(roundId, eligible), round.distribution, to, eligible.size).outcome != shown
+      }.map(_ => JobError(RoundQuorum.OutcomeChangedKey, Seq(n)))
       RoundQuorum.refusal(round, run, frozenByUs, to, eligible.size)
         .orElse(Option.when(round.distribution != quorumFrom(job))(JobError(RoundQuorum.ChangedKey, Seq(n))))
         .orElse(RoundJobGate.halfApplied(roundId).filterNot(_.id == job.id).map(j => JobError(RoundJobGate.keyOf(j), Seq(n))))
+        .orElse(outcomeChanged)
         .foreach(e => return fail(e))
       val frozen = if (frozenByUs) st.frozen else { Round.freeze(Seq(roundId)); Seq(roundId) }
       val checks = baseline(roundId, st.checks)
@@ -985,7 +1009,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val st = if (st0.cursor == 0L) st0.copy(short = 0L, shortReasons = Map.empty) else st0
     val eligible = RoundQuorum.eligibleJurors(round)
     // at most `chunkRows` rows a step, as a distribution sizes its window: a file gets up to N rows (with N = 0, one
-    // per eligible juror); one file at least, so that the cursor moves (review of #261)
+    // per eligible juror); one file at least, so that the cursor moves (review of #261): a window of one file may give
+    // more than `chunkRows` rows when that file alone needs them
     val files = math.max(1, chunkRows / math.max(1, if (to > 0) to else eligible.size))
     val w = RoundTopUp.window(roundId, to, eligible, st.cursor, files)
     if (w.pages.isEmpty) return quorumContinue(st.copy(phase = Phase.Verify, cursor = 0L))
@@ -1189,12 +1214,13 @@ object RoundRebalanceHandler {
 
   /** Whether root may abandon the failed quorum job whatever a Retry would find, by the source edit's rule
     * ([[RoundMembershipHandler.lastResort]]): its failure would repeat. It failed in its final check ("verify": its
-    * rescan, the rated rows or the invariants), it was given up after its attempts ([[JobError.AttemptsKey]]), or a
-    * step crashed ([[JobError.CrashedKey]]) again after a Retry following its commit.
+    * rescan, the rated rows or the invariants: recorded as `verifyFailed`, not merely a failure in that phase, so a
+    * first crash there falls under the crash rule; review of #261), it was given up after its attempts
+    * ([[JobError.AttemptsKey]]), or a step crashed ([[JobError.CrashedKey]]) again after a Retry following its commit.
     */
   def quorumLastResort(job: Job): Boolean = {
     val st = quorumStateOf(job)
-    st.phase == Phase.Verify || job.failure.exists { f =>
+    st.verifyFailed || job.failure.exists { f =>
       Set(RoundQuorum.VerifyKey, RoundQuorum.RatedKey, InvariantsKey, InvariantsCountKey, JobError.AttemptsKey).contains(f.key) ||
         (f.key == JobError.CrashedKey && st.retriesAfterCommit >= 1)
     }
