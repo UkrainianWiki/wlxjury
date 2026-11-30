@@ -35,8 +35,8 @@ distributed, unless a later round already takes its files; after that it can't b
 A **rated round with criteria** (for example Aesthetics, Technical quality, Usefulness for
 Wikipedia) asks for stars on each criterion; a file's rate is the sum. You choose 1 to 10
 criteria for the round from the shared **Criteria catalogue**, which has a link beside the
-criteria on the jurors form and on an existing round's form: **Add criteria** shows a criterion's
-list, **Add another criterion** one more, and × beside a criterion removes it. With one
+criteria on the jurors form and on an existing round's form, while they can be changed: **Add
+criteria** shows a criterion's list, **Add another criterion** one more, and × beside a criterion removes it. With one
 criterion the round is rated as usual (the file's rate is that criterion's stars, and the digit
 keys rate it), and the large view shows the criterion's name.
 If the contest's latest round has criteria, a new round starts with them and with that round's
@@ -61,7 +61,8 @@ distributed, the round is hidden from jurors.
    tool finds the contest's files that match the round's settings, in the background
    ([Creating a round](round-create.md#a-create-round)).
 2. **Check the matching files:** the round's review page shows them. If they aren't right, change
-   the settings and re-apply the filters ([Reviewing a round's images](round-review.md#a-review)).
+   the settings on the round form and press **Re-apply filters** ([Reviewing a round's
+   images](round-review.md#a-review)).
 3. **Jurors:** **Distribute to jurors** opens the round's jurors form. There you choose the
    jurors, the file distribution and the rating type, then press **Distribute to jurors**. The
    tool gives each juror their share in the background ([Choosing the
@@ -86,8 +87,9 @@ Under a round's name:
 
 - its **Source:** line, where its files come from: **Source: all contest files**, **Source:
   category within contest files**, **Source: previous rounds**, or for a [file
-  list](round-files.md#a-file-list) its counts of eligible, not eligible and not found lines,
-  which link to the list's lines (see [File source](round-files.md#a-file-source)). A round made
+  list](round-files.md#a-file-list) **Source: file list (N eligible, N not eligible, N lines not
+  found)**, or **Source: file list (being checked)** while its lines are looked up; a file list's
+  line links to the list's lines (see [File source](round-files.md#a-file-source)). A round made
   before the tool recorded sources shows the source its settings give, or **Source: not recorded
   (the round's filters chose its files)**;
 - its deadline, if it has one: **Deadline:** and the date. It is for information only; see
@@ -96,9 +98,10 @@ Under a round's name:
 A round that is still being set up has no Start button. Its **Active** column shows its step and
 the button for that step: **Setting up – step 2 of 3: check files** with **Check the files** (the
 review page), or **Setting up – step 3 of 3: choose jurors** with **Distribute to jurors** (the
-jurors form). A re-apply of its filters that failed or was cancelled shows that, with **Change the
-settings**. A round whose creation was cancelled or didn't finish says so, for example **Not
-started – its creation didn't finish**.
+jurors form). A re-apply of its filters that failed or was cancelled shows that, with
+**Change the settings**. A round whose creation was cancelled or didn't finish says so, for
+example **Not started – its creation didn't finish**; one whose distribution failed shows **Not
+started – its distribution failed**, and its **Retry** is in the job's column.
 
 Before each name, an icon shows the round's type: a tick and a cross for **Yes/No**, a star for
 **Rated** (a criteria round is rated too; a comments-only round has no icon). The icons are in

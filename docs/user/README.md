@@ -19,7 +19,7 @@ the same buttons and menus are in the same places in every language.
 at the section that explains it; pointing at the icon says what it explains, for example "More
 about tracks". The guide opens in English, in a new tab, so a form you are filling in stays as it
 was, and it is the guide of the tool's version that your contest's server runs. Jurors have one
-such icon, **Help**, at the end of their gallery's top bar; it opens the [juror
+such icon, **Help**, in their gallery's top bar after the pager; it opens the [juror
 guide](juror-guide.md).
 
 ## All the pages

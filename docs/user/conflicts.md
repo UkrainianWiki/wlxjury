@@ -36,8 +36,13 @@ a change of the round's files**, under Disqualified files and in the History, wi
 section "Changing the files of a running round" (round-files.md, a-edit-source). -->
 
 For a round that is still being set up (not distributed to its jurors yet), the page shows the
-round's setup step at the top, with a link to that step, as the rounds list does (or its state,
-such as **Not started – its creation didn't finish**).
+round's setup step at the top, for example **Setting up – step 2 of 3: check files**, with
+**Check the files**, which opens the round's review page.
+
+**Admins:** the link goes to the round's current step instead: **Distribute to jurors** once its
+files are found, or **Change the settings** after a re-apply of its filters failed or was
+cancelled. A round with no setup step (being distributed, or its creation failed, was cancelled
+or didn't finish) shows its state instead, such as **Not started – its creation didn't finish**.
 
 In the picture, one of the round's files is a juror's own photo; no file is disqualified yet
 and there is no history. A part with nothing in it says so. Admins also have the
