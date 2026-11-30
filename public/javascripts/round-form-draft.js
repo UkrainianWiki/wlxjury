@@ -14,9 +14,11 @@
     // the restored form shows its data-round-draft-file-again hint: choose the file again)
     'listToContest', 'extrasToContest', 'sourceFile',
     // R3a: the upload period (no rule, the contest's dates, or custom days) and, after a refused top N,
-    // "Save anyway"
+    // "Save anyway": its tick warns, but is never restored (neverRestored): it is shown only on a refused
+    // page, which echoes it itself, and a later page must not carry the override over unasked
     'uploadRule', 'uploadFirstDay', 'uploadLastDay', 'uploadSaveAnyway'
   ];
+  var neverRestored = ['uploadSaveAnyway'];
   var cutFields = ['topImages', 'minAvgRate', 'cutKeep', 'cutHeldRate'];
 
   function nameOf(field) {
@@ -46,6 +48,10 @@
   }
 
   function restoreFields(fields, values) {
+    // A saved choice whose radio is now disabled or gone (the contest's upload period removed, say) is not
+    // restored: the group keeps the page's choice rather than none.
+    if (fields[0].type === 'radio' && values.length &&
+        !fields.some(function (el) { return values.includes(el.value); })) return;
     fields.forEach(function (el, i) {
       // a browser never lets a page choose a file: the draft keeps its name only
       if (el.type === 'file') return;
@@ -128,6 +134,8 @@
     var cutBox = form.querySelector('#top-n #top-n-box');
     var original = Object.create(null);
     var changes = Object.create(null);
+    // The file names a restored draft had, per file input, until a file is chosen again
+    var fileWanted = Object.create(null);
     var refused = !!form.querySelector('#round-form-errors');
     var reset = doc.getElementById('round-form-reset');
     var prior = read(win, key);
@@ -143,6 +151,11 @@
     function collect(name) {
       var before = original[name];
       var after = name === 'cut' ? cutValues(form) : valuesOf(groups[name]);
+      // A file the draft had stays in it, with its hint, until one is chosen again (or Reset or Cancel).
+      if (fileWanted[name]) {
+        if (after.length) delete fileWanted[name];
+        else after = fileWanted[name];
+      }
       if (before.length === after.length && before.every(function (part, i) { return part === after[i]; }))
         delete changes[name];
       else changes[name] = { before: before, after: after };
@@ -192,6 +205,7 @@
     function discard() {
       discarded = true;
       changes = Object.create(null);
+      fileWanted = Object.create(null);
       persist();
     }
 
@@ -203,11 +217,14 @@
           // The server has echoed the posted values. Keep its corrections and errors on that page.
           original[name] = entry.before;
         } else if (name === 'cut') restoreCut(cutBox, entry.after);
-        else {
-          restoreFields(groups[name], entry.after);
+        else if (neverRestored.includes(name)) return;
+        else if (isFile(name)) {
           // A browser never lets a page choose a file, so the draft can't bring one back: say so instead.
-          if (isFile(name) && entry.after.length) fileAgain(name, true);
-        }
+          if (entry.after.length) {
+            fileWanted[name] = entry.after;
+            fileAgain(name, true);
+          }
+        } else restoreFields(groups[name], entry.after);
         collect(name);
       });
       if (!refused && Object.keys(changes).length) {

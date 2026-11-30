@@ -266,6 +266,48 @@ describe("F32: the CSV file's hint to choose it again", () => {
         choose(first, [{ name: "list.csv" }]);
         expect(boot(form(fields, true), data).el("#sourceFile-again").hidden).toBe(true);
     });
+
+    test("survives a second reload while no file is chosen, and goes with the draft once one is", () => {
+        const data = new Map();
+        choose(boot(form(fields), data), [{ name: "list.csv" }]);
+        boot(form(fields), data);
+        const again = boot(form(fields), data);
+        expect(again.el("#sourceFile-again").hidden).toBe(false);
+        expect(again.warn()).toBe(true);
+        expect(JSON.parse(data.get(slot)).changes.sourceFile).toEqual({ before: [], after: ["list.csv"] });
+        choose(again, [{ name: "other.csv" }]);
+        choose(again, []);
+        expect(data.has(slot)).toBe(false);
+        expect(boot(form(fields), data).el("#sourceFile-again").hidden).toBe(true);
+    });
+
+    test.each([["Reset", "#round-form-reset"], ["Cancel", "#round-form-cancel"]])("%s drops the wanted file", (_, button) => {
+        const data = new Map();
+        choose(boot(form(fields), data), [{ name: "list.csv" }]);
+        const page = boot(form(fields), data);
+        page.win.confirm = () => true;
+        page.el(button).click();
+        expect(data.has(slot)).toBe(false);
+        expect(boot(form(fields), data).el("#sourceFile-again").hidden).toBe(true);
+    });
+
+    test("an input without other descriptions loses the attribute with the hint", () => {
+        const bare = fields.replace(' aria-describedby="sourceFile-help"', "");
+        const data = new Map();
+        choose(boot(form(bare), data), [{ name: "list.csv" }]);
+        const page = boot(form(bare), data);
+        expect(page.el('[name="sourceFile"]').getAttribute("aria-describedby")).toBe("sourceFile-again");
+        choose(page, [{ name: "list.csv" }]);
+        expect(page.el('[name="sourceFile"]').hasAttribute("aria-describedby")).toBe(false);
+    });
+
+    test("names the hint once when the input already does", () => {
+        const named = fields.replace('aria-describedby="sourceFile-help"', 'aria-describedby="sourceFile-again sourceFile-help"');
+        const data = new Map();
+        choose(boot(form(named), data), [{ name: "list.csv" }]);
+        const page = boot(form(named), data);
+        expect(page.el('[name="sourceFile"]').getAttribute("aria-describedby")).toBe("sourceFile-help sourceFile-again");
+    });
 });
 
 describe("F32: the upload period", () => {
@@ -321,5 +363,32 @@ describe("F32: the upload period", () => {
         page.event(page.el('[name="uploadSaveAnyway"]'), "change");
         expect(page.warn()).toBe(true);
         expect(JSON.parse(page.data.get(slot)).changes.uploadSaveAnyway).toEqual({ before: [], after: ["true"] });
+    });
+
+    test("a draft's Save anyway tick is never restored on a page that isn't refused", () => {
+        const box = '<input type="checkbox" name="uploadSaveAnyway" value="true">';
+        const data = new Map();
+        const refused = boot(form(fields(box), true), data);
+        refused.el('[name="uploadSaveAnyway"]').checked = true;
+        refused.event(refused.el('[name="uploadSaveAnyway"]'), "change");
+        expect(data.get(slot)).toContain("uploadSaveAnyway");
+        const reload = boot(form(fields(box)), data);
+        expect(reload.el('[name="uploadSaveAnyway"]').checked).toBe(false);
+        expect(reload.warn()).toBe(false);
+        expect(data.has(slot)).toBe(false);
+    });
+
+    test("a saved rule whose radio is now disabled is not restored, and the page's rule stays", () => {
+        const enabled = fields().replace(' disabled>', ">");
+        const data = new Map();
+        const first = boot(form(enabled), data);
+        first.el('[name="uploadRule"][value="contest"]').checked = true;
+        first.event(first.el('[name="uploadRule"][value="contest"]'), "change");
+        first.change('[name="uploadFirstDay"]', "2026-05-01");
+        const reload = boot(form(fields()), data);
+        expect(reload.el('[name="uploadRule"][value="none"]').checked).toBe(true);
+        expect(reload.el('[name="uploadRule"][value="contest"]').checked).toBe(false);
+        expect(reload.el('[name="uploadFirstDay"]').value).toBe("2026-05-01");
+        expect(JSON.parse(data.get(slot)).changes.uploadRule).toBeUndefined();
     });
 });
