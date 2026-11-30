@@ -246,6 +246,37 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "take a permit for a body with no usable length or a Transfer-Encoding; refuse one larger than declared (#269)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+          None, 1000, 800)))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val max = RoundSourceController.MaxFormBytes
+        def large(headers: (String, String)*) = FormFileParser.large(FakeRequest(POST, "/").withHeaders(headers: _*), max)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        // a body of about 3 MB that declares 100 bytes: read at most the form's 2 MB on the small path, a 413
+        val lying = postMultipart(app, admin, listFields(contest.getId, ""),
+          Some(("filename\n" + "One.jpg\n" * 400000).getBytes(StandardCharsets.UTF_8)), CONTENT_LENGTH -> "100")
+        (large() must beTrue) and (large(CONTENT_LENGTH -> "abc") must beTrue) and
+          (large(CONTENT_LENGTH -> "-1") must beTrue) and (large(CONTENT_LENGTH -> (max + 1).toString) must beTrue) and
+          (large(CONTENT_LENGTH -> "100", TRANSFER_ENCODING -> "chunked") must beTrue) and
+          (large(CONTENT_LENGTH -> "100") must beFalse) and (large(CONTENT_LENGTH -> max.toString) must beFalse) and
+          (status(lying) === REQUEST_ENTITY_TOO_LARGE) and (Round.findByContest(contest.getId) must beEmpty) and
+          (Jsoup.parse(contentAsString(lying)).text must contain(messages("round.form.too.large")))
+      }
+    }
+
+    "say a body over about 12 MB is a file too large, not a typed list (review of #269)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val huge = postMultipart(app, admin, listFields(contest.getId, ""),
+          Some(Array.fill[Byte](13 * 1024 * 1024)('a'.toByte)))
+        (status(huge) === REQUEST_ENTITY_TOO_LARGE) and
+          (Jsoup.parse(contentAsString(huge)).text must contain(messages("round.form.file.too.large"))) and
+          (Round.findByContest(contest.getId) must beEmpty)
+      }
+    }
+
     "show its rows in the list box when another field refuses the form" in {
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
@@ -353,6 +384,13 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           (inRound(again.getId) === Set(1L, 2L)) and
           (RoundSourceSnapshot.allLines(DistributionSource.currentList(again.getId).get).map(_.shownOutcome) ===
             Seq("found", "found", "skipped_dq")) and
+          // counted apart from "not found", with its own filter on the lines page
+          (RoundSourceSnapshot.summaries(Seq(again.getId)).get(again.getId).map(s => s.notFound -> s.skipped) ===
+            Some(0 -> 1)) and
+          (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
+            RoundSourceSnapshot.Show.SkippedLines) === 1) and
+          (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
+            RoundSourceSnapshot.Show.NotFoundLines) === 0) and
           (status(getAs(app, Some(admin), path)) === OK) and
           (status(getAs(app, Some(juror), path)) === NOT_FOUND) and
           (status(getAs(app, Some(outsider), path, other.getId)) === NOT_FOUND) and

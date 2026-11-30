@@ -147,6 +147,15 @@ class RoundListCsvSpec extends Specification {
         (RoundSourceSnapshot.parse(own).map(_._3) === Seq("pending"))
     }
 
+    "show a hand-typed status marker as other, and keep a tab in an ordinary file's cell as a space (#269)" in {
+      val forged = RoundSourceSnapshot.Line(1, "A.jpg" + RoundSourceSnapshot.SkippedMarker + "xyz", "unreadable", None)
+      // a quoted cell of a file that is no export, holding the marker's text with a tab: a space, an ordinary line
+      val list = RoundListCsv.toList(utf8("filename\n\"A.jpg\tround_status=dq\"\n")).toOption.get
+      (forged.shownOutcome === "skipped_other") and (forged.statusKey === "round.source.outcome.skipped_other") and
+        (RoundSourceSnapshot.skippedStatus(list.split("\n").last) must beNone) and
+        (RoundSourceSnapshot.parse(list).map(_._3) === Seq("pending"))
+    }
+
     "not make a later line naming the same file a duplicate when an earlier one gives a file_id (#258)" in {
       val list = RoundListCsv.toList(utf8("filename,file_id\nA.jpg,999\nA.jpg,101\nB.jpg,\nB.jpg,\n")).toOption.get
       RoundSourceSnapshot.parse(list).map(l => l._1 -> l._3) === Seq(2 -> "pending", 3 -> "pending", 4 -> "pending",

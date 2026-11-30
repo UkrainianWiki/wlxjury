@@ -20,7 +20,9 @@ object RoundSourceSnapshot {
     * ([[legacyMode]]), or None.
     */
   final case class Summary(id: Option[Long], mode: Option[String], eligible: Int = 0, ineligible: Int = 0,
-      notFound: Int = 0, pending: Int = 0, early: Int = 0, late: Int = 0, unknown: Int = 0, noTime: Int = 0) {
+      notFound: Int = 0, pending: Int = 0, early: Int = 0, late: Int = 0, unknown: Int = 0, noTime: Int = 0,
+      // an entries export's rows not `in` the round (Q8): not taken, counted apart from `notFound`
+      skipped: Int = 0) {
     def recorded: Boolean = id.isDefined
 
     /** A list's files its round's upload-date rule left out (V121): counted among `ineligible`. */
@@ -178,15 +180,18 @@ object RoundSourceSnapshot {
                    COUNT(CASE WHEN disposition = 'unknown' THEN 1 END), COUNT(CASE WHEN disposition = 'no_time' THEN 1 END)
             FROM round_source_file WHERE source_id IN ($lists) GROUP BY source_id"""
         .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7))).list().toMap
-    val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int)] else
-      sql"""SELECT source_id, COUNT(CASE WHEN outcome IN ($NotFound) THEN 1 END),
-                   COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
+    // an entries export's rows not `in` the round (Q8): counted apart from the lines that name no file
+    val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int)] else
+      sql"""SELECT source_id, COUNT(CASE WHEN outcome IN ($NotFound) AND LOCATE($SkippedMarker, submitted) = 0 THEN 1 END),
+                   COUNT(CASE WHEN outcome = 'pending' THEN 1 END),
+                   COUNT(CASE WHEN outcome = 'unreadable' AND LOCATE($SkippedMarker, submitted) > 0 THEN 1 END)
             FROM round_source_input WHERE source_id IN ($lists) GROUP BY source_id"""
-        .map(rs => rs.long(1) -> (rs.int(2), rs.int(3))).list().toMap
+        .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4))).list().toMap
     latest.map { case (roundId, id, mode) =>
       val (eligible, ineligible, early, late, unknown, noTime) = files.getOrElse(id, (0, 0, 0, 0, 0, 0))
-      val (notFound, pending) = lines.getOrElse(id, (0, 0))
-      roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown, noTime)
+      val (notFound, pending, skipped) = lines.getOrElse(id, (0, 0, 0))
+      roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown, noTime,
+        skipped)
     }
   }
 
@@ -402,8 +407,13 @@ object RoundSourceSnapshot {
       * unresolved line otherwise names no file), and `badid`, a given page id that is none (stored as
       * `unreadable`).
       */
-    def shownOutcome: String = outcome match {
-      case "unreadable" if skippedStatus(submitted).isDefined => Skipped + "_" + skippedStatus(submitted).get
+    def shownOutcome: String = (outcome, skippedStatus(submitted)) match {
+      // its status normalised as the reading records it ([[skippedCode]]): a hand-typed marker is `other`
+      case ("unreadable", Some(status)) => Skipped + "_" + skippedCode(status)
+      case _ => outcomeOf
+    }
+
+    private def outcomeOf: String = outcome match {
       case "unresolved" if pageId.isDefined && givenPageId.isDefined => Mismatch
       case "unreadable" if givenId(submitted).contains(None)   => BadId
       case other                                               => other
@@ -429,8 +439,8 @@ object RoundSourceSnapshot {
   val BadId = "badid"
 
   /** The outcomes a line may show besides [[Outcomes]] (no stored value of their own: [[Line.shownOutcome]]): a
-    * line giving a page id's two, and an entries export's row not `in` the round's ([[SkippedOutcomes]]); all
-    * count as not found.
+    * line giving a page id's two, which count as not found, and an entries export's row not `in` the round's
+    * ([[SkippedOutcomes]]), counted apart ([[Summary.skipped]], [[Show.SkippedLines]]).
     */
   val DerivedOutcomes: Seq[String] = Seq(Mismatch, BadId) ++ SkippedOutcomes
 
@@ -440,7 +450,9 @@ object RoundSourceSnapshot {
     val Eligible = "eligible"
     val Ineligible = "ineligible"
     val NotFoundLines = "notfound"
-    val Values: Seq[String] = Seq(All, Eligible, Ineligible, NotFoundLines)
+    /** An entries export's rows not `in` the round (Q8): their own lines, apart from "not found". */
+    val SkippedLines = "skipped"
+    val Values: Seq[String] = Seq(All, Eligible, Ineligible, NotFoundLines, SkippedLines)
   }
 
   /** The list version's round and contest, and its preview job if it is a source preview's proposed version
@@ -457,7 +469,8 @@ object RoundSourceSnapshot {
   private def showing(show: String): SQLSyntax = show match {
     case Show.Eligible      => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition = 'eligible'"
     case Show.Ineligible    => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition <> 'eligible'"
-    case Show.NotFoundLines => sqls"AND i.outcome IN ($NotFound)"
+    case Show.NotFoundLines => sqls"AND i.outcome IN ($NotFound) AND LOCATE($SkippedMarker, i.submitted) = 0"
+    case Show.SkippedLines  => sqls"AND i.outcome = 'unreadable' AND LOCATE($SkippedMarker, i.submitted) > 0"
     case _                  => sqls""
   }
 

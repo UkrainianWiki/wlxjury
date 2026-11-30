@@ -33,7 +33,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 
   Step 2, the review page, links the list: each line with what was found for it, by status:
   **Eligible**, **Not eligible**, and **Not found** (a file Commons doesn't have, a line with no file
-  name, a title that leads to no file). A line with an old name of a renamed file counts as the file
+  name, a title that leads to no file); a list uploaded from a round's files CSV also has **Not taken (export
+  status)**: its files that were not in that round (disqualified or deleted there), which the list doesn't take. A line with an old name of a renamed file counts as the file
   it was renamed to; a line naming a file listed already is a **Duplicate**. A file the tool has
   marked deleted on Commons is listed under **Not eligible** as **Marked deleted on Commons**, and
   the round doesn't take it. With [upload dates](#a-upload-dates), a file uploaded outside them is

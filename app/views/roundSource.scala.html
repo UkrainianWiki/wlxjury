@@ -13,6 +13,7 @@
         case RoundSourceSnapshot.Show.Eligible      => Some(s.eligible)
         case RoundSourceSnapshot.Show.Ineligible    => Some(s.ineligible)
         case RoundSourceSnapshot.Show.NotFoundLines => Some(s.notFound)
+        case RoundSourceSnapshot.Show.SkippedLines  => Some(s.skipped)
         case _                                    => None
     })
 }
@@ -33,7 +34,8 @@
         <p class="alert alert-info" id="round-source-pending">@Messages("round.source.pending", s.pending)</p>
     }
     <ul class="nav nav-tabs mb-2" id="round-source-tabs">
-    @for(filter <- RoundSourceSnapshot.Show.Values) {
+    @* an entries export's rows not taken (Q8): their filter only where there are some *@
+    @for(filter <- RoundSourceSnapshot.Show.Values if filter != RoundSourceSnapshot.Show.SkippedLines || summary.exists(_.skipped > 0)) {
         <li class="nav-item">
             <a class="nav-link@if(filter == show) { active}" @if(filter == show) {aria-current="page"} id="round-source-tab-@filter"
                href="@routes.RoundSourceController.browse(sourceId, 1, filter)">@Messages("round.source.show." + filter)@for(n <- counted(filter)) {@snippets.count(n)}</a>
