@@ -574,6 +574,8 @@ class RoundService @Inject() (
       case None => RoundService.ReviewDistribution.NotInReview
       case Some(stored) =>
         val roundId = stored.getId
+        // not while a change of its files is half applied (R4): its settings must stay as that change saved them
+        services.distribution.RoundMembershipHandler.requireNotHalfApplied(stored)
         // a list round whose creation's fill failed: not in review, but its list may be checked and
         // applied again (its creation completes as a re-apply's fill does, held in review)
         val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)

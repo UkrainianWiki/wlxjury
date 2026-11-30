@@ -193,7 +193,8 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
             .map(_.pageId).sorted
         val ranked = rank(c, skipDq = true, Some(leftOut))
         st.copy(phase = Phase.Added, cursor = 0L, ranked = ranked, rankedPlain = rank(c, skipDq = false),
-          rankedNoCoi = p.noCoi.map(rank(_, skipDq = true)),
+          // a file not checked yet counts as passing the date rule here: its conflict of interest is what fails it
+          rankedNoCoi = p.noCoi.map(rank(_, skipDq = true, unknownPasses = true)),
           rankedUnknownPass = Option.when(c.upload.isDefined)(rank(c, skipDq = true, unknownPasses = true)),
           unchecked = leftOut.values.count(_._2 == org.intracer.wmua.UploadWindow.Unknown).toLong)
 

@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{Round, User, WriteTx}
+import db.scalikejdbc.{Round, RoundChanges, User, WriteTx}
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Logging
 import play.api.libs.json.Json
@@ -42,6 +42,46 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
         s"accountId=${user.getId} $summary")
       jobs.started(job.id)
       Started(JobJdbc.findById(job.id).getOrElse(job))
+    } catch {
+      case RefusedBy(outcome) => outcome
+    }
+  }
+
+  /** Root's Abandon (the maintainer's decision of 2026-11-30): a source edit that failed after saving its change and
+    * can't be retried ([[RoundMembershipHandler.retryPossible]] false, or its count check failed) ends as Cancelled,
+    * with a note in its state (`abandonedBy`) and a change log entry (path `source_edit_abandoned`, the reason its
+    * comment): the change stays partly applied, the files it removed stay `dq` (`source`) with their votes aside,
+    * to be put back on request (PR B). The round's half-applied refusals end with it. Root only; the reason as for
+    * an apply, never logged. Lock order: `job`, then the round(s), then `contest_change`.
+    */
+  def abandon(user: User, jobId: Long, reason: String): Outcome = {
+    val text = Option(reason).map(_.trim).getOrElse("")
+    if (!(user.isRoot || user.hasRole(User.ROOT_ROLE))) return Refused(AbandonRootKey)
+    if (text.isEmpty || text.length > ReasonMaxLength) return Refused(ReasonKey)
+    try {
+      val job = WriteTx.write { implicit session =>
+        def refuse(key: String, args: Seq[String] = Nil): Nothing = throw RefusedBy(Refused(key, args))
+        val job = JobJdbc.lock(jobId).filter(RoundMembershipHandler.abandonOffered).getOrElse(refuse(AbandonNotKey))
+        val st = RoundMembershipHandler.stateOf(job)
+        val roundId = RoundMembershipHandler.roundIdOf(job)
+        Round.lock((st.frozen :+ roundId).distinct.sorted)
+        val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey))
+        val verifyFailed = job.failure.exists(_.key == VerifyKey)
+        if (!verifyFailed && RoundMembershipHandler.retryPossible(job, round)) refuse(AbandonRetryKey, Seq(round.number.toString))
+        // nothing frozen, normally: its failure released the rounds
+        Round.release(st.frozen, close = false)
+        val extra = play.api.libs.json.JsObject(Seq("job" -> play.api.libs.json.JsNumber(job.id),
+          "abandoned" -> play.api.libs.json.JsBoolean(true), "left" -> play.api.libs.json.JsNumber(st.counts.left)))
+        RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundFiltersReapplied,
+          RoundChanges.Path.SourceEditAbandoned, extra = extra, comment = Some(text))(())
+        JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
+          Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
+        job
+      }
+      jobs.handler(Kind).foreach(_.forget(jobId))
+      logger.info(s"round_membership_abandoned roundId=${RoundMembershipHandler.roundIdOf(job)} jobId=$jobId " +
+        s"accountId=${user.getId}")
+      Started(JobJdbc.findById(jobId).getOrElse(job))
     } catch {
       case RefusedBy(outcome) => outcome
     }

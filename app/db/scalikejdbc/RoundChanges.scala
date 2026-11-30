@@ -42,8 +42,12 @@ object RoundChanges {
       * ([[record]]'s `extra`) and the admin's reason as its comment.
       */
     val SourceEdit = "source_edit"
+    /** Root's Abandon of a source edit failed after saving its change, with no Retry possible: the change left
+      * partly applied, the files it removed staying out ([[services.distribution.RoundMembershipService.abandon]]).
+      */
+    val SourceEditAbandoned = "source_edit_abandoned"
 
-    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, Jurors, Reinstate, Cancel, SourceEdit)
+    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned)
   }
 
   /** The track label (V115, round lineage slice A): its change is an entry of its own kind,

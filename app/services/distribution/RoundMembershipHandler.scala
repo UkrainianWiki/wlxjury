@@ -56,6 +56,8 @@ object MembershipBefore {
   * @param removals      the recheck's removals (its `unvoted` and `voted` files, every one): "remove" acts only on
   *                      these, so a run after a Retry or a lease takeover, which reads the categories, the conflicts
   *                      of interest and the previous rounds' votes again, never removes a file the recheck kept
+  * @param abandonedBy   root abandoned the job, failed after "commit" with no Retry possible
+  *                      ([[RoundMembershipService.abandon]]): the change left partly applied
   */
 final case class MembershipState(
     phase: String = RoundMembershipHandler.Phase.Uploads,
@@ -69,7 +71,8 @@ final case class MembershipState(
     sourceVersion: Option[Long] = None,
     counts: MembershipCounts = MembershipCounts(),
     seen: Long = 0L,
-    removals: Removals = Removals()
+    removals: Removals = Removals(),
+    abandonedBy: Option[Long] = None
 )
 
 /** A set of page ids added in ascending order, compactly: each id's difference from the one before, in base 36,
@@ -156,11 +159,22 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
   private val prepared = TrieMap.empty[Long, Either[JobError, RoundSourcePreviewHandler.Prepared]]
   private val uploadChunks = TrieMap.empty[Long, RoundDistributionHandler.UploadChunk]
 
+  /** Each job's removal set decoded once (keyed by its count, which only the recheck grows). */
+  private val removalSets = TrieMap.empty[Long, (Long, Set[Long])]
+
+  private def removalSet(jobId: Long, removals: Removals): Set[Long] =
+    removalSets.get(jobId).filter(_._1 == removals.count).map(_._2).getOrElse {
+      val set = removals.ids.toSet
+      removalSets.put(jobId, removals.count -> set)
+      set
+    }
+
   override def title(job: Job): String = s"Applying a change of round ${job.subjectId.getOrElse("?")}'s files"
 
   override def details(job: Job): JsObject = {
     val st = stateOf(job)
     Json.obj("roundId" -> roundIdOf(job), "phase" -> st.phase, "cancellable" -> !st.committed,
+      "abandoned" -> st.abandonedBy.isDefined,
       "left" -> st.counts.left, "unvoted" -> st.counts.unvoted, "voted" -> st.counts.voted,
       "keptVoted" -> st.counts.keptVoted, "votedAfterCheck" -> st.counts.votedAfterCheck,
       "keptUnchecked" -> st.counts.keptUnchecked)
@@ -196,6 +210,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
   override def forget(jobId: Long): Unit = {
     prepared.remove(jobId)
     uploadChunks.remove(jobId)
+    removalSets.remove(jobId)
   }
 
   /** The proposed settings' contexts, as the preview built them: the stored round with the preview's filters (after
@@ -354,7 +369,8 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       val cl = preview.classifyWindow(p, st.recheck.ranked, st.recheck.rankedNoCoi, rows, st.cursor,
         st.recheck.rankedUnknownPass)
       // only the recheck's removals: what the admin previewed and the commit matched, whatever is read again now
-      val failing = st.removals.keep(cl.failing)
+      val set = removalSet(job.id, st.removals)
+      val failing = cl.failing.filter(set.contains)
       val criteria = p.stored.hasCriteria
       val plain = VoteJdbc.workRecorded(roundId, failing, criteria)
       beforeLock(roundId, failing)
@@ -428,23 +444,24 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
 
   // ── refusals, failure, cancel, retry ──────────────────────────────────────
 
-  override def onFailed(job: Job, ctx: StepContext): JsObject = end(job, ctx)
+  override def onFailed(job: Job, ctx: StepContext): JsObject = end(job, ctx, cancelled = false)
 
   /** Before "commit" the round is released as it was; after it, refused: the change is saved and can only finish. */
   override def onCancelled(job: Job, ctx: StepContext): JsObject = {
     if (stateOf(job).committed) throw JobScheduler.CancelRefusal(CommittedKey)
-    end(job, ctx)
+    end(job, ctx, cancelled = true)
   }
 
   /** Releases what the job holds frozen: the round back to active or stopped as it was. */
-  private def end(job: Job, ctx: StepContext): JsObject = {
+  private def end(job: Job, ctx: StepContext, cancelled: Boolean): JsObject = {
     implicit val session: DBSession = ctx.session
     val st = stateOf(job)
     val roundId = roundIdOf(job)
     lockRounds(st.frozen :+ roundId)
     Round.release(st.frozen, close = false)
     if (st.frozen.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-    Json.toJsObject(st.copy(frozen = Nil))
+    // a Cancel (before "commit") ends the job: its removal list goes, as at Done (a failure keeps it for Retry)
+    Json.toJsObject(st.copy(frozen = Nil, removals = if (cancelled) Removals(count = st.removals.count) else st.removals))
   }
 
   /** Before "commit": from "pause" with a full recheck (the "uploads" phase resumed at its cursor if it failed
@@ -468,10 +485,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     } else {
       // the change as saved, still: the round editable, its source the version this job wrote, its settings the
       // preview's (a failed job frees the round's key: a new apply or a fill may have run meanwhile)
-      val pv = JobJdbc.findById(previewIdOf(job))
-      val same = editable(round) && DistributionSource.currentSource(roundId).map(_._1) == st.sourceVersion &&
-        pv.flatMap(SourcePreview.proposedHashOf).contains(SourcePreview.settingsHashOf(round))
-      if (!same) throw JobScheduler.RetryRefusal(ChangedKey, Seq(round.number.toString))
+      if (!retryPossible(job, round)) throw JobScheduler.RetryRefusal(ChangedKey, Seq(round.number.toString))
       Round.freeze(ids)
       Json.toJsObject(st.copy(phase = Phase.Remove, frozen = ids))
     }
@@ -532,6 +546,11 @@ object RoundMembershipHandler {
   val CommittedKey = "round.membership.cancel.committed"
   /** A Retry after "commit" refused: the round's source, settings or state changed since the change was saved. */
   val ChangedKey = "round.membership.retry.changed"
+  // root's Abandon of a job failed after "commit" ([[RoundMembershipService.abandon]])
+  val AbandonRootKey = "round.membership.abandon.root"
+  val AbandonNotKey = "round.membership.abandon.not.failed"
+  val AbandonRetryKey = "round.membership.abandon.retry.possible"
+  val AbandonedKey = "round.membership.abandoned"
   /** The round's latest source edit failed after saving the change: other changes of its files wait for its Retry. */
   val HalfAppliedKey = "round.membership.half.applied"
   /** A round this round leaves out has a job running. */
@@ -563,6 +582,22 @@ object RoundMembershipHandler {
     * JSON's `details.cancellable`); any other kind's job: yes.
     */
   def cancellable(job: Job): Boolean = job.kind != Kind || !stateOf(job).committed
+
+  /** Whether root may be offered Abandon for the job: a source edit failed after "commit" (the POST checks that no
+    * Retry is possible). From the job's own row: no query.
+    */
+  def abandonOffered(job: Job): Boolean = job.kind == Kind && job.isFailed && stateOf(job).committed
+
+  /** Whether a job failed after "commit" can be retried: the change as saved, still (the round editable, its source
+    * the version the job wrote, its settings the preview's): a failed job frees the round's key, so a new apply or a
+    * fill may have run meanwhile. Plain reads under the caller's locks. Else root may abandon it
+    * ([[RoundMembershipService.abandon]]).
+    */
+  def retryPossible(job: Job, round: Round)(implicit session: DBSession): Boolean = {
+    val st = stateOf(job)
+    editable(round) && DistributionSource.currentSource(round.getId).map(_._1) == st.sourceVersion &&
+      JobJdbc.findById(previewIdOf(job)).flatMap(SourcePreview.proposedHashOf).contains(SourcePreview.settingsHashOf(round))
+  }
 
   /** The round's latest source edit if it failed after saving the change ("half applied"): until its Retry finishes
     * it, a new preview, apply or "Distribute new files" of the round is refused ([[HalfAppliedKey]]).
