@@ -106,8 +106,9 @@ new round and changed at any time, also on a distributed round while its jurors 
 saves them at once and the jurors go on voting. Each change is listed in the round's changes on
 its [statistics page](statistics.md#o-round-changes), with who made it and the old and new values.
 
-Both texts are plain text, up to 2,000 characters each. Line breaks are kept; HTML and wiki or
-Markdown formatting are shown as typed, not formatted.
+Both texts are plain text, up to 2,000 characters each. Line breaks inside a text are kept; blank
+lines and spaces at its start and end are removed when it is saved, and a text of only those is no
+text. HTML and wiki or Markdown formatting are shown as typed, not formatted.
 
 <a id="a-round-directions"></a>
 **Directions for jurors** is shown to the round's jurors at the top of their gallery and in a

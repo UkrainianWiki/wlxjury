@@ -49,11 +49,17 @@ class RoundSpec extends Specification with BeforeAll {
       val changed = Round.setDetails(none.getId, Some("New"), None, Some(deadline.plusDays(1)))
       val same = Round.setDetails(none.getId, Some("New\r\n"), Some(""), Some(deadline.plusDays(1)))
       val afterSame = roundDao.findById(none.getId).map(r => (r.directions, r.coordinatorNote, r.deadline))
+      // a change of case alone is a change (the columns' collation ignores case; the setter compares bytes)
+      val caseOnly = Round.setDetails(none.getId, Some("NEW"), None, Some(deadline.plusDays(1)))
+      val noteCaseOnly = Round.setDetails(none.getId, Some("NEW"), Some("note"), Some(deadline.plusDays(1))) &&
+        Round.setDetails(none.getId, Some("NEW"), Some("Note"), Some(deadline.plusDays(1)))
+      val afterCase = roundDao.findById(none.getId).map(r => (r.directions, r.coordinatorNote))
       val cleared = Round.setDetails(created.getId, None, None, None)
       (reloaded.map(r => (r.directions, r.coordinatorNote, r.deadline)) ===
         Some((Some("Look closely.\nTake your time."), Some("Note"), Some(deadline)))) and
         (stored === List((Some("Look closely.\nTake your time."), Some("Note"), Some("2026-12-15")), (None, None, None))) and
         (changed must beTrue) and (same must beFalse) and (afterSame === Some((Some("New"), None, Some(deadline.plusDays(1))))) and
+        (caseOnly must beTrue) and (noteCaseOnly must beTrue) and (afterCase === Some((Some("NEW"), Some("Note")))) and
         (cleared must beTrue) and
         (roundDao.findById(created.getId).map(r => (r.directions, r.coordinatorNote, r.deadline)) === Some((None, None, None)))
     }

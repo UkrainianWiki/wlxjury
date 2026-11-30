@@ -546,8 +546,9 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   /** The round's directions for jurors, its coordinator note and its informational deadline (V119),
     * set on the round form for a new or an existing round at any time, whatever its state, also while
     * its jurors vote (round editing parity plan, R2): the texts as [[detailText]] stores them, the
-    * deadline a date. `created_at` set to itself, as every writer of the row does (production's has ON
-    * UPDATE CURRENT_TIMESTAMP, V86).
+    * deadline a date. The texts are compared byte for byte (their columns are utf8mb4_general_ci, which
+    * would take a change of case alone for no change and skip it). `created_at` set to itself, as every
+    * writer of the row does (production's has ON UPDATE CURRENT_TIMESTAMP, V86).
     *
     * @return whether any stored value changed
     */
@@ -555,7 +556,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       deadline: Option[java.time.LocalDate])(implicit session: DBSession = AutoSession): Boolean = {
     val (d, n) = (detailText(directions), detailText(coordinatorNote))
     sql"""UPDATE round SET directions = $d, coordinator_note = $n, deadline = $deadline, created_at = created_at
-          WHERE id = $id AND NOT (directions <=> $d AND coordinator_note <=> $n AND deadline <=> $deadline)"""
+          WHERE id = $id AND NOT ((BINARY directions) <=> $d AND (BINARY coordinator_note) <=> $n
+            AND deadline <=> $deadline)"""
       .update() > 0
   }
 
