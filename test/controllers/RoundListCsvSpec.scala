@@ -323,6 +323,26 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           (status(getAs(app, None, path)) === SEE_OTHER)
       }
     }
+
+    "upload again as the same files when names start with ', '= or =, one guard removed (#258)" in {
+      val images = Seq(Image(1L, "File:'@Beach.jpg", None, None, 1000, 800), Image(2L, "File:'=x.jpg", None, None, 1000, 800),
+        Image(3L, "File:=x.jpg", None, None, 1000, 800))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(images.map(FakeFile(_))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(images)
+        status(postAs(app, admin, listFields(contest.getId, images.map(_.title).mkString("\n")))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val body = contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/entries"))(defaultAwaitTimeout,
+          app.materializer)
+        val rows = body.stripPrefix(Bom).split("\r\n").toSeq
+        status(postMultipart(app, admin, listFields(contest.getId, ""), Some(body.getBytes(StandardCharsets.UTF_8)))) must_== SEE_OTHER
+        val again = Round.findByContest(contest.getId).filterNot(_.id == round.id).head
+        val lines = RoundSourceSnapshot.allLines(DistributionSource.currentList(again.getId).get)
+        // a name starting with ' gets one guard more in this export (the other exports write it as it is)
+        (rows.tail.map(_.split(",").head) === Seq("''@Beach.jpg", "''=x.jpg", "'=x.jpg")) and
+          (lines.map(_.name) === Seq("'@Beach.jpg", "'=x.jpg", "=x.jpg")) and
+          (lines.map(_.shownOutcome).distinct === Seq("found")) and (inRound(again.getId) === Set(1L, 2L, 3L))
+      }
+    }
   }
 
   "Also add these files to the contest's files" should {
@@ -341,7 +361,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))) must_== SEE_OTHER
         val listRound = Round.findByContest(contest.getId).filterNot(_.id == allRound.id).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
-        val linked = DB.readOnly(implicit s => db.scalikejdbc.ImageJdbc.linkedIn(category, Seq(1L, 101L)))
+        val linked = DB.readOnly(implicit s => linkedIn(category, Seq(1L, 101L)))
         val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/review")))
         val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundCreated}
           ORDER BY id DESC LIMIT 1""".map(_.string(1)).single().get)
@@ -371,7 +391,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val round = Round.findByContest(contest.getId).head
         val category = contestDao.findById(contest.getId).get.categoryId
         (inRound(round.getId) === Set(101L)) and (category === categoryBefore) and
-          (DB.readOnly(implicit s => db.scalikejdbc.ImageJdbc.linkedIn(category.get, Seq(101L))) must beEmpty)
+          (DB.readOnly(implicit s => linkedIn(category.get, Seq(101L))) must beEmpty)
       }
     }
 
@@ -386,7 +406,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val round = Round.findByContest(contest.getId).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
         (inRound(round.getId) === Set(1L, 101L)) and
-          (DB.readOnly(implicit s => db.scalikejdbc.ImageJdbc.linkedIn(category, Seq(101L))) === Set(101L))
+          (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
       }
     }
 
@@ -407,7 +427,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           extrasToContest = true)
         val category = contestDao.findById(contest.getId).get.categoryId.get
         (before === 0) and (logged === 1) and
-          (DB.readOnly(implicit s => db.scalikejdbc.ImageJdbc.linkedIn(category, Seq(101L))) === Set(101L))
+          (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
       }
     }
 
@@ -419,7 +439,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
-        val unlinked = DB.readOnly(implicit s => db.scalikejdbc.ImageJdbc.linkedIn(category, Seq(101L)))
+        val unlinked = DB.readOnly(implicit s => linkedIn(category, Seq(101L)))
         val service = app.injector.instanceOf[services.RoundService]
         // no source chosen on the form: the round's own list kept
         val started = service.reapplyFilters(round, admin.id, explicitSource = None,
@@ -466,7 +486,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))) must_== SEE_OTHER
         val now = contestDao.findById(contest.getId).get.categoryId.get
         (now must not(beEqualTo(legacy))) and
-          (DB.readOnly(implicit s => db.scalikejdbc.ImageJdbc.linkedIn(now, Seq(1L, 101L))) === Set(1L, 101L))
+          (DB.readOnly(implicit s => linkedIn(now, Seq(1L, 101L))) === Set(1L, 101L))
       }
     }
 
@@ -489,7 +509,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/review")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         (inRound(round.getId) === Set(101L)) and (contestDao.findById(contest.getId).get.categoryId === category) and
-          (DB.readOnly(implicit s => db.scalikejdbc.ImageJdbc.linkedIn(category.get, Seq(101L))) must beEmpty) and
+          (DB.readOnly(implicit s => linkedIn(category.get, Seq(101L))) must beEmpty) and
           (review.select("#round-review-to-contest").text === messages("round.review.to.contest.shared"))
       }
     }
@@ -517,6 +537,12 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
   }
 
   /** A contest with `images` in its category, and its admin. */
+  /** Of `pageIds`, those in the category `categoryId` (its `category_members`). */
+  private def linkedIn(categoryId: Long, pageIds: Seq[Long])(implicit session: DBSession): Set[Long] =
+    if (pageIds.isEmpty) Set.empty
+    else sql"SELECT page_id FROM category_members WHERE category_id = $categoryId AND page_id IN ($pageIds)"
+      .map(_.long(1)).list().toSet
+
   private def contestWithFiles(images: Seq[Image]) = {
     val contest = contestDao.create(None, "WLE", 2026, "Nepal")
     TestDb.setSource(contest.getId, Some("Category:Contest"))

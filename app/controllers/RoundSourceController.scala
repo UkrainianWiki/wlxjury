@@ -97,7 +97,7 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
             messages(line.statusKey), line.file.fold("")(_.title), line.file.map(_.pageId).orElse(
               Option.when(line.shownOutcome == RoundSourceSnapshot.Mismatch)(line.pageId).flatten).fold("")(_.toString))
         })
-        Csv.download(Source.single(Csv.addBom(Seq(RoundSourceController.ReportHeader)).head) ++ rows,
+        Csv.uploadDownload(Source.single(Csv.addBom(Seq(RoundSourceController.ReportHeader)).head) ++ rows,
           s"WLXJury_round_${round.getId}_list_$id")
     }
   })
@@ -130,7 +130,7 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
             e.addedAt.fold("")(_.toString), version.fold("")(_.toString), mode, lineOf.get(e.pageId).fold("")(_.toString),
             e.listDisposition.getOrElse(""), e.dqCode.getOrElse(""), e.dqAt.fold("")(_.toString))
         })
-        Csv.download(Source.single(Csv.addBom(Seq(RoundSourceController.EntriesHeader)).head) ++ rows,
+        Csv.uploadDownload(Source.single(Csv.addBom(Seq(RoundSourceController.EntriesHeader)).head) ++ rows,
           s"WLXJury_round_${round.getId}_entries")
     }
   })

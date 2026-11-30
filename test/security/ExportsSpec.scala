@@ -4,7 +4,7 @@ import org.specs2.mutable.Specification
 
 /** G8 (N3): every CSV export goes through `controllers.Csv` (whose `text` neutralises a cell
   * that a spreadsheet would read as a formula) and is served by `Csv.download` (`GalleryController.csvStream`
-  * and the round source exports, R6a, call it):
+  * calls it) or, for the round source exports meant for upload again (R6a), `Csv.uploadDownload`:
   * no CSV writer (FastCSV's `CsvWriter`, scala-csv's `CSVWriter`) or `text/csv` anywhere else in `app/`. A new export adds its file here only
   * after it writes its rows through `Csv.writeRow`/`Csv.write` (each cell through `Csv.cell`).
   */

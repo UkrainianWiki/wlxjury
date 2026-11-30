@@ -38,6 +38,11 @@ class CsvFormatSpec extends Specification {
         "'=SUM(A1),'+1a,'@x,' =x,'\tx,Київ — фото\r\n"
     }
 
+    "write a text starting with ' as it is, as before; only an export for upload guards it (#258)" in {
+      (Csv.writeRow(Seq("'Name", "'=x", "''", "'s-Hertogenbosch.jpg")) === "'Name,'=x,'','s-Hertogenbosch.jpg\r\n") and
+        (Csv.uploadRow(Seq("'Name", "'=x", "=x")) === "''Name,''=x,'=x\r\n")
+    }
+
     "write a guarded cell that also needs quotes with the guard inside the quotes" in {
       Csv.writeRow(Seq("=a,b", "-\"q\"")) === "\"'=a,b\",\"'-\"\"q\"\"\"\r\n"
     }

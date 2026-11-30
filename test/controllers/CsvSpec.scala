@@ -143,10 +143,12 @@ class CsvSpec extends Specification {
         (Csv.text("") === "") and (Csv.text("a =b") === "a =b") and (Csv.text("-5") === "'-5")
     }
 
-    "guard a text that starts with ', so that removing one guard reads every text back (#258)" in {
+    "guard a text that starts with ' in an export for upload, so that removing one guard reads it back (#258)" in {
       val texts = Seq("'@Beach.jpg", "'=x", "''", "'", "'s-Hertogenbosch.jpg", "=x", "@x", " =x", "a'b")
-      (texts.map(Csv.text) === Seq("''@Beach.jpg", "''=x", "'''", "''", "''s-Hertogenbosch.jpg", "'=x", "'@x", "' =x",
-        "a'b")) and (texts.map(t => services.distribution.RoundListCsv.unguard(Csv.text(t))) === texts)
+      (texts.map(Csv.uploadText) === Seq("''@Beach.jpg", "''=x", "'''", "''", "''s-Hertogenbosch.jpg", "'=x", "'@x",
+        "' =x", "a'b")) and (texts.map(t => services.distribution.RoundListCsv.unguard(Csv.uploadText(t))) === texts) and
+        // the other exports write it as it is, as before
+        (texts.map(Csv.text) === Seq("'@Beach.jpg", "'=x", "''", "'", "'s-Hertogenbosch.jpg", "'=x", "'@x", "' =x", "a'b"))
     }
   }
 
