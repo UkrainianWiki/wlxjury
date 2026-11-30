@@ -595,6 +595,19 @@ All eleven questions of the review were answered; none is open. Qn is the review
 - **Q11. Files or images (cross-cutting)** (maintainer, 2026-11-30). "Files" across the round
   pages, their messages in all four languages and the guide; "images" only where it means
   pictures. French's "image" for "file" is fixed with it (F65).
+- **Q12. An airtight pause** (maintainer, 2026-12-01). Not one of the review's questions: it came
+  from the reviews of #261 and #262.
+  - *Context:* a round is already paused while an apply or a jurors-per-file job runs, but the
+    vote path's "is it paused?" check takes no lock. A vote checked just before the freeze can
+    therefore be saved after it. The reviews of #261 and #262 kept finding variants of this ("a vote
+    after the recheck", "a rating cleared before `ratedBefore`").
+  - *Options considered:* A, an airtight pause; B, closing the round from the confirmed preview
+    until the apply ends, which blocks jurors during the admin's review and still needs A at the
+    moment of closing; C, a fix per case.
+  - *Chosen: A.* Votes and rating clears take a shared lock on the round row and check "paused"
+    again in their transaction; the job's freeze (`FOR UPDATE` on the round row) waits for the
+    votes in flight. The pause stays limited to the job's run. The jobs' own rechecks remain as a
+    safety net. Built as G10 below.
 
 ## Work order
 
@@ -603,7 +616,7 @@ an **open PR** is a fix commit there; a group **on master** is a follow-up PR st
 after the PRs it needs have merged (never from an open PR's branch). Migrations count from V123:
 #263 holds V122. Sizes: S (hours), M (about a day), L (several days).
 
-**The 26.11.18 tag** already waits for the docs plan #265 P1–P4. It also waits for G1–G9 and
+**The 26.11.18 tag** already waits for the docs plan #265 P1–P4. It also waits for G1–G10 and
 W1–W3 below, which carry the blocker and every should-fix finding (G3 and G9 only if #263 is in the
 release). The later findings are listed at the end.
 
@@ -625,10 +638,28 @@ review page's change line and the round form's source line where the text goes.
 |---|---|---|---|---|---|
 | **G4** CSV lists: the kept list, upload limits, messages, the export read back | #258 merged | F40, F41, F42, F43, F45, F46, F47 | Q8 | none | M |
 | **G5** the leave-page warning: upload dates, the file field, "Also add" | #258 and #264 merged | F32 | none | none | S |
-| **G6** a half-applied change: votes since the recheck, the narrower gate, Retry texts, the change log | #261 and #262 merged | F15, F16, F17, F18; F14 (later) rides along, the same gate | Q1, Q2; the parity plan's R4 bullet and the membership plan corrected | none | M |
+| **G10** an airtight pause: votes and rating clears lock the round row and check "paused" again | #261 merged | none of the review's numbered findings: the class of findings in #261's and #262's reviews (#261's open CodeRabbit thread on rating clears; the cases #262's `changedSinceRecheck` catches) | Q12 | none | M |
+| **G6** a half-applied change: votes since the recheck, the narrower gate, Retry texts, the change log, the source edit's `lastResort` | #261, #262 and G10 merged | F15, F16, F17, F18; F14 (later) rides along, the same gate | Q1, Q2; the parity plan's R4 bullet and the membership plan corrected | none | M |
 | **G7** a round paused by a job on the Rounds page | #261 merged (it edits `rounds.scala.html` too) | F11 | none | none | S |
 | **G8** English texts of the round form and its refusals | G6 merged | F01, F02, F03, F04, F06, F07; F12 (later) may ride along | Q5 (the text only) | none | S |
 | **G9** "Also add these files to the contest's files" as a round setting, with the switch confirmation | #258 and #263 merged | F44, F50 (the switch notice) | Q7a, Q7b, Q9 | **V123**: the round's stored setting | M |
+
+G10 is its own PR, before the tag, after #261 (which it touches in the quorum job's freeze) and
+before G6. It makes every vote and rating clear take a shared lock on the round row and check
+"paused" in its transaction, so that the jobs' freeze (`FOR UPDATE` on the round row) waits for the
+votes in flight; the jobs' own rechecks stay as a safety net. Its checks: race specs (a vote and a
+rating clear against the freeze of an apply and of a jurors-per-file job, each side first), and a
+Gatling `VotingSimulation` run before and after, compared as performance practices §1 describes,
+since the shared lock is on the vote path. It resolves #261's open CodeRabbit thread on rating
+clears.
+
+G6 gets simpler after G10. With an airtight pause, a vote after the recheck can only come while the
+round is open again after a failure, so Q1's "a file first voted after the recheck keeps its file"
+covers only that window. G6 also takes a follow-up from #261's builder: R4's source-edit
+`RoundMembershipHandler.lastResort` tests the phase (`st.phase == Phase.Verify`), as the quorum job
+did before CodeRabbit flagged it, so a first crash in "verify" counts as a failed final check and
+offers Abandon at once. It should decide by the failure's key (`job.error.membership.verify`),
+not by the phase the job stopped in.
 
 G9 replaces #263's carry-over of the choice (`RoundService.categoryToContest`) with the stored
 setting. Its V123 must reach production after #263's V122: Flyway refuses a migration older than
@@ -664,15 +695,17 @@ The same files recur: `RoundMembershipHandler` (G1, G6), the round form `editRou
    `conf/messages.*`; whichever merges second merges master first.
 2. **When #258 and #264 merge:** G4 and G5 in parallel (G5 touches only `round-form-draft.js` and
    its test). Master is merged into #263, then G3.
-3. **When #261 and #262 merge:** G6 and G7 in parallel; G8 after G6, since both change
-   `RoundController` and the messages.
-4. **When #263 merges:** G9.
-5. **The guide:** #265's P1 any time. P2a and P2b after the R-PRs merge, as #265 plans, and also
+3. **When #261 merges:** G10 and G7 in parallel (G10 is on the vote path and the freeze, G7 on the
+   Rounds page).
+4. **When #262 and G10 have merged:** G6; G8 after G6, since both change `RoundController` and the
+   messages.
+5. **When #263 merges:** G9.
+6. **The guide:** #265's P1 any time. P2a and P2b after the R-PRs merge, as #265 plans, and also
    after G4 and G9, which change `round-files.md` sections that P2b's split moves.
-6. **Wording:** W1, then W2, then W3, one at a time (each rewrites the four messages files), after
+7. **Wording:** W1, then W2, then W3, one at a time (each rewrites the four messages files), after
    P2a and P2b and before P3. P3's label check compares the guide's labels with the tool's, so the
    labels must be final first. P4's screenshots then show the final words.
-7. **P3, then P4, then the tag.**
+8. **P3, then P4, then the tag.**
 
 ### Later (not before the tag)
 
