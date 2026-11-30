@@ -82,5 +82,20 @@ class RoundQuorumPlanSpec extends Specification {
       (p.added === 7L * 2 + 2L * 1 + 3L) and (p.filledScored === 7L) and (p.short === Map(Reason.Author -> 2L)) and
         (p.after === Map(3 -> 8L, 2 -> 2L)) and (p.uneven === 2L) and (p.outcome === "19:0:0:0:2")
     }
+
+    "count uneven coverage to every juror (0) from the files' jurors afterwards: those its author lacks (review of #261)" in {
+      // three eligible jurors: 6 files reach all three, 2 authored by one of them stay at two
+      val authored = RoundQuorum.plan(Seq(Bucket(f(1, held = 1), 6), Bucket(f(1, held = 1, blocked = true), 2)),
+        from = 1, to = 0, eligible = 3)
+      val even = RoundQuorum.plan(Seq(Bucket(f(1, held = 1), 6), Bucket(f(2, held = 2), 2)), from = 1, to = 0, eligible = 3)
+      (authored.after === Map(3 -> 6L, 2 -> 2L)) and (authored.uneven === 2L) and
+        (even.after === Map(3 -> 8L)) and (even.uneven === 0L)
+    }
+
+    "size a trim window by the files' vote rows, one file at least (review of #261)" in {
+      val files = Seq(1L -> 100, 2L -> 100, 3L -> 3, 4L -> 3)
+      (RoundQuorum.trimWindow(files, 202) === Seq(1L, 2L)) and (RoundQuorum.trimWindow(files, 50) === Seq(1L)) and
+        (RoundQuorum.trimWindow(files.drop(2), 2000) === Seq(3L, 4L)) and (RoundQuorum.trimWindow(Nil, 10) === Nil)
+    }
   }
 }

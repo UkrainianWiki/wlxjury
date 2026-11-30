@@ -949,9 +949,12 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     val roundId = round.getId
     // a pass from the start counts the files above anew
     val st = if (st0.cursor == 0L) st0.copy(above = 0L) else st0
-    val window = sql"""SELECT ri.page_id FROM round_image ri WHERE ${RoundQuorum.actedOn(roundId)} AND ri.page_id > ${st.cursor}
-                        AND (SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.page_id = ri.page_id) > $to
-                        ORDER BY ri.page_id LIMIT $chunkRows""".map(_.long(1)).list()
+    // the window sized by the files' vote rows, at most `chunkRows` rows in all, one file at least: it locks every row
+    // of its files (a change from 100 jurors per file to 1 would otherwise lock 100 rows a file; review of #261)
+    val window = RoundQuorum.trimWindow(
+      sql"""SELECT ri.page_id, (SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.page_id = ri.page_id) n
+            FROM round_image ri WHERE ${RoundQuorum.actedOn(roundId)} AND ri.page_id > ${st.cursor}
+            HAVING n > $to ORDER BY ri.page_id LIMIT $chunkRows""".map(rs => rs.long(1) -> rs.int(2)).list(), chunkRows)
     if (window.isEmpty) return quorumContinue(st.copy(phase = Phase.Fill, cursor = 0L))
     beforeQuorumLock(roundId, window)
     // the lock order: the round (held), the files' images in share mode, the rows by id, their criteria rates

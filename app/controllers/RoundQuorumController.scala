@@ -50,7 +50,10 @@ class RoundQuorumController @Inject() (
         changeForm.bindFromRequest().fold(
           _ => BadRequest(view(sessionUser, user, round, None, Some(messages(RoundQuorum.InvalidKey)))),
           { case (from, to, shownJury, shownOutcome) =>
-            def again(notice: String) = Conflict(view(sessionUser, user, round, Some(to), Some(notice)))
+            // the page again with the round as it is now: its N, so that the figures and the form's `from` are current
+            // (a page built on the N the admin saw would be refused again; review of #261)
+            def again(notice: String) =
+              Conflict(view(sessionUser, user, Round.findById(round.getId).getOrElse(round), Some(to), Some(notice)))
             rebalance.quorum(round, from, to, user, shownJury, shownOutcome) match {
               case Queued(job) =>
                 // the new number as the messages' choice pattern words it (0: all jurors), F37 of the workflow review

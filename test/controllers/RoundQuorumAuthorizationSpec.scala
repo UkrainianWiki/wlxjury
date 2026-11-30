@@ -207,6 +207,19 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "show the page again with the round's current N when it changed since the page (review of #261)" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val shownAt2 = body(f.round, 1)
+        sql"UPDATE round SET distribution = 3 WHERE id = $r".update()
+        val result = post(app, f, Some("admin@example.com"), r, shownAt2)
+        val page = contentAsString(result)
+        (status(result) === CONFLICT) and (page must contain("name=\"from\" value=\"3\"")) and
+          (page must contain("data-distribution=\"3\"")) and (rebalanceJobs() === 0L) and (distribution(r) === 3)
+      }
+    }
+
     "show the page again for stale figures, and refuse a retired contest's or a finished round, nothing queued" in {
       testDbApp { app =>
         val f = setUp()

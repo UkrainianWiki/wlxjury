@@ -222,8 +222,14 @@ object RoundQuorum {
     def aboveFiles: Long = above.values.sum
     def shortFiles: Long = short.values.sum
     def shortBy(reason: String): Long = short.getOrElse(reason, 0L)
-    /** Files whose number of jurors differs from the others' (Sum and yes/no rounds: uneven coverage). */
-    def uneven: Long = aboveFiles + shortFiles
+    /** Files whose number of jurors differs from the others' (Sum and yes/no rounds: uneven coverage): to N > 0, those
+      * left above or short of N; to every juror (0), whose files have no target, those outside the most common number
+      * of jurors afterwards (a file its author couldn't take ends with one fewer; review of #261), 0 when all match.
+      */
+    def uneven: Long =
+      if (to > 0) aboveFiles + shortFiles
+      else if (after.isEmpty) 0L
+      else files - after.values.max
     def changes: Boolean = added + removed > 0
 
     /** What the admin confirms: the tasks added and removed, the files above N, the files short by reason. The POST
@@ -254,6 +260,14 @@ object RoundQuorum {
           filledScored = p.filledScored + (if (fp.added > 0 && f.positive > 0) n else 0L),
           partlyKept = p.partlyKept + (if (f.partly > 0) n else 0L))
     }
+  }
+
+  /** A trim window from `files` (page id, vote rows now, by page id): the longest prefix whose rows sum to at most
+    * `budget`, one file at least so that the cursor moves (a window locks every row of its files; review of #261).
+    */
+  def trimWindow(files: Seq[(Long, Int)], budget: Int): Seq[Long] = {
+    val within = files.scanLeft(0L)(_ + _._2).tail.count(_ <= budget)
+    files.take(math.max(1, within)).map(_._1)
   }
 
   /** `ri`, a round file the change acts on: `in`, not deleted on Commons. */
