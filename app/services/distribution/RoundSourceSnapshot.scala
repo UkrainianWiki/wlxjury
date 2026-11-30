@@ -27,6 +27,14 @@ object RoundSourceSnapshot {
     def dated: Boolean = early + late + unknown + noTime > 0
   }
 
+  /** A Commons category taken directly (R6b, V122): "Commons category (all its files)", beside "Category within
+    * contest files" (`category`). Its version is a list's: the round's fill lists the files of the round's category
+    * rule's categories on Commons ([[intakeCategories]]) as the version's lines, then looks them up as a pasted
+    * list's ([[RoundDistributionHandler.intakeStep]]). Defined before [[Modes]] and [[Checked]], which read it: an
+    * object's vals are set in order, so one read before its definition is null.
+    */
+  val CommonsCategory = "commons_category"
+
   /** A source's modes (`round_source.mode`), a checked file's dispositions and a list line's outcomes,
     * as V117's CHECK constraints have them; the pages show each by its message key. `deleted`: a file
     * Commons gave but the tool had marked deleted on Commons when the version was resolved: not
@@ -41,13 +49,6 @@ object RoundSourceSnapshot {
   val Modes: Seq[String] = Seq("all", "category", "previous", "list", CommonsCategory)
   val Dispositions: Seq[String] = Seq("eligible", "ineligible", "deleted") ++ org.intracer.wmua.UploadWindow.Dispositions
   val Outcomes: Seq[String] = Seq("pending", "found", "renamed", "duplicate", "missing", "unreadable", "unresolved")
-
-  /** A Commons category taken directly (R6b, V122): "Commons category (all its files)", beside "Category within
-    * contest files" (`category`). Its version is a list's: the round's fill lists the files of the round's category
-    * rule's categories on Commons ([[intakeCategories]]) as the version's lines, then looks them up as a pasted
-    * list's ([[RoundDistributionHandler.intakeStep]]).
-    */
-  val CommonsCategory = "commons_category"
 
   /** The modes whose version has lines and checked files (`round_source_input`, `round_source_file`): a pasted or
     * uploaded list, and a Commons category's files listed by the fill.
