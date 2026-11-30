@@ -28,12 +28,16 @@ final case class UploadWindow(mode: String, start: Instant, end: Instant, zone: 
   def startMs: Long = start.toEpochMilli
   def endMs: Long = end.toEpochMilli
 
-  /** The decision for a file whose first upload is `firstUploadMs` (None: not known). */
-  def decide(firstUploadMs: Option[Long]): UploadWindow.Decision = firstUploadMs match {
-    case None                     => UploadWindow.Unknown
-    case Some(ms) if ms < startMs => UploadWindow.Early
-    case Some(ms) if ms >= endMs  => UploadWindow.Late
-    case Some(_)                  => UploadWindow.InWindow
+  /** The decision for a file whose first upload is `checked`: None if not checked yet ([[UploadWindow.Unknown]],
+    * looked up again by the next fill of the round's source), Some(None) if Commons answered its history
+    * without a time ([[UploadWindow.NoTime]], never asked again), else Some(its time).
+    */
+  def decide(checked: Option[Option[Long]]): UploadWindow.Decision = checked match {
+    case None                           => UploadWindow.Unknown
+    case Some(None)                     => UploadWindow.NoTime
+    case Some(Some(ms)) if ms < startMs => UploadWindow.Early
+    case Some(Some(ms)) if ms >= endMs  => UploadWindow.Late
+    case Some(Some(_))                  => UploadWindow.InWindow
   }
 
   /** The window as the change log stores it: its mode, days and timezone. */
@@ -53,6 +57,20 @@ object UploadWindow {
   /** A new contest's timezone (V121's default). */
   val DefaultZone = "Europe/Kyiv"
 
+  private val logger = play.api.Logger(getClass)
+
+  /** The zone of a contest whose stored timezone this Java doesn't know: [[DefaultZone]]; on a Java whose
+    * time zone data predates `Europe/Kyiv` (2022b) its older name `Europe/Kiev`, the same zone; else UTC.
+    * A fallback is logged once.
+    */
+  lazy val FallbackZone: ZoneId =
+    zoneOf(DefaultZone).getOrElse {
+      val older = zoneOf("Europe/Kiev")
+      logger.warn(s"upload_zone_fallback zone=$DefaultZone unknown to this Java's time zone data; " +
+        s"using ${older.fold("UTC")(_.getId)}")
+      older.getOrElse(java.time.ZoneOffset.UTC)
+    }
+
   /** The earliest and latest days of a period: a typo such as year 20026 is refused. */
   val MinDay: LocalDate = LocalDate.of(2000, 1, 1)
   val MaxDay: LocalDate = LocalDate.of(2099, 12, 31)
@@ -65,11 +83,15 @@ object UploadWindow {
   case object Early extends Decision("early")
   /** First uploaded at or after the window's end. */
   case object Late extends Decision("late")
-  /** The first upload is not known: not taken, looked up again by the next fill. */
+  /** The first upload is not checked yet: not taken, looked up again by the next fill of the round's source. */
   case object Unknown extends Decision("unknown")
+  /** Commons answered the file's history with no upload time: not taken, not counted as late, never asked
+    * again (a hard block, as the others).
+    */
+  case object NoTime extends Decision("no_time")
 
   /** The list dispositions the rule gives ([[Decision.disposition]]), besides `eligible`. */
-  val Dispositions: Seq[String] = Seq(Early.disposition, Late.disposition, Unknown.disposition)
+  val Dispositions: Seq[String] = Seq(Early.disposition, Late.disposition, Unknown.disposition, NoTime.disposition)
 
   /** The window from local midnight of `firstDay` to the local midnight after `lastDay`, in `zone`. */
   def of(mode: String, firstDay: LocalDate, lastDay: LocalDate, zone: ZoneId): UploadWindow =

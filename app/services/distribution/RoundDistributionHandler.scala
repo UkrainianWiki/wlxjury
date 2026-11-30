@@ -119,17 +119,19 @@ final case class Pruned(count: Long = 0L, titles: Seq[String] = Nil, total: Long
 
 /** The files a fill left out by the round's upload-date rule (V121, round editing parity R3a), each
   * file once, of those its other rules took: first uploaded before the window (`early`), at or after its
-  * end (`late`), or with an unknown first upload (`unknown`: not counted as late; the next fill looks it
-  * up again).
+  * end (`late`), with a first upload not checked yet (`unknown`: not counted as late; the next fill of the
+  * round's source looks it up again), or one Commons answered with no upload time (`noTime`: never asked
+  * again).
   *
   * @param unknownTitles the first [[RoundDistributionHandler.MaxMissingTitles]] of the unknown ones
   */
-final case class UploadTally(early: Long = 0L, late: Long = 0L, unknown: Long = 0L, unknownTitles: Seq[String] = Nil) {
-  def isEmpty: Boolean = early == 0 && late == 0 && unknown == 0
+final case class UploadTally(early: Long = 0L, late: Long = 0L, unknown: Long = 0L, unknownTitles: Seq[String] = Nil,
+    noTime: Long = 0L) {
+  def isEmpty: Boolean = early == 0 && late == 0 && unknown == 0 && noTime == 0
 
   def +(o: UploadTally): UploadTally =
     UploadTally(early + o.early, late + o.late, unknown + o.unknown,
-      (unknownTitles ++ o.unknownTitles).take(RoundDistributionHandler.MaxMissingTitles))
+      (unknownTitles ++ o.unknownTitles).take(RoundDistributionHandler.MaxMissingTitles), noTime + o.noTime)
 }
 
 object UploadTally {
@@ -143,7 +145,8 @@ object UploadTally {
       late = once.count(_._3 == UploadWindow.Late).toLong,
       unknown = once.count(_._3 == UploadWindow.Unknown).toLong,
       unknownTitles = once.collect { case (_, title, UploadWindow.Unknown) => title }
-        .take(RoundDistributionHandler.MaxMissingTitles))
+        .take(RoundDistributionHandler.MaxMissingTitles),
+      noTime = once.count(_._3 == UploadWindow.NoTime).toLong)
   }
 }
 
@@ -287,7 +290,7 @@ class RoundDistributionHandler @Inject() (
       "toppedUp" -> st.passes.toppedUp, "topUpRows" -> st.passes.topUpRows,
       "listLeftOut" -> st.pruned.leftOut, "listLeftOutTitles" -> st.pruned.leftOutTitles,
       "uploadsEarly" -> st.pruned.uploads.early, "uploadsLate" -> st.pruned.uploads.late,
-      "uploadsUnknown" -> st.pruned.uploads.unknown)
+      "uploadsUnknown" -> st.pruned.uploads.unknown, "uploadsNoTime" -> st.pruned.uploads.noTime)
   }
 
   override def prepare(job: Job): Unit =
@@ -459,7 +462,7 @@ class RoundDistributionHandler @Inject() (
         val ids = passed.map(_.pageId).distinct
         val known = c.listSource.filter(_ => list).fold(DistributionSource.firstUploadsOf(ids))(
           DistributionSource.listFirstUploadsOf(_, ids))
-        val each = passed.map(f => (f, window.decide(known.getOrElse(f.pageId, None))))
+        val each = passed.map(f => (f, window.decide(known.get(f.pageId))))
         (each.collect { case (f, UploadWindow.InWindow) => f },
           each.collect { case (f, d) if d != UploadWindow.InWindow => (f.pageId, f.image.title, d) })
     }
@@ -857,7 +860,7 @@ class RoundDistributionHandler @Inject() (
               // just recorded or stored before
               val (passed, dated) = c.upload.fold((noConflicts, UploadTally())) { window =>
                 val known = DistributionSource.firstUploadsOf(noConflicts.map(_.pageId))
-                val each = noConflicts.map(i => (i, window.decide(known.getOrElse(i.pageId, None))))
+                val each = noConflicts.map(i => (i, window.decide(known.get(i.pageId))))
                 (each.collect { case (i, UploadWindow.InWindow) => i },
                   UploadTally.of(each.collect { case (i, d) if d != UploadWindow.InWindow => (i.pageId, i.title, d) }))
               }
@@ -996,7 +999,8 @@ class RoundDistributionHandler @Inject() (
                      AND page_id IN ($ids)""".map(_.long(1)).list().toSet
         // a stored file the tool has marked deleted on Commons (Commons gave it now: restored, not yet
         // re-checked): recorded as `deleted`, not eligible, so this version's fills never take it (a
-        // version's dispositions never change; a re-apply in review writes a new version)
+        // version's dispositions never change but one: an `unknown` file becomes `eligible`, `early`, `late` or
+        // `no_time` once a later fill learns its first upload, V121; a re-apply in review writes a new version)
         val markedDeleted = if (ids.isEmpty) Set.empty[Long]
           else sql"SELECT page_id FROM images WHERE page_id IN ($ids) AND deleted_at IS NOT NULL".map(_.long(1)).list().toSet
         // the files whose first upload Commons answered: their shared rows for update in page order, in
@@ -1010,7 +1014,7 @@ class RoundDistributionHandler @Inject() (
         // a file the other rules take, by the round's upload-date rule (V121): `early`, `late` or `unknown`
         // (its first upload not known: a later fill looks it up again, its "uploads" phase) unless in the window
         def dated(id: Long): UploadWindow.Decision =
-          c.upload.fold[UploadWindow.Decision](UploadWindow.InWindow)(_.decide(uploads.get(id).flatMap(_.at).map(_.toEpochMilli)))
+          c.upload.fold[UploadWindow.Decision](UploadWindow.InWindow)(_.decide(uploads.get(id).map(_.at.map(_.toEpochMilli))))
         def disposition(id: Long) =
           if (markedDeleted(id)) "deleted" else if (passing(id) && !inExcluded(id)) dated(id).disposition else "ineligible"
         // only an eligible file needs a shared row (the fill joins it), and one whose first upload is unknown
@@ -1064,6 +1068,11 @@ class RoundDistributionHandler @Inject() (
           // prepared for another position: the next turn prepares this one
           case None => continue(st)
           case Some(chunk) if chunk.ids.isEmpty => next
+          // Commons answered none of the chunk's requests: failed at this cursor, so that Retry looks the same
+          // files up again (as root's backfill fails); a partial failure goes on, its files left unknown
+          case Some(chunk) if chunk.uploads.allFailed =>
+            StepResult.Failed(JobError(services.imports.FirstUploadBackfillHandler.FailedKey, Nil, chunk.uploads.reference),
+              Json.toJsObject(st), progress(st))
           case Some(chunk) =>
             val roundId = roundIdOf(job)
             // the round first (round, then images), as the resolve step
@@ -1073,7 +1082,7 @@ class RoundDistributionHandler @Inject() (
             c.listSource.foreach { sourceId =>
               FirstUploadJdbc.find(chunk.ids).foreach { case (id, f) =>
                 val ms = f.at.map(_.toEpochMilli)
-                val decision = window.decide(ms)
+                val decision = window.decide(Some(ms))
                 sql"""UPDATE round_source_file SET first_upload_ms = $ms, original_uploader = ${f.uploader},
                         first_upload_checked = TRUE, disposition = ${decision.disposition}
                       WHERE source_id = $sourceId AND page_id = $id AND disposition = ${UploadWindow.Unknown.disposition}"""
@@ -1315,33 +1324,43 @@ class RoundDistributionHandler @Inject() (
   /** Whatever a distribution of the round would add now ("Count new files"), without
     * adding it: the same windows and filters as the job, read only.
     */
-  def countNew(roundId: Long): Long = {
+  def countNew(roundId: Long): Long = countNewDetail(roundId).count
+
+  /** [[countNew]], with the candidates its upload-date rule left out as not checked yet (V121): the fill's
+    * "uploads" phase looks those up first, so the fill may take some of them.
+    */
+  def countNewDetail(roundId: Long): NewFiles = {
     // one read of the round: its category rule's files first, outside the session (Commons may take a
     // while), cached briefly; its filters from the same round, not one re-read meanwhile
     val round = Round.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
     countNewIn(round, pickerCategoryIds(round))
   }
 
-  private def countNewIn(round: Round, categoryIds: (Iterable[Long], Iterable[Long])): Long =
+  private def countNewIn(round: Round, categoryIds: (Iterable[Long], Iterable[Long])): NewFiles =
     DB.readOnly { implicit session =>
     val roundId = round.getId
     // "Count new files": as a distribution queued now would, by the previous round's rule
     val c = contextFor(round, None, None, countOnly = true, distribute = false, checkPrevious = true,
       checkJurors = true, categoryIds = Some(categoryIds))
     if (c.topN.isDefined && c.listSource.isEmpty) {
+      val leftOut = mutable.LinkedHashMap.empty[Long, (String, UploadWindow.Decision)]
       val ranked = DistributionSource.rank(c.prevRounds.flatMap(_.id), c.votes, c.denominators, c.topN.get,
-        eligibleFilter(c), c.topOrder, c.excluded)
-      ranked.grouped(MaxWindow).map(ids => DistributionSource.imagesIn(ids, roundId).size.toLong).sum
+        eligibleFilter(c, Some(leftOut)), c.topOrder, c.excluded)
+      NewFiles(ranked.grouped(MaxWindow).map(ids => DistributionSource.imagesIn(ids, roundId).size.toLong).sum,
+        leftOut.values.count(_._2 == UploadWindow.Unknown).toLong)
     } else {
       var st = DistributionState(Phase.Distribute)
       var added = 0L
+      var unchecked = 0L
       var window = nextWindow(c, st)
       while (window.size > 0) {
-        added += eligible(c, candidates(c, roundId, st.cursor, window.last))._1.size
+        val (taken, tally) = eligible(c, candidates(c, roundId, st.cursor, window.last))
+        added += taken.size
+        unchecked += tally.unknown
         st = st.copy(cursor = window.last)
         window = nextWindow(c, st)
       }
-      added
+      NewFiles(added, unchecked)
     }
   }
 
@@ -1363,14 +1382,17 @@ class RoundDistributionHandler @Inject() (
       // (Round.withExplicitTopOrder: a new round and a re-apply never keep the legacy rule)
       val order = c.prevRounds.headOption.filter(_.isBinary).map(_ => round.topBinaryOrder.getOrElse(BinaryOrder.Default))
       val denominators = c.denominators.toMap
+      // the files its upload-date rule left out as not checked yet: the fill looks them up before ranking
+      val leftOut = mutable.LinkedHashMap.empty[Long, (String, UploadWindow.Decision)]
       val (files, summaries, listed, voteFilters) = DistributionSource.rankAll(
-        c.prevRounds.flatMap(_.id), c.votes, c.denominators, eligibleFilter(c), order, c.excluded, skipDqOf, keep,
-        c.voteSelection
+        c.prevRounds.flatMap(_.id), c.votes, c.denominators, eligibleFilter(c, Some(leftOut)), order, c.excluded,
+        skipDqOf, keep, c.voteSelection
       ) { row =>
         val key = RoundDistributionHandler.tieKey(row, order, denominators)
         (key, if (order.isDefined) 0.0 else key.head)
       }
-      TopNRanking(c.prevRounds, order, files, summaries.map(_._1), summaries.map(_._2), listed, voteFilters)
+      TopNRanking(c.prevRounds, order, files, summaries.map(_._1), summaries.map(_._2), listed, voteFilters,
+        unchecked = leftOut.values.count(_._2 == UploadWindow.Unknown))
       }
     }
 
@@ -1537,7 +1559,12 @@ object RoundDistributionHandler {
     */
   final case class TopNRanking(prevRounds: Seq[Round], order: Option[BinaryOrder],
       files: Seq[DistributionSource.RankedFile], keys: IndexedSeq[Seq[Double]], scores: IndexedSeq[Double],
-      listed: Int = -1, voteFilters: Option[VoteFilterChoices] = None)
+      listed: Int = -1, voteFilters: Option[VoteFilterChoices] = None, unchecked: Int = 0)
+
+  /** "Count new files": the files a distribution would add now, and the candidates its upload-date rule
+    * left out as not checked yet (V121), which the fill looks up first.
+    */
+  final case class NewFiles(count: Long, unchecked: Long = 0L)
 
 
   val Kind = "round_distribution"
@@ -2039,26 +2066,25 @@ object DistributionSource {
     */
   val TakeableDispositions: Set[String] = Set("eligible", UploadWindow.Unknown.disposition)
 
-  /** The first uploads of `ids` as their shared `images` rows have them (V118): the time, or None if not
-    * checked or not given; every id is in the map.
+  /** The first uploads of `ids` as their shared `images` rows have them (V118), of the checked ones only: the
+    * time, or None if Commons gave none ([[UploadWindow.NoTime]]); a file not checked yet is not in the map
+    * ([[UploadWindow.Unknown]]).
     */
-  def firstUploadsOf(ids: Seq[Long])(implicit session: DBSession): Map[Long, Option[Long]] = {
-    val known = ids.distinct.grouped(1000).flatMap { chunk =>
+  def firstUploadsOf(ids: Seq[Long])(implicit session: DBSession): Map[Long, Option[Long]] =
+    ids.distinct.grouped(1000).flatMap { chunk =>
       sql"""SELECT page_id, first_upload_ms FROM images WHERE page_id IN ($chunk) AND first_upload_checked = TRUE"""
         .map(rs => rs.long(1) -> rs.longOpt(2)).list()
     }.toMap
-    ids.map(id => id -> known.getOrElse(id, None)).toMap
-  }
 
-  /** The first uploads of a list version's files `ids` as the version recorded them (`round_source_file`, V118). */
-  def listFirstUploadsOf(sourceId: Long, ids: Seq[Long])(implicit session: DBSession): Map[Long, Option[Long]] = {
-    val known = ids.distinct.grouped(1000).flatMap { chunk =>
+  /** The first uploads of a list version's files `ids` as the version recorded them (`round_source_file`, V118),
+    * as [[firstUploadsOf]]: the checked ones only.
+    */
+  def listFirstUploadsOf(sourceId: Long, ids: Seq[Long])(implicit session: DBSession): Map[Long, Option[Long]] =
+    ids.distinct.grouped(1000).flatMap { chunk =>
       sql"""SELECT page_id, first_upload_ms FROM round_source_file
             WHERE source_id = $sourceId AND page_id IN ($chunk) AND first_upload_checked = TRUE"""
         .map(rs => rs.long(1) -> rs.longOpt(2)).list()
     }.toMap
-    ids.map(id => id -> known.getOrElse(id, None)).toMap
-  }
 
   /** The next files after `cursor`, at most `limit`, in page order, whose first upload the round's fill
     * looks up (its "uploads" phase, V121): a list version's files recorded as `unknown`; else the

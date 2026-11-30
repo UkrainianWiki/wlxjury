@@ -100,7 +100,7 @@ object EditRound {
           case (_, Some(None)) => Left(("uploadLastDay", UploadDayInvalidKey, Seq(UploadWindow.MinDay, UploadWindow.MaxDay)))
           case (Some(Some(f)), Some(Some(l))) if f.isAfter(l) => Left(("uploadLastDay", UploadDaysOrderKey, Nil))
           case (Some(Some(f)), Some(Some(l))) =>
-            val zone = contest.map(_.zone).getOrElse(java.time.ZoneId.of(UploadWindow.DefaultZone))
+            val zone = contest.map(_.zone).getOrElse(UploadWindow.FallbackZone)
             Right(Some(UploadWindow.of(UploadWindow.Custom, f, l, zone)))
         }
       case _ => Left(("uploadRule", UploadModeKey, Nil))
@@ -335,15 +335,15 @@ object EditRound {
       // and the upload-date rule (V121, R3a): no rule, the contest's dates or a custom range of days, with
       // the hidden field saying the form had the choice (a new round, a re-apply): a client without it, or
       // any other edit, keeps the round's rule. The days and the contest's period checked by the controller
-      // (EditRound.uploadWindowOf); the days at most a date's length
+      // (EditRound.uploadWindowOf), only for a custom range: a hidden panel's day never refuses another choice
       "" -> tuple(
         "directions" -> optional(text.verifying(detailLength)),
         "coordinatorNote" -> optional(text.verifying(detailLength)),
         "deadline" -> optional(text.verifying(deadlineValid)),
         "detailsShown" -> boolean,
         "uploadRule" -> optional(text(maxLength = 16)),
-        "uploadFirstDay" -> optional(text(maxLength = 10)),
-        "uploadLastDay" -> optional(text(maxLength = 10)),
+        "uploadFirstDay" -> optional(text(maxLength = 32)),
+        "uploadLastDay" -> optional(text(maxLength = 32)),
         "uploadRuleShown" -> boolean)
     )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
         worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,

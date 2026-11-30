@@ -16,7 +16,8 @@
 --    of the contest's dates or timezone never changes a saved round: only a new round or a re-apply in
 --    review computes the window again;
 --  * round_source_file.disposition: a list's file the rule leaves out is 'early' or 'late', one whose
---    first upload is unknown 'unknown' (a later fill looks it up again and records what it finds).
+--    first upload is not checked yet 'unknown' (a later fill looks it up again and records what it
+--    finds), one Commons answered with no upload time 'no_time' (never asked again).
 --
 -- Schema only, no data changes. The columns are added instantly (ALGORITHM=INSTANT, LOCK=NONE, as
 -- V118 and V119: a server that would copy the table refuses the statement, and the deploy stops with
@@ -47,13 +48,15 @@ SET STATEMENT lock_wait_timeout = 60 FOR
 ALTER TABLE round_source_file
   DROP CONSTRAINT IF EXISTS round_source_file_disposition_chk,
   ADD CONSTRAINT round_source_file_disposition_chk
-    CHECK (BINARY disposition IN ('eligible', 'ineligible', 'deleted', 'early', 'late', 'unknown'));
+    CHECK (BINARY disposition IN ('eligible', 'ineligible', 'deleted', 'early', 'late', 'unknown', 'no_time'));
 
--- An older binary runs on this schema: it neither reads nor writes the new columns (its rounds have no
--- date rule, its new contests get the default timezone), and its list fills take only 'eligible' files.
+-- An older binary runs on this schema but neither reads nor writes the new columns: it fills a round
+-- that has a date rule WITHOUT the rule (its new rounds have none; its new contests get the default
+-- timezone), and its list fills take only 'eligible' files. A fill of a dated round still in its
+-- 'uploads' phase fails under it (an unknown phase): let those fills finish before rolling back.
 -- Undo, after reopen (the contests' periods and timezones and the rounds' rules are lost; a list's
--- 'early', 'late' and 'unknown' files become 'ineligible', as an older release lists them):
---   UPDATE round_source_file SET disposition = 'ineligible' WHERE disposition IN ('early', 'late', 'unknown');
+-- 'early', 'late', 'unknown' and 'no_time' files become 'ineligible', as an older release lists them):
+--   UPDATE round_source_file SET disposition = 'ineligible' WHERE disposition IN ('early', 'late', 'unknown', 'no_time');
 --   ALTER TABLE round_source_file DROP CONSTRAINT IF EXISTS round_source_file_disposition_chk,
 --     ADD CONSTRAINT round_source_file_disposition_chk CHECK (BINARY disposition IN ('eligible', 'ineligible', 'deleted'));
 --   ALTER TABLE round DROP COLUMN IF EXISTS upload_rule, DROP COLUMN IF EXISTS upload_start_ms,

@@ -20,21 +20,23 @@ object RoundSourceSnapshot {
     * ([[legacyMode]]), or None.
     */
   final case class Summary(id: Option[Long], mode: Option[String], eligible: Int = 0, ineligible: Int = 0,
-      notFound: Int = 0, pending: Int = 0, early: Int = 0, late: Int = 0, unknown: Int = 0) {
+      notFound: Int = 0, pending: Int = 0, early: Int = 0, late: Int = 0, unknown: Int = 0, noTime: Int = 0) {
     def recorded: Boolean = id.isDefined
 
     /** A list's files its round's upload-date rule left out (V121): counted among `ineligible`. */
-    def dated: Boolean = early + late + unknown > 0
+    def dated: Boolean = early + late + unknown + noTime > 0
   }
 
   /** A source's modes (`round_source.mode`), a checked file's dispositions and a list line's outcomes,
     * as V117's CHECK constraints have them; the pages show each by its message key. `deleted`: a file
     * Commons gave but the tool had marked deleted on Commons when the version was resolved: not
-    * eligible, so no fill of this version takes it (a version's dispositions never change; a re-apply
+    * eligible, so no fill of this version takes it (a version's dispositions never change, but for
+    * `unknown`, below; a re-apply
     * in review writes a new version, which looks it up again). The page lists it under Not eligible.
-    * `early`, `late`, `unknown` (V121): a file the other rules take that the round's upload-date rule
-    * leaves out; an unknown first upload is looked up again by each later fill, which records it and the
-    * file's disposition by the rule (the one change a version's disposition gets).
+    * `early`, `late`, `unknown`, `no_time` (V121): a file the other rules take that the round's upload-date
+    * rule leaves out; a first upload not checked yet (`unknown`) is looked up again by each later fill, which
+    * records it and the file's disposition by the rule (the one change a version's disposition gets);
+    * `no_time`: Commons answered with no upload time, never asked again.
     */
   val Modes: Seq[String] = Seq("all", "category", "previous", "list")
   val Dispositions: Seq[String] = Seq("eligible", "ineligible", "deleted") ++ org.intracer.wmua.UploadWindow.Dispositions
@@ -77,22 +79,22 @@ object RoundSourceSnapshot {
               (SELECT round_id, MAX(id) latest FROM round_source WHERE round_id IN ($roundIds) GROUP BY round_id) x
               ON x.latest = s.id""".map(rs => (rs.long(1), rs.long(2), rs.string(3))).list()
       val lists = latest.collect { case (_, id, "list") => id }
-      val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int)] else
+      val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int, Int)] else
         sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
                      COUNT(CASE WHEN disposition <> 'eligible' THEN 1 END),
                      COUNT(CASE WHEN disposition = 'early' THEN 1 END), COUNT(CASE WHEN disposition = 'late' THEN 1 END),
-                     COUNT(CASE WHEN disposition = 'unknown' THEN 1 END)
+                     COUNT(CASE WHEN disposition = 'unknown' THEN 1 END), COUNT(CASE WHEN disposition = 'no_time' THEN 1 END)
               FROM round_source_file WHERE source_id IN ($lists) GROUP BY source_id"""
-          .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6))).list().toMap
+          .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7))).list().toMap
       val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int)] else
         sql"""SELECT source_id, COUNT(CASE WHEN outcome IN ($NotFound) THEN 1 END),
                      COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
               FROM round_source_input WHERE source_id IN ($lists) GROUP BY source_id"""
           .map(rs => rs.long(1) -> (rs.int(2), rs.int(3))).list().toMap
       latest.map { case (roundId, id, mode) =>
-        val (eligible, ineligible, early, late, unknown) = files.getOrElse(id, (0, 0, 0, 0, 0))
+        val (eligible, ineligible, early, late, unknown, noTime) = files.getOrElse(id, (0, 0, 0, 0, 0, 0))
         val (notFound, pending) = lines.getOrElse(id, (0, 0))
-        roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown)
+        roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown, noTime)
       }.toMap
     }
 

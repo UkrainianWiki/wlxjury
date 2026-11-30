@@ -28,7 +28,8 @@ object JsTexts {
     // a fill's files left out by the round's upload-date rule (V121)
     "uploadsEarly"           -> Messages("job.count.uploads.early"),
     "uploadsLate"            -> Messages("job.count.uploads.late"),
-    "uploadsUnknown"         -> Messages("job.count.uploads.unknown")
+    "uploadsUnknown"         -> Messages("job.count.uploads.unknown"),
+    "uploadsNoTime"          -> Messages("job.count.uploads.no.time")
   )
 
   /** multi-select.js's texts, bootstrap-multiselect's before. */

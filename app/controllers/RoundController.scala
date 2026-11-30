@@ -393,6 +393,11 @@ class RoundController @Inject() (
             }
             picker.result.refusal(n).foreach(msg =>
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep), msg))
+            // with an upload-date rule (V121), a top N is checked only once all its ranked files' first uploads
+            // are known: the fill looks the others up before ranking, which could change the cut
+            if (round.uploadWindow.isDefined && picker.ranking.unchecked > 0)
+              throw RoundController.TopNRefused(picker.holding(Some(n), None, keep),
+                services.TopNCandidates.Msg(RoundController.UploadUncheckedTopNKey, Seq(picker.ranking.unchecked)))
             val kept = picker.copy(keep = keep.getOrElse(services.CutPicker.Keep.Top))
             val (top, threshold) = kept.stored(n)
             (round.copy(topImages = top, prevMinAvgRate = threshold), Some(kept.basis(n, threshold)))
@@ -509,7 +514,14 @@ class RoundController @Inject() (
             case Some(round) if !adminOfRound(user, round) =>
               Future.successful(onUnAuthorizedJson(user, request, Secured.Denial.round(round, User.ADMIN_ROLES)))
             case Some(round) =>
-              Future(Ok(Json.obj("count" -> roundsService.newFilesCount(round.getId))))(RoundController.countContext)
+              Future {
+                val found = roundsService.newFilesDetail(round.getId)
+                // candidates with no recorded upload time yet (V121): the fill looks them up first, so it may
+                // take some of them: said beside the count
+                Ok(Json.obj("count" -> found.count) ++ (if (found.unchecked > 0)
+                  Json.obj("note" -> messagesApi.preferred(request)(RoundController.UploadUncheckedCountKey, found.unchecked))
+                  else Json.obj()))
+              }(RoundController.countContext)
                 .recover {
                   // Commons didn't give the category filter's files: said, in the page's language
                   case unavailable: RoundDistributionHandler.CategoryFilesUnavailable =>
@@ -1493,6 +1505,12 @@ object RoundController {
   /** A round form's page: never stored by the browser, so Back asks the server again (the
     * new-round form's history entry then resolves its token, [[RoundController.editRound]]).
     */
+  /** "Count new files": candidates with no recorded upload time yet, which the fill looks up first (V121). */
+  val UploadUncheckedCountKey = "round.upload.count.unchecked"
+
+  /** A top N with a date rule refused while its ranked files include some with no recorded upload time (V121). */
+  val UploadUncheckedTopNKey = "round.upload.topn.unchecked"
+
   def formPage(result: Result): Result = result.withHeaders("Cache-Control" -> "no-store")
 
   /** A round saved from a new-round form whose token was posted or opened again: its Edit page,

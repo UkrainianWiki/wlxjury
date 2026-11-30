@@ -27,9 +27,8 @@ case class ContestJury(id: Option[Long],
   //def localName = Messages("wiki.loves.earth." + country, year)(messages)
   def fullName = s"$name $year in $country"
 
-  /** The contest's timezone; the default if the stored one isn't a known region id. */
-  def zone: java.time.ZoneId =
-    UploadWindow.zoneOf(timezone).getOrElse(java.time.ZoneId.of(UploadWindow.DefaultZone))
+  /** The contest's timezone; if this Java doesn't know the stored one, [[UploadWindow.FallbackZone]] (never throws). */
+  def zone: java.time.ZoneId = UploadWindow.zoneOf(timezone).getOrElse(UploadWindow.FallbackZone)
 
   /** Its upload period as a round's window ([[UploadWindow.Contest]]), if it has one. */
   def uploadWindow: Option[UploadWindow] =

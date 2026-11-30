@@ -701,6 +701,9 @@ class RoundService @Inject() (
   /** "Count new files": the number of images [[distributeNewFiles]] would add now. */
   def newFilesCount(roundId: Long): Long = distribution.countNew(roundId)
 
+  /** [[newFilesCount]] with the candidates not checked for a date rule yet (V121). */
+  def newFilesDetail(roundId: Long): RoundDistributionHandler.NewFiles = distribution.countNewDetail(roundId)
+
   /** The round form's cut picker (regional winners plan §10.4) of `round` (a stored round, or the
     * form's settings as posted): the files its cut would take from now, ranked as its distribution
     * ranks them, with the candidate cuts of the main round's window and the form's `chosen` N. Ranked

@@ -12,7 +12,8 @@ import java.time.{Instant, LocalDate, ZoneId}
 class UploadWindowSpec extends Specification {
 
   private val kyiv = ZoneId.of("Europe/Kyiv")
-  private def ms(text: String) = Some(Instant.parse(text).toEpochMilli)
+  /** A checked first upload at `text`. */
+  private def ms(text: String) = Some(Some(Instant.parse(text).toEpochMilli))
 
   "an upload window" should {
 
@@ -24,7 +25,7 @@ class UploadWindowSpec extends Specification {
         (w.decide(ms("2026-04-30T20:59:59.999Z")) === UploadWindow.Early) and
         (w.decide(ms("2026-05-31T20:59:59.999Z")) === UploadWindow.InWindow) and
         (w.decide(ms("2026-05-31T21:00:00Z")) === UploadWindow.Late) and
-        (w.decide(None) === UploadWindow.Unknown) and
+        (w.decide(None) === UploadWindow.Unknown) and (w.decide(Some(None)) === UploadWindow.NoTime) and
         (w.firstDay === LocalDate.of(2026, 5, 1)) and (w.lastDay === LocalDate.of(2026, 5, 31))
     }
 

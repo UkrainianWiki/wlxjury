@@ -258,7 +258,8 @@
       var b = $(this).prop('disabled', true);
       $('#new-files-count').text('…');
       $.getJSON(b.data('src'))
-        .done(function (r) { $('#new-files-count').text(r.count); })
+        // a note beside it: candidates with no recorded upload time yet, which the fill looks up first
+        .done(function (r) { $('#new-files-count').text(typeof r.note === 'string' ? r.count + ' ' + r.note : r.count); })
         // a message the server gives (Commons not answering for a category filter), else '?'
         .fail(function (xhr) {
           var r = xhr.responseJSON;

@@ -1250,7 +1250,7 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     * `ineligible`, the disposition check put back, the columns dropped.
     */
   private val v121Rollback = Seq(
-    "UPDATE round_source_file SET disposition = 'ineligible' WHERE disposition IN ('early', 'late', 'unknown')",
+    "UPDATE round_source_file SET disposition = 'ineligible' WHERE disposition IN ('early', 'late', 'unknown', 'no_time')",
     "ALTER TABLE round_source_file DROP CONSTRAINT IF EXISTS round_source_file_disposition_chk, " +
       "ADD CONSTRAINT round_source_file_disposition_chk CHECK (BINARY disposition IN ('eligible', 'ineligible', 'deleted'))",
     "ALTER TABLE round DROP COLUMN IF EXISTS upload_rule, DROP COLUMN IF EXISTS upload_start_ms, " +
@@ -1286,10 +1286,10 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         "UPDATE contest_jury SET upload_first_day = '2026-05-01', upload_last_day = '2026-05-31', timezone = 'Asia/Kathmandu' WHERE id = 1",
         "UPDATE round SET upload_rule = 'custom', upload_start_ms = 1777582800000, upload_end_ms = 1780261200000, " +
           "upload_zone = 'Europe/Kyiv', created_at = created_at WHERE id = 1",
-        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 11, 'early'), (1, 12, 'late'), (1, 13, 'unknown')")))
+        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 11, 'early'), (1, 12, 'late'), (1, 13, 'unknown'), (1, 14, 'no_time')")))
       val stored = (contests("fw_v121"), rounds("fw_v121"))
       val refusesOther = scala.util.Try(Using.resource(connect("fw_v121"))(c => run(c, Seq(
-        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 14, 'held')"))))
+        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 15, 'held')"))))
       (statements("V121__Upload_period.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 2) and
         (history("fw_v121").map(_.split(" \\| ")(1)) === upTo("121")) and
         (existing === ((List((None, None, "Europe/Kyiv")), List((None, None, None, None, "2020-01-02 03:04:05"))))) and
@@ -1305,7 +1305,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
           val dispositions = Using.resource(connect("fw_v121"))(c =>
             rows(c, "SELECT page_id, disposition FROM round_source_file ORDER BY page_id")(rs => (rs.getLong(1), rs.getString(2))))
           (history("fw_v121").map(_.split(" \\| ")(1)) === upTo(before)) and
-            (dispositions === List(10L -> "eligible", 11L -> "ineligible", 12L -> "ineligible", 13L -> "ineligible")) and
+            (dispositions === List(10L -> "eligible", 11L -> "ineligible", 12L -> "ineligible", 13L -> "ineligible",
+              14L -> "ineligible")) and
             (tablesOnly(schema("fw_v121")) === tablesOnly(schema("fw_v121_prev"))) and
             (flyway("fw_v121", production.copy(target = Some("121"))).migrate().success must beTrue) and
             (tablesOnly(schema("fw_v121")) === tablesOnly(once))

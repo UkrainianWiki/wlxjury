@@ -22,7 +22,7 @@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
 @if(editable) {
 <input type="hidden" name="uploadRuleShown" value="true">
-<fieldset id="uploadRule_field" class="mb-3 round-source round-upload"@if(modeErrors.nonEmpty) { aria-describedby="@modeErrors.indices.map(i => s"uploadRule-error-$i").mkString(" ")"}>
+<fieldset id="uploadRule_field" class="mb-3 round-source round-upload" aria-describedby="@(("uploadRule-help" +: modeErrors.indices.map(i => s"uploadRule-error-$i")).mkString(" "))">
     <legend class="h5">@Messages("round.upload.heading") @snippets.helpLink("upload-dates")</legend>
     <p class="form-text mt-0" id="uploadRule-help">@Messages("round.upload.help")</p>
     @for(mode <- Seq(UploadWindow.NoRule, UploadWindow.Contest, UploadWindow.Custom)) {
@@ -39,11 +39,11 @@
                 }
                 case UploadWindow.Custom => {
                     <div class="round-source-panel@if(dayErrors.nonEmpty) { round-source-panel-error}" id="upload-panel-custom">
-                            @bs.inputType("date", editRoundForm("uploadFirstDay"), Symbol("_label") -> Messages("round.upload.first.day"),
-                                Symbol("min") -> UploadWindow.MinDay.toString, Symbol("max") -> UploadWindow.MaxDay.toString)
+                            @* no min or max: the days are checked by the server (EditRound.uploadWindowOf), so a hidden
+                               panel's out-of-range day never blocks the form's submit *@
+                            @bs.inputType("date", editRoundForm("uploadFirstDay"), Symbol("_label") -> Messages("round.upload.first.day"))
                             @bs.inputType("date", editRoundForm("uploadLastDay"), Symbol("_label") -> Messages("round.upload.last.day"),
-                                Symbol("_help") -> Messages("round.upload.custom.help", contest.map(_.zone.getId).getOrElse(UploadWindow.DefaultZone)),
-                                Symbol("min") -> UploadWindow.MinDay.toString, Symbol("max") -> UploadWindow.MaxDay.toString)
+                                Symbol("_help") -> Messages("round.upload.custom.help", contest.map(_.zone.getId).getOrElse(UploadWindow.DefaultZone)))
                     </div>
                 }
                 case _ => {}

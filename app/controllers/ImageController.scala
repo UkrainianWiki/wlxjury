@@ -238,7 +238,7 @@ class ImageController @Inject() (
     * section with a notice; a refusal shows the page again with the values and the errors at their fields.
     */
   def saveUploadPeriod(contestId: Long): EssentialAction =
-    withAuth(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
       withContest(user, contestId) { contest =>
         val bound = ImageController.uploadPeriodForm.bindFromRequest()
         ImageController.checkedPeriod(bound) match {
