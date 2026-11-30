@@ -49,6 +49,7 @@ object HelpLinks {
     "rounds-list"          -> HelpTopic("rounds.md", "a-rounds-list"),
     "add-juror"            -> HelpTopic("round-jurors.md", "a-add-juror"),
     "reassign-juror"       -> HelpTopic("round-jurors.md", "a-reassign-juror"),
+    "jurors-per-file"      -> HelpTopic("round-jurors.md", "a-jurors-per-file"),
     "pause-juror"          -> HelpTopic("round-jurors.md", "a-pause-juror"),
     "users"                -> HelpTopic("people.md", "a-users-page"),
     "mass-import"          -> HelpTopic("people.md", "a-mass-import"),

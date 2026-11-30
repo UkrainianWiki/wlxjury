@@ -324,7 +324,7 @@ class RoundService @Inject() (
   ): DistributionStart = {
     val round = dao.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
     // not while a change of its files is half applied (R4: its source edit failed after saving it): its Retry first
-    services.distribution.RoundMembershipHandler.requireNotHalfApplied(round)
+    services.distribution.RoundJobGate.requireNotHalfApplied(round)
     val latest = distributionJob(roundId)
     latest match {
       case Some(j) if j.isActive => AlreadyRunning(j)
@@ -575,7 +575,7 @@ class RoundService @Inject() (
       case Some(stored) =>
         val roundId = stored.getId
         // not while a change of its files is half applied (R4): its settings must stay as that change saved them
-        services.distribution.RoundMembershipHandler.requireNotHalfApplied(stored)
+        services.distribution.RoundJobGate.requireNotHalfApplied(stored)
         // a list round whose creation's fill failed: not in review, but its list may be checked and
         // applied again (its creation completes as a re-apply's fill does, held in review)
         val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)

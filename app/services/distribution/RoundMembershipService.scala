@@ -61,30 +61,55 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     try {
       val job = WriteTx.write { implicit session =>
         def refuse(key: String, args: Seq[String] = Nil): Nothing = throw RefusedBy(Refused(key, args))
-        val job = JobJdbc.lock(jobId).filter(RoundMembershipHandler.abandonOffered).getOrElse(refuse(AbandonNotKey))
-        val st = RoundMembershipHandler.stateOf(job)
-        val roundId = RoundMembershipHandler.roundIdOf(job)
-        Round.lock((st.frozen :+ roundId).distinct.sorted)
-        val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey))
-        val verifyFailed = job.failure.exists(_.key == VerifyKey)
-        if (!verifyFailed && RoundMembershipHandler.retryPossible(job, round)) refuse(AbandonRetryKey, Seq(round.number.toString))
-        // nothing frozen, normally: its failure released the rounds
-        Round.release(st.frozen, close = false)
-        val extra = play.api.libs.json.JsObject(Seq("job" -> play.api.libs.json.JsNumber(job.id),
-          "abandoned" -> play.api.libs.json.JsBoolean(true), "left" -> play.api.libs.json.JsNumber(st.counts.left)))
-        RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundFiltersReapplied,
-          RoundChanges.Path.SourceEditAbandoned, extra = extra, comment = Some(text))(())
-        JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
-          Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
+        val job = JobJdbc.lock(jobId).filter(RoundJobGate.abandonOffered).getOrElse(refuse(AbandonNotKey))
+        if (job.kind != Kind) abandonQuorum(user, job, text)(session, refuse)
+        else {
+          val st = RoundMembershipHandler.stateOf(job)
+          val roundId = RoundMembershipHandler.roundIdOf(job)
+          Round.lock((st.frozen :+ roundId).distinct.sorted)
+          val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey))
+          val verifyFailed = job.failure.exists(_.key == VerifyKey)
+          if (!verifyFailed && RoundMembershipHandler.retryPossible(job, round)) refuse(AbandonRetryKey, Seq(round.number.toString))
+          // nothing frozen, normally: its failure released the rounds
+          Round.release(st.frozen, close = false)
+          val extra = play.api.libs.json.JsObject(Seq("job" -> play.api.libs.json.JsNumber(job.id),
+            "abandoned" -> play.api.libs.json.JsBoolean(true), "left" -> play.api.libs.json.JsNumber(st.counts.left)))
+          RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundFiltersReapplied,
+            RoundChanges.Path.SourceEditAbandoned, extra = extra, comment = Some(text))(())
+          JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
+            Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
+        }
         job
       }
-      jobs.handler(Kind).foreach(_.forget(jobId))
-      logger.info(s"round_membership_abandoned roundId=${RoundMembershipHandler.roundIdOf(job)} jobId=$jobId " +
-        s"accountId=${user.getId}")
+      jobs.handler(job.kind).foreach(_.forget(jobId))
+      val what = if (job.kind == Kind) "round_membership_abandoned" else "round_quorum_abandoned"
+      logger.info(s"$what roundId=${job.subjectId.getOrElse(0L)} jobId=$jobId accountId=${user.getId}")
       Started(JobJdbc.findById(jobId).getOrElse(job))
     } catch {
       case RefusedBy(outcome) => outcome
     }
+  }
+
+  /** [[abandon]] of a quorum change (R5, docs/plans/2026-11-30-round-quorum.md §3): refused while its Retry is
+    * possible ([[RoundRebalanceHandler.quorumRetryPossible]]) unless its count check failed; else Cancelled with
+    * `abandonedBy`, and a change log entry (path `quorum_abandoned`, the reason its comment): the new N stays saved,
+    * the tasks as the job left them. Lock order: `job` (held), the round, `contest_change`.
+    */
+  private def abandonQuorum(user: User, job: Job, text: String)(implicit session: DBSession,
+      refuse: (String, Seq[String]) => Nothing): Unit = {
+    val st = RoundRebalanceHandler.quorumStateOf(job)
+    val roundId = RoundRebalanceHandler.roundIdOf(job)
+    Round.lock((st.frozen :+ roundId).distinct.sorted)
+    val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey, Nil))
+    val verifyFailed = job.failure.exists(f => f.key == RoundQuorum.VerifyKey || f.key == RoundQuorum.RatedKey)
+    if (!verifyFailed && RoundRebalanceHandler.quorumRetryPossible(job, round))
+      refuse(RoundQuorum.AbandonRetryKey, Seq(round.number.toString))
+    Round.release(st.frozen, close = false)
+    val extra = Json.obj("job" -> job.id, "abandoned" -> true, "added" -> st.added, "removed" -> st.removed)
+    RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundChanged, RoundChanges.Path.QuorumAbandoned,
+      extra = extra, comment = Some(text))(())
+    JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
+      Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
   }
 
   private def queue(user: User, roundId: Long, previewJobId: Long, voted: Option[String], reason: String)(implicit
@@ -101,7 +126,7 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     val fresh = Round.findById(roundId).getOrElse(refuse(PreviewKey))
     val preview = JobJdbc.findById(previewJobId).getOrElse(refuse(PreviewKey))
     // its latest source edit failed after saving its change: that one is retried first
-    RoundMembershipHandler.halfApplied(roundId).foreach(_ => refuse(HalfAppliedKey, Seq(fresh.number.toString)))
+    RoundJobGate.halfApplied(roundId).foreach(j => refuse(RoundJobGate.keyOf(j), Seq(fresh.number.toString)))
     RoundMembershipHandler.refusal(fresh, preview, SourcePreview.proposedOf(preview, fresh), stale = true)
       .foreach(e => refuse(e.key, e.args))
     val st = SourcePreview.stateOf(preview)

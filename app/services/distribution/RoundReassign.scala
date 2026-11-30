@@ -283,16 +283,4 @@ object RoundReassign {
     sql"""SELECT ri.page_id, (SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.page_id = ri.page_id)
           FROM round_image ri WHERE ${waitingForCond(roundId, perFile, jurorId)} AND ri.page_id > $cursor
           ORDER BY ri.page_id LIMIT $limit""".map(rs => rs.long(1) -> rs.int(2)).list()
-
-  /** Of the waiting files, those some of `jurors` could take (no row of it in vote or vote_aside):
-    * the top-up's count check.
-    */
-  def waitingTakeable(roundId: Long, perFile: Int, jurors: Seq[Long])(implicit session: DBSession): Long =
-    if (jurors.isEmpty) 0L
-    else
-      sql"""SELECT COUNT(*) FROM round_image ri WHERE ${waitingCond(roundId, perFile)}
-            AND EXISTS (SELECT 1 FROM users u WHERE u.id IN ($jurors)
-              AND NOT EXISTS (SELECT 1 FROM vote y WHERE y.round_id = $roundId AND y.page_id = ri.page_id AND y.jury_id = u.id)
-              AND NOT EXISTS (SELECT 1 FROM vote_aside a WHERE a.round_id = $roundId AND a.page_id = ri.page_id
-                              AND a.jury_id = u.id))""".map(_.long(1)).single().getOrElse(0L)
 }

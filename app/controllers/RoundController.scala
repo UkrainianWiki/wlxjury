@@ -11,7 +11,7 @@ import play.api.libs.json.{JsObject, Json}
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import play.twirl.api.Html
 import services.RoundService
-import services.distribution.{RoundDistributionHandler, RoundFreezes, RoundImageCheckHandler, RoundMembershipHandler,
+import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundFreezes, RoundImageCheckHandler, RoundMembershipHandler,
   RoundRebalanceService}
 import services.imports.{FileTitles, ImportSource, WikiTitle}
 import services.distribution.RoundStartBlock
@@ -825,7 +825,7 @@ class RoundController @Inject() (
                   Round.lock(Seq(roundId))
                   // not while a change of its files is half applied (R4): its settings stay as that change saved
                   // them, so that its Retry can finish it (read under the round's lock)
-                  RoundMembershipHandler.requireNotHalfApplied(stored)
+                  RoundJobGate.requireNotHalfApplied(stored)
                   RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit) {
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>

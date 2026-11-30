@@ -149,10 +149,10 @@
                             <td>@for(job <- jobs.get(round.getId) if !job.isDone || (round.distributing && !round.inReview) ||
                                     services.distribution.RoundRebalanceHandler.PausingKinds.contains(job.kind)) {
                                 @snippets.jobStatus(job, req.uri, label = jobTitles.get(job.id),
-                                    cancellable = services.distribution.RoundMembershipHandler.cancellable(job))
-                                @* root's way out of a source edit failed after saving its change (R4): Abandon, the
+                                    cancellable = services.distribution.RoundJobGate.cancellable(job))
+                                @* root's way out of a source edit failed after saving its change (R4) or quorum change (R5): Abandon, the
                                    change left partly applied; the POST refuses it while a Retry is possible *@
-                                @if(services.distribution.RoundMembershipHandler.abandonOffered(job) && services.AccountSearch.isRoot(adminUser)) {
+                                @if(services.distribution.RoundJobGate.abandonOffered(job) && services.AccountSearch.isRoot(adminUser)) {
                                     <form method="post" action="@routes.RoundMembershipJobController.abandon(job.id)"
                                           class="mt-1 round-membership-abandon" data-job="@job.id">
                                         @csrfField()
@@ -160,7 +160,7 @@
                                         <label for="abandon-reason-@job.id" class="form-label small mb-1">@Messages("round.membership.abandon.reason")</label>
                                         <input type="text" id="abandon-reason-@job.id" name="reason" class="form-control form-control-sm mb-1"
                                                required maxlength="255" aria-describedby="abandon-help-@job.id" />
-                                        <p class="small text-body-secondary mb-1" id="abandon-help-@job.id">@Messages("round.membership.abandon.help")</p>
+                                        <p class="small text-body-secondary mb-1" id="abandon-help-@job.id">@Messages(if (services.distribution.RoundJobGate.quorumAbandonOffered(job)) "round.quorum.abandon.help" else "round.membership.abandon.help")</p>
                                         <button type="submit" class="btn btn-outline-secondary btn-sm">@Messages("round.membership.abandon")</button>
                                     </form>
                                 }
