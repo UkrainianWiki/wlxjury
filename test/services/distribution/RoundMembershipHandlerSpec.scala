@@ -336,6 +336,43 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       }.reduce(_ and _)
     }
 
+    "hold its pause back while a vote is in progress, which commits first; refuse a vote once the round is paused " +
+      "(the airtight pause, the maintainer's decision of 2026-12-01)" in {
+      val s = new Setup()
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, minSize, by = admin)
+      val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+      implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+      try {
+        // after the pause's commit, the round frozen: a vote on file 8 (it stays) is refused, paused
+        @volatile var afterPause: Option[Either[Round.VoteGate, Int]] = None
+        s.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
+          afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1))
+        // a vote on file 7 (it stays), past its gate (the round share-locked) when the apply is confirmed
+        val ready = new java.util.concurrent.CountDownLatch(1)
+        val go = new java.util.concurrent.CountDownLatch(1)
+        val voting = scala.concurrent.Future(DB.localTx { tx =>
+          Round.voteGate(r)(tx) must_=== Round.VoteGate.Open
+          ready.countDown()
+          go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          VoteJdbc.rate(7, jurors.head.getId, r, 1)(tx)
+        })
+        ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+        val applying = scala.concurrent.Future(started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")))
+        (LockWaits.lockWait(applying) === "LOCK WAIT") and {
+          go.countDown()
+          val voted = scala.concurrent.Await.result(voting, 30.seconds)
+          val job = scala.concurrent.Await.result(applying, 60.seconds)
+          (voted === 1) and (job.status === JobStatus.Done) and
+            (afterPause must beSome(Left(Round.VoteGate.Paused))) and
+            (votes(r).collect { case (_, 7L, j, rate) if j == jurors.head.getId => rate } === Seq(1)) and
+            (votes(r).collect { case (_, 8L, j, rate) if j == jurors(1).getId => rate } === Seq(0)) and
+            (roundState(r) === OpenState)
+        }
+      } finally pool.shutdownNow(): Unit
+    }
+
     "end out of date at its commit on the recheck's own reading of its removals' work: a vote after the recheck " +
       "(votes), a voted removal's vote cleared (the files), the preview's kept ids not involved" in {
       // the preview's kept "no votes" ids cleared (its digests kept): only the commit's read of the recheck's
