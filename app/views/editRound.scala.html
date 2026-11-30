@@ -515,7 +515,7 @@
               @snippets.button(routes.RoundConflictsController.page(rid), "coi.round.link")
 
               <hr/>
-              <h2 class="h4">@Messages("round.images.check.title") @snippets.helpLink("image-check")</h2>
+              <h2 class="h4" id="round-images-check">@Messages("round.images.check.title") @snippets.helpLink("image-check")</h2>
               <form method="post" action="@routes.RoundImageCheckController.checkRound(rid)">
                 @csrfField()
                 <button type="submit" class="btn btn-outline-secondary">@Messages("round.images.check")</button>
