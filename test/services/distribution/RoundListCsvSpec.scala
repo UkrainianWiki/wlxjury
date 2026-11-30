@@ -147,6 +147,12 @@ class RoundListCsvSpec extends Specification {
         (RoundSourceSnapshot.parse(own).map(_._3) === Seq("pending"))
     }
 
+    "read the marker as it is written, case and all: another case is no marker (#269)" in {
+      val upper = RoundSourceSnapshot.Line(1, "A.jpg\tROUND_STATUS=dq", "pending", None)
+      (RoundSourceSnapshot.skippedStatus(upper.submitted) must beNone) and (RoundSourceSnapshot.titleOf(upper.submitted) must
+        beSome) and (upper.shownOutcome === "pending")
+    }
+
     "show a hand-typed status marker as other, and keep a tab in an ordinary file's cell as a space (#269)" in {
       val forged = RoundSourceSnapshot.Line(1, "A.jpg" + RoundSourceSnapshot.SkippedMarker + "xyz", "unreadable", None)
       // a quoted cell of a file that is no export, holding the marker's text with a tab: a space, an ordinary line

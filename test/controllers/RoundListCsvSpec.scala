@@ -256,12 +256,35 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         // a body of about 3 MB that declares 100 bytes: read at most the form's 2 MB on the small path, a 413
         val lying = postMultipart(app, admin, listFields(contest.getId, ""),
           Some(("filename\n" + "One.jpg\n" * 400000).getBytes(StandardCharsets.UTF_8)), CONTENT_LENGTH -> "100")
+        def overCap(headers: (String, String)*) = FormFileParser.overCap(FakeRequest(POST, "/").withHeaders(headers: _*), max)
         (large() must beTrue) and (large(CONTENT_LENGTH -> "abc") must beTrue) and
+          // over the whole cap: a file too large only by a declared length over the fields' limit
+          (overCap() === "") and (overCap(CONTENT_LENGTH -> "abc") === "") and
+          (overCap(CONTENT_LENGTH -> (max + 1).toString) === "") and
+          (overCap(CONTENT_LENGTH -> (13L * 1024 * 1024).toString) === FormFileParser.FileTooLarge) and
           (large(CONTENT_LENGTH -> "-1") must beTrue) and (large(CONTENT_LENGTH -> (max + 1).toString) must beTrue) and
           (large(CONTENT_LENGTH -> "100", TRANSFER_ENCODING -> "chunked") must beTrue) and
           (large(CONTENT_LENGTH -> "100") must beFalse) and (large(CONTENT_LENGTH -> max.toString) must beFalse) and
           (status(lying) === REQUEST_ENTITY_TOO_LARGE) and (Round.findByContest(contest.getId) must beEmpty) and
           (Jsoup.parse(contentAsString(lying)).text must contain(messages("round.form.too.large")))
+      }
+    }
+
+    "count a line whose marker is in another case as an ordinary one, in the summary and the filters (#269)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        // a hand-typed line with the marker in upper case, which names no file Commons has: not found, not "not taken"
+        val version = DB.localTx { implicit s =>
+          db.scalikejdbc.RoundWrites.lock(Seq(round.getId))
+          RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list", Some("File:Nope.jpg\tROUND_STATUS=dq"))
+        }
+        DB.autoCommit(implicit s => sql"UPDATE round_source_input SET outcome = 'missing' WHERE source_id = $version".update())
+        val summary = RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId)
+        (summary.map(s => s.notFound -> s.skipped) === Some(1 -> 0)) and
+          (RoundSourceSnapshot.lineCount(version, RoundSourceSnapshot.Show.NotFoundLines) === 1) and
+          (RoundSourceSnapshot.lineCount(version, RoundSourceSnapshot.Show.SkippedLines) === 0)
       }
     }
 
@@ -375,6 +398,10 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         // the export uploaded as a new round's list: the same files
         status(postMultipart(app, admin, listFields(contest.getId, ""), Some(body.getBytes(StandardCharsets.UTF_8)))) must_== SEE_OTHER
         val again = Round.findByContest(contest.getId).filterNot(_.id == round.id).head
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val againReview = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${again.getId}/review")))
+        val againLines = Jsoup.parse(contentAsString(getAs(app, Some(admin),
+          s"/admin/rounds/source/${DistributionSource.currentList(again.getId).get}")))
         (status(exported) === OK) and (rows.head === RoundSourceController.EntriesHeader.mkString(",")) and
           (rows(1) must startWith(s"'-minus.jpg,1,File:-minus.jpg,in,fill,")) and
           (rows(1) must contain(s",$sourceId,list,1,eligible,,")) and
@@ -391,6 +418,9 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
             RoundSourceSnapshot.Show.SkippedLines) === 1) and
           (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
             RoundSourceSnapshot.Show.NotFoundLines) === 0) and
+          // rendered: the review page's summary and the lines page's tab
+          (againReview.select("#round-review-source").text must contain(messages("round.source.summary.skipped", 1))) and
+          (againLines.select("#round-source-tab-skipped").text === messages("round.source.show.skipped") + " 1") and
           (status(getAs(app, Some(admin), path)) === OK) and
           (status(getAs(app, Some(juror), path)) === NOT_FOUND) and
           (status(getAs(app, Some(outsider), path, other.getId)) === NOT_FOUND) and

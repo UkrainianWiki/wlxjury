@@ -88,8 +88,7 @@ class FormFileParser @Inject() (parsers: PlayBodyParsers, errorHandler: HttpErro
       Multipart.multipartParser(maxBytes, allowEmptyFiles = true, FormFileParser.inMemory, errorHandler)).validateM {
       // over the whole cap: a body declared over the fields' limit is said as a file too large (review F42, about
       // 12 MB and more), any other as the form too large
-      case Left(_) => tooLarge(if (FormFileParser.declared(request).exists(_ > maxBytes + FormFileParser.Framing))
-        FormFileParser.FileTooLarge else "")
+      case Left(_) => tooLarge(FormFileParser.overCap(request, maxBytes))
       // a file over its limit, its rest dropped: said as the file's (review F42), not as a typed list's
       case Right(form) if form.files.exists(_.ref.isEmpty) => tooLarge(FormFileParser.FileTooLarge)
       // the conversion (decoding and parsing a CSV: up to about half a second) on the blocking pool, not on the
@@ -120,6 +119,12 @@ object FormFileParser {
     */
   def large(request: RequestHeader, maxBytes: Long): Boolean =
     request.headers.get(play.api.http.HeaderNames.TRANSFER_ENCODING).isDefined || declared(request).forall(_ > maxBytes)
+
+  /** The 413's message for a body over its whole cap: a file too large if it declared more than the fields' limit
+    * (review F42, about 12 MB and more), else the form too large (a typed list; no usable length).
+    */
+  def overCap(request: RequestHeader, maxBytes: Long): String =
+    if (declared(request).exists(_ > maxBytes + Framing)) FileTooLarge else ""
 
   /** The body's declared length, if usable. */
   def declared(request: RequestHeader): Option[Long] =

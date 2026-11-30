@@ -671,8 +671,9 @@ multipart (its CSV file, R6a), and `FormFileParser` bounds it before and while i
   however the read ends. A body declared within 2 MB takes no permit, as a url-encoded form of that size takes
   none, so a save with no file or a small one never waits on uploads (the workflow review's F43); it is read at
   most 2 MB whatever it sends (a larger one, its length lied about, gets the 413), so the small path holds no more
-  than a url-encoded form. Every client error page of the round form's save (`/admin/rounds/save`) links back to
-  the form it came from, only a same-host `/admin/rounds/edit` `Referer`'s path and query
+  than a url-encoded form. Every `ErrorHandler.onClientError` page of the round form's save
+  (`/admin/rounds/save`: its 400, 413 and 503; not a CSRF refusal or the sign-in redirect) links back to the form
+  it came from, only a same-host `/admin/rounds/edit` `Referer`'s path and query
   (`ErrorHandler.formBack`, §7). *Accepted
   (#258):* a signed-in session of any role can hold both permits by sending two slow large bodies until
   the server's idle timeout; then only large uploads get the 503, nothing else waits on them;
@@ -686,7 +687,7 @@ multipart (its CSV file, R6a), and `FormFileParser` bounds it before and while i
   or line endings), and a long list is parsed once per request (`RoundSourceSnapshot.withParseMemo`
   around the action, dropped when it ends), so a request peaks at about the file (10 MB), its
   decoded text (up to 20 MB) and the list's text and lines (up to about the same again), within the
-  two permits;
+  two permits for large bodies; a small-path body (up to 2 MB, its file too) is converted without a permit;
 
 an uploaded file is parsed by `RoundListCsv`, whose refusals are message keys, never a parser's text (FastCSV's
 messages may quote the input: never shown or logged). The bound is FastCSV 4.4.1's single-pass reader

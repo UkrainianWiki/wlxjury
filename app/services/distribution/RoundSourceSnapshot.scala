@@ -180,11 +180,12 @@ object RoundSourceSnapshot {
                    COUNT(CASE WHEN disposition = 'unknown' THEN 1 END), COUNT(CASE WHEN disposition = 'no_time' THEN 1 END)
             FROM round_source_file WHERE source_id IN ($lists) GROUP BY source_id"""
         .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7))).list().toMap
-    // an entries export's rows not `in` the round (Q8): counted apart from the lines that name no file
+    // an entries export's rows not `in` the round (Q8): counted apart from the lines that name no file; the marker
+    // compared as bytes, as [[skippedStatus]] reads it (the column's collation is case-insensitive)
     val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int)] else
-      sql"""SELECT source_id, COUNT(CASE WHEN outcome IN ($NotFound) AND LOCATE($SkippedMarker, submitted) = 0 THEN 1 END),
+      sql"""SELECT source_id, COUNT(CASE WHEN outcome IN ($NotFound) AND LOCATE(BINARY $SkippedMarker, submitted) = 0 THEN 1 END),
                    COUNT(CASE WHEN outcome = 'pending' THEN 1 END),
-                   COUNT(CASE WHEN outcome = 'unreadable' AND LOCATE($SkippedMarker, submitted) > 0 THEN 1 END)
+                   COUNT(CASE WHEN outcome = 'unreadable' AND LOCATE(BINARY $SkippedMarker, submitted) > 0 THEN 1 END)
             FROM round_source_input WHERE source_id IN ($lists) GROUP BY source_id"""
         .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4))).list().toMap
     latest.map { case (roundId, id, mode) =>
@@ -469,8 +470,9 @@ object RoundSourceSnapshot {
   private def showing(show: String): SQLSyntax = show match {
     case Show.Eligible      => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition = 'eligible'"
     case Show.Ineligible    => sqls"AND i.outcome IN ('found', 'renamed') AND f.disposition <> 'eligible'"
-    case Show.NotFoundLines => sqls"AND i.outcome IN ($NotFound) AND LOCATE($SkippedMarker, i.submitted) = 0"
-    case Show.SkippedLines  => sqls"AND i.outcome = 'unreadable' AND LOCATE($SkippedMarker, i.submitted) > 0"
+    // the marker compared as bytes (the column's collation is case-insensitive; [[skippedStatus]] isn't)
+    case Show.NotFoundLines => sqls"AND i.outcome IN ($NotFound) AND LOCATE(BINARY $SkippedMarker, i.submitted) = 0"
+    case Show.SkippedLines  => sqls"AND i.outcome = 'unreadable' AND LOCATE(BINARY $SkippedMarker, i.submitted) > 0"
     case _                  => sqls""
   }
 
