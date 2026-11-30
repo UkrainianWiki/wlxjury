@@ -112,7 +112,16 @@ class RoundEditingFormatsSpec extends Specification {
       ("authors.normalize.not.restored", Seq(1L), Seq(3L)),
       ("authors.normalize.unchanged", Seq(1L), Seq(3L)),
       ("round.juror.add.split", Seq("Y", 1L, 1L, 0L), Seq("Y", 81L, 12L, 69L)),
-      ("round.juror.add.waiting.left", Seq(1L), Seq(5L))
+      ("round.juror.add.waiting.left", Seq(1L), Seq(5L)),
+      // the workflow review's G2 (F35, F37, Q6)
+      ("round.waiting.author", Seq(1L, 2), Seq(3L, 2)),
+      ("round.quorum.departed", Seq(1L), Seq(5L)),
+      ("round.quorum.short", Seq(1L, 2, 0L, 1L), Seq(3L, 2, 1L, 2L)),
+      ("round.quorum.confirm", Seq(1), Seq(3)),
+      ("round.quorum.queued", Seq(3L, 1), Seq(3L, 2)),
+      ("round.quorum.done", Seq(3L, 1, 1L, 0L), Seq(3L, 2, 4L, 2L)),
+      ("round.juror.reassign.all.kept", Seq(1L, "X"), Seq(3L, "X")),
+      ("round.juror.reassign.done.kept", Seq(1L), Seq(3L))
     )
 
     "format for one and for several in every language, with the count in it" in {
@@ -168,6 +177,31 @@ class RoundEditingFormatsSpec extends Specification {
         (en("coi.count", 3) must startWith("3 of the contest's files are conflicts")) and
         (en("round.juror.reassign.cancelled.partway", 2L, "1") must contain("after 2 of the juror's unrated files had")) and
         (en("round.waiting.topup", 1L) === "Also give out the 1 file waiting for a juror")
+    }
+
+    "word a change of jurors per file to 0 as all jurors, never as an option's text (F37)" in {
+      foreach(langs) { l =>
+        val m = messages(l)
+        val texts = Seq(m("round.quorum.confirm", 0), m("round.quorum.queued", 3L, 0), m("round.quorum.done", 3L, 0, 1L, 2L))
+        foreach(texts) { t =>
+          (t aka s"$l" must not(contain("{"))) and (t must not(contain("0 "))) and (t must not(contain("''")))
+        }
+      }
+    }
+
+    "keep the apostrophes of the changed quorum texts" in {
+      val en = messages("en")
+      val fr = messages("fr")
+      (en("round.quorum.short", 3L, 2, 1L, 2L) must contain("files can't reach 2 jurors")) and
+        (en("round.quorum.queued", 3L, 0) ===
+          "Changing round 3's jurors per file to all jurors: queued. The job column below shows its progress.") and
+        (en("round.quorum.confirm", 0) === "Give each file to all jurors") and
+        (en("round.quorum.confirm", 2) === "Change to 2 jurors per file") and
+        (fr("round.waiting.author", 3L, 2) must contain("que le tour n'en donne")) and
+        (fr("round.quorum.departed", 3L) must contain("jurés d'un fichier")) and
+        (fr("round.juror.reassign.all.kept", 3L, "X") must startWith("3 d'entre eux restent à X")) and
+        (fr("round.juror.reassign.all.kept", 1L, "X") must startWith("1 d'entre eux reste à X")) and
+        (fr("round.waiting.author", 1L, 2) must contain("son auteur l'ont déjà"))
     }
   }
 

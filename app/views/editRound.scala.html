@@ -298,14 +298,25 @@
                         }
 
                     @defining(jurorsMapping.bind(editRoundForm.data).getOrElse(Nil).size) { numJurors =>
-                        @* the file distribution is the jurors form's for a new round *@
+                        @* the jurors per file are the jurors form's for a new round; locked here, with "Change…" to
+                           their own page on a running or stopped round (F33 of the workflow review; an admin who is a
+                           juror of the round is told why not, F26, once: the reason beside the source says it for both,
+                           round.own.votes.changes). The options reach the stored number, which a change of jurors per
+                           file may have set to as many as the round's jurors *@
                         @if(!newRound) {
+                        @defining(editRoundForm("distribution").value.flatMap(v => scala.util.Try(v.toInt).toOption).getOrElse(0)) { stored =>
                         @bs.select(editRoundForm("distribution"),
                             Seq(("0", Messages("each.file.to.all.jurors"))) ++
-                                    (1 until numJurors).map(x => (x.toString, Messages("each.file.to.i.juror.s", x))),
+                                    (1 until math.max(numJurors, stored + 1)).map(x => (x.toString, Messages("each.file.to.i.juror.s", x))),
                             Symbol("_label") -> Messages("file.distribution"),
-                            Symbol("_help") -> Messages("round.distribution.locked"),
+                            Symbol("_help") -> (state.quorumChange match {
+                                case Some(true) => round.edit.quorumChange(editRoundForm("id").value)
+                                case Some(false) if state.sourceEdit.contains(controllers.SourceEditState.Juror) => ""
+                                case Some(false) => Messages("round.own.votes.changes")
+                                case None => Messages("round.distribution.locked")
+                            }),
                             Symbol("readonly") -> (noEdit || numJurors == 0), Symbol("_locked") -> (noEdit || numJurors == 0))
+                        }
                         }
 
                         @if(newRound) {

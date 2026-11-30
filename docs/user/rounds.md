@@ -78,7 +78,7 @@ distributed, the round is hidden from jurors.
 ## The rounds list
 
 Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number** (a link to the
-round form), its **Name** (a link to the round's statistics), the **File distribution**, the **Rating type**, whether it is
+round form), its **Name** (a link to the round's statistics), the **Jurors per file**, the **Rating type**, whether it is
 **Active** (started), the number of **Images** and the state of its distribution. The
 **Contest health** link under the contest's name opens the contest's health report (see
 [Importing the contest's files](contest-files.md#a-import-files)).

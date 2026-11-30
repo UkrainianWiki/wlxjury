@@ -31,6 +31,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundController.scala" -> (12, "rounds: list, create, edit, start, stop, statistics, round set, cut preview; " +
       "Find the matching files again (saveRound's reinstating path, as the round form)"),
     "app/controllers/RoundJurorsController.scala" -> (4, "a round's jurors"),
+    "app/controllers/RoundQuorumController.scala" -> (2, "a round's jurors per file: the preview (organizers read " +
+      "only) and its POST (Secured.administersRound decides)"),
     "app/controllers/RoundReviewController.scala" -> (5, "round review"),
     "app/controllers/RoundSourceController.scala" -> (3, "browse a round's file list, download its line report and " +
       "the round's entries (R6a), each with round review visibility"),
@@ -217,6 +219,9 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/AuthorsController.scala" -> (2, "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
     "app/views/roundStatTable.scala.html" -> (1, "the statistics: other jurors' selections, rejections, lists, totals"),
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
+    "app/controllers/RoundQuorumController.scala" -> (1, "the jurors per file preview and POST: their figures count " +
+      "other jurors' votes and tasks: 404 to a juror of the open round; its mayPreview, read in the round's own contest, " +
+      "also decides the statistics' and the round form's \"Change…\" (a juror of the round: the reason instead)"),
     "app/controllers/RoundSourcePreviewController.scala" -> (1, "othersVotesSeen: a source preview's page, form, POST and " +
       "apply, the edit link (mayEditSource) and the review page's latest-change line (latestChange): its voted and unvoted " +
       "files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
