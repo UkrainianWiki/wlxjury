@@ -47,7 +47,7 @@ function voteErrorTexts(el) {
         signedOut: text("signed-out", "You have been signed out. Sign in again and reload the page."),
         expired: text("expired", "This page has expired. Reload it and vote again."),
         closed: text("closed", "This round is closed for voting."),
-        paused: text("paused", "Files are being reassigned in this round; this takes a few seconds. Reload the page shortly."),
+        paused: text("paused", "Files are being updated in this round; this takes a few seconds. Reload the page shortly."),
         invalidRate: text("invalid-rate", "This round doesn't take that rate. Reload the page and vote again."),
         notFound: text("not-found", "This file is no longer assigned to you. Reload the page."),
         forbidden: text("forbidden", "You can no longer vote in this round. Reload the page."),

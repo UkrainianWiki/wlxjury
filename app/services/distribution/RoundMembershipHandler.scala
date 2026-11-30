@@ -603,6 +603,16 @@ object RoundMembershipHandler {
       JobJdbc.findById(previewIdOf(job)).flatMap(SourcePreview.proposedHashOf).contains(SourcePreview.settingsHashOf(round))
   }
 
+  /** Whether root may abandon the failed job whatever a Retry would find (the last resort of the maintainer's
+    * decision of 2026-11-30): its failure would repeat. It failed in its final check ("verify": its own rows'
+    * count, or the invariants), a step crashed ([[JobError.CrashedKey]]), or it was given up after its attempts
+    * ([[JobError.AttemptsKey]]).
+    */
+  def lastResort(job: Job): Boolean =
+    stateOf(job).phase == Phase.Verify ||
+      job.failure.exists(f => Set(VerifyKey, RoundRebalanceHandler.InvariantsKey, RoundRebalanceHandler.InvariantsCountKey,
+        JobError.CrashedKey, JobError.AttemptsKey).contains(f.key))
+
   /** The round's latest source edit if it failed after saving the change ("half applied"): until its Retry finishes
     * it, a new preview, apply or "Distribute new files" of the round is refused ([[HalfAppliedKey]]).
     */

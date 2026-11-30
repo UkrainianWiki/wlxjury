@@ -237,7 +237,9 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   (`RoundMembershipHandler.halfApplied`, `requireNotHalfApplied`).
 - **Abandon (decision 5):** `RoundMembershipService.abandon`, `POST /admin/jobs/:id/abandon`
   (`RoundMembershipJobController`, root only, CSRF, a reason, logged with ids), offered to root beside such a job on
-  the Rounds page; refused while `RoundMembershipHandler.retryPossible` holds (unless the count check failed). The
+  the Rounds page; refused while `RoundMembershipHandler.retryPossible` holds, unless the failure would repeat
+  (`RoundMembershipHandler.lastResort`: failed in `verify`, a crashed step, its attempts exhausted). It prunes the
+  source versions past the three kept, as Done would have. The
   job's state records `abandonedBy`. While a change is half applied the round form's save and a re-apply are refused
   too, so its settings can't change under it.
 - **Rounds it leaves out:** the refusals also check that no round in `excludeRounds` (stored or proposed) is
