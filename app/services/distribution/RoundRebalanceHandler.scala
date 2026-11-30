@@ -221,6 +221,14 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         "given" -> st.given, "waiting" -> st.waitingGiven)
   }
 
+  /** A quorum job's poll, Cancel and Retry (the job page): not for a juror of the open round, as its preview and POST
+    * (`GalleryService.othersVotesVisible`): its counts come from the other jurors' votes (review of #261). An add's
+    * and a reassign's stay the job page's own rule.
+    */
+  override def mayManage(job: Job, user: User): Boolean =
+    !isQuorum(job) || job.subjectId.flatMap(Round.findById(_)).exists(round =>
+      !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
+
   /** Hook for tests: runs in a "give" step's transaction before its rows are inserted. */
   protected def beforeGive(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
 
@@ -813,6 +821,9 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
   /** Hook for tests: runs in a "trim" step's transaction, its rows locked, before the chosen ones are removed. */
   protected def beforeQuorumTrim(roundId: Long, voteIds: Seq[Long])(implicit session: DBSession): Unit = ()
 
+  /** Hook for tests: runs in a "verify" step's transaction, the round locked, before its checks. */
+  protected def beforeQuorumVerify(roundId: Long)(implicit session: DBSession): Unit = ()
+
   /** One step of a quorum change (docs/plans/2026-11-30-round-quorum.md §2), the round locked first
     * ([[lockRun]]): "stop" checks the refusals, pauses the round and saves the new N (the commit, with its change log
     * entry); "trim", "fill" and "verify" check the round is still the job's (its refusals, editable, its N the new
@@ -847,7 +858,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         sql"UPDATE round SET distribution = $to, created_at = created_at WHERE id = $roundId".update()
       }
       ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-      logger.info(s"Round $roundId: quorum job ${job.id} saved jurors per file ${round.distribution} -> $to")
+      val before = round.distribution
+      ctx.afterCommit(logger.info(s"Round $roundId: quorum job ${job.id} saved jurors per file $before -> $to"))
       quorumContinue(st.copy(phase = if (to > 0) Phase.Trim else Phase.Fill, cursor = 0L, frozen = frozen, committed = true,
         checks = checks, ratedBefore = Some(ratedBefore)))
     } else {
@@ -937,7 +949,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       session: DBSession): StepResult = {
     val roundId = round.getId
     val st = if (st0.cursor == 0L) st0.copy(short = 0L, shortReasons = Map.empty) else st0
-    val w = RoundTopUp.window(roundId, to, RoundQuorum.eligibleJurors(round), st.cursor, chunkRows)
+    val eligible = RoundQuorum.eligibleJurors(round)
+    // at most `chunkRows` rows a step, as a distribution sizes its window: a file gets up to N rows (with N = 0, one
+    // per eligible juror); one file at least, so that the cursor moves (review of #261)
+    val files = math.max(1, chunkRows / math.max(1, if (to > 0) to else eligible.size))
+    val w = RoundTopUp.window(roundId, to, eligible, st.cursor, files)
     if (w.pages.isEmpty) return quorumContinue(st.copy(phase = Phase.Verify, cursor = 0L))
     if (w.rows.nonEmpty) {
       val givenOn = w.rows.groupMapReduce(_.pageId)(_ => 1)(_ + _)
@@ -964,7 +980,9 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
   private def quorumVerify(job: Job, ctx: StepContext, round: Round, st: QuorumState, to: Int)(implicit
       session: DBSession): StepResult = {
     val roundId = round.getId
-    val takeable = RoundTopUp.takeable(roundId, to, RoundQuorum.eligibleJurors(round))
+    beforeQuorumVerify(roundId)
+    val eligible = RoundQuorum.eligibleJurors(round)
+    val takeable = RoundTopUp.takeable(roundId, to, eligible)
     val removable =
       if (to <= 0) 0L
       else sql"""SELECT COUNT(*) FROM round_image ri WHERE ${RoundQuorum.actedOn(roundId)}
@@ -982,12 +1000,23 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       failed(JobError(RoundQuorum.RatedKey, Seq(round.number.toString)))
     else if (broken.isDefined) failed(broken.get)
     else {
+      // the files above and short of N as they are now (one deleted on Commons since its pass no longer counts); the
+      // rows added and removed stay the work done (review of #261)
+      val above =
+        if (to <= 0) 0L
+        else sql"""SELECT COUNT(*) FROM round_image ri WHERE ${RoundQuorum.actedOn(roundId)}
+                   AND (SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.page_id = ri.page_id) > $to"""
+          .map(_.long(1)).single().getOrElse(0L)
+      val short = RoundTopUp.shortfall(roundId, to, eligible)
+      val done = st.copy(frozen = Nil, above = above, short = short.size.toLong,
+        shortReasons = short.groupMapReduce(_._2)(_ => 1L)(_ + _))
       Round.release(st.frozen, close = false)
       ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-      adminLog.info(s"action=juror_quorum accountId=${byOf(job).getOrElse(0L)} contestId=${round.contestId} " +
-        s"roundId=$roundId from=${quorumFrom(job)} to=$to added=${st.added} removed=${st.removed} above=${st.above} " +
-        s"short=${st.short} jobId=${job.id} state=done")
-      StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), quorumProgress(st))
+      val line = s"action=juror_quorum accountId=${byOf(job).getOrElse(0L)} contestId=${round.contestId} " +
+        s"roundId=$roundId from=${quorumFrom(job)} to=$to added=${done.added} removed=${done.removed} " +
+        s"above=${done.above} short=${done.short} jobId=${job.id} state=done"
+      ctx.afterCommit(adminLog.info(line))
+      StepResult.Done(Json.toJsObject(done), quorumProgress(done))
     }
   }
 
@@ -1002,12 +1031,15 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     lockRun(roundId)
     Round.release(st.frozen, close = false)
     if (st.frozen.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-    Json.toJsObject(st.copy(frozen = Nil))
+    // a failure after the commit: the rated rows as the job leaves them, before the jurors may vote again
+    val ratedAtEnd = if (st.committed && !cancelled) Some(RoundQuorum.ratedRows(roundId)) else st.ratedAtEnd
+    Json.toJsObject(st.copy(frozen = Nil, ratedAtEnd = ratedAtEnd))
   }
 
   /** Before the commit: from "stop", every check again. After it: refused unless the round is still editable with the
     * job's N ([[RoundRebalanceHandler.quorumRetryPossible]]); then the round paused again and the job resumed at its
-    * cursor (after a failed "verify", its passes from the start).
+    * cursor (after a failed "verify", its passes from the start), "verify"'s rated rows baseline moved by what the
+    * jurors changed while the round was released (a rating cleared: review of #261), not by what the job did.
     */
   private def quorumRetry(job: Job, ctx: StepContext): JsObject = {
     implicit val session: DBSession = ctx.session
@@ -1020,11 +1052,13 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
       val round = Round.findById(roundId).getOrElse(throw JobScheduler.RetryRefusal(MissingKey, Seq(roundId.toString)))
       if (!quorumRetryPossible(job, round)) throw JobScheduler.RetryRefusal(RoundQuorum.RetryChangedKey, Seq(round.number.toString))
       Round.freeze(Seq(roundId))
+      val ratedBefore = st.ratedAtEnd.fold(st.ratedBefore)(atEnd => st.ratedBefore.map(_ + RoundQuorum.ratedRows(roundId) - atEnd))
       val resumed =
         if (!st.verifyFailed) st
         else st.copy(phase = if (quorumTo(job) > 0) Phase.Trim else Phase.Fill, cursor = 0L, rescanned = false,
           verifyFailed = false)
-      Json.toJsObject(resumed.copy(frozen = Seq(roundId), retriesAfterCommit = st.retriesAfterCommit + 1))
+      Json.toJsObject(resumed.copy(frozen = Seq(roundId), retriesAfterCommit = st.retriesAfterCommit + 1,
+        ratedBefore = ratedBefore, ratedAtEnd = None))
     }
   }
 

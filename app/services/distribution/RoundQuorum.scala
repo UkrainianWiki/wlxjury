@@ -16,11 +16,15 @@ import services.jobs.{JobError, JobJdbc}
   * @param committed    "stop" saved the new N: from then on no Cancel, and a Retry resumes at the cursor
   * @param checks       "verify"'s invariant baseline ([[VerifyChecks]]), read by the first "stop"
   * @param ratedBefore  the round's rated rows (vote and vote_aside; rated: [[RoundReassign.unrated]] false) when
-  *                     the first "stop" counted: "verify" expects at least as many
+  *                     the first "stop" counted: "verify" expects at least as many. A Retry after the commit moves it
+  *                     by what the jurors changed while the failure had the round released (`ratedAtEnd`)
+  * @param ratedAtEnd   the round's rated rows when a failure after the commit released the round: a Retry's
+  *                     `ratedBefore` moves by the change since (a juror clearing a rating), then it is cleared
   * @param added        vote rows the job gave (fill)
   * @param removed      unrated vote rows the job removed (trim)
-  * @param above        files left with more rows than N, every row above N rated (counted by the last trim pass)
-  * @param short        files left with fewer rows than N (counted by the last fill pass)
+  * @param above        files left with more rows than N, every row above N rated (counted by the last trim pass, then
+  *                     by "verify" as it ends)
+  * @param short        files left with fewer rows than N (counted by the last fill pass, then by "verify" as it ends)
   * @param shortReasons `short` by reason ([[RoundQuorum.Reason]])
   * @param rescanned    "verify" sent the job back for one more pass
   * @param verifyFailed "verify" failed: a Retry runs the passes again from the start
@@ -36,6 +40,7 @@ final case class QuorumState(
     committed: Boolean = false,
     checks: VerifyChecks = VerifyChecks(),
     ratedBefore: Option[Long] = None,
+    ratedAtEnd: Option[Long] = None,
     added: Long = 0L,
     removed: Long = 0L,
     above: Long = 0L,

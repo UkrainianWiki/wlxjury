@@ -164,6 +164,14 @@ object JobJdbc {
         .flatMap(j => j.subjectId.map(_ -> j))
         .toMap
 
+  /** The subject's failed jobs of the kind, the newest first (the job subject index): few, as a failure waits for its
+    * Retry or its Abandon.
+    */
+  def failedOfSubject(kind: String, subjectType: String, subjectId: Long)(implicit
+      session: DBSession = AutoSession): Seq[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND status = ${JobStatus.Failed} ORDER BY id DESC""".map(extract).list()
+
   /** The subject's latest job of the kind whose params have this `mode`, and this `sourceVersion` if given
     * (the job subject index).
     */

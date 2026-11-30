@@ -12,14 +12,20 @@ import services.jobs.{Job, JobError, JobJdbc}
   */
 object RoundJobGate {
 
-  /** The round's latest quorum job if it failed after saving the new N. */
+  /** The round's newest quorum job that failed after saving the new N, also when a newer job of its kind exists: a job
+    * that failed before its commit and was retried after a newer add or reassign can commit and fail again (review of
+    * #261).
+    */
   def quorumHalfApplied(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
-    JobJdbc.latestBySubjects(RoundRebalanceHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId)).get(roundId)
-      .filter(j => j.isFailed && RoundRebalanceHandler.isQuorum(j) && RoundRebalanceHandler.quorumStateOf(j).committed)
+    JobJdbc.failedOfSubject(RoundRebalanceHandler.Kind, RoundDistributionHandler.SubjectType, roundId)
+      .find(j => RoundRebalanceHandler.isQuorum(j) && RoundRebalanceHandler.quorumStateOf(j).committed)
 
   /** The round's latest source edit or quorum change if it failed after its commit. */
   def halfApplied(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
     RoundMembershipHandler.halfApplied(roundId).orElse(quorumHalfApplied(roundId))
+
+  /** The refusals' keys ([[keyOf]]). */
+  val HalfAppliedKeys: Set[String] = Set(RoundMembershipHandler.HalfAppliedKey, RoundQuorum.HalfAppliedKey)
 
   /** The refusal's key for such a job: the source edit's or the quorum change's text. */
   def keyOf(job: Job): String =

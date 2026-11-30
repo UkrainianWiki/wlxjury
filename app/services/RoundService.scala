@@ -236,6 +236,10 @@ class RoundService @Inject() (
     // refused here, before an insert whose duplicate key would lock the running job's row, which
     // its step holds before the round (break 11 of the write-path plan)
     JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).foreach(active => throw AlreadyDistributing(active))
+    // nor while a change of its files or tasks is half applied, read again under the round's lock: a source edit or a
+    // quorum change records its failure under that lock (its onFailed), so one failing after the caller's own check
+    // is seen here (review of #261)
+    services.distribution.RoundJobGate.requireNotHalfApplied(round)
     underLocks(session)
     // under those locks: no round it leaves out, nor one leaving it out, being distributed now
     // (refused, rolling back; the round form shows the message). The job checks again as it runs.
@@ -344,6 +348,12 @@ class RoundService @Inject() (
             throw RoundDistributionHandler.ExcludeRoundsRefused(
               RoundDistributionHandler.ExcludeRoundsRefusal(refused.messageKey, refused.args),
               s"a previous round of round $roundId is having a juror added: distribute again when that has finished")
+          // a source edit or a quorum change failed after its commit since the check above (the job's onRetry reads
+          // it under the round's lock): its refusal, as the check's
+          case Left(refused) if services.distribution.RoundJobGate.HalfAppliedKeys(refused.messageKey) =>
+            throw RoundDistributionHandler.ExcludeRoundsRefused(
+              RoundDistributionHandler.ExcludeRoundsRefusal(refused.messageKey, refused.args),
+              s"round $roundId: a change of its files or tasks failed after saving it, retry it first")
           case Left(_)    => AlreadyRunning(distributionJob(roundId).getOrElse(j))
         }
       case _ =>

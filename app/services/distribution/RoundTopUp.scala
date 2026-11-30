@@ -56,10 +56,7 @@ object RoundTopUp {
           val chosen = takers.sortBy(j => (load.getOrElse(j.getId, 0L), j.getId)).take(math.max(0, need))
           chosen.foreach(j => load.update(j.getId, load.getOrElse(j.getId, 0L) + 1))
           val rows = chosen.map(j => Vote(pageId = page, juryId = j.getId, roundId = roundId, rate = 0, monumentId = monumentId))
-          // short of N: the author's block is the reason only if the author's accounts would have been enough
-          val short = Option.when(perFile > 0 && chosen.size < need)(
-            page -> (if (free.size > takers.size && free.size >= need) RoundQuorum.Reason.Author
-                     else RoundQuorum.Reason.Jurors))
+          val short = Option.when(perFile > 0 && chosen.size < need)(page -> reasonOf(free.size, takers.size, need))
           (rows, short)
         }
       }
@@ -69,29 +66,74 @@ object RoundTopUp {
     }
   }
 
+  /** Why a file stays short of N: its author's block only if the author's accounts would have been enough.
+    * @param free   the jurors without a row of it
+    * @param takers of them, those not its author
+    * @param need   the rows it lacks
+    */
+  private def reasonOf(free: Int, takers: Int, need: Int): String =
+    if (free > takers && free >= need) RoundQuorum.Reason.Author else RoundQuorum.Reason.Jurors
+
   /** How many of the files a window would act on some of `jurors` could still take (no row of it, not its author):
     * the count check at the end of a top-up or a fill (0 when done). With `perFile` > 0 the waiting files, with 0
-    * every acted-on file. The candidates found by SQL (at most `limit`), the author rule applied to them.
+    * every acted-on file. The candidates found by SQL in keyset pages of `page`, the author rule applied to each page,
+    * to the last: a page whose files only their authors could take is not the end (review of #261).
     */
-  def takeable(roundId: Long, perFile: Int, jurors: Seq[User], limit: Int = 100000)(implicit session: DBSession): Long =
+  def takeable(roundId: Long, perFile: Int, jurors: Seq[User], page: Int = 10000)(implicit session: DBSession): Long =
     if (jurors.isEmpty) 0L
     else {
       val ids = jurors.map(_.getId)
+      val members = RoundQuorum.authors(jurors)
       val cond = if (perFile > 0) RoundReassign.waitingCond(roundId, perFile) else RoundQuorum.actedOn(roundId)
-      val pages = sql"""SELECT ri.page_id, i.author FROM round_image ri JOIN images i ON i.page_id = ri.page_id
-            WHERE $cond AND EXISTS (SELECT 1 FROM users u WHERE u.id IN ($ids)
-              AND NOT EXISTS (SELECT 1 FROM vote y WHERE y.round_id = $roundId AND y.page_id = ri.page_id AND y.jury_id = u.id)
-              AND NOT EXISTS (SELECT 1 FROM vote_aside a WHERE a.round_id = $roundId AND a.page_id = ri.page_id
-                              AND a.jury_id = u.id))
-            ORDER BY ri.page_id LIMIT $limit""".map(rs => rs.long(1) -> rs.stringOpt(2)).list()
-      if (pages.isEmpty) 0L
-      else {
-        val holders = RoundReassign.holders(roundId, pages.map(_._1), ids)
-        val members = RoundQuorum.authors(jurors)
-        pages.count { case (page, author) =>
-          val by = RoundQuorum.authorOf(members)(author)
-          ids.exists(j => !holders.getOrElse(page, Set.empty[Long]).contains(j) && !by.contains(j))
-        }.toLong
+      @scala.annotation.tailrec
+      def from(cursor: Long, found: Long): Long = {
+        val pages = sql"""SELECT ri.page_id, i.author FROM round_image ri JOIN images i ON i.page_id = ri.page_id
+              WHERE $cond AND ri.page_id > $cursor AND EXISTS (SELECT 1 FROM users u WHERE u.id IN ($ids)
+                AND NOT EXISTS (SELECT 1 FROM vote y WHERE y.round_id = $roundId AND y.page_id = ri.page_id AND y.jury_id = u.id)
+                AND NOT EXISTS (SELECT 1 FROM vote_aside a WHERE a.round_id = $roundId AND a.page_id = ri.page_id
+                                AND a.jury_id = u.id))
+              ORDER BY ri.page_id LIMIT $page""".map(rs => rs.long(1) -> rs.stringOpt(2)).list()
+        if (pages.isEmpty) found
+        else {
+          val holders = RoundReassign.holders(roundId, pages.map(_._1), ids)
+          val here = pages.count { case (p, author) =>
+            val by = RoundQuorum.authorOf(members)(author)
+            ids.exists(j => !holders.getOrElse(p, Set.empty[Long]).contains(j) && !by.contains(j))
+          }.toLong
+          if (pages.size < page) found + here else from(pages.last._1, found + here)
+        }
       }
+      from(0L, 0L)
+    }
+
+  /** The files still short of `perFile` (> 0; none for 0, every file to every juror) with the reason, as a fill
+    * reports them ([[window]]): the waiting files by page id, in keyset pages of `page`. A fill's final figures, read
+    * once [[takeable]] is 0 (review of #261).
+    */
+  def shortfall(roundId: Long, perFile: Int, jurors: Seq[User], page: Int = 2000)(implicit
+      session: DBSession): Seq[(Long, String)] =
+    if (perFile <= 0) Nil
+    else {
+      val ids = jurors.map(_.getId)
+      val members = RoundQuorum.authors(jurors)
+      @scala.annotation.tailrec
+      def from(cursor: Long, acc: Vector[(Long, String)]): Vector[(Long, String)] = {
+        val listed = sql"""SELECT ri.page_id, i.author,
+                (SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.page_id = ri.page_id)
+              FROM round_image ri JOIN images i ON i.page_id = ri.page_id
+              WHERE ${RoundReassign.waitingCond(roundId, perFile)} AND ri.page_id > $cursor
+              ORDER BY ri.page_id LIMIT $page""".map(rs => (rs.long(1), rs.stringOpt(2), rs.int(3))).list()
+        if (listed.isEmpty) acc
+        else {
+          val holders = RoundReassign.holders(roundId, listed.map(_._1), ids)
+          val here = listed.map { case (p, author, count) =>
+            val byJurors = RoundQuorum.authorOf(members)(author)
+            val free = ids.filterNot(j => holders.getOrElse(p, Set.empty[Long]).contains(j))
+            p -> reasonOf(free.size, free.count(j => !byJurors.contains(j)), perFile - count)
+          }
+          if (listed.size < page) acc ++ here else from(listed.last._1, acc ++ here)
+        }
+      }
+      from(0L, Vector.empty)
     }
 }

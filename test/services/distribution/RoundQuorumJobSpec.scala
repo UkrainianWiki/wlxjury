@@ -47,6 +47,9 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       val n = trims.incrementAndGet()
       if (failAt.contains(n)) { failAt = None; throw new RuntimeException(s"simulated failure in trim $n") }
     }
+    @volatile var onVerify: Option[DBSession => Unit] = None
+    override protected def beforeQuorumVerify(roundId: Long)(implicit session: DBSession): Unit =
+      onVerify.foreach { f => onVerify = None; f(session) }
   }
 
   private def inline(h: RoundRebalanceHandler): (RoundRebalanceService, JobScheduler) = {
@@ -498,6 +501,65 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
           Some("Finished meanwhile"))))
     }
 
+    "stay half applied when a newer job of its kind exists (a Retry that committed after a newer add finished)" in {
+      val (round, _, admin) = setUp(8, 2, jurors = 3)
+      val r = round.getId
+      val h = new Hooks(chunkRows = 2)
+      h.failAt = Some(2)
+      val (service, _) = inline(h)
+      val job = queued(change(service, round, 1, admin))
+      // a newer round_rebalance job of the round, done (as an add queued while the older one hadn't committed yet)
+      sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state)
+            SELECT kind, contest_id, subject_type, subject_id, dedupe_key, ${JobStatus.Done}, '{"roundId": 0, "add": 1}', '{}'
+            FROM job WHERE id = ${job.id}""".update()
+      val newer = JobJdbc.latestBySubjects(RoundRebalanceHandler.Kind, RoundDistributionHandler.SubjectType, Seq(r)).get(r)
+      val newFiles = scala.util.Try(roundService.distributeNewFiles(r)).failed.toOption.collect {
+        case e: RoundDistributionHandler.ExcludeRoundsRefused => e.refusal.key
+      }
+      (job.status === JobStatus.Failed) and (newer.map(_.id) must beSome(be_>(job.id))) and
+        (RoundJobGate.halfApplied(r).map(_.id) must beSome(job.id)) and
+        (newFiles must beSome(RoundQuorum.HalfAppliedKey))
+    }
+
+    "finish a Retry after a juror cleared a rating while the failure had the round released" in {
+      val (round, js, admin) = setUp(8, 2, jurors = 3)
+      val r = round.getId
+      val a = js.head
+      val p = jurorPages(r, a.getId).last
+      VoteJdbc.rate(p, a.getId, r, 1)
+      val h = new Hooks(chunkRows = 2)
+      h.failAt = Some(2)
+      val (service, scheduler) = inline(h)
+      val job = queued(change(service, round, 1, admin))
+      val atEnd = RoundRebalanceHandler.quorumStateOf(job).ratedAtEnd
+      // the round is open again: the juror clears the rating
+      VoteJdbc.rate(p, a.getId, r, 0)
+      val retried = scheduler.retry(job.id)
+      val after = JobJdbc.findById(job.id).get
+      (job.status === JobStatus.Failed) and (atEnd must beSome(1L)) and (retried must beRight) and
+        (after.status === JobStatus.Done) and (RoundRebalanceHandler.quorumStateOf(after).ratedBefore must beSome(0L)) and
+        (distribution(r) === 1) and (perPage(r).values.toSet === Set(1)) and clean(r)
+    }
+
+    "report the files short of N as they are when it ends: one deleted on Commons since its fill no longer counts" in {
+      val (round, js, admin) = setUp(8, 1, jurors = 3)
+      val r = round.getId
+      val Seq(a, _, _) = js
+      // a file c can't take: its author (conflicts of interest kept in the round)
+      val fx = jurorPages(r, a.getId).head
+      sql"UPDATE images SET author = 'Juror 3' WHERE page_id = $fx".update()
+      val h = new Hooks(chunkRows = 10)
+      // marked deleted in the "verify" step's transaction (its votes not moved aside: only the figures are read)
+      h.onVerify = Some { implicit autoSession => sql"UPDATE images SET deleted_at = NOW() WHERE page_id = $fx".update() }
+      val preview = plan(round, 3)
+      implicit val (service, _) = inline(h)
+      val job = queued(change(service, round, 3, admin))
+      val st = RoundRebalanceHandler.quorumStateOf(job)
+      (preview.short === Map(RoundQuorum.Reason.Author -> 1L)) and (job.status === JobStatus.Done) and
+        (h.onVerify must beNone) and (st.short === 0L) and (st.shortReasons must beEmpty) and (st.above === 0L) and
+        (st.added === preview.added)
+    }
+
     "refuse root's Abandon after one crash (a Retry may finish it); allow it once a Retry crashed too" in {
       val (round, _, admin) = setUp(8, 2, jurors = 3)
       val h = new Hooks(chunkRows = 2)
@@ -563,6 +625,19 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
         .map(_.long(1)).single().flatMap(JobJdbc.findById(_))
       (start must beAnInstanceOf[RoundService.Started]) and (fill.map(_.status) must beSome(JobStatus.Done)) and
         (rows(r, 1L).map(_._1) must not(contain(a.getId))) and (perPage(r)(1L) === 1)
+    }
+
+    "count a file takeable behind a page of files only their authors could take" in {
+      val (round, js, _) = setUp(4, 1, jurors = 2)
+      val r = round.getId
+      // with 2 jurors per file every file waits for its other juror; file 1's other juror is its author
+      val holder = rows(r, 1L).head._1
+      val other = js.indexWhere(_.getId != holder) + 1
+      sql"UPDATE images SET author = ${s"Juror $other"} WHERE page_id = 1".update()
+      val count = DB.readOnly { implicit autoSession =>
+        Seq(1, 2, 10000).map(page => RoundTopUp.takeable(r, 2, js, page))
+      }
+      count === Seq(3L, 3L, 3L)
     }
   }
 }

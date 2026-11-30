@@ -775,6 +775,12 @@ class RoundDistributionHandler @Inject() (
       try RoundDistributionHandler.requireNoPreviousRebalance(round)
       catch { case e: ExcludeRoundsRefused => throw JobScheduler.RetryRefusal(e.refusal.key, e.refusal.args) }
     }
+    // nor while a source edit or a quorum change of the round is half applied, read under the round's lock, under which
+    // they record their failure (review of #261)
+    Round.findById(roundId).foreach { round =>
+      try RoundJobGate.requireNotHalfApplied(round)
+      catch { case e: ExcludeRoundsRefused => throw JobScheduler.RetryRefusal(e.refusal.key, e.refusal.args) }
+    }
     Round.release(st.frozen, close = false) // nothing, normally: a failure released them
     Round.freeze(prevIds)
     val resumed =

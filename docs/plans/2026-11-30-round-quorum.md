@@ -226,6 +226,16 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
   field's change shown as any other; `extra` holds the job and the preview's figures.
 - **Refusal keys** a job can fail with: `RoundQuorum.RefusalKeys` in `JobError.RefusalKeys`; its own failures are
   `job.error.quorum.verify` and `job.error.quorum.rated`.
+- **Review of #261 (CodeRabbit, 2026-11-30):** the half-applied gate reads every failed quorum job of the round
+  (`JobJdbc.failedOfSubject`), not only the newest job of its kind; a distribution's queueing (`enqueueOrFail`) and
+  its Retry (`RoundDistributionHandler.onRetry`) check it again under the round's lock, under which a failure is
+  recorded; a quorum job's poll, Cancel and Retry are refused (404) to a juror of the open round
+  (`RoundRebalanceHandler.mayManage`); a fill window gives at most `chunkRows` rows; `RoundTopUp.takeable` pages
+  through its candidates instead of stopping at a capped list; a Retry after the commit moves `ratedBefore` by what
+  the jurors changed while the round was released (`ratedAtEnd`); "verify" reports `above`, `short` and its reasons
+  as they are when it ends (`RoundTopUp.shortfall`); its log lines are written after the commit. The first
+  distribution of a round still gives a file to its author in rotation where the round keeps conflict-of-interest
+  files: outside D2, which names the fill and the top-up tick (a follow-up, "assign around").
 - **No migration** (Q1): V122 stays free.
 - **Specs:** `RoundQuorumPlanSpec` (pure), `RoundQuorumJobSpec` (the job, the scores against `AverageRule.key`, the
   pause, Cancel, Retry, the half-applied refusals, root's Abandon, the author rule in the top-up tick),

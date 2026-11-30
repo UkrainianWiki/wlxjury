@@ -242,6 +242,23 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
           (distribution(r) === 2)
       }
     }
+
+    "get 404 for a quorum job's poll, Cancel and Retry as an admin; an admin who isn't a juror gets the poll" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        status(post(app, f, Some("admin@example.com"), r, body(f.round, 1))) must_=== SEE_OTHER
+        val job = sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().get
+        val u = member("admin-juror@example.com", "admin", f.now)
+        sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
+        def jobPost(action: String) =
+          route(app, FakeRequest(POST, s"/admin/jobs/$job/$action").withSession(Secured.UserName -> "admin-juror@example.com",
+            Secured.CurrentContestId -> f.now.toString).withCSRFToken).get
+        (status(get(app, f, Some("admin-juror@example.com"), s"/admin/jobs/$job")) === NOT_FOUND) and
+          (status(jobPost("cancel")) === NOT_FOUND) and (status(jobPost("retry")) === NOT_FOUND) and
+          (status(get(app, f, Some("admin@example.com"), s"/admin/jobs/$job")) === OK)
+      }
+    }
   }
 
   "the round statistics' jurors per file line [A-38]" should {
