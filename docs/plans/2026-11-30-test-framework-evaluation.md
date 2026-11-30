@@ -3,403 +3,308 @@
 Status: stage 1 (static reading, counting and research) done; stage 2 (measurements) not started.
 Nothing here is decided. Date: 2026-11-30.
 
-**Goal.** Lower the test compile's memory and time and the test run's time. Four levers are
-compared: changing the Scala test framework away from specs2 (§4), cheaper fixes that keep specs2
-(§5.1), splitting the build into sbt modules (§5.2), and sbt's caches (sbt 1.x latest or sbt 2,
-§5.3). They can be combined; §8 gives the recommended order. Stage 2 (§6) runs when the shared test
-slot is free. Stage 1 ran no sbt.
+**Goal.** Lower the test compile's memory and time and the test run's time. The levers compared
+are: a framework change (§4); cheaper fixes that keep specs2 (§5.1); an sbt module split (§5.2); and
+sbt's caches (§5.3). They can be combined (§8). Stage 1 ran no sbt.
 
 ## 0. Immediate fix, independent of the evaluation
 
-Builders compiling the tests in a fresh worktree on 2026-11-30 ran out of heap at `-Xmx1536m`
-(four `OutOfMemoryError: Java heap space` runs in two worktrees, in scalac's typer) and passed at
-`-Xmx2560m`. CLAUDE.md's two commands and CONTRIBUTING.md's example still give the sbt launcher
-`-Xmx512m`. The 512m figure dates from 242 test sources (CI plan 2026-11-03, which already saw
-512m fail on a cold `Test/compile`); there are 457 now. CI passes at `-J-Xmx2g` on Linux runners.
+**What we know.** On 2026-11-30, fresh-worktree test compiles in two builders' worktrees behaved as
+follows:
+- four runs failed at `-Xmx1536m` with `OutOfMemoryError` in scalac's typer;
+- runs passed at 2560m and 3g;
+- 2048m was never tried locally.
 
-**Recommendation:** in a separate small PR, set the launcher to `-Xmx2560m` in CLAUDE.md and
-CONTRIBUTING.md, with the reason. The forked test JVM keeps `-Xmx768m`: the OOM is in sbt's JVM,
-where Zinc runs scalac, not in the tests. Whether CI moves from 2g to 2560m for headroom is question
-Q1 (§9).
+The source is uncommitted local agent-check logs. CI passes at `-J-Xmx2g` (Linux, no global sbt
+plugins). CLAUDE.md and CONTRIBUTING.md still give the launcher `-Xmx512m`, a figure from when there
+were 242 test sources; there are about 455 now.
 
-## 1. Current state, counted statically (master `6d7c6cb8`)
+**Recommendation (a docs change to CLAUDE.md, CONTRIBUTING.md and the run-slot practice):**
+- Document `-Xmx3g` as the known-good value for a fresh worktree's first test compile, and keep
+  512m–2g for incremental work.
+- State the footprint: a 3g sbt heap is a process of about 3.5–4 GB, plus the 768m forked test JVM
+  and MariaDB.
+- For such compiles, raise the run-slot free-RAM threshold from 3.5 GB to about 5 GB.
+- Stage 2's baseline then measures 2048m with an empty global sbt base (A3). If it passes, the
+  documented value drops to it.
+- The forked test JVM keeps 768m: the OOM is in sbt's JVM, where Zinc runs scalac.
 
-**Sources.** `test/` holds 453 `.scala` files with 99,166 lines: 417 outside `test/gatling/` and 36
-Gatling files (6,058 lines). CI compiles 457 test sources (with `project/BuildIdentity.scala`). The
-main code is 253 `.scala` files (54,081 lines), 165 Twirl templates (10,839 lines) and `conf/routes`;
-CI compiles that as "422 Scala sources and 1 Java source". The tests have 6 files over 1,000 lines,
-42 over 500 and 150 under 100. The largest are `LocalImageCacheServiceSpec` (1,482 lines) and
-`MutationAuthorizationSpec` (1,478).
+## 1. Current state, counted statically (master `6d7c6cb8`; counts approximate)
 
-**Spec styles.** There are 371 specs2 classes, all mutable: 219 extend `mutable.Specification` and
-152 extend `PlaySpecification`. Nothing uses the immutable style or `s2"""`. Three MUnit suites exist
-(`ContestSpec`, `ImagesSqlSpec`, `WallTimeCheckSpec`, with `AutoRollbackMunitDb.dbTest`) and no
-ScalaTest suites. 242 files declare `sequential`; the other ~129 run their examples concurrently.
-That is specs2's default and a run-time difference to keep in mind when porting.
+**Shape of the suite:**
+- `test/` holds about 455 `.scala` files (~99k lines), 36 of them Gatling (6k lines), which compile
+  in `Test`.
+- The main code is 253 `.scala` files, 165 Twirl templates and the routes.
+- 371 specs2 classes, all *mutable*: ~219 extend `Specification`, ~154 `extends PlaySpecification`,
+  ~243 are marked `sequential`.
+- Not used: `s2"""`, `AroundEach`, `ForEach`, tags, ScalaCheck, matcher-extra.
+- Lifecycle: `BeforeAll` in ~114 files, `BeforeEach` in ~83; `new AutoRollbackDb {}`
+  (scalikejdbc-test's specs2 `Scope`) 122 times.
+- Three MUnit suites; no ScalaTest.
+- Examples: ~3,930 specs2 plus 114 MUnit. CI run 46406256002 reported 4,186 (Skipped 11,
+  Pending 1).
+- Mockito goes through `specs2-mock` in 15 files.
+- The specs2 modules are core, junit and mock 4.20.9, all via Play's `play-specs2`.
+- `FakeRequest`, `CSRFTokenHelper`, `status`/`contentAsString` are play-test's, so they port
+  unchanged.
+- The harness (`SharedTestDb`, `testDbApp` with ~1,500 calls, `ProductionFilters`, Testcontainers
+  used directly) is framework-neutral, except `AutoRollbackDb`.
+- Unused test dependencies: `scalatest`, `testcontainers-scala-scalatest`, `testcontainers-specs2`.
+- `story-coverage.py` reads story IDs from any Scala string literal, so it works with any framework.
 
-**Examples.** About 3,930 specs2 `"…" in {` examples inside 1,159 `should` blocks, plus 114 MUnit
-tests. CI's run 46406256002 (2026-11-30) reported 4,186 examples in 377 suites (9 skipped, 1
-pending). 15 files generate examples with `Fragment`/`Fragments.foreach`.
+| Assertion (lines) | Count |
+|---|---:|
+| `a === b` | ~9,700 |
+| `must contain(…)` | ~1,380 |
+| `must beSome(…)` | ~1,120 |
+| `must beTrue` | ~915 |
+| `must beEmpty` | ~840 |
 
-**Lifecycle.** `BeforeAll` in 114 files, `BeforeEach` in 83 (`truncateAll` in 119 files),
-`AfterAll` in 16, `AfterEach` in 5, `BeforeAfterAll`/`BeforeAfterEach` in 1 each. Nothing uses
-`AroundEach` or `ForEach`. 248 classes mix these traits into `Specification`. `new AutoRollbackDb { }`
-is used 122 times in 17 files: it is a specs2 `Scope` from scalikejdbc-test's specs2 `AutoRollback`.
-`step(` appears in 6 files.
+Then come `must not(…)` (~750), `beNone` (~665), `must_==` (~530) and `forall` (~435); ~7,160
+lines use `must` in all.
 
-**Matchers** (rough counts of matching lines, outside Gatling):
+## 2. Run time: where it goes (verified on CI data)
 
-| Pattern | Lines | Pattern | Lines |
-|---|---:|---|---:|
-| `a === b` (typed equality) | ~10,100 | `must beFalse` | 460 |
-| `must contain(…)` | 1,381 | `forall(…)` | 435 |
-| `must beSome(…)` | 1,124 | `beRight`/`beLeft` | 152 |
-| `must beTrue` | 915 | `throwA`/`throwAn` | 118 |
-| `must beEmpty` | 837 | `startWith`/`endWith` | 128 |
-| `must not(…)` | 752 | ordering (`beGreaterThan`…) | 125 |
-| `must beNone` | 665 | `beLike`/`.which` | ~70 |
-| `must_==` | 531 | `haveSize` / `beMatching` | 59 / 47 |
-
-That makes 7,162 lines with `must`. Lines joining results with `and` number ~1,800 (an overcount).
-`aka` appears twice.
-
-**specs2 modules.** `specs2 % Test` (Play's) brings `play-specs2` 3.0.12, which pins specs2-core,
--junit and -mock 4.20.9 (2024-10-15) and Mockito 4.11. Nothing uses matcher-extra, ScalaCheck,
-DataTables, tags or sections. `org.specs2.mock.Mockito` is used in 15 files (`.returns` 100,
-`there was` 6, `any[…]` 76); plain `org.mockito` in 1.
-
-**Play.** `PlaySpecification` is used in 152 classes. `WithApplication` is never used, and
-`running(...)` only in 3 files. The helpers are play-test's, not specs2's, so they move as they are:
-`FakeRequest` (156 files, 863 uses), `CSRFTokenHelper` (116), `status(…)` (2,225),
-`contentAsString` (891) and `redirectLocation` (266).
-
-**Harness.** These are framework-neutral objects: `SharedTestDb` (one MariaDB per JVM),
-`SharedPlayApp`, `PlayTestDb.testDbApp` (125 files, 1,531 calls), `ProductionFilters`/`CsrfTestApp`
-(44 files) and `TestDocker`. Testcontainers is used directly (`com.dimafeng` `MariaDBContainer`), so
-testcontainers-scala's framework modules don't matter. Only `AutoRollbackDb` is bound to specs2.
-
-**Build.** The build has `Test / fork := true`, `parallelExecution := false`, and a `testGrouping`
-that gives QueryPlanSpec its own JVM. Gatling sources compile in `Test` (the exclusion in
-`build.sbt` is commented out), and JMH (2 files) shares Test's classes. These Test dependencies are
-**unused**: `scalatest` 3.2.20, `testcontainers-scala-scalatest`, and
-`io.chrisdavenport testcontainers-specs2` 0.2.0-M5 (no imports). MUnit is at 0.7.29 (2021); the
-current release is 1.3.6.
-
-**Reports and tags.** CI uploads sbt's JUnit XML (`target/test-reports/`). Allure covers only the
-browser tests. `scripts/story-coverage.py` takes story IDs (`[J-04]`) from **any Scala string
-literal** in a spec: `[J-nn]` appears in 25 files and bracketed IDs in 63. It is framework-neutral
-as long as test names stay string literals. No guard spec scans test syntax.
-
-## 2. Run time: where it goes (verified on CI data, not assumed)
-
-Source: the JUnit XML of CI run 46406256002, MariaDB 10.11 leg, master `6d7c6cb8`. On that leg sbt
-reported 114 s for `Test/compile` (main and tests) and 489 s for `test`. Each suite was classified
-by its source: *app* uses a Play app (`testDbApp`, `withSharedApp`…), *db* uses `SharedTestDb` or a
-container, and *pure* uses neither.
+The JUnit XML of CI run 46406256002 (MariaDB 10.11 leg) gives sbt's `Test/compile` 114 s and
+`test` 489 s. I classified each suite by its source:
 
 | Kind | Suites | Examples | Suite time | Share |
 |---|---:|---:|---:|---:|
-| app | 140 | 1,767 | 187 s | 44 % |
-| db | 117 | 1,181 | 171 s | 41 % |
+| Play app | 140 | 1,767 | 187 s | 44 % |
+| DB only | 117 | 1,181 | 171 s | 41 % |
 | pure | 120 | 1,239 | 63 s | 15 % |
 
-54 s of the "pure" time is I/O in two specs: `LocalImageCacheServiceSpec` (files, 28 s) and
-`ProvidersSpec` (a local fake HTTP server, 26 s). The other 118 pure suites (1,142 examples) take
-**~9 s together** (median 18 ms per suite), test bodies included. specs2's own overhead is therefore
-under ~8 ms per example. Even a framework with zero overhead would save **under 2 %** of the run,
-which is dominated by MariaDB and Play. The suite times add up to 422 s of the 489 s. The rest is
-JVM fork, discovery and the container's start, which stage 2 measures separately (§6, C). A framework
-change is **not** a run-time lever. The run-time levers are DB and app costs (truncation, app starts,
-the container) and the concurrency of the ~129 non-`sequential` specs.
+Two pure specs do I/O: `LocalImageCacheServiceSpec` (28 s) and `ProvidersSpec` (26 s). The other 118
+pure suites (1,142 examples) take about 9 s in all. That puts the framework's overhead **under 2 %**
+of the run; MariaDB and Play dominate. The suites add up to 422 s of the 489 s. The 67 s gap is the
+JVM fork, discovery, the container's start, **and `jsTest`**: `Test / test` depends on it (npm ci and
+Jest, `build.sbt`). C splits these apart.
 
-## 3. Hypotheses about the compile cost, with evidence
+## 3. Hypotheses about the compile cost
 
-| # | Hypothesis | Evidence here | Outside evidence |
-|---|---|---|---|
-| H1 | **Trait mixins.** Every spec class gets forwarders for a large inherited surface. `PlaySpecification` is a *trait* (specs2's `SpecificationLike` plus 9 Play traits), mixed into 152 classes; 248 more classes mix `BeforeAll`/`BeforeEach` traits in. | play-specs2 3.0.7 sources: `trait PlaySpecification extends SpecificationLike with PlayRunners with HeaderNames with Status …`. specs2's own `Specification` is an abstract class. | Artima, 2013-02-12, by ScalaTest's author (biased; Scala 2.10, specs2 1.13): specs2 mutable had 795 members vs 104 for ScalaTest `Spec`; turning traits into classes was estimated to save ~0.5 s per specs2 class. specs2 later made `Specification` an abstract class. |
-| H2 | **Implicit conversions and by-name arguments on every assertion.** | `===` goes through `implicit def typedEqualExpectation[T](t: => T)` (by-name), and `must` through `theValue[T](t: => T)`. specs2-core and -matcher 4.20.9 declare 135 `implicit def`s; ~17,000 assertion lines each search them. | Same article: 149 implicits in scope for specs2 mutable vs 5 for ScalaTest `Spec`; 10,000 tests in 100 files compiled in 140.7 s (specs2 mutable) vs 49.7 s (ScalaTest `WordSpec` + `MustMatchers`) vs 25.6 s (ScalaTest `Spec`). One by-name class per assertion side. **Old (2013), single source, author bias.** |
-| H3 | **Large files and long example bodies.** | 42 files over 500 lines; one compilation run of 457 files. | The same article cites a complaint that files full of lambdas compile slowly. No recent data. |
-| H4 | **Not only specs2.** The test compile also typechecks Gatling's DSL (36 files) and Play helper implicits (`FakeRequest`, `CSRFTokenHelper`), and its classpath holds three unused test libraries. Twirl, routes and the main code drive the main compile's heap. | Counts above. The OOM traces don't say which file. | none |
-| H5 | **specs2 version.** 5.x is Scala 3 only (Maven Central: `specs2-core_2.13` ends at 4.23.0, 2025-10-20; `specs2-core_3` reaches 5.11.0, 2026-10-26), so on 2.13 only 4.20.9 → 4.23.0 is possible. | none | There is no changelog claim of compile speed-ups. |
-
-**Thin evidence.** No published benchmark compares the compile cost of specs2 4.x, ScalaTest 3.2
-and MUnit 1.x on Scala 2.13 or 3. The claims that MUnit compiles faster are secondary and give no
-numbers. MUnit's design (plain assertions, one suite style, no matcher DSL) makes H1 and H2 plausible
-causes, but stage 2's pilot must show it.
+- **H1. Trait mixins.** `PlaySpecification` is a *trait* (specs2's `SpecificationLike` plus 9 Play
+  traits) mixed into ~154 classes, so each class gets forwarders. ~248 classes mix in
+  `BeforeAll`/`BeforeEach`. The evidence is play-specs2 sources from 3.0.7 (stale dep-sources; the
+  build uses 3.0.12) and specs2 4.20.9 sources.
+- **H2. Implicits and by-names on every assertion.** `===` goes through
+  `typedEqualExpectation[T](t: => T)` and `must` through `theValue[T](t: => T)`. specs2's core and
+  matcher declare 135 `implicit def`s, searched on ~17k assertion lines.
+- **Outside evidence (thin):** Artima, 2013-02-12, written by ScalaTest's author (biased), on
+  Scala 2.10 and specs2 1.13. For 10,000 tests in 100 files: specs2 mutable 140.7 s, ScalaTest
+  `WordSpec` with matchers 49.7 s, method-style `Spec` 25.6 s. It counted 795 inherited members and
+  149 implicits for specs2, against 104 and 5 for ScalaTest `Spec`. No recent benchmark compares
+  specs2 4, ScalaTest 3.2 and MUnit 1; MUnit's speed claims are secondary and give no numbers.
+- **H3–H5 (others to measure):**
+  - large files (42 over 500 lines);
+  - Gatling's DSL and Play's helper implicits in the same compile;
+  - Twirl, routes and the main code;
+  - specs2 5.x is Scala 3 only (`specs2-core_2.13` ends at 4.23.0, 2025-10-20), so only
+    4.20.9 → 4.23.0 is possible on 2.13.
 
 ## 4. Candidates
 
-| | specs2 (4.20.9 now, 4.23.0 latest on 2.13) | ScalaTest 3.2.20 (+ scalatestplus-play) | MUnit 1.3.x |
+| | specs2 4.20.9 (4.23.0 latest on 2.13) | ScalaTest 3.2.20 | MUnit 1.3.x |
 |---|---|---|---|
-| Play 3 | `play-specs2` (Play's own) | scalatestplus-play 7.0.2 (2025-07-04, Play 3.0, `_2.13` and `_3`) | none; a small base (play-test's `Helpers`, `FutureAwaits`) is enough, since our app harness is our own |
-| Scala 3 LTS | 4.x and 5.x are published for 3; Play's module stays on 4.x | 3.2.x for 3 | yes (1.x for 2.13 and 3) |
-| Mockito | specs2-mock (Mockito 4.11) | scalatestplus `mockito-5-12` (`MockitoSugar`) | the plain Mockito Java API |
-| Testcontainers | not used through a framework module | not needed (the harness is neutral) | not needed |
-| License, upkeep | MIT; essentially one maintainer, whose focus is 5.x (Scala 3) | Apache-2.0; 3.2.20 (2026-03-25), 3.3.0 alphas | Apache-2.0; scalameta, monthly releases; the Scala Toolkit's default |
-| Structure | none | `AnyWordSpec` keeps `"x" should { "y" in {…} }` as it is; `BeforeAndAfterAll`/`Each` map almost 1:1 | `should` blocks flattened into `test("x should y")`; setup code inside a `should` body moves to fixtures |
-| Assertions | none | `===` → `mustBe`/`assert(a == b)`; `contain` is type-dependent (`include` for strings); `forall` → `Inspectors.forAll`; `beLike` → `inside`. **Trap:** a statement-level `a === b` still compiles in ScalaTest (a discarded `Boolean`) and asserts nothing, so it needs `-Wnonunit-statement` as an error, or a guard | `assertEquals`, `assert(cond, clue)`, `intercept`; nothing left over compiles silently |
-| Story tags | names stay literals | names stay literals | names stay literals; the matrix's displayed names change when flattened |
-| Effort (agent days, rough, with review) | 0.5 (version bump, if play-specs2 accepts 4.23) | 8–12 (converter script ~2, `AutoRollbackDb` fixture, 371 classes in package batches) | 12–18 (more restructuring, more hand fixes) |
+| Play 3 | `play-specs2` | scalatestplus-play 7.0.2 (2025-07-04, `_2.13`, `_3`) | none; a small base over play-test's `Helpers` is enough (our app harness is our own) |
+| Scala 3 LTS | 4.x/5.x published | yes | yes |
+| Mockito | specs2-mock (Mockito 4.11) | scalatestplus `mockito-5-12` | plain Mockito |
+| Testcontainers | n/a (the harness uses it directly) | n/a | n/a |
+| License, upkeep | MIT; one main maintainer, focus on 5.x | Apache-2.0; 3.2.20 (2026-03-25) | Apache-2.0; scalameta, frequent releases, the Scala Toolkit's default |
+| Structure | none | `AnyWordSpec` keeps `"x" should { "y" in {…} }`; `BeforeAndAfterAll`/`Each` map ~1:1 | `should` blocks flattened into `test("x should y")`; setup code in a `should` body moves to fixtures |
+| Assertions | none | `===` → `mustBe`/`assert(a == b)`; `contain` depends on the type; `forall` → `Inspectors` | `assertEquals`, `assert(c, clue)`, `intercept` |
+| Effort (agent days, rough) | 0.5 | 8–12 | 12–18 |
 
-A middle variant to measure: ScalaTest `AnyWordSpec` with **assertions only** (no `Matchers`
-mixin). It keeps the structure and avoids most implicits.
+**The silent-assertion trap.** A statement-level `a === b` still compiles in ScalaTest (a discarded
+`Boolean`). In MUnit, so does `a == b` if a converter emits that instead of `assertEquals`.
+`-Wnonunit-statement` can't serve as a blanket error for two reasons. It also flags every ScalaTest
+`assert`/`mustBe` that isn't a block's last statement (they return `Assertion`). And it flags specs2's
+`===` (a `MatchResult`) during coexistence, plus main code, since the build has no warning flags
+today. Use instead a scoped `-Wconf` (by message, `src=` the ported packages) or a scalafix/grep
+guard; the pilot shows which one works. ScalaTest also has an assertions-only variant (`AnyWordSpec`
+without `Matchers`), which stage 2 measures.
 
 ## 5. Other levers
 
-### 5.1 Keep specs2, make it cheaper (each one small and measurable)
+### 5.1 Keep specs2, make it cheaper
 
-1. Remove the three unused test dependencies, and bump MUnit to 1.x.
-2. Add test base classes: `abstract class AppSpec extends PlaySpecification`, and
-   `abstract class DbSpec extends Specification with BeforeAll with BeforeEach` (doing the
-   truncation). That's a one-line change per spec and tests H1 directly.
-3. Move Gatling (36 files) out of `Test` into its own sbt config or subproject (§5.2).
-4. Bump specs2 to 4.23.0, if `play-specs2` 3.0.12 works with it.
-5. Split the six 1,000+ line specs.
-6. Compiler and JVM settings: restrict to one compile at a time
-   (`Global / concurrentRestrictions += Tags.limit(Tags.Compile, 1)`) to cap the peak, and test G1
-   versus Parallel GC. `-Xss` only if a `StackOverflowError` appears.
+Five small changes, each measured:
+1. Drop the three unused test dependencies, and bump MUnit 0.7.29 → 1.x.
+2. Add base classes, `abstract class AppSpec extends PlaySpecification` and a `DbSpec` with
+   `BeforeAll`/`BeforeEach`: one line per spec, and a direct test of H1.
+3. Move Gatling out of `Test` into its own config or subproject.
+4. Bump specs2 to 4.23.0, if `play-specs2` 3.0.12 accepts it.
+5. Allow one compile at a time (`Tags.limit(Tags.Compile, 1)`), and compare GC choices.
 
 ### 5.2 Split the build into sbt modules
 
-The `import` graph between packages in `app/` (from `git grep`; references by full name are not
-counted) shows these cycles, which block a clean split today:
+The `app/` import graph has cycles:
+- model and DB import each other (`Round` and `User` live in `db.scalikejdbc`);
+- DB imports `services` (`PasswordHasher`, `JobStatus`, `StoredAuthors`) and `controllers.Greeting`;
+- model and services import controllers (`Secured`, `Greeting`, `Global`, `RoundStat`,
+  `RateDistribution`);
+- 45 of the 165 templates name DAOs or services, which is allowed above core.
 
-- **Model and DB:** 7 model files import `db.scalikejdbc` (`Round`, `User`, `VoteSql`, `VoteJdbc`),
-  and 12 DB files import the model. `Round` and `User` live in `db.scalikejdbc`. The model and the
-  DAOs are **one module** unless types move.
-- **DB → services/controllers:** `PasswordHasher` (2 files), `JobStatus`, `StoredAuthors` and
-  `controllers.Greeting`.
-- **Model → controllers/services:** `Greeting`, `Global.commons` and `AnonymousBots`.
-- **Services → controllers:** 9 imports (`Secured` ×4, `Global`, `Greeting`, `RateDistribution`,
-  `RoundStat`), and `AccountNotices` uses `play.api.mvc`.
-- **Views → DAOs:** 45 of 165 Twirl templates name `db.`/`services.`. That's allowed in a split,
-  since the web module sits above core.
+**Feasible split:** `core` (model, DB, services, migrations) and `web` (controllers, views, routes,
+API, GraphQL, the Guice modules; Play's plugin only here). About six controller-package objects move
+to core first. A `testkit` module would hold the harness, and a `perf` module Gatling and JMH.
 
-**Feasible split:** `core` (model, DB, services, `db.Migrations`) and `web` (controllers, views,
-routes, api, graphql, modules; Play's plugin only here). Before the split, the ~6 controller-package
-objects that core uses move into core. A `testkit` module holds `SharedTestDb`, `TestDb`, the
-fixtures and `AutoRollback*`; `perf` holds Gatling and JMH and depends on `web`'s tests. By imports,
-~210 of the 417 test files don't touch the web layer and could compile in `core/Test` without Twirl
-or routes on the classpath (the count is rough; stage 2 checks it by compiling). A three-way
-model/DB/services split needs the model and DB cycle broken first: that's later, if at all.
-
-**Expected gains:**
-- each compiler run has a smaller working set (the peak heap is the largest run, if compiles don't
-  overlap);
-- core's tests compile without Play, Twirl or routes;
-- an edit in `web` never invalidates `core`.
-
-Zinc's name hashing already limits incremental recompiles inside one module, so the incremental gain
-is moderate. Parallel module compiles **raise** the peak; hence the limit in §5.1 item 6.
+**Gains:**
+- About 210 of 417 test files (by imports, rough) could compile without Play, Twirl or routes.
+- Each compiler run is smaller.
+- An edit in `web` never invalidates `core`.
+- Parallel module compiles raise the peak, hence §5.1 item 5.
 
 **Costs:**
-- Moving `app/` paths breaks the hard-coded file paths in 15 specs (guards such as `RawSqlSpec` and
-  `RouteAuthSpec`).
-- Flyway's migrations sit in `conf/db/migration/default`, read from the classpath. Core's tests
-  need them: the `unmanagedResourceDirectories` setting would bring them. `BuildIdentity` and
-  `deploymentManifest` read that path.
-- Packaging: `dist`/Universal mappings, and the Docker layer rule (core's jar is `org.intracer`, so
-  it fits).
-- Build tasks and tooling: coverage aggregation (`coverageAggregate`), `extractDepSources`,
-  `jsTest`, `testGrouping`, CI commands, and the agent docs (`testOnly` from the aggregate still
-  works).
-- Effort: **5–8 agent days**, with the untangling.
+- 15 specs with hard-coded `app/` paths (guards);
+- migrations read from `conf/` by `db.Migrations`, `BuildIdentity` and the manifest;
+- `dist`, coverage aggregation, `extractDepSources`, `jsTest`, `testGrouping`, CI and agent docs.
 
-### 5.3 sbt caching: sbt 1.x latest, sbt 1's remote cache, sbt 2
+Effort: 5–8 agent days.
 
-**Today:**
-- sbt 1.9.6 (2023). The latest 1.x is 1.13.1 (2026-10-28); 1.12.15 is from 2026-08-07.
-- Each worktree recompiles from scratch: ~3 min of cold `Test/compile` (184 s and 192 s in two
-  builders' logs on 2026-11-30) at ~2.5 GB.
-- CI sets `disk-cache: false` on setup-sbt in all six workflows. Its sbt 2 disk cache did nothing on
-  sbt 1, and its post step hashed the whole checkout and failed on a file sbt was deleting as it
-  exited (#358, #359).
+### 5.3 sbt caching
 
-**sbt 1.x latest:**
-- Cost: ~0.5 day, a newer Zinc, and a plugin check.
-- The **sbt 1 remote cache** (`pushRemoteCache`/`pullRemoteCache`, experimental since 1.4) stores
-  the compile outputs and Zinc analysis of `Compile` and `Test` in any resolver, including a local
-  directory.
-- So a cache folder shared by the worktrees could let a fresh worktree skip most of the cold
-  compile. The folder's location would come from a system property, never a path in the repository.
-- Unknowns for stage 2: whether Twirl and routes regenerate identically (Zinc hashes contents, so
-  this is likely), and the cache key across branches.
+**On sbt 1.x.** The build is on 1.9.6; the latest is 1.13.1 (2026-10-28). The upgrade costs about
+0.5 day and brings a newer Zinc. sbt 1's experimental remote cache (`pushRemoteCache`/
+`pullRemoteCache`) can keep `Compile`/`Test` outputs in a local folder shared by the worktrees, set by
+a system property and never a path in the repository. A fresh worktree might then skip most of its
+~3 min, ~2.5 GB cold compile. CI's `disk-cache: false` stays: setup-sbt's sbt 2 cache did nothing on
+sbt 1, and its post step failed (#358, #359).
 
-**sbt 2:**
-- The release is 2.0.0 (2026-06-14); the latest is 2.1.2 (2026-11-30).
-- **All tasks are cached** in a content-addressed, machine-wide disk cache, so it is shared by
-  worktrees when paths are relative. Compilation is included (`Compile / compile / cacheStores`).
-- `test` becomes incremental (it caches results); a full run is a separate command, which changes
-  CI's and the agents' semantics.
-- Remote cache: Bazel-compatible gRPC, and HTTP since 2.1.0 (`Global / remoteCache`), e.g. a
-  bazel-remote server, or GitHub's cache for the disk cache folder (10 GB limit).
-- The docs claim a 5–20× speedup for long builds. Whether Play's Twirl and routes tasks declare
-  their outputs, and so get cached, is unknown.
+**On sbt 2** (2.0.0 2026-06-14; 2.1.2 2026-11-30):
+- every task is cached in a content-addressed disk cache shared across the machine, compilation
+  included;
+- `test` becomes incremental;
+- remote cache over Bazel gRPC, or HTTP since 2.1;
+- the build definition moves to Scala 3; `BuildIdentity.scala` must also compile in the 2.13 tests;
+- the other plugins are ready: native-packager 1.13.0, scoverage 2.4.4, jmh 0.4.8; sbt-digest has
+  only 2.2.0-M1, and gatling-sbt 4.19+ needs a Gatling newer than our 3.8.4.
 
-**Plugin status for sbt 2** (Maven Central, `_sbt2_3` artifacts, 2026-11-30):
+The blocker is Play:
 
-| Plugin (ours) | For sbt 2 | Status |
+| Plugin | sbt 2 artifact | Status |
 |---|---|---|
-| Play `sbt-plugin` 3.0.12 | only 3.1.0-M5…M9 (2026-04-07…12); no final; Play 3.0.x is sbt 1 only | **blocker**: needs Play 3.1 |
-| sbt-native-packager 1.13.0 | 1.13.0 (2026-10-08) | ok |
-| sbt-scoverage 2.4.4 | 2.4.4 (2026-01-13) | ok |
-| sbt-digest 2.1.0 | 2.2.0-M1 (2026-04-10) only | milestone |
-| gatling-sbt 4.2.4 (Gatling 3.8.4) | 4.19.0+ (2026-07-20); 4.20.2 is from 2026-11-16, under two weeks old | needs a Gatling upgrade |
-| sbt-jmh 0.4.8 | 0.4.8 (2025-09-29) | ok |
+| Play `sbt-plugin` (ours 3.0.12) | 3.1.0-M5…M9 only (2026-04-07…12) | **blocked** until Play 3.1 is final |
 
-The build definition moves to Scala 3. That covers `extractDepSources`, `jsTest`,
-`deploymentManifest`, the Universal checks and `testGrouping`. `project/BuildIdentity.scala` is
-compiled by the build *and* by the 2.13 tests, so it must stay cross-compatible. File-producing
-tasks declare their outputs. All six CI workflows change, as do CLAUDE.md, workflow §4/§9 and
-`agent-check.py`: check whether sbt 2's runner leaves a server behind, since the script kills
-daemons at exit. Effort: **3–5 agent days**, after Play 3.1 is final and two weeks old.
+Effort is 3–5 agent days once that release is out.
 
 ## 6. Stage-2 measurement protocol
 
 **Conditions:**
-- One machine (the laptop), on AC power, holding the sbt lock, with nothing else running.
-- Temurin 17.0.9 and the direct launcher.
-- Docker up, with the image pulled.
-- `update`/`Test/update` done once beforehand, so the Coursier and Ivy caches are **warm**.
-  "Cold compile" means `target/` and `project/target/` are deleted and a new sbt JVM starts.
-- Each figure is the median of 3 runs, with the range.
-- The global sbt plugins are recorded, and each compile is measured once more with an empty global
-  base, since CI has none and passes at 2g.
-- Logs go to `target/checks/` (agent-check), and results into this file.
+- [ ] Hold the sbt lock **and** the heavy-run slot with its free-RAM check (≥ 5 GB for cold
+  compiles), when no other builder holds the slot (the two-builder rule).
+- [ ] Record free RAM and whether Defender's real-time scan covers `target/`.
+- [ ] Laptop on AC; Temurin 17.0.9; the direct launcher; Docker up with the image pulled.
+- [ ] Warm dependency caches (`update` and `Test/update` once).
+- [ ] A *cold compile* deletes only `target/scala-2.13` and `project/target`, which keeps
+  `target/checks/`; GC logs go to a folder outside `target/`.
+- [ ] Each figure is the median of 3, with the range.
+- [ ] Each compile also runs with an empty global sbt base.
 
-**A. Clean compile.** Launcher flags: `-Xlog:gc*:file=target/measure/gc-%p.log:time,uptime,level,tags`.
-Steps:
-1. `Compile/compile`, `Test/compile` and `Gatling/compile` as separate commands, timed.
-2. Peak *heap after GC* from the GC log.
-3. The lowest passing `-Xmx` by bisection over 1536/2048/2560/3072m.
-4. Per-package share: compile `Test` with `Test / unmanagedSources / excludeFilter` restricted to
-   one top package at a time (controllers, db, services, views, gatling, the rest).
-5. scalac's own view: `-Vstatistics` (per phase) and `-Yprofile-trace` (per compilation unit; check
-   that 2.13.17 emits it), plus scalacenter's scalac-profiling for implicit searches (tests H2).
+**A. Clean compile:**
+1. Time `Compile/compile` and `Test/compile` (Gatling is part of `Test`).
+2. Peak heap after GC, from `-Xlog:gc*`.
+3. The lowest passing `-Xmx`: 2048m first, then 2560m and 3g.
+4. Harness **plus one package** at a time (controllers, db, services, views, gatling, other).
+5. `-Vstatistics`; `-Yprofile-enabled -Yprofile-trace:<file>` per compilation unit; scalac-profiling
+   for implicit searches (H2).
 
-This step answers where the 2.5 GB goes: specs2 specs, Gatling, Twirl/routes or the main code.
+This answers where the heap goes: specs2 specs, Gatling, or Twirl, routes and the main code.
 
-**B. Incremental compile.** Change one example's text in:
-- a small pure spec (`views.HelpLinksSpec`);
-- the largest spec (`MutationAuthorizationSpec`);
-- a non-API line of `controllers.Secured`;
-- an API change in `db.scalikejdbc.Round`.
+**B. Incremental compile.** Edit one example in `views.HelpLinksSpec` and one in
+`MutationAuthorizationSpec`; edit a non-API line in `controllers.Secured`; make an API change to
+`db.scalikejdbc.Round`. Record the time and the number of files recompiled.
 
-Record the time and the number of recompiled files each time.
+**C. Run time:**
+- `testOnly` subsets: DB (`db.scalikejdbc.*`), app (10 controller specs) and pure;
+- `jsTest` alone;
+- the container's start-to-ready time;
+- JVM fork and discovery;
+- Play app starts;
+- one non-`sequential` DB spec, as is and made `sequential`.
 
-**C. Run time.**
-- One `testOnly` subset of each kind, with JUnit XML: db (`db.scalikejdbc.*`), app (10 controller
-  specs), and pure (`views.*` without app specs).
-- Split out the container: the start-to-ready time of `SharedTestDb` (Testcontainers' "started in"
-  log line), JVM fork and discovery (wall time minus suite times), and Play app starts (count and
-  time).
-- The concurrency effect: one non-`sequential` DB spec, run as is and with `sequential`.
-- Compare with §2's CI split.
+**D. Pilot:**
+- *Heap* is dominated by classpath loading on a few files, so port **one whole package** (about 40
+  files, e.g. `db/scalikejdbc`) to each variant.
+- *Time and ergonomics* use 8 specs: `views.BsFormHelpersSpec`, `views.HelpLinksSpec`,
+  `db.scalikejdbc.JurorImagesSpec`, `services.distribution.RoundDistributionJobSpec`,
+  `controllers.RoundEditPageSpec`, `security.SecurityHeadersSpec`, `controllers.PasswordStorageSpec`
+  and `controllers.MutationAuthorizationSpec`.
+- Variants: ScalaTest with Matchers, ScalaTest assertions-only, MUnit. Each is compiled alone (a
+  throwaway subproject, cold, then 5 warm compiles) against the specs2 originals, with and without
+  §5.1's base classes.
+- Example names and story tags are kept, and the silent-assertion guard is tried out (§4).
 
-**D. Pilot.** Port 8 specs on a throwaway branch:
-- pure: `views.BsFormHelpersSpec`, `views.HelpLinksSpec` (generated examples);
-- DAO: `db.scalikejdbc.JurorImagesSpec` (`AutoRollbackDb`);
-- service: `services.distribution.RoundDistributionJobSpec`;
-- app: `controllers.RoundEditPageSpec`;
-- CSRF and filters: `security.SecurityHeadersSpec`;
-- Mockito: `controllers.PasswordStorageSpec`, `controllers.MutationAuthorizationSpec` (the largest).
+**E. Cheaper levers.** A and B are repeated after each of: §5.1 items 1–5, sbt 1.13.x, and test-JVM
+heap 768m vs 1g.
 
-Port them to three variants: (1) ScalaTest `AnyWordSpec` + `MustMatchers`, (2) ScalaTest with
-assertions only, (3) MUnit. Compile each set *alone*, against the same harness: a throwaway `pilot`
-subproject, cold and then warm (5 clean compiles in one session). Compare time and peak heap with
-the specs2 originals compiled the same way, and with the originals after §5.1 item 2 (base classes).
-The examples must pass and must keep their names (story tags).
+**F. Fresh worktree, time to green.** From `git worktree add` to `Test/compile` plus
+`testOnly controllers.ContestFilesPageSpec`, measured with no cache, with the shared sbt 1 remote
+cache, and later with sbt 2's disk cache.
 
-**E. Cheaper alternatives, each measured with A and B against the baseline:**
-- §5.1 items 1–4 and 6;
-- sbt 1.13.x;
-- `Test / fork` and `Test / javaOptions` heap (768m vs 1g: run time and GC);
-- parallel execution only if the shared DB allows it. Today it doesn't: one container and
-  truncation.
-
-**F. Fresh worktree, time to green.** From `git worktree add` to the first targeted spec passing
-(`Test/compile` then `testOnly controllers.ContestFilesPageSpec`), measured three ways:
-1. with no cache;
-2. with the sbt 1 remote cache in a shared folder, pulled first;
-3. on an sbt 2 spike branch, once Play's sbt 2 plugin is usable, with the machine-wide disk cache.
+**Duration.** A alone is about 50 cold compiles at about 3 min, so A–F take **2–3 days of slot
+time** in idle batches, not half a day.
 
 ## 7. Decision criteria and the migration path
 
-- **Run time is not a reason to migrate.** That holds unless C measures the framework's overhead
-  above 10 % of the run; §2 bounds it under 2 %.
-- **Migrate** only if all of these hold:
-  - the pilot's ported files need **≥ 35 % less peak heap and ≥ 30 % less compile time** than the
-    specs2 originals *with base classes*;
-  - the specs2 specs' share of the cold `Test/compile` (from A's per-package numbers) makes that a
-    **≥ 25 % saving for the whole test compile**;
-  - after E, the cold `Test/compile` still misses the target: passing at `-Xmx2g` locally with heap
-    after GC ≤ 1.5 GB, and ≤ 150 s cold.
-- **MUnit over ScalaTest** only if MUnit's gain over ScalaTest's assertions-only variant is ≥ 15 %,
-  worth its ~5 more agent days.
-- **Split modules** if A shows the main code, Twirl and routes, or the non-web tests, as a large
-  share of the peak, and E doesn't reach the target.
-- **Phased migration** (both frameworks coexist; sbt runs every registered framework, and MUnit
-  already does):
-  1. The harness becomes neutral first (`AutoRollback` as a loan fixture for both).
-  2. New specs are written in the new framework from the decision day.
-  3. Port one package per PR (≤ ~40 files): pure, views, db, services, controllers, security.
-     Converter script first, then compile fixes. Example names and story tags are kept, and
-     `-Wnonunit-statement` (ScalaTest) is an error from the first PR.
-  4. A guard flags `import org.specs2` in finished packages.
-  5. specs2 and `play-specs2` go in the last PR.
-  6. testing practices §1 and §2 change in the same PRs.
+- **Run time** is no reason to migrate unless C shows the framework's overhead above 10 %; §2 bounds
+  it under 2 %.
+- **Migrate** only if all three hold:
+  - the ported package needs ≥ 35 % less peak heap and the 8 specs ≥ 30 % less compile time than
+    the specs2 originals *with base classes*;
+  - with A's per-package shares, that is a ≥ 25 % saving on the whole test compile;
+  - after E, the cold `Test/compile` still misses the target: passing at `-Xmx2g` with heap after
+    GC ≤ 1.5 GB, and ≤ 150 s cold.
+- **Incremental compiles (B):** a lever is worth keeping if it cuts the common case, editing one spec
+  or a non-API main line, by ≥ 30 %, or brings it under 20 s.
+- **MUnit over ScalaTest** only with ≥ 15 % more gain than ScalaTest assertions-only.
+- **Module split** if A shows the main code, Twirl and routes, or the non-web tests as a large share
+  and E misses the target.
+- **Path, if migrating** (both frameworks run side by side; MUnit already does):
+  1. a neutral `AutoRollback` loan fixture;
+  2. new specs in the new framework;
+  3. one package per PR, converter script first, names and tags kept, the scoped silent-assertion
+     guard on from the first PR;
+  4. a guard against `import org.specs2` in finished packages;
+  5. specs2 removed last;
+  6. testing practices §1–§2 updated alongside.
+- **Review cost:** about 10 port PRs, each with a full review and thread cycle, are part of the
+  effort figure. JUnit XML (CI) and Allure (browser tests only) are framework-neutral.
 
 ## 8. Recommended order (default)
 
-The coordinator's proposed order is confirmed, with three corrections: measure the baseline first,
-treat sbt 2 as blocked by Play rather than "when plugins are ready", and add sbt 1's remote cache as
-the cheap worktree step.
+1. §0's docs fix now.
+2. Stage-2 baseline (A–C) on master, so later gains are attributed.
+3. §5.1, then sbt 1.13.x, then the shared sbt 1 remote cache (F), each measured.
+4. The pilot (D), then the decision by §7.
+5. The module split only if still needed, or for its architecture. The untangling can start
+   earlier as ordinary refactoring.
+6. sbt 2 after Play 3.1 is final and two weeks old, with Gatling upgraded.
 
-1. **Now:** §0 (heap docs). Independent of everything else.
-2. **Stage-2 baseline** (A–C) on the current master, so that each later step's gain is attributed.
-3. **Cheap levers, each measured:** §5.1 items 1–4 and 6, then sbt 1.13.x, then the shared sbt 1
-   remote cache for worktrees (F).
-4. **Framework pilot** (D), then the decision by §7.
-5. **Module split** only if the target is still missed, or for its own architectural value. The
-   untangling (§5.2) can start earlier as ordinary refactoring.
-6. **sbt 2** after Play 3.1 (with its sbt 2 plugin) is final and two weeks old, and Gatling is
-   upgraded. A module split done before it makes sbt 2's per-module caching more useful, but sbt 2
-   is not a reason to split.
+## 9. Open questions for the maintainer (recommended defaults)
 
-## 9. Open questions for the maintainer (each with a recommended default)
-
-- **Q1.** Should CI's sbt heap rise from 2g to 2560m for headroom? *Default: yes, in the §0 PR. The
-  runners have 16 GB.*
-- **Q2.** Is the target in §7 (passing at `-Xmx2g` locally, ≤ 150 s cold) the right one? *Default:
-  yes.*
-- **Q3.** May stage 2 take the test slot for about half a day (A–F, 3 runs each)? *Default: yes, as
-  one batch when the queue is idle.*
-- **Q4.** May §5.1 items 1–3 (unused dependencies, base classes, Gatling out of `Test`) go ahead
-  before the framework decision, since they help under any choice? *Default: yes, as one PR after
+- **Q1.** Raise CI's sbt heap from 2g? *Default: no, while CI passes; revisit after A3.*
+- **Q2.** Is §7's target (pass at 2g, ≤ 150 s cold) right? *Default: yes.*
+- **Q3.** May stage 2 take the heavy-run slot for 2–3 days of idle batches? *Default: yes, one
+  part (A–F) per idle window.*
+- **Q4.** May §5.1 items 1–3 go ahead before the framework decision? *Default: yes, one PR after
   baseline A.*
-- **Q5.** If a migration is justified, which target? *Default: ScalaTest `AnyWordSpec` with
-  assertions only, unless MUnit wins by §7's margin. It keeps the spec structure and has a Play 3 /
-  Scala 3 module.*
-- **Q6.** Is the module split wanted for architecture regardless of the numbers? *Default: no;
-  decide after stage 2.*
-- **Q7.** sbt 1's remote cache in a local shared folder for worktrees, configured by a system
-  property? *Default: try it in stage 2 (F); adopt it if a fresh worktree reaches green in under
-  half the time.*
-- **Q8.** sbt 2 and Play 3.1: track them, and start a spike when Play 3.1.0 is final? *Default:
-  yes; no work before.*
+- **Q5.** If migrating, to what? *Default: ScalaTest `AnyWordSpec` assertions-only, unless MUnit
+  wins by §7's margin.*
+- **Q6.** Is the module split wanted for architecture regardless? *Default: no; decide after stage
+  2.*
+- **Q7.** Adopt sbt 1's remote cache in a shared local folder? *Default: yes, if F halves a fresh
+  worktree's time to green.*
+- **Q8.** sbt 2? *Default: track it; spike when Play 3.1.0 is final.*
 
 ## Sources (accessed 2026-11-30)
 
-- Artima, "How the Use of Scala's Features Affects Compile Time", 2013-02-12, by ScalaTest's
-  author: https://www.artima.com/articles/how-the-use-of-scalas-features-affects-compile-time
-- Maven Central listings (the versions and dates above): `org/specs2/specs2-core_2.13`,
-  `specs2-core_3`, `org/scalatest/scalatest_3`, `org/scalameta/munit_2.13`,
-  `org/scalatestplus/play/scalatestplus-play_3`, `org/playframework/sbt-plugin_sbt2_3`,
-  `org/scala-sbt/sbt`, and the `_sbt2_3` artifacts of the plugins in §5.3.
-- scalatestplus-play README (Play 3.0 → 7.0.x): https://github.com/playframework/scalatestplus-play
-- sbt 2 caching: https://www.scala-sbt.org/2.x/docs/en/concepts/caching.html; sbt 2 changes:
+- Artima, "How the Use of Scala's Features Affects Compile Time", 2013-02-12:
+  https://www.artima.com/articles/how-the-use-of-scalas-features-affects-compile-time
+- Maven Central listings for the versions and dates above (specs2, ScalaTest, MUnit,
+  scalatestplus-play, sbt, and the plugins' `_sbt2_3` artifacts).
+- scalatestplus-play: https://github.com/playframework/scalatestplus-play
+- sbt 2 caching and changes: https://www.scala-sbt.org/2.x/docs/en/concepts/caching.html,
   https://www.scala-sbt.org/2.x/docs/en/changes/sbt-2.0-change-summary.html
-- MUnit in the Scala Toolkit: https://docs.scala-lang.org/toolkit/testing-intro.html. Claims that
-  MUnit compiles faster are secondary tutorials without numbers (thin evidence).
-- In this repository: play-specs2 3.0.7 and specs2 4.20.9 sources (`target/dep-sources`), CI run
-  46406256002's JUnit XML and log, and the agent-check logs of 2026-11-30 (not committed).
+- MUnit in the Scala Toolkit: https://docs.scala-lang.org/toolkit/testing-intro.html
+- Local, not committed: dep-sources (play-specs2 3.0.7, specs2 4.20.9), CI run 46406256002's JUnit
+  XML, and agent-check logs of 2026-11-30.
