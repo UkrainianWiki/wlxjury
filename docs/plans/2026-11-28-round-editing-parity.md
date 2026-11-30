@@ -66,7 +66,9 @@ visibility for admins and organizers. Changes remain admin-only.
    from the stacked branch); see the roadmap's
    [Before any production deploy of 26.11.18](2026-11-02-roadmap.md#before-any-production-deploy-of-261118).
 
-**As built after the decisions.** Saving a list round writes an immutable source version: one
+**As built after the decisions.** Saving a list round writes an immutable source version (one
+exception since R3a, V121: a file recorded as `unknown`, its first upload not checked, becomes
+`eligible`, `early`, `late` or `no_time` once a later fill learns it): one
 `round_source` row and a `round_source_input` row per non-empty line, `unreadable`, `duplicate` (the
 title of an earlier line) or `pending`. The round's fill job, pinned to the version, starts with a
 `resolve` phase: `prepare` looks the next pending lines up on Commons outside any transaction
@@ -214,11 +216,31 @@ later fill can take them). The resolve step gives a list's files the disposition
 per-file exception). Counts: the fill's state (`Pruned.uploads`: early, late, unknown, the first 100
 unknown titles; the job's details and status line), the review page (the rule's days and timezone,
 the counts: a list's from its dispositions, any other round's from its latest fill), the list's
-statuses ("Not eligible: uploaded before/after the contest period", "Upload time unknown"). The
+statuses ("Not eligible: uploaded before/after the upload dates", "Upload time not checked yet", "No
+upload time on Commons"). The
 lookups are by primary key (`images`, `round_source_file`) and the `uploads` phase's reads go through
 `category_members (category_id, page_id)` and `round_image`'s primary key: no new index. A top N
 reports the files the rule left out while ranking its first N + 1 (each once). Not in R3a: the MIME
 allowlist, uploader COI matching and capture date (R3b).
+
+*After the review of 2026-11-30:* **which files are looked up again**: the round's source files whose
+first upload is not checked yet (the contest's category, the previous rounds' files, a list's
+`unknown` files), at the start of each later fill or re-apply. Not rechecked: a file Commons answered
+with no upload time (a checked row with `first_upload_ms` NULL: its own status, `no_time`, "No upload
+time on Commons", counted apart from "not checked yet" in `Pruned.uploads.noTime`, the job's counts,
+the review page and a list's dispositions; a hard block, never late), and a file added through
+**Add extra files** (checked when added; one left out is reported and added again by the admin).
+**Extras obey the date rule** (user, 2026-11-30: decided as built). A fill whose lookup Commons
+answers not at all (every batch failed) fails at its cursor with `job.error.first.uploads`, as root's
+backfill does, and Retry resumes there; a partial failure goes on. Count new files and the cut list
+report the candidates not checked yet (the fill looks them up first and may take them), and a top N
+with a date rule is refused on save while its ranked files include any
+(`round.upload.topn.unchecked`: root's Check first uploads, or no date rule). The API's contest JSON
+carries `uploadFirstDay`, `uploadLastDay` and `timezone`; they are read-only there (create and update
+ignore them; the derived Tapir schema shares one case class for input and output, so they stay in the
+input schema, documented as ignored in `docs/api.md`). A contest whose stored timezone this Java
+doesn't know reads as `Europe/Kyiv`, its older name `Europe/Kiev` on old time zone data, else UTC,
+logged once.
 
 **V121 deploy notes.** Columns on `contest_jury` and `round` added instantly, and the
 `round_source_file` disposition CHECK replaced in one statement (a copy of that small table). V120 is
