@@ -208,17 +208,29 @@ object RoundChanges {
       "changed" -> JsObject(changes.map { case (f, from, to) => f -> (stored("from", from) ++ stored("to", to)) })) ++
       topImagesBasis.filter(_ => changes.exists(c => CutFields(c._1))).fold(Json.obj())(b => Json.obj(TopImagesBasis -> b))
 
+  /** An action of the save that is no stored setting, as an entry's change (R6a: "Also add these files to the
+    * contest's files", [[ToContestFields]]): from nothing to yes.
+    */
+  def action(field: String): (String, JsValue, JsValue) = (field, JsNull, JsBoolean(true))
+
+  /** The change log's names of R6a's choices: a list source's files, and the extra files, also added to the
+    * contest's files.
+    */
+  val ToContestFields: Seq[String] = Seq("listToContest", "extrasToContest")
+
   /** Writes the entry, if anything changed and an account did it: its id. A changed track label is
     * an entry of its own ([[ContestChangeJdbc.RoundTrackChanged]], with the same path), after the
     * entry of the other settings, if any: the id of the first written.
     */
   def record(kind: String, before: Option[Snapshot], round: Round, after: Snapshot, actorId: Option[Long], path: String,
-      topImagesBasis: Option[JsObject] = None, extra: JsObject = Json.obj(), comment: Option[String] = None)(implicit
+      topImagesBasis: Option[JsObject] = None, extra: JsObject = Json.obj(), comment: Option[String] = None,
+      actions: Seq[(String, JsValue, JsValue)] = Nil)(implicit
       session: DBSession): Option[Long] = {
     require(ContestChangeJdbc.RoundSettingKinds.contains(kind) && kind != ContestChangeJdbc.RoundTrackChanged,
       "not a round settings kind")
     require(Path.All.contains(path), "unknown round change path")
-    val (track, others) = diff(before, after).partition(_._1 == TrackField)
+    // `actions` (the save's choices that are no stored setting, R6a [[action]]) as changes of the main entry
+    val (track, others) = (diff(before, after) ++ actions).partition(_._1 == TrackField)
     // `extra` (what the change did besides its settings, R4) writes the main entry even with no setting changed
     def write(k: String, changes: Seq[(String, JsValue, JsValue)], more: JsObject = Json.obj(), text: Option[String] = None) =
       actorId.filter(_ => changes.nonEmpty || more.fields.nonEmpty).map { actor =>
@@ -235,23 +247,23 @@ object RoundChanges {
     * exception from `writes` rolls the entry back with them.
     */
   def logged[A](roundId: Long, actorId: Option[Long], kind: String, path: String,
-      topImagesBasis: Option[JsObject] = None, extra: JsObject = Json.obj(), comment: Option[String] = None)(writes: => A)(
-      implicit session: DBSession): A = {
+      topImagesBasis: Option[JsObject] = None, extra: JsObject = Json.obj(), comment: Option[String] = None,
+      actions: Seq[(String, JsValue, JsValue)] = Nil)(writes: => A)(implicit session: DBSession): A = {
     val before = actorId.flatMap(_ => snapshot(roundId))
     val result = writes
     for (b <- before; (round, after) <- snapshot(roundId))
-      record(kind, Some(b._2), round, after, actorId, path, topImagesBasis, extra, comment)
+      record(kind, Some(b._2), round, after, actorId, path, topImagesBasis, extra, comment, actions)
     result
   }
 
   /** A new round's entry ([[ContestChangeJdbc.RoundCreated]]): its settings, read in the creating
     * transaction.
     */
-  def recordCreated(roundId: Long, actorId: Option[Long], topImagesBasis: Option[JsObject] = None)(implicit
-      session: DBSession): Option[Long] =
+  def recordCreated(roundId: Long, actorId: Option[Long], topImagesBasis: Option[JsObject] = None,
+      actions: Seq[(String, JsValue, JsValue)] = Nil)(implicit session: DBSession): Option[Long] =
     actorId.flatMap { _ =>
       snapshot(roundId).flatMap { case (round, after) =>
-        record(ContestChangeJdbc.RoundCreated, None, round, after, actorId, Path.Create, topImagesBasis)
+        record(ContestChangeJdbc.RoundCreated, None, round, after, actorId, Path.Create, topImagesBasis, actions = actions)
       }
     }
 }

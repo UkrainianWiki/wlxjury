@@ -326,8 +326,11 @@ libraryDependencies ++= Seq(
   "com.nimbusds" % "oauth2-oidc-sdk" % NimbusOAuthVersion,
   "org.playframework" %% "play-mailer" % PlayMailerVersion,
   "org.playframework" %% "play-mailer-guice" % PlayMailerVersion,
-  // 2.0.0, the version scalawiki-wlx brings and the one that runs
-  "com.github.tototoshi" %% "scala-csv" % "2.0.0",
+  // CSV reading and writing (controllers.Csv, services.distribution.RoundListCsv): FastCSV 4.4.1 (MIT, no
+  // dependencies; released 2026-11-08), the maintainer's choice of 2026-11-30 (#258): a single-pass reader with
+  // explicit limits, an unclosed quote refused (allowUnclosedQuote(false)), and the exports' bytes unchanged.
+  // scala-csv is no longer a direct dependency; scalawiki-wlx still brings it (2.0.0) for its own code.
+  "de.siegmar" % "fastcsv" % "4.4.1",
   // ImageIO needs a WebP reader to resize Commons images for the thumbnail cache.
   "com.twelvemonkeys.imageio" % "imageio-webp" % "3.15.3",
   "uk.org.lidalia" % "sysout-over-slf4j" % "1.0.2",

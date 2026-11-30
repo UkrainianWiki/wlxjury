@@ -71,7 +71,9 @@ class RoundService @Inject() (
       topImagesBasis: Option[JsObject] = None,
       // the file source chosen on the form (R1), and a list source's text, checked by the round's fill
       explicitSource: Option[String] = None,
-      sourceList: Option[String] = None
+      sourceList: Option[String] = None,
+      // "Also add these files to the contest's files" (R6a), for the list source and the extra files
+      toContest: RoundService.ToContest = RoundService.ToContest()
   ): Submitted =
     submitToken.flatMap(submitted(_, round.contestId)) match {
       case Some(existing) => resubmitted(existing)
@@ -90,7 +92,8 @@ class RoundService @Inject() (
           jurors.isEmpty || round.distribution <= jurors.size,
           s"${round.distribution} jurors per image, but only ${jurors.size} jurors selected"
         )
-        insert(configuredRound, jurors, submitToken, createdBy, titles, review, topImagesBasis, explicitSource, sourceList) match {
+        insert(configuredRound, jurors, submitToken, createdBy, titles, review, topImagesBasis, explicitSource, sourceList,
+            toContest) match {
           case Left(existing) => resubmitted(existing)
           case Right((created, job)) =>
             logger.info(
@@ -147,7 +150,8 @@ class RoundService @Inject() (
       review: Boolean,
       topImagesBasis: Option[JsObject],
       explicitSource: Option[String],
-      sourceList: Option[String]
+      sourceList: Option[String],
+      toContest: RoundService.ToContest
   ): Either[Round, (Round, Job)] = {
     val number = dao.countByContest(round.contestId) + 1
     try
@@ -171,12 +175,13 @@ class RoundService @Inject() (
         // its source version (a list's lines, looked up by the fill), under the round's lock, before the job
         // that is pinned to it; no image is locked here
         val job = enqueueOrFail(created, completingCreation = true, createdBy, titles, distributeAfter = !review,
-          topNChecked = topImagesBasis.isDefined, underLocks = { s =>
+          topNChecked = topImagesBasis.isDefined, toContest = toContest, underLocks = { s =>
             explicitSource.foreach(mode =>
               RoundSourceSnapshot.write(created.getId, created.contestId, createdBy.get, mode, sourceList)(s))
           })
-        // its settings as written, in the round's settings log (RoundChanges), with the round
-        RoundChanges.recordCreated(created.getId, createdBy, topImagesBasis)
+        // its settings as written, in the round's settings log (RoundChanges), with the round, and the files
+        // also added to the contest's files (R6a) as the job's params have it
+        RoundChanges.recordCreated(created.getId, createdBy, topImagesBasis, RoundService.ToContest.logged(job))
         (created, job)
       })
     catch {
@@ -220,6 +225,9 @@ class RoundService @Inject() (
       // its top N checked by the round form (the cut picker's `topImagesBasis`): the job's Rank step
       // checks it again, the votes frozen (RoundDistributionHandler.cutInTie)
       topNChecked: Boolean = false,
+      // "Also add these files to the contest's files" (R6a): a param for the list source's files, if the job
+      // reads a list, and for `titles`, if any
+      toContest: RoundService.ToContest = RoundService.ToContest(),
       underLocks: DBSession => Unit = _ => ()
   )(implicit session: DBSession): Job = {
     val distribute = mode == RoundDistributionHandler.Mode.Distribute
@@ -284,7 +292,11 @@ class RoundService @Inject() (
           "settings" -> RoundService.distributionSettings(round, previous)
         ) ++ sourceId.fold(Json.obj())(id => Json.obj("sourceId" -> id)) ++
           sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) } ++ (if (titles.isEmpty) Json.obj()
-              else Json.obj("titles" -> titles, "titleCount" -> titles.size, "listOnly" -> listOnly)),
+              else Json.obj("titles" -> titles, "titleCount" -> titles.size, "listOnly" -> listOnly)) ++
+          (if (toContest.list && sourceId.isDefined) Json.obj(RoundDistributionHandler.ListToContestParam -> true)
+           else Json.obj()) ++
+          (if (toContest.extras && titles.nonEmpty) Json.obj(RoundDistributionHandler.ExtrasToContestParam -> true)
+           else Json.obj()),
         state = state,
         progress = Progress(unit = Some("images")),
         createdBy = createdBy
@@ -324,7 +336,9 @@ class RoundService @Inject() (
       createdBy: Option[Long] = None,
       titles: Seq[String] = Nil,
       newFiles: Boolean = true,
-      topUpWaiting: Boolean = false
+      topUpWaiting: Boolean = false,
+      // "Also add these files to the contest's files" (R6a), for `titles`
+      extrasToContest: Boolean = false
   ): DistributionStart = {
     val round = dao.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
     // not while a change of its files is half applied (R4: its source edit failed after saving it): its Retry first
@@ -392,9 +406,17 @@ class RoundService @Inject() (
                 distributeAfter = distributeAfter, fromReview = round.inReview,
                 // the waiting files are topped up by the distribute after the fill: only a distributed round's
                 topUpWaiting = topUpWaiting && distributeAfter && !round.distributing && round.distribution > 0,
+                toContest = RoundService.ToContest(extras = extrasToContest),
                 underLocks = s => before = if (round.distributing) RoundChanges.snapshot(roundId)(s).map(_._2) else None)
               for (b <- before; (r, after) <- RoundChanges.snapshot(roundId))
                 RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), r, after, createdBy, RoundChanges.Path.Reinstate)
+              // "Also add these files to the contest's files" (R6a), as the queued job's params have it: logged only
+              // with a job that does it, in its transaction (a refused or resumed distribution logs nothing)
+              val toContest = RoundService.ToContest.logged(queued)
+              if (toContest.nonEmpty) RoundChanges.snapshot(roundId).foreach { case (r, now) =>
+                RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(now), r, now, createdBy, RoundChanges.Path.Edit,
+                  actions = toContest)
+              }
               queued
             }
           }
@@ -579,7 +601,8 @@ class RoundService @Inject() (
   def reapplyFilters(updated: Round, createdBy: Option[Long], titles: Seq[String] = Nil,
       alsoWrite: DBSession => Unit = _ => (), topImagesBasis: Option[JsObject] = None,
       explicitSource: Option[String] = None,
-      sourceList: Option[String] = None): RoundService.ReviewDistribution =
+      sourceList: Option[String] = None,
+      toContest: RoundService.ToContest = RoundService.ToContest()): RoundService.ReviewDistribution =
     dao.findById(updated.getId) match {
       case None => RoundService.ReviewDistribution.NotInReview
       case Some(stored) =>
@@ -607,7 +630,7 @@ class RoundService @Inject() (
               enqueueOrFail(configured,
                 completingCreation = true, createdBy, titles, fromReview = !failedCreation,
                 requireInReview = !failedCreation, reapply = true,
-                topNChecked = topImagesBasis.isDefined,
+                topNChecked = topImagesBasis.isDefined, toContest = toContest,
                 underLocks = { s =>
                   // read again under the round's lock
                   if (failedCreation && !Round.findById(roundId).exists(RoundService.failedListCreation(_)(s)))
@@ -621,9 +644,12 @@ class RoundService @Inject() (
                     RoundSourceSnapshot.write(roundId, configured.contestId, createdBy.get, mode, sourceList)(s)
                   }
                   // what the filters and the caller's writes change, in the round's settings log
-                  // (RoundChanges), committed only with them and the job
+                  // (RoundChanges), committed only with them and the job; "Also add" for the list as the job's
+                  // params will have it: the round's source after the write above, a kept list source too
+                  val listSource = DistributionSource.currentSource(roundId)(s).exists(_._2 == "list")
                   RoundChanges.logged(roundId, createdBy, ContestChangeJdbc.RoundFiltersReapplied,
-                    RoundChanges.Path.Reapply, topImagesBasis) {
+                    RoundChanges.Path.Reapply, topImagesBasis,
+                    actions = toContest.logged(list = listSource, extras = titles.nonEmpty)) {
                     Round.updateFilters(roundId, configured)(s)
                     // the caller's other changes (the form's name, score rule), committed only with the job
                     alsoWrite(s)
@@ -741,6 +767,28 @@ class RoundService @Inject() (
 
 object RoundService {
   final case class SourceRefused() extends RuntimeException
+
+  /** "Also add these files to the contest's files" (R6a, the maintainer's decision of 2026-11-30), each
+    * unticked by default: the files a round takes from its list source (`list`) or as its extra files
+    * (`extras`, "Add files") are also linked into the contest's files, by the job that admits them
+    * ([[RoundDistributionHandler.ListToContestParam]], [[RoundDistributionHandler.ExtrasToContestParam]]).
+    */
+  final case class ToContest(list: Boolean = false, extras: Boolean = false) {
+
+    /** The change log's entries of the choices that apply: a list source chosen, extra files given. */
+    def logged(list: Boolean, extras: Boolean): Seq[(String, play.api.libs.json.JsValue, play.api.libs.json.JsValue)] =
+      Seq((this.list && list) -> RoundChanges.ToContestFields.head, (this.extras && extras) -> RoundChanges.ToContestFields(1))
+        .collect { case (true, field) => RoundChanges.action(field) }
+  }
+
+  object ToContest {
+
+    /** The change log's entries of a queued job's choices, as its params have them. */
+    def logged(job: Job): Seq[(String, play.api.libs.json.JsValue, play.api.libs.json.JsValue)] =
+      ToContest((job.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].contains(true),
+        (job.params \ RoundDistributionHandler.ExtrasToContestParam).asOpt[Boolean].contains(true))
+        .logged(list = true, extras = true)
+  }
 
   /** `stored` with the settings that choose a round's files taken from `edited` ([[Round.updateFilters]]'
     * columns), the rest kept: the merge of "Re-apply filters", of the source preview of a distributed
@@ -948,6 +996,14 @@ object RoundService {
   def latestFillJob(round: Round): Option[Job] =
     JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
       RoundDistributionHandler.Mode.Fill, DistributionSource.currentSource(round.getId).map(_._1))
+
+  /** The round's latest fill of any kind (of its source, or of extra files alone, which pins no version), done
+    * or not: the job whose "Also add these files to the contest's files" (R6a) the review page reports; the
+    * distribute a fill queues links nothing ([[RoundDistributionHandler.distributeParams]] drops the choice).
+    */
+  def latestAnyFill(round: Round): Option[Job] =
+    JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
+      RoundDistributionHandler.Mode.Fill)
 
   /** The round's jurors as the review page shows them, active and stopped ids
     * ([[services.distribution.RoundRebalanceService.signature]]'s form): its Distribute posts it back.

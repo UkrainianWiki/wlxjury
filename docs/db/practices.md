@@ -407,6 +407,14 @@ other order, and a save and a fill of one round never run together (the round's 
 active job). Recording first uploads (the resolve step, an import, "Add files", the backfill) locks
 only `images` rows, in page order and in one set with the files the step locks anyway, before it
 inserts any, never the files' rounds: upload facts are not round membership.
+"Also add these files to the contest's files" (R6a, `RoundDistributionHandler.alsoToContest`,
+`ImageService.linkToContest`): a fill's Distribute step (a list source) or List step (extra files)
+links the files it admits after their `images` rows and before the round's own rows: `job` → `round`
+→ `images` → `category` (the contest's own, added if missing; a concurrent add's duplicate key is read
+again) → `category_members` (a switching contest's previous files copied) → `contest_jury` (the
+contest's row, only when it switches to its own category) → `category_members` (the links) → `vote` →
+`round_image`. An import takes `images` → `category_members` too, and its queueing writes `category`
+and `contest_jury` with no round held, so neither waits on the other in the opposite order.
 A source preview (R2b, `round_source_preview`) has its own dedupe key, so it runs beside a fill of the
 round: "a save and a fill never run together" does not cover it, and its writes are only its job and
 its list's proposed version (V120, `round_source.preview_job_id`, never the round's current source).

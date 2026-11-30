@@ -90,7 +90,13 @@
         }
     }
 
-    <ul class="list-unstyled mb-2" id="round-review-added">
+    @for(p <- r.toContest) {
+        <p class="mb-1" id="round-review-to-contest">@if(p.toContestShared) {@Messages("round.review.to.contest.shared")} else {@Messages("round.review.to.contest", p.toContest)}</p>
+    }
+        @* R6a: its files as CSV (page ids, titles, a filename column to upload as a list, how added, source,
+       disqualification); no votes *@
+    <p class="mb-1"><a id="round-review-entries" href="@routes.RoundSourceController.entries(r.round.getId)" download>@Messages("round.entries.download")</a> @snippets.helpLink("round-entries")</p>
+        <ul class="list-unstyled mb-2" id="round-review-added">
     @for(how <- RoundImageJdbc.AddedHow.All; n <- r.addedHow.get(how) if n > 0) {
         <li>@Messages(s"round.review.added.$how", n)</li>
     }

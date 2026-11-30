@@ -41,7 +41,7 @@ class ImageService @Inject() (
     val listed = ImportSource.titles(titles)
     var list: ImageService.ListCopy = ImageService.ListCopy.Own
     val started = start { implicit session =>
-      val categoryId = CategoryJdbc.findOrInsert(ImageService.ownCategory(contest.getId))
+      val categoryId = ImageService.ownCategoryId(contest.getId)
       val params =
         ImportParams(contest.getId, Mode.Import, source, Some(categoryId), listed, ContestKind.monumentIdTemplate(contest))
       val job = jobs.enqueue(imageImport.newJob(params, createdBy))
@@ -60,7 +60,7 @@ class ImageService @Inject() (
         }
         val images = if (listed.isEmpty) Some(source) else current.flatMap(_.images)
         ContestJuryJdbc.setImagesSource(contest.getId, images)
-        ContestJuryJdbc.setCategory(contest.getId, categoryId)
+        ImageService.setOwnCategory(contest.getId, categoryId)
       }
       job
     }
@@ -130,6 +130,62 @@ object ImageService {
     * (whose category is by its title) has it.
     */
   def ownCategory(contestId: Long): String = s"#contest $contestId"
+
+  /** The id of the contest's own category, added if it has none yet (the one call that adds a contest's
+    * category: security.CategoryOwnershipGuardSpec).
+    */
+  private def ownCategoryId(contestId: Long, attempts: Int = 2)(implicit session: DBSession): Long =
+    try CategoryJdbc.findOrInsert(ImageService.ownCategory(contestId))
+    catch {
+      // two transactions adding it at once (two rounds' fills linking files, R6a; an import): the second's
+      // insert waits for the first and fails on the unique title; the row is there now, read again
+      case _: java.sql.SQLIntegrityConstraintViolationException if attempts > 1 => ownCategoryId(contestId, attempts - 1)
+    }
+
+  /** Makes the contest's own category `categoryId` its list of files (the one call that sets it). */
+  private def setOwnCategory(contestId: Long, categoryId: Long)(implicit session: DBSession): Unit =
+    ContestJuryJdbc.setCategory(contestId, categoryId)
+
+  /** What [[linkToContest]] did: the contest's category and the files it newly linked; or, refused, nothing. */
+  sealed trait ContestLink
+  object ContestLink {
+    final case class Linked(categoryId: Long, linked: Int, switched: Boolean) extends ContestLink
+
+    /** Not linked: the contest's files are a category it may not make its own (blank-titled or another
+      * contest's too, [[CategoryLinkJdbc.mayCopyFrom]]): switching would drop its other files.
+      */
+    case object Shared extends ContestLink
+  }
+
+  /** Links the files `pageIds` (each with an `images` row) into contest `contestId`'s files, as an import
+    * links the files it writes (R6a, the maintainer's decision of 2026-11-30: a round's "Also add these
+    * files to the contest's files"): into its own category ([[ownCategory]]); a contest with none yet is
+    * switched to its own first, as an import switches it ([[ImageService.importFilesWithList]]: the files
+    * of its previous category copied), unless that copy is refused ([[ContestLink.Shared]]: the contest
+    * would lose its other files, so nothing is linked). In the caller's transaction: a round's fill step,
+    * after the round and the files and before the round's `vote` and `round_image` rows; here `category` (its
+    * own, added if missing), `category_members` (the copy), the contest's row, `category_members` (the links)
+    * (db practices §7.1). The caller invalidates the region and country counts of the category after commit
+    * ([[RegionCountCache.invalidateCategory]]). Unlike an import, the files' country categories are not added
+    * (an import reads them from Commons with the files; these come from a round's lookup without them), so a
+    * linked file joins the contest's country counts and filters only once an import of the contest reads it.
+    */
+  def linkToContest(contestId: Long, pageIds: Seq[Long])(implicit session: DBSession): ContestLink =
+    if (pageIds.isEmpty) ContestLink.Linked(0L, 0, switched = false)
+    else {
+      val current = ContestJuryJdbc.findById(contestId).flatMap(_.categoryId)
+      val isOwn = current.exists(id => CategoryJdbc.titleOf(id).contains(ImageService.ownCategory(contestId)))
+      // a category it may not take as its own: nothing written (not even its own category's row)
+      if (!isOwn && current.exists(from => !CategoryLinkJdbc.mayCopyFrom(from, contestId))) ContestLink.Shared
+      else {
+        val own = if (isOwn) current.get else ownCategoryId(contestId)
+        val switch = !current.contains(own)
+        current.filter(_ => switch).foreach(from => CategoryLinkJdbc.copyIgnore(from, own, contestId))
+        if (switch) setOwnCategory(contestId, own)
+        // the links this transaction added, as its inserts count them (another fill's concurrent links not)
+        ContestLink.Linked(own, CategoryLinkJdbc.linkCounted(own, pageIds), switch)
+      }
+    }
 
   /** The fetched images that are stored already but changed: those
     * [[db.scalikejdbc.ImageJdbc.update]] has something to write for. Compared on the fields
