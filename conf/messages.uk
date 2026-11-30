@@ -2185,6 +2185,7 @@ help.more.authors-list = Докладніше про список авторів
 help.more.root = Докладніше про те, що може лише root
 help.more.contest-settings = Докладніше про налаштування конкурсу
 help.more.normalize-authors = Докладніше про нормалізацію збережених авторів
+help.more.first-uploads = Докладніше про перевірку перших завантажень
 
 round.review.rating.changed = Налаштування оцінювання змінилися з часу відкриття сторінки. Перевірте їх перед розподілом.
 
@@ -2239,3 +2240,12 @@ round.source.status.deleted=Позначено як вилучений на Ві
 round.source.summary.legacy=Джерело: не записано (файли туру вибрано його фільтрами)
 round.filters=Фільтри
 round.extra.files=Додати додаткові файли
+uploads.backfill.start=Перевірити перші завантаження
+uploads.backfill.queued=Перевірку перших завантажень поставлено в чергу (завдання {0}).
+uploads.backfill.running=Перевірка вже виконується (завдання {0}).
+uploads.backfill.status=Перевірка перших завантажень (завдання {0})
+uploads.backfill.coverage=Час першого завантаження відомий для {0} файлів, невідомий для {1}; ще не перевірено: {2}.
+job.error.first.uploads=Commons не відповів на перевірку перших завантажень (код {0}). Повторіть пізніше: перевірка продовжиться з того місця, де зупинилася.
+job.count.first.uploads.unchecked=перших завантажень не перевірено: {0}
+job.count.first.uploads.recorded=перших завантажень записано: {0}
+job.count.first.uploads.unanswered=без відповіді Commons: {0}

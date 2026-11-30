@@ -2209,6 +2209,7 @@ help.more.authors-list = More about the authors list
 help.more.root = More about what only root can do
 help.more.contest-settings = More about contest settings
 help.more.normalize-authors = More about normalizing stored authors
+help.more.first-uploads = More about checking first uploads
 
 round.review.rating.changed = The rating settings changed since this page was opened. Check them again before distributing.
 
@@ -2263,3 +2264,12 @@ round.source.status.deleted=Marked deleted on Commons
 round.source.summary.legacy=Source: not recorded (the round''s filters chose its files)
 round.filters=Filters
 round.extra.files=Add extra files
+uploads.backfill.start=Check first uploads
+uploads.backfill.queued=First upload check queued (job {0}).
+uploads.backfill.running=First upload check is already running (job {0}).
+uploads.backfill.status=First upload check (job {0})
+uploads.backfill.coverage=First upload time known for {0} files, unknown for {1}; {2} not yet checked.
+job.error.first.uploads=Commons did not answer the first upload check (reference {0}). Retry later: it goes on from where it stopped.
+job.count.first.uploads.unchecked={0} first uploads not checked
+job.count.first.uploads.recorded={0} first uploads recorded
+job.count.first.uploads.unanswered={0} not answered by Commons

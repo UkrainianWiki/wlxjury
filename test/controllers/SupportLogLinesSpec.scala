@@ -20,10 +20,11 @@ class SupportLogLinesSpec extends PlaySpecification with PlayTestDb {
         byCountry = Some(true))
       ImageImportHandler.doneLine(57, params, state) ===
         "import_done job=57 contestId=466 mode=import source=\"Images from \\\"WLM\\\" 2026\\nin Nepal\" titles=0 " +
-        "seen=12 inserted=3 linked=4 updated=1 monumentIdsChanged=0 missing=2 notInCountries=5 byCountry=true"
+        "seen=12 inserted=3 linked=4 updated=1 monumentIdsChanged=0 missing=2 notInCountries=5 byCountry=true " +
+        "firstUploadsUnchecked=0"
       ImageImportHandler.doneLine(58, params.copy(source = "Category:A", titleCount = 3), ImportState()) must
         endWith("source=\"Category:A\" titles=3 seen=0 inserted=0 linked=0 updated=0 monumentIdsChanged=0 " +
-          "missing=0 notInCountries=0 byCountry=-")
+          "missing=0 notInCountries=0 byCountry=- firstUploadsUnchecked=0")
     }
   }
 

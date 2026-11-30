@@ -2193,6 +2193,7 @@ help.more.authors-list = En savoir plus sur la liste des auteurs
 help.more.root = En savoir plus sur ce que seul root peut faire
 help.more.contest-settings = En savoir plus sur les paramètres du concours
 help.more.normalize-authors = En savoir plus sur la normalisation des auteurs enregistrés
+help.more.first-uploads = En savoir plus sur la vérification des premiers téléversements
 
 round.review.rating.changed = Les paramètres de notation ont changé depuis l’ouverture de cette page. Vérifiez-les avant de distribuer.
 
@@ -2247,3 +2248,12 @@ round.source.status.deleted=Marqué comme supprimé sur Commons
 round.source.summary.legacy=Source : non enregistrée (les filtres du tour ont choisi ses fichiers)
 round.filters=Filtres
 round.extra.files=Ajouter des fichiers supplémentaires
+uploads.backfill.start=Vérifier les premiers téléversements
+uploads.backfill.queued=Vérification des premiers téléversements lancée (tâche {0}).
+uploads.backfill.running=La vérification est déjà en cours (tâche {0}).
+uploads.backfill.status=Vérification des premiers téléversements (tâche {0})
+uploads.backfill.coverage=Date du premier téléversement connue pour {0} fichiers, inconnue pour {1} ; {2} non encore vérifiés.
+job.error.first.uploads=Commons n’a pas répondu à la vérification des premiers téléversements (référence {0}). Relancez plus tard : elle reprendra là où elle s’est arrêtée.
+job.count.first.uploads.unchecked=premiers téléversements non vérifiés : {0}
+job.count.first.uploads.recorded=premiers téléversements enregistrés : {0}
+job.count.first.uploads.unanswered=sans réponse de Commons : {0}

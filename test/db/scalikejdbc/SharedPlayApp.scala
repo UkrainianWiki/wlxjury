@@ -57,6 +57,8 @@ object SharedPlayApp {
   /** Truncate all data tables so each spec/test starts with an empty database. */
   def truncateAll(): Unit = {
     require(initialized, "SharedPlayApp must be initialized before truncateAll()")
+    // never under a lock spec's operation that may still write (HeldRoundLock)
+    HeldRoundLock.requireNoStuckOperation()
     DB.autoCommit { implicit session =>
       SQL("SET FOREIGN_KEY_CHECKS=0").execute.apply()
       SharedTestDb.dataTables.foreach(t => SQL(s"TRUNCATE TABLE `$t`").execute.apply())

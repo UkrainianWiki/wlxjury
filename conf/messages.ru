@@ -2170,6 +2170,7 @@ help.more.authors-list = Подробнее о списке авторов
 help.more.root = Подробнее о том, что может только root
 help.more.contest-settings = Подробнее о настройках конкурса
 help.more.normalize-authors = Подробнее о нормализации сохранённых авторов
+help.more.first-uploads = Подробнее о проверке первых загрузок
 
 round.review.rating.changed = Настройки оценивания изменились с момента открытия страницы. Проверьте их перед распределением.
 
@@ -2224,3 +2225,12 @@ round.source.status.deleted=Отмечен как удалённый на Вик
 round.source.summary.legacy=Источник: не записан (файлы тура выбраны его фильтрами)
 round.filters=Фильтры
 round.extra.files=Добавить дополнительные файлы
+uploads.backfill.start=Проверить первые загрузки
+uploads.backfill.queued=Проверка первых загрузок поставлена в очередь (задание {0}).
+uploads.backfill.running=Проверка уже выполняется (задание {0}).
+uploads.backfill.status=Проверка первых загрузок (задание {0})
+uploads.backfill.coverage=Время первой загрузки известно для {0} файлов, неизвестно для {1}; ещё не проверено: {2}.
+job.error.first.uploads=Commons не ответил на проверку первых загрузок (код {0}). Повторите позже: проверка продолжится с того места, где остановилась.
+job.count.first.uploads.unchecked=первых загрузок не проверено: {0}
+job.count.first.uploads.recorded=первых загрузок записано: {0}
+job.count.first.uploads.unanswered=без ответа Commons: {0}

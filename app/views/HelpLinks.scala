@@ -73,7 +73,8 @@ object HelpLinks {
     // root
     "root"                 -> HelpTopic("root.md", "a-root"),
     "contest-settings"     -> HelpTopic("contest.md", "a-contest-settings"),
-    "normalize-authors"    -> HelpTopic("root.md", "a-normalize-authors")
+    "normalize-authors"    -> HelpTopic("root.md", "a-normalize-authors"),
+    "first-uploads"        -> HelpTopic("root.md", "a-first-uploads")
   )
 
   /** The message key of a topic's link text. */

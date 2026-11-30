@@ -100,6 +100,25 @@ describe("formatJobStatus under a label (data-labelled)", () => {
     });
 });
 
+describe("formatJobStatus with the page's count labels (data-count-texts)", () => {
+    const texts = { firstUploadsRecorded: "записано: {0}", firstUploadsUnanswered: "без ответа: {0}" };
+
+    test("labels a count by the page's text, its count in place of {0}", () => {
+        expect(formatJobStatus({ status: "done", details: { firstUploadsRecorded: 1200, firstUploadsUnanswered: 3 } },
+            { counts: texts })).toBe("Done, записано: 1,200, без ответа: 3");
+    });
+
+    test("leaves out a zero count, and a count the page gives no label for", () => {
+        expect(formatJobStatus({ status: "done", details: { firstUploadsRecorded: 0, firstUploadsUnanswered: 2 } },
+            { counts: texts })).toBe("Done, без ответа: 2");
+        expect(formatJobStatus({ status: "done", details: { firstUploadsRecorded: 5 } })).toBe("Done");
+    });
+
+    test("doesn't label another job's generic count as a first upload", () => {
+        expect(formatJobStatus({ status: "done", details: { checked: 7, unanswered: 2 } }, { counts: texts })).toBe("Done");
+    });
+});
+
 describe("formatJobProgress", () => {
     test("caps the percentage at 100 and leaves out an empty total", () => {
         expect(formatJobProgress({ progressDone: 12, progressTotal: 10 })).toBe("12 / 10 (100%)");
@@ -158,6 +177,17 @@ describe("pollJobStatus", () => {
         await pollJobStatus(plain, { reload: jest.fn() });
         expect(plain.parts[".job-status-text"].textContent)
             .toBe("Updating the monument lists of WLM 2025: 260 list pages, 15,839 monuments…");
+    });
+
+    test("labels the counts with the element's data-count-texts", async () => {
+        respond({ status: "done", details: { firstUploadsUnchecked: 4 } });
+        const el = fakeElement("done", { "data-count-texts": JSON.stringify({ firstUploadsUnchecked: "{0} non vérifiés" }) });
+        await pollJobStatus(el, { reload: jest.fn() });
+        expect(el.parts[".job-status-text"].textContent).toBe("Done, 4 non vérifiés");
+        respond({ status: "done", details: { firstUploadsUnchecked: 4 } });
+        const broken = fakeElement("done", { "data-count-texts": "{not json" });
+        await pollJobStatus(broken, { reload: jest.fn() });
+        expect(broken.parts[".job-status-text"].textContent).toBe("Done");
     });
 
     test("shows Retry but not Cancel for a failed job its handler won't cancel (an account join)", async () => {

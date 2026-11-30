@@ -1,0 +1,15 @@
+@import services.jobs.Job
+@(job: Job, returnTo: String)(implicit messages: Messages, req: RequestHeader)
+@* The latest first_upload_backfill job (root's "Check first uploads"), as the other root jobs': its
+   status (polled by job-status.js while active, with Retry / Cancel), a done one's coverage of the
+   stored files, and a link to the job. *@
+<div class="first-upload-status card card-body p-2 mt-2 mb-3" data-first-upload-job="@job.id">
+    @snippets.jobStatus(job, returnTo, label = Some(Messages("uploads.backfill.status", job.id.toString)))
+    @if(job.isDone) {
+        @for(coverage <- services.imports.FirstUploadBackfillHandler.stateOf(job).coverage) {
+            <span class="first-upload-coverage">@Messages("uploads.backfill.coverage", coverage.known, coverage.unknown, coverage.unchecked)</span>
+        }
+    }
+    <a href="@routes.JobController.status(job.id)">@Messages("round.images.check.job.link", job.id.toString)</a>
+    <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
+</div>
