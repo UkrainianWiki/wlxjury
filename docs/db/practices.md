@@ -384,7 +384,14 @@ READ COMMITTED refuses writes. Pre-deploy: `SELECT @@log_bin, @@binlog_format;`.
 §15 and §16, write-path §8). A juror's vote whose rate changes marks its file last
 (`RoundCounts.markFile`: an upsert of its `round_image_dirty` entry, an exclusive record lock;
 not `INSERT IGNORE`, whose shared lock deadlocked votes re-inserting an entry the recompute had
-just deleted); it never locks `round` or `round_image`. The counts' recompute locks the round
+just deleted); it never locks `round` for update, nor `round_image`. **The airtight pause**
+(the maintainer's decision of 2026-12-01): the gallery's and the large view's votes and rating
+clears (`VoteJdbc.rateIfOpen`, `CriteriaRate.rateCriterionIfOpen`) read their round row first,
+`LOCK IN SHARE MODE` (`Round.voteGate`), and write only if it is open to jurors as committed now:
+`round` (shared) → `vote` → … A job's freeze, under the round's `FOR UPDATE`, waits for the votes
+in progress, and a vote after it waits for the step's commit and finds the round paused. Votes
+share the lock; the gate reads only the round's columns under it (whether a closed round is
+paused, a `job` lookup, is a plain read after it: `job` comes before `round`). The counts' recompute locks the round
 for update, then a window's `round_image` rows, then their dirty entries, and reads `vote`
 plainly; a bulk writer bumps its round's `counts_gen` under the round lock it holds. A
 criteria change (`RoundCriterion.update`) locks the round and its votes before writing
@@ -460,7 +467,9 @@ the files' rounds (`lockForFiles`, `:89`), then the files (`lockFiles`, page ord
 The DAO's structural writers `require` the recorded locks at run time (`requireRounds`,
 `requireFiles`; `RoundWritesGuardSpec`); a raw write elsewhere fails
 `security.StructuralWritesSpec` until listed with the lock it takes. Juror votes are row-level
-and never lock the round.
+and never lock the round for update; they share-lock it (the airtight pause, §7.1), so a
+structural writer's `FOR UPDATE` waits for the votes in progress and blocks new ones until its
+commit: keep structural transactions on an open round short (one window a step).
 
 **7.3 Lock by primary key, sets in key order.** A single-row write finds its id with a plain
 read and locks `WHERE id = ?` (h4, `VoteJdbc.rateIn`): locking through the secondary unique
@@ -474,7 +483,7 @@ index still meets the juror's statement), so the juror vote keeps `WriteTx`'s re
 **7.4 `FOR UPDATE` or `LOCK IN SHARE MODE`.** Under READ COMMITTED a plain read holds nothing.
 `FOR UPDATE`: rows the transaction writes, and parent rows that serialise writers (the round).
 `LOCK IN SHARE MODE`: rows read to decide that must not change until commit, while other
-readers proceed (`round_criterion` and `round_user` in a vote; the files' monument ids before
+readers proceed (the round row, `round_criterion` and `round_user` in a vote; the files' monument ids before
 building vote rows, h6; the deleted files after the round, h5). A share lock later upgraded to
 X deadlocks with a second upgrader: take `FOR UPDATE` at once if the row may be written.
 

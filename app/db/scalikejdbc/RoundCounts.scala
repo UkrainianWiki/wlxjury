@@ -55,8 +55,9 @@ import scalikejdbc._
   * another pass. A window never runs while a structural writer holds the round.
   *
   * Lock order: `round` → … → `round_image` → `round_image_dirty` → `round_image_event`. A
-  * juror's vote takes `vote` (→ `round_user`, `round_criterion` shared → `criteria_rate`) →
-  * `round_image_dirty`; the recompute `round` → `round_image` → `round_image_dirty` and reads
+  * juror's vote takes `round` shared (the airtight pause, [[Round.voteGate]]) → `vote` (→ `round_user`,
+  * `round_criterion` shared → `criteria_rate`) → `round_image_dirty`: a window's `FOR UPDATE NOWAIT` on the
+  * round finds it busy while a vote is in progress, and the timer tries again; the recompute `round` → `round_image` → `round_image_dirty` and reads
   * `vote` without a lock; no other transaction locks `round_image_dirty`.
   */
 object RoundCounts {

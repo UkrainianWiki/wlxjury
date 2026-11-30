@@ -12,7 +12,8 @@ import scala.collection.mutable
   * The round row is then a per-round mutex between structural writers, so the order of their
   * locks below it no longer decides anything between two of them. Juror votes
   * ([[VoteJdbc.rate]], [[org.intracer.wmua.CriteriaRate.updateRate]]) stay row-level: they never
-  * lock the round.
+  * lock the round for update. The gallery's and the large view's votes share-lock it first
+  * ([[Round.voteGate]], the airtight pause), so this lock waits for the votes in progress.
   *
   * Writers that start from files (a Commons import's changed or restored files, the file check,
   * the list phase's stored files, a monument id change) lock the rounds the files are in

@@ -86,17 +86,24 @@ class LargeViewController @Inject() (
         // the juror's own vote of the file in the round, or of one of the round's criteria; a
         // file the juror has no vote for in the round, or a criterion the round hasn't,
         // changes nothing and is a 404
-        // the number of the round's criteria voted in (read with the vote), 0 for a plain vote
-        val voted: Option[Int] = criteria match {
+        // the number of the round's criteria voted in (read with the vote), 0 for a plain vote. The vote checks the
+        // round again in its own transaction, share-locked (the airtight pause, Round.voteGate): a round paused or
+        // closed since the check above is Left, nothing written
+        val gated: Either[Round.VoteGate, Option[Int]] = criteria match {
           case None =>
-            Option.when(VoteJdbc.rate(pageId = pageId, juryId = user.getId, roundId = round.getId, rate = select) > 0)(0)
+            VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = round.getId, rate = select)
+              .map(n => Option.when(n > 0)(0))
           case Some(criterion) =>
             VoteJdbc
               .findBy(pageId, user.getId, round.getId)
-              .flatMap(vote => CriteriaRate.rateCriterion(vote.getId, criterion, select))
+              .fold[Either[Round.VoteGate, Option[Int]]](Right(None))(vote =>
+                CriteriaRate.rateCriterionIfOpen(round.getId, vote.getId, criterion, select))
         }
+        val voted = gated.toOption.flatten
 
-        if (voted.isEmpty) NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))
+        // paused or closed meanwhile: the list's first page, whose page says so (as a closed round above)
+        if (gated.isLeft) Redirect(list.pageUrl(1))
+        else if (voted.isEmpty) NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))
         else {
           // the file itself in a round of several criteria, voted for one by one; else, a
           // round of one criterion too (its vote rates the file, as a rated round's), the next

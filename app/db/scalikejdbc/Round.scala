@@ -641,6 +641,34 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     else sql"SELECT r.id FROM round r WHERE r.id IN ($ids) AND $openToJurorsNowCond".map(_.long(1)).list().toSet
   }
 
+  /** Whether a juror's vote may be written now, read first in the vote's own transaction ([[voteGate]]). */
+  sealed trait VoteGate
+  object VoteGate {
+    /** Active and not being created: the vote goes on, the round row share-locked until it commits. */
+    case object Open extends VoteGate
+    /** Frozen by a job that moves its files ([[pausedCond]]): `round_paused`, reload shortly. */
+    case object Paused extends VoteGate
+    /** Stopped, being created, frozen as a distribution's previous round, or gone: `round_closed`. */
+    case object Closed extends VoteGate
+  }
+
+  /** The airtight pause (the maintainer's decision of 2026-12-01): a juror's vote or rating clear reads its round
+    * row first in its transaction, `LOCK IN SHARE MODE`, and is written only if the round is open to jurors as
+    * committed now (active, not being created). A job's freeze ([[freeze]], under the round's `FOR UPDATE`,
+    * [[RoundWrites.lock]]) then waits for the votes in progress, and a vote that starts after it waits for the
+    * job's step to commit and reads the round paused: no vote lands in a frozen round. Votes share the lock with
+    * each other. Only the round's own columns are read under the lock: whether a closed round is paused (a job's
+    * dedupe key, [[pausedCond]]) is read after it, plainly, for the answer only (a locking read of `job` here would
+    * take `job` after `round`, against a job step's order, db practices §7.1).
+    */
+  def voteGate(roundId: Long)(implicit session: DBSession): VoteGate =
+    sql"""SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0 FROM round WHERE id = $roundId
+          LOCK IN SHARE MODE""".map(_.boolean(1)).single() match {
+      case Some(true)  => VoteGate.Open
+      case Some(false) => if (isPaused(roundId)) VoteGate.Paused else VoteGate.Closed
+      case None        => VoteGate.Closed
+    }
+
   /** Whether the round is paused for its jurors ([[pausedCond]]), a plain read. */
   def isPaused(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
     sql"SELECT ${pausedCond(sqls"round")} FROM round WHERE id = $roundId"

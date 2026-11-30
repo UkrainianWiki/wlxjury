@@ -501,12 +501,22 @@ class GalleryController @Inject() (
     // its criteria (only a round of one criterion has stars on its files, which rate it)
     else if (!round.exists(r => r.acceptsRate(select) && r.hasCriteria == criteria.isDefined))
       BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
-    else if (!criteria.fold(VoteJdbc.rate(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select) > 0) {
-        criterion => VoteJdbc.findBy(pageId, user.getId, roundId).exists(v => CriteriaRate.updateRate(v.getId, criterion, select))
-      })
-      NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
-    else
-      Ok("success")
+    else {
+      // the vote checks the round again in its own transaction, share-locked (the airtight pause, Round.voteGate):
+      // a job's freeze that came after the checks above refuses it here, never lets it land in a frozen round
+      val voted: Either[Round.VoteGate, Boolean] = criteria match {
+        case None => VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select).map(_ > 0)
+        case Some(criterion) =>
+          VoteJdbc.findBy(pageId, user.getId, roundId).fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
+            CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, select).map(_.isDefined))
+      }
+      voted match {
+        case Left(Round.VoteGate.Paused) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+        case Left(_)                     => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+        case Right(false)                => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
+        case Right(true)                 => Ok("success")
+      }
+    }
   }
 
   /** CSV rows as a download, sent as they are read ([[Csv.rateRows]]). */
