@@ -1,0 +1,5 @@
+@(roundId: Option[String])(implicit messages: Messages)
+@* The round form's help under its locked jurors per file, on a running or stopped round whose number can change
+   (RoundQuorum.offered) for an admin who sees the other jurors' votes: "Change…" to the jurors per file page
+   (RoundQuorumController), with its guide link (F33 of the round-editing workflow review) *@
+@for(rid <- roundId.flatMap(v => scala.util.Try(v.toLong).toOption)) {@messages("round.distribution.change") <a href="@controllers.routes.RoundQuorumController.page(rid, None)" id="round-quorum-form-link">@messages("round.quorum.change")</a> @snippets.helpLink("jurors-per-file")}

@@ -18,7 +18,9 @@ N and then trims or fills the open tasks to it. PR 2 adds the full jury page and
   migration**: V122 stays free for R6b.
 - **D2: new tasks never go to a file's author**, even in rounds that keep conflict-of-interest
   files. A file may then not reach N; it is reported as "author is a juror". This applies to the
-  quorum's fill and to the distribution's top-up tick ("Also give out the waiting files").
+  quorum's fill and to the distribution's top-up tick ("Also give out the waiting files"), and since
+  the workflow review's Q6 (maintainer, 2026-11-30) to Add juror, Reassign and the waiting count: a
+  file only its author could take is reported as such, not as waiting.
 - **Defaults:**
   - N is capped at the number of eligible active jurors;
   - stopped jurors' open tasks count toward a file's coverage;
@@ -236,8 +238,39 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
   as they are when it ends (`RoundTopUp.shortfall`); its log lines are written after the commit. The first
   distribution of a round still gives a file to its author in rotation where the round keeps conflict-of-interest
   files: outside D2, which names the fill and the top-up tick (a follow-up, "assign around").
+- **Group G2 of the round-editing workflow review** (`docs/plans/2026-11-30-round-editing-workflow-review.md`,
+  F33–F37 and F26's quorum half; decision Q6, maintainer, 2026-11-30):
+  - **Q6, D2 widened:** no juror gets their own file in Add juror and Reassign either. The add's "give" (N = 0),
+    "waiting" and "move" leave out the new juror's own files (`RoundReassign.notAuthoredBy` on `toGiveCond`,
+    `waitingForCond` and RRH's `movable`, with `RoundReassign.accountOf`: the juror's wiki account normalized as
+    stored authors are, matched byte for byte), so the add page's figures and the job agree. A reassign chooses no
+    receiver who authored the file (`RoundReassign.takenOrOwn`: `holders` plus the receivers' own files, in the
+    job's "move" and "aside" and in its preview); with no other receiver, the file waits.
+  - **The waiting count** (Q6): `RoundReassign.waitingSplit` splits the files below N into `waiting` and
+    `authorOnly` (every active juror, `User.distributionJurors` as the top-up, who lacks the file is its author;
+    `authorOnlyCount` from `RoundQuorum.blockedCounts`). The statistics show the author-only files apart
+    (`round.waiting.author`); the round form's "Also give out the N files waiting for a juror" counts only `waiting`,
+    and `round.waiting.topup.help` says "never its author". `round.quorum.short` no longer says an author-blocked
+    file waits.
+  - **F33:** the round form's locked field is named as the setting is everywhere else, **Jurors per file**
+    (`file.distribution` relabelled in the four languages, also on the jurors form and the Rounds list), with the
+    form's option texts on the quorum page (`each.file.to.all.jurors`; `round.quorum.to.all` is gone). On a round
+    where `RoundQuorum.offered`, its help is "Change…" with the help link (`round/edit/quorumChange.scala.html`,
+    `RoundFormState.quorumChange`); the options reach the stored N, which a quorum change may have set to as many as
+    the round's jurors.
+  - **F26:** an admin who is a juror of the round gets `round.quorum.own.juror` in place of "Change…" on the
+    statistics line (`round-quorum-own-juror`) and as the form field's help. An organizer who is a juror gets
+    nothing (organizers change nothing). The key is the quorum's own; #262's G1 words the source link's reason.
+  - **F35:** "stopped jurors" is "paused jurors and former jurors" (the review's Q10 words), and the hint to use the
+    two-arrows button "Reassign files…" is `round.quorum.departed.reassign`, shown only on a running round.
+  - **F36:** the page's stale hint is its own `round.quorum.preview.stale` ("The number changed").
+  - **F37:** `round.quorum.confirm`, `.queued` and `.done` word the number with a choice pattern (0: all jurors);
+    the controller passes the number.
 - **No migration** (Q1): V122 stays free.
 - **Specs:** `RoundQuorumPlanSpec` (pure), `RoundQuorumJobSpec` (the job, the scores against `AverageRule.key`, the
   pause, Cancel, Retry, the half-applied refusals, root's Abandon, the author rule in the top-up tick),
-  `RoundQuorumAuthorizationSpec` (A-38); `StructuralWritesSpec` lists `quorumTrim`, `SeriesReachGuardSpec` the
-  controller's opt-ins and its `othersVotesVisible`.
+  `RoundQuorumAuthorizationSpec` (A-38; with G2: the page's texts, the statistics' and the round form's "Change…",
+  the admin juror's reason, the form refused to an organizer, a juror, another contest's admin, an inactive member
+  and signed out); `StructuralWritesSpec` lists `quorumTrim`, `SeriesReachGuardSpec` the controller's opt-ins and
+  its `othersVotesVisible`. Q6: `RoundRebalanceJobSpec` (the add's own files with N = 0 and N > 0, the waiting
+  split) and `RoundReassignJobSpec` (no receiver gets their own file; with none other it waits).

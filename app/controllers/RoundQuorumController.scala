@@ -53,12 +53,12 @@ class RoundQuorumController @Inject() (
             def again(notice: String) = Conflict(view(sessionUser, user, round, Some(to), Some(notice)))
             rebalance.quorum(round, from, to, user, shownJury, shownOutcome) match {
               case Queued(job) =>
-                val n = if (to == 0) messages("round.quorum.to.all") else to.toString
+                // the new number as the messages' choice pattern words it (0: all jurors), F37 of the workflow review
                 val text =
                   if (job.isDone) {
                     val st = RoundRebalanceHandler.quorumStateOf(job)
-                    messages("round.quorum.done", round.number, n, st.added, st.removed)
-                  } else messages("round.quorum.queued", round.number, n)
+                    messages("round.quorum.done", round.number, to, st.added, st.removed)
+                  } else messages("round.quorum.queued", round.number, to)
                 Redirect(routes.RoundController.rounds(Some(round.contestId))).flashing("success" -> text)
               case JuryChanged    => again(messages(RoundQuorum.StaleKey))
               case Busy(_)        => again(JobError(RoundQuorum.BusyKey, Seq(round.number.toString)).message(messages))

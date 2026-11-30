@@ -294,6 +294,41 @@ class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with
       (waiting must beSome(1L)) and (RoundReassign.waitingCount(Round.findById(r).get) must beSome(1L))
     }
 
+    "never give a receiver a file they authored (Q6): another receiver takes it, or it waits" in {
+      def authoredBy(juror: User, account: String, pages: Seq[Long]): Unit = {
+        sql"UPDATE users SET wiki_account = $account WHERE id = ${juror.getId}".update()
+        sql"UPDATE images SET author = ${CoiMembers.normalize(account)} WHERE page_id IN ($pages)".update()
+      }
+      // x's first two files are a's own, the third b's; ticked: a alone, then a and b
+      def run(both: Boolean) = {
+        SharedTestDb.truncateAll()
+        val (round, js, admin) = setUp(12, 1, jurors = 3)
+        val r = round.getId
+        val Seq(x, a, b) = js
+        val xs = rows(r, x.getId).map(_._1)
+        val (ofA, ofB) = (xs.take(2), xs.slice(2, 3))
+        authoredBy(a, "Juror_A", ofA)
+        authoredBy(b, "Juror_B", ofB)
+        implicit val (service, _) = inline(new Hooks(chunkRows = 100))
+        val to = (if (both) Seq(a, b) else Seq(a)).map(_.getId)
+        val preview = service.reassignPreview(round, x.getId, Some(to))
+        val job = queued(service.reassign(round, x.getId, admin, signature(round), to))
+        val waiting = RoundReassign.waitingSplit(Round.findById(r).get)
+        (preview.waiting, stateOf(job.id).waiting, rows(r, a.getId).map(_._1), rows(r, b.getId).map(_._1), ofA, ofB,
+          waiting, JobJdbc.findById(job.id).get.status, pairsUnique(r), RoundImageInvariants.violations(r).isEmpty)
+      }
+      val (pw1, w1, a1, _, ofA1, ofB1, split1, status1, unique1, clean1) = run(both = false)
+      val (pw2, w2, a2, b2, ofA2, ofB2, split2, status2, unique2, clean2) = run(both = true)
+      // a alone: their own two wait (b, active, could take them), b's goes to a
+      (status1 === JobStatus.Done) and (pw1 === 2L) and (w1 === 2L) and (a1.filter(ofA1.contains) must beEmpty) and
+        (a1 must containAllOf(ofB1)) and (split1 must beSome(RoundReassign.Waiting(2L, 0L))) and (unique1 must beTrue) and
+        (clean1 must beTrue) and
+        // a and b: each one's own file goes to the other, nothing waits
+        (status2 === JobStatus.Done) and (pw2 === 0L) and (w2 === 0L) and (a2.filter(ofA2.contains) must beEmpty) and
+        (b2.filter(ofB2.contains) must beEmpty) and (b2 must containAllOf(ofA2)) and (a2 must containAllOf(ofB2)) and
+        (split2 must beSome(RoundReassign.Waiting(0L, 0L))) and (unique2 must beTrue) and (clean2 must beTrue)
+    }
+
     "give their unrated rows set aside to receivers, so a restore or requalify brings the file to the receiver" in {
       val (round, js, admin) = setUp(10, 1, jurors = 3)
       val r = round.getId

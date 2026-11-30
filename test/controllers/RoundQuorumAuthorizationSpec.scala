@@ -19,7 +19,8 @@ import scala.concurrent.Future
   * POST (403), another contest's admin and another contest's round under one's own contest (403), a series admin
   * below their start year (read only), an inactive membership (403), signed out (sign-in), a missing round (404);
   * the GETs write nothing; a retired contest, a finished round and a stale page are refused or shown again, nothing
-  * queued.
+  * queued. The statistics' and the round form's "Change…" (F33 of the round-editing workflow review), and in its place
+  * for an admin who is a juror of the round the reason (F26).
   */
 class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
@@ -137,6 +138,28 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         (refused.filterNot(_._2 == FORBIDDEN) must beEmpty) and (otherRound === FORBIDDEN) and
           (status(get(app, f, Some("admin@example.com"), page(99999L))) === NOT_FOUND) and
           (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue)
+      }
+    }
+  }
+
+  "the jurors per file page's texts" should {
+
+    "word the number, the stale hint and paused jurors' tasks, the Reassign hint only on a running round (F35–F37)" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        // juror3 paused: their open tasks stay theirs
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = (SELECT id FROM users WHERE email = 'juror3@example.com')"
+          .update()
+        val all = contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(0))))
+        val one = contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1))))
+        require(Round.setActiveGuarded(r, active = false))
+        val stopped = contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1))))
+        (all must contain("Give each file to all jurors")) and (all must not(contain("Every file to all jurors"))) and
+          (one must contain("Change to 1 juror per file")) and (one must contain("The number changed: click")) and
+          (one must not(contain("The ticks changed"))) and
+          (one must contain("round-quorum-departed")) and (one must contain("round-quorum-departed-reassign")) and
+          (stopped must contain("round-quorum-departed")) and (stopped must not(contain("round-quorum-departed-reassign")))
       }
     }
   }
@@ -271,7 +294,70 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val organizer = contentAsString(get(app, f, Some("organizer@example.com"), s"/roundstat/$r"))
         val juror = contentAsString(get(app, f, Some("juror1@example.com"), s"/roundstat/$r"))
         (admin must contain("round-quorum-link")) and (organizer must contain("round-quorum-link")) and
-          (juror must not(contain("round-quorum-link")))
+          (juror must not(contain("round-quorum-link"))) and
+          Seq(admin, organizer, juror).map(_ must not(contain("round-quorum-own-juror"))).reduce(_ and _)
+      }
+    }
+
+    "tell an admin who is a juror of the round why there is no Change… (F26), not an organizer who is one" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        Seq("admin-juror@example.com" -> "admin", "organizer-juror@example.com" -> "organizer").foreach { case (e, role) =>
+          val u = member(e, role, f.now)
+          sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
+        }
+        val adminJuror = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/roundstat/$r"))
+        val organizerJuror = contentAsString(get(app, f, Some("organizer-juror@example.com"), s"/roundstat/$r"))
+        (adminJuror must contain("round-quorum-own-juror")) and (adminJuror must not(contain("round-quorum-link"))) and
+          (organizerJuror must not(contain("round-quorum-own-juror"))) and
+          (organizerJuror must not(contain("round-quorum-link")))
+      }
+    }
+  }
+
+  "the round form's jurors per file [A-38]" should {
+
+    def form(r: Long, contest: Long) = s"/admin/rounds/edit?id=$r&contestId=$contest"
+
+    "link the change beside the locked field for the round's admin and root; an admin juror gets the reason (F33, F26)" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val u = member("admin-juror@example.com", "admin", f.now)
+        sql"INSERT INTO round_user (round_id, user_id, role, active) VALUES ($r, ${u.getId}, 'jury', TRUE)".update()
+        val admin = get(app, f, Some("admin@example.com"), form(r, f.now))
+        val root = get(app, f, Some("root@example.com"), form(r, f.now), contest = Some(f.now))
+        val adminJuror = get(app, f, Some("admin-juror@example.com"), form(r, f.now))
+        (status(admin) === OK) and (contentAsString(admin) must contain("round-quorum-form-link")) and
+          (contentAsString(admin) must contain(s"/admin/rounds/$r/quorum")) and
+          (status(root) === OK) and (contentAsString(root) must contain("round-quorum-form-link")) and
+          (status(adminJuror) === OK) and (contentAsString(adminJuror) must not(contain("round-quorum-form-link"))) and
+          (contentAsString(adminJuror) must contain("You are a juror of this round"))
+      }
+    }
+
+    "show no link on a finished round, only the locked text" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        DB.localTx { implicit autoSession => Round.setStatus(r, Round.Status.Finalized) }
+        val finished = get(app, f, Some("admin@example.com"), form(r, f.now))
+        (status(finished) === OK) and (contentAsString(finished) must not(contain("round-quorum-form-link"))) and
+          (contentAsString(finished) must not(contain("You are a juror of this round")))
+      }
+    }
+
+    "be refused to an organizer, a juror, another contest's admin, an inactive member and signed out" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val refused = Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
+          .map(e => e -> get(app, f, Some(e), form(r, f.now), contest = Some(contestOf(f, e))))
+        val signedOut = get(app, f, None, form(r, f.now))
+        (refused.filter(x => status(x._2) == OK) must beEmpty) and
+          (refused.filter(x => contentAsString(x._2).contains("round-quorum-form-link")) must beEmpty) and
+          (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue)
       }
     }
   }

@@ -88,7 +88,7 @@ Open the round from the rounds list: its number is a link. On an existing round 
 - **Add extra files** and **Distribute N new files**.
 
 The rest of the form is shown but can't be changed: the files' filters, the rating type and the
-file distribution. To start over, create another round. The panel **Jurors** shows each
+jurors per file (on a running or stopped round, its **Change…** opens [their own page](round-jurors.md#a-jurors-per-file)). To start over, create another round. The panel **Jurors** shows each
 juror's counts, as the [statistics page](statistics.md#o-statistics) does.
 
 **Cancel** leaves without saving anything.

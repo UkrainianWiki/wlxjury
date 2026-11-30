@@ -177,6 +177,11 @@ object VerifyChecks {
   *     rows before less those it gave, no new violation of the round's invariants 1-3
   *     ([[VerifyChecks]]); the round released.
   *
+  * No step gives a juror a file they authored (the quorum plan's D2, extended to Add juror and Reassign
+  * by the round-editing workflow review's Q6): "give", "waiting" and "move" leave out the new juror's own
+  * files ([[RoundReassign.notAuthoredBy]]), a reassign gives a file to no receiver who authored it
+  * ([[RoundReassign.takenOrOwn]]; with none other, it waits).
+  *
   * Rated votes never move. The audit is a `round.admin` INFO line when queued and when done, and
   * the job row (`params`, `state`).
   *
@@ -480,6 +485,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     // the candidates, a plain read per donor: its unrated rows below its cursor whose page the new
     // juror has no row of, last assigned first
     var budget = chunkRows
+    val account = RoundReassign.accountOf(jurorId)
     val windows = open.flatMap { d =>
       if (budget <= 0) None
       else {
@@ -487,7 +493,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         val cursor = st.cursors.getOrElse(d.toString, Long.MaxValue)
         val rows = sql"""SELECT v.id, v.page_id FROM vote v
                          WHERE v.round_id = $roundId AND v.jury_id = $d AND v.id < $cursor
-                           AND ${movable(roundId, Some(jurorId))}
+                           AND ${movable(roundId, Some(jurorId), account)}
                          ORDER BY v.id DESC LIMIT $want""".map(rs => rs.long(1) -> rs.long(2)).list()
         budget -= rows.size
         Some((d, want, rows))
@@ -687,7 +693,7 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           // rated just before its lock (the juror's vote in flight before the stop): it stays
           val moving = locked.filter { case (id, _, jury, rate, _) => rate == 0 && jury == from && !criteriaRated(id) }
           val (choices, _) = RoundReassign.allocate(moving.map(_._2),
-            RoundReassign.holders(roundId, moving.map(_._2), to), to, st.remaining(to))
+            RoundReassign.takenOrOwn(roundId, moving.map(_._2), to), to, st.remaining(to))
           val receiverOf = choices.toMap
           if (moving.nonEmpty) {
             beforeReassign(roundId, moving.map(_._1))
@@ -746,7 +752,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             .map(_.long(1)).list().toSet
           val rows = locked.filter { case (id, _, jury, rate) => rate == 0 && jury == from && !criteriaRated(id) }
           val remaining = st.remaining(to).map { case (r, n) => r -> (n - st.asideGivenTo(r)) }
-          val (choices, _) = RoundReassign.allocate(rows.map(_._2), RoundReassign.holders(roundId, rows.map(_._2), to), to, remaining)
+          val (choices, _) = RoundReassign.allocate(rows.map(_._2), RoundReassign.takenOrOwn(roundId, rows.map(_._2), to), to,
+            remaining)
           val receiverOf = choices.toMap
           val ofRows = rows.map(_._1)
           if (ofRows.nonEmpty) {
@@ -1532,21 +1539,24 @@ object RoundRebalanceHandler {
     }.sum
 
   /** The round's files the juror would get: `in`, not deleted on Commons, no row of the juror in
-    * `vote` or `vote_aside`.
+    * `vote` or `vote_aside`, not a file they authored (`account`: no juror gets their own file, the
+    * review's Q6, as a quorum change's fill to every juror).
     */
-  private def toGiveCond(roundId: Long, jurorId: Long): SQLSyntax =
+  private def toGiveCond(roundId: Long, jurorId: Long, account: Option[String]): SQLSyntax =
     sqls"""ri.round_id = $roundId AND ri.status = ${RoundImageJdbc.Status.In}
            AND NOT EXISTS (SELECT 1 FROM images i WHERE i.page_id = ri.page_id AND i.deleted_at IS NOT NULL)
            AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.round_id = $roundId AND v.page_id = ri.page_id AND v.jury_id = $jurorId)
            AND NOT EXISTS (SELECT 1 FROM vote_aside a WHERE a.round_id = $roundId AND a.page_id = ri.page_id
-                           AND a.jury_id = $jurorId)"""
+                           AND a.jury_id = $jurorId)
+           AND ${RoundReassign.notAuthoredBy(sqls"ri.page_id", account)}"""
 
   def toGiveCount(roundId: Long, jurorId: Long)(implicit session: DBSession = AutoSession): Long =
-    sql"SELECT COUNT(*) FROM round_image ri WHERE ${toGiveCond(roundId, jurorId)}".map(_.long(1)).single().getOrElse(0L)
+    sql"SELECT COUNT(*) FROM round_image ri WHERE ${toGiveCond(roundId, jurorId, RoundReassign.accountOf(jurorId))}"
+      .map(_.long(1)).single().getOrElse(0L)
 
   def toGiveWindow(roundId: Long, jurorId: Long, after: Long, size: Int)(implicit session: DBSession): Seq[Long] =
-    sql"""SELECT ri.page_id FROM round_image ri WHERE ${toGiveCond(roundId, jurorId)} AND ri.page_id > $after
-          ORDER BY ri.page_id LIMIT $size""".map(_.long(1)).list()
+    sql"""SELECT ri.page_id FROM round_image ri WHERE ${toGiveCond(roundId, jurorId, RoundReassign.accountOf(jurorId))}
+          AND ri.page_id > $after ORDER BY ri.page_id LIMIT $size""".map(_.long(1)).list()
 
   /** Each juror's unrated rows of the round (`rate = 0` and no criterion rated above 0: a partly
     * rated criteria vote holds the juror's work), of `jurorIds`.
@@ -1557,15 +1567,17 @@ object RoundRebalanceHandler {
     if (jurorIds.isEmpty) Map.empty
     else
       sql"""SELECT v.jury_id, COUNT(*) FROM vote v
-            WHERE v.round_id = $roundId AND v.jury_id IN (${jurorIds.distinct}) AND ${movable(roundId, receiver)}
+            WHERE v.round_id = $roundId AND v.jury_id IN (${jurorIds.distinct})
+              AND ${movable(roundId, receiver, receiver.flatMap(RoundReassign.accountOf(_)))}
             GROUP BY v.jury_id""".map(rs => rs.long(1) -> rs.long(2)).list().toMap
 
   /** A vote row `v` of the round that is unrated work a receiver may take: rate 0, no criterion rated
     * above 0, its file `in` the round and not deleted on Commons (as [[toGiveCond]]); with
-    * `receiver`, also a file the receiver has no row of in `vote` or `vote_aside`. The move's
+    * `receiver`, also a file the receiver has no row of in `vote` or `vote_aside` and didn't author
+    * (`account`, [[RoundReassign.accountOf]]: no juror gets their own file, the review's Q6). The move's
     * candidates and the quotas' counts both use it, so a donor's rows that can't move don't count.
     */
-  private def movable(roundId: Long, receiver: Option[Long]): SQLSyntax =
+  private def movable(roundId: Long, receiver: Option[Long], account: Option[String]): SQLSyntax =
     sqls"""v.rate = 0
            AND NOT EXISTS (SELECT 1 FROM criteria_rate cr WHERE cr.vote_id = v.id AND cr.rate > 0)
            AND EXISTS (SELECT 1 FROM round_image ri WHERE ri.round_id = $roundId AND ri.page_id = v.page_id
@@ -1574,7 +1586,8 @@ object RoundRebalanceHandler {
       receiver.fold(sqls"") { y =>
         sqls"""AND NOT EXISTS (SELECT 1 FROM vote y WHERE y.round_id = $roundId AND y.page_id = v.page_id AND y.jury_id = $y)
            AND NOT EXISTS (SELECT 1 FROM vote_aside a WHERE a.round_id = $roundId AND a.page_id = v.page_id
-                           AND a.jury_id = $y)"""
+                           AND a.jury_id = $y)
+           AND ${RoundReassign.notAuthoredBy(sqls"v.page_id", account)}"""
       })
 
   /** How many unrated files each donor gives the new juror: water-filling from above, so that the

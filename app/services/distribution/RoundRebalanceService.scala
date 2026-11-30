@@ -171,10 +171,11 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
         else {
           val pages = RoundReassign.unratedRows(round.getId, from, 0L, Int.MaxValue).map(_._2)
           val quota = RoundReassign.fillQuotas(pages.size.toLong, to.map(r => r -> unrated.getOrElse(r, 0L)))
-          val (choices, left) = RoundReassign.allocate(pages, RoundReassign.holders(round.getId, pages, to), to, quota)
+          val (choices, left) = RoundReassign.allocate(pages, RoundReassign.takenOrOwn(round.getId, pages, to), to, quota)
           val asidePages = sql"""SELECT v.page_id FROM vote_aside v WHERE v.round_id = ${round.getId} AND v.jury_id = $from
                                  AND ${RoundReassign.unrated(sqls"v")} ORDER BY v.id""".map(_.long(1)).list()
-          val (asideChoices, _) = RoundReassign.allocate(asidePages, RoundReassign.holders(round.getId, asidePages, to), to, left)
+          val (asideChoices, _) = RoundReassign.allocate(asidePages, RoundReassign.takenOrOwn(round.getId, asidePages, to), to,
+            left)
           (choices.flatMap(_._2).groupMapReduce(identity)(_ => 1L)(_ + _), choices.count(_._2.isEmpty).toLong,
             asideChoices.count(_._2.isDefined).toLong)
         }

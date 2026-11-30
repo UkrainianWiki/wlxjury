@@ -103,8 +103,9 @@ object RoundReassign {
       receivers.map { case (id, _) => id -> filled.getOrElse(id, 0L) }.toMap
     }
 
-  /** The receiver a file goes to: of those with no row of it (`holders`), the one with the largest
-    * quota left, the lowest id first; None if every receiver has it (the file waits).
+  /** The receiver a file goes to: of those with no row of it and not its author (`holders`,
+    * [[takenOrOwn]]), the one with the largest quota left, the lowest id first; None if every receiver
+    * has it or authored it (the file waits).
     */
   def choose(holders: Set[Long], receivers: Seq[Long], remaining: Map[Long, Long]): Option[Long] =
     receivers.filterNot(holders).sortBy(r => (-remaining.getOrElse(r, 0L), r)).headOption
@@ -258,21 +259,24 @@ object RoundReassign {
           FROM round_image ri WHERE ${waitingCond(roundId, perFile)} AND ri.page_id > $cursor
           ORDER BY ri.page_id LIMIT $limit""".map(rs => rs.long(1) -> rs.int(2)).list()
 
-  /** `ri`, a waiting file ([[waitingCond]]) the juror could take: no row of it in vote or vote_aside. An
+  /** `ri`, a waiting file ([[waitingCond]]) the juror could take: no row of it in vote or vote_aside, not
+    * a file they authored (`account`, [[accountOf]]: no juror gets their own file, the review's Q6). An
     * add gives these to the new juror first, within their share (round-editing plan §5).
     */
-  def waitingForCond(roundId: Long, perFile: Int, jurorId: Long): SQLSyntax =
+  def waitingForCond(roundId: Long, perFile: Int, jurorId: Long, account: Option[String]): SQLSyntax =
     sqls"""${waitingCond(roundId, perFile)}
            AND NOT EXISTS (SELECT 1 FROM vote y WHERE y.round_id = $roundId AND y.page_id = ri.page_id AND y.jury_id = $jurorId)
            AND NOT EXISTS (SELECT 1 FROM vote_aside a WHERE a.round_id = $roundId AND a.page_id = ri.page_id
-                           AND a.jury_id = $jurorId)"""
+                           AND a.jury_id = $jurorId)
+           AND ${notAuthoredBy(sqls"ri.page_id", account)}"""
 
   /** The waiting files the juror could take ([[waitingForCond]]); 0 for a round where every file goes to
     * every juror.
     */
   def waitingForCount(roundId: Long, perFile: Int, jurorId: Long)(implicit session: DBSession = AutoSession): Long =
     if (perFile <= 0) 0L
-    else sql"SELECT COUNT(*) FROM round_image ri WHERE ${waitingForCond(roundId, perFile, jurorId)}".map(_.long(1)).single().getOrElse(0L)
+    else sql"SELECT COUNT(*) FROM round_image ri WHERE ${waitingForCond(roundId, perFile, jurorId, accountOf(jurorId))}"
+      .map(_.long(1)).single().getOrElse(0L)
 
   /** The next window of the waiting files the juror could take after `cursor`, by page id, with their
     * vote rows' count. Read under the round's lock.
@@ -281,6 +285,75 @@ object RoundReassign {
       session: DBSession
   ): Seq[(Long, Int)] =
     sql"""SELECT ri.page_id, (SELECT COUNT(*) FROM vote v WHERE v.round_id = $roundId AND v.page_id = ri.page_id)
-          FROM round_image ri WHERE ${waitingForCond(roundId, perFile, jurorId)} AND ri.page_id > $cursor
+          FROM round_image ri WHERE ${waitingForCond(roundId, perFile, jurorId, accountOf(jurorId))} AND ri.page_id > $cursor
           ORDER BY ri.page_id LIMIT $limit""".map(rs => rs.long(1) -> rs.int(2)).list()
+
+  // ── no juror gets their own file (quorum plan D2, extended to Add juror and Reassign by the review's Q6) ──
+
+  /** The juror's wiki account as the import stores a file's author ([[CoiMembers.normalize]]): None without
+    * one (a juror without a wiki account authors nothing). A plain read.
+    */
+  def accountOf(jurorId: Long)(implicit session: DBSession = AutoSession): Option[String] =
+    sql"SELECT wiki_account FROM users WHERE id = $jurorId".map(_.stringOpt(1)).single().flatten
+      .map(CoiMembers.normalize).filter(_.nonEmpty)
+
+  /** The page `page` is not a file whose stored author is `account` (byte for byte: the column's collation is
+    * case-insensitive, and [[RoundQuorum.authorOf]] matches exactly); TRUE without an account.
+    */
+  def notAuthoredBy(page: SQLSyntax, account: Option[String]): SQLSyntax =
+    account.fold(sqls"TRUE")(a =>
+      sqls"NOT EXISTS (SELECT 1 FROM images ia WHERE ia.page_id = $page AND ia.author = $a AND BINARY ia.author = $a)")
+
+  /** Of `receivers`, per page, those who may not take it: [[holders]] (a row of it in vote or vote_aside) and its
+    * author's accounts among them (no juror gets their own file, Q6). A reassign's choice of receiver reads it.
+    */
+  def takenOrOwn(roundId: Long, pages: Seq[Long], receivers: Seq[Long])(implicit session: DBSession): Map[Long, Set[Long]] = {
+    val held = holders(roundId, pages, receivers)
+    val byAccount = if (receivers.isEmpty) Map.empty[String, Set[Long]]
+      else sql"SELECT id, wiki_account FROM users WHERE id IN (${receivers.distinct})"
+        .map(rs => rs.long(1) -> rs.stringOpt(2)).list()
+        .flatMap { case (id, a) => a.map(CoiMembers.normalize).filter(_.nonEmpty).map(_ -> id) }
+        .groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+    if (byAccount.isEmpty || pages.isEmpty) held
+    else {
+      val own = pages.distinct.sorted.grouped(2000).flatMap { chunk =>
+        sql"SELECT page_id, author FROM images WHERE page_id IN ($chunk) AND author IN (${byAccount.keys.toSeq})"
+          .map(rs => rs.long(1) -> rs.string(2)).list()
+      }.flatMap { case (page, author) => byAccount.get(author).map(page -> _) }.toMap
+      (held.keySet ++ own.keySet).map(p => p -> (held.getOrElse(p, Set.empty) ++ own.getOrElse(p, Set.empty))).toMap
+    }
+  }
+
+  /** The round's files with fewer vote rows than its jurors per file ([[waitingCount]]), as the statistics and the
+    * round form report them (Q6): `authorOnly`, those that no active juror of the round could take but their author
+    * (no juror gets their own file: a top-up skips them, a new juror can take them); `waiting`, the others.
+    */
+  final case class Waiting(waiting: Long, authorOnly: Long)
+
+  /** [[Waiting]] of the round, None as [[waitingCount]]. The author-only files from the few files the round's
+    * active jurors ([[User.distributionJurors]], as the top-up) authored ([[RoundQuorum.blockedCounts]]).
+    */
+  def waitingSplit(round: Round)(implicit session: DBSession = AutoSession): Option[Waiting] =
+    waitingCount(round).map { all =>
+      val only = if (all == 0) 0L else authorOnlyCount(round, User.distributionJurors(round.getId))
+      Waiting(all - only, only)
+    }
+
+  /** The round's waiting files ([[waitingCond]]) that only their author among `jurors` lacks: every one of `jurors`
+    * without a row of it is its author.
+    */
+  def authorOnlyCount(round: Round, jurors: Seq[User])(implicit session: DBSession): Long = {
+    val roundId = round.getId
+    val ids = jurors.map(_.getId)
+    val blocked = RoundQuorum.blockedCounts(roundId, jurors)
+    if (blocked.isEmpty || round.distribution <= 0) 0L
+    else {
+      val short = blocked.keys.toSeq.sorted.grouped(1000).flatMap { chunk =>
+        sql"SELECT ri.page_id FROM round_image ri WHERE ${waitingCond(roundId, round.distribution)} AND ri.page_id IN ($chunk)"
+          .map(_.long(1)).list()
+      }.toSeq
+      val held = holders(roundId, short, ids)
+      short.count(p => ids.size - held.getOrElse(p, Set.empty).size - blocked.getOrElse(p, 0) <= 0).toLong
+    }
+  }
 }

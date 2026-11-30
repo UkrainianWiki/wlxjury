@@ -222,8 +222,12 @@ class RoundController @Inject() (
         // editable, unless the round is being set up): no criteria, no worst mark
         unratedRound = stored.exists(!_.isRated) && !ratesEditable,
         lockedCriteria = stored.flatMap(RoundController.lockedCriteria(_, storedCriteria)),
-        // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"
-        waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingCount(r)).filter(_ > 0),
+        // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
+        // their author among the active jurors lacks, which the top-up skips (the workflow review's Q6)
+        waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
+        // a distributed round's jurors per file: "Change…" beside the locked field, or why not (F33, F26)
+        quorumChange = stored.filter(r => services.distribution.RoundQuorum.offered(r))
+          .map(r => services.GalleryService.othersVotesVisible(user, r)),
         nextStep = stored.flatMap(s => RoundNextStep.of(s, job, RoundNextStep.inCount(s))),
         ratesEditable = ratesEditable,
         resolveUrl = resolveUrl,
@@ -1742,7 +1746,10 @@ final case class RoundFormState(
     contestFileCount: Option[Long] = None,
     // the contest (its upload dates and timezone, V121) and the round's saved upload window
     contest: Option[org.intracer.wmua.ContestJury] = None,
-    storedUpload: Option[org.intracer.wmua.UploadWindow] = None
+    storedUpload: Option[org.intracer.wmua.UploadWindow] = None,
+    // a running or stopped round whose jurors per file can change (RoundQuorum.offered): whether the viewer sees the
+    // other jurors' votes (true: "Change…"; false: a juror of the round, told why not); None: the locked text only
+    quorumChange: Option[Boolean] = None
 )
 
 /** The round form's conflict-of-interest counts: the contest's files that are conflicts of
