@@ -336,10 +336,14 @@ class RoundDistributionHandler @Inject() (
       val idSet = chunk.ids.toSet
       FirstUploadIntake.write(chunk.uploads.found.filter { case (id, _) => idSet(id) })
       c.listSource.foreach { sourceId =>
-        FirstUploadJdbc.find(chunk.ids).foreach { case (id, f) =>
-          val ms = f.at.map(_.toEpochMilli)
+        // as the shared rows have them now, else as Commons answered: a source preview's version keeps a file of
+        // unknown first upload with no shared row (R2b, V120), which only its answer can decide
+        val answered = chunk.uploads.found.collect { case (id, u) if idSet(id) => id -> (u.at, u.uploader) }
+        val known = answered ++ FirstUploadJdbc.find(chunk.ids).map { case (id, f) => id -> (f.at, f.uploader) }
+        known.toSeq.sortBy(_._1).foreach { case (id, (at, uploader)) =>
+          val ms = at.map(_.toEpochMilli)
           val decision = window.decide(Some(ms))
-          sql"""UPDATE round_source_file SET first_upload_ms = $ms, original_uploader = ${f.uploader},
+          sql"""UPDATE round_source_file SET first_upload_ms = $ms, original_uploader = $uploader,
                   first_upload_checked = TRUE, disposition = ${decision.disposition}
                 WHERE source_id = $sourceId AND page_id = $id AND disposition = ${UploadWindow.Unknown.disposition}"""
             .update()

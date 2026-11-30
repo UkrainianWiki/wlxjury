@@ -225,7 +225,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
         val listSource =
           if (!SourcePreview.sourceModeOf(pv).contains("list")) None
           else if (st.committed) st.sourceVersion
-          else proposedListOf(pv.id)
+          else RoundSourceSnapshot.proposedOf(pv.id)
         try Right(preview.prepare(stored, SourcePreview.proposedOf(pv, stored),
           Some(RoundDistributionHandler.jobAverageRules(pv)), Some(RoundDistributionHandler.jobRejectedMode(pv)), listSource))
         catch {
@@ -350,7 +350,11 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       Round.writeExcludeCoi(roundId, proposed.excludeCoi)
       // the source: a list's proposed version promoted, any other written; the old versions kept until Done
       if (mode == "list") {
-        if (!RoundSourceSnapshot.promote(pv.id)) throw new IllegalStateException(s"Job ${job.id}: preview ${pv.id}'s list is gone")
+        val version = RoundSourceSnapshot.proposedOf(pv.id)
+          .getOrElse(throw new IllegalStateException(s"Job ${job.id}: preview ${pv.id}'s list is gone"))
+        RoundSourceSnapshot.promote(pv.id)
+        // the shared rows its fills need that the preview kept in its version only (files of unknown first upload)
+        RoundSourceSnapshot.insertSharedRows(version)
       } else RoundSourceSnapshot.write(roundId, round.contestId, by, mode, None, retain = false)
     }
     val version = DistributionSource.currentSource(roundId).map(_._1)
@@ -613,10 +617,6 @@ object RoundMembershipHandler {
         RoundDistributionHandler.ExcludeRoundsRefusal(HalfAppliedKey, Seq(round.number.toString)),
         s"round ${round.getId}: source edit job ${j.id} failed after saving its change, retry it first")
     }
-
-  /** A source preview's proposed list version (V120), if still kept. */
-  private[distribution] def proposedListOf(previewJobId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
-    sql"SELECT id FROM round_source WHERE preview_job_id = $previewJobId".map(_.long(1)).single()
 
   /** Distributed (active or paused, not being created), not finalized nor cancelled, its contest not retired. */
   def editable(round: Round)(implicit session: DBSession): Boolean =
