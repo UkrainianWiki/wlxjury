@@ -2,7 +2,7 @@
 
   import java.io.{StringWriter, Writer}
 
-  import com.github.tototoshi.csv.CSVWriter
+  import de.siegmar.fastcsv.writer.CsvWriter
   import db.scalikejdbc.{ImageJdbc, Round, User, VoteJdbc}
   import org.apache.pekko.NotUsed
   import org.apache.pekko.stream.scaladsl.Source
@@ -27,20 +27,29 @@
       writer.getBuffer
     }
 
+    /** The exports' CSV writer (FastCSV 4.4.1, #258): `,`, `"`, CRLF, quotes only where required (a comma, a
+      * quote, a CR or an LF; a quote doubled), as scala-csv wrote them before (`CsvFormatSpec` pins the bytes).
+      * Its comment character, whose leading occurrence in a row's first cell FastCSV quotes, is set to U+0000,
+      * which no cell holds, so a first cell starting with `#` is written as it is, as before. No buffer of its
+      * own (`bufferSize(0)`): it writes into the caller's writer, so a streamed export allocates none per row.
+      */
+    private def writer(out: Writer): CsvWriter =
+      CsvWriter.builder().commentCharacter('\u0000').bufferSize(0).build(out)
+
+    /** A row's cells as the writer takes them: through [[cell]], so no export can write a formula; null as empty. */
+    private def cells(data: Seq[Any]): Seq[String] = data.map(cell).map(c => if (c == null) "" else c.toString)
+
     /** One CSV line; every cell through [[cell]], so no export can write a formula. */
     def writeRow(data: Seq[Any]): String = {
-      val writer = new StringWriter()
-      val csv = CSVWriter.open(writer)
-      csv.writeRow(data.map(cell))
-      csv.close()
-      writer.getBuffer.toString
+      val out = new StringWriter()
+      writer(out).writeRecord(cells(data): _*)
+      out.toString
     }
 
-    /** CSV lines; every cell through [[cell]], so no export can write a formula. */
-    def write(data: Seq[Seq[Any]], writer: Writer): Unit = {
-      val csv = CSVWriter.open(writer)
-      csv.writeAll(data.map(_.map(cell)))
-      csv.close()
+    /** CSV lines; every cell through [[cell]], so no export can write a formula. The writer is closed after. */
+    def write(data: Seq[Seq[Any]], out: Writer): Unit = {
+      val csv = writer(out)
+      try data.foreach(row => csv.writeRecord(cells(row): _*)) finally csv.close()
     }
 
     /** A cell as written: a number (by type, or a string such as `-1` or `2.5`) as it is, any

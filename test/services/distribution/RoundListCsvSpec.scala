@@ -73,8 +73,59 @@ class RoundListCsvSpec extends Specification {
         (refused(utf8("title;author\nA.jpg;X\n")) must beSome(RoundListCsv.NoColumnKey))
     }
 
-    "refuse quotes that don't close, by its key and never the parser's text" in {
-      RoundListCsv.toList(utf8("filename,file_id\n\"A.jpg,1\nB.jpg,2\n")) must beLeft(RoundListCsv.Refused(RoundListCsv.UnreadableKey))
+    "refuse a quote that doesn't close, naming its row, never with the parser's text" in {
+      RoundListCsv.toList(utf8("filename,file_id\nA.jpg,1\n\"B.jpg,2\nC.jpg,3\n")) must
+        beLeft(RoundListCsv.Refused(RoundListCsv.UnclosedKey, Seq(3)))
+    }
+
+    "refuse an open quote at a cell's start before 10 MB of short lines quickly, naming its row (#258)" in {
+      // about 5M lines in 10 MB: the record is never parsed again and again from its start
+      val tenMegabytes = "filename,x\nA.jpg,1\n\"\n" + "a\n" * (5 * 1024 * 1024)
+      val started = System.nanoTime()
+      val refused = RoundListCsv.toList(utf8(tenMegabytes))
+      val millis = (System.nanoTime() - started) / 1000000
+      (refused must beLeft(RoundListCsv.Refused(RoundListCsv.UnclosedKey, Seq(3)))) and (millis must be_<(3000L))
+    }
+
+    "take a row whose other cell spans 200 lines, escaped quotes and CRLF" in {
+      val description = (1 to 200).map(i => s"line $i").mkString("\r\n")
+      (lines("filename,description,file_id\r\nA.jpg,\"" + description + "\",1\r\nC.jpg,,2\r\n") ===
+        Seq((2, "A.jpg", Some(Some(1L))), (3, "C.jpg", Some(Some(2L))))) and
+        (lines("filename,file_id\n\"A\n\n\nB.jpg\",1\n") === Seq((2, "A B.jpg", Some(Some(1L))))) and
+        (lines("filename,file_id\n\"File:A \"\"b\"\".jpg\",1\n") === Seq((2, "File:A \"b\".jpg", Some(Some(1L)))))
+    }
+
+    "read a quote inside a cell as text, and text after a closing quote leniently (FastCSV's value, pinned)" in {
+      (lines("filename,file_id\nFile:A \"b\".jpg,1\n") === Seq((2, "File:A \"b\".jpg", Some(Some(1L))))) and
+        (lines("filename,file_id\n\"Hello\" bar.jpg,2\n") === Seq((2, "Hello bar.jpg", Some(Some(2L)))))
+    }
+
+    "end a row only at CR or LF: U+2028 is cell text" in {
+      val separator = new String(Character.toChars(0x2028))
+      lines(s"filename,file_id\nA${separator}B.jpg,1\nC.jpg,2\n") ===
+        Seq((2, s"A${separator}B.jpg", Some(Some(1L))), (3, "C.jpg", Some(Some(2L))))
+    }
+
+
+    "refuse more rows naming a file than a list takes, with the list's limits" in {
+      val rows = "filename\n" + (1 to RoundSourceSnapshot.MaxLines + 1).map(i => s"F$i.jpg").mkString("\n")
+      val headerless = (1 to RoundSourceSnapshot.MaxLines + 1).map(i => s"F$i.jpg").mkString("\n")
+      val columns = "filename,file_id\n" + (1 to RoundSourceSnapshot.MaxLines + 1).map(i => s"F$i.jpg,$i").mkString("\n")
+      val tooLong = RoundListCsv.Refused(RoundListCsv.TooLongKey, Seq(RoundSourceSnapshot.MaxLines, RoundSourceSnapshot.MaxChars))
+      (RoundListCsv.toList(utf8(rows)) must beLeft(tooLong)) and (RoundListCsv.toList(utf8(headerless)) must beLeft(tooLong)) and
+        (RoundListCsv.toList(utf8(columns)) must beLeft(tooLong)) and
+        (RoundListCsv.toList(utf8(columns.split("\n").dropRight(1).mkString("\n"))) must beRight) and
+        (RoundSourceSnapshot.MaxLines === 100000)
+    }
+
+    "read a header with stray empty columns as columns, not as one (#258)" in {
+      lines("filename,,,\nA.jpg,,,\nB.jpg,,,\n") === Seq((2, "A.jpg", None), (3, "B.jpg", None))
+    }
+
+    "not make a later line naming the same file a duplicate when an earlier one gives a file_id (#258)" in {
+      val list = RoundListCsv.toList(utf8("filename,file_id\nA.jpg,999\nA.jpg,101\nB.jpg,\nB.jpg,\n")).toOption.get
+      RoundSourceSnapshot.parse(list).map(l => l._1 -> l._3) === Seq(2 -> "pending", 3 -> "pending", 4 -> "pending",
+        5 -> "duplicate")
     }
   }
 
@@ -100,6 +151,9 @@ class RoundListCsvSpec extends Specification {
 
     "refuse anything else, and an empty file, by key" in {
       (refused("filename\nKöln.jpg\n".getBytes(StandardCharsets.ISO_8859_1)) must beSome(RoundListCsv.EncodingKey)) and
+        // a Cyrillic file Excel saved as plain CSV in Windows-1251
+        (refused("filename\nКиїв, Софія.jpg\n".getBytes(java.nio.charset.Charset.forName("windows-1251"))) must
+          beSome(RoundListCsv.EncodingKey)) and
         (refused(Array.emptyByteArray) must beSome(RoundListCsv.EmptyKey)) and
         (refused(utf8(Bom + "\r\n  \n")) must beSome(RoundListCsv.EmptyKey))
     }

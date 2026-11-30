@@ -5,7 +5,7 @@ import org.specs2.mutable.Specification
 /** G8 (N3): every CSV export goes through `controllers.Csv` (whose `text` neutralises a cell
   * that a spreadsheet would read as a formula) and is served by `Csv.download` (`GalleryController.csvStream`
   * and the round source exports, R6a, call it):
-  * no `CSVWriter` or `text/csv` anywhere else in `app/`. A new export adds its file here only
+  * no CSV writer (FastCSV's `CsvWriter`, scala-csv's `CSVWriter`) or `text/csv` anywhere else in `app/`. A new export adds its file here only
   * after it writes its rows through `Csv.writeRow`/`Csv.write` (each cell through `Csv.cell`).
   */
 class ExportsSpec extends Specification {
@@ -17,7 +17,8 @@ class ExportsSpec extends Specification {
 
   "CSV writing" should {
     "happen only in Csv" in {
-      val hits = SourceScan.hits(SourceScan.files("app", ".scala", ".html"), """CSVWriter|text/csv""".r)
+      // FastCSV's writer (#258), and scala-csv's (no longer used by app/, still on the classpath through scalawiki-wlx)
+      val hits = SourceScan.hits(SourceScan.files("app", ".scala", ".html"), """CsvWriter|CSVWriter|text/csv""".r)
       (hits.keySet -- Allowed.keySet) must beEmpty
     }
   }

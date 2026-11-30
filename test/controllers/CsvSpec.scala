@@ -103,7 +103,7 @@ class CsvSpec extends Specification {
     "write an admin's criterion name as text, never a formula" in {
       val rows = Csv.exportRates(files, jurors, round, criteria = Seq(1L -> "=HYPERLINK(\"x\")", 2L -> "@SUM(1)"),
         averages = averages).map(Csv.writeRow)
-      com.github.tototoshi.csv.CSVReader.open(new java.io.StringReader(rows.mkString)).all().head.slice(3, 5) ===
+      CsvRows(rows.mkString).head.slice(3, 5) ===
         Seq("'=HYPERLINK(\"x\")", "'@SUM(1)")
     }
   }
@@ -113,7 +113,7 @@ class CsvSpec extends Specification {
 
     /** The lines as GalleryController.csvStream sends them (Csv.writeRow), read back. */
     def written(rows: Seq[Seq[String]]): Seq[Seq[String]] =
-      com.github.tototoshi.csv.CSVReader.open(new java.io.StringReader(rows.map(Csv.writeRow).mkString)).all()
+      CsvRows(rows.map(Csv.writeRow).mkString)
 
     "prefix a juror's name starting with a formula character in the header" in {
       val jurors = starts.zipWithIndex.map { case (c, i) => User(s"${c}HYPERLINK(1)", "", Some(i.toLong + 1)) }

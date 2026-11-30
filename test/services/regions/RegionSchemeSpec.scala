@@ -1,6 +1,5 @@
 package services.regions
 
-import com.github.tototoshi.csv.CSVReader
 import db.scalikejdbc.MessageStub
 import org.intracer.wmua.{ContestJury, Region}
 import org.scalawiki.wlx.dto.Country
@@ -91,10 +90,8 @@ class RegionSchemeSpec extends Specification {
     }
 
     "name every prefix of the fixture's 2025 files" in {
-      val reader = CSVReader.open(new File("data/wlm-UA-images-2025.csv"))
-      val prefixes =
-        try reader.allWithHeaders().flatMap(_.get("monument_id")).flatMap(Region.of).toSet
-        finally reader.close()
+      val prefixes = controllers.CsvRows.withHeaders(new File("data/wlm-UA-images-2025.csv"))
+        .flatMap(_.get("monument_id")).flatMap(Region.of).toSet
       prefixes.size must be_>(27)
       wlm(2025).regions(prefixes.map(_ -> Option.empty[Int]).toMap)(MessageStub(other))
         .filter(_.kind == Region.Other).map(_.id) must beEmpty

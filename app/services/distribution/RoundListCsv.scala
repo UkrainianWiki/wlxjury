@@ -1,10 +1,10 @@
 package services.distribution
 
-import com.github.tototoshi.csv.{CSVFormat, CSVParser, CSVReader, QUOTE_MINIMAL, Quoting}
+import de.siegmar.fastcsv.reader.{CommentStrategy, CsvParseException, CsvReader, CsvRecordHandler, FieldMismatchStrategy}
 
-import java.io.StringReader
 import java.nio.ByteBuffer
 import java.nio.charset.{CharacterCodingException, CodingErrorAction, StandardCharsets}
+import scala.jdk.CollectionConverters._
 import scala.util.control.NonFatal
 
 /** An uploaded CSV file as a round's file list (R6a, docs/plans/2026-11-28-round-editing-parity.md R6): the
@@ -15,8 +15,9 @@ import scala.util.control.NonFatal
   *  - **With a header row** (its first non-empty row names a `filename` column, else `img_name`, and
   *    optionally `file_id`, in any case, a BOM ignored; comma, semicolon or tab separated): each later row's
   *    file name, with its `file_id` after [[RoundSourceSnapshot.GivenIdMarker]]; other columns are ignored.
-  *    A header with only `file_id` is refused (page ids alone aren't looked up). A file with one column,
-  *    `filename`, is read as a list after its header (a name may hold a comma).
+  *    A header with only `file_id` is refused (page ids alone aren't looked up). A file whose header is one
+  *    cell, `filename`, is read as a list after its header (a name may hold a comma); a header with empty
+  *    cells after it (a spreadsheet's stray columns) is read as columns.
   *  - **Without one:** one file name or Commons link per line, as pasted; a line that is one quoted CSV
   *    cell is that cell. A first line with several cells that is no file name (no extension at its end) is
   *    refused: it looks like a header without a `filename` column.
@@ -24,8 +25,20 @@ import scala.util.control.NonFatal
   * A cell that starts with `'` before a character a spreadsheet reads as a formula has that `'` removed,
   * so that a CSV this tool wrote (`controllers.Csv.text`, Montage's downloads alike) reads back unchanged.
   * The bytes are UTF-8 (a BOM ignored), or UTF-16 with its BOM; anything else is refused, never guessed.
-  * A refusal is a message key ([[Refused]]), never the parser's text. The list's limits
-  * ([[RoundSourceSnapshot.tooLong]]) are the form's, checked on the text.
+  * A refusal is a message key ([[Refused]]), never a parser's text.
+  *
+  * Records are read by FastCSV 4.4.1 (the maintainer's choice of 2026-11-30, #258), one pass over the decoded
+  * text, linear in it (at most `controllers.FormFileParser.MaxFileBytes`; secure-coding §18), with explicit
+  * limits ([[MaxFields]], [[MaxFieldChars]]): RFC 4180 quoting, `""` a quote inside a quoted cell; a quote
+  * only opens a quoted cell at a cell's start (elsewhere it is text: Commons titles may hold `"`); text after a
+  * closing quote is kept, merged with the quoted text (`"Hello" bar.jpg` is `Hello bar.jpg`); empty lines are
+  * rows. An unclosed quote is refused, never read silently to the end (`allowUnclosedQuote(false)`: FastCSV's
+  * default is to allow it), naming the row where its record began ([[UnclosedKey]]); any other parse failure
+  * is [[UnreadableKey]]; the library's message is never shown or logged (it may quote the input). Only CR
+  * and LF end a line (scala-csv also ended one at U+0085, U+2028 and U+2029, which are now cell text).
+  * The rows are the list's lines: past [[RoundSourceSnapshot.MaxLines]] rows that name a file, or
+  * [[RoundSourceSnapshot.MaxChars]] characters, the reading stops with the list's own refusal
+  * ([[TooLongKey]]).
   */
 object RoundListCsv {
 
@@ -38,6 +51,12 @@ object RoundListCsv {
   val NoColumnKey = "round.source.csv.no.column"
   val NoNameKey = "round.source.csv.no.name"
 
+  /** The file ended inside a quoted cell: the row where its record began. */
+  val UnclosedKey = "round.source.csv.unclosed"
+
+  /** A file over the list's limits: the form's own message, with the limits. */
+  val TooLongKey = "round.source.list.too.long"
+
   /** The file name's columns, by preference (Montage's too). */
   val NameColumns: Seq[String] = Seq("filename", "img_name")
   val IdColumn = "file_id"
@@ -45,29 +64,76 @@ object RoundListCsv {
   /** The separators a header row is read with, in this order. */
   val Delimiters: Seq[Char] = Seq(',', ';', '\t')
 
-  private def format(separator: Char): CSVFormat = new CSVFormat {
-    val delimiter: Char = separator
-    val quoteChar: Char = '"'
-    val escapeChar: Char = '"'
-    val lineTerminator: String = "\r\n"
-    val quoting: Quoting = QUOTE_MINIMAL
-    val treatEmptyLineAsNil: Boolean = false
-  }
+  /** The reader's limits, set rather than left at FastCSV's defaults: columns a row may have, and characters a
+    * cell (and a row) may hold: more than a 10 MB file decodes to, so a file within the upload limit is never
+    * refused by them, and its unclosed quote is reported as such.
+    */
+  val MaxFields = 1024
+  val MaxFieldChars: Int = 11 * 1024 * 1024
+
+  /** The reader for `separator` (FastCSV: see the object's comment). */
+  private def reader(separator: Char): CsvReader.CsvReaderBuilder =
+    CsvReader.builder().fieldSeparator(separator).quoteCharacter('"').commentStrategy(CommentStrategy.NONE)
+      .skipEmptyLines(false).allowUnclosedQuote(false).allowExtraCharsAfterClosingQuote(true)
+      .trimWhitespacesAroundQuotes(false).extraFieldStrategy(FieldMismatchStrategy.IGNORE)
+      .missingFieldStrategy(FieldMismatchStrategy.IGNORE)
+
+  private def handler(): CsvRecordHandler =
+    CsvRecordHandler.builder().maxFields(MaxFields).maxFieldSize(MaxFieldChars).maxRecordSize(MaxFieldChars).build()
+
+  private def tooLong = Refused(TooLongKey, Seq(RoundSourceSnapshot.MaxLines, RoundSourceSnapshot.MaxChars))
 
   /** The list's text of an uploaded file, or why it can't be taken. */
   def toList(bytes: Array[Byte]): Either[Refused, String] =
     decode(bytes).flatMap { decoded =>
       val text = RoundSourceSnapshot.lines(decoded.stripPrefix(Bom))
-      val physical = text.split("\n", -1).toSeq
-      physical.indexWhere(_.trim.nonEmpty) match {
-        case -1 => Left(Refused(EmptyKey))
-        case first =>
-          header(physical(first)) match {
-            case Some((separator, columns)) => withHeader(text, physical, first, separator, columns)
-            case None                       => withoutHeader(physical, first)
+      val lines = new Lines(text)
+      // the blank lines before the first one with text: rows too (their numbers count)
+      var blank = 0
+      var first: Option[String] = None
+      while (first.isEmpty && lines.hasNext) {
+        val line = lines.next()
+        if (line.trim.nonEmpty) first = Some(line) else blank += 1
+      }
+      first match {
+        case None => Left(Refused(EmptyKey))
+        case Some(line) =>
+          val out = new ListText
+          header(line) match {
+            case Some((separator, columns)) => withHeader(text, blank + 1, separator, columns, lines, out)
+            case None                       => withoutHeader(blank, line, lines, out)
           }
       }
     }
+
+  /** A text's lines, one at a time (`text.split("\n", -1)` without holding them all). */
+  private final class Lines(text: String) extends Iterator[String] {
+    private var at = 0
+    private var done = false
+    def hasNext: Boolean = !done
+    def next(): String = {
+      val end = text.indexOf('\n', at)
+      if (end < 0) { done = true; text.substring(at) }
+      else { val line = text.substring(at, end); at = end + 1; line }
+    }
+  }
+
+  /** The list's text being written, a line per row; false from [[add]] past the list's limits. */
+  private final class ListText {
+    private val text = new java.lang.StringBuilder
+    private var rows = 0
+    private var named = 0
+
+    def add(line: String): Boolean = {
+      if (rows > 0) text.append('\n')
+      text.append(line)
+      rows += 1
+      if (line.trim.nonEmpty) named += 1
+      named <= RoundSourceSnapshot.MaxLines && text.length <= RoundSourceSnapshot.MaxChars
+    }
+
+    def result: String = text.toString
+  }
 
   /** UTF-8 (its BOM dropped later), or UTF-16 by its BOM; strictly, a byte that isn't refused. */
   private def decode(bytes: Array[Byte]): Either[Refused, String] = {
@@ -87,6 +153,11 @@ object RoundListCsv {
 
   private def key(cell: String): String = cell.replace(Bom, "").trim.toLowerCase(java.util.Locale.ROOT)
 
+  /** A line's cells with `separator`, if it is one whole record (none if a quote is left open, or malformed). */
+  private def cells(line: String, separator: Char): Option[Seq[String]] =
+    try Some(reader(separator).ofSingleCsvRecord(handler(), line).getFields.asScala.toSeq)
+    catch { case NonFatal(_) => None }
+
   /** The first non-empty line's separator and column keys, if it is a header (it names a file name or a
     * file_id column, read with one of [[Delimiters]]).
     */
@@ -96,44 +167,75 @@ object RoundListCsv {
         .map(separator -> _)
     }.nextOption()
 
-  /** A line's cells, if it parses as one CSV record with `separator`. */
-  private def cells(line: String, separator: Char): Option[Seq[String]] =
-    try CSVParser.parse(line, '"', separator, '"') catch { case NonFatal(_) => None }
-
-  private def withHeader(text: String, physical: Seq[String], first: Int, separator: Char,
-      columns: Seq[String]): Either[Refused, String] =
+  /** A file with a header at row `headerRow` (its rows before it blank). */
+  private def withHeader(text: String, headerRow: Int, separator: Char, columns: Seq[String], lines: Lines,
+      out: ListText): Either[Refused, String] =
     NameColumns.map(columns.indexOf).find(_ >= 0) match {
       case None => Left(Refused(NoNameKey))
-      // one column: its rows as a list's lines (an unquoted name with a comma stays whole)
-      case Some(_) if columns.count(_.nonEmpty) == 1 =>
-        Right((physical.take(first + 1).map(_ => "") ++ physical.drop(first + 1).map(line)).mkString("\n"))
+      // a header of one cell: its rows as a list's lines (an unquoted name with a comma stays whole)
+      case Some(_) if columns.size == 1 =>
+        (1 to headerRow).foreach(_ => out.add(""))
+        listLines(None, lines, out)
       case Some(nameAt) =>
         val idAt = Some(columns.indexOf(IdColumn)).filter(_ >= 0)
-        records(text, separator).map { rows =>
-          // a row is a record: a quoted cell may hold a line break, and the header is the first non-empty one
-          val headerAt = rows.indexWhere(_.exists(_.trim.nonEmpty))
-          rows.zipWithIndex.map {
-            case (_, i) if i <= headerAt => ""
-            case (row, _) =>
-              val name = cellText(row.lift(nameAt).getOrElse(""))
-              val id = idAt.flatMap(row.lift).map(cellText).getOrElse("")
-              if (id.isEmpty) name else name + RoundSourceSnapshot.GivenIdMarker + id
-          }.mkString("\n")
-        }
+        records(text, separator) { (row, cells) =>
+          if (row <= headerRow) out.add("")
+          else {
+            val name = cellText(cells.lift(nameAt).getOrElse(""))
+            val id = idAt.flatMap(cells.lift).map(cellText).getOrElse("")
+            out.add(if (id.isEmpty) name else name + RoundSourceSnapshot.GivenIdMarker + id)
+          }
+        }.map(_ => out.result)
     }
 
-  /** The file's records, or its refusal: quotes that don't close, or any other parse failure. */
-  private def records(text: String, separator: Char): Either[Refused, Seq[Seq[String]]] =
+  /** The file's records from its start, each given to `take` with its row (a record's number: a quoted cell's
+    * line breaks are inside one row), false to stop (over the list's limits); or the refusal: an unclosed
+    * quote, naming the row where its record began, or any other parse failure (the library's text is never
+    * shown).
+    */
+  private def records(text: String, separator: Char)(take: (Int, Seq[String]) => Boolean): Either[Refused, Unit] = {
+    var row = 0
     try {
-      val reader = CSVReader.open(new StringReader(text))(format(separator))
-      try Right(reader.all()) finally reader.close()
-    } catch { case NonFatal(_) => Left(Refused(UnreadableKey)) }
+      val csv = reader(separator).build(handler(), text)
+      try {
+        val each = csv.iterator()
+        var more = true
+        while (more && each.hasNext) {
+          val record = each.next()
+          row += 1
+          more = take(row, record.getFields.asScala.toSeq)
+        }
+        if (more) Right(()) else Left(tooLong)
+      } finally csv.close()
+    } catch {
+      // the record after the last one read began at its quote: FastCSV's only failure at the end of the input
+      case e: CsvParseException if unclosedQuote(e) => Left(Refused(UnclosedKey, Seq(row + 1)))
+      case NonFatal(_) => Left(Refused(UnreadableKey))
+    }
+  }
 
-  private def withoutHeader(physical: Seq[String], first: Int): Either[Refused, String] = {
-    val firstLine = physical(first)
+  /** FastCSV's unclosed-quote failure (`allowUnclosedQuote(false)`), told by its message, which is never shown. */
+  private def unclosedQuote(e: Throwable): Boolean =
+    Iterator.iterate(e)(_.getCause).takeWhile(_ != null).take(5)
+      .exists(t => Option(t.getMessage).exists(_.startsWith("Unclosed quoted field")))
+
+  /** The lines of a file without columns (after `first`, if given, its first line with text). */
+  private def listLines(first: Option[String], lines: Lines, out: ListText): Either[Refused, String] = {
+    @scala.annotation.tailrec
+    def rest(): Either[Refused, String] =
+      if (!lines.hasNext) Right(out.result)
+      else if (out.add(line(lines.next()))) rest()
+      else Left(tooLong)
+    first.fold(rest())(f => if (out.add(line(f))) rest() else Left(tooLong))
+  }
+
+  private def withoutHeader(blank: Int, firstLine: String, lines: Lines, out: ListText): Either[Refused, String] = {
     val severalCells = Seq(',', ';').exists(s => cells(firstLine, s).exists(_.count(_.trim.nonEmpty) > 1))
     if (severalCells && !looksLikeFileName(firstLine)) Left(Refused(NoColumnKey))
-    else Right(physical.map(line).mkString("\n"))
+    else {
+      (1 to blank).foreach(_ => out.add(""))
+      listLines(Some(firstLine), lines, out)
+    }
   }
 
   private val FileExtension = """\.[A-Za-z0-9]{2,5}$""".r

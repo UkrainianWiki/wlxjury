@@ -1,6 +1,5 @@
 package services.imports
 
-import com.github.tototoshi.csv.CSVReader
 import db.scalikejdbc.{ImageJdbc, SharedTestDb, TestDb}
 import gatling.setup.HeapWatcher
 import org.intracer.wmua.Image
@@ -32,8 +31,7 @@ class ImportScaleSpec extends Specification with TestDb with BeforeAll {
   private val pageSize = sys.props.get("import.pageSize").map(_.toInt).getOrElse(50)
 
   private def fixture(): Seq[Image] = {
-    val reader = CSVReader.open(new File("data/wlm-UA-images-2025.csv"))
-    val rows = try reader.allWithHeaders() finally reader.close()
+    val rows = controllers.CsvRows.withHeaders(new File("data/wlm-UA-images-2025.csv"))
     rows.flatMap { row =>
       row.get("page_id").flatMap(_.toLongOption).map { pageId =>
         Image(
