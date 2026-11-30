@@ -26,8 +26,8 @@ class RawSqlSpec extends Specification {
     "app/services/ApiTokenService.scala" -> "SHA-256 of a random 256-bit token (stored hash only)",
     "app/controllers/LoginController.scala" ->
       "the setup token (P20): SHA-256 of both sides, compared in constant time; nothing stored",
-    "app/services/RoundService.scala" ->
-      "settingsHash: SHA-256 of a round's canonical settings, the source preview's fingerprint (R2b plan §5); not a secret"
+    "app/services/SettingsHash.scala" ->
+      "SHA-256 of a round's canonical settings, the source preview's fingerprint (R2b plan §5); not a secret"
   )
 
   "unbound SQL text" should {

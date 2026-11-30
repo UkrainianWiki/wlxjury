@@ -56,7 +56,7 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
     val currentSource = DistributionSource.currentSource(roundId)
     val baseMode = currentSource.map(_._2).orElse(RoundSourceSnapshot.legacyMode(fresh))
     val base = SourcePreview.Base(currentSource.map(_._1), baseMode,
-      RoundService.settingsHash(RoundService.canonicalSettings(fresh, previous(fresh), baseMode)))
+      services.SettingsHash.of(RoundService.canonicalSettings(fresh, previous(fresh), baseMode)))
     jobs.enqueue(NewJob(
       kind = SourcePreview.Kind,
       contestId = Some(fresh.contestId),
@@ -70,7 +70,7 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
         "excludeCoi" -> evaluated.excludeCoi,
         // the canonical settings: the rated previous rounds' rules and the rejected-by mode are read from here
         "settings" -> settings,
-        "settingsHash" -> RoundService.settingsHash(settings),
+        "settingsHash" -> services.SettingsHash.of(settings),
         "base" -> Json.toJson(base)
       ),
       state = Json.toJsObject(RoundSourcePreviewHandler.initialState),

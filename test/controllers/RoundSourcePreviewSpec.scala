@@ -32,10 +32,11 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
 
   /** Contest 10: files 1-2 small, 3-6 large; a distributed round and a round in review; its juror,
-    * organizer, admin and an inactive member; contest 20's admin and round; root.
+    * organizer, admin and a member with no role; contest 20's admin and round; contest 30, retired, with its
+    * admin (a membership that opens nothing, [[UserContest.opens]]) and a distributed round; root.
     */
   private def setUp(): (Round, Round, Round) = {
-    val contests = createContests(contestId, 20)
+    val contests = createContests(contestId, 20, 30)
     val imgs = (1L to 6L).map(i => Image(i, s"File:Image$i.jpg", None, None, if (i <= 2) 1000 else 3000,
       if (i <= 2) 800 else 2000, Some(s"14-101-$i")))
     imageDao.batchInsert(imgs)
@@ -51,12 +52,25 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     val review = service.submit(Round(None, 0, Some("Review"), contestId, active = true), Seq(juror.getId), None,
       review = true).round
     val other = roundDao.create(Round(None, 1, Some("O"), contests(1).getId, active = false))
+    val retiredJuror = member("retired-juror@example.com", "jury", contest = 30)
+    member("retired-admin@example.com", "admin", contest = 30)
+    service.createNewRound(Round(None, 0, Some("Retired"), 30L, active = true), Seq(retiredJuror.getId))
+    DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = 30".update())
     (open, review, other)
   }
 
+  /** Contest 30's distributed round (its contest retired). */
+  private def retiredRound: Round = Round.findByContest(30L).head
+
+  private def setStatus(r: Round, status: String): Unit = DB.localTx(implicit s => Round.setStatus(r.getId, status, None))
+
+  private def cutList(app: Application, email: String, contest: Long, r: Long, flag: Boolean): Future[Result] =
+    post(app, Some(email), "/admin/rounds/cut-list",
+      Seq("contest" -> contest.toString, "id" -> r.toString) ++ (if (flag) Seq("sourcePreview" -> "true") else Nil): _*)
+
   private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) = {
     val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
-    val contest = if (email.exists(_.startsWith("other-"))) 20L else contestId
+    val contest = if (email.exists(_.startsWith("other-"))) 20L else if (email.exists(_.startsWith("retired-"))) 30L else contestId
     email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString)).withCSRFToken
   }
 
@@ -103,16 +117,24 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         (status(get(app, Some("organizer@example.com"), edit(r))) === FORBIDDEN) and
           (status(get(app, Some("juror@example.com"), edit(r))) === FORBIDDEN) and
           (status(get(app, Some("inactive@example.com"), edit(r))) === FORBIDDEN) and
+          (status(get(app, Some("retired-admin@example.com"), edit(retiredRound.getId))) === FORBIDDEN) and
           (status(get(app, Some("other-admin@example.com"), edit(r))) === NOT_FOUND) and
           (status(get(app, Some("admin@example.com"), edit(99999L))) === NOT_FOUND) and
           (status(get(app, None, edit(r))) === SEE_OTHER)
       }
     }
 
-    "be refused for a round in review" in {
+    "be refused for a round in review, being created, finalized or cancelled" in {
       testDbApp { app =>
-        val (_, review, _) = setUp()
-        status(get(app, Some("admin@example.com"), edit(review.getId))) === CONFLICT
+        val (open, review, _) = setUp()
+        val inReview = status(get(app, Some("admin@example.com"), edit(review.getId)))
+        setStatus(review, Round.Status.Draft)
+        val creating = status(get(app, Some("admin@example.com"), edit(review.getId)))
+        setStatus(open, Round.Status.Finalized)
+        val finalized = status(get(app, Some("admin@example.com"), edit(open.getId)))
+        setStatus(open, Round.Status.Cancelled)
+        val cancelled = status(get(app, Some("admin@example.com"), edit(open.getId)))
+        (inReview === CONFLICT) and (creating === CONFLICT) and (finalized === CONFLICT) and (cancelled === CONFLICT)
       }
     }
 
@@ -152,14 +174,38 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be refused to an organizer (403), a juror, another contest's admin (404), with nothing queued" in {
+    "be refused to an organizer (403), a juror, inactive members, another contest's admin (404), with nothing queued" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val r = open.getId
+        val retired = retiredRound.getId
         (status(post(app, Some("organizer@example.com"), submit(r), narrowed: _*)) === FORBIDDEN) and
           (status(post(app, Some("juror@example.com"), submit(r), narrowed: _*)) === FORBIDDEN) and
+          (status(post(app, Some("inactive@example.com"), submit(r), narrowed: _*)) === FORBIDDEN) and
+          (status(post(app, Some("retired-admin@example.com"), submit(retired), narrowed: _*)) === FORBIDDEN) and
           (status(post(app, Some("other-admin@example.com"), submit(r), narrowed: _*)) === NOT_FOUND) and
-          (status(post(app, None, submit(r), narrowed: _*)) === SEE_OTHER) and (previews(r) must beEmpty)
+          (status(post(app, None, submit(r), narrowed: _*)) === SEE_OTHER) and (previews(r) must beEmpty) and
+          (previews(retired) must beEmpty)
+      }
+    }
+
+    "be allowed to root" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val code = status(post(app, Some("root@example.com"), submit(open.getId), narrowed: _*))
+        (code === SEE_OTHER) and (previews(open.getId).map(_._2) === Seq(JobStatus.Done))
+      }
+    }
+
+    "refuse a finalized round and one being created, with nothing queued" in {
+      testDbApp { app =>
+        val (open, review, _) = setUp()
+        setStatus(review, Round.Status.Draft)
+        setStatus(open, Round.Status.Finalized)
+        val creating = status(post(app, Some("admin@example.com"), submit(review.getId), narrowed: _*))
+        val finalized = status(post(app, Some("admin@example.com"), submit(open.getId), narrowed: _*))
+        (creating === CONFLICT) and (finalized === CONFLICT) and (previews(open.getId) must beEmpty) and
+          (previews(review.getId) must beEmpty)
       }
     }
 
@@ -227,9 +273,59 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "the preview page of a preview still running" should {
+
+    "show the admin the job's Cancel, and the organizer its state only, without buttons" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val params = s"{\"roundId\": $r}"
+        val job = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key,
+            status, params, state) VALUES (${SourcePreview.Kind}, $contestId, 'round', $r, ${SourcePreview.dedupeKey(r)},
+            'running', $params, '{"phase": "members"}')""".updateAndReturnGeneratedKey())
+        val admin = contentAsString(get(app, Some("admin@example.com"), page(r, job)))
+        val organizer = get(app, Some("organizer@example.com"), page(r, job))
+        (admin must contain(s"/admin/jobs/$job/cancel")) and (status(organizer) === OK) and
+          (contentAsString(organizer) must contain("id=\"round-source-preview-job\"")) and
+          (contentAsString(organizer) must not(contain("/admin/jobs/")))
+      }
+    }
+  }
+
+  "the cut list posted from the source edit page" should {
+
+    "take a distributed round with the page's flag, as its admin; 409 without the flag" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        (status(cutList(app, "admin@example.com", contestId, open.getId, flag = true)) === OK) and
+          (status(cutList(app, "admin@example.com", contestId, open.getId, flag = false)) === CONFLICT)
+      }
+    }
+
+    "be refused to an organizer and another contest's admin (403)" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        (status(cutList(app, "organizer@example.com", contestId, open.getId, flag = true)) === FORBIDDEN) and
+          (status(cutList(app, "other-admin@example.com", contestId, open.getId, flag = true)) === FORBIDDEN)
+      }
+    }
+
+    "refuse a finalized or cancelled round even with the flag (409)" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        setStatus(open, Round.Status.Finalized)
+        val finalized = status(cutList(app, "admin@example.com", contestId, open.getId, flag = true))
+        setStatus(open, Round.Status.Cancelled)
+        val cancelled = status(cutList(app, "admin@example.com", contestId, open.getId, flag = true))
+        (finalized === CONFLICT) and (cancelled === CONFLICT)
+      }
+    }
+  }
+
   "series admins" should {
 
-    "edit in a contest of their series from their start year, and be refused below it (no account reach)" in {
+    "edit in a contest of their series from their start year, and be refused below it (no account reach): " +
+      "the form, the POST and the cut list" in {
       testDbApp { app =>
         val thisYear = java.time.Year.now().getValue
         val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
@@ -255,8 +351,15 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val (rNow, rOld) = (openRound(now), openRound(old))
         def as(c: Long, path: String) = route(app, FakeRequest(GET, path).withSession(Secured.UserName -> sa.email,
           Secured.CurrentContestId -> c.toString).withCSRFToken).get
+        def postAs(c: Long, path: String, body: (String, String)*) = route(app, FakeRequest(POST, path)
+          .withSession(Secured.UserName -> sa.email, Secured.CurrentContestId -> c.toString)
+          .withFormUrlEncodedBody(body: _*).withCSRFToken).get
+        val postOld = status(postAs(old, submit(rOld), narrowed: _*))
+        val cutOld = status(postAs(old, "/admin/rounds/cut-list", "contest" -> old.toString, "id" -> rOld.toString,
+          "sourcePreview" -> "true"))
         (juror.id must beSome) and (status(as(now, edit(rNow))) === OK) and
-          (status(as(old, edit(rOld))) === FORBIDDEN)
+          (status(as(old, edit(rOld))) === FORBIDDEN) and (postOld === FORBIDDEN) and (cutOld === FORBIDDEN) and
+          (previews(rOld) must beEmpty)
       }
     }
   }

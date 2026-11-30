@@ -54,8 +54,11 @@ class SeriesReachGuardSpec extends Specification {
 
   /** Each action that takes account reach (CA17: a real Admin row, or a contest the grant reaches). */
   private val AccountReach: Map[String, (Int, String)] = Map(
-    "app/controllers/Secured.scala" -> (3, "the permission's definition; realAdminOf (a job's poll, Cancel and Retry, " +
-      "and who may start a source preview)"),
+    "app/controllers/Secured.scala" -> (4, "the permission's definition; realAdminOf's definition (two lines)"),
+    // realAdminOf: a real Admin row or account reach, checked on inContestReal (Secured.realAdminOf)
+    "app/controllers/JobController.scala" -> (1, "a job's poll, Cancel and Retry (adminOf)"),
+    "app/controllers/RoundController.scala" -> (1, "the cut list posted from a distributed round's source edit page"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's form and POST; its page's job buttons"),
     "app/controllers/UserController.scala" -> (11, "users page, search, adds, import, invitations, share and password links, edit"),
     "app/controllers/AccountChangeController.scala" -> (1, "the contest's change log"),
     "app/controllers/AccountJoinController.scala" -> (3, "account joins: preview, start, mayManage"),
@@ -131,8 +134,8 @@ class SeriesReachGuardSpec extends Specification {
     "be exactly the listed derived = true actions" in {
       counts("""derived = true""".r) === DerivedOptIns.view.mapValues(_._1).toMap
     }
-    "be exactly the listed account-reach actions" in {
-      counts("""accountReach = true|accountAdminPermission\(""".r) === AccountReach.view.mapValues(_._1).toMap
+    "be exactly the listed account-reach actions (Secured.realAdminOf's callers among them)" in {
+      counts("""accountReach = true|accountAdminPermission\(|realAdminOf\(""".r) === AccountReach.view.mapValues(_._1).toMap
     }
   }
 

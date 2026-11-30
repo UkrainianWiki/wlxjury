@@ -6,7 +6,7 @@ import db.scalikejdbc.Round.RoundStatRow
 import db.scalikejdbc.{AccountJoinJdbc, ContestChangeJdbc, ImageJdbc, Round, RoundChanges, RoundImageCounts, RoundImageJdbc, RoundUser, VoteJdbc, User, WriteTx}
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Logging
-import play.api.libs.json.{JsArray, JsNumber, JsObject, JsString, JsValue, Json}
+import play.api.libs.json.{JsObject, JsString, Json}
 import scalikejdbc.{DB, DBSession}
 import scalikejdbc._
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
@@ -786,29 +786,17 @@ object RoundService {
 
   /** The settings that decide which files a round has, canonical (R2b plan §5): a distribution's
     * ([[distributionSettings]]) plus "Leave out conflicts of interest" and the file source's mode,
-    * which those lack (the first changes the preview's conflict-of-interest category). The source
-    * preview's job params and its fingerprint use this one definition ([[settingsHash]]).
+    * which those lack (the first changes the preview's conflict-of-interest category). Sets are kept
+    * in one order (the rounds left out sorted, the regions trimmed and sorted), so the same settings
+    * always give the same text. The source preview's job params and its fingerprint use this one
+    * definition ([[services.SettingsHash.of]]).
     */
-  def canonicalSettings(round: Round, previous: Seq[Round], sourceMode: Option[String]): JsObject =
-    canonical(distributionSettings(round, previous) ++
-      Json.obj("excludeCoi" -> round.excludeCoi, "sourceMode" -> sourceMode)).as[JsObject]
-
-  /** The SHA-256 of `settings` ([[canonicalSettings]]) in canonical form, as hex: a fingerprint
-    * compared for equality, not a secret.
-    */
-  def settingsHash(settings: JsObject): String =
-    java.security.MessageDigest.getInstance("SHA-256")
-      .digest(Json.stringify(canonical(settings)).getBytes(java.nio.charset.StandardCharsets.UTF_8))
-      .map(b => f"${b & 0xff}%02x").mkString
-
-  /** A JSON value with each object's keys sorted and each number without trailing zeros (a DECIMAL's
-    * 1.5000 and a form's 1.5 are one value), so that one setting always gives one text.
-    */
-  private def canonical(v: JsValue): JsValue = v match {
-    case o: JsObject => JsObject(o.fields.sortBy(_._1).map { case (k, x) => k -> canonical(x) })
-    case a: JsArray  => JsArray(a.value.map(canonical))
-    case n: JsNumber => JsNumber(BigDecimal(n.value.bigDecimal.stripTrailingZeros))
-    case other       => other
+  def canonicalSettings(round: Round, previous: Seq[Round], sourceMode: Option[String]): JsObject = {
+    val regions = round.regions.map(_.split(",").map(_.trim).filter(_.nonEmpty).distinct.sorted.mkString(","))
+      .filter(_.nonEmpty)
+    SettingsHash.canonical(distributionSettings(round, previous) ++
+      Json.obj("excludeRounds" -> round.excludeRounds.distinct.sorted, "regions" -> regions,
+        "excludeCoi" -> round.excludeCoi, "sourceMode" -> sourceMode)).as[JsObject]
   }
 
   /** The numbers of a round's statistics (the statistics page, the edit page's stat table, GraphQL's

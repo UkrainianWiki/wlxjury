@@ -62,8 +62,10 @@ object SourcePreview {
     /** The categories whose digests [[matches]] compares: the removals. */
     val Removals: Seq[String] = Seq(Unvoted, Voted)
 
-    /** Categories that keep only their count and digest, no ids. */
-    val CountOnly: Set[String] = Set(Unchanged)
+    /** Categories that keep only their count and digest, no ids: the page lists none of their files
+      * (the sub-counts are counts on their category's tab).
+      */
+    val CountOnly: Set[String] = Set(Unchanged, AddedReplacing, DqPassing, ExceptionsNotMatching)
 
     val All: Set[String] = Tabs.toSet ++ Set(AddedReplacing, DqPassing, ExceptionsNotMatching)
   }
@@ -141,7 +143,7 @@ object SourcePreview {
   /** What a preview was computed against and found (§5): the round, the job (None for
     * [[RoundSourcePreviewHandler.computeAll]]), the base and proposed source versions (the proposed
     * one only for a list, R2b PR 2), the base and proposed settings hashes
-    * ([[services.RoundService.settingsHash]]) and each category's digest.
+    * ([[services.SettingsHash.of]]) and each category's digest.
     */
   final case class Fingerprint(roundId: Long, jobId: Option[Long], baseSource: Option[Long], proposedSource: Option[Long],
       baseSettings: String, proposedSettings: String, digests: Map[String, Digest])
@@ -178,6 +180,8 @@ object SourcePreview {
     * @param seen        rows and candidates read (the progress)
     * @param total       pass B's rows, for the progress
     * @param inRows      the round's rows `in` it: "before"
+    * @param attemptStart when its latest Retry started it again (the database's clock, epoch millis): a fill
+    *                    finished before then is in this run's result ([[staleness]]); None: since the POST
     */
   final case class State(
       phase: String,
@@ -189,7 +193,8 @@ object SourcePreview {
       total: Option[Long] = None,
       inRows: Long = 0L,
       diff: Diff = Diff.empty,
-      fingerprint: Option[Fingerprint] = None
+      fingerprint: Option[Fingerprint] = None,
+      attemptStart: Option[Long] = None
   ) {
     def before: Long = inRows
 
@@ -284,7 +289,7 @@ object SourcePreview {
   /** The round's settings hash now ([[services.RoundService.canonicalSettings]] with its source mode). */
   def settingsHashOf(round: Round)(implicit session: DBSession = AutoSession): String = {
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
-    services.RoundService.settingsHash(services.RoundService.canonicalSettings(round, previous, currentMode(round)))
+    services.SettingsHash.of(services.RoundService.canonicalSettings(round, previous, currentMode(round)))
   }
 
   /** The round's latest preview job, if any. */
@@ -301,13 +306,21 @@ object SourcePreview {
       Option.when(latestPreview(roundId).exists(_.id > job.id))(Stale.Newer),
       Option.when(!base.exists(_.sourceVersion == DistributionSource.currentSource(roundId).map(_._1)))(Stale.Source),
       Option.when(!base.exists(_.settingsHash == settingsHashOf(round)))(Stale.Settings),
-      // a fill since: a distribution job that adds files (a distribute and its top-up give out files already in it)
+      // a fill since: a distribution job that adds files (a distribute and its top-up give out files already in
+      // it), queued after the preview; after a Retry, one queued or still running when the preview started again
       Option.when(JobJdbc.ofSubjectAfter(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId, job.id)
-        .exists(j => !RoundDistributionHandler.distributeMode(j)))(Stale.Fill),
+        .exists(j => !RoundDistributionHandler.distributeMode(j) && sinceAttempt(j, stateOf(job).attemptStart)))(Stale.Fill),
       // no longer distributed; a move between active and paused is not a change
       Option.when(!editable(round))(Stale.NotDistributed)
     ).flatten
   }
+
+  /** A fill job `fill` (queued after the preview) is newer than the preview's latest run: it was queued after
+    * that run started (`attemptStart`), or still not finished then. Every one is, for a preview never retried.
+    */
+  private def sinceAttempt(fill: Job, attemptStart: Option[Long]): Boolean =
+    attemptStart.forall(start =>
+      fill.createdAt.toEpochMilli > start || fill.finishedAt.forall(_.toEpochMilli > start))
 
   /** The "out of date" banner's reasons. */
   object Stale {

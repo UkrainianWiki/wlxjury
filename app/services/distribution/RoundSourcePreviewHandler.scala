@@ -3,7 +3,7 @@ package services.distribution
 import db.scalikejdbc.{CoiMembers, ImageJdbc, Round, RoundImageJdbc, VoteJdbc}
 import play.api.Logging
 import play.api.libs.json.{JsObject, Json}
-import scalikejdbc.{DB, DBSession}
+import scalikejdbc._
 import services.jobs._
 
 import javax.inject.{Inject, Singleton}
@@ -92,7 +92,8 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
           val base = SourcePreview.baseOf(job)
           val fingerprint = SourcePreview.Fingerprint(p.roundId, Some(job.id), base.flatMap(_.sourceVersion), None,
             base.map(_.settingsHash).getOrElse(""), SourcePreview.proposedHashOf(job).getOrElse(""), next.diff.digests)
-          val done = next.copy(fingerprint = Some(fingerprint))
+          // the rankings were the steps' only: the done state keeps the result
+          val done = next.copy(fingerprint = Some(fingerprint), ranked = Nil, rankedPlain = Nil, rankedNoCoi = None)
           // ids and counts only (R2b plan §7)
           logger.info(s"Round ${p.roundId}: source preview ${job.id} by user ${job.createdBy.getOrElse("-")}: " +
             s"before ${done.before}, added ${done.diff.count(Category.Added)} " +
@@ -112,7 +113,9 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     forget(job.id)
     val roundId = SourcePreview.roundIdOf(job)
     if (SourcePreview.latestPreview(roundId).exists(_.id > job.id)) throw JobScheduler.RetryRefusal(SourcePreview.SupersededKey)
-    Json.toJsObject(initialState)
+    // when this run starts, by the database's clock: a fill finished before it is in its result
+    val now = sql"SELECT UNIX_TIMESTAMP(NOW(3))".map(rs => db.scalikejdbc.DbTime.instantOpt(rs, 1)).single().flatten
+    Json.toJsObject(initialState.copy(attemptStart = now.map(_.toEpochMilli)))
   }
 
   private def progress(st: State) = Progress(done = Some(st.seen), total = st.total, unit = Some("images"))
