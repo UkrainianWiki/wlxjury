@@ -12,7 +12,11 @@ const HEIGHT = 844;
 const WIDTHS = [390, 412];
 
 /** The pages, by role: the galleries and lists (Comments and Region menus), the contest files,
-  * the Rounds, statistics, Contests and users pages. */
+  * the Rounds, statistics, Contests and users pages. The Rounds page is the round icons
+  * contest's, as root, never the fixture contest's: review.spec.js and round-form-back.spec.js
+  * add rounds there as they run (in another worker), and the page reloads itself when such a
+  * round's background job ends (job-status.js), which lost the page under this test. No spec
+  * writes to the round icons contest. */
 function pages(fixture) {
   const juror = fixture.accounts.juror.id;
   const { roundBinaryId: binary, roundRatingId: rated, contestId } = fixture;
@@ -30,12 +34,12 @@ function pages(fixture) {
       `/byrate/round/${rated}/user/0/page/1`,
       `/comments/round/${binary}/user/0/page/1`,
       `/contest/${contestId}/files`,
-      `/admin/rounds?contestId=${contestId}`,
       `/roundstat/${binary}`,
       `/admin/users?contestId=${contestId}`,
     ],
     organizer: [galleryPath(rated, 0), `/roundstat/${rated}`],
-    root: ['/contests', '/admin/allUsers', ...(roundsContest ? [`/roundstat?contestId=${roundsContest}`] : [])],
+    root: ['/contests', '/admin/allUsers',
+      ...(roundsContest ? [`/admin/rounds?contestId=${roundsContest}`, `/roundstat?contestId=${roundsContest}`] : [])],
   };
 }
 
