@@ -293,6 +293,14 @@ object VoteJdbc extends CRUDMapper[Vote] {
       (cast ++ aside ++ marked).toSet
     }
 
+  /** How many cast votes (`rate <> 0`, in `vote`) the round's files `pageIds` have together: a source preview's
+    * "votes on the voted removals" (R4's effect on the round's results). A count over all jurors, never per juror.
+    */
+  def castCount(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Long =
+    if (pageIds.isEmpty) 0L
+    else sql"SELECT COUNT(*) FROM vote WHERE round_id = $roundId AND page_id IN ($pageIds) AND rate <> 0"
+      .map(_.long(1)).single().getOrElse(0L)
+
   /** The round's vote rows of `pageIds`, by file: (open tasks, rate 0; cast votes, rate other than 0).
     * The source preview's lists of removals show them (R2b plan §4).
     */

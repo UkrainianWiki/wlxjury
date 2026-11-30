@@ -11,7 +11,7 @@ import play.api.libs.json.{JsObject, Json}
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import play.twirl.api.Html
 import services.RoundService
-import services.distribution.{RoundDistributionHandler, RoundFreezes, RoundImageCheckHandler,
+import services.distribution.{RoundDistributionHandler, RoundFreezes, RoundImageCheckHandler, RoundMembershipHandler,
   RoundRebalanceService}
 import services.imports.{FileTitles, ImportSource, WikiTitle}
 import services.distribution.RoundStartBlock
@@ -823,6 +823,9 @@ class RoundController @Inject() (
               val saved =
                 try Right(WriteTx.write { implicit s =>
                   Round.lock(Seq(roundId))
+                  // not while a change of its files is half applied (R4): its settings stay as that change saved
+                  // them, so that its Retry can finish it (read under the round's lock)
+                  RoundMembershipHandler.requireNotHalfApplied(stored)
                   RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit) {
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
@@ -846,8 +849,11 @@ class RoundController @Inject() (
                     leaveOutConflictsIn(roundId, round.excludeCoi, user)
                   }
                 })
-                catch { case RoundController.CriteriaRefused(key) => Left(key) }
-              saved.fold(key => reRender(round, key),
+                catch {
+                  case RoundController.CriteriaRefused(key) => Left(key -> Nil)
+                  case refused: RoundDistributionHandler.ExcludeRoundsRefused => Left(refused.refusal.key -> refused.refusal.args)
+                }
+              saved.fold({ case (key, args) => reRender(round, key, args: _*) },
                 outcome => distributeAfterEdit(stored, leaveOutConflictsDone(stored, outcome, user)(request.messages)))
             }
 

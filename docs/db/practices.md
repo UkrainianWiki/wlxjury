@@ -325,7 +325,8 @@ a new round, a resubmit and "Distribute new files"), `round_image_check`
 (`RoundImageCheckHandler`: repairs `round_image` against the votes, a round's by its admins or
 every round's and the criteria rates of no vote by root), `round_source_preview`
 (`RoundSourcePreviewHandler`: a distributed round's source or filter change previewed, read only, with
-its own dedupe key, R2b), and the import jobs. A round being
+its own dedupe key, R2b), `round_membership` (`RoundMembershipHandler`: a previewed source or filter change
+applied to a distributed round under the round's dedupe key, its round paused meanwhile, R4), and the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the
@@ -416,6 +417,24 @@ step (a list's lookup, the fill's code) takes the fill's order: `job` → `round
 briefly: it blocks no vote, which never locks the round, §7.2, but the counts' recompute, which locks
 the round for update, waits for it) → `images` → `round_source_file` → `round_source_input`. Its other
 steps lock only their own `job` row and read plainly.
+A preview's `uploads` step (a round with an upload-date rule) records first uploads as a fill's does:
+`job` → `round` → `images` (page order), and a list version's `unknown` files' dispositions.
+R4's apply of a source edit (`round_membership`, `RoundMembershipHandler`, the round's dedupe key):
+its queueing transaction locks the round, its previous rounds (stored and proposed), the rounds it
+leaves out and those leaving it out, in id order, then inserts the job. Its `uploads` step is the
+fill's. Its `pause` takes `job` → the round and the previous rounds it reads, by id (then their
+freeze). Its `commit` step: `job` → the round(s) by id → `round_source` (a new version, or a list's
+proposed one promoted) → `images` (a list's: the shared rows its fills need, inserted with their first
+uploads, `RoundSourceSnapshot.insertSharedRows`) → `contest_change` → then the first `remove` window's tables below. Each
+`remove` window: `job` → the round(s) → `images` (the window's failing files, share mode, page order)
+→ `vote` (their rows `FOR UPDATE`, by page and id) → `criteria_rate` → `vote_aside` (the votes moved
+aside) → `round_image` → `round_image_event`, as `RoundConflicts`' disqualification. Its `verify`:
+`job` → the round(s) → `round_source` (the old versions pruned) → the follow-up job's insert. Root's Abandon of
+a job failed after `commit` (`RoundMembershipService.abandon`, its own transaction): `job` → the round(s) →
+`round_source` (the versions past the three kept pruned) → `contest_change` → the job's update. The
+planned undo (docs/plans/2026-11-30-round-membership-apply.md §8) would take `job` → the round(s) →
+`images` (for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` →
+`round_image_event`, as `RoundConflicts.requalify`, then `round_source` and `contest_change`.
 Accounts (the account join plan's J-2): `users` (ascending id) → `user_contest`,
 `account_token` come before `round` in a transaction that holds both (an account join's step,
 `AccountJoinHandler`, and the retirement it ends with, `AccountRetirement.retireIn`): `job` →
