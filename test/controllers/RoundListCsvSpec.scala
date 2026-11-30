@@ -117,13 +117,14 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val csv = Some("filename\nOne.jpg\n".getBytes(StandardCharsets.UTF_8))
         val form = s"/admin/rounds/edit?contestId=${contest.getId}"
         parser.inFlight.acquire(FormFileParser.MaxInFlight)
-        // a large body (no Content-Length, as chunked) waits for a permit: the 503, with a link back to the form it
-        // came from (a same-host round form only); a small one (within the form's 2 MB) takes none (review F43)
-        val busy = postMultipart(app, admin, listFields(contest.getId, ""), csv, REFERER -> s"http://localhost$form")
+        // a large body (over the form's 2 MB by its Content-Length) waits for a permit: the 503, with a link back to
+        // the form it came from (a same-host round form only); a small one (within the 2 MB) takes none (review F43)
+        val large = CONTENT_LENGTH -> (RoundSourceController.MaxFormBytes + 1).toString
+        val busy = postMultipart(app, admin, listFields(contest.getId, ""), csv, REFERER -> s"http://localhost$form", large)
         val busyStatus = status(busy)
         val busyPage = Jsoup.parse(contentAsString(busy))
         val elsewhere = Jsoup.parse(contentAsString(postMultipart(app, admin, listFields(contest.getId, ""), csv,
-          REFERER -> s"http://elsewhere.example$form")))
+          REFERER -> s"http://elsewhere.example$form", large)))
         val body = multipart(listFields(contest.getId, ""), csv)
         val small = status(postMultipart(app, admin, listFields(contest.getId, ""), csv,
           CONTENT_LENGTH -> body.length.toString))
@@ -274,7 +275,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         (refused === FORBIDDEN) and (none must beEmpty) and (status(tooLarge) === REQUEST_ENTITY_TOO_LARGE) and
           (status(pasted) === REQUEST_ENTITY_TOO_LARGE) and
           (Jsoup.parse(contentAsString(pasted)).text must contain(messages("round.form.too.large"))) and
-          (Jsoup.parse(contentAsString(tooLarge)).text must contain(messages(ErrorHandler.RoundFileTooLargeKey))) and
+          (Jsoup.parse(contentAsString(tooLarge)).text must contain(messages("round.form.file.too.large"))) and
           (saved === SEE_OTHER) and (round.map(r => inRound(r.getId)) === Some(Set(101L)))
       }
     }
