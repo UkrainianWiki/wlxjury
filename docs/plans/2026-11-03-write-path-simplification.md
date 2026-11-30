@@ -619,7 +619,7 @@ draft, or before its first vote), so they never race a juror's vote:
 | Disqualify / requalify (P1b), `removeImage` as `dq` (D16a) | **yes [rec]**, as Montage | moves votes aside / back; a juror's open large view of the file then 404s mid-vote today anyway |
 | CoI "leave out now" (W11) | yes, as part of P1b (it becomes disqualify) | |
 | Fill (P3's first distribution) | yes (`draft`, by construction) | |
-| "Distribute new files" into an open round (W8 on an open round) | **no** | D19: filter edits after distribution only add files, and admins add late uploads while the round runs; the inserts are new rows, jurors' votes touch existing rows: the conflict is on gaps and the round lock, not the votes |
+| "Distribute new files" into an open round (W8 on an open round) | **no** | D19: filter edits after distribution only add files (superseded 2026-11-30: a source or filter edit on a distributed round may also remove files after a preview, applied under the round editing parity plan's write gate, R2 and R4; "Distribute new files" itself still only adds), and admins add late uploads while the round runs; the inserts are new rows, jurors' votes touch existing rows: the conflict is on gaps and the round lock, not the votes |
 | Activation (W5) | n/a (it is the gate) | |
 | Commons-driven moves (W12–W15) | **no** | they happen when Commons changes; a deleted file must leave the open rounds now |
 | Repair job (W16) | no (it must fix live rounds), but it can skip a round that is not paused when it would *add* rows | |
