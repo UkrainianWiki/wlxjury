@@ -1,0 +1,80 @@
+package services.distribution
+
+import org.specs2.mutable.Specification
+import services.distribution.RoundQuorum.{Bucket, FileFacts, FilePlan, Reason}
+
+/** The per-file rule and the preview's figures of a change of a round's jurors per file (R5,
+  * docs/plans/2026-11-30-round-quorum.md §2, §4): pure functions, no database.
+  */
+class RoundQuorumPlanSpec extends Specification {
+
+  private def f(rows: Int, rated: Int = 0, positive: Int = 0, partly: Int = 0, departed: Int = 0, held: Int = -1,
+      blocked: Boolean = false) =
+    FileFacts(rows, rated, positive, partly, departed, if (held < 0) rows else held, blocked)
+
+  "the per-file rule, to fewer jurors (2 → 1)" should {
+    "keep a file both jurors rated: above N" in {
+      RoundQuorum.perFile(f(2, rated = 2, positive = 2), to = 1, eligible = 3) === FilePlan(above = true)
+    }
+    "remove the open row of a file one juror rated" in {
+      RoundQuorum.perFile(f(2, rated = 1, positive = 1), 1, 3) === FilePlan(removed = 1)
+    }
+    "remove one of two open rows, a departed juror's first" in {
+      RoundQuorum.perFile(f(2, departed = 1), 1, 3) === FilePlan(removed = 1, removedDeparted = 1)
+    }
+    "keep a partly rated criteria vote: it is never removed" in {
+      RoundQuorum.perFile(f(2, partly = 2), 1, 3) === FilePlan(above = true)
+    }
+  }
+
+  "the per-file rule, to more jurors (1 → 3)" should {
+    "fill up to N from the eligible jurors without a row" in {
+      RoundQuorum.perFile(f(1, held = 1), 3, eligible = 3) === FilePlan(added = 2)
+    }
+    "count a departed juror's open row toward coverage" in {
+      // one row, a stopped juror's: not held by an eligible juror, so three eligible can take it, two are needed
+      RoundQuorum.perFile(f(1, departed = 1, held = 0), 3, eligible = 3) === FilePlan(added = 2)
+    }
+    "leave a file short when its author is the only juror left: reason author" in {
+      RoundQuorum.perFile(f(1, held = 1, blocked = true), 3, eligible = 3) === FilePlan(added = 1, short = Some(Reason.Author))
+    }
+    "leave a file short for too few jurors when the author's block isn't what stops it" in {
+      RoundQuorum.perFile(f(0, held = 0, blocked = true), 4, eligible = 2) === FilePlan(added = 1, short = Some(Reason.Jurors))
+    }
+    "give every missing eligible juror to N = 0, nothing removed" in {
+      (RoundQuorum.perFile(f(2, held = 1), 0, eligible = 4) === FilePlan(added = 3)) and
+        (RoundQuorum.perFile(f(5, held = 4, blocked = false), 0, eligible = 4) === FilePlan())
+    }
+    "trim from N = 0 to N as any trim" in {
+      RoundQuorum.perFile(f(4, rated = 1, positive = 1), 2, eligible = 4) === FilePlan(removed = 2)
+    }
+  }
+
+  "the preview's figures" should {
+    "sum the buckets: files before and after, tasks, above, short and the Assigned rule's effects" in {
+      val buckets = Seq(
+        Bucket(f(2, rated = 2, positive = 2), 10), // above
+        Bucket(f(2, rated = 1, positive = 1), 5), // trimmed, scored: Assigned average rises
+        Bucket(f(2, departed = 1), 3), // trimmed, the departed juror's row
+        Bucket(f(2, rated = 1), 2), // trimmed, rated with a ✗ only: no grade, its average stays 0
+        Bucket(f(2, partly = 1), 4) // one open row removed, the partly rated one kept
+      )
+      val p = RoundQuorum.plan(buckets, from = 2, to = 1, eligible = 3)
+      (p.files === 24L) and (p.before === Map(2 -> 24L)) and (p.after === Map(2 -> 10L, 1 -> 14L)) and
+        (p.removed === 14L) and (p.removedDeparted === 3L) and (p.added === 0L) and
+        (p.above === Map(2 -> 10L)) and (p.aboveFiles === 10L) and (p.shortFiles === 0L) and
+        (p.trimmedScored === 5L) and (p.filledScored === 0L) and (p.partlyKept === 4L) and
+        (p.openDeparted === 3L) and (p.uneven === 10L)
+    }
+    "count the filled files with a grade and the short ones by reason" in {
+      val buckets = Seq(
+        Bucket(f(1, rated = 1, positive = 1, held = 1), 7), // filled, scored: Assigned average falls until rated
+        Bucket(f(1, held = 1, blocked = true), 2), // short: author
+        Bucket(f(0, held = 0), 1)
+      )
+      val p = RoundQuorum.plan(buckets, from = 1, to = 3, eligible = 3)
+      (p.added === 7L * 2 + 2L * 1 + 3L) and (p.filledScored === 7L) and (p.short === Map(Reason.Author -> 2L)) and
+        (p.after === Map(3 -> 8L, 2 -> 2L)) and (p.uneven === 2L)
+    }
+  }
+}

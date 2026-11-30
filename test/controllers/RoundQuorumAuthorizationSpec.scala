@@ -1,0 +1,239 @@
+package controllers
+
+import controllers.CsrfTestApp.{token, withCsrfApp}
+import db.scalikejdbc._
+import org.intracer.wmua.Image
+import play.api.Application
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
+import services.TestRoundServices
+import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
+
+import scala.concurrent.Future
+
+/** Changing a round's jurors per file ([[RoundQuorumController]], R5, docs/plans/2026-11-30-round-quorum.md §5)
+  * through the router (jobs run inline): the preview for the round's contest's admins, organizers (figures only, no
+  * confirm) and root; the POST for its admins and root, with the CSRF token. Refused: a juror (403), an organizer's
+  * POST (403), another contest's admin and another contest's round under one's own contest (403), a series admin
+  * below their start year (read only), an inactive membership (403), signed out (sign-in), a missing round (404);
+  * the GETs write nothing; a retired contest, a finished round and a stale page are refused or shown again, nothing
+  * queued.
+  */
+class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
+
+  sequential
+
+  private implicit val autoSession: DBSession = AutoSession
+
+  private val thisYear = java.time.Year.now().getValue
+
+  private def member(email: String, role: String, contest: Long): User =
+    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
+
+  /** @param now   the contest of this year, in a series: three jurors, a round of 2 jurors per file
+    * @param old   the series' 2019 contest: a round of one juror
+    * @param other another contest with its admin and a round
+    */
+  private final case class Fixture(now: Long, old: Long, other: Long, round: Round, oldRound: Round, otherRound: Round)
+
+  private def setUp(): Fixture = {
+    val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+    val seriesId = services.series.ContestSeries.createSeriesTx("Nepal", Some("wlm"), Some("Nepal"), None, root.getId)
+      .toOption.get
+    val Seq(old, now) = Seq(2019, thisYear).map { y =>
+      val c = ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
+      services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
+      val category = TestDb.setSource(c.getId, Some(s"Images from ${c.name} $y"))
+      val imgs = (1L to 4L).map(i => Image(c.getId * 100 + i, s"File:C${c.getId}-$i.jpg", None, None, 3000, 2000, Some(s"12-345-$i")))
+      imageDao.batchInsert(imgs)
+      CategoryLinkJdbc.addToCategory(category, imgs)
+      c.getId
+    }
+    val jurors = (1 to 3).map(i => member(s"juror$i@example.com", "jury", now))
+    member("organizer@example.com", "organizer", now)
+    member("admin@example.com", "admin", now)
+    member("inactive@example.com", User.NO_ROLE, now)
+    val oldJuror = member("old-juror@example.com", "jury", old)
+    val sa = member("series@example.com", "organizer", now)
+    services.series.SeriesAdmins.grant(root, seriesId, sa.getId, None, None) must beRight
+    UserContestJdbc.delete(sa.getId, now)
+    val other = createContests(20).head.getId
+    member("other-admin@example.com", "admin", other)
+    val otherJuror = member("other-juror@example.com", "jury", other)
+    val service = TestRoundServices.roundService()
+    val round = service.createNewRound(Round(None, 0, Some("Open"), now, distribution = 2, active = true), jurors.map(_.getId))
+    val oldRound = service.createNewRound(Round(None, 0, Some("Old"), old, active = true), Seq(oldJuror.getId))
+    val otherRound = service.createNewRound(Round(None, 0, Some("Other"), other, active = true), Seq(otherJuror.getId))
+    Fixture(now, old, other, Round.findById(round.getId).get, oldRound, otherRound)
+  }
+
+  private def contestOf(f: Fixture, email: String): Long =
+    if (email.startsWith("other-")) f.other else if (email.startsWith("old-")) f.old else f.now
+
+  private def get(app: Application, f: Fixture, email: Option[String], path: String, contest: Option[Long] = None): Future[Result] = {
+    val r = FakeRequest(GET, path)
+    route(app, email.fold(r)(e => r.withSession(Secured.UserName -> e,
+      Secured.CurrentContestId -> contest.getOrElse(contestOf(f, e)).toString)).withCSRFToken).get
+  }
+
+  private def post(app: Application, f: Fixture, email: Option[String], r: Long, body: Seq[(String, String)],
+      contest: Option[Long] = None): Future[Result] = {
+    val req = FakeRequest(POST, s"/admin/rounds/$r/quorum").withFormUrlEncodedBody(body: _*)
+    route(app, email.fold(req)(e => req.withSession(Secured.UserName -> e,
+      Secured.CurrentContestId -> contest.getOrElse(contestOf(f, e)).toString)).withCSRFToken).get
+  }
+
+  private def page(r: Long, to: Option[Int] = None) = s"/admin/rounds/$r/quorum" + to.fold("")(n => s"?to=$n")
+
+  /** The form's fields as the page shows them, for N `to`. */
+  private def body(round: Round, to: Int): Seq[(String, String)] = {
+    val fresh = Round.findById(round.getId).get
+    Seq("from" -> fresh.distribution.toString, "to" -> to.toString,
+      "jury" -> RoundRebalanceService.signature(RoundRebalanceService.juryOf(fresh).jurors),
+      "digest" -> DB.readOnly(s => RoundQuorum.digest(fresh.getId)(s)))
+  }
+
+  private def rebalanceJobs(): Long =
+    sql"SELECT COUNT(*) FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().getOrElse(0L)
+
+  private def changeCount: Long = sql"SELECT COUNT(*) FROM contest_change".map(_.long(1)).single().getOrElse(0L)
+
+  private def distribution(r: Long): Int = Round.findById(r).get.distribution
+
+  "the jurors per file page [A-35]" should {
+
+    "show its admin, organizer and root the figures; the confirm only to admins and root; write nothing" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val (jobs, changes) = (rebalanceJobs(), changeCount)
+        val admin = get(app, f, Some("admin@example.com"), page(r, Some(1)))
+        val organizer = get(app, f, Some("organizer@example.com"), page(r, Some(1)))
+        val root = get(app, f, Some("root@example.com"), page(r, Some(3)), contest = Some(f.now))
+        val form = get(app, f, Some("admin@example.com"), page(r))
+        (status(admin) === OK) and (contentAsString(admin) must contain("round-quorum-figures")) and
+          (contentAsString(admin) must contain("round-quorum-form")) and
+          (status(organizer) === OK) and (contentAsString(organizer) must contain("round-quorum-figures")) and
+          (contentAsString(organizer) must not(contain("round-quorum-form"))) and
+          (contentAsString(organizer) must contain("round-quorum-organizer")) and
+          (status(root) === OK) and (contentAsString(root) must contain("round-quorum-form")) and
+          (status(form) === OK) and (contentAsString(form) must contain("round-quorum-choose")) and
+          (contentAsString(form) must not(contain("round-quorum-figures"))) and
+          (rebalanceJobs() === jobs) and (changeCount === changes) and (distribution(r) === 2)
+      }
+    }
+
+    "be refused to a juror, an inactive member and another contest's admin, also for another contest's round; 404 for none" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val refused = Seq("juror1@example.com", "inactive@example.com", "other-admin@example.com")
+          .map(e => e -> status(get(app, f, Some(e), page(r, Some(1)))))
+        // another contest's round under one's own contest
+        val otherRound = status(get(app, f, Some("admin@example.com"), page(f.otherRound.getId, Some(1))))
+        val signedOut = get(app, f, None, page(r))
+        (refused.filterNot(_._2 == FORBIDDEN) must beEmpty) and (otherRound === FORBIDDEN) and
+          (status(get(app, f, Some("admin@example.com"), page(99999L))) === NOT_FOUND) and
+          (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut).exists(_.startsWith("/auth")) must beTrue)
+      }
+    }
+  }
+
+  "the jurors per file POST [A-35]" should {
+
+    "queue the change for the round's admin: done inline, the round's N saved, its change logged" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val result = post(app, f, Some("admin@example.com"), r, body(f.round, 1))
+        (status(result) === SEE_OTHER) and (distribution(r) === 1) and (rebalanceJobs() === 1L) and
+          (sql"SELECT COUNT(*) FROM vote WHERE round_id = $r".map(_.long(1)).single() must beSome(4L)) and
+          (sql"""SELECT COUNT(*) FROM contest_change WHERE JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) = 'quorum'"""
+            .map(_.long(1)).single() must beSome(1L))
+      }
+    }
+
+    "be refused to an organizer, a juror, another contest's admin, an inactive member and signed out, nothing queued" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val b = body(f.round, 1)
+        val refused = Seq("organizer@example.com", "juror1@example.com", "other-admin@example.com", "inactive@example.com")
+          .map(e => e -> status(post(app, f, Some(e), r, b)))
+        val otherRound = status(post(app, f, Some("admin@example.com"), f.otherRound.getId, body(f.otherRound, 1)))
+        val signedOut = post(app, f, None, r, b)
+        (refused.filterNot(_._2 == FORBIDDEN) must beEmpty) and (otherRound === FORBIDDEN) and
+          (status(signedOut) === SEE_OTHER) and (rebalanceJobs() === 0L) and (distribution(r) === 2)
+      }
+    }
+
+    "let a series admin change it from their start year on, and only read below it" in {
+      testDbApp { app =>
+        val f = setUp()
+        val oldPage = get(app, f, Some("series@example.com"), page(f.oldRound.getId, Some(1)), contest = Some(f.old))
+        val oldPost = post(app, f, Some("series@example.com"), f.oldRound.getId, body(f.oldRound, 1), contest = Some(f.old))
+        val nowPost = post(app, f, Some("series@example.com"), f.round.getId, body(f.round, 1), contest = Some(f.now))
+        (status(oldPage) === OK) and (contentAsString(oldPage) must not(contain("round-quorum-form"))) and
+          (status(oldPost) === FORBIDDEN) and (distribution(f.oldRound.getId) === f.oldRound.distribution) and
+          (status(nowPost) === SEE_OTHER) and (distribution(f.round.getId) === 1)
+      }
+    }
+
+    "show the page again for stale figures, and refuse a retired contest's or a finished round, nothing queued" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        // each answered before the next change of the round or its contest
+        val stale = post(app, f, Some("admin@example.com"), r, body(f.round, 1).map {
+          case ("digest", _) => "digest" -> "0:0"
+          case other         => other
+        })
+        val (staleStatus, stalePage) = (status(stale), contentAsString(stale))
+        sql"UPDATE contest_jury SET retired_at = NOW() WHERE id = ${f.now}".update()
+        val retired = status(post(app, f, Some("admin@example.com"), r, body(f.round, 1)))
+        sql"UPDATE contest_jury SET retired_at = NULL WHERE id = ${f.now}".update()
+        DB.localTx { implicit autoSession => Round.setStatus(r, Round.Status.Finalized) }
+        val finished = post(app, f, Some("admin@example.com"), r, body(f.round, 1))
+        (staleStatus === CONFLICT) and (stalePage must contain("round-quorum-notice")) and
+          (retired must beOneOf(CONFLICT, FORBIDDEN)) and (status(finished) === CONFLICT) and
+          (contentAsString(finished) must contain("round-quorum-refused")) and
+          (rebalanceJobs() === 0L) and (distribution(r) === 2)
+      }
+    }
+
+    "need the CSRF token" in {
+      withCsrfApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val sessionToken = token(app)
+        def send(fields: (String, String)*) =
+          route(app, FakeRequest(POST, page(r))
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.now.toString,
+              "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody(fields: _*)).get
+        val b = body(f.round, 1)
+        (status(send(b: _*)) === FORBIDDEN) and (status(send(b :+ ("csrfToken" -> "forged"): _*)) === FORBIDDEN) and
+          (rebalanceJobs() === 0L) and
+          (status(send(b :+ ("csrfToken" -> sessionToken): _*)) === SEE_OTHER) and (distribution(r) === 1)
+      }
+    }
+  }
+
+  "the round statistics' jurors per file line [A-35]" should {
+
+    "offer the change to the round's admin and organizer, not to a juror" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val admin = contentAsString(get(app, f, Some("admin@example.com"), s"/roundstat/$r"))
+        val organizer = contentAsString(get(app, f, Some("organizer@example.com"), s"/roundstat/$r"))
+        val juror = contentAsString(get(app, f, Some("juror1@example.com"), s"/roundstat/$r"))
+        (admin must contain("round-quorum-link")) and (organizer must contain("round-quorum-link")) and
+          (juror must not(contain("round-quorum-link")))
+      }
+    }
+  }
+}

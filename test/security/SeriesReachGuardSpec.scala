@@ -31,6 +31,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundController.scala" -> (12, "rounds: list, create, edit, start, stop, statistics, round set, cut preview; " +
       "Find the matching files again (saveRound's reinstating path, as the round form)"),
     "app/controllers/RoundJurorsController.scala" -> (4, "a round's jurors"),
+    "app/controllers/RoundQuorumController.scala" -> (2, "a round's jurors per file: the preview (organizers read " +
+      "only) and its POST (Secured.administersRound decides)"),
     "app/controllers/RoundReviewController.scala" -> (5, "round review"),
     "app/controllers/RoundSourceController.scala" -> (1, "browse a round's file list with round review visibility"),
     "app/controllers/RoundSourcePreviewController.scala" -> (3, "a distributed round's source preview: form and POST a " +
@@ -213,6 +215,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/AuthorsController.scala" -> (2, "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
     "app/views/roundStatTable.scala.html" -> (1, "the statistics: other jurors' selections, rejections, lists, totals"),
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
+    "app/controllers/RoundQuorumController.scala" -> (1, "the jurors per file preview and POST: their figures count " +
+      "other jurors' votes and tasks: 404 to a juror of the open round"),
     "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's page, form and POST: its voted and " +
       "unvoted files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
     "app/controllers/RoundSourceController.scala" -> (1, "a source preview's proposed file list (V120): its preview page's " +
