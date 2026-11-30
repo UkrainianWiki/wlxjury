@@ -56,7 +56,9 @@ case class EditRound(
     detailsShown: Boolean = true,
     upload: Option[EditRound.UploadChoice] = None,
     uploadShown: Boolean = false,
-    uploadSaveAnyway: Boolean = false
+    uploadSaveAnyway: Boolean = false,
+    // "Also add these files to the contest's files" (R6a), for the list source and for "Add files"; unticked
+    toContest: services.RoundService.ToContest = services.RoundService.ToContest()
 ) {
   /** The upload-date choice shown: the posted one, else the round's saved rule. */
   def uploadChoice: EditRound.UploadChoice = upload.getOrElse(EditRound.UploadChoice.of(round.uploadWindow))
@@ -348,7 +350,10 @@ object EditRound {
         "uploadFirstDay" -> optional(text(maxLength = 32)),
         "uploadLastDay" -> optional(text(maxLength = 32)),
         "uploadRuleShown" -> boolean,
-        "uploadSaveAnyway" -> boolean)
+        "uploadSaveAnyway" -> boolean,
+        // "Also add these files to the contest's files" (R6a): beside File list and beside Add extra files
+        "listToContest" -> boolean,
+        "extrasToContest" -> boolean)
     )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
         worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
         sourceFileList, sourceControlsShown, details) => {
@@ -386,7 +391,8 @@ object EditRound {
         detailsShown = details._4,
         upload = Option.when(details._8)(UploadChoice(details._5.getOrElse(org.intracer.wmua.UploadWindow.NoRule),
           details._6, details._7)),
-        uploadShown = details._8, uploadSaveAnyway = details._9)
+        uploadShown = details._8, uploadSaveAnyway = details._9,
+        toContest = services.RoundService.ToContest(details._10, details._11))
     })(edit => Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
       edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam), edit.round.rejectedByFilter.map(_.toString),
       edit.round.criterionIds.map(_.toString), edit.criteriaShown, edit.round.halfStar,
@@ -397,7 +403,7 @@ object EditRound {
       edit.sourceFileList, edit.sourceControlsShown,
       (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown,
         Some(edit.uploadChoice.mode), edit.uploadChoice.firstDay, edit.uploadChoice.lastDay, edit.uploadShown,
-        edit.uploadSaveAnyway))))
+        edit.uploadSaveAnyway, edit.toContest.list, edit.toContest.extras))))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)

@@ -27,6 +27,10 @@ object CategoryJdbc extends CRUDMapper[Category] {
     */
   def isBlank(title: String): Boolean = title == null || title.replace('_', ' ').isBlank
 
+  /** The title of category `id`, if it exists (read in the caller's session). */
+  def titleOf(id: Long)(implicit session: DBSession): Option[String] =
+    sql"SELECT title FROM category WHERE id = $id".map(_.stringOpt(1)).single.apply().flatten
+
   /** The id of the category of `title`, added if there is none: in the app only a contest's own
     * (services.ImageService.ownCategory; security.CategoryOwnershipGuardSpec). A blank title is
     * refused ([[isBlank]]): it would find, or add, one row for unrelated contests.
@@ -59,6 +63,19 @@ object CategoryLinkJdbc extends SQLSyntaxSupport[CategoryLink] {
       sql"INSERT IGNORE INTO category_members (category_id, page_id) VALUES (?, ?)"
         .batch(pageIds.map(id => Seq(categoryId, id)): _*)
         .apply()
+
+  /** [[linkIgnore]], counting the links it added (R6a, a round's "Also add these files to the contest's
+    * files"): the inserts' own count, so two transactions linking the same file count it once (the second's
+    * insert waits for the first's and skips it), never a count read before them. Multi-row statements of
+    * [[LinkRows]] pages, in page id order.
+    */
+  def linkCounted(categoryId: Long, pageIds: Seq[Long])(implicit session: DBSession): Int =
+    pageIds.distinct.sorted.grouped(LinkRows).map { ids =>
+      val rows = sqls.csv(ids.map(id => sqls"($categoryId, $id)"): _*)
+      sql"INSERT IGNORE INTO category_members (category_id, page_id) VALUES $rows".update.apply()
+    }.sum
+
+  val LinkRows = 1000
 
   /** Whether contest `contestId`'s own list may be started from category `id` ([[copyIgnore]]):
     * it exists, has a title ([[CategoryJdbc.isBlank]]) and no other contest has it, as the old

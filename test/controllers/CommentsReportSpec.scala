@@ -1,6 +1,5 @@
 package controllers
 
-import com.github.tototoshi.csv.CSVReader
 import db.scalikejdbc._
 import org.intracer.wmua._
 import org.jsoup.Jsoup
@@ -114,7 +113,7 @@ class CommentsReportSpec extends PlaySpecification with PlayTestDb {
     contentType(result) must beSome("text/csv")
     val text = contentAsString(result)(defaultAwaitTimeout, app.materializer)
     text must startWith("﻿")
-    CSVReader.open(new StringReader(text.stripPrefix("﻿"))).all()
+    CsvRows(text)
   }
 
   private def path(f: Fixture, asUserId: Long, query: String = "") =

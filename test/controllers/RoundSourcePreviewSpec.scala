@@ -107,6 +107,32 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
 
   "the source edit form" should {
 
+    "keep a saved list too long for the form on the server, its box empty, and take it on the POST (#258)" in {
+      // Commons stubbed (the preview's lookup of the 40,000 lines runs inline), 5,000 titles a step
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil, 5000))) { app =>
+        val (open, _, _) = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
+        DB.localTx(implicit s => services.distribution.RoundSourceSnapshot.write(open.getId, contestId, admin.getId, "list",
+          Some(long)))
+        val form = get(app, Some("admin@example.com"), edit(open.getId))
+        val html = org.jsoup.Jsoup.parse(contentAsString(form))
+        val posted = post(app, Some("admin@example.com"), submit(open.getId),
+          (narrowed.map { case ("sourceMode", _) => "sourceMode" -> "list"; case p => p } :+
+            (RoundController.SourceListKeptField -> "true")): _*)
+        val postedStatus = status(posted)(org.apache.pekko.util.Timeout(scala.concurrent.duration.Duration(5, "minutes")))
+        // the preview's proposed version (V120) holds the kept list, read on the server
+        val proposedLines = previews(open.getId).lastOption.flatMap { case (jobId, _) =>
+          services.distribution.RoundSourceSnapshot.proposedOf(jobId) }.map { id =>
+          DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source_input WHERE source_id = $id".map(_.int(1)).single().get)
+        }
+        (status(form) === OK) and (contentAsString(form).length must be_<(long.length)) and
+          (html.select("textarea[name=sourceFileList]").text must beEmpty) and (html.select("#source-list-kept").size === 1) and
+          (html.select(s"input[name=${RoundController.SourceListKeptField}]").size === 1) and
+          (postedStatus === SEE_OTHER) and (proposedLines === Some(40000))
+      }
+    }
+
     "be shown to the round's contest's admin and root, the File source and Filters, writing nothing" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
@@ -305,9 +331,14 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val before = jobCount
         val admin = get(app, Some("admin@example.com"), browse + "?show=notfound")
         // an inactive member (no role in the contest): refused by the action's role gate before the version is looked up (403), as for any list
-        val codes = Seq("organizer@example.com", "root@example.com", "organizer-juror@example.com", "admin-juror@example.com",
-          "juror@example.com", "inactive@example.com", "other-admin@example.com").map(e => e -> status(get(app, Some(e), browse)))
+        val emails = Seq("organizer@example.com", "root@example.com", "organizer-juror@example.com", "admin-juror@example.com",
+          "juror@example.com", "inactive@example.com", "other-admin@example.com")
+        val codes = emails.map(e => e -> status(get(app, Some(e), browse)))
+        // its line report (R6a, #258) answers as its page: the own-votes 404 too
+        val report = s"$browse/report"
+        val reportCodes = emails.map(e => e -> status(get(app, Some(e), report)))
         val signedOut = get(app, None, browse)
+        val reportSignedOut = get(app, None, report)
         (status(admin) === OK) and (contentAsString(admin) must contain("id=\"round-source-proposed\"")) and
           (contentAsString(admin) must contain(s"/admin/rounds/$r/source/preview/$job")) and
           (contentAsString(admin) must contain("File:Missing.jpg")) and
@@ -315,7 +346,8 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (codes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> NOT_FOUND,
             "admin-juror@example.com" -> NOT_FOUND, "juror@example.com" -> NOT_FOUND, "inactive@example.com" -> FORBIDDEN,
             "other-admin@example.com" -> NOT_FOUND)) and
-          (status(signedOut) === SEE_OTHER) and (jobCount === before)
+          (reportCodes === codes) and
+          (status(signedOut) === SEE_OTHER) and (status(reportSignedOut) === SEE_OTHER) and (jobCount === before)
       }
     }
 

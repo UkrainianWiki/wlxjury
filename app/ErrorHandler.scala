@@ -2,7 +2,7 @@ import api.ApiFailure
 import controllers.Secured
 import db.scalikejdbc.User
 import play.api.http.DefaultHttpErrorHandler
-import play.api.http.Status.{BAD_REQUEST, NOT_FOUND}
+import play.api.http.Status.{BAD_REQUEST, NOT_FOUND, REQUEST_ENTITY_TOO_LARGE, SERVICE_UNAVAILABLE}
 import play.api.i18n._
 import play.api.libs.json.Json
 import play.api.mvc.Results._
@@ -48,6 +48,12 @@ class ErrorHandler @Inject() (
     val messageKey = statusCode match {
       case NOT_FOUND   => "error.not.found"
       case BAD_REQUEST => "error.bad.request"
+      // the round form over its limits (R6a): a long list belongs in a CSV file, not the list box
+      case REQUEST_ENTITY_TOO_LARGE if request.path == controllers.routes.RoundController.saveRound().path =>
+        ErrorHandler.RoundFormTooLargeKey
+      // its CSV file refused while others are read (controllers.FormFileParser.MaxInFlight): try again
+      case SERVICE_UNAVAILABLE if request.path == controllers.routes.RoundController.saveRound().path =>
+        ErrorHandler.RoundFormBusyKey
       case _           => "error.client"
     }
     Future.successful(securityHeaders(request,
@@ -84,6 +90,13 @@ class ErrorHandler @Inject() (
 }
 
 object ErrorHandler {
+
+  /** The round form's body over its limits (R6a, controllers.FormFileParser): say to upload the list as CSV. */
+  val RoundFormTooLargeKey = "round.form.too.large"
+
+  /** The round form's CSV file refused while others are read (controllers.FormFileParser): try again. */
+  val RoundFormBusyKey = "round.form.busy"
+
 
   /** `request`, with no cookies, session or flash where Play's server has none to give: a request
     * it can't parse (e.g. a malformed URI) reaches `onClientError` without them, and the page's

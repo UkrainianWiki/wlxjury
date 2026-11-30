@@ -160,3 +160,21 @@ test("Cancel discards from its own tab, and a save receipt clears just its own k
     expect(data.has(slot)).toBe(false);
     expect(data.has("wlxjury:round-draft:" + otherKey)).toBe(true);
 });
+
+test("R6a: the contest-files boxes are drafted, and a chosen CSV file marks the form changed without being restored", () => {
+    const fields = '<input type="checkbox" name="listToContest" value="true">' +
+        '<input type="checkbox" name="extrasToContest" value="true"><input type="file" name="sourceFile">';
+    const data = new Map();
+    const page = boot(form(fields), data);
+    expect(page.warn()).toBe(false);
+    Object.defineProperty(page.el('[name="sourceFile"]'), "files", { value: [{ name: "list.csv" }] });
+    page.event(page.el('[name="sourceFile"]'), "change");
+    expect(page.warn()).toBe(true);
+    page.el('[name="listToContest"]').checked = true;
+    page.event(page.el('[name="listToContest"]'), "change");
+    expect(data.get(slot)).toContain("listToContest");
+    const reopened = boot(form(fields), data);
+    expect(reopened.el('[name="listToContest"]').checked).toBe(true);
+    expect(reopened.el('[name="extrasToContest"]').checked).toBe(false);
+    expect(reopened.el('[name="sourceFile"]').value).toBe("");
+});
