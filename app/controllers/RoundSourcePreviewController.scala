@@ -190,10 +190,10 @@ class RoundSourcePreviewController @Inject() (
         }
         val unreadable = FileTitles.unreadable(edit.fileList.getOrElse(""))
         val previous = if (posted.previousIds.isEmpty) Nil else Round.findByIds(stored.contestId, posted.previousIds)
+        // a list (R2b PR 2): its text, written as the preview's proposed version (V120) with its job
+        val list = edit.sourceFileList.filter(_ => edit.sourceMode.contains("list"))
         edit.sourceMode match {
           case None => refused(user, stored, bound, RoundService.SourceRefusedKey)
-          // a changed file list is R2b's PR 2 (its proposed version, V120)
-          case Some("list") => refused(user, stored, bound, ListLaterKey)
           case _ if listNotChosen => refused(user, stored, bound, RoundController.ListNotChosenKey)
           case _ if unreadable.nonEmpty =>
             refused(user, stored, bound, "files.list.unreadable", unreadable.size, unreadable.take(5).mkString(" · "))
@@ -212,12 +212,12 @@ class RoundSourcePreviewController @Inject() (
                 refused(user, stored, bound, RoundService.PreviousSelfKey, stored.number.toString)
               else {
                 val configured = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
-                if (!RoundService.validSource(Some(mode), None, configured, user.id))
+                if (!RoundService.validSource(Some(mode), list, configured, user.id))
                   refused(user, stored, bound, RoundService.SourceRefusedKey)
                 else {
                   // the rounds it leaves out, checked as a re-apply's queueing checks them
                   RoundDistributionHandler.excludedRounds(configured)
-                  previews.start(configured, mode, user.id) match {
+                  previews.start(configured, mode, user.id, list) match {
                     case SourcePreviewService.Started(job) => Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
                     // one queued or running: shown instead
                     case SourcePreviewService.Running(job) => Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
@@ -266,6 +266,8 @@ class RoundSourcePreviewController @Inject() (
     val removals = SourcePreview.Category.Removals.contains(tab)
     val base = SourcePreview.baseOf(job)
     val current = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
+    // a list's proposed version (V120), while it is kept: its counts and a link to its lines
+    val proposedList = RoundSourceSnapshot.proposedOf(job.id).flatMap(RoundSourceSnapshot.summaryOf)
     PreviewView(
       round = round,
       job = job,
@@ -280,7 +282,8 @@ class RoundSourcePreviewController @Inject() (
         },
       sourceBefore = current.filter(s => s.id == base.flatMap(_.sourceVersion))
         .getOrElse(RoundSourceSnapshot.Summary(None, base.flatMap(_.sourceMode))),
-      sourceAfter = RoundSourceSnapshot.Summary(None, SourcePreview.sourceModeOf(job)),
+      sourceAfter = proposedList.getOrElse(RoundSourceSnapshot.Summary(None, SourcePreview.sourceModeOf(job))),
+      proposedList = proposedList,
       takingFiles = services.RoundLineage.links(round, rounds).next.filter(user.canViewOrgInfo),
       excluding = services.RoundLineage.excluders(round, rounds)
         .filterNot(services.RoundLineage.cancelled).filter(_.deletedAt.isEmpty).filter(user.canViewOrgInfo),
@@ -322,7 +325,6 @@ object RoundSourcePreviewController {
 
   val NotDistributedKey = "round.source.preview.not.distributed"
   val RetiredKey = "round.source.preview.retired"
-  val ListLaterKey = "round.source.preview.list.later"
   val BusyKey = "round.source.preview.busy"
   val FailedKey = "round.source.preview.failed"
   val FailedReferenceKey = "round.source.preview.failed.reference"
@@ -333,6 +335,8 @@ object RoundSourcePreviewController {
   * @param mayManage the viewer may poll, cancel and retry the job (organizers see its state only)
   * @param stale     the "out of date" reasons, message keys ([[SourcePreview.staleness]])
   * @param settings  the settings changed: label, before, after
+  * @param proposedList a list preview's proposed version (V120) while it is kept: its counts, and its lines on
+  *                     [[RoundSourceController.browse]]
   * @param tasks     a removal tab's files: (open tasks, cast votes)
   * @param addedHow  a removal tab's files: how each was added (older rows marked)
   */
@@ -346,6 +350,7 @@ final case class PreviewView(
     settings: Seq[(String, String, String)],
     sourceBefore: RoundSourceSnapshot.Summary,
     sourceAfter: RoundSourceSnapshot.Summary,
+    proposedList: Option[RoundSourceSnapshot.Summary],
     takingFiles: Seq[Round],
     excluding: Seq[Round],
     tab: String,

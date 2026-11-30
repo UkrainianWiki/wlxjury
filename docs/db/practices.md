@@ -405,11 +405,20 @@ other order, and a save and a fill of one round never run together (the round's 
 active job). Recording first uploads (the resolve step, an import, "Add files", the backfill) locks
 only `images` rows, in page order and in one set with the files the step locks anyway, before it
 inserts any, never the files' rounds: upload facts are not round membership.
-A source preview (R2b, `round_source_preview`, no list yet) writes nothing but its job and upload facts:
-its steps lock only their own `job` row and read plainly, but for its `uploads` step (a round with an
-upload-date rule), which records first uploads as a fill's does: `job` → `round` → `images` (page order);
-its POST cancels an earlier failed preview in its own transaction (`job`) and then queues in another:
-`round`, then the job's insert, as a distribution's queueing does.
+A source preview (R2b, `round_source_preview`) has its own dedupe key, so it runs beside a fill of the
+round: "a save and a fill never run together" does not cover it, and its writes are only its job and
+its list's proposed version (V120, `round_source.preview_job_id`, never the round's current source).
+Its POST cancels an earlier failed preview in its own transaction (as Cancel below), then queues in
+another: `round`, then the job's insert, then `round_source` (the round's earlier proposed version
+deleted, a list's written with its lines). Its Cancel (and that cancel of the POST): `job`, `round`,
+`round_source` (the job's proposed version deleted, its lines and files by their keys); its Retry of a
+list: `job`, `round`, `round_source_file`, `round_source_input` (the lookup undone). Its `resolve`
+step (a list's lookup, the fill's code) takes the fill's order: `job` → `round` (`RoundWrites.lock`,
+briefly: it blocks no vote, which never locks the round, §7.2, but the counts' recompute, which locks
+the round for update, waits for it) → `images` → `round_source_file` → `round_source_input`. Its other
+steps lock only their own `job` row and read plainly.
+A preview's `uploads` step (a round with an upload-date rule) records first uploads as a fill's does:
+`job` → `round` → `images` (page order), and a list version's `unknown` files' dispositions.
 R4's apply of a source edit (`round_membership`, `RoundMembershipHandler`, the round's dedupe key):
 its queueing transaction locks the round, its previous rounds (stored and proposed), the rounds it
 leaves out and those leaving it out, in id order, then inserts the job. Its `uploads` step is the

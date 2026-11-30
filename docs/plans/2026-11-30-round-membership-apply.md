@@ -246,6 +246,13 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   date rule taken as passed (`eligibleFilter(.., unknownPasses = true)`; a top N's `rankedUnknownPass`); one
   failing another rule is an ordinary removal.
 - **Voted choice:** forced to `keep` when the preview has no voted removal.
+- **Lists (after #256, V120):** the preview's phases are `resolve`, `uploads`, `rank`, `added`, `members`
+  (`computeAll` from `resolve`, its `uploads` taken as done: it looks nothing up). `commit` promotes the preview's
+  proposed version (`RoundSourceSnapshot.proposedOf`, then `promote`) and inserts the shared `images` rows a fill
+  needs that the preview kept in its version only (its files of unknown first upload,
+  `RoundSourceSnapshot.insertSharedRows`); the `uploads` step records a list version's `unknown` files from Commons'
+  answer when they have no shared row. Retention at Done (`RoundSourceSnapshot.retain`) counts and deletes applied
+  versions only (`preview_job_id IS NULL`).
 - **Before-state:** `state.before` (the stored filters as `SourcePreview.filtersJson`, "Leave out conflicts of
   interest", the base source version and mode), written by the first `pause`. Retention:
   `RoundSourceSnapshot.write(.., retain = false)` at `commit`, `RoundSourceSnapshot.retain` at Done; a list is

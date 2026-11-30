@@ -53,10 +53,12 @@ Run checks through `python scripts/agent-check.py -- COMMAND`: it saves full out
 Compile changed Scala/tests before a costly run. On Windows use UTF-8 and the direct sbt launcher, since `sbt.bat` can strip quotes from `set ... Seq(...)` commands. Run it from Git Bash (the Bash tool): Windows PowerShell 5.1 splits `-Dfile.encoding=UTF-8` at the dot and drops the inner double quotes of the `set` argument when passing them to a native program.
 
 ```bash
-python scripts/agent-check.py --lock -- java -Xmx512m -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.ContestFilesPageSpec'
+python scripts/agent-check.py --lock -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.ContestFilesPageSpec'
 # the full suite, with the longer limit
-python scripts/agent-check.py --lock --timeout 1800 -- java -Xmx512m -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'test'
+python scripts/agent-check.py --lock --timeout 1800 -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'test'
 ```
+
+`-Xmx3g` is sbt's own heap, where scalac runs; a fresh worktree's first `Test/compile` needs about 3 GB (1536m ran out). The process is then about 3.5–4 GB, plus the 768m test JVM and MariaDB, so check about 5 GB of free RAM first (workflow §4.7).
 
 ### Changelog entries as an agent
 
