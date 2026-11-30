@@ -23,6 +23,7 @@ object HelpLinks {
     "round-directions"     -> HelpTopic("round-create.md", "a-round-directions"),
     "coordinator-note"     -> HelpTopic("round-create.md", "a-coordinator-note"),
     "round-deadline"       -> HelpTopic("round-create.md", "a-round-deadline"),
+    "upload-dates"         -> HelpTopic("round-files.md", "a-upload-dates"),
     "categories"           -> HelpTopic("round-files.md", "a-category-first"),
     "category-second"      -> HelpTopic("round-files.md", "a-category-second"),
     "category-options"     -> HelpTopic("round-files.md", "a-category-options"),
@@ -61,6 +62,7 @@ object HelpLinks {
     "share-link"           -> HelpTopic("invitations.md", "a-share-link"),
     "greeting"             -> HelpTopic("invitations.md", "a-greeting"),
     "import-files"         -> HelpTopic("contest-files.md", "a-import-files"),
+    "contest-upload-period" -> HelpTopic("contest-files.md", "a-upload-period"),
     "series-admins"        -> HelpTopic("contest.md", "a-series-admins"),
     // organizers (and admins)
     "statistics"           -> HelpTopic("statistics.md", "o-statistics"),

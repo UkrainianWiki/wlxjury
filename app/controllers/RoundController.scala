@@ -185,6 +185,7 @@ class RoundController @Inject() (
     // taking its files); then the form is a rated one's as for a new round
     val ratesEditable = stored.exists(s => reapply && !RoundController.takenFrom(s.getId, rounds))
     val job = round.id.flatMap(roundsService.distributionJob)
+    val contest = ContestJuryJdbc.findById(contestId)
     // New forms keep their token in the URL. A refused edit also needs a GET URL for reload.
     val resolveUrl = round.id match {
       case None => submitToken.map(t =>
@@ -227,7 +228,9 @@ class RoundController @Inject() (
         waitFor = RoundFormWait.of(form, contestId, waitKey),
         summaryHeading = summaryHeading,
         cutPicker = cutPicker,
-        contestFileCount = ContestJuryJdbc.findById(contestId).map(ImageJdbc.countByContest))
+        contestFileCount = contest.map(ImageJdbc.countByContest),
+        contest = contest,
+        storedUpload = stored.flatMap(_.uploadWindow))
     )
   }
 
@@ -311,8 +314,13 @@ class RoundController @Inject() (
       case Some(edit) if edit.round.previousIds.isEmpty => (bound, None)
       case Some(edit) =>
         // without a top N the form binds no order: the order chosen in the form ranks a yes/no source
+        // ranked by the posted upload-date rule (V121), as the save's check and the fill rank; one the save
+        // would refuse ranks without it (the save shows why)
         val round = edit.round.copy(id = shown.id,
-          topBinaryOrder = org.intracer.wmua.BinaryOrder.ofForm(bound.data.get("topBinaryOrder")))
+          topBinaryOrder = org.intracer.wmua.BinaryOrder.ofForm(bound.data.get("topBinaryOrder")),
+          uploadWindow = if (edit.uploadShown)
+            EditRound.uploadWindowOf(edit.uploadChoice, ContestJuryJdbc.findById(shown.contestId)).toOption.flatten
+            else shown.uploadWindow)
         try {
           roundsService.cutPicker(round, None, skipDqOf, includeVoteChoices = true) match {
             case None => (bound.withError("topImages", "top.n.no.previous"), None)
@@ -366,8 +374,9 @@ class RoundController @Inject() (
     }
 
   /** [[RoundController.checkCut]] with this controller's service. */
-  private def checkCut(round: Round, skipDqOf: Option[Long])(implicit
-      request: Request[AnyContent]): (Round, Option[JsObject]) = RoundController.checkCut(roundsService, round, skipDqOf)
+  private def checkCut(round: Round, skipDqOf: Option[Long], uploadSaveAnyway: Boolean = false)(implicit
+      request: Request[AnyContent]): (Round, Option[JsObject]) =
+    RoundController.checkCut(roundsService, round, skipDqOf, uploadSaveAnyway)
 
   /** The form after a saved edit whose "Distribute new files" (or list, or top-up) was refused: the
     * round form again, headed "Round N is saved. Its new files weren't distributed:", not "Nothing
@@ -470,7 +479,14 @@ class RoundController @Inject() (
             case Some(round) if !adminOfRound(user, round) =>
               Future.successful(onUnAuthorizedJson(user, request, Secured.Denial.round(round, User.ADMIN_ROLES)))
             case Some(round) =>
-              Future(Ok(Json.obj("count" -> roundsService.newFilesCount(round.getId))))(RoundController.countContext)
+              Future {
+                val found = roundsService.newFilesDetail(round.getId)
+                // candidates with no recorded upload time yet (V121): the fill looks them up first, so it may
+                // take some of them: said beside the count
+                Ok(Json.obj("count" -> found.count) ++ (if (found.unchecked > 0)
+                  Json.obj("note" -> messagesApi.preferred(request)(RoundController.UploadUncheckedCountKey, found.unchecked))
+                  else Json.obj()))
+              }(RoundController.countContext)
                 .recover {
                   // Commons didn't give the category filter's files: said, in the page's language
                   case unavailable: RoundDistributionHandler.CategoryFilesUnavailable =>
@@ -629,6 +645,15 @@ class RoundController @Inject() (
                 .fill(editForm.copy(round = r))
                 .withGlobalError(message, args: _*)
 
+            // the upload-date rule (V121, R3a) the form chose, as a window in the contest's timezone: a new
+            // round's and a re-apply's (the form had the choice); a refusal: its field, key and arguments
+            lazy val uploadResolved = EditRound.uploadWindowOf(editForm.uploadChoice, ContestJuryJdbc.findById(contestId))
+            def uploadRefused(r: Round): Result = uploadResolved.left.toOption.fold(reRender(r, "error.invalid")) {
+              case (field, key, args) =>
+                refusedForm(user, r, editRoundForm.fill(editForm.copy(round = r)).withError(field, key, args: _*),
+                  Option.when(r.id.isEmpty)(RoundController.formToken(liveToken)).flatten)
+            }
+
             // the edit saved, "Distribute new files" (or the list, or the top-up) refused: the form again,
             // headed "Round N is saved. Its new files weren't distributed:", logged as
             // `distribution_refused`; `waitKey`, a wait for another round's job (Q7), shows its box
@@ -718,6 +743,9 @@ class RoundController @Inject() (
             def reapplyFilters(stored: Round): Result = {
               val roundId = stored.getId
               val toReview = Redirect(routes.RoundReviewController.review(roundId))
+              // the upload-date rule: computed again from the form's choice (`contest`: the contest's dates
+              // as they are now); a client without the choice keeps the round's window
+              val uploadWindow = if (editForm.uploadShown) uploadResolved else Right(stored.uploadWindow)
               val messages = messagesApi.preferred(request)
               val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(contestId, round.previousIds)
               val edited = withRating(stored, round.copy(
@@ -725,11 +753,13 @@ class RoundController @Inject() (
                 worstMark = if (editForm.worstMarkShown) round.worstMark else stored.worstMark))
               // "rejected by at least N" needs a previous round whose votes may reject, as for a new round
               if (!EditRound.rejectedByHasSource(round.copy(id = None), previous)) reRender(round, EditRound.RejectedByNoSource)
+              else if (uploadWindow.isLeft) uploadRefused(round)
               else
                 try {
                   // a top N inside a tie refused, its picker shown (§10.4); ranked without the round's
                   // disqualified files, as its re-apply ranks; the cut stored as kept (never both)
-                  val (cutRound, basis) = checkCut(round, Some(roundId))
+                  val (cutRound, basis) = checkCut(round.copy(uploadWindow = uploadWindow.toOption.flatten), Some(roundId),
+                    editForm.uploadSaveAnyway)
                   var disqualified = Seq.empty[(Long, String, CoiMembers.Member)]
                   roundsService.reapplyFilters(cutRound, user.id, titles, topImagesBasis = basis,
                     explicitSource = editForm.sourceMode,
@@ -882,11 +912,14 @@ class RoundController @Inject() (
               case None if !EditRound.rejectedByHasSource(round,
                   if (round.previousIds.isEmpty) Nil else Round.findByIds(contestId, round.previousIds)) =>
                 reRender(round, EditRound.RejectedByNoSource)
+              // the upload-date rule (V121): a custom range's days, or the contest's period, refused here
+              case None if uploadResolved.isLeft => uploadRefused(round)
               case None =>
                 try {
                   // a top N inside a tie (or above the candidates) refused, its picker shown (§10.4); the
-                  // cut stored as kept (never both)
-                  val (cutRound, basis) = checkCut(round, None)
+                  // cut stored as kept (never both); ranked by its upload-date rule, saved with it
+                  val (cutRound, basis) = checkCut(round.copy(uploadWindow = uploadResolved.toOption.flatten), None,
+                    editForm.uploadSaveAnyway)
                   // a new round's images are selected and it waits in review, without jurors (the
                   // maintainer's decision of 2026-11-16, superseding D4's "Distribute as soon as the
                   // images are ready"): its jurors are chosen on its jurors form, which distributes it
@@ -1375,8 +1408,8 @@ object RoundController {
     * A threshold alone is kept as it is: any threshold is a cut (it can't fall inside a tie). With how a
     * cut was chosen, for the round's settings log; nothing without a top N.
     */
-  def checkCut(roundsService: RoundService, round: Round, skipDqOf: Option[Long])(implicit
-      request: Request[AnyContent]): (Round, Option[JsObject]) =
+  def checkCut(roundsService: RoundService, round: Round, skipDqOf: Option[Long], uploadSaveAnyway: Boolean = false,
+      preview: Boolean = false)(implicit request: Request[AnyContent]): (Round, Option[JsObject]) =
     round.topImages match {
       case Some(n) if round.previousIds.nonEmpty =>
         val keep = RoundController.CutParams.keep(request)
@@ -1391,6 +1424,16 @@ object RoundController {
             }
             picker.result.refusal(n).foreach(msg =>
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep), msg))
+            // with an upload-date rule (V121), a top N is checked only once all its ranked files' first uploads
+            // are known: the fill looks the others up before ranking, which could change the cut. Refused, naming
+            // the first of them, unless "Save anyway" was ticked (files Commons never answers stay unchecked, so
+            // the refusal alone could block the round for good): then the fill decides, and its Rank step's
+            // backstop (TopNCheckedParam) stops it with the tie's message if the cut then falls inside a tie. Not
+            // for the source preview (`preview`), which writes nothing: it says how many it left out instead
+            if (round.uploadWindow.isDefined && picker.ranking.unchecked > 0 && !uploadSaveAnyway && !preview)
+              throw RoundController.TopNRefused(picker.holding(Some(n), None, keep),
+                services.TopNCandidates.Msg(RoundController.UploadUncheckedTopNKey,
+                  Seq(picker.ranking.unchecked, picker.ranking.uncheckedTitles.mkString(" · "))))
             val kept = picker.copy(keep = keep.getOrElse(services.CutPicker.Keep.Top))
             val (top, threshold) = kept.stored(n)
             (round.copy(topImages = top, prevMinAvgRate = threshold), Some(kept.basis(n, threshold)))
@@ -1484,6 +1527,12 @@ object RoundController {
   /** A round form's page: never stored by the browser, so Back asks the server again (the
     * new-round form's history entry then resolves its token, [[RoundController.editRound]]).
     */
+  /** "Count new files": candidates with no recorded upload time yet, which the fill looks up first (V121). */
+  val UploadUncheckedCountKey = "round.upload.count.unchecked"
+
+  /** A top N with a date rule refused while its ranked files include some with no recorded upload time (V121). */
+  val UploadUncheckedTopNKey = "round.upload.topn.unchecked"
+
   def formPage(result: Result): Result = result.withHeaders("Cache-Control" -> "no-store")
 
   /** A round saved from a new-round form whose token was posted or opened again: its Edit page,
@@ -1583,7 +1632,10 @@ final case class RoundFormState(
     waitFor: Option[RoundFormWait] = None,
     summaryHeading: Option[String] = None,
     cutPicker: Option[services.CutPicker] = None,
-    contestFileCount: Option[Long] = None
+    contestFileCount: Option[Long] = None,
+    // the contest (its upload dates and timezone, V121) and the round's saved upload window
+    contest: Option[org.intracer.wmua.ContestJury] = None,
+    storedUpload: Option[org.intracer.wmua.UploadWindow] = None
 )
 
 /** The round form's conflict-of-interest counts: the contest's files that are conflicts of

@@ -549,10 +549,15 @@ know the phase. One past that phase takes the contest's files when it runs or is
    also when the column is kept. Until then, a round with a proposed list counts as a list round in the next
    step's queries.
 2. Let the distribution jobs of list rounds finish or cancel them, and don't use those actions on list rounds
-   while the older release runs.
+   while the older release runs. With V121, also let the fills of rounds with a date rule finish (or cancel
+   them): a job of such a round in its `uploads` phase fails under an older release, which also fills such a
+   round without its rule.
 
-Rolling back after `reopen` first removes V120 if the release has it (that `DELETE`, then its foreign key, index and
-column, and its history row), then V119 if the release has it (a
+Rolling back after `reopen` first removes V121 if the release has it (the contests' upload periods and timezones
+on `contest_jury` and the rounds' upload-date rules on `round`, with a list's `early`, `late`, `unknown` and
+`no_time` files made `ineligible` and the disposition check put back; an older release has no date rule), then
+V120 if the release has it (that `DELETE`, then its foreign key, index and column, and its history row), then
+V119 if the release has it (a
 round's directions, coordinator note and deadline: three columns on `round`, and its history row;
 the older release needs nothing else for it), then V118 (the first-upload columns on
 `images` and `round_source_file`, and its history row), then drops the source tables (or keeps

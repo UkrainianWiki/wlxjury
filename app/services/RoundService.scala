@@ -6,7 +6,7 @@ import db.scalikejdbc.Round.RoundStatRow
 import db.scalikejdbc.{AccountJoinJdbc, ContestChangeJdbc, ImageJdbc, Round, RoundChanges, RoundImageCounts, RoundImageJdbc, RoundUser, VoteJdbc, User, WriteTx}
 import org.intracer.wmua.cmd.DistributeImages
 import play.api.Logging
-import play.api.libs.json.{JsObject, JsString, Json}
+import play.api.libs.json.{JsNull, JsObject, JsString, JsValue, Json}
 import scalikejdbc.{DB, DBSession}
 import scalikejdbc._
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
@@ -575,7 +575,10 @@ class RoundService @Inject() (
         // a list round whose creation's fill failed: not in review, but its list may be checked and
         // applied again (its creation completes as a re-apply's fill does, held in review)
         val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)
-        val canonical = RoundService.withFilters(stored, updated).withFixedCategories.withCanonicalCategoryRule
+        // the upload-date rule as the re-apply's form resolved it (V121); not part of withFilters, whose other
+        // caller (the source preview) keeps the round's own window
+        val canonical = RoundService.withFilters(stored, updated).copy(uploadWindow = updated.uploadWindow)
+          .withFixedCategories.withCanonicalCategoryRule
         // previous rounds of its contest, one rating (refused by a requirement, which the form shows)
         val prevRounds = RoundDistributionHandler.previousRounds(canonical)
         // as at creation, only rounds created before it: never itself, nor a round taking files from it
@@ -654,6 +657,9 @@ class RoundService @Inject() (
 
   /** "Count new files": the number of images [[distributeNewFiles]] would add now. */
   def newFilesCount(roundId: Long): Long = distribution.countNew(roundId)
+
+  /** [[newFilesCount]] with the candidates not checked for a date rule yet (V121). */
+  def newFilesDetail(roundId: Long): RoundDistributionHandler.NewFiles = distribution.countNewDetail(roundId)
 
   /** The round form's cut picker (regional winners plan §10.4) of `round` (a stored round, or the
     * form's settings as posted): the files its cut would take from now, ranked as its distribution
@@ -794,9 +800,13 @@ object RoundService {
     */
   def canonicalSettings(round: Round, previous: Seq[Round], sourceMode: Option[String]): JsObject = {
     val regions = round.regions.map(_ => round.regionIds.distinct.sorted)
+    // the upload-date rule as applied (V121): its mode, window and zone, so that a changed rule or window
+    // makes a preview stale
+    val upload = round.uploadWindow.fold[JsValue](JsNull)(w =>
+      Json.obj("mode" -> w.mode, "startMs" -> w.startMs, "endMs" -> w.endMs, "zone" -> w.zone.getId))
     SettingsHash.canonical(distributionSettings(round, previous) ++
       Json.obj("excludeRounds" -> round.excludeRounds.distinct.sorted, "regions" -> regions,
-        "excludeCoi" -> round.excludeCoi, "sourceMode" -> sourceMode)).as[JsObject]
+        "excludeCoi" -> round.excludeCoi, "sourceMode" -> sourceMode, "uploadWindow" -> upload)).as[JsObject]
   }
 
   /** The numbers of a round's statistics (the statistics page, the edit page's stat table, GraphQL's

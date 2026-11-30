@@ -33,7 +33,11 @@ and the three large views (the icon after **Full resolution**); on 2026-11-30, o
 all regenerated and the two that round file sources changed kept: `admin-new-round-form` (the File
 source choices, Filters and Add extra files) and `admin-rounds-list` (each round's source); later
 that day, on the same platform, `admin-new-round-form` again (its directions, coordinator note and
-deadline fields, V119), the other admin shots regenerated with it and kept. Text rendering depends on the
+deadline fields, V119), the other admin shots regenerated with it and kept; later that day, on the same
+platform, all regenerated and the two that upload dates changed kept: `admin-new-round-form` (its
+Upload dates choice, V121) and `admin-contest-images` (the contest's Upload period); later that day,
+on the same platform, all regenerated and the same two kept: the round form's longer Upload dates help,
+and the room below the contest files page's image cache. Text rendering depends on the
 operating system, so regenerate all the images together on one platform and update this line.
 
 **Size:** 29 images, about 5.0 MiB in all. The largest are the two galleries (about 700 and 610

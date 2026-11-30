@@ -199,7 +199,10 @@ object SourcePreview {
       inRows: Long = 0L,
       diff: Diff = Diff.empty,
       fingerprint: Option[Fingerprint] = None,
-      attemptStart: Option[Long] = None
+      attemptStart: Option[Long] = None,
+      // the candidates the round's upload-date rule (V121) left out as not checked yet: a top N's ranked ones, or
+      // the files Added read; an apply (R4) looks them up first, so it may take some of them
+      unchecked: Long = 0L
   ) {
     def before: Long = inRows
 

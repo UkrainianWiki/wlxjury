@@ -32,8 +32,23 @@ object ContestJuryJdbc extends CRUDMapper[ContestJury] {
     seriesId = rs.longOpt(c.seriesId),
     // only whether it is set: a JDBC timestamp read is zone-dependent (DbTime); the time is read
     // where it is shown (ContestSeries.createdInfo)
-    retired = rs.anyOpt(c.column("retired_at")).isDefined
+    retired = rs.anyOpt(c.column("retired_at")).isDefined,
+    uploadFirstDay = rs.localDateOpt(c.column("upload_first_day")),
+    uploadLastDay = rs.localDateOpt(c.column("upload_last_day")),
+    timezone = rs.stringOpt(c.column("timezone")).getOrElse(org.intracer.wmua.UploadWindow.DefaultZone)
   )
+
+  /** Sets the contest's eligible upload period (both days, or neither: none) and its timezone (V121),
+    * on the contest's files page. A round keeps the window it saved: only a new round or a re-apply
+    * reads these again (round editing parity plan R3a).
+    *
+    * @return whether a stored value changed
+    */
+  def setUploadPeriod(id: Long, firstDay: Option[java.time.LocalDate], lastDay: Option[java.time.LocalDate],
+      timezone: String)(implicit session: DBSession = AutoSession): Boolean =
+    sql"""UPDATE contest_jury SET upload_first_day = $firstDay, upload_last_day = $lastDay, timezone = $timezone
+          WHERE id = $id AND NOT (upload_first_day <=> $firstDay AND upload_last_day <=> $lastDay
+            AND timezone <=> $timezone)""".update() > 0
 
   /** Sets the contest's source of files: the text only. Its category (its list of files) is
     * never looked up by the source's title: that made contests with the same source, or with none

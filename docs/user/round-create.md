@@ -14,6 +14,8 @@ Press **Add round**. The page **Create round** has these parts, from the top:
 - **Directions for jurors**, **Coordinator note** and **Deadline**, all optional: see [Directions,
   coordinator note and deadline](#a-round-details).
 - **File source** and **Filters**: which files the round takes. [Choosing files](round-files.md#a-choose-files) describes them.
+- **Upload dates**: no date rule, the contest's upload dates or a custom range of days; see
+  [Upload dates](round-files.md#a-upload-dates).
 - **Leave out conflicts of interest**: see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts).
 - **Add extra files**: a list of files to add, see [Adding files by name](round-files.md#a-add-files).
 - **Rating type**: see [Kinds of rounds](rounds.md#a-round-kinds).

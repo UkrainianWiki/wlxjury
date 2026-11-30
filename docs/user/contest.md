@@ -16,7 +16,8 @@ an international campaign and those whose country is empty or "International". A
 ("Ukraine, Animals", a misspelling) is an entry of its own. After **Add** the list shows
 the new contest's year, and after **Import** the imported contests' year (all years if they are
 of several). Admins of a contest set up its
-people ([People](people.md#a-users)), its [greeting](invitations.md#a-greeting), its [files](contest-files.md#a-import-files) and its
+people ([People](people.md#a-users)), its [greeting](invitations.md#a-greeting), its [files](contest-files.md#a-import-files), its
+[upload period and timezone](contest-files.md#a-upload-period) and its
 [rounds](rounds.md#a-running).
 
 <img src="images/admin-contests.png" alt="The Contests page, where root creates and imports contests" width="1280">

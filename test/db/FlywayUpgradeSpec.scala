@@ -1310,6 +1310,74 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V121's rollback SQL after reopen (the script's last comment): a list's date dispositions made
+    * `ineligible`, the disposition check put back, the columns dropped.
+    */
+  private val v121Rollback = Seq(
+    "UPDATE round_source_file SET disposition = 'ineligible' WHERE disposition IN ('early', 'late', 'unknown', 'no_time')",
+    "ALTER TABLE round_source_file DROP CONSTRAINT IF EXISTS round_source_file_disposition_chk, " +
+      "ADD CONSTRAINT round_source_file_disposition_chk CHECK (BINARY disposition IN ('eligible', 'ineligible', 'deleted'))",
+    "ALTER TABLE round DROP COLUMN IF EXISTS upload_rule, DROP COLUMN IF EXISTS upload_start_ms, " +
+      "DROP COLUMN IF EXISTS upload_end_ms, DROP COLUMN IF EXISTS upload_zone",
+    "ALTER TABLE contest_jury DROP COLUMN IF EXISTS upload_first_day, DROP COLUMN IF EXISTS upload_last_day, " +
+      "DROP COLUMN IF EXISTS timezone",
+    "DELETE FROM flyway_schema_history WHERE version = '121'")
+
+  "V121's upload period and upload-date rule" should {
+    "run after the migration before it, keep contests and rounds without a period or rule, take the values and the date dispositions, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "121").last
+      emptyDb("fw_v121_prev")
+      flyway("fw_v121_prev", production.copy(target = Some(before))).migrate()
+      emptyDb("fw_v121")
+      flyway("fw_v121", production.copy(target = Some(before))).migrate().success must beTrue
+      Using.resource(connect("fw_v121"))(c => run(c, Seq(
+        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
+        "INSERT INTO round (id, number, contest_id, name, created_at) VALUES (1, 1, 1, 'R1', '2020-01-02 03:04:05')",
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 1, 'list')",
+        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 10, 'eligible')")))
+      flyway("fw_v121", production.copy(target = Some("121"))).migrate().success must beTrue
+      val once = schema("fw_v121")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      def contests(db: String) = Using.resource(connect(db))(c =>
+        rows(c, "SELECT upload_first_day, upload_last_day, timezone FROM contest_jury ORDER BY id")(rs =>
+          (Option(rs.getString(1)), Option(rs.getString(2)), rs.getString(3))))
+      def rounds(db: String) = Using.resource(connect(db))(c =>
+        rows(c, "SELECT upload_rule, upload_start_ms, upload_end_ms, upload_zone, created_at FROM round ORDER BY id")(rs =>
+          (Option(rs.getString(1)), Option(rs.getString(2)), Option(rs.getString(3)), Option(rs.getString(4)), rs.getString(5))))
+      val existing = (contests("fw_v121"), rounds("fw_v121"))
+      Using.resource(connect("fw_v121"))(c => run(c, Seq(
+        "INSERT INTO contest_jury (id, name, year, country) VALUES (2, 'WLM', 2026, 'Nepal')",
+        "UPDATE contest_jury SET upload_first_day = '2026-05-01', upload_last_day = '2026-05-31', timezone = 'Asia/Kathmandu' WHERE id = 1",
+        "UPDATE round SET upload_rule = 'custom', upload_start_ms = 1777582800000, upload_end_ms = 1780261200000, " +
+          "upload_zone = 'Europe/Kyiv', created_at = created_at WHERE id = 1",
+        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 11, 'early'), (1, 12, 'late'), (1, 13, 'unknown'), (1, 14, 'no_time')")))
+      val stored = (contests("fw_v121"), rounds("fw_v121"))
+      val refusesOther = scala.util.Try(Using.resource(connect("fw_v121"))(c => run(c, Seq(
+        "INSERT INTO round_source_file (source_id, page_id, disposition) VALUES (1, 15, 'held')"))))
+      (statements("V121__Upload_period.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 2) and
+        (history("fw_v121").map(_.split(" \\| ")(1)) === upTo("121")) and
+        (existing === ((List((None, None, "Europe/Kyiv")), List((None, None, None, None, "2020-01-02 03:04:05"))))) and
+        (stored === ((List((Some("2026-05-01"), Some("2026-05-31"), "Asia/Kathmandu"), (None, None, "Europe/Kyiv")),
+          List((Some("custom"), Some("1777582800000"), Some("1780261200000"), Some("Europe/Kyiv"), "2020-01-02 03:04:05"))))) and
+        (refusesOther must beFailedTry) and
+        {
+          // the rows the next test's rollback turns back: a rerun keeps them and the schema as it was
+          Using.resource(connect("fw_v121"))(c => run(c, statements("V121__Upload_period.sql")))
+          tablesOnly(schema("fw_v121")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v121"))(c => run(c, v121Rollback))
+          val dispositions = Using.resource(connect("fw_v121"))(c =>
+            rows(c, "SELECT page_id, disposition FROM round_source_file ORDER BY page_id")(rs => (rs.getLong(1), rs.getString(2))))
+          (history("fw_v121").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (dispositions === List(10L -> "eligible", 11L -> "ineligible", 12L -> "ineligible", 13L -> "ineligible",
+              14L -> "ineligible")) and
+            (tablesOnly(schema("fw_v121")) === tablesOnly(schema("fw_v121_prev"))) and
+            (flyway("fw_v121", production.copy(target = Some("121"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v121")) === tablesOnly(once))
+        }
+    }
+  }
+
   /** V96's rollback SQL after reopen (CHANGELOG, the account change log): the live unsent
     * invitations revoked first, since an older release would show one as mailed; the log dropped.
     */

@@ -185,6 +185,36 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "queue a dated top N's preview whose ranked files include one with no recorded upload time, and say so [A-34]" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val juror = User.findByEmail("juror@example.com").head
+        // file 3 approved in the open round: it ranks first, the others tie at 0 below it
+        DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 1 WHERE round_id = ${open.getId} AND page_id = 3".update())
+        val next = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Next"), contestId, active = true,
+          previous = Some(open.getId.toString), topImages = Some(1),
+          topBinaryOrder = Some(org.intracer.wmua.BinaryOrder.Default)), Seq(juror.getId))
+        val window = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
+          java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
+        DB.localTx(implicit s => Round.updateFilters(next.getId, Round.findById(next.getId).get.copy(uploadWindow = Some(window))))
+        // every file's first upload in the window, but file 5's, not checked yet
+        val inside = java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
+        DB.autoCommit(implicit s =>
+          sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE WHERE page_id <> 5".update())
+        val result = post(app, Some("admin@example.com"), submit(next.getId),
+          "sourceMode" -> "previous", "sourceControlsShown" -> "true", "previousRound[0]" -> open.getId.toString,
+          "topImages" -> "1", "minMpx" -> "No", "minSize" -> "No", "mediaType" -> MediaType.All, "sourcePreview" -> "true")
+        val code = status(result)
+        val queued = previews(next.getId)
+        val job = JobJdbc.findById(queued.head._1).get
+        val shown = contentAsString(get(app, Some("admin@example.com"), page(next.getId, job.id)))
+        (code === SEE_OTHER) and (queued.map(_._2) === Seq(JobStatus.Done)) and
+          (SourcePreview.stateOf(job).unchecked === 1L) and
+          (shown must contain("id=\"round-source-preview-unchecked\"")) and
+          (shown must contain("1 candidates have no recorded upload time yet"))
+      }
+    }
+
     "be refused to an organizer (403), a juror, inactive members, another contest's admin (404), with nothing queued" in {
       testDbApp { app =>
         val (open, _, _) = setUp()

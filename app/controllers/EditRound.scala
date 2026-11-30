@@ -26,6 +26,13 @@ import scala.util.Try
   *                      leaves an existing round's label as it is
   * @param detailsShown the form had the directions, coordinator note and deadline fields (V119): a
   *                      client without them leaves an existing round's as they are
+  * @param upload    the upload-date rule as posted (V121): its choice and days, resolved against the
+  *                      contest's dates and timezone by the controller ([[EditRound.uploadWindowOf]]);
+  *                      None: the round's own (a form filled from a stored round)
+  * @param uploadShown the form had the upload-date choice (a new round, a re-apply): a client without it,
+  *                      or any other edit, leaves the round's rule as it is
+  * @param uploadSaveAnyway "Save anyway" ticked after the refusal of a top N whose ranked files include some
+  *                      with no recorded upload time yet: the fill looks them up and ranks again
   */
 case class EditRound(
     round: Round,
@@ -46,10 +53,62 @@ case class EditRound(
     sourceMode: Option[String] = None,
     sourceFileList: Option[String] = None,
     sourceControlsShown: Boolean = false,
-    detailsShown: Boolean = true
-)
+    detailsShown: Boolean = true,
+    upload: Option[EditRound.UploadChoice] = None,
+    uploadShown: Boolean = false,
+    uploadSaveAnyway: Boolean = false
+) {
+  /** The upload-date choice shown: the posted one, else the round's saved rule. */
+  def uploadChoice: EditRound.UploadChoice = upload.getOrElse(EditRound.UploadChoice.of(round.uploadWindow))
+}
 
 object EditRound {
+
+  /** The round form's upload-date choice (V121): [[org.intracer.wmua.UploadWindow.NoRule]], `contest` or
+    * `custom`, and a custom range's days as posted (yyyy-MM-dd).
+    */
+  final case class UploadChoice(mode: String = org.intracer.wmua.UploadWindow.NoRule, firstDay: Option[String] = None,
+      lastDay: Option[String] = None)
+
+  object UploadChoice {
+    /** The choice a saved rule shows: its mode and its days. */
+    def of(window: Option[org.intracer.wmua.UploadWindow]): UploadChoice =
+      window.fold(UploadChoice())(w => UploadChoice(w.mode, Some(w.firstDay.toString), Some(w.lastDay.toString)))
+  }
+
+  val UploadModeKey = "round.upload.mode.invalid"
+  val UploadDayInvalidKey = "round.upload.day.invalid"
+  val UploadDaysRequiredKey = "round.upload.days.required"
+  val UploadDaysOrderKey = "round.upload.days.order"
+  val UploadNoContestPeriodKey = "round.upload.contest.none"
+
+  /** The window `choice` applies to a round of `contest` (V121): None for no rule; the contest's period
+    * in its timezone for `contest` (refused if it has none); the posted days in the contest's timezone for
+    * `custom` (both required, the first not after the last, each a valid day). A refusal: the field it
+    * belongs to, its message key and arguments.
+    */
+  def uploadWindowOf(choice: UploadChoice, contest: Option[org.intracer.wmua.ContestJury]):
+      Either[(String, String, Seq[Any]), Option[org.intracer.wmua.UploadWindow]] = {
+    import org.intracer.wmua.UploadWindow
+    choice.mode match {
+      case UploadWindow.NoRule => Right(None)
+      case UploadWindow.Contest =>
+        contest.flatMap(_.uploadWindow).map(w => Right(Some(w))).getOrElse(Left(("uploadRule", UploadNoContestPeriodKey, Nil)))
+      case UploadWindow.Custom =>
+        val (first, last) = (choice.firstDay.filter(_.trim.nonEmpty), choice.lastDay.filter(_.trim.nonEmpty))
+        (first.map(UploadWindow.day), last.map(UploadWindow.day)) match {
+          case (None, _) => Left(("uploadFirstDay", UploadDaysRequiredKey, Nil))
+          case (_, None) => Left(("uploadLastDay", UploadDaysRequiredKey, Nil))
+          case (Some(None), _) => Left(("uploadFirstDay", UploadDayInvalidKey, Seq(UploadWindow.MinDay, UploadWindow.MaxDay)))
+          case (_, Some(None)) => Left(("uploadLastDay", UploadDayInvalidKey, Seq(UploadWindow.MinDay, UploadWindow.MaxDay)))
+          case (Some(Some(f)), Some(Some(l))) if f.isAfter(l) => Left(("uploadLastDay", UploadDaysOrderKey, Nil))
+          case (Some(Some(f)), Some(Some(l))) =>
+            val zone = contest.map(_.zone).getOrElse(UploadWindow.FallbackZone)
+            Right(Some(UploadWindow.of(UploadWindow.Custom, f, l, zone)))
+        }
+      case _ => Left(("uploadRule", UploadModeKey, Nil))
+    }
+  }
 
   /** A file list over its limits ([[services.distribution.RoundSourceSnapshot.tooLong]]). */
   val SourceListTooLongKey = "round.source.list.too.long"
@@ -276,11 +335,20 @@ object EditRound {
       // the directions for jurors, the coordinator note and the informational deadline (V119, round editing
       // parity plan R2), with the hidden field saying the form had them: a client without it keeps an
       // existing round's. The deadline a date (yyyy-MM-dd, an <input type="date">'s value); none if empty
+      // and the upload-date rule (V121, R3a): no rule, the contest's dates or a custom range of days, with
+      // the hidden field saying the form had the choice (a new round, a re-apply): a client without it, or
+      // any other edit, keeps the round's rule. The days and the contest's period checked by the controller
+      // (EditRound.uploadWindowOf), only for a custom range: a hidden panel's day never refuses another choice
       "" -> tuple(
         "directions" -> optional(text.verifying(detailLength)),
         "coordinatorNote" -> optional(text.verifying(detailLength)),
         "deadline" -> optional(text.verifying(deadlineValid)),
-        "detailsShown" -> boolean)
+        "detailsShown" -> boolean,
+        "uploadRule" -> optional(text(maxLength = 16)),
+        "uploadFirstDay" -> optional(text(maxLength = 32)),
+        "uploadLastDay" -> optional(text(maxLength = 32)),
+        "uploadRuleShown" -> boolean,
+        "uploadSaveAnyway" -> boolean)
     )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
         worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
         sourceFileList, sourceControlsShown, details) => {
@@ -315,7 +383,10 @@ object EditRound {
         averageRuleShown = averageRule.isDefined, worstMarkShown = worstMarkShown, topUpWaiting = topUpWaiting,
         trackShown = trackShown, sourceMode = sourceMode,
         sourceFileList = sourceFileList.filter(_.trim.nonEmpty), sourceControlsShown = sourceControlsShown,
-        detailsShown = details._4)
+        detailsShown = details._4,
+        upload = Option.when(details._8)(UploadChoice(details._5.getOrElse(org.intracer.wmua.UploadWindow.NoRule),
+          details._6, details._7)),
+        uploadShown = details._8, uploadSaveAnyway = details._9)
     })(edit => Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
       edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam), edit.round.rejectedByFilter.map(_.toString),
       edit.round.criterionIds.map(_.toString), edit.criteriaShown, edit.round.halfStar,
@@ -324,7 +395,9 @@ object EditRound {
       Some(edit.round.rejectedByFilter.fold(NoRejectedFilter)(rejectionFilterValue(edit.round.prevRejectedMode, _))),
       edit.round.excludeRounds.map(_.toString), edit.topUpWaiting, edit.round.track, edit.trackShown, edit.sourceMode,
       edit.sourceFileList, edit.sourceControlsShown,
-      (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown))))
+      (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown,
+        Some(edit.uploadChoice.mode), edit.uploadChoice.firstDay, edit.uploadChoice.lastDay, edit.uploadShown,
+        edit.uploadSaveAnyway))))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)

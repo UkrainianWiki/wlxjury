@@ -115,7 +115,10 @@ class RoundReviewController @Inject() (
             listLeftOut = RoundService.latestFillJob(round).map { j =>
               val pruned = RoundDistributionHandler.stateOf(j).pruned
               ListLeftOut(pruned.leftOut, pruned.leftOutTitles)
-            }
+            },
+            // the files its upload-date rule (V121) left out, as its latest fill counted them
+            uploadsLeftOut = round.uploadWindow.flatMap(_ => RoundService.latestFillJob(round))
+              .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads)
           )
           Secured.switchingContest(sessionUser, user)(
             Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
@@ -428,7 +431,9 @@ final case class RoundReview(
     source: Option[services.distribution.RoundSourceSnapshot.Summary] = None,
     listLeftOut: Option[ListLeftOut] = None,
     /** The viewer sees the round's organisation info ([[User.canViewOrgInfo]]): its coordinator note. */
-    showNote: Boolean = false
+    showNote: Boolean = false,
+    /** The files its upload-date rule left out in its latest fill (V121): a round with a rule only. */
+    uploadsLeftOut: Option[services.distribution.UploadTally] = None
 ) {
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
 }

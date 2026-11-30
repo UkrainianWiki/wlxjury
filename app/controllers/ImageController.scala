@@ -4,7 +4,7 @@ import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, Round, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.ContestJury
 import play.api.Configuration
-import play.api.data.Form
+import play.api.data.{Form, FormError}
 import play.api.data.Forms._
 import play.api.i18n.I18nSupport
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
@@ -230,6 +230,32 @@ class ImageController @Inject() (
       else Ok(Json.toJson(localImageCacheService.progressForRound(rid)))
     }
 
+  /** The contest's eligible upload period and timezone (V121, round editing parity R3a), set on its files
+    * page by those who set its files source: its admins and root (derived: series admins where they
+    * administer it). Both days or neither (none), the first not after the last, each from
+    * [[org.intracer.wmua.UploadWindow.MinDay]] to `MaxDay`; the timezone an IANA region id. A round keeps
+    * the window it saved: the change applies to new rounds and to a re-apply in review. Back to the page's
+    * section with a notice; a refusal shows the page again with the values and the errors at their fields.
+    */
+  def saveUploadPeriod(contestId: Long): EssentialAction =
+    withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
+      withContest(user, contestId) { contest =>
+        val bound = ImageController.uploadPeriodForm.bindFromRequest()
+        ImageController.checkedPeriod(bound) match {
+          case Left(refused) =>
+            BadRequest(views.html.contest_images(importImagesForm.fill((contest.images.getOrElse(""), "", "")), contest,
+              user, 0, ImageJdbc.countByContest(contest), importJobs(contestId), periodForm = Some(refused)))
+          case Right((first, last, zone)) =>
+            val changed = ContestJuryJdbc.setUploadPeriod(contestId, first, last, zone)
+            // ids only, never a name (secure coding §13)
+            if (changed) ImageController.periodLogger.info(s"contest_upload_period contestId=$contestId by=${user.getId} " +
+              s"period=${first.fold("none")(f => s"$f..${last.get}")} zone=$zone")
+            Redirect(routes.ImageController.images(contestId).url + "#" + ImageController.UploadPeriodSection)
+              .flashing(ImageController.UploadPeriodFlash -> (if (changed) "saved" else "unchanged"))
+        }
+      }
+    }
+
   val importImagesForm = Form(
     tuple(
       "source" -> services.imports.WikiTitle.mapping,
@@ -251,6 +277,59 @@ class ImageController @Inject() (
 }
 
 object ImageController {
+
+  /** The id of the files page's "Upload period" heading (V121): where its form comes back to. */
+  val UploadPeriodSection = "upload-period"
+
+  /** The flash key of the upload period's notice: `saved` or `unchanged`. */
+  val UploadPeriodFlash = "uploadPeriod"
+
+  /** The upload period's form (V121): two days as an `<input type="date">` posts them, and the timezone. */
+  val uploadPeriodForm: Form[(Option[String], Option[String], String)] = Form(
+    tuple(
+      "uploadFirstDay" -> optional(text(maxLength = 10)),
+      "uploadLastDay" -> optional(text(maxLength = 10)),
+      "timezone" -> text(maxLength = 64)
+    )
+  )
+
+  /** The contest's upload period form filled with its stored values. */
+  def periodFormOf(contest: ContestJury): Form[(Option[String], Option[String], String)] =
+    uploadPeriodForm.fill((contest.uploadFirstDay.map(_.toString), contest.uploadLastDay.map(_.toString), contest.timezone))
+
+  val PeriodDaysBothKey = "contest.upload.days.both"
+  val PeriodDayInvalidKey = "contest.upload.day.invalid"
+  val PeriodDaysOrderKey = "contest.upload.days.order"
+  val PeriodZoneInvalidKey = "contest.upload.timezone.invalid"
+
+  /** The posted period checked: its days (both or none) and its timezone; else the form with its errors. */
+  def checkedPeriod(bound: Form[(Option[String], Option[String], String)]):
+      Either[Form[(Option[String], Option[String], String)], (Option[java.time.LocalDate], Option[java.time.LocalDate], String)] = {
+    import org.intracer.wmua.UploadWindow
+    bound.value match {
+      case None => Left(bound)
+      case Some((firstText, lastText, zoneText)) =>
+        val first = firstText.map(_.trim).filter(_.nonEmpty)
+        val last = lastText.map(_.trim).filter(_.nonEmpty)
+        val range = Seq(UploadWindow.MinDay.toString, UploadWindow.MaxDay.toString)
+        val zone = UploadWindow.zoneOf(zoneText)
+        val dayErrors: Seq[FormError] = (first, last) match {
+          case (None, None) => Nil
+          case (Some(_), None) => Seq(FormError("uploadLastDay", PeriodDaysBothKey))
+          case (None, Some(_)) => Seq(FormError("uploadFirstDay", PeriodDaysBothKey))
+          case (Some(f), Some(l)) =>
+            val bad = Seq("uploadFirstDay" -> f, "uploadLastDay" -> l).collect {
+              case (field, t) if UploadWindow.day(t).isEmpty => FormError(field, PeriodDayInvalidKey, range)
+            }
+            if (bad.nonEmpty) bad
+            else if (UploadWindow.day(f).get.isAfter(UploadWindow.day(l).get)) Seq(FormError("uploadLastDay", PeriodDaysOrderKey))
+            else Nil
+        }
+        val errors = dayErrors ++ zone.fold(Seq(FormError("timezone", PeriodZoneInvalidKey)))(_ => Nil)
+        if (errors.nonEmpty) Left(errors.foldLeft(bound)(_.withError(_)))
+        else Right((first.flatMap(UploadWindow.day), last.flatMap(UploadWindow.day), zone.get.getId))
+    }
+  }
 
   /** The id of the files page's "Local image cache" heading: where the form posted without script
     * comes back to ([[ImageController.startImageCache]]). */
@@ -280,6 +359,9 @@ object ImageController {
 
   /** A source name's failed check (WARN): the name quoted, never Commons' text. */
   private val logger = play.api.Logger("services.imports.SourceName")
+
+  /** A contest's upload period changed (V121): who and what, by ids and dates only. */
+  private[controllers] val periodLogger = play.api.Logger("contests.uploadPeriod")
 
   /** The form's `sourceAs` values, the both-exist choice's only: read the prefix-less name as
     * the page, or as its category. */
