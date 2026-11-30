@@ -46,8 +46,18 @@ object RoundSourceSnapshot {
   val NotFound: Seq[String] = Seq("missing", "unresolved", "unreadable")
 
   /** A list's limits: its non-empty lines and its characters. */
-  val MaxLines = 1000
-  val MaxChars = 200000
+  val MaxLines = 100000
+  // an uploaded CSV file's list text (FormFileParser.MaxFileBytes); a typed or pasted list stays within the form's
+  // 2 MB (RoundSourceController.MaxFormBytes), about 30,000 lines
+  val MaxChars: Int = 10 * 1024 * 1024
+
+  /** The longest list the round form shows in its box (R6a): a longer one (an uploaded file's) would not fit
+    * the form's 2 MB when posted back; the form keeps it on the server instead (its `sourceListKept`).
+    */
+  val InlineChars = 500000
+
+  /** The lines a version's write inserts per JDBC batch. */
+  val InsertBatch = 1000
 
   /** A round's applied versions kept: its current one and the two before it (older ones go on a new save);
     * besides them, at most one proposed version of a source preview (V120).
@@ -87,6 +97,39 @@ object RoundSourceSnapshot {
       withListCounts(latest).toMap
     }
 
+  /** What follows a line's file name when the line also gives the file's Commons page id (an uploaded
+    * CSV's `file_id` column, [[RoundListCsv]]): `A.jpg<TAB>file_id=12345`. The name is read as any line's
+    * ([[FileTitles.title]] reads up to a tab); the round's fill takes the file only if Commons gives it
+    * under that page id (R6a: a `file_id` that disagrees is reported, never taken).
+    */
+  val GivenIdMarker = "\tfile_id="
+
+  private val PageIdPattern = "[0-9]{1,18}".r
+
+  /** The line without the page id it gives, if any ([[GivenIdMarker]]). */
+  def nameOf(raw: String): String = raw.lastIndexOf(GivenIdMarker) match {
+    case -1 => raw
+    case at => raw.substring(0, at)
+  }
+
+  /** The page id the line gives: None if it gives none, Some(None) if what it gives is no page id (not
+    * a whole number above 0: `1.49673E+08`, `149,673`), Some(Some(id)) otherwise.
+    */
+  def givenId(raw: String): Option[Option[Long]] =
+    givenIdText(raw).map(cell => Option.when(PageIdPattern.matches(cell))(cell.toLong).filter(_ > 0))
+
+  /** What the line gives as its page id, as entered (trimmed), a page id or not (`1.49673E+08`); None if it
+    * gives none.
+    */
+  def givenIdText(raw: String): Option[String] = raw.lastIndexOf(GivenIdMarker) match {
+    case -1 => None
+    case at => Some(raw.substring(at + GivenIdMarker.length).trim)
+  }
+
+  /** The line's file title; none for a line whose given page id is no page id (`unreadable`). */
+  def titleOf(raw: String): Option[String] =
+    if (givenId(raw).contains(None)) None else FileTitles.title(nameOf(raw).trim)
+
   /** The summary of one version, applied or proposed (a source preview's, V120), if it exists. */
   def summaryOf(sourceId: Long): Option[Summary] = DB.readOnly { implicit session =>
     val version = sql"SELECT round_id, id, mode FROM round_source WHERE id = $sourceId"
@@ -121,17 +164,43 @@ object RoundSourceSnapshot {
 
   /** The list's non-empty lines: (line number, as submitted, outcome known on saving). A line with no
     * file title is `unreadable`, one with the title of an earlier line `duplicate`, the others
-    * `pending` (looked up by the round's fill).
+    * `pending` (looked up by the round's fill). A line that gives a page id (an uploaded CSV's `file_id`)
+    * is never a duplicate by its title, nor makes a later line one: its file is known only once the fill
+    * checks the id (a wrong id on an earlier line must not shadow a later right one), and the fill marks
+    * two lines naming one file a duplicate by its page id.
     */
-  def parse(list: String): Seq[(Int, String, String)] = {
+  def parse(list: String): Seq[(Int, String, String)] =
+    Option(ParseMemo.get) match {
+      case Some(memo) if list.length >= MemoMinChars => memo.getOrElseUpdate(list, parseLines(list))
+      case _                                       => parseLines(list)
+    }
+
+  /** A request's long lists parsed once (R6a, #258: the form's checks, the service's and the version's write all
+    * read them): within [[withParseMemo]] only, on the thread that runs the request's action, by the text
+    * (its hash cached by the string), and dropped when the request ends, so nothing outlives it.
+    * Short lists are parsed each time.
+    */
+  private val ParseMemo = new ThreadLocal[scala.collection.mutable.Map[String, Seq[(Int, String, String)]]]
+  private val MemoMinChars = 100000
+
+  /** `f`, with the long lists it parses parsed once ([[parse]]); the memo dropped after, however `f` ends. */
+  def withParseMemo[A](f: => A): A =
+    if (ParseMemo.get != null) f
+    else {
+      ParseMemo.set(scala.collection.mutable.Map.empty[String, Seq[(Int, String, String)]])
+      try f finally ParseMemo.remove()
+    }
+
+  private def parseLines(list: String): Seq[(Int, String, String)] = {
     val seen = scala.collection.mutable.Set.empty[String]
     lines(list).split("\n", -1).toSeq.zipWithIndex.collect {
       case (raw, index) if raw.trim.nonEmpty =>
-        val title = FileTitles.title(raw.trim)
+        val title = titleOf(raw)
+        val byTitle = givenId(raw).isEmpty
         val outcome = title match {
-          case None                    => "unreadable"
-          case Some(t) if seen(t)      => "duplicate"
-          case Some(t)                 => seen.add(t); "pending"
+          case None                          => "unreadable"
+          case Some(t) if byTitle && seen(t) => "duplicate"
+          case Some(t)                       => if (byTitle) seen.add(t); "pending"
         }
         (index + 1, raw, outcome)
     }
@@ -170,9 +239,10 @@ object RoundSourceSnapshot {
     val rows = list.filter(_ => mode == "list").toSeq.flatMap(parse).map { case (line, raw, outcome) =>
       Seq(id, line, raw, outcome)
     }
-    if (rows.nonEmpty)
+    // a JDBC batch per InsertBatch lines (a list of up to MaxLines), in this transaction
+    rows.grouped(InsertBatch).foreach(batch =>
       SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
-        .batch(rows: _*).apply()
+        .batch(batch: _*).apply())
     if (previewJobId.isEmpty && retain) this.retain(roundId)
     id
   }
@@ -251,16 +321,20 @@ object RoundSourceSnapshot {
     sql"DELETE FROM round_source_file WHERE source_id = $sourceId".update()
     val lines = sql"SELECT line_number, submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
       .map(rs => rs.int(1) -> rs.string(2)).list()
+    // as [[parse]] has them (a line giving a file_id, R6a, never a duplicate by its title), in JDBC batches
     val seen = scala.collection.mutable.Set.empty[String]
-    lines.foreach { case (number, raw) =>
-      val outcome = FileTitles.title(raw.trim) match {
-        case None               => "unreadable"
-        case Some(t) if seen(t) => "duplicate"
-        case Some(t)            => seen.add(t); "pending"
+    val rows = lines.map { case (number, raw) =>
+      val byTitle = givenId(raw).isEmpty
+      val outcome = titleOf(raw) match {
+        case None                          => "unreadable"
+        case Some(t) if byTitle && seen(t) => "duplicate"
+        case Some(t)                       => if (byTitle) seen.add(t); "pending"
       }
-      sql"""UPDATE round_source_input SET outcome = $outcome, page_id = NULL
-            WHERE source_id = $sourceId AND line_number = $number""".update()
+      Seq(outcome, sourceId, number)
     }
+    rows.grouped(InsertBatch).foreach(batch =>
+      SQL("UPDATE round_source_input SET outcome = ?, page_id = NULL WHERE source_id = ? AND line_number = ?")
+        .batch(batch: _*).apply())
   }
 
   /** The round's list as saved (its non-empty lines), for the form. */
@@ -278,12 +352,48 @@ object RoundSourceSnapshot {
   /** A named file of a line: its checked information and whether the shared file information differed. */
   final case class File(pageId: Long, title: String, disposition: String, checked: Image, localDifferent: Boolean)
 
-  /** A line as submitted, its outcome, and the file it names (found or renamed). */
-  final case class Line(number: Int, submitted: String, outcome: String, file: Option[File]) {
+  /** A line as submitted, its outcome, and the file it names (found or renamed); `pageId`: the line's
+    * stored page id (also that of a duplicate, and of a [[Mismatch]] line).
+    */
+  final case class Line(number: Int, submitted: String, outcome: String, file: Option[File], pageId: Option[Long] = None) {
+
+    /** The line's file name as entered, without the page id it gives. */
+    def name: String = nameOf(submitted)
+
+    /** The page id the line gives (an uploaded CSV's `file_id`), if it is one. */
+    def givenPageId: Option[Long] = givenId(submitted).flatten
+
+    /** The `file_id` the line gives as entered, a page id or not ([[BadId]]); empty if it gives none. */
+    def givenIdText: String = RoundSourceSnapshot.givenIdText(submitted).getOrElse("")
+
+    /** Its outcome, with the two a line giving a page id may have ([[DerivedOutcomes]]): `mismatch`, a
+      * name whose file Commons gives under another page id (stored as `unresolved` with that page id: an
+      * unresolved line otherwise names no file), and `badid`, a given page id that is none (stored as
+      * `unreadable`).
+      */
+    def shownOutcome: String = outcome match {
+      case "unresolved" if pageId.isDefined && givenPageId.isDefined => Mismatch
+      case "unreadable" if givenId(submitted).contains(None)   => BadId
+      case other                                               => other
+    }
 
     /** Its status's message key: a named file's eligibility, else its outcome. */
-    def statusKey: String = file.fold(s"round.source.outcome.$outcome")(f => s"round.source.status.${f.disposition}")
+    def statusKey: String = file.fold(s"round.source.outcome.$shownOutcome")(f => s"round.source.status.${f.disposition}")
+
+    /** Its status as a code, for the line report: a named file's disposition, else its outcome. */
+    def status: String = file.fold(shownOutcome)(_.disposition)
   }
+
+  /** A line whose `file_id` disagrees with the page id Commons gives for its name: not taken (R6a). */
+  val Mismatch = "mismatch"
+
+  /** A line whose `file_id` is no page id. */
+  val BadId = "badid"
+
+  /** The outcomes a line giving a page id may show besides [[Outcomes]] (no stored value of their own:
+    * [[Line.shownOutcome]]); both count as not found.
+    */
+  val DerivedOutcomes: Seq[String] = Seq(Mismatch, BadId)
 
   /** The lines of a status: all, eligible, not eligible (or marked deleted), not found. */
   object Show {
@@ -319,16 +429,37 @@ object RoundSourceSnapshot {
 
   /** A page of the version's lines of `show`, in order. */
   def linesPage(sourceId: Long, show: String, limit: Int, offset: Int): Seq[Line] = DB.readOnly { implicit s =>
-    sql"""SELECT i.line_number, i.submitted, i.outcome, i.page_id, f.checked_title, f.disposition, f.checked_info,
-                 f.local_info
-          $linesJoin WHERE i.source_id = $sourceId ${showing(show)}
-          ORDER BY i.line_number LIMIT $limit OFFSET $offset""".map { rs =>
-      val file = for (id <- rs.longOpt(4); title <- rs.stringOpt(5); disposition <- rs.stringOpt(6)) yield {
-        val checked = Json.parse(rs.stringOpt(7).getOrElse("{}")).as[Image](imageFormat)
-        val different = rs.stringOpt(8).exists(local => Json.parse(local).as[Image](imageFormat) != checked.copy(pageUrl = None))
-        File(id, title, disposition, checked, different)
-      }
-      Line(rs.int(1), rs.string(2), rs.string(3), file)
-    }.list()
+    sql"""SELECT $lineColumns $linesJoin WHERE i.source_id = $sourceId ${showing(show)}
+          ORDER BY i.line_number LIMIT $limit OFFSET $offset""".map(line).list()
+  }
+
+  /** The version's next `limit` lines after line `after`, in order (its primary key's range): the line report's
+    * windows ([[controllers.RoundSourceController.report]], streamed, a list has up to [[MaxLines]]).
+    */
+  def linesAfter(sourceId: Long, after: Int, limit: Int): Seq[Line] = DB.readOnly { implicit s =>
+    sql"""SELECT $lineColumns $linesJoin WHERE i.source_id = $sourceId AND i.line_number > $after
+          ORDER BY i.line_number LIMIT $limit""".map(line).list()
+  }
+
+  /** All of the version's lines, in order (specs; a page reads [[linesPage]], the report [[linesAfter]]). */
+  def allLines(sourceId: Long): Seq[Line] = linesPage(sourceId, Show.All, MaxLines, 0)
+
+  private val lineColumns = sqls"""i.line_number, i.submitted, i.outcome, i.page_id, f.checked_title, f.disposition,
+    f.checked_info, f.local_info"""
+
+  private def line(rs: WrappedResultSet): Line = {
+    val file = for (id <- rs.longOpt(4); title <- rs.stringOpt(5); disposition <- rs.stringOpt(6)) yield {
+      val checked = Json.parse(rs.stringOpt(7).getOrElse("{}")).as[Image](imageFormat)
+      val different = rs.stringOpt(8).exists(local => Json.parse(local).as[Image](imageFormat) != checked.copy(pageUrl = None))
+      File(id, title, disposition, checked, different)
+    }
+    Line(rs.int(1), rs.string(2), rs.string(3), file, rs.longOpt(4))
+  }
+
+  /** The first line of the version naming each file it found (found or renamed): the entries export's. */
+  def lineOfFiles(sourceId: Long): Map[Long, Int] = DB.readOnly { implicit s =>
+    sql"""SELECT page_id, MIN(line_number) FROM round_source_input
+          WHERE source_id = $sourceId AND outcome IN ('found', 'renamed') AND page_id IS NOT NULL GROUP BY page_id"""
+      .map(rs => rs.long(1) -> rs.int(2)).list().toMap
   }
 }

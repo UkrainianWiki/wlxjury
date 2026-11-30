@@ -121,7 +121,11 @@ class RoundReviewController @Inject() (
             },
             // the files its upload-date rule (V121) left out, as its latest fill counted them
             uploadsLeftOut = round.uploadWindow.flatMap(_ => RoundService.latestFillJob(round))
-              .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads)
+              .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads),
+            // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
+            // distribute that fill queued, which links nothing)
+            toContest = RoundService.latestAnyFill(round).map(j => RoundDistributionHandler.stateOf(j).passes)
+              .filter(p => p.toContest > 0 || p.toContestShared)
           )
           Secured.switchingContest(sessionUser, user)(
             Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
@@ -440,7 +444,11 @@ final case class RoundReview(
     /** Beside its source: "Edit source and filters…", or why not ([[RoundSourcePreviewController.sourceEditState]]). */
     sourceEdit: Option[SourceEditState] = None,
     /** Its latest change of source and filters, for a viewer who sees other jurors' votes in it. */
-    sourceChange: Option[SourceChange] = None
+    sourceChange: Option[SourceChange] = None,
+    /** Its latest job's files also added to the contest's files (R6a), if it did any, and whether the box was
+      * ticked but the contest's files are a shared category (none added).
+      */
+    toContest: Option[services.distribution.Passes] = None
 ) {
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
 }

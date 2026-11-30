@@ -6,6 +6,7 @@
 // are answered here too (none).
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
+import { formPosts } from '../lib/form-posts.js';
 
 /** Commons' suggestions: none (a page's route goes before the guard's). */
 async function noSuggestions(page) {
@@ -13,17 +14,6 @@ async function noSuggestions(page) {
     status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
     body: JSON.stringify({ batchcomplete: true, query: { prefixsearch: [] } }),
   }));
-}
-
-/** The form's POSTs to `url`, answered here, as URLSearchParams. */
-async function posts(page, url) {
-  const sent = [];
-  await page.route(url, (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    sent.push(new URLSearchParams(route.request().postData() || ''));
-    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>sent</title>' });
-  });
-  return sent;
 }
 
 /** Types `text` into a category box (its Tom Select control) and leaves it. */
@@ -40,7 +30,7 @@ test.describe('the new-round form', () => {
   test('shows the two category boxes, the hint, and the choice under More category options', { tag: '@A-01' },
     async ({ page, fixture, browserName }, testInfo) => {
       await noSuggestions(page);
-      const sent = await posts(page, '**/admin/rounds/save**');
+      const sent = await formPosts(page, '**/admin/rounds/save**');
       await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
       // no category yet: the section starts closed
       const toggle = page.locator('a[href="#collapseImageFiltering"]');

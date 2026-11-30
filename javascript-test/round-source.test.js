@@ -89,3 +89,21 @@ test('a page without the source choice is left alone', () => {
     initRoundSource(document);
     expect(el('sourceFileList').disabled).toBe(false);
 });
+
+test('a chosen CSV file (R6a) stays posted when another source is chosen, as a typed list does', () => {
+    render('list', { list: '' });
+    el('source-panel-list').insertAdjacentHTML('beforeend', '<input type="file" name="sourceFile" id="sourceFile">');
+    initRoundSource(document);
+    Object.defineProperty(el('sourceFile'), 'files', { value: [new File(['filename\nA.jpg'], 'list.csv')] });
+    choose('all');
+    expect(el('sourceFile').disabled).toBe(false);
+    expect(el('sourceFileList').disabled).toBe(true);
+});
+
+test('a file field with no file chosen is disabled with its panel', () => {
+    render('list', { list: '' });
+    el('source-panel-list').insertAdjacentHTML('beforeend', '<input type="file" name="sourceFile" id="sourceFile">');
+    initRoundSource(document);
+    choose('all');
+    expect(el('sourceFile').disabled).toBe(true);
+});

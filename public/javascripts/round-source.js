@@ -4,7 +4,7 @@
    rounds chosen under a choice the admin then left are not posted with the form. A list the admin
    typed is the exception: a list box that has text stays enabled when another source is chosen, so
    the list is posted and the server refuses it (round.source.list.unused, its panel shown again with
-   the list) instead of the form dropping it without a word. The round's saved list, which a re-apply
+   the list) instead of the form dropping it without a word; a chosen CSV file likewise. The round's saved list, which a re-apply
    form shows in the box, is posted the same way; the server takes it as the saved list and saves the
    other source, so the rule is the server's alone, with or without this script. A panel showing an
    error stays enabled, as it stays shown. */
@@ -20,8 +20,9 @@ function initRoundSource(doc) {
             Array.prototype.forEach.call(panel.querySelectorAll('input, select, textarea, button'), function (el) {
                 // a field the page locked stays as it came
                 if (el.hasAttribute('data-source-locked')) return;
-                // a typed list is posted whatever the choice: never dropped silently
-                var typedList = el.tagName === 'TEXTAREA' && el.value.trim() !== '';
+                // a typed list, or a chosen CSV file (R6a), is posted whatever the choice: never dropped silently
+                var typedList = (el.tagName === 'TEXTAREA' && el.value.trim() !== '') ||
+                    (el.type === 'file' && !!el.files && el.files.length > 0);
                 el.disabled = off && !typedList;
             });
         });

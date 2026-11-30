@@ -34,7 +34,8 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
       app.injector.instanceOf[ControllerComponents],
       mock[ContestController],
       services.TestRoundServices.roundService(),
-      new BlockingExecutionContext(app.actorSystem)
+      new BlockingExecutionContext(app.actorSystem),
+      app.injector.instanceOf[FormFileParser]
     )
 
   /** The round form as the edit page posts it. */

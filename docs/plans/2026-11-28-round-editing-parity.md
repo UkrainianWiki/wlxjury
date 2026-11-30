@@ -415,6 +415,109 @@ pre-deploy queries and the rollback SQL are in the roadmap's
 
 **Accept when:** a checked import applies the exact reviewed IDs once and exports a reusable file list. Failed imports cannot leave a silently different source or publish an empty round. Finalizing records the chosen selection and prevents vote writes, and successor creation retains provenance without silently altering other tracks.
 
+**Decided (user, 2026-11-30): files from outside the contest's set.** Files a round takes from outside the
+contest's files (hand-added extras, pasted or CSV file lists, later direct category intake) get an admin
+choice per add, a checkbox **"Also add these files to the contest's files"**, unticked by default. Ticked:
+the outside files the round actually takes are also linked into the contest's file set (`category_members`
+of `contest_jury.categoryId`) as an import links them, so the contest files page shows them and other
+all-contest or category rounds can take them on their next fill. Unticked: round only, as before. The box
+sits beside **Add extra files** and beside the File list source; the linking is done by the job step that
+admits the files (the List phase for extras, the fill for lists), never on the request thread, in lock
+order, with the region and country caches invalidated as an import does; the choice is recorded with the
+job's params (a Retry repeats it) and in the change log. The guide explains the trade-off.
+
+*As built (R6a, `feature/round-list-csv-export`, no migration):*
+
+- **CSV upload** (bullet 1, the uploaded-CSV slice): the round form is `multipart/form-data`; its body is read
+  by `controllers.FormFileParser` (`Secured.withAuthOn`'s new `parser`): url-encoded as before, multipart
+  with its file parts in memory, never on disk (Play's default parser writes them to temporary files), given
+  to the action as url-encoded fields so every `asFormUrlEncoded` reader works; 2 MB for the fields
+  (`RoundSourceController.MaxFormBytes`) and 10 MB for a file (see Limits below), the error handler's 413
+  page above them. `RoundController
+  .withUploadedList` turns the file into the list box's text (`services.distribution.RoundListCsv.toList`,
+  FastCSV 4.4.1, after the review): a header row naming `filename` (else `img_name`) and optionally
+  `file_id`, comma, semicolon or tab separated (detected on the header), quotes, a BOM, CRLF, UTF-16 by its
+  BOM; or a header-less list as typed (a single quoted cell unquoted); a first row of several columns without
+  `filename` is refused, as is `file_id` alone (page ids alone aren't looked up: no Commons lookup by id in
+  this slice). One list line per CSV record, so a line's number is the row's (header = 1). A row's `file_id`
+  rides on its line after `RoundSourceSnapshot.GivenIdMarker` (`<TAB>file_id=`), so the version's
+  `submitted` text keeps it (no column, no migration), the form shows it on a re-apply, and a Retry or a
+  re-apply reads it again. Refusals are message keys at the list (`round.source.csv.*`), never parser text;
+  a typed list besides a file is refused (`round.source.csv.both`), the round's saved list on a re-apply
+  form excepted (read only for a round the user administers). The formula guard of `Csv.text` (and
+  Montage's) is removed from a cell on reading, exactly one `'`, so an export uploads unchanged: the two
+  exports for upload (entries, line report) also guard a text that starts with `'` (`'@Beach.jpg` is written
+  `''@Beach.jpg`; CodeRabbit on #258); the other exports keep their bytes.
+- **Outcomes:** the resolve step compares a given `file_id` with the page id Commons gives for the name: a
+  disagreement is stored as `unresolved` with Commons' page id (an unresolved line otherwise has none) and
+  shown as **file_id doesn't match** (`RoundSourceSnapshot.Mismatch`); a `file_id` that is no whole number
+  makes the line `unreadable`, shown as **file_id is not a page id** (`BadId`). Both are derived for display
+  (`Line.shownOutcome`): a distinct stored outcome needs V122's CHECK change, not done. The other outcomes,
+  V121's dispositions included, are the pasted list's, per row.
+- **Line report** (bullet 1's downloadable report): `GET /admin/rounds/source/:id/report`
+  (`RoundSourceController.report`), the list page's visibility (the contest's admins and organizers, root;
+  404 for anyone else): line, input, file_id_given, outcome, status code, status text in the viewer's
+  language, resolved title and page id.
+- **Entries export** (bullet 2's export): `GET /admin/rounds/:id/entries` (`RoundSourceController.entries`),
+  linked from the review page, the review page's visibility (404 for others), streamed in windows of 1,000
+  by page id (`RoundImageJdbc.entries`): filename, file_id, title, status, added_how, added_by_job,
+  added_at_utc, source_version, source_mode, list_line, list_status, dq_reason, dq_at_utc; no vote-derived
+  column, and no `dq_detail` (a conflict of interest's member name). Every cell through `Csv.cell`; served by
+  the new `Csv.download`, which `GalleryController.csvStream` now calls (`security.ExportsSpec`: `Csv.scala`
+  only).
+- **Also add to the contest's files:** `listToContest` (beside File list) and `extrasToContest` (beside Add
+  extra files) on the round form, `RoundService.ToContest` through `submit`, `reapplyFilters` and
+  `distributeNewFiles` into the job's params (`RoundDistributionHandler.ListToContestParam`,
+  `ExtrasToContestParam`, dropped from the distribute a fill queues); the Distribute (list source) and List
+  (extras) steps link the files they admit (`alsoToContest` → `ImageService.linkToContest`): into the
+  contest's own category, switching a contest to it first as an import does (its previous category copied);
+  a category the contest may not copy (blank or another contest's too) gets nothing (said on the review
+  page), so a contest never loses its other files. Counted in `Passes.toContest` / `toContestShared` (the
+  state's 22-field limit); the creation's, re-apply's or edit's change log entry records the choice
+  (`round.change.field.listToContest` / `extrasToContest`). The source edit page (R2b) has neither the file
+  field nor the box yet.
+- **After review (#258): one CSV library, FastCSV 4.4.1** (the maintainer, 2026-11-30; MIT, no dependencies),
+  for reading and writing; scala-csv is no longer a direct dependency (scalawiki-wlx still brings 2.0.0 for its
+  own code). scala-csv's reader re-parsed an open quote's record for each line it joined (quadratic in a
+  2 MB file of short lines). `RoundListCsv` reads with FastCSV in one pass over the decoded text: comment
+  handling off, empty lines kept as rows, `allowUnclosedQuote(false)` (an unclosed quote refused naming the
+  row where its record began, `round.source.csv.unclosed`; the library's default would read it silently to the
+  end), `allowExtraCharsAfterClosingQuote(true)` (`"Hello" bar.jpg` is `Hello bar.jpg`), field-count
+  mismatches ignored, explicit limits (1,024 columns, 11 MiB a cell or row); its messages are never shown or
+  logged. Only CR and LF end a row (scala-csv also ended one at U+0085, U+2028 and U+2029). No file-wide line
+  count (the maintainer): multi-line cells may hold many more lines than rows. `Csv` writes with FastCSV, its
+  comment character U+0000 so a first cell starting with `#` isn't quoted, no buffer per row: the exports'
+  bytes are scala-csv's (`CsvFormatSpec`, written before the switch). The specs read CSV through
+  `controllers.CsvRows` (FastCSV).
+- **Limits (the maintainer, 2026-11-30, from Commons' numbers: WLM 2025 Ukraine 38,248 files, WLE 2024
+  78,568, WLM 2024 239,004):** a list takes up to 100,000 lines (`RoundSourceSnapshot.MaxLines`), pasted or
+  CSV; a typed or pasted list stays within the form's 2 MB (about 30,000 lines; a larger body's 413 page says
+  to upload a CSV file, `round.form.too.large`); a CSV file up to 10 MB (`FormFileParser.MaxFileBytes`, about
+  7 MB for 100,000 rows of name and file_id); `MaxChars` 10 MiB. The version's lines are inserted in JDBC
+  batches of 1,000 in the saving transaction (100,000 lines: a few seconds, with the parse of the list's
+  text a few times over); a re-apply keeps three versions (older ones' lines go by the foreign keys in that
+  transaction). The lookup is the fill's, 50 titles a Commons request, a step each. The line report streams
+  1,000 lines at a time (`linesAfter`). A saved list longer than `InlineChars` (500,000 characters) isn't put
+  back in the form's box (it would not fit the 2 MB when posted): the form keeps it (`sourceListKept`), and a
+  refused form with a long uploaded list asks for the file again.
+- **Follow-up review (#258):** the round form's multipart body is refused unread unless the signed session
+  names an account within its lifetime (`Secured.signedInSession`, no database read); at most two are read and
+  converted at once (`FormFileParser.MaxInFlight`, a 503 page past them, `round.form.busy`); the CSV is
+  converted to the list's text inside the body parser (on the blocking pool) and its bytes dropped, a posted
+  `upload:` field dropped from any body (only the parser writes those), the decoded text read in place, and a
+  long list parsed once per request (`RoundSourceSnapshot.withParseMemo` around the action). A session holding
+  both permits with slow bodies only makes uploads wait (accepted, secure-coding §18). A file replaces a kept
+  saved list (the flag dropped, so a refused form asks for the file again). The R2b source edit page keeps a
+  long saved list on the server too. *Measured* (`RoundListCsvSpec`, the test database in Docker on a
+  developer laptop, 2026-11-30): a 100,000-row CSV saved and resolved through its fill (20 lookup steps of
+  5,000 titles against a stubbed Commons, then the fill) in 81 s; deleting a 100,000-line version with its
+  lines (a re-apply's retention, by the foreign keys) in 0.3 s. Production's lookup is 50 titles a request,
+  2,000 steps with Commons' own latency. The one-column path needs a header of exactly one cell (`filename,,,` is read as
+  columns). A line giving a `file_id` is never a duplicate by its title (the fill tells lines apart by page
+  id). The linking runs before the step's `vote` and `round_image` rows (db practices §7.1), a concurrent
+  add of the contest's category is read again, and an edit's "Add files" choice is logged by
+  `distributeNewFiles` with the job that does it. Linked files get no country categories (documented).
+
 ## Decisions to record before implementation
 
 1. **Category intake.** Approve the first slice using the existing contest set and the R6 direct Commons intake. For direct intake, decide whether confirmed files also enter the contest's shared file inventory. Label the two scopes separately wherever both are offered.

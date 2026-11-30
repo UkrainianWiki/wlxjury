@@ -7,7 +7,7 @@ import play.api.libs.json._
 import play.api.{Configuration, Logging}
 import scalikejdbc._
 import services.ImageService
-import services.imports.{CommonsSource, FileTitles, FirstUploadIntake, ImageText}
+import services.imports.{CommonsSource, FirstUploadIntake, ImageText}
 import services.jobs._
 import services.regions.ContestKind
 
@@ -159,9 +159,14 @@ object UploadTally {
   *                       over the waiting files once more
   * @param toppedUp       waiting files the top-up gave jurors to
   * @param topUpRows      the vote rows it gave (counted apart from `rowsAdded`)
+  * @param toContest      files it also linked into the contest's files (R6a, "Also add these files to the
+  *                       contest's files": a list's or the extra files, if ticked), newly; kept here, beside the
+  *                       other counts, so that the state stays within 22 fields
+  * @param toContestShared that box was ticked, but the contest's files are a category shared with another
+  *                       contest: nothing linked ([[services.ImageService.ContestLink.Shared]])
   */
 final case class Passes(rescanned: Boolean = false, topUpRescanned: Boolean = false, toppedUp: Long = 0L,
-    topUpRows: Long = 0L)
+    topUpRows: Long = 0L, toContest: Long = 0L, toContestShared: Boolean = false)
 
 object Passes {
   implicit val format: OFormat[Passes] = Json.using[Json.WithDefaultValues].format[Passes]
@@ -612,7 +617,7 @@ class RoundDistributionHandler @Inject() (
     val contest = ContestJuryJdbc
       .findById(round.contestId)
       .getOrElse(throw new NoSuchElementException(s"Contest ${round.contestId} not found"))
-    val titles = lines.flatMap { case (_, raw) => FileTitles.title(raw.trim) }.distinct
+    val titles = lines.flatMap { case (_, raw) => RoundSourceSnapshot.titleOf(raw) }.distinct
     val pages = if (titles.isEmpty) Nil else commons.filesByTitles(titles, info = true, text = true)
     val usable = pages.filter(p => p.id.isDefined && p.images.headOption.exists(i => i.width.isDefined && i.height.isDefined))
     val images = ImageText.imagesWithAuthors(usable, contest, ContestKind.monumentIdTemplate(contest), commons)
@@ -906,6 +911,10 @@ class RoundDistributionHandler @Inject() (
           // a list's checked files that no longer pass (deleted, the rules, a round left out): left out, listed
           val leftOut = c.listSource.fold(Seq.empty[String])(id =>
             DistributionSource.listLeftOut(id, roundId, window.ids, passed.map(_.pageId).toSet))
+          // a list source's files "also added to the contest's files" (R6a), if ticked with the list: before the
+          // round's rows (lock order: images, the contest's category, then vote and round_image, db practices §7.1)
+          val linked = if (c.listSource.isEmpty) st1
+            else alsoToContest(job, ListToContestParam, c.round.contestId, passed.map(_.pageId), ctx, st1)
           // a fill for review adds the files only (no votes); one pass gives them to the jurors too
           val rows = if (fillOnly(job)) Nil else DistributeImages.assign(c.round, passed, c.jurors, st1.position)
           beforeInsert(c.round, passed)
@@ -914,7 +923,7 @@ class RoundDistributionHandler @Inject() (
           afterInsert(c.round, rows)
           if (passed.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
           continue(
-            st1.copy(
+            linked.copy(
               cursor = window.last,
               position = st1.position + (if (fillOnly(job)) 0 else passed.size),
               candidatesSeen = st1.candidatesSeen + window.size,
@@ -967,6 +976,9 @@ class RoundDistributionHandler @Inject() (
                 (each.collect { case (i, UploadWindow.InWindow) => i },
                   UploadTally.of(each.collect { case (i, d) if d != UploadWindow.InWindow => (i.pageId, i.title, d) }))
               }
+              // "Also add these files to the contest's files" (R6a), if ticked for the extra files: before the round's
+              // rows (lock order: images, the contest's category, then vote and round_image, db practices §7.1)
+              val linked = alsoToContest(job, ExtrasToContestParam, c.round.contestId, passed.map(_.pageId), ctx, st1)
               val rows = if (fillOnly(job)) Nil else DistributeImages.assign(c.round, passed, c.jurors, st1.position)
               beforeInsert(c.round, passed)
               if (fillOnly(job)) RoundImageJdbc.addFilled(roundId, passed.map(_.pageId), origin(job, listed = true))
@@ -974,7 +986,7 @@ class RoundDistributionHandler @Inject() (
               afterInsert(c.round, rows)
               if (passed.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
               continue(
-                st1.copy(
+                linked.copy(
                   listIndex = chunk.index + chunk.titles,
                   position = st1.position + (if (fillOnly(job)) 0 else passed.size),
                   candidatesSeen = st1.candidatesSeen + chunk.titles,
@@ -1112,19 +1124,24 @@ class RoundDistributionHandler @Inject() (
       chunk.byTitle.get(title).orElse(chunk.targets.get(title).flatMap(chunk.byTitle.get))
     val seen = scala.collection.mutable.Set.empty[Long]
     val outcomes = chunk.lines.map { case (number, raw) =>
-      val title = FileTitles.title(raw.trim)
-      val file = title.flatMap(attributed)
+      val title = RoundSourceSnapshot.titleOf(raw)
+      val answered = title.flatMap(attributed)
+      // a page id the line gives (an uploaded CSV's file_id, R6a) that isn't the page id Commons gives for its
+      // name: reported, never taken; stored as `unresolved` with Commons' page id (RoundSourceSnapshot.Mismatch)
+      val mismatch = answered.exists(f => RoundSourceSnapshot.givenId(raw).flatten.exists(_ != f.pageId))
+      val file = answered.filterNot(_ => mismatch)
       // another line of the list named this file already (its old and its new name)
       val duplicate = file.exists(f => listed.contains(f.pageId) || seen.contains(f.pageId))
       file.foreach(f => seen.add(f.pageId))
       val outcome = if (title.isEmpty) "unreadable"
+        else if (mismatch) "unresolved"
         else if (duplicate) "duplicate"
         else if (title.exists(chunk.byTitle.contains)) "found"
         else if (file.isDefined) "renamed"
         else if (title.exists(t => chunk.missing.contains(t) || chunk.targets.get(t).exists(chunk.missing.contains)))
           "missing"
         else "unresolved"
-      (number, outcome, file)
+      (number, outcome, if (mismatch) answered else file)
     }
     val named = outcomes.collect { case (_, "found" | "renamed", Some(file)) => file }
     val stored = ImageJdbc.findByPageIds(named.map(_.pageId))
@@ -1396,6 +1413,27 @@ class RoundDistributionHandler @Inject() (
   /** The round's images the galleries show: those `in` it. */
   private def visibleImageCount(roundId: Long)(implicit session: DBSession): Long = RoundImageJdbc.countIn(roundId)
 
+  /** The files `pageIds` this step admitted to the round, also linked into the contest's files if the job's
+    * `param` ([[ListToContestParam]], [[ExtrasToContestParam]]) is set (R6a, the maintainer's decision of
+    * 2026-11-30: "Also add these files to the contest's files", unticked by default; a Retry repeats it, its
+    * params kept): as an import links them ([[ImageService.linkToContest]]), in this step's transaction
+    * after the round and its files and before the round's own rows (lock order: round, images, `category`,
+    * `category_members`, the contest's row, then `vote` and `round_image`, db practices §7.1); the category's
+    * region and country counts dropped after commit. Counted in the
+    * state ([[Passes.toContest]]); a contest whose files are a shared category gets none
+    * ([[Passes.toContestShared]]).
+    */
+  private def alsoToContest(job: Job, param: String, contestId: Long, pageIds: Seq[Long], ctx: StepContext,
+      st: DistributionState)(implicit session: DBSession): DistributionState =
+    if (pageIds.isEmpty || !(job.params \ param).asOpt[Boolean].contains(true)) st
+    else services.ImageService.linkToContest(contestId, pageIds) match {
+      case services.ImageService.ContestLink.Linked(category, n, switched) =>
+        if (n > 0 || switched) ctx.afterCommit(RegionCountCache.invalidateCategory(category))
+        st.copy(passes = st.passes.copy(toContest = st.passes.toContest + n))
+      case services.ImageService.ContestLink.Shared =>
+        st.copy(passes = st.passes.copy(toContestShared = true))
+    }
+
   /** How this job adds files to the round ([[RoundImageJdbc.Origin]]): a creation's by its
     * filters (`fill`) or its pasted list (`list`); "Distribute new files" on a round created
     * before (`new_files`, its list `list`).
@@ -1643,6 +1681,13 @@ object RoundDistributionHandler {
     */
   val TopNCheckedParam = "topNChecked"
 
+  /** A job's params (R6a, the maintainer's decision of 2026-11-30): the files it admits from the round's list
+    * source, or its extra files ("Add files"), are also linked into the contest's files
+    * (`RoundDistributionHandler.alsoToContest`); absent: round only, as before.
+    */
+  val ListToContestParam = "listToContest"
+  val ExtrasToContestParam = "extrasToContest"
+
   /** How long the cut picker's category files are kept ([[RoundDistributionHandler.pickerCategoryIds]]). */
   val CategoryIdsTtlNanos: Long = 5L * 60 * 1000 * 1000 * 1000
 
@@ -1874,7 +1919,7 @@ object RoundDistributionHandler {
     */
   def distributeParams(job: Job): JsObject =
     (job.params - "distributeAfter" - "titles" - "titleCount" - "listOnly" - "fromReview" - "reapply" -
-      "sourceId" - "sourceVersion") ++
+      "sourceId" - "sourceVersion" - ListToContestParam - ExtrasToContestParam) ++
       Json.obj("mode" -> Mode.Distribute)
 
   /** The review's Distribute: mode `distribute`. */

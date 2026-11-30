@@ -4,6 +4,7 @@
 // contest files page's import source (UiShotsServer's Nepal case, its source saved) and on the
 // round form's first category, a value chosen there. Commons' suggestions are answered here (none).
 import { test, expect } from '../lib/fixtures.js';
+import { formPosts } from '../lib/form-posts.js';
 
 /** Commons' suggestions: none (a page's route goes before the guard's). */
 async function noSuggestions(page) {
@@ -94,17 +95,6 @@ test('on a phone, a tap on the saved import source selects all of it', { tag: '@
     expect(await height()).toBe(left);
   });
 
-/** The form's POSTs to `url` (a glob), answered with a blank page (a 204 hangs Chromium's click
-  * and is a failed request in WebKit): their fields, as sent. */
-async function posts(page, url) {
-  const sent = [];
-  await page.route(url, (route) => {
-    if (route.request().method() !== 'POST') return route.fallback();
-    sent.push(new URLSearchParams(route.request().postData() || ''));
-    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>sent</title>' });
-  });
-  return sent;
-}
 
 test('on a phone, the import source is sent as kept or typed while its field is focused', { tag: '@A-09' },
   async ({ contextAs, fixture, browserName }) => {
@@ -113,7 +103,7 @@ test('on a phone, the import source is sent as kept or typed while its field is 
     const context = await contextAs('root', { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
     const page = await context.newPage();
     await noSuggestions(page);
-    const sent = await posts(page, `**/contest/${fixture.healthContestId}/importimages`);
+    const sent = await formPosts(page, `**/contest/${fixture.healthContestId}/importimages`);
     await page.goto(`/contest/${fixture.healthContestId}/images`);
     const saved = 'Category:Images from Wiki Loves Monuments 2026 in Nepal';
     const control = page.locator('#source-ts-control');
@@ -148,7 +138,7 @@ test('Enter in the import source keeps it; a second Enter sends it', { tag: '@A-
     const context = await contextAs('root', { viewport: { width: 1440, height: 900 } });
     const page = await context.newPage();
     await noSuggestions(page);
-    const sent = await posts(page, `**/contest/${fixture.healthContestId}/importimages`);
+    const sent = await formPosts(page, `**/contest/${fixture.healthContestId}/importimages`);
     await page.goto(`/contest/${fixture.healthContestId}/images`);
     const saved = 'Category:Images from Wiki Loves Monuments 2026 in Nepal';
     const control = page.locator('#source-ts-control');
@@ -175,7 +165,7 @@ test('the round form sent from its focused category field sends the text typed',
     const context = await contextAs('admin');
     const page = await context.newPage();
     await noSuggestions(page);
-    const sent = await posts(page, '**/admin/rounds/save**');
+    const sent = await formPosts(page, '**/admin/rounds/save**');
     await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
     await page.locator('a[href="#collapseImageFiltering"]').click();
     const control = page.locator('#source-ts-control');

@@ -1,6 +1,5 @@
 package gatling.setup
 
-import com.github.tototoshi.csv.CSVReader
 import db.scalikejdbc._
 import org.intracer.wmua.{Image, Vote}
 import org.scalawiki.wlx.dto.Monument
@@ -251,8 +250,6 @@ object GatlingDbSetup {
   }
 
   private def parseCsv(path: String): List[Map[String, String]] = {
-    val reader = CSVReader.open(new File(path))
-    try reader.allWithHeaders()
-    finally reader.close()
+    controllers.CsvRows.withHeaders(new File(path))
   }
 }
