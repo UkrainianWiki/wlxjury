@@ -255,7 +255,8 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
   - **F33:** the round form's locked field is named as the setting is everywhere else, **Jurors per file**
     (`file.distribution` relabelled in the four languages, also on the jurors form and the Rounds list), with the
     form's option texts on the quorum page (`each.file.to.all.jurors`; `round.quorum.to.all` is gone). On a round
-    where `RoundQuorum.offered`, its help is "Change…" with the help link (`round/edit/quorumChange.scala.html`,
+    where `RoundQuorum.offered`, its help is "Change…" (in a new tab, as the form's other links to pages of their own:
+    `RoundCriteriaSpec`'s rule) with the help link (`round/edit/quorumChange.scala.html`,
     `RoundFormState.quorumChange`); the options reach the stored N, which a quorum change may have set to as many as
     the round's jurors.
   - **F26:** an admin who is a juror of the round gets `round.quorum.own.juror` in place of "Change…" on the
