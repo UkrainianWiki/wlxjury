@@ -246,7 +246,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val result = post(app, Some("admin@example.com"), submit(open.getId), body: _*)
         val code = status(result)
         val html = contentAsString(result)
-        (code === BAD_REQUEST) and (html must contain("These settings can")) and
+        (code === BAD_REQUEST) and (html must contain("The settings could not be checked")) and
           (html must not(contain("not all found"))) and (html must not(contain("requirement"))) and
           (html must beMatching("(?s).*this reference: [0-9a-f]{8}\\..*")) and (previews(open.getId) must beEmpty)
       }
@@ -321,6 +321,34 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         (status(admin) === OK) and (contentAsString(admin) must contain("data-tasks=")) and
           (status(organizer) === OK) and (contentAsString(organizer) must contain("data-tasks=")) and
           (tabs must contain(be_===(NOT_FOUND)).forall)
+      }
+    }
+  }
+
+  "an admin who is a juror of the open round" should {
+
+    "be refused the form, the POST, the page, the job's poll and its Cancel (404); an admin who isn't gets them" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val judging = member("admin-juror@example.com", "admin")
+        DB.autoCommit(implicit s =>
+          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${judging.getId}, $r, 'jury', TRUE)".update())
+        val who = Some("admin-juror@example.com")
+        val form = status(get(app, who, edit(r)))
+        val refusedPost = status(post(app, who, submit(r), narrowed: _*))
+        val queuedByThem = previews(r)
+        status(post(app, Some("admin@example.com"), submit(r), narrowed: _*))
+        val job = previews(r).head._1
+        val shown = status(get(app, who, page(r, job)))
+        val poll = status(get(app, who, s"/admin/jobs/$job"))
+        val cancel = status(post(app, who, s"/admin/jobs/$job/cancel"))
+        val adminForm = status(get(app, Some("admin@example.com"), edit(r)))
+        val adminPoll = status(get(app, Some("admin@example.com"), s"/admin/jobs/$job"))
+        val adminPage = status(get(app, Some("admin@example.com"), page(r, job)))
+        (form === NOT_FOUND) and (refusedPost === NOT_FOUND) and (queuedByThem must beEmpty) and
+          (shown === NOT_FOUND) and (poll === NOT_FOUND) and (cancel === NOT_FOUND) and
+          (adminForm === OK) and (adminPoll === OK) and (adminPage === OK)
       }
     }
   }

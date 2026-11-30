@@ -101,8 +101,10 @@ class RoundSourcePreviewController @Inject() (
 
   // ── authorization and refusals ─────────────────────────────────────────────
 
-  /** `f` with the round if `sessionUser` may edit its source ([[Secured.realAdminOf]]); an organizer of
-    * its contest (one who may see its review page) gets 403, anyone else and a missing round 404.
+  /** `f` with the round if `sessionUser` may edit its source ([[Secured.realAdminOf]]) and sees other jurors'
+    * votes in it (not a juror of the open round: its preview's voted and unvoted files are others' votes, as
+    * its page and the job's poll refuse them); an organizer of its contest (one who may see its review page)
+    * gets 403, anyone else, such a juror and a missing round 404.
     */
   private def withAdminRound(sessionUser: User, id: Long)(f: (User, Round) => Result)(implicit
       request: Request[AnyContent]): Result =
@@ -110,8 +112,12 @@ class RoundSourcePreviewController @Inject() (
       case None => notFound(sessionUser)
       case Some(round) =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        if (Secured.realAdminOf(sessionUser, Some(round.contestId))) f(user, round)
-        else if (contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user))
+        val admin = Secured.realAdminOf(sessionUser, Some(round.contestId))
+        if (admin && services.GalleryService.othersVotesVisible(user, round)) f(user, round)
+        else if (admin) {
+          Secured.logDenial(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+          notFound(sessionUser)
+        } else if (contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user))
           onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
         else {
           Secured.logDenial(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))

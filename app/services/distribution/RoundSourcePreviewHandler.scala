@@ -43,6 +43,14 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       "voted" -> st.diff.count(Category.Voted))
   }
 
+  /** Besides the job controller's own rule (a real Admin row or account reach): a viewer who sees other
+    * jurors' votes in the round ([[services.GalleryService.othersVotesVisible]], in the round's contest; not a
+    * juror of the open round), since the job's details count the voted files (CLAUDE.md "own votes").
+    */
+  override def mayManage(job: Job, user: db.scalikejdbc.User): Boolean =
+    job.subjectId.flatMap(Round.findById(_)).exists(round =>
+      services.GalleryService.othersVotesVisible(controllers.Secured.inContest(user, round.contestId), round))
+
   override def prepare(job: Job): Unit =
     if (!prepared.contains(job.id)) prepared.put(job.id, build(job))
 
