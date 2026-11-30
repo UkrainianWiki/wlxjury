@@ -174,6 +174,51 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
    equal to an uninterrupted run; the half-applied refusals across all callers; Abandon on a round
    finalized meanwhile; the change log entries; the author rule in the top-up tick.
 
-## As built
+## As built (PR 1, `feature/round-quorum`)
 
-*To be filled in when PR 1 is built.*
+- **Job:** `RoundRebalanceHandler` dispatches on `RoundRebalanceHandler.actionOf` (`params.action`, else `from` →
+  reassign, `add` → add); `fromOf` is None for a quorum job, whose `from` is the old N. The quorum phases are
+  `quorumStep` (`stop`, the commit), `quorumTrim`, `quorumFill` and `quorumVerify`; `quorumEnd` (Cancel refused
+  once committed) and `quorumRetry` (`RoundRebalanceHandler.quorumRetryPossible`: editable and `distribution == to`).
+  The state is `QuorumState` in `app/services/distribution/RoundQuorum.scala`, with `abandonedBy`. Hooks for specs:
+  `beforeQuorumLock` (after a trim window's plain read) and `beforeQuorumTrim` (rows locked, before the delete).
+- **Trim:** "departed" jurors' unrated rows go first: stopped, or without an active jury membership (not in
+  `RoundQuorum.eligibleJurors`), a slight widening of "stopped" so that the preview and the job read one set; then
+  the most loaded (a live count of unrated rows), the lowest id. The per-step check compares each file's rows and
+  rated rows before and after under the lock.
+- **Fill and the top-up:** `RoundTopUp.window` (files waiting for a juror with N > 0, every acted-on file with
+  N = 0) and `RoundTopUp.takeable` (the count check, the author rule applied) serve the quorum's `fill`/`verify` and
+  the distribution's top-up tick; `RoundReassign.waitingTakeable` is gone. The author is matched by
+  `CoiMembers.matchOf` against the jurors' wiki accounts (`RoundQuorum.authors`). A short file's reason is
+  `author` only if one more taker would have been enough.
+- **Preview:** `RoundQuorum.preview` (the busy and half-applied refusals first, then `RoundQuorum.refusal`),
+  `RoundQuorum.buckets` (one aggregate query of `(rows, rated, positive, partly, departed, held, blocked)`;
+  `positive` was added so that the Assigned rule's predicted changes equal the rank keys: a file rated only with
+  ✗ has no grade and its key stays 0), the pure `RoundQuorum.plan` and `perFile`, `RoundQuorum.blockedPages` (the
+  files whose author is an eligible juror without a row, through `CoiMembers.roundFiles`), `RoundQuorum.digest`
+  (vote rows and rated rows).
+- **POST and page:** `RoundQuorumController` (`GET`/`POST /admin/rounds/:id/quorum`), the view
+  `round/quorum.scala.html` (a select of 0..max(eligible, N) and `preview-confirm.js`), the queueing
+  `RoundRebalanceService.quorum` (stale figures → `JuryChanged`, the page again with `round.quorum.stale`). The
+  preview and the POST answer 404 to a juror of the open round (`GalleryService.othersVotesVisible`, as the source
+  preview), since the figures count others' votes. `RoundRebalanceService.juryOf` (the jury as the add page lists
+  it) moved to the companion so the preview reads it without a service.
+- **Entry:** the stat table's "Jurors per file: N — Change…" (`round-quorum-line`, `round-quorum-link`, a help link
+  to `round-jurors.md#a-jurors-per-file`) for the contest's admins and organizers, the link only while
+  `RoundQuorum.offered` and for a viewer who sees the other jurors' votes.
+- **Gate:** `RoundJobGate` (`halfApplied`, `refusal`, `requireNotHalfApplied`, `cancellable`, `abandonOffered`)
+  replaces the callers of `RoundMembershipHandler.halfApplied`/`requireNotHalfApplied` (the round form, the
+  re-apply, the source preview's POST, "Distribute new files", the source apply) and is new in the add, reassign and
+  quorum POSTs. The Rounds page reads `RoundJobGate.cancellable` and `abandonOffered`.
+- **Abandon:** `RoundMembershipService.abandon` takes a quorum job too (`abandonQuorum`: refused with
+  `round.quorum.abandon.retry.possible` while `quorumRetryPossible`, unless its count check failed); change log path
+  `quorum_abandoned`; `RoundMembershipJobController` accepts a quorum job and flashes `round.quorum.abandoned`.
+- **Change log:** `RoundChanges.Path.Quorum` and `QuorumAbandoned`, kind `round_changed`, the `distribution`
+  field's change shown as any other; `extra` holds the job and the preview's figures.
+- **Refusal keys** a job can fail with: `RoundQuorum.RefusalKeys` in `JobError.RefusalKeys`; its own failures are
+  `job.error.quorum.verify` and `job.error.quorum.rated`.
+- **No migration** (Q1): V122 stays free.
+- **Specs:** `RoundQuorumPlanSpec` (pure), `RoundQuorumJobSpec` (the job, the scores against `AverageRule.key`, the
+  pause, Cancel, Retry, the half-applied refusals, root's Abandon, the author rule in the top-up tick),
+  `RoundQuorumAuthorizationSpec` (A-35); `StructuralWritesSpec` lists `quorumTrim`, `SeriesReachGuardSpec` the
+  controller's opt-ins and its `othersVotesVisible`.

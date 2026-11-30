@@ -1,7 +1,7 @@
 # A round's jurors
 
-Choosing a new round's jurors, and later pausing a juror, adding one, or moving a juror's unrated
-files to the others.
+Choosing a new round's jurors, and later pausing a juror, adding one, moving a juror's unrated
+files to the others, or changing how many jurors each file gets.
 
 <a id="a-round-jurors"></a>
 ## Choosing the jurors
@@ -128,7 +128,8 @@ one. Opened directly, the page says why there is nothing to do.
   round **waiting for a juror**, counted under the statistics table while the round is running.
   Adding a juror (see above) gives them to the new juror first. Or tick **Also give out the N
   files waiting for a juror** on the round form (it is off by default) to give each its missing
-  jurors from the round's active jurors who don't have it, the least loaded first. Ticked alone,
+  jurors from the round's active jurors who don't have it, the least loaded first, never the file's
+  author (a file whose only possible juror is its author keeps waiting). Ticked alone,
   it gives out only those files; with **Distribute new files** or a pasted **Add extra files** list it
   does that too. If the round's last distribution had failed, saving resumes it instead and says
   so: tick the box again once it has finished.
@@ -148,3 +149,52 @@ one. Opened directly, the page says why there is nothing to do.
 - In a round where every file goes to every juror, the message afterwards says how many unrated
   files were taken from the juror.
 - To bring the juror back, use **Start and give a fair share…** (see above).
+
+<a id="a-jurors-per-file"></a>
+## Changing the jurors per file
+
+A running or a stopped round's number of jurors per file can change. Under the jurors' table of the
+[statistics page](statistics.md#o-statistics), the line **Jurors per file: N** has **Change…**,
+which opens a page with the round's number now and how many of its jurors can take new files
+(active in the round, with an active jury membership of the contest). Choose the new number (or
+**Every file to all jurors**) and **Show what this does**: nothing changes until you confirm.
+
+The page shows:
+
+- the round's files by their number of jurors, now and after the change;
+- how many tasks are added and how many removed (and how many of those removed are stopped
+  jurors');
+- files that keep more jurors than the new number, by their votes: **votes already given are never
+  removed**, so a file rated by more jurors than the new number keeps all of them;
+- files that can't reach the new number, and why: too few jurors who could take them, or their
+  author is a juror (**no juror is given their own file**, also in rounds that keep conflicts of
+  interest; such a file waits for a juror);
+- files set aside (deleted on Commons or disqualified): they stay as they are;
+- stopped jurors' open tasks: they stay with them and count toward a file's jurors; to give them to
+  others, use **Reassign files…** (above);
+- the rounds created from this one: they don't change, but a later round that ranks by the sum of
+  grades scales its cut by this round's jurors per file, so check its cut afterwards;
+- the effect on the scores under each rule, the round's own marked: **Average over the jurors who
+  rated** doesn't change now; **Average over the assigned jurors** rises for a file that loses an
+  unrated task and falls for a file that gets a new one, until it is rated; under **Sum** (and in a
+  yes/no round) files with another number of jurors than the others aren't compared on equal terms.
+  A criteria vote with some criteria rated is kept: it counts as assigned, not as rated.
+
+The details:
+
+- Going down, a file loses only unrated tasks: stopped jurors' first, then those of the jurors with
+  the most unrated files. Going up (or to every juror), a file gets the jurors who don't have it
+  yet (also not set aside), the least loaded first.
+- The new number can't be above the number of jurors who can take new files: add a juror first
+  (**Add juror…**). A round held in review sets it on its jurors form; a finished or cancelled
+  round, or one of a retired contest, can't change it.
+- The round pauses for a few seconds while the tasks change, as when a juror is added; a stopped
+  round stays stopped. The rounds list's job column shows the progress, and the round's change log
+  the change, with who made it.
+- **Cancel** works only until the new number is saved (at once, when the job starts). After that
+  the job can only finish: if it fails, **Retry** resumes it. While such a job is failed, the
+  round's other changes (adding or reassigning a juror, another change of the number, a change of
+  its files, **Distribute new files**) are refused until it is retried. If it can't be retried (the
+  round was finished meanwhile), root can **Abandon** it: the new number stays, with the tasks as
+  the job left them.
+- Organizers see the page and its figures, without the button.
