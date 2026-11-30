@@ -132,6 +132,30 @@ metadata, is a later stacked branch with its own notes; it adds columns to `roun
 
 **Accept when:** a file at the first boundary passes, a file at the exclusive final boundary fails, and missing metadata is reported independently. Cover a timezone transition, a renamed file, a file overwritten after the contest, legacy imports and mixed-date lists. The same file receives the same decision in preview and apply.
 
+**Metadata checkpoint** (branch `feature/first-upload-metadata`, stacked on R1; V118). Nullable UTC
+epoch-millisecond first-upload times and original uploaders, with a checked marker, on `images` and on
+a list version's files (`round_source_file`). An import, a list round's resolve step and **Add files**
+look up the files not checked yet before their step's transaction (one request per 50 files) and
+record them in it, locking the files' rows in page order after the locks the step already takes,
+never other rounds. Only a file Commons answered with its upload history is marked checked; a missing
+page, one scalawiki can't parse, one without image info or a failed request leaves it unchecked
+(counted in an import's `firstUploadsUnchecked`). A failed 50-file batch is logged with its API code
+and a reference and doesn't discard the others. Root's **Check first uploads** (`first_upload_backfill`,
+concurrency 1) asks every stored file not checked and not marked deleted, resumable, and reports
+coverage. Pre-deploy queries, the forward/back/forward and timing checks and the rollback SQL are in
+the roadmap's "Before any production deploy of 26.11.18". This checkpoint does not implement the
+date, MIME or uploader rules, nor D-6's importing-job link and check H3.
+
+*Known limits of the lookup* (not ruled out, not seen): scalawiki's query follows the API's
+`continue` to the end and merges a file's versions that `iicontinue` splits across responses
+(`iilimit=max` is per file, and the API continues rather than cut a history short), but it returns
+only the merged pages. If one response's `imageinfo` of a file failed to parse, scalawiki would drop
+that part silently, and a history whose oldest part was lost would give a later version as the
+first upload; a page dropped whole is left unchecked. Real answers carry ISO timestamps and a user
+or `userhidden`, so this needs a change of the API's format. Reading the raw answer (as
+`titleTargets` does) would make it detectable; until then the recorded first upload is the oldest
+version Commons returned.
+
 **Decided (user, 2026-11-30), decision 4 below:**
 
 1. **The date rule is the first upload:** the file's first revision on Commons (V118's

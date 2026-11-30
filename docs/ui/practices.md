@@ -309,6 +309,23 @@ texts, for view specs. Each can get a browser test with its fix.
   host's critical memory pressure (`CacheLimitPrunedOnCriticalMemoryPressure`, seen in full
   parallel runs on a 16 GB Windows host), the check takes the reloaded page's stored vote instead,
   as in Firefox and WebKit, annotated `U23` "not checked" with the reasons on the console; on CI
-  that reason fails, and any other reason fails everywhere (2026-11-19). A fix would
-  reload on `pageshow` with `persisted` (`Secured.noStore`'s comment weighs that against a flash
-  of the old votes), or change a cookie on a vote.
+  that reason fails, and any other reason fails everywhere (2026-11-19). The browser tests' server
+  refreshes a session once a day (2026-11-30, `-Dwlxjury.session.touchMinutes=1440`,
+  `fixture-server.mjs`; the app's default is 5): `SessionLifetimeFilter` refreshes a session on a
+  page response or a POST once its `last_seen` is `touchMinutes` old, a Set-Cookie of the HttpOnly
+  session cookie, and Chromium then kept the large view out of the cache
+  (`CacheControlNoStoreHTTPOnlyCookieModified`), failing a check whose load-to-Back span held the
+  moment 5 minutes after the sign-in. A first fix refreshed the session before the load, which
+  didn't take while the session was a second short of 5 minutes: a CI trace showed the vote's
+  POST answering with the refreshed cookie. The checks fail with a clear message if any response
+  from the load to Back sets the session cookie, and list the cookies the responses set when the
+  page wasn't restored. A fix would reload on `pageshow`
+  with `persisted` (`Secured.noStore`'s comment weighs that against a flash of the old votes), or
+  change a cookie on a vote: that trace shows that Chromium 156 keeps a `no-store` page out of the
+  cache once the vote's own response changed an HttpOnly cookie, so the second would work if that cookie is HttpOnly
+  (untested as a fix).
+- **U24 (1.1), low: the job status line's words are English.** `job-status.js` writes "Queued",
+  "Done", "Failed at …" and the labels of the older counts in a job's details (`JOB_COUNTS`: new,
+  linked, not found, …) as literals, and `views.JobStatusText` renders the first text the same way.
+  The first-upload counts take their labels from the page (`views.JsTexts.jobCounts`, the
+  partial's `data-count-texts`, message keys `job.count.*`); the rest can move to it the same way.

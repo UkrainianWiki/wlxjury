@@ -81,6 +81,7 @@
 - Run **Check every round's images**, on the rounds list: it checks that every round's list of
   files matches its votes, and repairs any drift.
 - Run **Normalize stored authors**, on the rounds list, see [below](#a-normalize-authors).
+- Run **Check first uploads**, on the rounds list, see [below](#a-first-uploads).
 - **Release** a round that the rounds list flags as held inactive with no job holding it: a job
   that paused it (a distribution, or a juror being added) ended without its cleanup. Release
   makes it active again if it was before. **Check every round's images** lists such rounds too.
@@ -123,3 +124,25 @@ After it, files whose author is a contest member are found as conflicts of inter
 round form and the conflicts pages. Rounds already distributed keep their files: to leave the
 new conflicts out of a round, stop it and disqualify them on its [conflicts
 page](conflicts.md#o-conflicts-page).
+
+<a id="a-first-uploads"></a>
+## Checking first uploads
+
+The tool records when each file was first uploaded to Commons and who uploaded it (its oldest
+version), apart from the credited author: a later overwrite of the file doesn't change them. An
+import, a file list round and **Add files** record them for the files they bring, when Commons
+answers. A file Commons gives no upload history for (deleted there meanwhile, or a request that
+failed) is left **not checked**, never recorded as unknown, and is asked again later. An import's
+job line counts such files as "first uploads not checked".
+
+**Check first uploads**, on the rounds list (root only), asks Commons for every stored file not
+checked yet and not marked deleted on Commons, in all contests, as a background job: about one
+request per 50 files, one job at a time. The job shows its progress under the buttons, with
+**Cancel**, and **Retry** if it fails: a step whose request Commons doesn't answer stops the job,
+and Retry goes on from where it stopped. Files Commons answers no history for are counted as "not
+answered by Commons" and stay not checked; a later run asks them again. When it is done, the line
+shows for how many stored files the first upload time is known, for how many Commons gave a
+history without a time (unknown), and how many are still not checked. A file already checked is
+never changed by a later run.
+
+These facts are not yet a rule of any round: no round filters by upload date so far.

@@ -15,6 +15,8 @@ object SharedTestDb {
 
   def truncateAll(): Unit = {
     require(initialized, "SharedTestDb must be initialized before truncateAll()")
+    // never under a lock spec's operation that may still write (HeldRoundLock)
+    HeldRoundLock.requireNoStuckOperation()
     DB.autoCommit { implicit session =>
       import scalikejdbc.SQL
       SQL("SET FOREIGN_KEY_CHECKS=0").execute.apply()

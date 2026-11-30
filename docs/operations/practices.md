@@ -98,10 +98,13 @@ per-file lines (a file renamed, changed or deleted on Commons, as a check of the
 finds them):
 
 - `import_done job=… contestId=… mode=import|monument_ids source="…" titles=… seen=… inserted=…
-  linked=… updated=… monumentIdsChanged=… missing=… notInCountries=… byCountry=true|false|-`
-  (`ImageImportHandler`): an import's summary, the source quoted; `titles` the files of a
-  pasted list (0: the source's), `byCountry` whether a page's files were limited to the contest's
-  country categories. `monument_lists_done job=… contestId=… lists="…" pages=… monuments=…`
+  linked=… updated=… monumentIdsChanged=… missing=… notInCountries=… byCountry=true|false|-
+  firstUploadsUnchecked=…` (`ImageImportHandler`): an import's summary, the source quoted; `titles`
+  the files of a pasted list (0: the source's), `byCountry` whether a page's files were limited to
+  the contest's country categories, `firstUploadsUnchecked` the files whose first upload Commons
+  didn't answer (left for root's **Check first uploads**). A failed first-upload request is
+  `first_upload_lookup_failed files=… code="…" ref=…` (WARN, `services.imports`; the API's error
+  code only, never titles). `monument_lists_done job=… contestId=… lists="…" pages=… monuments=…`
   (`MonumentListImportHandler`).
 - `job_done job=… kind=… contestId=…` (INFO), `job_failed job=… kind=… contestId=… error="…"`
   (WARN), `job_crashed job=… kind=… contestId=… ref=…` (ERROR, with the exception; `preparing=true`

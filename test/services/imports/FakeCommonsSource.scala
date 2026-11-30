@@ -7,10 +7,11 @@ import play.api.libs.json.Json
 import java.util.concurrent.atomic.AtomicInteger
 
 /** A file on the fake Commons: its image info, its page text, its categories and the users
-  * of its versions, the newest first (the last is its original uploader).
+  * of its versions, the newest first (the last is its original uploader); `firstUpload`: its oldest
+  * version as [[CommonsSource.firstUploads]] answers it (None: Commons answers it no history).
   */
 final case class FakeFile(image: Image, text: Option[String] = None, categories: Seq[String] = Nil,
-    uploaders: Seq[String] = Nil)
+    uploaders: Seq[String] = Nil, firstUpload: Option[CommonsSource.FirstUpload] = None)
 
 /** Commons for specs: the files of any source are `files`, listed by page id, `limit` at a
   * time with an offset as the cursor.
@@ -138,6 +139,24 @@ class FakeCommonsSource(
   def creditTemplateUsers(names: Seq[String]): Map[String, String] = {
     authorCalls.addAndGet(names.grouped(CommonsSource.AuthorBatch).size)
     names.flatMap(n => templates.get(n).flatMap(org.scalawiki.dto.Image.userIn).map(n -> _)).toMap
+  }
+
+  /** Batches of [[firstUploads]] asked, over all its calls: one request each on the real Commons. */
+  val firstUploadBatches = new AtomicInteger()
+
+  /** Fails these batches of [[firstUploads]] (numbered from 1 over all its calls), as the real source
+    * counts a failed request: the other batches still answer.
+    */
+  @volatile var failFirstUploadBatches: Set[Int] = Set.empty
+
+  def firstUploads(pageIds: Seq[Long]): CommonsSource.FirstUploads = {
+    val distinct = pageIds.distinct
+    val results = distinct.grouped(CommonsSource.AuthorBatch).toSeq.map { ids =>
+      if (failFirstUploadBatches(firstUploadBatches.incrementAndGet())) None
+      else Some(ids.flatMap(id => byId.get(id).flatMap(_.firstUpload).map(id -> _)).toMap)
+    }
+    CommonsSource.FirstUploads(results.flatten.flatten.toMap, asked = distinct.size, batches = results.size,
+      failedBatches = results.count(_.isEmpty), reference = Option.when(results.exists(_.isEmpty))("fakeref"))
   }
 
   /** Files sent without their image info, which Commons does now and then. */

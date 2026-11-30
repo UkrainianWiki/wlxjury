@@ -60,6 +60,58 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "record the first uploads Commons answered, on the files and in the list's version, the others unchecked [R3]" in {
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val small = java.time.Instant.parse("2019-03-04T05:06:07Z")
+      val files = Seq(
+        FakeFile(Image(101L, "File:One.jpg", None, None, 2000, 1500), firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader")))),
+        // Commons answers no upload history for it
+        FakeFile(Image(102L, "File:Two.jpg", None, None, 2000, 1500)),
+        // not eligible (under 2 Mpx): no shared row, its facts kept in the version only
+        FakeFile(Image(103L, "File:Small.jpg", None, None, 500, 400), firstUpload = Some(CommonsSource.FirstUpload(Some(small), None))))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(files))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val fields = listFields(contest.getId, files.map(_.image.title).mkString("\n")).map {
+          case ("minMpx", _) => "minMpx" -> "2"; case p => p
+        }
+        status(postAs(app, Some(admin.email), "/admin/rounds/save", fields)) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val sourceId = DistributionSource.currentList(round.getId).get
+        val version = DB.readOnly(implicit s => sql"""SELECT page_id, disposition, first_upload_ms, original_uploader, first_upload_checked
+          FROM round_source_file WHERE source_id = $sourceId ORDER BY page_id"""
+          .map(rs => (rs.long(1), rs.string(2), rs.longOpt(3), rs.stringOpt(4), rs.boolean(5))).list())
+        (version === Seq((101L, "eligible", Some(at.toEpochMilli), Some("Uploader"), true),
+          (102L, "eligible", None, None, false), (103L, "ineligible", Some(small.toEpochMilli), None, true))) and
+          (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L, 102L, 103L)) ===
+            Map(101L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader")))) and
+          (inRound(round.getId) === Set(101L, 102L))
+      }
+    }
+
+    "record a listed stored file's first upload without locking the rounds it is in, another contest's too [R3]" in {
+      import scala.concurrent.Await
+      import scala.concurrent.duration._
+      val at = java.time.Instant.parse("2020-05-01T12:00:00Z")
+      val image = Image(101L, "File:One.jpg", None, None, 2000, 1500)
+      val commons = new FakeCommonsSource(Seq(FakeFile(image, firstUpload = Some(CommonsSource.FirstUpload(Some(at), Some("Uploader"))))))
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+        // 101 stored with the contest's files, and in a round of another contest
+        val (contest, admin) = contestWithFiles(Seq(image))
+        val other = contestDao.create(None, "WLM", 2025, "Armenia")
+        val otherRound = roundDao.create(Round(None, 1, Some("O"), other.getId, active = true))
+        DB.autoCommit(implicit s => sql"INSERT INTO round_image (round_id, page_id, status) VALUES (${otherRound.getId}, 101, 'in')".update())
+        // another transaction holds that round for update while the list's fill runs
+        val saved = db.scalikejdbc.HeldRoundLock.whileHeld(otherRound.getId) {
+          Await.result(postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, image.title)),
+            2.minutes).header.status
+        }
+        val round = Round.findByContest(contest.getId).headOption
+        (saved must beSuccessfulTry(SEE_OTHER)) and (round.map(r => inRound(r.getId)) === Some(Set(101L))) and
+          (db.scalikejdbc.FirstUploadJdbc.find(Seq(101L)) ===
+            Map(101L -> db.scalikejdbc.FirstUploadJdbc.Checked(Some(at), Some("Uploader"))))
+      }
+    }
+
     "leave out a file Commons gives that no line names [S1]" in {
       val commons = new FakeCommonsSource(Seq(FakeFile(Image(102L, "File:Something else.jpg", None, None, 1000, 800))),
         renamed = Map("File:Asked.jpg" -> "File:Something else.jpg")) {
