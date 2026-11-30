@@ -1,7 +1,9 @@
 # Round creation and editing: workflow review from an admin's point of view
 
-**Status:** review, 2026-11-30. Nothing was run: this review reads the code, templates, scripts,
-messages, user guide and the open PRs (#258, #261, #262, #263, #264).
+**Status:** review, 2026-11-30; all eleven questions decided by the maintainer the same day
+([Decisions](#decisions)); the [Work order](#work-order) groups the blocker and should-fix findings
+into PRs. Nothing was run: this review reads the code, templates, scripts, messages, user guide
+and the open PRs (#258, #261, #262, #263, #264).
 - Baseline: `master` at `0e312b80` (#257). The PRs at their heads of 2026-11-30; #263 at `34a8ff05`.
 - These decisions are not findings by themselves: the
   [parity plan](2026-11-28-round-editing-parity.md), the
@@ -169,7 +171,7 @@ on a POST, ids-only log lines, formula-safe CSV and `noStore` on downloads.
   3. A juror rates a file from the "Leaving, no votes" set.
   4. The Retry disqualifies it and sets the new vote aside (counted as `votedAfterCheck`).
 - **Problem:** the juror's fresh vote disappears from the round. The admin chose to disqualify only the files the preview listed as voted.
-- **Fix:** see question 1. Narrowest fix: a file with no work at the recheck that has work now always stays (as `keep`), whatever the voted choice.
+- **Fix:** decided, [Q1](#decisions): a file that got its first vote after the recheck stays, whatever the voted choice, and the job's result lists it.
 
 **F17 (S) A failed final check says "Retry checks again", but a Retry repeats the failure.**
 - **Where:** master `job.error.membership.verify`, `RoundMembershipHandler.lastResort` (verify failures are a last resort).
@@ -312,7 +314,7 @@ on a POST, ids-only log lines, formula-safe CSV and `noStore` on downloads.
 - **Problem:**
   - "N files waiting for a juror" counts author-blocked files that the top-up now skips, so the number never drops.
   - `round.waiting.topup.help` was not updated.
-- **Fix:** see question 6. At least narrow the guide's claim and leave author-blocked files out of the waiting count.
+- **Fix:** decided, [Q6](#decisions): the rule extends to Add juror, Reassign and the waiting count; a file only its author could take is reported as such.
 
 **F35 (S) The hint for stopped jurors' tasks points to a button that isn't there.**
 - **Where:** #261 `app/views/round/quorum.scala.html:115-117`, `round.quorum.departed`.
@@ -379,7 +381,7 @@ on a POST, ids-only log lines, formula-safe CSV and `noStore` on downloads.
   2. Re-apply with it ticked: the files already in the round are not linked.
   3. Or, with a shared contest category, follow the advice to "Import the contest's files first", then re-apply: still not linked.
 - **Problem:** the change log says "→ Yes" even when the job links nothing.
-- **Fix:** see question 7. At least log what was linked, and say "only files newly taken".
+- **Fix:** decided, [Q7a and Q7b](#decisions): a stored round setting that every fill uses; ticking it links every round file from outside the contest, and the log records the count actually added.
 
 **F45 (S) The upload help contradicts the refusal.**
 - **Where:** #258 `conf/messages.en:2442` against `:2453`.
@@ -394,7 +396,7 @@ on a POST, ids-only log lines, formula-safe CSV and `noStore` on downloads.
 **F47 (S) Uploading an entries export as a list also takes disqualified and deleted files.**
 - **Where:** #258 `RoundSourceController.scala:112+` (every `round_image` row), `docs/user/results.md:127`, `docs/testing/stories.md:89` ("takes the same files").
 - **Problem:** the guide promises a round-trip. A new round from the export brings back files disqualified as conflicts of interest or by a source change.
-- **Fix:** see question 8. At least warn in the guide.
+- **Fix:** decided, [Q8](#decisions): reading an export as a list takes only rows with status `in`; the line report lists the skipped rows and why.
 
 **F48 (L) The 413 and 503 pages are dead ends, and Back loses the chosen file.**
 - **Where:** #258 `ErrorHandler.scala:52-56`.
@@ -413,7 +415,7 @@ on a POST, ids-only log lines, formula-safe CSV and `noStore` on downloads.
   - `results.md` calls `added_how = list` "a pasted list", but it means Add extra files.
   - The download names differ from the existing `WLXJury_Round_<name>` pattern.
   - The kept-list note doesn't link to the list.
-  - Ticking "Also add…" can't be undone and may switch the contest to its own category with no notice (question 9).
+  - Ticking "Also add…" can't be undone and may switch the contest to its own category with no notice (decided, [Q9](#decisions): only after a confirmation).
 - **Fix:** as listed.
 
 ### #263: a Commons category as the source
@@ -485,7 +487,7 @@ The branch's `33c48e48` already counts a category before listing it, and keeps "
 
 **F61 (S) The guide says "Stop" a juror; the buttons say "Pause/Resume the juror's voting".**
 - **Where:** master `docs/user/round-jurors.md:57`, `:97`; `conf/messages.en:707-708`.
-- **Fix:** see question 10, then one verb everywhere.
+- **Fix:** decided, [Q10](#decisions): Pause/Resume everywhere for a juror.
 
 **F62 (L) Labels that differ from the guide.**
 - **Where:** master `docs/user/round-files.md:125`, `:239`, `:262`; `docs/user/round-create.md:88`.
@@ -526,7 +528,7 @@ The branch's `33c48e48` already counts a category before listing it, and keeps "
   - Step 3: "Images that passed the filters", "Images in each place".
   - The form's link: "Review images". The Rounds page column: "Images".
   - Round-related English says "image(s)" 48 times and "file(s)" 177 times.
-  - Use "files" (question 11).
+  - Use "files" (decided, [Q11](#decisions)).
 - **One search, five names:** "Save and find matching files", "Find the matching files again", "Re-apply filters", "the search for files", and "its images are being selected". "Re-apply filters" also re-applies the source and the upload dates.
 - **File distribution and jurors per file:** "File distribution / Each file to N juror(s)" against "Jurors per file", and `round.membership.refused.jury` "check its jurors and jurors per file" (F33).
 - **Pausing a juror:** Pause/Resume, Start/Stop and "stopped" are all used (F61).
@@ -552,40 +554,131 @@ The branch's `33c48e48` already counts a category before listing it, and keeps "
 - The locked **File distribution** field has no link to its change (F33).
 - The half-applied message has no link to the guide's recovery section (F15).
 
-## Open questions for the maintainer
+## Decisions
 
-Each is a decision; ask them one at a time.
+All eleven questions of the review were answered; none is open. Qn is the review's question n.
 
-1. **Votes cast while a change of files is half applied.** Membership decision 1 releases the
-   round to its jurors after any failure, while parity plan R4 says to keep it closed while the
-   membership is partial. As built, a vote cast meanwhile on a file the change removes is set aside
-   by a "Disqualify" Retry (F16). *Recommended:* keep the release (jurors are not blocked by a
-   failed job), and always keep a file that got its first vote after the recheck, whatever the
-   voted choice.
-2. **Which saves a half-applied round refuses.** Today every round-form save is refused, the name,
-   directions and deadline included (F15). *Recommended:* refuse only the fields a Retry depends on
-   (filters, conflicts of interest, new files, re-apply), and save the rest.
-3. **An apply found out of date at `commit`.** Should it end as "out of date" (no Retry, Preview
-   again offered), rather than as a failed job (F20)? *Recommended:* yes. A Retry can't succeed,
-   and each try pauses the round.
-4. **Abandon for admins.** Decision 5 keeps Abandon root-only, so a contest admin can only wait.
-   Should admins get it, or only clearer directions (F15, F17)? *Recommended:* keep it root-only,
-   and show "ask the tool's administrators" with the job reference on the round form and the
-   review page.
-5. **The upload-date rule of a distributed round.** Add it to **Edit source and filters…** in
-   26.11.18 (the R3 follow-up bullet), or only change the text now (F04)? *Recommended:* change the
-   text now, and add the field as its own follow-up after #262.
-6. **The scope of "no juror gets their own file" (quorum D2).** Extend it to Add juror, Reassign
-   and the waiting count (F34)? *Recommended:* yes, since the preview already promises it.
-7. **"Also add these files to the contest's files" on a re-apply.** Link the eligible files
-   already in the round too, and log what was linked (F44)? *Recommended:* yes, both.
-8. **The entries export used as a list.** Should reading it take only rows whose status is `in`
-   (F47)? *Recommended:* yes, with the skipped rows reported as lines. Keep the export complete.
-9. **A round form switching the contest's category.** Ticking "Also add…" may move the contest to
-   a category of its own (`ImageService.linkToContest`). Allow it, or refuse it as the shared case
-   is refused (F50)? *Recommended:* allow it, but say so in the help and in the job's result.
-10. **One verb for a juror's state in a round:** Pause/Resume or Stop/Start (F61)?
-    *Recommended:* Pause/Resume, as the buttons say; "paused" in the marker and the guide.
-11. **Files or images in the round pages** (cross-cutting)? *Recommended:* "files" everywhere in
-    the setup and round pages, since contests include video, with "images" only where the content
-    is images.
+- **Q1. Votes cast while a change of files is half applied (F16)** (maintainer, 2026-11-30).
+  The round keeps reopening to its jurors after a failure. A file that got its first vote after
+  the job's recheck stays in the round, whatever the voted choice, and the job's result lists such
+  files. This settles the conflict with the parity plan's R4 bullet "keep the round closed to
+  jurors while membership is partial", which is to be corrected to match (in G6 below).
+- **Q2. What a half-applied round refuses (F15)** (maintainer, 2026-11-30). Only changes to the
+  fields a Retry depends on: the source, the filters, the file distribution and the jurors per
+  file. The name, directions, coordinator note, deadline and the other details save normally.
+- **Q3. An apply found out of date (F20)** (maintainer, 2026-11-30). It ends in its own "out of
+  date" state, not as a failure: nothing is changed and the round reopens. The page says the round
+  changed since the preview and offers only **Preview again**, no Retry. Votes cast since the
+  preview are a stale reason. Being built in #262 now.
+- **Q4. Abandon (F15, F17, F23)** (maintainer, 2026-11-30). It stays root-only. The admin's page
+  says "ask the tool's administrators" and shows the job's reference.
+- **Q5. The upload-date rule of a distributed round (F04)** (maintainer, 2026-11-30). The
+  `round.upload.locked` text is fixed now: the rule can't be changed once the files are out. The
+  upload-date field on the source edit page comes later, as R4 PR C.
+- **Q6. "Never a juror's own file" (quorum D2, F34)** (maintainer, 2026-11-30). It extends to
+  Add juror, Reassign and the waiting count. A file only its author could take is reported as
+  such, not as waiting.
+- **Q7a. "Also add these files to the contest's files" is a stored round setting (F44)**
+  (maintainer, 2026-11-30, with #263's review). A small migration stores it; the form shows it
+  ticked; every fill uses it (a re-apply, the R4 source edit's follow-up and "Distribute new
+  files"); the preview and apply page shows it and lets the admin change it; changes are logged.
+- **Q7b. What ticking it links (F44)** (maintainer, 2026-11-30). Every round file from outside the
+  contest, including files already in the round; the change log records the count actually added.
+- **Q8. An entries export read as a list (F47)** (maintainer, 2026-11-30). Only rows with status
+  `in` are taken; the line report lists the skipped rows and why; the export stays complete.
+- **Q9. The contest switching to its own file list (F50)** (maintainer, 2026-11-30). Allowed after
+  a confirmation: when a save would switch it, the round form asks the admin to confirm first. The
+  help, the job's result and the change log say "the contest now uses its own file list (N files
+  copied from Category:…)". The shared case stays refused.
+- **Q10. A juror's state (F61)** (maintainer, 2026-11-30). **Pause/Resume** everywhere: buttons,
+  messages in all four languages and the guide. Start/Stop is only for the round itself.
+- **Q11. Files or images (cross-cutting)** (maintainer, 2026-11-30). "Files" across the round
+  pages, their messages in all four languages and the guide; "images" only where it means
+  pictures. French's "image" for "file" is fixed with it (F65).
+
+## Work order
+
+The blocker and should-fix findings, grouped by decided points only, one theme per PR. A group in
+an **open PR** is a fix commit there; a group **on master** is a follow-up PR started from master
+after the PRs it needs have merged (never from an open PR's branch). Migrations count from V123:
+#263 holds V122. Sizes: S (hours), M (about a day), L (several days).
+
+**The 26.11.18 tag** already waits for the docs plan #265 P1–P4. It also waits for G1–G9 and
+W1–W3 below, which carry the blocker and every should-fix finding (G3 and G9 only if #263 is in the
+release). The later findings are listed at the end.
+
+### Fix commits in the open PRs
+
+| Group | Where | Findings | Decisions | Migration | Size |
+|---|---|---|---|---|---|
+| **G1** an out-of-date apply, and the preview page's states | #262 | F20 (B), F21, F22, F23, F24, F25, F26 (the source link) | Q3; Q4's text on the review page and the round form | none | M |
+| **G2** jurors per file: the form, the hints, own files | #261 | F33, F34, F35, F36, F37, F26 (the quorum link) | Q6 | none | M |
+| **G3** Commons category: summary, Count note, messages | #263, after #258 is in master and master is merged into #263 | F51, F52, F53 | none new | its own V122 only | S |
+
+G1's F22 has its cause on master (`SourcePreviewService`), but its fix is in the controller and the
+**Preview again** form #262 already changes, so it goes there. G1 carries Q4 because #262 adds the
+review page's change line and the round form's source line where the text goes.
+
+### Follow-up PRs on master
+
+| Group | Starts after | Findings | Decisions | Migration | Size |
+|---|---|---|---|---|---|
+| **G4** CSV lists: the kept list, upload limits, messages, the export read back | #258 merged | F40, F41, F42, F43, F45, F46, F47 | Q8 | none | M |
+| **G5** the leave-page warning: upload dates, the file field, "Also add" | #258 and #264 merged | F32 | none | none | S |
+| **G6** a half-applied change: votes since the recheck, the narrower gate, Retry texts, the change log | #261 and #262 merged | F15, F16, F17, F18; F14 (later) rides along, the same gate | Q1, Q2; the parity plan's R4 bullet and the membership plan corrected | none | M |
+| **G7** a round paused by a job on the Rounds page | #261 merged (it edits `rounds.scala.html` too) | F11 | none | none | S |
+| **G8** English texts of the round form and its refusals | G6 merged | F01, F02, F03, F04, F06, F07; F12 (later) may ride along | Q5 (the text only) | none | S |
+| **G9** "Also add these files to the contest's files" as a round setting, with the switch confirmation | #258 and #263 merged | F44, F50 (the switch notice) | Q7a, Q7b, Q9 | **V123**: the round's stored setting | M |
+
+G9 replaces #263's carry-over of the choice (`RoundService.categoryToContest`) with the stored
+setting. Its V123 must reach production after #263's V122: Flyway refuses a migration older than
+the applied top. If #263 is held out of the release, G9 waits for it, or #263 renumbers its
+migration above the then highest before it merges.
+
+### The guide (#265)
+
+These findings go to #265's PRs rather than to their own:
+- F56: P1 (`rounds.md`'s "The life of a round") and P2a (`round-create.md:57`).
+- F55, F57, F60: P2a (`round-create.md`, `round-jurors.md`, `round-review.md`).
+- F59: P2a, or P2b if the vote-filter section moves with the split of `round-files.md`.
+- F58: P3 (a new `edit-round` help topic).
+
+P2a writes its new text with the decided words (Pause/Resume, files), so the wording PRs below
+change it only where P2a didn't rewrite it.
+
+### Wording PRs, last
+
+| Group | Findings | Decisions | Size |
+|---|---|---|---|
+| **W1** Pause/Resume for a juror: buttons, messages in four languages, the guide | F61; cross-cutting "pausing a juror" | Q10 | S |
+| **W2** "files" across the round pages, their messages in four languages and the guide; French "image" for "file" | F65; cross-cutting "files and images" | Q11 | M |
+| **W3** ru/uk "раунд" for "тур" in the source and upload-date texts | F64 | none needed (the rest of the files says "раунд") | S |
+
+### Order, to avoid conflicts
+
+The same files recur: `RoundMembershipHandler` (G1, G6), the round form `editRound.scala.html`
+(G1, G2, G5's script, G8, G9), `conf/messages.*` (nearly every group), `docs/user/round-files.md`
+(#262, #263, G4, G9, P2a/P2b, W2). Hence:
+
+1. **Now, in parallel:** G1 in #262 and G2 in #261. They meet only at the end of
+   `conf/messages.*`; whichever merges second merges master first.
+2. **When #258 and #264 merge:** G4 and G5 in parallel (G5 touches only `round-form-draft.js` and
+   its test). Master is merged into #263, then G3.
+3. **When #261 and #262 merge:** G6 and G7 in parallel; G8 after G6, since both change
+   `RoundController` and the messages.
+4. **When #263 merges:** G9.
+5. **The guide:** #265's P1 any time. P2a and P2b after the R-PRs merge, as #265 plans, and also
+   after G4 and G9, which change `round-files.md` sections that P2b's split moves.
+6. **Wording:** W1, then W2, then W3, one at a time (each rewrites the four messages files), after
+   P2a and P2b and before P3. P3's label check compares the guide's labels with the tool's, so the
+   labels must be final first. P4's screenshots then show the final words.
+7. **P3, then P4, then the tag.**
+
+### Later (not before the tag)
+
+- The round form: F05, F08, F09, F10, in one PR.
+- #262's polish: F27, F28, F29, F30, F31 (in #262 if cheap, else a follow-up).
+- #261's polish: F38, F39. CSV polish: F48, F49, F50 (its wording part). #263's polish: F54.
+- F12 (if not with G8), F14 (with G6), F62 (with P2a or W2), F63 (P3), F66 and F67 (with W2 and W3).
+- F13 (Finalize, Cancel, Reinstate, Delete) follows the lineage plan. F19 follows R4 PR B. Q5's
+  upload-date field is R4 PR C.
