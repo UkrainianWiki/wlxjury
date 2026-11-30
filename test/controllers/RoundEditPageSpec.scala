@@ -466,8 +466,8 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
   "the round edit page's locked fields" should {
     import scala.jdk.CollectionConverters._
 
-    val FiltersLocked =
-      "The round's filters can be changed only while it is waiting for review, with no votes and no job running."
+    val FiltersLockedSourceEdit = "The round is distributed: change its source and filters with “Edit source and " +
+      "filters…” above, which previews the change before it is applied."
 
     def editPage(app: play.api.Application, contest: ContestJury, admin: User, round: Round) =
       org.jsoup.Jsoup.parse(contentAsString(route(app,
@@ -484,7 +484,8 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
           previous = Some(previous.getId.toString), regions = Some("12,14"), category = Some("Category:Included"),
           minMpx = Some(2), active = true))
         val doc = editPage(app, contest, admin, round)
-        doc.select("#round-filters-locked").text === FiltersLocked
+        // a distributed round whose source its admin may edit: the reason points to "Edit source and filters…" (F25)
+        doc.select("#round-filters-locked").text === FiltersLockedSourceEdit
 
         // the multiple selects: hidden and disabled, their selected options listed, or None
         forall(Seq("previousRound", "excludeRounds", "regions")) { id =>
@@ -552,6 +553,19 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val doc = org.jsoup.Jsoup.parse(contentAsString(route(app,
           get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get))
         doc.select(".wlx-locked, .wlx-locked-reason, [data-wlx-locked]").size === 0
+      }
+    }
+
+    "carry the CSV field's hidden choose-again hint for a restored draft (F32)" in {
+      testDbApp { implicit app =>
+        val (contest, admin, _) = fixture()
+        val doc = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          get(s"/admin/rounds/edit?contestId=${contest.getId}", admin)).get))
+        val hint = doc.select("#sourceFile_field [data-round-draft-file-again=sourceFile]")
+        (hint.size === 1) and (hint.hasAttr("hidden") must beTrue) and
+          (hint.attr("id") === "sourceFile-again") and
+          (hint.text must startWith("Choose the file again")) and
+          (doc.select("input[type=file][name=sourceFile]").attr("aria-describedby") === "sourceFile-help")
       }
     }
   }

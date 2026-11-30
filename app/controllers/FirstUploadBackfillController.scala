@@ -17,8 +17,8 @@ class FirstUploadBackfillController @Inject() (cc: ControllerComponents, jobs: J
     WriteTx.write(implicit session => jobs.enqueue(FirstUploadBackfillHandler.newJob(user))) match {
       case Right(job) =>
         jobs.started(job.id)
-        back.flashing("success" -> messages("uploads.backfill.queued", job.id))
-      case Left(job) => back.flashing("error" -> messages("uploads.backfill.running", job.id))
+        back.flashing("success" -> messages("uploads.backfill.queued", job.id.toString))
+      case Left(job) => back.flashing("error" -> messages("uploads.backfill.running", job.id.toString))
     }
   }
 }

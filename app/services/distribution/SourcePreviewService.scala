@@ -79,7 +79,11 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
         // the canonical settings: the rated previous rounds' rules and the rejected-by mode are read from here
         "settings" -> settings,
         "settingsHash" -> services.SettingsHash.of(settings),
-        "base" -> Json.toJson(base)
+        "base" -> Json.toJson(base),
+        // the round's own filters and conflict-of-interest choice when previewed: the page's settings diff, which
+        // must still say what the preview proposed once the round changed (an apply of it, a later edit)
+        "baseFilters" -> SourcePreview.filtersJson(fresh),
+        "baseExcludeCoi" -> fresh.excludeCoi
       ),
       state = Json.toJsObject(RoundSourcePreviewHandler.initialState),
       progress = Progress(unit = Some("images")),

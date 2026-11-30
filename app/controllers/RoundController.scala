@@ -233,7 +233,11 @@ class RoundController @Inject() (
         cutPicker = cutPicker,
         contestFileCount = contest.map(ImageJdbc.countByContest),
         contest = contest,
-        storedUpload = stored.flatMap(_.uploadWindow))
+        storedUpload = stored.flatMap(_.uploadWindow),
+        // a distributed round: its source, and "Edit source and filters…" for those who may (R2b, R4)
+        source = stored.filter(services.distribution.SourcePreview.editable)
+          .flatMap(s => services.distribution.RoundSourceSnapshot.summariesFor(Seq(s)).get(s.getId).map(s.getId -> _)),
+        sourceEdit = stored.flatMap(RoundSourcePreviewController.sourceEditState(user, _)))
     )
   }
 
@@ -1724,6 +1728,9 @@ object RoundController {
   * @param waitFor        a save refused to wait for another round's job: that job (Q7)
   * @param summaryHeading the error summary's heading, if not "Nothing was saved" (a saved edit's refused distribution)
   * @param cutPicker      the cut control, rendered with the page after a save refused its cut (§10.4); otherwise cut-list.js loads it in place
+  * @param source         a distributed round's id and source, shown with "Edit source and filters…"
+  * @param sourceEdit     beside that source: "Edit source and filters…", or why not
+  *                       ([[RoundSourcePreviewController.sourceEditState]])
   */
 final case class RoundFormState(
     reapply: Boolean = false,
@@ -1739,7 +1746,9 @@ final case class RoundFormState(
     contestFileCount: Option[Long] = None,
     // the contest (its upload dates and timezone, V121) and the round's saved upload window
     contest: Option[org.intracer.wmua.ContestJury] = None,
-    storedUpload: Option[org.intracer.wmua.UploadWindow] = None
+    storedUpload: Option[org.intracer.wmua.UploadWindow] = None,
+    source: Option[(Long, services.distribution.RoundSourceSnapshot.Summary)] = None,
+    sourceEdit: Option[SourceEditState] = None
 )
 
 /** The round form's conflict-of-interest counts: the contest's files that are conflicts of
