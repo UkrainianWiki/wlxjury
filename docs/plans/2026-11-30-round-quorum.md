@@ -1,0 +1,179 @@
+# Change the jurors per file of a running round, with a preview (R5 PR 1)
+
+**Status:** design, reviewed 2026-11-30, for R5's first bullet of the
+[round-editing parity plan](2026-11-28-round-editing-parity.md). It builds on
+[R4 A1](2026-11-30-round-membership-apply.md) (#257): its `extra`/`comment` change log entries, its
+Cancel-before-commit rule, its half-applied refusal and root's Abandon. Line references are to
+`master` at `478c57e4` plus #257. "RRH" is `app/services/distribution/RoundRebalanceHandler.scala`;
+"RDH" is `app/services/distribution/RoundDistributionHandler.scala`.
+
+The round's "jurors per file" (N, `round.distribution`) is fixed when a round is created. R5 lets an
+admin change it on a running or a stopped round: a preview (a read-only GET, no job) shows what the
+change does to the files, the tasks and the scores; the confirm queues a job that changes the stored
+N and then trims or fills the open tasks to it. PR 2 adds the full jury page and a juror's replace.
+
+## Decisions (maintainer, 2026-11-30)
+
+- **Q1: a departing juror's cast votes are kept.** There is no withdrawal of cast votes. So **no
+  migration**: V122 stays free for R6b.
+- **D2: new tasks never go to a file's author**, even in rounds that keep conflict-of-interest
+  files. A file may then not reach N; it is reported as "author is a juror". This applies to the
+  quorum's fill and to the distribution's top-up tick ("Also give out the waiting files").
+- **Defaults:**
+  - N is capped at the number of eligible active jurors;
+  - stopped jurors' open tasks count toward a file's coverage;
+  - the trim drops stopped jurors' tasks first, then the most loaded jurors';
+  - the change is allowed on running and stopped rounds.
+
+## 1. A new action on `round_rebalance`, not `round_membership`
+
+- **Why `round_rebalance`:**
+  - it writes only `vote` rows (and their `criteria_rate`): `round_image` membership is untouched;
+  - RRH has everything this needs: `lockRun` (:1056), `roundRefusal` (:1085), the reassign's
+    delete-unrated-under-lock (`move`, :650-702), `RoundReassign.waitingWindow` (:256) and
+    `holders` (:208), and the invariant baseline and its check (`baseline` :915,
+    `invariantsFailure` :930);
+  - its dedupe key `RoundDistributionHandler.dedupeKey` (RDH:1590), `priority`,
+    `jobs.concurrency.round_rebalance = 1` and `PausingKinds` give the paused page, `round_paused`,
+    `RoundFreezes`, `requireNoPreviousRebalance` and the Rounds page's job column unchanged.
+- **Dispatch on `params.action`:** `add` | `reassign` | `quorum` (and `replace` for PR 2). RRH:289
+  dispatches on `from` today; a job without `action` keeps reading as before (`from` means
+  reassign, `add` means add).
+- **Params:** `{roundId, action: "quorum", from, to, by, shown}`; `shown` is the preview's digest
+  (§5).
+- **`QuorumState`:** `phase`, `cursor`, `frozen`, `committed`, `checks` (`VerifyChecks`),
+  `ratedBefore`, `added`, `removed`, `above`, `short` (with `shortReasons`), `rescanned`.
+
+## 2. Phases
+
+Each step is one transaction. The lock order is the reassign's: `job` → `round` → `images` (shared,
+page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image` (`syncPairs` /
+`addVoted`).
+
+1. **`stop`, which also commits.**
+   - `lockRun`, then the refusals, in this order:
+     - `roundRefusal` (frozen by another job, being set up, retired contest, legacy round);
+     - not editable (`RoundMembershipHandler.editable`: finalized or cancelled);
+     - held in review: refused, pointing to the jurors form, which already writes N
+       (`RoundService` :540);
+     - `to == current`;
+     - `to` above the eligible active jurors: "add a juror first";
+     - half applied (§4).
+   - Then:
+     - `Round.freeze`; a stopped round stays stopped (`active_before_freeze`);
+     - the invariant baseline and `ratedBefore`;
+     - `UPDATE round SET distribution` inside `RoundChanges.logged(kind = round_changed, path =
+       "quorum", extra = {job, preview counts})`, with #257's `extra`/`comment`;
+     - `committed = true`.
+2. **`trim`** (rows above N): keyset windows over the round's `in`, not-deleted files with
+   `COUNT(vote) > N`.
+   - The window's images share-locked, its rows locked `FOR UPDATE` by id, and
+     `RoundReassign.unrated` (:123: rate 0, no criterion above 0) read again under the lock.
+   - Up to `rows − N` unrated rows per file are deleted: **stopped jurors' rows first, then the
+     most loaded jurors'** (by a live load map of unrated rows), the lowest id on a tie. The rate-0
+     `criteria_rate` rows go first, then the `vote` rows, then `syncPairs`.
+   - The per-step check: the window's rated rows are unchanged, and each file's rows equal its count
+     before less what was removed; otherwise the step throws and rolls back.
+   - **Rated rows never go.** A file with more rated rows than N keeps them all and counts as
+     `above`.
+3. **`fill`** (rows below N, or N = 0).
+   - RDH's top-up window (:1116) is extracted into a shared `RoundTopUp.window`, used by the
+     distribution's top-up tick and by this phase.
+   - **Who is eligible for a file:**
+     - an active round juror with an active jury membership (`eligibleJuror` :1068), not deleted,
+       not in an account join;
+     - no row of the file in `vote` **or** `vote_aside` (no duplicates);
+     - only `in` files;
+     - **never the file's author** (D2), by `CoiMembers.matchOf` (:97) against the juror's wiki
+       account, in the quorum's fill **and** the top-up tick.
+   - The least loaded first; rows written with `Origin.Manual`.
+   - A file that can't reach N stays "waiting for a juror" (`waitingCond` :248) and counts in
+     `short`, by reason: not enough eligible jurors, or the author is a juror.
+   - **N = 0 means "all eligible jurors"** in both directions:
+     - to 0: each eligible active juror gets every `in` file they lack (`toGiveCond` :1197);
+     - from 0 to N: an ordinary trim;
+     - a stopped juror's rows stay; their unrated ones are reported, to be reassigned.
+4. **`verify`:** a rescan from the start, with one extra pass allowed (`rescanned`):
+   - no file is short that an eligible juror could take (`waitingTakeable` :290, with the author
+     rule);
+   - no file has rows above N with a removable unrated row;
+   - rated rows ≥ `ratedBefore`, and none deleted;
+   - no new violation of invariants 1–3.
+   - Then `Round.release`, the counts invalidated, and one INFO line with ids and counts only.
+
+## 3. Cancel, Retry, half applied and Abandon: #257 §4 reused
+
+- **Cancel only before `stop` committed;** afterwards `CancelRefusal("round.quorum.cancel.committed")`,
+  and `details.cancellable` false.
+- **Retry** resumes at the cursor; it is refused (`round.quorum.retry.changed`) unless the round is
+  editable and its `distribution == to`.
+- **Half applied:** #257's `RoundMembershipHandler.halfApplied` generalized into a shared
+  `RoundJobGate.halfApplied(roundId)`: a source edit **or** a quorum job failed after its commit.
+  Callers: the quorum, add and reassign POSTs (new), and the source preview, the source apply and
+  "Distribute new files" (existing).
+- **Root's Abandon** (`POST /admin/jobs/:id/abandon`) also takes a quorum job whose Retry is refused,
+  with change log path `quorum_abandoned`.
+
+## 4. The preview: a read-only GET, computed on request, no job
+
+- One aggregate query in a new `RoundQuorum`: per `in`, not-deleted file, `(rows, rated,
+  partlyRated, openStopped)`, grouped by that tuple: a few dozen buckets.
+- `CoiMembers.roundFiles` (:136), restricted to files whose author is a juror of the round.
+- A pure `RoundQuorum.plan(buckets, from, to, eligible)` gives the figures; the job applies the same
+  per-file rule.
+- **The page shows:**
+  - files by vote rows, before → after;
+  - tasks to add and to remove;
+  - files above the target, as a histogram by rated count;
+  - files that can't reach N, by reason;
+  - files set aside, untouched;
+  - stopped jurors' open tasks;
+  - the rounds created from this one (`RoundLineage.links(..).next`), with a warning that a later
+    Sum round's cut picker scales by `p.distribution` (`RoundService` :685, `CutPicker.range` :233);
+  - **the effect on score denominators** per `AverageRule.keySql` (:38), the round's own rule
+    highlighted:
+    - **Rated:** none now; later the denominator is the ratings received;
+    - **Assigned:** trimmed files with ≥ 1 rating rise, filled files with ≥ 1 rating fall until
+      rated, each counted;
+    - **Sum and yes/no:** uneven coverage for the files above and short, counted;
+    - a partly rated criteria vote is kept: a row under Assigned, not rated under Rated.
+- **Stale previews:** the POST carries `from`, the jury signature (`RoundRebalanceService.signature`)
+  and a digest (row count, rated count). If any changed, read under the round's lock, the page is
+  shown again with fresh figures (the `JuryChanged` and `preview-confirm.js` pattern).
+- **Entry:** in PR 1 the stat table's "Jurors per file: N — Change…" (`roundStatTable.scala.html`
+  :32, :70, :165) links the preview. The full jury page is PR 2.
+
+## 5. Authorization
+
+- Every action: `withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true))` plus
+  `withAdminRound` (`Secured.administersRound`, `inContest`), as `RoundJurorsController` :32-180.
+- The preview is read-only for organizers: the figures only, no button.
+- POSTs carry CSRF.
+- **Negative tests:** a juror 403, an organizer's POST 403; another contest's admin, and another
+  contest's round under one's own contest; a series admin below their start year; an inactive
+  membership; signed out; no CSRF 403; the GETs write nothing; a retired contest; finalized or
+  cancelled rounds.
+- `security.StructuralWritesSpec` lists the new raw `DELETE FROM vote`
+  (`RoundRebalanceHandler.scala#quorumTrim`: `lockRun`, then `requireRounds`).
+
+## 6. Tests
+
+`RoundQuorumPlanSpec` (pure), `RoundQuorumJobSpec`, `RoundQuorumAuthorizationSpec`.
+
+1. **2 → 1:** F1 rated by A and B: both kept, counted above; F2 rated by A with B open: B's row
+   removed; F3 both open: one removed, the stopped juror's first; F4 a partly rated criteria vote:
+   kept; a rating landing before the lock (a `beforeLock` hook): kept; aside rows untouched.
+2. **1 → 3:** exactly 3 rows per file, no duplicate (page, juror); a stopped juror's open row
+   counts; with conflicts of interest kept, a file authored by juror C reaches 2 and is reported
+   "author is a juror"; an inactive membership is reported; N above the jurors is refused; 0 ↔ 2.
+3. **Counts and scores:** fixture rounds for Rated, Assigned, Sum, yes/no and criteria; the
+   predicted per-rule changes equal the actual `keySql` keys before and after; `RoundCounts.drift`
+   empty.
+4. **Pause and recovery:** `round_paused` during the job; Cancel while queued changes nothing, and
+   after commit is refused; a failure in trim window 2 releases the round as it was, and Retry ends
+   equal to an uninterrupted run; the half-applied refusals across all callers; Abandon on a round
+   finalized meanwhile; the change log entries; the author rule in the top-up tick.
+
+## As built
+
+*To be filled in when PR 1 is built.*
