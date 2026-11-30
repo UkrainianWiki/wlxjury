@@ -202,10 +202,12 @@
 
     /** Text as text to a spreadsheet: one that starts with a formula character, or with
       * whitespace and then `= + - @`, gets a leading `'`. [[writeRow]] and [[write]] pass every
-      * non-numeric cell through it.
+      * non-numeric cell through it. A text that starts with `'` gets one too (as Montage's guard does), so
+      * that removing one guard `'` reads every text back exactly (`services.distribution.RoundListCsv.unguard`,
+      * R6a: `'@Beach.jpg` is written `''@Beach.jpg`, not taken for a guarded `@Beach.jpg`).
       */
     def text(cell: String): String = {
-      val formula = cell.headOption.exists(FormulaStarts.contains) ||
+      val formula = cell.headOption.exists(c => FormulaStarts.contains(c) || c == '\'') ||
         cell.headOption.exists(_.isWhitespace) && cell.dropWhile(_.isWhitespace).headOption.exists("=+-@".contains(_))
       if (formula) "'" + cell else cell
     }

@@ -64,6 +64,19 @@ object CategoryLinkJdbc extends SQLSyntaxSupport[CategoryLink] {
         .batch(pageIds.map(id => Seq(categoryId, id)): _*)
         .apply()
 
+  /** [[linkIgnore]], counting the links it added (R6a, a round's "Also add these files to the contest's
+    * files"): the inserts' own count, so two transactions linking the same file count it once (the second's
+    * insert waits for the first's and skips it), never a count read before them. Multi-row statements of
+    * [[LinkRows]] pages, in page id order.
+    */
+  def linkCounted(categoryId: Long, pageIds: Seq[Long])(implicit session: DBSession): Int =
+    pageIds.distinct.sorted.grouped(LinkRows).map { ids =>
+      val rows = sqls.csv(ids.map(id => sqls"($categoryId, $id)"): _*)
+      sql"INSERT IGNORE INTO category_members (category_id, page_id) VALUES $rows".update.apply()
+    }.sum
+
+  val LinkRows = 1000
+
   /** Whether contest `contestId`'s own list may be started from category `id` ([[copyIgnore]]):
     * it exists, has a title ([[CategoryJdbc.isBlank]]) and no other contest has it, as the old
     * code would have given it: as its category; as its source (`images`, which set the category of

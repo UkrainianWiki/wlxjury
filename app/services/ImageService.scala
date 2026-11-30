@@ -182,10 +182,8 @@ object ImageService {
         val switch = !current.contains(own)
         current.filter(_ => switch).foreach(from => CategoryLinkJdbc.copyIgnore(from, own, contestId))
         if (switch) setOwnCategory(contestId, own)
-        val before = ImageJdbc.linkedIn(own, pageIds)
-        val added = pageIds.distinct.filterNot(before)
-        CategoryLinkJdbc.linkIgnore(own, added)
-        ContestLink.Linked(own, added.size, switch)
+        // the links this transaction added, as its inserts count them (another fill's concurrent links not)
+        ContestLink.Linked(own, CategoryLinkJdbc.linkCounted(own, pageIds), switch)
       }
     }
 

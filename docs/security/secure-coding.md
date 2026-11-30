@@ -604,7 +604,8 @@ in place within V80's window); key rotation (P16) ends every session.
 
 **Rule.** Every export goes through `controllers.Csv`: `Csv.writeRow`/`Csv.write` pass each
 cell through `Csv.cell` (numbers as they are, other text through `Csv.text`, which prefixes `'`
-to a cell starting, after whitespace, with `= + - @`, tab or CR). Served by
+to a cell starting, after whitespace, with `= + - @`, tab or CR, and to one starting with `'`, so that an
+upload removing one `'` reads every exported text back exactly, `RoundListCsv.unguard`). Served by
 `Csv.download` (`GalleryController.csvStream` calls it). The writer is FastCSV's (#258), configured to
 write the bytes scala-csv wrote (`CsvFormatSpec`). An export's visibility is its page's: the
 round entries and list line exports (R6a) are the review page's, with no vote-derived column.

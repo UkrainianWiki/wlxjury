@@ -639,10 +639,12 @@ class RoundService @Inject() (
                     RoundSourceSnapshot.write(roundId, configured.contestId, createdBy.get, mode, sourceList)(s)
                   }
                   // what the filters and the caller's writes change, in the round's settings log
-                  // (RoundChanges), committed only with them and the job
+                  // (RoundChanges), committed only with them and the job; "Also add" for the list as the job's
+                  // params will have it: the round's source after the write above, a kept list source too
+                  val listSource = DistributionSource.currentSource(roundId)(s).exists(c => RoundSourceSnapshot.Checked(c._2))
                   RoundChanges.logged(roundId, createdBy, ContestChangeJdbc.RoundFiltersReapplied,
                     RoundChanges.Path.Reapply, topImagesBasis,
-                    toContest.logged(list = explicitSource.exists(RoundSourceSnapshot.Checked), extras = titles.nonEmpty)) {
+                    toContest.logged(list = listSource, extras = titles.nonEmpty)) {
                     Round.updateFilters(roundId, configured)(s)
                     // the caller's other changes (the form's name, score rule), committed only with the job
                     alsoWrite(s)
@@ -992,6 +994,14 @@ object RoundService {
   def latestFillJob(round: Round): Option[Job] =
     JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
       RoundDistributionHandler.Mode.Fill, DistributionSource.currentSource(round.getId).map(_._1))
+
+  /** The round's latest fill of any kind (of its source, or of extra files alone, which pins no version), done
+    * or not: the job whose "Also add these files to the contest's files" (R6a) the review page reports; the
+    * distribute a fill queues links nothing ([[RoundDistributionHandler.distributeParams]] drops the choice).
+    */
+  def latestAnyFill(round: Round): Option[Job] =
+    JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
+      RoundDistributionHandler.Mode.Fill)
 
   /** The round's jurors as the review page shows them, active and stopped ids
     * ([[services.distribution.RoundRebalanceService.signature]]'s form): its Distribute posts it back.

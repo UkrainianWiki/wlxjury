@@ -119,8 +119,9 @@ class RoundReviewController @Inject() (
             // the files its upload-date rule (V121) left out, as its latest fill counted them
             uploadsLeftOut = round.uploadWindow.flatMap(_ => RoundService.latestFillJob(round))
               .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads),
-            // "Also add these files to the contest's files" (R6a): what its latest job linked
-            toContest = job.map(j => RoundDistributionHandler.stateOf(j).passes)
+            // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
+            // distribute that fill queued, which links nothing)
+            toContest = RoundService.latestAnyFill(round).map(j => RoundDistributionHandler.stateOf(j).passes)
               .filter(p => p.toContest > 0 || p.toContestShared)
           )
           Secured.switchingContest(sessionUser, user)(
