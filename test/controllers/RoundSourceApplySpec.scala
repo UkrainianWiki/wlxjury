@@ -362,8 +362,9 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val code = status(result)
         val shown = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
         (code === CONFLICT) and (contentAsString(result) must contain("half applied")) and (snapshot(r) === before) and
-          // the page holds the form back, saying why
+          // the page holds the form back, saying why (its job failed with no reference: none shown)
           (shown must contain("id=\"round-source-apply-half-applied\"")) and
+          (Jsoup.parse(shown).getElementById("round-source-apply-half-applied").text must not(contain("reference"))) and
           (shown must not(contain("id=\"round-source-apply-form\"")))
       }
     }
@@ -373,12 +374,13 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
-        val job = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status,
-          params, state, error) VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
+        // a job number of five digits: shown as digits, never grouped ("12,345"), since it is passed on to root
+        val job = 12345L
+        DB.localTx(implicit s => sql"""INSERT INTO job (id, kind, contest_id, subject_type, subject_id, status,
+          params, state, error) VALUES ($job, ${RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
             ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
             '{"phase": "remove", "committed": true}',
-            ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ab12cd34")).encode})"""
-          .updateAndReturnGeneratedKey())
+            ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ab12cd34")).encode})""".update())
         def pages(email: String) = Seq(s"/admin/rounds/$r/review", s"/admin/rounds/edit?contestId=$contestId&id=$r")
           .map(p => Jsoup.parse(contentAsString(get(app, Some(email), p))))
         val Seq(review, form) = pages("admin@example.com")
@@ -392,7 +394,16 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (adminNotes.forall(n => n.contains("ask the tool's administrators") && n.contains(s"job $job") &&
             n.contains("reference ab12cd34")) must beTrue) and
           (rootNotes === adminNotes) and
-          (organizerReview.getElementById("round-review-source-half-applied") must beNull)
+          (organizerReview.getElementById("round-review-source-half-applied") must beNull) and
+          // the locked Filters point to the note, not to a review the round no longer waits for
+          (form.getElementById("round-filters-locked").text must contain("the note above")) and
+          // a failure with no reference: the job only, no "(reference …)"
+          {
+            DB.localTx(implicit s => sql"UPDATE job SET error = ${services.jobs.JobError(RoundMembershipHandler.VerifyKey,
+              Seq("1", "2", "3")).encode} WHERE id = $job".update())
+            val bare = note(pages("admin@example.com").head, "round-review-source-half-applied")
+            (bare must contain(s"giving them job $job.")) and (bare must not(contain("reference")))
+          }
       }
     }
 
@@ -468,22 +479,53 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "offer Preview again on an out-of-date list preview, posting its lines: a new list preview" in {
+    "offer Preview again on an out-of-date list preview, naming the preview, not posting its lines: a new list " +
+      "preview of the same lines, however long the list" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _) = setUp()
         val r = open.getId
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        // the two files and some thousands of lines Commons doesn't know: the form posts back none of them
+        val long = (TwoFiles +: (1 to 3000).map(i => s"File:Missing file number $i.jpg")).mkString("\n")
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(long): _*)) == SEE_OTHER)
         val pv = SourcePreview.latestPreview(r).get.id
         DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
         val form = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
           .getElementById("round-source-preview-again")
-        val fields = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value"))
-          .filterNot(_._1 == "csrfToken").toSeq
+        val fields = againFields(form.outerHtml)
         val code = status(post(app, Some("admin@example.com"), form.attr("action"), fields: _*))
         val newer = SourcePreview.latestPreview(r).get
-        (fields must contain("sourceMode" -> "list")) and (code === SEE_OTHER) and (newer.id must be_>(pv)) and
-          (RoundSourceSnapshot.proposedOf(newer.id).map(RoundSourceSnapshot.versionInput) must
-            beSome(TwoFiles))
+        (fields must contain("sourceMode" -> "list")) and (fields must contain(RoundSourcePreviewController.AgainPreviewField -> pv.toString)) and
+          (fields.map(_._1) must not(contain("sourceFileList"))) and
+          (fields.map(f => f._1.length + f._2.length).sum must be_<(2000)) and
+          (code === SEE_OTHER) and (newer.id must be_>(pv)) and
+          (RoundSourceSnapshot.proposedOf(newer.id).map(RoundSourceSnapshot.versionInput) must beSome(long))
+      }
+    }
+
+    "take a list's lines for Preview again only from a preview of the same round, for those who may preview it" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val juror = User.findByEmail("juror@example.com").head
+        val other = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Other"), contestId, active = true),
+          Seq(juror.getId)).getId
+        require(status(post(app, Some("admin@example.com"), submit(other), listed(TwoFiles): _*)) == SEE_OTHER)
+        val otherPv = SourcePreview.latestPreview(other).get.id
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
+        val fields = againFields(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        val before = snapshot(r)
+        // another round's preview named: its lines are not taken, the list is empty, refused
+        val foreign = fields.filterNot(_._1 == RoundSourcePreviewController.AgainPreviewField) :+
+          (RoundSourcePreviewController.AgainPreviewField -> otherPv.toString)
+        val foreignCode = status(post(app, Some("admin@example.com"), submit(r), foreign: _*))
+        def as(email: Option[String]) = status(post(app, email, submit(r), fields: _*))
+        (foreignCode === BAD_REQUEST) and
+          (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
+          (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
+          (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(None) === SEE_OTHER) and
+          (SourcePreview.latestPreview(r).map(_.id) must beSome(pv)) and (snapshot(r) === before)
       }
     }
   }
@@ -564,6 +606,12 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (form.attr("action") === submit(r)) and (snapshot(r) === before) and
           (organizer must contain("id=\"round-source-apply-out-of-date\"")) and
           (organizer must not(contain("round-source-preview-again"))) and
+          // "Preview again below" only where it is below
+          (doc.getElementById("round-source-apply-out-of-date").text must contain("Preview the change again below")) and
+          (Jsoup.parse(organizer).getElementById("round-source-apply-out-of-date").text must not(contain("below"))) and
+          // the Rounds list's jobs column says it, not "Done"
+          (Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds?contestId=$contestId")))
+            .select(".round-membership-out-of-date").text must contain("not applied: out of date")) and
           (review must contain("not applied, the round had changed since its preview")) and
           ((againCode, redirectLocation(again)) === (SEE_OTHER, Some(page(r, newer.id)))) and (newer.id must be_>(pv)) and
           (SourcePreview.proposedOf(newer, Round.findById(r).get).minMpx must beSome(1))

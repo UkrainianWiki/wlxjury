@@ -307,8 +307,10 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **Guide:** round-files.md "Changing the files of a running round" (`a-edit-source`, `a-apply-source`,
   `a-apply-voted`, `a-apply-reason`); round-review.md, round-create.md and statistics.md link it.
 - **List previews (after #256):** the apply takes a list preview as any other (A1's service and job promote its
-  proposed version); "Preview again" posts the proposed version's lines (`RoundSourceSnapshot.versionInput`), and is
-  not offered once a newer preview replaced that version. A half-applied round refuses the apply
+  proposed version); "Preview again" posts the preview's id (`againPreview`), not its lines: the POST reads the
+  proposed version's lines on the server (`RoundSourceSnapshot.versionInput`, a preview of the same round in its
+  contest only), so a list longer than the form may be (#258's limit) previews again too; it is not offered once a
+  newer preview replaced that version. A half-applied round refuses the apply
   (`round.membership.half.applied`, A1's service), shown on the preview page.
 - **Review of #262:** an abandoned apply shows as such on the review page's line and holds the preview (no form
   again); the form is held back, with the half-applied message, while the round's latest source edit is half
@@ -364,3 +366,9 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **An admin who is a juror of the open round (F26, the source link):** `sourceEditState` gives them
   `SourceEditState.Juror`: in place of the link, `round.source.edit.juror` (another admin, or root, changes its source
   and filters). The rule (own votes only) is unchanged; the quorum link's half is #261's (G2).
+- **G1's review:** a job's number goes into the messages as digits (`SourceEditState.HalfApplied.message`: MessageFormat
+  would group a `Long`, "12,345", and the admin passes it on to root); a failure without a reference uses the
+  `.noref` keys instead of "(reference -)"; the out-of-date apply's "Preview the change again below"
+  (`round.source.apply.state.out.of.date.again`, or `.edit` for "Edit source and filters…") only when the banner
+  offers it; the locked Filters of a half-applied round, or of an admin who is a juror of the open round, point to the
+  note beside the source (`round.filters.locked.source.note`).

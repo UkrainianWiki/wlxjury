@@ -182,6 +182,24 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "show an apply that ended out of date by its own line, with its reason (R4, F20)" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        scalikejdbc.DB.localTx { implicit s =>
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundFiltersReapplied,
+            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1,
+              "path" -> RoundChanges.Path.SourceEditOutOfDate, "outOfDate" -> Seq("round.source.preview.stale.votes")),
+            comment = Some("Late"))
+        }
+        val line = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
+          .select("#round-setting-changes li.round-setting-change").first
+        (line.attr("data-path") === RoundChanges.Path.SourceEditOutOfDate) and
+          (line.text must contain("Round 1: a change of files by admin@example.com was not applied")) and
+          (line.text must not(contain("filters re-applied"))) and (line.select(".round-change-reason").text === "Reason: Late")
+      }
+    }
+
     "keep a juror's entry on its statistics however many settings entries follow it (a limit each)" in {
       testDbApp { app =>
         val round = setUp()

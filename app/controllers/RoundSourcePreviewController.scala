@@ -223,29 +223,39 @@ class RoundSourcePreviewController @Inject() (
     * taken from the request; a field the page did not post (a disabled one) is none.
     */
   private def bind(stored: Round)(implicit request: Request[AnyContent]): Form[EditRound] = {
-    val asPosted = editRoundForm.bindFromRequest().data.filter { case (k, _) => isFilterKey(k) }
+    val all = editRoundForm.bindFromRequest().data
+    val asPosted = all.filter { case (k, _) => isFilterKey(k) }
+    val noList = !asPosted.get("sourceFileList").exists(_.trim.nonEmpty)
+    // "Preview again" of a list preview: its lines from that preview's stored proposed version, named by the preview's
+    // id (never posted back: a list may be longer than the form may be); a preview of this round in its contest only
+    lazy val againList = all.get(AgainPreviewField).flatMap(_.toLongOption).flatMap(JobJdbc.findById(_))
+      .filter(isPreviewOf(_, stored)).flatMap(j => RoundSourceSnapshot.proposedOf(j.id)).map(RoundSourceSnapshot.versionInput)
     // the kept saved list (R6a: too long for the form) with an empty box: the round's current version's, read here
-    val posted = if (asPosted.get(RoundController.SourceListKeptField).contains("true") &&
-        !asPosted.get("sourceFileList").exists(_.trim.nonEmpty))
+    val posted = if (asPosted.get(RoundController.SourceListKeptField).contains("true") && noList)
       RoundSourceSnapshot.inputOf(stored.getId).fold(asPosted)(saved => asPosted.updated("sourceFileList", saved))
+    else if (asPosted.get("sourceMode").contains("list") && noList && all.contains(AgainPreviewField))
+      againList.fold(asPosted - RoundController.SourceListKeptField)(lines =>
+        (asPosted - RoundController.SourceListKeptField).updated("sourceFileList", lines))
     else asPosted - RoundController.SourceListKeptField
     editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
   }
 
-  /** The preview's own source and filters as the form posts them (its proposed settings, its source mode; a list's
-    * lines from its proposed version, V120), for "Preview again" on an out-of-date preview: the POST takes these, as
-    * it takes the form's ([[bind]]). None for a list whose proposed version is gone (a newer preview replaced it):
-    * "Edit source and filters…" then.
+  /** The preview's own source and filters as the form posts them (its proposed settings, its source mode), for
+    * "Preview again" on an out-of-date preview: the POST takes these, as it takes the form's ([[bind]]). A list's lines
+    * are not among them: the preview's id ([[AgainPreviewField]]) names its proposed version (V120), whose lines
+    * [[bind]] reads on the server, so a list longer than the form may be previews again too. None for a list whose
+    * proposed version is gone (a newer preview replaced it): "Edit source and filters…" then.
     */
   private def againFields(round: Round, job: Job): Option[Seq[(String, String)]] = {
     val proposed = SourcePreview.proposedOf(job, round)
     val mode = SourcePreview.sourceModeOf(job)
-    val list = if (mode.contains("list")) RoundSourceSnapshot.proposedOf(job.id).map(RoundSourceSnapshot.versionInput) else None
-    Option.when(!mode.contains("list") || list.isDefined) {
+    val list = mode.contains("list")
+    Option.when(!list || RoundSourceSnapshot.proposedOf(job.id).isDefined) {
       val form = editRoundForm.fill(EditRound(proposed.copy(topImages = proposed.topImages.filter(_ > 0)), Nil, None,
-        sourceMode = mode, sourceFileList = list))
-      (form.data.toSeq.filter { case (k, _) => isFilterKey(k) && k != "sourceControlsShown" } ++
-        Seq("sourceControlsShown" -> "true", "sourcePreview" -> "true")).sortBy(_._1)
+        sourceMode = mode, sourceFileList = None))
+      (form.data.toSeq.filter { case (k, _) => isFilterKey(k) && k != "sourceControlsShown" && k != "sourceFileList" } ++
+        Seq("sourceControlsShown" -> "true", "sourcePreview" -> "true") ++
+        Option.when(list)(AgainPreviewField -> job.id.toString)).sortBy(_._1)
     }
   }
 
@@ -459,6 +469,11 @@ object RoundSourcePreviewController {
     "topImages", "topBinaryOrder", "category", "excludeCategory", "categoryClause", "regions", "monuments", "minImageSize",
     "minMpx", "mediaType", "specialNomination", "excludeRounds", "excludeCoi")
 
+  /** "Preview again" of a list preview: the preview whose proposed version's lines are previewed again (read on the
+    * server, never posted back).
+    */
+  val AgainPreviewField = "againPreview"
+
   /** The apply form's id in `form_refused` lines. */
   val ApplyFormId = "round_source_apply"
 
@@ -542,7 +557,23 @@ object SourceEditState {
     * the link (F23, Q4: if a Retry can't finish it, the tool's administrators, root, can abandon it).
     */
   final case class HalfApplied(job: Job) extends SourceEditState {
-    def reference: String = job.failure.flatMap(_.reference).getOrElse("-")
+    /** The job's failure's logged reference, if it has one. */
+    def reference: Option[String] = job.failure.flatMap(_.reference)
+
+    /** The message key and arguments: the round's number, the job's number as digits (no grouping: it is passed on
+      * to root as it reads), and the reference when there is one.
+      */
+    def message(roundNumber: Long): (String, Seq[Any]) = HalfApplied.message("round.membership.half.applied.state",
+      roundNumber, job)
+  }
+
+  object HalfApplied {
+    /** `key` (with the job and its reference) or `key.noref` (with the job only): the job's number as digits. */
+    def message(key: String, roundNumber: Long, job: Job): (String, Seq[Any]) =
+      job.failure.flatMap(_.reference) match {
+        case Some(ref) => (key, Seq(roundNumber, job.id.toString, ref))
+        case None      => (key + ".noref", Seq(roundNumber, job.id.toString))
+      }
   }
 }
 
