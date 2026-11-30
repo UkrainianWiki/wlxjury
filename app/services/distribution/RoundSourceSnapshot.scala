@@ -115,11 +115,15 @@ object RoundSourceSnapshot {
   /** The page id the line gives: None if it gives none, Some(None) if what it gives is no page id (not
     * a whole number above 0: `1.49673E+08`, `149,673`), Some(Some(id)) otherwise.
     */
-  def givenId(raw: String): Option[Option[Long]] = raw.lastIndexOf(GivenIdMarker) match {
+  def givenId(raw: String): Option[Option[Long]] =
+    givenIdText(raw).map(cell => Option.when(PageIdPattern.matches(cell))(cell.toLong).filter(_ > 0))
+
+  /** What the line gives as its page id, as entered (trimmed), a page id or not (`1.49673E+08`); None if it
+    * gives none.
+    */
+  def givenIdText(raw: String): Option[String] = raw.lastIndexOf(GivenIdMarker) match {
     case -1 => None
-    case at =>
-      val cell = raw.substring(at + GivenIdMarker.length).trim
-      Some(Option.when(PageIdPattern.matches(cell))(cell.toLong).filter(_ > 0))
+    case at => Some(raw.substring(at + GivenIdMarker.length).trim)
   }
 
   /** The line's file title; none for a line whose given page id is no page id (`unreadable`). */
@@ -314,6 +318,9 @@ object RoundSourceSnapshot {
 
     /** The page id the line gives (an uploaded CSV's `file_id`), if it is one. */
     def givenPageId: Option[Long] = givenId(submitted).flatten
+
+    /** The `file_id` the line gives as entered, a page id or not ([[BadId]]); empty if it gives none. */
+    def givenIdText: String = RoundSourceSnapshot.givenIdText(submitted).getOrElse("")
 
     /** Its outcome, with the two a line giving a page id may have ([[DerivedOutcomes]]): `mismatch`, a
       * name whose file Commons gives under another page id (stored as `unresolved` with that page id: an

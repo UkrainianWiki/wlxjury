@@ -92,7 +92,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
             Some((Option.when(window.size == Csv.Chunk)(window.last.number), window))
           }(blocking)
         }.mapConcat(_.map { line =>
-          Seq(line.number, line.name, line.givenPageId.fold("")(_.toString), line.outcome, line.status,
+          // the file_id as given, also one that is no page id (`badid`)
+          Seq(line.number, line.name, line.givenIdText, line.outcome, line.status,
             messages(line.statusKey), line.file.fold("")(_.title), line.file.map(_.pageId).orElse(
               Option.when(line.shownOutcome == RoundSourceSnapshot.Mismatch)(line.pageId).flatten).fold("")(_.toString))
         })

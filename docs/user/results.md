@@ -126,4 +126,4 @@ for a file list the file's **list_line** and **list_status** there, and a disqua
 
 The file can be uploaded as another round's [file list](round-files.md#a-file-list-csv): its filename and
 file_id columns are read, the others are ignored. Cells that start with a character that a spreadsheet
-would read as a formula get a `'` in front, which an upload removes again.
+would read as a formula, or with `'`, get a `'` in front, which an upload removes again.

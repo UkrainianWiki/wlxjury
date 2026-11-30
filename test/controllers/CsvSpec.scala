@@ -142,6 +142,12 @@ class CsvSpec extends Specification {
         "-1,-2.5,-1,-0.5,'-x,'+1,'@a,' -1,a-b,\r\n") and
         (Csv.text("") === "") and (Csv.text("a =b") === "a =b") and (Csv.text("-5") === "'-5")
     }
+
+    "guard a text that starts with ', so that removing one guard reads every text back (#258)" in {
+      val texts = Seq("'@Beach.jpg", "'=x", "''", "'", "'s-Hertogenbosch.jpg", "=x", "@x", " =x", "a'b")
+      (texts.map(Csv.text) === Seq("''@Beach.jpg", "''=x", "'''", "''", "''s-Hertogenbosch.jpg", "'=x", "'@x", "' =x",
+        "a'b")) and (texts.map(t => services.distribution.RoundListCsv.unguard(Csv.text(t))) === texts)
+    }
   }
 
   "add bom" should {

@@ -19,11 +19,13 @@ import scala.util.control.NonFatal
   *    cell, `filename`, is read as a list after its header (a name may hold a comma); a header with empty
   *    cells after it (a spreadsheet's stray columns) is read as columns.
   *  - **Without one:** one file name or Commons link per line, as pasted; a line that is one quoted CSV
-  *    cell is that cell. A first line with several cells that is no file name (no extension at its end) is
-  *    refused: it looks like a header without a `filename` column.
+  *    cell is that cell, and one whose opening quote is never closed is refused ([[UnclosedKey]], its row).
+  *    A first line with several cells that is no file name (no extension at its end) is refused: it looks
+  *    like a header without a `filename` column.
   *
-  * A cell that starts with `'` before a character a spreadsheet reads as a formula has that `'` removed,
-  * so that a CSV this tool wrote (`controllers.Csv.text`, Montage's downloads alike) reads back unchanged.
+  * A cell that starts with `'` before a character the formula guard protects (a formula's, or `'`) has that
+  * one `'` removed, so that a CSV this tool wrote (`controllers.Csv.text`, Montage's downloads alike) reads
+  * back unchanged ([[unguard]]).
   * The bytes are UTF-8 (a BOM ignored), or UTF-16 with its BOM; anything else is refused, never guessed.
   * A refusal is a message key ([[Refused]]), never a parser's text.
   *
@@ -128,18 +130,21 @@ object RoundListCsv {
   /** The list's text being written, a line per row; false from [[add]] past the list's limits. */
   private final class ListText {
     private val text = new java.lang.StringBuilder
-    private var rows = 0
+    private var count = 0
     private var named = 0
 
     def add(line: String): Boolean = {
-      if (rows > 0) text.append('\n')
+      if (count > 0) text.append('\n')
       text.append(line)
-      rows += 1
+      count += 1
       if (line.trim.nonEmpty) named += 1
       named <= RoundSourceSnapshot.MaxLines && text.length <= RoundSourceSnapshot.MaxChars
     }
 
     def result: String = text.toString
+
+    /** The rows added so far. */
+    def rows: Int = count
   }
 
   /** UTF-8 (its BOM dropped later), or UTF-16 by its BOM; strictly, a byte that isn't refused. */
@@ -230,14 +235,18 @@ object RoundListCsv {
     Iterator.iterate(e)(_.getCause).takeWhile(_ != null).take(5)
       .exists(t => Option(t.getMessage).exists(_.startsWith("Unclosed quoted field")))
 
-  /** The lines of a file without columns (after `first`, if given, its first line with text). */
+  /** The lines of a file without columns (after `first`, if given, its first line with text), each numbered as
+    * its row (the rows before it, a header's and blank ones, already in `out`).
+    */
   private def listLines(first: Option[String], lines: Lines, out: ListText): Either[Refused, String] = {
-    @scala.annotation.tailrec
-    def rest(): Either[Refused, String] =
-      if (!lines.hasNext) Right(out.result)
-      else if (out.add(line(lines.next()))) rest()
-      else Left(tooLong)
-    first.fold(rest())(f => if (out.add(line(f))) rest() else Left(tooLong))
+    val all = first.iterator ++ lines
+    var refused: Option[Refused] = None
+    while (refused.isEmpty && all.hasNext)
+      line(all.next(), out.rows + 1) match {
+        case Right(text) => if (!out.add(text)) refused = Some(tooLong)
+        case Left(r)     => refused = Some(r)
+      }
+    refused.toLeft(out.result)
   }
 
   private def withoutHeader(blank: Int, firstLine: String, lines: Lines, out: ListText): Either[Refused, String] = {
@@ -255,11 +264,22 @@ object RoundListCsv {
   private def looksLikeFileName(line: String): Boolean =
     FileExtension.findFirstIn(line.trim.stripPrefix("\"").stripSuffix("\"").trim).isDefined
 
-  /** A list line of a file without columns: one quoted CSV cell as that cell, else the line as it is. */
-  private def line(text: String): String = {
+  /** A list line of a file without columns, row `row`: one quoted CSV cell as that cell, else the line as it is
+    * (a quote inside a name, or after its start, is the name's). A line that opens a quote and never closes it
+    * is refused ([[UnclosedKey]], its row), as in a file with columns: never read as its raw text.
+    */
+  private def line(text: String, row: Int): Either[Refused, String] = {
     val trimmed = text.trim
-    val cell = if (trimmed.startsWith("\"")) cells(trimmed, ',').collect { case Seq(only) => only } else None
-    clean(cell.getOrElse(trimmed))
+    if (!trimmed.startsWith("\"")) Right(clean(trimmed))
+    else
+      try Right(clean(reader(',').ofSingleCsvRecord(handler(), trimmed).getFields.asScala.toSeq match {
+        case Seq(only) => only
+        case _         => trimmed
+      }))
+      catch {
+        case NonFatal(e) if unclosedQuote(e) => Left(Refused(UnclosedKey, Seq(row)))
+        case NonFatal(_)                     => Right(clean(trimmed))
+      }
   }
 
   /** A line of a file without columns: trimmed, without a formula guard's `'` (a tab stays: a pasted
@@ -273,9 +293,10 @@ object RoundListCsv {
   /** What `'` guards in a spreadsheet cell: this tool's `Csv.text` and Montage's guard. */
   private val Guarded: Set[Char] = Set('=', '+', '-', '@', '\'', '\t', '\r')
 
-  /** A cell without the formula guard's leading `'` ([[controllers.Csv.text]]: before `= + - @`, a tab or a
-    * CR, or before white space and one of `= + - @`; Montage also guards a `'`). A real name starting so
-    * loses its `'`; such names are rare, and reading back a download matters more.
+  /** A cell without the formula guard's leading `'` ([[controllers.Csv.text]]: before `= + - @`, `'`, a tab or a
+    * CR, or before white space and one of `= + - @`; Montage's guard alike): exactly one removed, so a text this
+    * tool wrote reads back as it was (`'@Beach.jpg` written `''@Beach.jpg`). A name typed into a spreadsheet as
+    * `'=x` (no guard of ours) loses its `'`; such names are rare, and reading back a download matters more.
     */
   def unguard(cell: String): String =
     if (cell.length > 1 && cell.head == '\'' && (Guarded(cell(1)) ||

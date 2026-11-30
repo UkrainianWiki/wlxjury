@@ -445,7 +445,8 @@ job's params (a Retry repeats it) and in the change log. The guide explains the 
   re-apply reads it again. Refusals are message keys at the list (`round.source.csv.*`), never parser text;
   a typed list besides a file is refused (`round.source.csv.both`), the round's saved list on a re-apply
   form excepted (read only for a round the user administers). The formula guard of `Csv.text` (and
-  Montage's) is removed from a cell on reading, so an export uploads unchanged.
+  Montage's) is removed from a cell on reading, exactly one `'`, so an export uploads unchanged: the guard
+  also prefixes a text that starts with `'` (`'@Beach.jpg` is written `''@Beach.jpg`; CodeRabbit on #258).
 - **Outcomes:** the resolve step compares a given `file_id` with the page id Commons gives for the name: a
   disagreement is stored as `unresolved` with Commons' page id (an unresolved line otherwise has none) and
   shown as **file_id doesn't match** (`RoundSourceSnapshot.Mismatch`); a `file_id` that is no whole number

@@ -67,6 +67,15 @@ class RoundListCsvSpec extends Specification {
       lines(written).map(_._2) === names
     }
 
+    "read back exactly a name starting with ', '= or = that an export wrote, one guard removed (#258)" in {
+      val names = Seq("'@Beach.jpg", "'=x.jpg", "=x.jpg", "'Quoted.jpg", "''.jpg")
+      val written = (Seq("filename", "file_id") +: names.zipWithIndex.map { case (n, i) => Seq(n, (i + 1).toString) })
+        .map(Csv.writeRow).mkString
+      // the entries export's filename column, then re-uploaded as one
+      (written must contain("''@Beach.jpg,1")) and (lines(written).map(_._2) === names) and
+        (lines(Csv.writeRow(Seq("filename")) + names.map(n => Csv.writeRow(Seq(n))).mkString).map(_._2) === names)
+    }
+
     "refuse a header with only file_id, and a first row of columns without filename" in {
       (refused(utf8("file_id\n101\n")) must beSome(RoundListCsv.NoNameKey)) and
         (refused(utf8("title,author\nA.jpg,X\n")) must beSome(RoundListCsv.NoColumnKey)) and
@@ -139,6 +148,19 @@ class RoundListCsvSpec extends Specification {
 
     "take a first line with commas that ends in a file extension" in {
       lines("File:Kyiv, old town.jpg\nB.jpg") === Seq((1, "File:Kyiv, old town.jpg", None), (2, "B.jpg", None))
+    }
+
+    "refuse a line that opens a quote and never closes it, naming its row; a quote inside a name kept (#258)" in {
+      (RoundListCsv.toList(utf8("File:A.jpg\n\n\"File:Broken.jpg\nC.jpg\n")) must
+        beLeft(RoundListCsv.Refused(RoundListCsv.UnclosedKey, Seq(3)))) and
+        (RoundListCsv.toList(utf8("\"File:Broken.jpg\n")) must beLeft(RoundListCsv.Refused(RoundListCsv.UnclosedKey, Seq(1)))) and
+        // a file headed by only filename alike
+        (RoundListCsv.toList(utf8("filename\nA.jpg\n\"Broken.jpg\n")) must
+          beLeft(RoundListCsv.Refused(RoundListCsv.UnclosedKey, Seq(3)))) and
+        (lines("File:The \"Best\".jpg\n\"Kyiv, old town.jpg\"\n\"A.jpg\",x\n") ===
+          Seq((1, "File:The \"Best\".jpg", None), (2, "Kyiv, old town.jpg", None), (3, "\"A.jpg\",x", None))) and
+        (lines("filename\nFile:The \"Best\".jpg\n\"Kyiv, old town.jpg\"\n") ===
+          Seq((2, "File:The \"Best\".jpg", None), (3, "Kyiv, old town.jpg", None)))
     }
   }
 

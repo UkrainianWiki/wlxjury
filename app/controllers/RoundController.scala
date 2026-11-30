@@ -553,15 +553,17 @@ class RoundController @Inject() (
     withAuthOn(blocking, parser = Some(formFiles(RoundSourceController.MaxFormBytes, onUnAuthenticated,
         RoundController.uploadedFields)))(
         rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
+      // an uploaded CSV file (R6a): its rows as the list box's text, or its refusal at the list
+      def withList = RoundController.withUploadedList(request, id =>
+        Round.findById(id).filter(r => contestPermission(User.ADMIN_ROLES, Some(r.contestId))(user))
+          .flatMap(r => RoundSourceSnapshot.inputOf(r.getId)))
       RoundController.submitToken(request).flatMap(t => Round.findBySubmitToken(t).map(t -> _)) match {
-        case Some((token, saved)) => savedAgain(user, token, saved)
+        // hashed as its save hashed it: an uploaded file's rows as the list box's text
+        case Some((token, saved)) => savedAgain(user, token, saved)(withList._1)
         case None =>
-          // an uploaded CSV file (R6a): its rows as the list box's text, or its refusal at the list
-          val (withList, refusal) = RoundController.withUploadedList(request, id =>
-            Round.findById(id).filter(r => contestPermission(User.ADMIN_ROLES, Some(r.contestId))(user))
-              .flatMap(r => RoundSourceSnapshot.inputOf(r.getId)))
+          val (listed, refusal) = withList
           // a long list parsed once by the form's checks, the service's and the save (R6a)
-          RoundSourceSnapshot.withParseMemo(bindAndSave(user, refusal)(withList))
+          RoundSourceSnapshot.withParseMemo(bindAndSave(user, refusal)(listed))
       }
     }
 
@@ -647,22 +649,23 @@ class RoundController @Inject() (
             // refusal next to the N list, which the picker loaded offers valid values only (§10.4)
             def topNRefused(r: Round, picker: services.CutPicker, refusal: services.TopNCandidates.Msg): Result =
               refusedForm(user, r,
-                editRoundForm.fill(editForm.copy(round = r))
-                  .withError("topImages", refusal.key, refusal.args: _*),
+                refilled(r).withError("topImages", refusal.key, refusal.args: _*),
                 Option.when(r.id.isEmpty)(RoundController.formToken(liveToken)).flatten,
                 cutPicker = Some(withCutLinks(user, r, picker, r.id)))
 
+            // the form as bound, for `r`; its saved list still kept on the server if it was (R6a)
+            def refilled(r: Round): Form[EditRound] =
+              RoundController.keptAgain(editRoundForm.fill(editForm.copy(round = r)), request)
+
             def filledWith(r: Round, message: String, args: Seq[Any]): Form[EditRound] =
-              editRoundForm
-                .fill(editForm.copy(round = r))
-                .withGlobalError(message, args: _*)
+              refilled(r).withGlobalError(message, args: _*)
 
             // the upload-date rule (V121, R3a) the form chose, as a window in the contest's timezone: a new
             // round's and a re-apply's (the form had the choice); a refusal: its field, key and arguments
             lazy val uploadResolved = EditRound.uploadWindowOf(editForm.uploadChoice, ContestJuryJdbc.findById(contestId))
             def uploadRefused(r: Round): Result = uploadResolved.left.toOption.fold(reRender(r, "error.invalid")) {
               case (field, key, args) =>
-                refusedForm(user, r, editRoundForm.fill(editForm.copy(round = r)).withError(field, key, args: _*),
+                refusedForm(user, r, refilled(r).withError(field, key, args: _*),
                   Option.when(r.id.isEmpty)(RoundController.formToken(liveToken)).flatten)
             }
 
@@ -1546,8 +1549,18 @@ object RoundController {
     * within the form's 2 MB). For the round form and the source edit page (R2b).
     */
   def withSavedList(form: Form[EditRound], saved: Option[String]): Form[EditRound] =
-    if (saved.exists(_.length > RoundSourceSnapshot.InlineChars))
-      form.copy(data = form.data - "sourceFileList" + (SourceListKeptField -> "true"))
+    if (saved.exists(_.length > RoundSourceSnapshot.InlineChars)) kept(form) else form
+
+  private def kept(form: Form[EditRound]): Form[EditRound] =
+    form.copy(data = form.data - "sourceFileList" + (SourceListKeptField -> "true"))
+
+  /** A refused save's form filled again from what it bound (`Form.fill`, which has no [[SourceListKeptField]]):
+    * kept as the request ([[withUploadedList]]'s) had it, so that a saved list kept on the server stays kept, not
+    * shown and not asked for again. The request keeps the flag only when the list was not replaced (no file, an
+    * empty box): the bound list is then the saved one.
+    */
+  def keptAgain(form: Form[EditRound], request: Request[AnyContent]): Form[EditRound] =
+    if (request.body.asFormUrlEncoded.flatMap(_.get(SourceListKeptField)).exists(_.contains("true"))) kept(form)
     else form
 
   /** The form was posted from a distributed round's source edit page (its hidden `sourcePreview` field, R2b). */

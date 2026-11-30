@@ -60,8 +60,10 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 
   Save it as UTF-8: in Excel, **Save as** and choose **CSV UTF-8** (a plain "CSV" from a Cyrillic Excel
   is Windows-1251); a file in another encoding is refused, with that advice, rather than read wrongly. A
-  quote that opens a cell and is never closed is refused, naming the row where it opened. A cell that starts with `'` before `=`, `+`, `-` or `@` loses that `'`: it is the guard a
-  spreadsheet export puts there, so a downloaded file uploads unchanged. The file's rows replace the
+  quote that opens a cell (or a line, in a file without a header row) and is never closed is refused,
+  naming the row where it opened. A cell that starts with `'` before `=`, `+`, `-`, `@` or another `'`
+  loses that one `'`: it is the guard a spreadsheet export puts there, so a downloaded file uploads
+  unchanged. The file's rows replace the
   box's lines, each numbered as its row in the file (the header is row 1), and go through the same
   check as typed lines; the box shows them if the form comes back with an error, so the file need not
   be chosen again, unless the list is too long to show there (then choose the file again). A saved list
