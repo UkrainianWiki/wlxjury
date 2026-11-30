@@ -31,7 +31,10 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   name, a title that leads to no file). A line with an old name of a renamed file counts as the file
   it was renamed to; a line naming a file listed already is a **Duplicate**. A file the tool has
   marked deleted on Commons is listed under **Not eligible** as **Marked deleted on Commons**, and
-  the round doesn't take it; re-applying a round in review looks its list up again. If a file's information
+  the round doesn't take it. With [upload dates](#a-upload-dates), a file uploaded outside them is
+  listed as **Not eligible: uploaded before the contest period** (or **after**), and one whose first
+  upload is not known yet as **Upload time unknown**; a later search for files looks such a file up
+  again; re-applying a round in review looks its list up again. If a file's information
   on Commons differs from what the tool stored, the list says so; the information found for the list
   is used. A list in which no line names a file can't be saved. A list whose files are all missing or
   not eligible leaves the round with no files, and it can't be distributed.
@@ -86,6 +89,32 @@ its extra files follow the existing add-files rules rather than becoming the sou
   leave out just these files, tick **Select all** at the top of the regions list.
 - **Minimum resolution (Mpx)** and **Minimum file size (MB)**: leave out small files.
 - **Special nomination**: only the files of one special nomination, for contests that have them.
+
+<a id="a-upload-dates"></a>**Upload dates** (under the filters): which files the round takes by when they were first
+uploaded to Commons. Choose one:
+
+- **No date rule**, the default: the upload time plays no part, as in rounds created before this
+  setting.
+- **Use contest upload dates**: the contest's upload period, as its admins set it on the contest's
+  files page ([Upload period](contest-files.md#a-upload-period)); the choice shows it. It can't be
+  chosen while the contest has none.
+- **Custom upload range**: a **First day** and a **Last day** of your own, read in the contest's
+  timezone.
+
+Both days are included: the period runs from midnight at the start of the first day to midnight at
+the end of the last day, in the contest's timezone (Europe/Kyiv unless the contest's admins changed
+it), summer time changes included. A file counts by its **first upload**, its oldest version on
+Commons, so a new version uploaded after the contest never makes an on-time file late. A file
+uploaded before the first day or after the last day is not taken. A file whose first upload the
+tool doesn't know yet is not taken either: it is counted as **Upload time unknown**, not as late, and
+every later search for files ("Distribute new files", re-applying the filters) asks Commons again,
+taking the file once its first upload is known and within the dates. There is no way to take a file
+these dates leave out. The rule applies to every source, a file list and **Add extra files** included.
+
+The round saves the dates it applies when it is saved: changing the contest's period or timezone
+later doesn't change a saved round. Re-applying a round in review with **Use contest upload dates**
+takes the contest's dates as they are then; the form says when they differ from the round's. Once
+the round is distributed, its rule is shown but can't be changed on the form.
 
 While a round waits for review and has no votes, its source and filters can be changed and
 re-applied. Re-applying a list round looks its list up again, so files that were not eligible are

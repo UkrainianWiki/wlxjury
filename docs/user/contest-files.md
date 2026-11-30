@@ -70,6 +70,23 @@ page.
 
 <img src="images/admin-contest-images.png" alt="The page for importing the contest's files" width="1280">
 
+<a id="a-upload-period"></a>
+## The upload period
+
+> **For admins and root.** The section **Upload period** is on the page for importing the
+> contest's files, below the import.
+
+The **upload period** is the days on which the contest's files had to be first uploaded to Commons:
+a **First day** and a **Last day**, both included, and the contest's **Timezone**, in which the days
+start and end at midnight (for example `Europe/Kyiv`, the default; the box suggests the names). Fill
+both days, or leave both empty for no period; the last day can't be before the first. **Save upload
+period** saves them.
+
+A round uses the period only when its [Upload dates](round-files.md#a-upload-dates) are set to
+**Use contest upload dates**, and takes it when the round is saved. Changing the period or the
+timezone later doesn't change a saved round: a new round, or re-applying a round's filters while it
+is held in review, takes the new values. Contests created before this setting have no period.
+
 <a id="a-image-cache"></a>
 ## The local image cache
 
