@@ -134,8 +134,13 @@ object ImageService {
   /** The id of the contest's own category, added if it has none yet (the one call that adds a contest's
     * category: security.CategoryOwnershipGuardSpec).
     */
-  private def ownCategoryId(contestId: Long)(implicit session: DBSession): Long =
-    CategoryJdbc.findOrInsert(ImageService.ownCategory(contestId))
+  private def ownCategoryId(contestId: Long, attempts: Int = 2)(implicit session: DBSession): Long =
+    try CategoryJdbc.findOrInsert(ImageService.ownCategory(contestId))
+    catch {
+      // two transactions adding it at once (two rounds' fills linking files, R6a; an import): the second's
+      // insert waits for the first and fails on the unique title; the row is there now, read again
+      case _: java.sql.SQLIntegrityConstraintViolationException if attempts > 1 => ownCategoryId(contestId, attempts - 1)
+    }
 
   /** Makes the contest's own category `categoryId` its list of files (the one call that sets it). */
   private def setOwnCategory(contestId: Long, categoryId: Long)(implicit session: DBSession): Unit =
@@ -157,10 +162,13 @@ object ImageService {
     * files to the contest's files"): into its own category ([[ownCategory]]); a contest with none yet is
     * switched to its own first, as an import switches it ([[ImageService.importFilesWithList]]: the files
     * of its previous category copied), unless that copy is refused ([[ContestLink.Shared]]: the contest
-    * would lose its other files, so nothing is linked). In the caller's transaction (a round's fill step:
-    * the round and the files locked first; then `category`, the contest's row, `category_members`); the
-    * caller invalidates the region and country counts of the category after commit
-    * ([[RegionCountCache.invalidateCategory]]).
+    * would lose its other files, so nothing is linked). In the caller's transaction: a round's fill step,
+    * after the round and the files and before the round's `vote` and `round_image` rows; here `category` (its
+    * own, added if missing), `category_members` (the copy), the contest's row, `category_members` (the links)
+    * (db practices §7.1). The caller invalidates the region and country counts of the category after commit
+    * ([[RegionCountCache.invalidateCategory]]). Unlike an import, the files' country categories are not added
+    * (an import reads them from Commons with the files; these come from a round's lookup without them), so a
+    * linked file joins the contest's country counts and filters only once an import of the contest reads it.
     */
   def linkToContest(contestId: Long, pageIds: Seq[Long])(implicit session: DBSession): ContestLink =
     if (pageIds.isEmpty) ContestLink.Linked(0L, 0, switched = false)

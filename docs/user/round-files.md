@@ -17,9 +17,12 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 - **Previous round(s)** starts with the files of the earlier rounds you choose under it, with their
   vote filters and the cut (described below).
 - <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
-  Commons files outside the contest's files. Enter up to 1,000 non-empty lines (200,000 characters),
-  one file name or Commons link per line, in the box under the choice, and press **Save and find
-  matching files**. A list entered while another source is chosen is not used: the form asks you to
+  Commons files outside the contest's files. Enter up to 100,000 non-empty lines, one file name or
+  Commons link per line, in the box under the choice, and press **Save and find matching files**. The
+  box takes about 30,000 lines (the form sends at most 2 MB): for a longer list, upload it as a CSV
+  file (below); the form says so if a pasted list is too large. For all the files of a whole contest,
+  an international one included, choose **All contest files**, or **Category within contest files**,
+  rather than a list. A list entered while another source is chosen is not used: the form asks you to
   choose **File list** or remove the list. A round's saved list is the exception: re-applying a list
   round with another source chosen, its saved list still in the box, saves the other source. While the
   round's files are found, each line is looked up on Commons, and a file it names is taken if the
@@ -45,8 +48,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   place, and the review page lists it. Files already in the round stay.
 
   <a id="a-file-list-csv"></a>**A CSV file as the list.** Under the box, **Or upload a CSV file** takes a
-  file instead of typed lines, within the same limits (1,000 rows, and a file of at most 2 MB). The file
-  is one of:
+  file instead of typed lines: up to 100,000 rows that name a file, in a file of at most 10 MB (100,000
+  rows of file name and file_id are about 7 MB). The file is one of:
 
   - a table whose first row names its columns: a **filename** column (or **img_name**), with the file
     name with or without `File:`, a Commons link too, and optionally **file_id**, the file's Commons
@@ -55,17 +58,23 @@ you, and a round can't be saved without one. Each choice shows its own settings 
     [The round's files as CSV](results.md#o-round-entries)) is such a file;
   - one file name or Commons link per line, with no header row, as typed in the box.
 
-  Save it as UTF-8 (a spreadsheet's **CSV UTF-8**); a file in another encoding is refused rather than
-  read wrongly. A cell that starts with `'` before `=`, `+`, `-` or `@` loses that `'`: it is the guard a
+  Save it as UTF-8: in Excel, **Save as** and choose **CSV UTF-8** (a plain "CSV" from a Cyrillic Excel
+  is Windows-1251); a file in another encoding is refused, with that advice, rather than read wrongly. A
+  quote that opens a cell and is never closed is refused, naming the row where it opened. A cell that starts with `'` before `=`, `+`, `-` or `@` loses that `'`: it is the guard a
   spreadsheet export puts there, so a downloaded file uploads unchanged. The file's rows replace the
   box's lines, each numbered as its row in the file (the header is row 1), and go through the same
   check as typed lines; the box shows them if the form comes back with an error, so the file need not
-  be chosen again. A file with a typed list beside it is refused: clear the box or remove the file.
+  be chosen again, unless the list is too long to show there (then choose the file again). A saved list
+  too long to show stays as it is when the round's form is saved again, unless a new file replaces it. A file with a typed list beside it is refused: clear the box or remove the file.
 
   A row's **file_id** is checked: if Commons gives the row's file name another page id (a file deleted
   and uploaded again under the same name, a wrong row), the line is listed under **Not found** as
   **file_id doesn't match**, and the round doesn't take it. A file_id that is no whole number is
-  **file_id is not a page id**. The list's page has **Download the lines (CSV)**: each line's number, the
+  **file_id is not a page id**. A file_id doesn't make a line a duplicate by its name: two rows naming one
+  file are told apart by the page id Commons gives, so a wrong file_id on an earlier row doesn't hide a
+  later right one. The box shows a row's file_id after its name, separated by a tab and `file_id=`; a
+  typed or pasted line written that way is read the same, as the file's page id. The list's page has
+  **Download the lines (CSV)**: each line's number, the
   name and file_id as entered, its outcome and status, and the title and page id found.
 
   <a id="a-files-to-contest"></a>**Also add these files to the contest's files.** Under the list, and
@@ -78,7 +87,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   only (another contest's, an exception). The choice is kept with the round's search for files, so a
   retry does the same, and the round's change log records it. A contest whose files come from a
   category another contest uses too gets none added (the review page says so): import the contest's
-  files first, which gives it a list of its own.
+  files first, which gives it a list of its own. Files added this way aren't put in the contest's
+  countries (an import reads those from Commons): an international contest's country counts and filters
+  include them only once an import reads them from Commons.
 
 The filters add up: a file must pass all applicable filters. Leave a filter at its default to not
 use it. Filters are optional with every source: a round for all contest files may use any of them

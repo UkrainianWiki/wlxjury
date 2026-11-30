@@ -46,8 +46,18 @@ object RoundSourceSnapshot {
   val NotFound: Seq[String] = Seq("missing", "unresolved", "unreadable")
 
   /** A list's limits: its non-empty lines and its characters. */
-  val MaxLines = 1000
-  val MaxChars = 200000
+  val MaxLines = 100000
+  // an uploaded CSV file's list text (FormFileParser.MaxFileBytes); a typed or pasted list stays within the form's
+  // 2 MB (RoundSourceController.MaxFormBytes), about 30,000 lines
+  val MaxChars: Int = 10 * 1024 * 1024
+
+  /** The longest list the round form shows in its box (R6a): a longer one (an uploaded file's) would not fit
+    * the form's 2 MB when posted back; the form keeps it on the server instead (its `sourceListKept`).
+    */
+  val InlineChars = 500000
+
+  /** The lines a version's write inserts per JDBC batch. */
+  val InsertBatch = 1000
 
   /** A round's versions kept: its current one and the two before it (older ones go on a new save). */
   val KeptVersions = 3
@@ -132,17 +142,21 @@ object RoundSourceSnapshot {
 
   /** The list's non-empty lines: (line number, as submitted, outcome known on saving). A line with no
     * file title is `unreadable`, one with the title of an earlier line `duplicate`, the others
-    * `pending` (looked up by the round's fill).
+    * `pending` (looked up by the round's fill). A line that gives a page id (an uploaded CSV's `file_id`)
+    * is never a duplicate by its title, nor makes a later line one: its file is known only once the fill
+    * checks the id (a wrong id on an earlier line must not shadow a later right one), and the fill marks
+    * two lines naming one file a duplicate by its page id.
     */
   def parse(list: String): Seq[(Int, String, String)] = {
     val seen = scala.collection.mutable.Set.empty[String]
     lines(list).split("\n", -1).toSeq.zipWithIndex.collect {
       case (raw, index) if raw.trim.nonEmpty =>
         val title = titleOf(raw)
+        val byTitle = givenId(raw).isEmpty
         val outcome = title match {
-          case None                    => "unreadable"
-          case Some(t) if seen(t)      => "duplicate"
-          case Some(t)                 => seen.add(t); "pending"
+          case None                          => "unreadable"
+          case Some(t) if byTitle && seen(t) => "duplicate"
+          case Some(t)                       => if (byTitle) seen.add(t); "pending"
         }
         (index + 1, raw, outcome)
     }
@@ -172,9 +186,10 @@ object RoundSourceSnapshot {
     val rows = list.filter(_ => mode == "list").toSeq.flatMap(parse).map { case (line, raw, outcome) =>
       Seq(id, line, raw, outcome)
     }
-    if (rows.nonEmpty)
+    // a JDBC batch per InsertBatch lines (a list of up to MaxLines), in this transaction
+    rows.grouped(InsertBatch).foreach(batch =>
       SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
-        .batch(rows: _*).apply()
+        .batch(batch: _*).apply())
     val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId ORDER BY id DESC
                            LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
     if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update()
@@ -266,23 +281,32 @@ object RoundSourceSnapshot {
 
   /** A page of the version's lines of `show`, in order. */
   def linesPage(sourceId: Long, show: String, limit: Int, offset: Int): Seq[Line] = DB.readOnly { implicit s =>
-    sql"""SELECT i.line_number, i.submitted, i.outcome, i.page_id, f.checked_title, f.disposition, f.checked_info,
-                 f.local_info
-          $linesJoin WHERE i.source_id = $sourceId ${showing(show)}
-          ORDER BY i.line_number LIMIT $limit OFFSET $offset""".map { rs =>
-      val file = for (id <- rs.longOpt(4); title <- rs.stringOpt(5); disposition <- rs.stringOpt(6)) yield {
-        val checked = Json.parse(rs.stringOpt(7).getOrElse("{}")).as[Image](imageFormat)
-        val different = rs.stringOpt(8).exists(local => Json.parse(local).as[Image](imageFormat) != checked.copy(pageUrl = None))
-        File(id, title, disposition, checked, different)
-      }
-      Line(rs.int(1), rs.string(2), rs.string(3), file, rs.longOpt(4))
-    }.list()
+    sql"""SELECT $lineColumns $linesJoin WHERE i.source_id = $sourceId ${showing(show)}
+          ORDER BY i.line_number LIMIT $limit OFFSET $offset""".map(line).list()
   }
 
-  /** All of the version's lines, in order: its line report ([[RoundSourceController.report]]); a list has
-    * at most [[MaxLines]].
+  /** The version's next `limit` lines after line `after`, in order (its primary key's range): the line report's
+    * windows ([[controllers.RoundSourceController.report]], streamed, a list has up to [[MaxLines]]).
     */
+  def linesAfter(sourceId: Long, after: Int, limit: Int): Seq[Line] = DB.readOnly { implicit s =>
+    sql"""SELECT $lineColumns $linesJoin WHERE i.source_id = $sourceId AND i.line_number > $after
+          ORDER BY i.line_number LIMIT $limit""".map(line).list()
+  }
+
+  /** All of the version's lines, in order (specs; a page reads [[linesPage]], the report [[linesAfter]]). */
   def allLines(sourceId: Long): Seq[Line] = linesPage(sourceId, Show.All, MaxLines, 0)
+
+  private val lineColumns = sqls"""i.line_number, i.submitted, i.outcome, i.page_id, f.checked_title, f.disposition,
+    f.checked_info, f.local_info"""
+
+  private def line(rs: WrappedResultSet): Line = {
+    val file = for (id <- rs.longOpt(4); title <- rs.stringOpt(5); disposition <- rs.stringOpt(6)) yield {
+      val checked = Json.parse(rs.stringOpt(7).getOrElse("{}")).as[Image](imageFormat)
+      val different = rs.stringOpt(8).exists(local => Json.parse(local).as[Image](imageFormat) != checked.copy(pageUrl = None))
+      File(id, title, disposition, checked, different)
+    }
+    Line(rs.int(1), rs.string(2), rs.string(3), file, rs.longOpt(4))
+  }
 
   /** The first line of the version naming each file it found (found or renamed): the entries export's. */
   def lineOfFiles(sourceId: Long): Map[Long, Int] = DB.readOnly { implicit s =>

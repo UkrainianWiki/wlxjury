@@ -374,10 +374,11 @@ job's params (a Retry repeats it) and in the change log. The guide explains the 
 - **CSV upload** (bullet 1, the uploaded-CSV slice): the round form is `multipart/form-data`; its body is read
   by `controllers.FormFileParser` (`Secured.withAuthOn`'s new `parser`): url-encoded as before, multipart
   with its file parts in memory, never on disk (Play's default parser writes them to temporary files), given
-  to the action as url-encoded fields so every `asFormUrlEncoded` reader works; 2 MB for fields and file
-  together (`RoundSourceController.MaxFormBytes`, the error handler's 413 page above). `RoundController
+  to the action as url-encoded fields so every `asFormUrlEncoded` reader works; 2 MB for the fields
+  (`RoundSourceController.MaxFormBytes`) and 10 MB for a file (see Limits below), the error handler's 413
+  page above them. `RoundController
   .withUploadedList` turns the file into the list box's text (`services.distribution.RoundListCsv.toList`,
-  scala-csv 2.0.0, already a dependency): a header row naming `filename` (else `img_name`) and optionally
+  FastCSV 4.4.1, after the review): a header row naming `filename` (else `img_name`) and optionally
   `file_id`, comma, semicolon or tab separated (detected on the header), quotes, a BOM, CRLF, UTF-16 by its
   BOM; or a header-less list as typed (a single quoted cell unquoted); a first row of several columns without
   `filename` is refused, as is `file_id` alone (page ids alone aren't looked up: no Commons lookup by id in
@@ -416,6 +417,34 @@ job's params (a Retry repeats it) and in the change log. The guide explains the 
   state's 22-field limit); the creation's, re-apply's or edit's change log entry records the choice
   (`round.change.field.listToContest` / `extrasToContest`). The source edit page (R2b) has neither the file
   field nor the box yet.
+- **After review (#258): one CSV library, FastCSV 4.4.1** (the maintainer, 2026-11-30; MIT, no dependencies),
+  for reading and writing; scala-csv is no longer a direct dependency (scalawiki-wlx still brings 2.0.0 for its
+  own code). scala-csv's reader re-parsed an open quote's record for each line it joined (quadratic in a
+  2 MB file of short lines). `RoundListCsv` reads with FastCSV in one pass over the decoded text: comment
+  handling off, empty lines kept as rows, `allowUnclosedQuote(false)` (an unclosed quote refused naming the
+  row where its record began, `round.source.csv.unclosed`; the library's default would read it silently to the
+  end), `allowExtraCharsAfterClosingQuote(true)` (`"Hello" bar.jpg` is `Hello bar.jpg`), field-count
+  mismatches ignored, explicit limits (1,024 columns, 11 MiB a cell or row); its messages are never shown or
+  logged. Only CR and LF end a row (scala-csv also ended one at U+0085, U+2028 and U+2029). No file-wide line
+  count (the maintainer): multi-line cells may hold many more lines than rows. `Csv` writes with FastCSV, its
+  comment character U+0000 so a first cell starting with `#` isn't quoted, no buffer per row: the exports'
+  bytes are scala-csv's (`CsvFormatSpec`, written before the switch). The specs read CSV through
+  `controllers.CsvRows` (FastCSV).
+- **Limits (the maintainer, 2026-11-30, from Commons' numbers: WLM 2025 Ukraine 38,248 files, WLE 2024
+  78,568, WLM 2024 239,004):** a list takes up to 100,000 lines (`RoundSourceSnapshot.MaxLines`), pasted or
+  CSV; a typed or pasted list stays within the form's 2 MB (about 30,000 lines; a larger body's 413 page says
+  to upload a CSV file, `round.form.too.large`); a CSV file up to 10 MB (`FormFileParser.MaxFileBytes`, about
+  7 MB for 100,000 rows of name and file_id); `MaxChars` 10 MiB. The version's lines are inserted in JDBC
+  batches of 1,000 in the saving transaction (100,000 lines: a few seconds, with the parse of the list's
+  text a few times over); a re-apply keeps three versions (older ones' lines go by the foreign keys in that
+  transaction). The lookup is the fill's, 50 titles a Commons request, a step each. The line report streams
+  1,000 lines at a time (`linesAfter`). A saved list longer than `InlineChars` (500,000 characters) isn't put
+  back in the form's box (it would not fit the 2 MB when posted): the form keeps it (`sourceListKept`), and a
+  refused form with a long uploaded list asks for the file again. The one-column path needs a header of exactly one cell (`filename,,,` is read as
+  columns). A line giving a `file_id` is never a duplicate by its title (the fill tells lines apart by page
+  id). The linking runs before the step's `vote` and `round_image` rows (db practices §7.1), a concurrent
+  add of the contest's category is read again, and an edit's "Add files" choice is logged by
+  `distributeNewFiles` with the job that does it. Linked files get no country categories (documented).
 
 ## Decisions to record before implementation
 

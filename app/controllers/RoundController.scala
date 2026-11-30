@@ -149,8 +149,12 @@ class RoundController @Inject() (
       // (previous rounds, an including category), none otherwise: never a guess
       val sourceMode = withTopImages.id.flatMap(services.distribution.DistributionSource.currentSource).map(_._2)
         .orElse(withTopImages.id.flatMap(_ => services.distribution.RoundSourceSnapshot.legacyMode(withTopImages)))
-      val filledRound = editRoundForm.fill(EditRound(withTopImages, jurors.flatMap(_.id), None,
-        sourceMode = sourceMode, sourceFileList = sourceList))
+      // a saved list too long to post back in the form (R6a, 100,000 lines): kept on the server, not shown
+      val inline = sourceList.filter(_.length <= RoundSourceSnapshot.InlineChars)
+      val filled = editRoundForm.fill(EditRound(withTopImages, jurors.flatMap(_.id), None,
+        sourceMode = sourceMode, sourceFileList = inline))
+      val filledRound = if (sourceList.isDefined && inline.isEmpty)
+        filled.copy(data = filled.data + (RoundController.SourceListKeptField -> "true")) else filled
       RoundController.formPage(Ok(
         roundFormView(user, withTopImages, filledRound, Some(rounds), Some(jurors),
           submitToken = Option.when(withTopImages.id.isEmpty)(token),
@@ -833,9 +837,7 @@ class RoundController @Inject() (
               val saved =
                 try Right(WriteTx.write { implicit s =>
                   Round.lock(Seq(roundId))
-                  // "Add files" also added to the contest's files (R6a), if ticked: in the save's entry
-                  RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit,
-                      extra = editForm.toContest.logged(list = false, extras = titles.nonEmpty)) {
+                  RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit) {
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
                         throw RoundController.CriteriaRefused(r.messageKey)))
@@ -1484,12 +1486,18 @@ object RoundController {
   /** A CSV file and a typed list both posted: refused, neither dropped silently. */
   val ListAndFileKey = "round.source.csv.both"
 
+  /** The round form's flag (R6a): its saved list is too long to show in the list box
+    * ([[RoundSourceSnapshot.InlineChars]]) and is kept, unless a file or a typed list replaces it.
+    */
+  val SourceListKeptField = "sourceListKept"
+
   /** The round form's request with its uploaded CSV file ([[SourceFileField]], R6a) as the list box's text
     * ([[RoundListCsv.toList]]: one line per row, a row's `file_id` kept), the file's bytes taken out; or the
     * request without the file, and the file's refusal, shown at the list. The box may be empty or hold the
     * round's saved list (a re-apply form shows it there): its text is replaced; another typed list is
     * refused ([[ListAndFileKey]]). `savedList`: the saved list of a round the user administers (another
-    * round's is never read). Without a file, the request as it is.
+    * round's is never read). Without a file, the request as it is, but for a saved list too long to show
+    * ([[SourceListKeptField]]) and an empty box: the saved list.
     */
   def withUploadedList(request: Request[AnyContent], savedList: Long => Option[String])
       : (Request[AnyContent], Option[RoundListCsv.Refused]) =
@@ -1505,6 +1513,12 @@ object RoundController {
         else RoundListCsv.toList(bytes) match {
           case Right(list)   => (withFields(fields.updated("sourceFileList", Seq(list))), None)
           case Left(refused) => (withFields(fields), Some(refused))
+        }
+      // the saved list kept, not shown (too long to post back), and nothing typed: the saved list
+      case Some(data) if data.get(SourceListKeptField).exists(_.contains("true")) &&
+          !data.get("sourceFileList").exists(_.exists(_.trim.nonEmpty)) =>
+        data.get("id").flatMap(_.headOption).flatMap(_.trim.toLongOption).flatMap(savedList).fold((request, None: Option[RoundListCsv.Refused])) {
+          saved => (request.withBody[AnyContent](AnyContentAsFormUrlEncoded(data.updated("sourceFileList", Seq(saved)))), None)
         }
       case _ => (request, None)
     }

@@ -8,7 +8,10 @@
     'name', 'trackLabel', 'sourceMode', 'sourceFileList', 'previousRound', 'excludeRounds', 'minJurors', 'rejectionFilter',
     'topBinaryOrder', 'mediaType', 'categoryCombine', 'source', 'excludeCategory', 'regions',
     'monumentIds', 'minMpx', 'minSize', 'specialNomination', 'excludeCoi', 'fileList', 'jurors',
-    'distribution', 'rates', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting'
+    'distribution', 'rates', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting',
+    // R6a: "Also add these files to the contest's files" beside File list and Add extra files, and the CSV
+    // file: choosing one marks the form changed, but a file can't be restored (only its name is kept)
+    'listToContest', 'extrasToContest', 'sourceFile'
   ];
   var cutFields = ['topImages', 'minAvgRate', 'cutKeep', 'cutHeldRate'];
 
@@ -29,6 +32,8 @@
 
   function valuesOf(fields) {
     var first = fields[0];
+    if (first.type === 'file')
+      return fields.flatMap(function (el) { return Array.from(el.files || [], function (f) { return f.name; }); });
     if (first.type === 'radio' || first.type === 'checkbox')
       return fields.filter(function (el) { return el.checked; }).map(function (el) { return el.value; });
     if (first.multiple)
@@ -38,6 +43,8 @@
 
   function restoreFields(fields, values) {
     fields.forEach(function (el, i) {
+      // a browser never lets a page choose a file: the draft keeps its name only
+      if (el.type === 'file') return;
       if (el.type === 'radio' || el.type === 'checkbox') {
         el.checked = values.includes(el.value);
       } else if (el.multiple) {

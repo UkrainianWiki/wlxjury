@@ -605,7 +605,8 @@ in place within V80's window); key rotation (P16) ends every session.
 **Rule.** Every export goes through `controllers.Csv`: `Csv.writeRow`/`Csv.write` pass each
 cell through `Csv.cell` (numbers as they are, other text through `Csv.text`, which prefixes `'`
 to a cell starting, after whitespace, with `= + - @`, tab or CR). Served by
-`Csv.download` (`GalleryController.csvStream` calls it). An export's visibility is its page's: the
+`Csv.download` (`GalleryController.csvStream` calls it). The writer is FastCSV's (#258), configured to
+write the bytes scala-csv wrote (`CsvFormatSpec`). An export's visibility is its page's: the
 round entries and list line exports (R6a) are the review page's, with no vote-derived column.
 
 **Example.** `Csv.rateRows` (juror names in the header, file titles in rows).
@@ -648,13 +649,22 @@ sign-in waits up to `maxWait`, then 503 `signin.busy`; more than `maxQueued` sig
 sign-ups in flight get 503 at once); `ApiTokenService.MaxActive` (20 tokens per account, checked under the
 account's row lock); `ImageProxyController` (`MaxAllowedPx`, `MaxViewers`); the email-change
 request (one live link, one per 60 s). Request bodies keep Play's 100 KB, except the round form's
-actions, which carry a file list of up to 1,000 lines and 200,000 characters
-(`RoundSourceController.MaxFormBytes`, 2 MB, through `Secured.withAuthOn`'s `maxBodyBytes`). The
+actions, which carry a file list (`RoundSourceController.MaxFormBytes`, 2 MB, through
+`Secured.withAuthOn`'s `maxBodyBytes` or `parser`; a list of up to 100,000 lines, about 30,000 of them
+typed or pasted within the 2 MB). The
 body is read before the session is checked, as for every action: such a request needs a valid CSRF
 token (the filter runs first) but not a signed-in account, so up to 2 MB is buffered for it. The round form is
-multipart (its CSV file, R6a): `FormFileParser` reads its files into memory, never to disk, within
-the same 2 MB, and refuses more with a 413; an uploaded file is parsed by `RoundListCsv`, whose
-refusals are message keys, never the parser's text.
+multipart (its CSV file, R6a): `FormFileParser` reads its fields (2 MB in all) and each file (at most
+`FormFileParser.MaxFileBytes`, 10 MB, its bytes past that dropped as they stream in) into memory,
+never to disk, and refuses more with a 413 whose page says to upload a long list as CSV; an uploaded
+file is parsed by `RoundListCsv`, whose refusals are message keys, never a parser's text (FastCSV's
+messages may quote the input: never shown or logged). The bound is FastCSV 4.4.1's single-pass reader
+over the 10 MB at most, with explicit limits (1,024 columns, 11 MiB a cell or a row: above what 10 MB
+decodes to), an unclosed quote refused (`allowUnclosedQuote(false)`, the library's default being to
+read it silently to the end) naming its row, and the reading stopped at the list's 100,000 rows.
+scala-csv's reader, used before, re-parsed an open quote's record from its start for each line it
+joined (about 10^12 steps for a quote before a million short lines). No line count of the file's own:
+valid multi-line cells (a description) may hold many more lines than rows.
 
 **Guards.** `PasswordHasherSpec`, `ApiTokenPageSpec`, `AccountReviewFixesSpec` (L5),
 `ImageProxyWidthSpec` (P5). Planned: fail2ban on sign-in failures (S4, infra plan).

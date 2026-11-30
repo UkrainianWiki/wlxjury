@@ -398,6 +398,13 @@ class RoundService @Inject() (
                 underLocks = s => before = if (round.distributing) RoundChanges.snapshot(roundId)(s).map(_._2) else None)
               for (b <- before; (r, after) <- RoundChanges.snapshot(roundId))
                 RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), r, after, createdBy, RoundChanges.Path.Reinstate)
+              // "Also add these files to the contest's files" (R6a), as the queued job's params have it: logged only
+              // with a job that does it, in its transaction (a refused or resumed distribution logs nothing)
+              val toContest = RoundService.ToContest.logged(queued)
+              if (toContest.nonEmpty) RoundChanges.snapshot(roundId).foreach { case (r, now) =>
+                RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(now), r, now, createdBy, RoundChanges.Path.Edit,
+                  extra = toContest)
+              }
               queued
             }
           }

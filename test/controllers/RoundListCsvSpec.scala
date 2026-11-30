@@ -36,15 +36,17 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val csv = "filename;file_id;note\r\nOne.jpg;101;a\r\nOld two.jpg;102;b\r\nOne.jpg;;c\r\nMissing.jpg;;d\r\n" +
-          "Three.jpg;999;e\r\nFour.jpg;1.2E+5;f\r\n"
+          "Three.jpg;999;e\r\nFour.jpg;1.2E+5;f\r\nThree.jpg;103;g\r\n"
         val saved = status(postMultipart(app, admin, listFields(contest.getId, ""), Some(csv.getBytes(StandardCharsets.UTF_8))))
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
         val lines = RoundSourceSnapshot.allLines(sourceId).map(l => (l.number, l.shownOutcome, l.pageId))
         (saved === SEE_OTHER) and
-          (lines === Seq((2, "found", Some(101L)), (3, "renamed", Some(102L)), (4, "duplicate", None),
-            (5, "missing", None), (6, RoundSourceSnapshot.Mismatch, Some(103L)), (7, RoundSourceSnapshot.BadId, None))) and
-          (inRound(round.getId) === Set(101L, 102L))
+          (lines === Seq((2, "found", Some(101L)), (3, "renamed", Some(102L)), (4, "duplicate", Some(101L)),
+            (5, "missing", None), (6, RoundSourceSnapshot.Mismatch, Some(103L)), (7, RoundSourceSnapshot.BadId, None),
+            // a wrong file_id on an earlier row doesn't make the right one a duplicate (#258)
+            (8, "found", Some(103L)))) and
+          (inRound(round.getId) === Set(101L, 102L, 103L))
       }
     }
 
@@ -52,15 +54,43 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        def refusedWith(typed: String, bytes: Array[Byte], key: String) = {
+        def refusedWith(typed: String, bytes: Array[Byte], key: String, args: Any*) = {
           val response = postMultipart(app, admin, listFields(contest.getId, typed), Some(bytes))
-          (status(response) === BAD_REQUEST) and (Jsoup.parse(contentAsString(response)).text must contain(messages(key)))
+          (status(response) === BAD_REQUEST) and (Jsoup.parse(contentAsString(response)).text must contain(messages(key, args: _*)))
         }
         refusedWith("", "filename\nKöln.jpg\n".getBytes(StandardCharsets.ISO_8859_1), RoundListCsv.EncodingKey) and
           refusedWith("File:Typed.jpg", "filename\nA.jpg\n".getBytes(StandardCharsets.UTF_8), RoundController.ListAndFileKey) and
           refusedWith("", "title,author\nA.jpg,X\n".getBytes(StandardCharsets.UTF_8), RoundListCsv.NoColumnKey) and
-          refusedWith("", "filename,file_id\n\"A.jpg,1\n".getBytes(StandardCharsets.UTF_8), RoundListCsv.UnreadableKey) and
+          refusedWith("", "filename,file_id\n\"A.jpg,1\n".getBytes(StandardCharsets.UTF_8), RoundListCsv.UnclosedKey, 2) and
           (Round.findByContest(contest.getId) must beEmpty)
+      }
+    }
+
+    "take a list of 100,000 rows through the round's job, its saved list kept off the form, and refuse 100,001 [A-35]" in {
+      val listed = (1 to 3).map(i => Image(100000L + i, s"File:Real $i.jpg", None, None, 1000, 800))
+      // Commons answers 5,000 titles a step: 20 lookup steps for the list
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(listed.map(FakeFile(_)), 5000))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val rows = listed.map(_.title.stripPrefix("File:")) ++ (4 to RoundSourceSnapshot.MaxLines).map(i => s"Missing $i.jpg")
+        def csv(names: Seq[String]) = Some(("filename\n" + names.mkString("\n")).getBytes(StandardCharsets.UTF_8))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        // the save and the job's 20 lookup steps for 100,000 lines take longer than the default 20 s
+        val long = org.apache.pekko.util.Timeout(scala.concurrent.duration.Duration(5, "minutes"))
+        val over = postMultipart(app, admin, listFields(contest.getId, ""), csv(rows :+ "One more.jpg"))
+        val overText = Jsoup.parse(contentAsString(over)(long)).text
+        val saved = status(postMultipart(app, admin, listFields(contest.getId, ""), csv(rows)))(long)
+        val round = Round.findByContest(contest.getId).head
+        val sourceId = DistributionSource.currentList(round.getId).get
+        val counted = DB.readOnly(implicit s => sql"""SELECT COUNT(*), COUNT(CASE WHEN outcome = 'pending' THEN 1 END)
+          FROM round_source_input WHERE source_id = $sourceId""".map(rs => rs.int(1) -> rs.int(2)).single().get)
+        val edit = Jsoup.parse(contentAsString(getAs(app, Some(admin),
+          s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
+        (status(over)(long) === BAD_REQUEST) and
+          (overText must contain(messages(RoundListCsv.TooLongKey, RoundSourceSnapshot.MaxLines, RoundSourceSnapshot.MaxChars))) and
+          (saved === SEE_OTHER) and (counted === (RoundSourceSnapshot.MaxLines -> 0)) and
+          (inRound(round.getId) === listed.map(_.pageId).toSet) and
+          (edit.select("textarea[name=sourceFileList]").text must beEmpty) and
+          (edit.select(s"input[name=${RoundController.SourceListKeptField}]").size === 1)
       }
     }
 
@@ -74,7 +104,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "go through the release's filters: the CSRF token in the multipart body, refused without it, 413 over 2 MB [S7]" in {
+    "go through the release's filters: the CSRF token in the multipart body, refused without it, 413 over 10 MB [S7]" in {
       val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
       ProductionFilters.withAppWith(Map.empty, bind[CommonsSource].toInstance(commons)) { app =>
         val (contest, admin) = contestWithFiles(Nil)
@@ -82,11 +112,18 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val csv = Some("filename\nOne.jpg\n".getBytes(StandardCharsets.UTF_8))
         val refused = status(browserMultipart(app, admin, token, listFields(contest.getId, ""), csv))
         val none = Round.findByContest(contest.getId)
-        val tooLarge = status(browserMultipart(app, admin, token, ("csrfToken" -> token) +: listFields(contest.getId, ""),
-          Some(Array.fill[Byte](RoundSourceController.MaxFormBytes.toInt + 10)('a'.toByte))))
+        val tooLarge = browserMultipart(app, admin, token, ("csrfToken" -> token) +: listFields(contest.getId, ""),
+          Some(Array.fill[Byte](FormFileParser.MaxFileBytes.toInt + 10)('a'.toByte)))
+        // a typed list over the form's 2 MB: the page says to upload it as a CSV file
+        val pasted = browserUrlEncoded(app, admin, token, ("csrfToken" -> token) +:
+          listFields(contest.getId, "File:x.jpg\n" * 200000))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val saved = status(browserMultipart(app, admin, token, ("csrfToken" -> token) +: listFields(contest.getId, ""), csv))
         val round = Round.findByContest(contest.getId).headOption
-        (refused === FORBIDDEN) and (none must beEmpty) and (tooLarge === REQUEST_ENTITY_TOO_LARGE) and
+        (refused === FORBIDDEN) and (none must beEmpty) and (status(tooLarge) === REQUEST_ENTITY_TOO_LARGE) and
+          (status(pasted) === REQUEST_ENTITY_TOO_LARGE) and
+          (Jsoup.parse(contentAsString(pasted)).text must contain(messages("round.form.too.large"))) and
+          (Jsoup.parse(contentAsString(tooLarge)).text must contain(messages("round.form.too.large"))) and
           (saved === SEE_OTHER) and (round.map(r => inRound(r.getId)) === Some(Set(101L)))
       }
     }
@@ -224,6 +261,27 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "log an edit's Add files choice with the job that links them, and only then (#258)" in {
+      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Seq(inContest))
+        val all = listFields(contest.getId, "").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p }
+          .filterNot(_._1 == "sourceFileList")
+        status(postAs(app, admin, all)) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        def logged = DB.readOnly(implicit s => sql"""SELECT COUNT(*) FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
+          AND detail LIKE '%extrasToContest%'""".map(_.int(1)).single().get)
+        val service = app.injector.instanceOf[services.RoundService]
+        val before = logged
+        service.distributeNewFiles(round.getId, admin.id, titles = Seq("File:Outside.jpg"), newFiles = false,
+          extrasToContest = true)
+        val category = contestDao.findById(contest.getId).get.categoryId.get
+        (before === 0) and (logged === 1) and
+          (DB.readOnly(implicit s => db.scalikejdbc.ImageJdbc.linkedIn(category, Seq(101L))) === Set(101L))
+      }
+    }
+
     "switch a contest whose files are a category of its own name to its own category first, its files copied" in {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
@@ -331,6 +389,15 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
     route(app, FakeRequest(POST, "/admin/rounds/save")
       .withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary")
       .withSession(Secured.UserName -> user.email).withCSRFToken, multipart(fields, file)).get
+
+  /** A browser's url-encoded form post through the release's filters, with the session's CSRF token. */
+  private def browserUrlEncoded(app: Application, user: User, token: String, fields: Seq[(String, String)]) = {
+    def enc(text: String) = java.net.URLEncoder.encode(text, "UTF-8")
+    route(app, FakeRequest(POST, "/admin/rounds/save")
+      .withHeaders(CONTENT_TYPE -> "application/x-www-form-urlencoded", HOST -> "localhost")
+      .withSession(Secured.UserName -> user.email, "csrfToken" -> token),
+      ByteString(fields.map { case (k, v) => s"${enc(k)}=${enc(v)}" }.mkString("&"))).get
+  }
 
   /** [[postMultipart]] through the release's filters, the session's CSRF token `token` (the body carries it or not). */
   private def browserMultipart(app: Application, user: User, token: String, fields: Seq[(String, String)],

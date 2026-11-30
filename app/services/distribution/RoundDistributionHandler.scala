@@ -819,6 +819,10 @@ class RoundDistributionHandler @Inject() (
           // a list's checked files that no longer pass (deleted, the rules, a round left out): left out, listed
           val leftOut = c.listSource.fold(Seq.empty[String])(id =>
             DistributionSource.listLeftOut(id, roundId, window.ids, passed.map(_.pageId).toSet))
+          // a list source's files "also added to the contest's files" (R6a), if ticked with the list: before the
+          // round's rows (lock order: images, the contest's category, then vote and round_image, db practices §7.1)
+          val linked = if (c.listSource.isEmpty) st1
+            else alsoToContest(job, ListToContestParam, c.round.contestId, passed.map(_.pageId), ctx, st1)
           // a fill for review adds the files only (no votes); one pass gives them to the jurors too
           val rows = if (fillOnly(job)) Nil else DistributeImages.assign(c.round, passed, c.jurors, st1.position)
           beforeInsert(c.round, passed)
@@ -826,9 +830,6 @@ class RoundDistributionHandler @Inject() (
           else DistributeImages.insertRows(rows, origin(job, listed = false))
           afterInsert(c.round, rows)
           if (passed.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-          // a list source's files "also added to the contest's files" (R6a), if ticked with the list
-          val linked = if (c.listSource.isEmpty) st1
-            else alsoToContest(job, ListToContestParam, c.round.contestId, passed.map(_.pageId), ctx, st1)
           continue(
             linked.copy(
               cursor = window.last,
@@ -883,14 +884,15 @@ class RoundDistributionHandler @Inject() (
                 (each.collect { case (i, UploadWindow.InWindow) => i },
                   UploadTally.of(each.collect { case (i, d) if d != UploadWindow.InWindow => (i.pageId, i.title, d) }))
               }
+              // "Also add these files to the contest's files" (R6a), if ticked for the extra files: before the round's
+              // rows (lock order: images, the contest's category, then vote and round_image, db practices §7.1)
+              val linked = alsoToContest(job, ExtrasToContestParam, c.round.contestId, passed.map(_.pageId), ctx, st1)
               val rows = if (fillOnly(job)) Nil else DistributeImages.assign(c.round, passed, c.jurors, st1.position)
               beforeInsert(c.round, passed)
               if (fillOnly(job)) RoundImageJdbc.addFilled(roundId, passed.map(_.pageId), origin(job, listed = true))
               else DistributeImages.insertRows(rows, origin(job, listed = true))
               afterInsert(c.round, rows)
               if (passed.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
-              // "Also add these files to the contest's files" (R6a), if ticked for the extra files
-              val linked = alsoToContest(job, ExtrasToContestParam, c.round.contestId, passed.map(_.pageId), ctx, st1)
               continue(
                 linked.copy(
                   listIndex = chunk.index + chunk.titles,
@@ -1308,8 +1310,9 @@ class RoundDistributionHandler @Inject() (
     * `param` ([[ListToContestParam]], [[ExtrasToContestParam]]) is set (R6a, the maintainer's decision of
     * 2026-11-30: "Also add these files to the contest's files", unticked by default; a Retry repeats it, its
     * params kept): as an import links them ([[ImageService.linkToContest]]), in this step's transaction
-    * after the round and its files (lock order: round, images, `category`, the contest's row,
-    * `category_members`); the category's region and country counts dropped after commit. Counted in the
+    * after the round and its files and before the round's own rows (lock order: round, images, `category`,
+    * `category_members`, the contest's row, then `vote` and `round_image`, db practices §7.1); the category's
+    * region and country counts dropped after commit. Counted in the
     * state ([[Passes.toContest]]); a contest whose files are a shared category gets none
     * ([[Passes.toContestShared]]).
     */

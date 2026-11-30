@@ -68,12 +68,19 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
       case None => notFound(sessionUser)
       case Some((round, _)) =>
         val messages = request2Messages(request)
-        val rows = RoundSourceSnapshot.allLines(id).map { line =>
+        // a list of up to RoundSourceSnapshot.MaxLines lines: read Csv.Chunk lines at a time as they are sent
+        val rows = Source.unfoldAsync(Option(0)) {
+          case None => Future.successful(None)
+          case Some(after) => Future {
+            val window = RoundSourceSnapshot.linesAfter(id, after, Csv.Chunk)
+            Some((Option.when(window.size == Csv.Chunk)(window.last.number), window))
+          }(blocking)
+        }.mapConcat(_.map { line =>
           Seq(line.number, line.name, line.givenPageId.fold("")(_.toString), line.outcome, line.status,
             messages(line.statusKey), line.file.fold("")(_.title), line.file.map(_.pageId).orElse(
               Option.when(line.shownOutcome == RoundSourceSnapshot.Mismatch)(line.pageId).flatten).fold("")(_.toString))
-        }
-        Csv.download(Source(Csv.addBom(Seq(RoundSourceController.ReportHeader)) ++ rows),
+        })
+        Csv.download(Source.single(Csv.addBom(Seq(RoundSourceController.ReportHeader)).head) ++ rows,
           s"WLXJury_round_${round.getId}_list_$id")
     }
   })

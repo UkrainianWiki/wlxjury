@@ -13,7 +13,7 @@ import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import security.ProductionFilters
 import services.RoundService
-import services.distribution.{DistributionSource, RoundDistributionHandler}
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
 
@@ -229,8 +229,11 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         }
         refusedWith("", "round.source.list.required") and
           refusedWith("https://example.org/x", "round.source.list.required") and
-          refusedWith((1 to 1001).map(i => s"File:$i.jpg").mkString("\n"), "round.source.list.too.long", 1000, 200000) and
-          refusedWith("File:" + "a" * 200001 + ".jpg", "round.source.list.too.long", 1000, 200000) and
+          refusedWith((1 to RoundSourceSnapshot.MaxLines + 1).map(i => s"File:$i.jpg").mkString("\n"), "round.source.list.too.long",
+            RoundSourceSnapshot.MaxLines, RoundSourceSnapshot.MaxChars) and
+          // over its characters (only an uploaded file's text can be: a form's body is 2 MB)
+          (RoundSourceSnapshot.tooLong("File:" + "a" * (RoundSourceSnapshot.MaxChars + 1) + ".jpg") must beTrue) and
+          (RoundSourceSnapshot.MaxLines === 100000) and
           (Round.findByContest(contest.getId) must beEmpty)
       }
     }

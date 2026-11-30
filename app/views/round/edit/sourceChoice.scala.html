@@ -40,8 +40,22 @@
                 }
                 case "list" => {
                     <div class="round-source-panel@if(editRoundForm("sourceFileList").hasErrors) { round-source-panel-error}" id="source-panel-list">
-                        @bs.textarea(editRoundForm("sourceFileList"), Symbol("_label") -> Messages("round.source.list.input"),
+                        @* R6a: a list too long to post back (an uploaded file's) is not shown: the saved one is kept on the
+                           server (sourceListKept), an uploaded one is chosen again *@
+                        @defining(editRoundForm("sourceFileList")) { listField =>
+                        @defining(listField.value.exists(_.length > services.distribution.RoundSourceSnapshot.InlineChars)) { hidden =>
+                        @defining(editRoundForm(controllers.RoundController.SourceListKeptField).value.contains("true")) { kept =>
+                        @bs.textarea(if (hidden) listField.copy(value = None) else listField, Symbol("_label") -> Messages("round.source.list.input"),
                             Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8)
+                        @if(kept) {
+                            <input type="hidden" name="@controllers.RoundController.SourceListKeptField" value="true">
+                            <p class="form-text" id="source-list-kept">@Messages("round.source.list.kept")</p>
+                        } else {
+                            @if(hidden) {<p class="form-text text-danger" id="source-list-reupload">@Messages("round.source.list.reupload")</p>}
+                        }
+                        }
+                        }
+                        }
                         @if(fileUpload) {
                         @* R6a: a CSV file instead of typed lines; its rows become the box's lines (RoundListCsv), so a
                            refused form shows them there. Its own refusals are the box's errors, above *@
