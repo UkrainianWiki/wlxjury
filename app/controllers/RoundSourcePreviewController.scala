@@ -8,8 +8,8 @@ import play.api.data.Form
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import services.RoundService
-import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot, SourcePreview,
-  SourcePreviewService}
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundMembershipHandler, RoundMembershipService,
+  RoundSourceSnapshot, SourcePreview, SourcePreviewService}
 import services.imports.FileTitles
 import services.jobs.{Job, JobJdbc, JobScheduler}
 
@@ -21,8 +21,9 @@ import scala.util.control.NonFatal
   * ([[services.distribution.RoundSourcePreviewHandler]]), and its result ([[page]]). Generating a
   * preview changes no membership, setting or task.
   *
-  * Decision 2 (user, 2026-11-30): no page links here until R4 can apply the change; the routes exist
-  * and the specs reach them directly (the places the link goes say so).
+  * Decision 2 (user, 2026-11-30): linked once R4 can apply the change (A2, [[applyChange]]): "Edit source and
+  * filters…" beside the source on the round form and the review page ([[sourceEditOffered]]); the review page's
+  * "latest change of source and filters" line links a preview read only for its organizers.
   *
   * Authorization (§6): the form and the POST for the round's contest's admins by a real Admin row or
   * account reach and root ([[Secured.realAdminOf]], the rule of the job's poll, Cancel and Retry); an
@@ -38,6 +39,7 @@ class RoundSourcePreviewController @Inject() (
     contestsController: ContestController,
     roundsService: RoundService,
     previews: SourcePreviewService,
+    memberships: RoundMembershipService,
     jobs: JobScheduler
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport
@@ -60,7 +62,11 @@ class RoundSourcePreviewController @Inject() (
 
   /** The POST: validated as a re-apply validates (writing nothing), then the earlier failed preview
     * cancelled and the preview queued ([[SourcePreviewService.start]]); to its page. A refusal: the form
-    * again, 400, logged as `form_refused`.
+    * again, 400, logged as `form_refused`; so is a preview of the round queued or running by another account
+    * ([[OtherRunningKey]]), while the viewer's own is shown instead. "Preview again" posts here too; for a list
+    * preview it names the preview ([[AgainPreviewField]]: its lines are read here, never posted back), and a refusal
+    * shows that preview's page again with its message and its "Preview again" ([[Again]]), not the form, which
+    * couldn't carry a long list back; [[AgainReplacedKey]] when a newer preview replaced its list.
     */
   def preview(id: Long): EssentialAction =
     withAuthOn(blocking, Some(RoundSourceController.MaxFormBytes))(rolePermission(User.ADMIN_ROLES, derived = true)) {
@@ -68,43 +74,128 @@ class RoundSourcePreviewController @Inject() (
         withAdminRound(sessionUser, id) { (user, stored) =>
           refusal(stored) match {
             case Some(key) => Conflict(views.html.errorPage(Some(user), "error.title", key))
-            case None      => RoundSourceSnapshot.withParseMemo(validated(user, stored, bind(stored)))
+            case None =>
+              implicit val again: Again = Again(sessionUser, againPreviewOf(stored))
+              again.job match {
+                // its list gone: promoted by an apply of it that saved its change (the round's source now), or
+                // replaced by a newer preview (also after an apply of it that ended out of date, which saved nothing)
+                case Some(job) if RoundSourceSnapshot.proposedOf(job.id).isEmpty =>
+                  val applied = JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind,
+                    RoundDistributionHandler.SubjectType, stored.getId, job.id).exists(RoundMembershipHandler.stateOf(_).committed)
+                  refused(user, stored, editRoundForm, if (applied) AgainAppliedKey else AgainReplacedKey)
+                case _ => RoundSourceSnapshot.withParseMemo(validated(user, stored, bind(stored, again.job)))
+              }
           }
         }
     }
 
   /** The preview's page: its job's progress while it runs, then the counts, the settings and source
-    * before and after, the rounds it affects, and the files of each category.
+    * before and after, the rounds it affects, and the files of each category; to those who may apply it
+    * ([[mayEditSource]]), the apply form (R4 A2) while it is done and current, else "Preview again"; once applied,
+    * the apply's job and its result.
     */
   def page(id: Long, jobId: Long, show: String, page: Int): EssentialAction =
     withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
-      val found = for {
-        round <- Round.findById(id)
-        job   <- JobJdbc.findById(jobId)
-        if job.kind == SourcePreview.Kind && job.subjectId.contains(id) && job.contestId.contains(round.contestId)
-      } yield (round, job)
-      found match {
-        case None => notFound(sessionUser)
-        case Some((round, job)) =>
-          val user = Secured.inContest(sessionUser, round.contestId)
-          // the voted and unvoted files, and the tiles' tasks and votes, are other jurors' votes: only for a viewer
-          // who sees them (CLAUDE.md "own votes": not a juror of the open round), else the same 404 as the galleries
-          if (!contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) ||
-              !services.GalleryService.othersVotesVisible(user, round)) {
-            Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
-            notFound(sessionUser)
-          } else
-            Secured.switchingContest(sessionUser, user)(
-              Ok(views.html.round.sourcePreview(user, previewView(user, sessionUser, round, job, show, page))))
+      withPreview(sessionUser, id, jobId) { (user, round, job) =>
+        Secured.switchingContest(sessionUser, user)(
+          Ok(views.html.round.sourcePreview(user, previewView(user, sessionUser, round, job, show, page, ApplyForm.empty))))
+      }
+    }
+
+  /** The apply (R4 A2, docs/plans/2026-11-30-round-membership-apply.md §2): the preview `jobId`'s change applied to
+    * round `id` by a `round_membership` job ([[RoundMembershipService.applySourceEdit]], which checks every refusal
+    * again under the round's lock), then to the preview's page, which shows the job and its result. For those who
+    * may edit the round's source ([[withAdminRound]]: an organizer 403, a juror of the open round and anyone else
+    * 404); the job must be a preview of the round in its contest (404). Fields: `voted` (`keep` or `disqualify`,
+    * required when the preview has voted removals) and `reason` (1 to 255 characters, trimmed; the change log's
+    * comment, never logged). A refusal: the page again with its message, 400 for a field, 409 otherwise, logged
+    * as `form_refused` with its key only; nothing written. A POST with the CSRF token; no contest switch.
+    */
+  def applyChange(id: Long, jobId: Long): EssentialAction =
+    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
+      withAdminRound(sessionUser, id) { (user, round) =>
+        JobJdbc.findById(jobId).filter(job => isPreviewOf(job, round)) match {
+          case None => notFound(sessionUser)
+          case Some(job) =>
+            val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
+            def field(name: String) = form.get(name).flatMap(_.headOption)
+            val posted = ApplyForm(voted = field("voted").filter(_.nonEmpty), reason = field("reason").getOrElse(""))
+            val votedRemovals = SourcePreview.stateOf(job).diff.count(SourcePreview.Category.Voted)
+            val reason = posted.reason.trim
+            val fieldRefusal =
+              if (reason.isEmpty || reason.length > RoundMembershipHandler.ReasonMaxLength)
+                Some(RoundMembershipHandler.ReasonKey -> "reason")
+              else if (posted.voted.exists(v => !RoundMembershipHandler.Voted.All.contains(v)) ||
+                  (votedRemovals > 0 && posted.voted.isEmpty))
+                Some(RoundMembershipHandler.VotedChoiceKey -> "voted")
+              else None
+            fieldRefusal match {
+              case Some((key, name)) =>
+                applyRefused(user, sessionUser, round, job, posted.refused(key, Nil, Some(name)), BadRequest)
+              case None =>
+                memberships.applySourceEdit(user, round.getId, job.id, posted.voted, reason) match {
+                  case RoundMembershipService.Started(_) =>
+                    Redirect(routes.RoundSourcePreviewController.page(round.getId, job.id))
+                  case RoundMembershipService.Refused(key, args) =>
+                    val fieldOf = Map(RoundMembershipHandler.ReasonKey -> "reason", RoundMembershipHandler.VotedChoiceKey -> "voted")
+                    applyRefused(user, sessionUser, round, job, posted.refused(key, args, fieldOf.get(key)),
+                      if (fieldOf.contains(key)) BadRequest else Conflict)
+                }
+            }
+        }
       }
     }
 
   // ── authorization and refusals ─────────────────────────────────────────────
 
-  /** `f` with the round if `sessionUser` may edit its source ([[Secured.realAdminOf]]) and sees other jurors'
-    * votes in it (not a juror of the open round: its preview's voted and unvoted files are others' votes, as
-    * its page and the job's poll refuse them); an organizer of its contest (one who may see its review page)
-    * gets 403, anyone else, such a juror and a missing round 404.
+  /** `f` with the round and its preview job if `sessionUser` may see the preview page: the review page's
+    * [[RoundReviewController.ViewRoles]] in the round's contest and other jurors' votes visible (CLAUDE.md "own
+    * votes": not a juror of the open round; its voted and unvoted files, and the tiles' tasks and votes, are others'
+    * votes), else the same 404 as the galleries; 404 unless the job is a preview of the round in its contest.
+    */
+  private def withPreview(sessionUser: User, id: Long, jobId: Long)(f: (User, Round, Job) => Result)(implicit
+      request: Request[AnyContent]): Result = {
+    val found = for {
+      round <- Round.findById(id)
+      job   <- JobJdbc.findById(jobId)
+      if isPreviewOf(job, round)
+    } yield (round, job)
+    found match {
+      case None => notFound(sessionUser)
+      case Some((round, job)) =>
+        val user = Secured.inContest(sessionUser, round.contestId)
+        if (!contestPermission(RoundReviewController.ViewRoles, Some(round.contestId))(user) || !othersVotesSeen(user, round)) {
+          Secured.logDenial(sessionUser, request, Secured.Denial.round(round, RoundReviewController.ViewRoles))
+          notFound(sessionUser)
+        } else f(user, round, job)
+    }
+  }
+
+  /** The list preview "Preview again" names ([[AgainPreviewField]]), if it is a list preview of this round in its
+    * contest; None for anything else (another round's or contest's job, another kind, no number): its lines are
+    * then never read.
+    */
+  private def againPreviewOf(stored: Round)(implicit request: Request[AnyContent]): Option[Job] =
+    editRoundForm.bindFromRequest().data.get(AgainPreviewField).flatMap(_.trim.toLongOption).flatMap(JobJdbc.findById(_))
+      .filter(j => isPreviewOf(j, stored) && SourcePreview.sourceModeOf(j).contains("list"))
+
+  private def isPreviewOf(job: Job, round: Round): Boolean =
+    job.kind == SourcePreview.Kind && round.id.exists(job.subjectId.contains) && job.contestId.contains(round.contestId)
+
+  /** The preview's page again with the apply form's refusal, logged as `form_refused` (its key and field, never
+    * the reason).
+    */
+  private def applyRefused(user: User, sessionUser: User, round: Round, job: Job, form: ApplyForm,
+      status: Status)(implicit request: Request[AnyContent]): Result = {
+    FormRefusal.refused(ApplyFormId, user, Some(round.contestId), round.id, form.error.map(_._1).toSeq, form.field.toSeq)(
+      status(views.html.round.sourcePreview(user,
+        previewView(user, sessionUser, round, job, SourcePreview.Category.Tabs.head, 1, form))))
+  }
+
+  /** `f` with the round if `sessionUser` may edit its source ([[mayEditSource]]: [[Secured.realAdminOf]], and
+    * sees other jurors' votes in it, not a juror of the open round: its preview's voted and unvoted files are
+    * others' votes, as its page and the job's poll refuse them); an organizer of its contest (one who may see its
+    * review page) gets 403, anyone else, such a juror and a missing round 404.
     */
   private def withAdminRound(sessionUser: User, id: Long)(f: (User, Round) => Result)(implicit
       request: Request[AnyContent]): Result =
@@ -113,7 +204,7 @@ class RoundSourcePreviewController @Inject() (
       case Some(round) =>
         val user = Secured.inContest(sessionUser, round.contestId)
         val admin = Secured.realAdminOf(sessionUser, Some(round.contestId))
-        if (admin && services.GalleryService.othersVotesVisible(user, round)) f(user, round)
+        if (mayEditSource(sessionUser, round)) f(user, round)
         else if (admin) {
           Secured.logDenial(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           notFound(sessionUser)
@@ -152,18 +243,45 @@ class RoundSourcePreviewController @Inject() (
   /** The stored round's form data, overlaid by the posted source and filter fields (§2): only those are
     * taken from the request; a field the page did not post (a disabled one) is none.
     */
-  private def bind(stored: Round)(implicit request: Request[AnyContent]): Form[EditRound] = {
-    val asPosted = editRoundForm.bindFromRequest().data.filter { case (k, _) => isFilterKey(k) }
+  private def bind(stored: Round, again: Option[Job])(implicit request: Request[AnyContent]): Form[EditRound] = {
+    val all = editRoundForm.bindFromRequest().data
+    val asPosted = all.filter { case (k, _) => isFilterKey(k) }
+    val noList = !asPosted.get("sourceFileList").exists(_.trim.nonEmpty)
     val kept = asPosted.get(RoundController.SourceListKeptField).contains("true")
     // lines typed into the kept list's box (read only there; this page has no file field to replace it, review
     // F40, F41): refused, the saved list kept
-    val typedOverKept = kept && asPosted.get("sourceFileList").exists(_.trim.nonEmpty)
+    val typedOverKept = kept && !noList
+    // "Preview again" of a list preview ([[againPreviewOf]]: of this round in its contest only): its lines from that
+    // preview's stored proposed version, never posted back (a list may be longer than the form may be)
+    lazy val againList = again.flatMap(j => RoundSourceSnapshot.proposedOf(j.id)).map(RoundSourceSnapshot.versionInput)
     // the kept saved list (R6a: too long for the form): the round's current version's, read here
     val posted = if (kept)
       RoundSourceSnapshot.inputOf(stored.getId).fold(asPosted)(saved => asPosted.updated("sourceFileList", saved))
+    else if (asPosted.get("sourceMode").contains("list") && noList && all.contains(AgainPreviewField))
+      againList.fold(asPosted - RoundController.SourceListKeptField)(lines =>
+        (asPosted - RoundController.SourceListKeptField).updated("sourceFileList", lines))
     else asPosted - RoundController.SourceListKeptField
     val bound = editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
     if (typedOverKept) bound.withError("sourceFileList", RoundController.KeptTypedHereKey) else bound
+  }
+
+  /** The preview's own source and filters as the form posts them (its proposed settings, its source mode), for
+    * "Preview again" on an out-of-date preview: the POST takes these, as it takes the form's ([[bind]]). A list's lines
+    * are not among them: the preview's id ([[AgainPreviewField]]) names its proposed version (V120), whose lines
+    * [[bind]] reads on the server, so a list longer than the form may be previews again too. None for a list whose
+    * proposed version is gone (a newer preview replaced it): "Edit source and filters…" then.
+    */
+  private def againFields(round: Round, job: Job): Option[Seq[(String, String)]] = {
+    val proposed = SourcePreview.proposedOf(job, round)
+    val mode = SourcePreview.sourceModeOf(job)
+    val list = mode.contains("list")
+    Option.when(!list || RoundSourceSnapshot.proposedOf(job.id).isDefined) {
+      val form = editRoundForm.fill(EditRound(proposed.copy(topImages = proposed.topImages.filter(_ > 0)), Nil, None,
+        sourceMode = mode, sourceFileList = None))
+      (form.data.toSeq.filter { case (k, _) => isFilterKey(k) && k != "sourceControlsShown" && k != "sourceFileList" } ++
+        Seq("sourceControlsShown" -> "true", "sourcePreview" -> "true") ++
+        Option.when(list)(AgainPreviewField -> job.id.toString)).sortBy(_._1)
+    }
   }
 
   private def formPage(user: User, round: Round, form: Form[EditRound], cutPicker: Option[services.CutPicker])(implicit
@@ -178,18 +296,37 @@ class RoundSourcePreviewController @Inject() (
 
   /** The form again with `key`, 400, logged as `form_refused`. */
   private def refused(user: User, stored: Round, form: Form[EditRound], key: String, args: Any*)(implicit
-      request: Request[AnyContent]): Result =
+      request: Request[AnyContent], again: Again): Result =
     refusedForm(user, stored, form.withGlobalError(key, args: _*), None)
 
+  /** The form again with its errors, 400, logged as `form_refused`; for "Preview again" of a list preview, that
+    * preview's page with the first error's message and its own "Preview again" instead (its list is never in a form).
+    */
   private def refusedForm(user: User, stored: Round, form: Form[EditRound], cutPicker: Option[services.CutPicker])(implicit
-      request: Request[AnyContent]): Result =
-    RoundController.formPage(FormRefusal.badRequest(FormId, user, Some(stored.contestId), stored.id,
-      RoundFormErrors.placed(form))(formPage(user, stored, form, cutPicker)))
+      request: Request[AnyContent], again: Again): Result =
+    again.job match {
+      case Some(job) =>
+        val placed = RoundFormErrors.placed(form)
+        val (key, args) = (placed.globalErrors ++ placed.errors).headOption
+          .map(e => (e.message, e.args.map(_.toString))).getOrElse((RoundService.SourceRefusedKey, Nil))
+        val view = previewView(user, again.sessionUser, stored, job, SourcePreview.Category.Tabs.head, 1,
+          ApplyForm.empty.refused(key, args, None))
+        // "Edit source and filters…" beside the refusal always; "Preview again" only for a refusal that passes by
+        // itself (another preview, a job of the round, Commons), never one that would repeat (a cut inside a tie, the
+        // settings or the source refused)
+        FormRefusal.refused(FormId, user, Some(stored.contestId), stored.id, Seq(key))(
+          BadRequest(views.html.round.sourcePreview(user, view.copy(apply = None,
+            again = view.again.filter(_ => AgainRetryKeys(key)), editAgain = false, againRefused = true))))
+      case None =>
+        RoundController.formPage(FormRefusal.badRequest(FormId, user, Some(stored.contestId), stored.id,
+          RoundFormErrors.placed(form))(formPage(user, stored, form, cutPicker)))
+    }
 
   /** The checks of a re-apply (RoundController's `reapplyFilters` and RoundService's), in its order, then
     * the queueing.
     */
-  private def validated(user: User, stored: Round, bound: Form[EditRound])(implicit request: Request[AnyContent]): Result =
+  private def validated(user: User, stored: Round, bound: Form[EditRound])(implicit request: Request[AnyContent],
+      again: Again): Result =
     bound.value match {
       case None => refusedForm(user, stored, bound, None)
       case Some(edit) =>
@@ -230,8 +367,11 @@ class RoundSourcePreviewController @Inject() (
                   RoundDistributionHandler.excludedRounds(configured)
                   previews.start(configured, mode, user.id, list) match {
                     case SourcePreviewService.Started(job) => Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
-                    // one queued or running: shown instead
-                    case SourcePreviewService.Running(job) => Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
+                    // one of the viewer's own queued or running (a second press): shown instead; another admin's: the
+                    // form again, saying so, never their change shown as this one (F22)
+                    case SourcePreviewService.Running(job) if job.createdBy.exists(user.id.contains) =>
+                      Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
+                    case SourcePreviewService.Running(_) => refused(user, stored, bound, OtherRunningKey, stored.number)
                     case SourcePreviewService.Busy(_) => refused(user, stored, bound, BusyKey, stored.number)
                     case SourcePreviewService.NotEditable => refused(user, stored, bound, NotDistributedKey)
                   }
@@ -264,9 +404,38 @@ class RoundSourcePreviewController @Inject() (
 
   // ── the page ───────────────────────────────────────────────────────────────
 
-  private def previewView(user: User, sessionUser: User, round: Round, job: Job, show: String, page: Int)(implicit
-      messages: Messages): PreviewView = {
+  private def previewView(user: User, sessionUser: User, round: Round, job: Job, show: String, page: Int,
+      applyForm: ApplyForm)(implicit messages: Messages): PreviewView = {
     val st = SourcePreview.stateOf(job)
+    val roundId = round.getId
+    // the apply of this preview: the round's latest `round_membership` job of this preview (by its params, so that
+    // a later action of that kind, PR B's, never hides it)
+    val applyJob = JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType,
+      roundId, job.id)
+    // the apply ended out of date (the round changed since the preview, nothing changed): what it found, then what
+    // the preview's own signals say now; only "Preview again" is offered
+    val applyOutOfDate = applyJob.flatMap(RoundMembershipHandler.outOfDate)
+    // its "Distribute new files": the round's distribution job queued after it (a fill, then its distribute)
+    val followUp = applyJob.filter(a => a.isDone && applyOutOfDate.isEmpty).flatMap(a =>
+      JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId))
+        .get(roundId).filter(_.id > a.id))
+    val mayApply = mayEditSource(sessionUser, round)
+    val changeable = SourcePreview.editable(round) && !ContestJuryJdbc.findById(round.contestId).exists(_.retired)
+    // an apply cancelled before it saved anything leaves the preview to apply again, and one that ended out of date
+    // to preview again (it is stale); one root abandoned, partly applied, doesn't
+    val applyHolds = applyJob.exists(a => (a.status != services.jobs.JobStatus.Cancelled ||
+      RoundMembershipHandler.stateOf(a).abandonedBy.isDefined) && applyOutOfDate.isEmpty)
+    // out of date: only while no apply of it holds (an applied preview's own change wrote the round's new source and
+    // settings, and its "Distribute new files" added files: its job says what it did, never "out of date"); an apply
+    // that ended out of date gives what it found first
+    val stale = if (!job.isDone || applyHolds) Nil
+      else (applyOutOfDate.getOrElse(Nil) ++ SourcePreview.staleness(job, round)).distinct
+    // the round's latest source edit failed after saving its change: its Retry (or root's Abandon) first
+    val halfApplied = Option.when(mayApply && job.isDone && changeable && !applyHolds)(
+      RoundMembershipHandler.halfApplied(roundId)).flatten
+      .map(SourceEditState.HalfApplied(_))
+    val offered = mayApply && job.isDone && changeable && !applyHolds && halfApplied.isEmpty
+    val again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten
     val rounds = Round.findByContest(round.contestId)
     val proposed = SourcePreview.proposedOf(job, round)
     val tab = SourcePreview.Category.Tabs.find(_ == show).getOrElse(SourcePreview.Category.Tabs.head)
@@ -283,10 +452,23 @@ class RoundSourcePreviewController @Inject() (
       round = round,
       job = job,
       jobTitle = jobs.title(job),
-      mayManage = Secured.realAdminOf(sessionUser, Some(round.contestId)),
+      mayManage = mayApply,
       state = st,
-      stale = if (job.isDone) SourcePreview.staleness(job, round) else Nil,
-      settings = RoundChanges.diff(Some(RoundChanges.values(round, Nil)), RoundChanges.values(proposed, Nil))
+      stale = stale,
+      apply = Option.when(offered && stale.isEmpty)(applyForm),
+      refusal = applyForm.error,
+      halfApplied = halfApplied,
+      again = again,
+      editAgain = offered && stale.nonEmpty && again.isEmpty,
+      applyJob = applyJob,
+      applyOutOfDate = applyOutOfDate.isDefined,
+      applyJobTitle = applyJob.map(jobs.title).getOrElse(""),
+      followUp = followUp,
+      followUpTitle = followUp.map(jobs.title).getOrElse(""),
+      // what the preview proposed, from the round as it found it (kept with the job): the same after an apply of it
+      // or a later edit, which change the live round; a preview from before that: the live round
+      settings = RoundChanges.diff(Some(RoundChanges.values(SourcePreview.baseRoundOf(job, round).getOrElse(round), Nil)),
+        RoundChanges.values(proposed, Nil))
         .filter { case (field, _, _) => SettingsShown.contains(field) }
         .map { case (field, from, to) =>
           (views.RoundChangeText.label(field), views.RoundChangeText.value(field, from), views.RoundChangeText.value(field, to))
@@ -334,22 +516,182 @@ object RoundSourcePreviewController {
     "topImages", "topBinaryOrder", "category", "excludeCategory", "categoryClause", "regions", "monuments", "minImageSize",
     "minMpx", "mediaType", "specialNomination", "excludeRounds", "excludeCoi")
 
+  /** "Preview again" of a list preview: the preview whose proposed version's lines are previewed again (read on the
+    * server, never posted back).
+    */
+  val AgainPreviewField = "againPreview"
+
+  /** "Preview again" of a list preview whose proposed version a newer preview replaced: its list is gone. */
+  val AgainReplacedKey = "round.source.preview.again.replaced"
+
+  /** "Preview again" of a list preview that was applied: its list is the round's source now. */
+  val AgainAppliedKey = "round.source.preview.again.applied"
+
+  /** (lazy: the keys it names are defined further down this object) A refused "Preview again" that passes by itself (another preview running, a job of the round or of a round it
+    * reads, Commons unavailable, an unexpected error, a half-applied change retried): its "Preview again" stays.
+    */
+  lazy val AgainRetryKeys: Set[String] = Set(OtherRunningKey, BusyKey, FailedReferenceKey, RoundController.CommonsUnavailableKey,
+    RoundDistributionHandler.ExcludeRoundsBusy, RoundDistributionHandler.PreviousRebalancing,
+    RoundMembershipHandler.HalfAppliedKey)
+
+  /** A preview POST's "Preview again" of a list preview ([[AgainPreviewField]]), if it is one: its refusals show that
+    * preview's page (`sessionUser` decides what it offers, as on its GET).
+    */
+  final case class Again(sessionUser: User, job: Option[Job])
+
+  /** The apply form's id in `form_refused` lines. */
+  val ApplyFormId = "round_source_apply"
+
+  /** Whether `sessionUser` may edit the round's source and apply a preview (R2b plan §6, R4): an admin of its contest
+    * by a real Admin row or account reach, or root ([[Secured.realAdminOf]]: not a series-derived role without
+    * reach, nor an organizer), who sees other jurors' votes in it ([[services.GalleryService.othersVotesVisible]]:
+    * not a juror of the open round, since a preview's voted and unvoted files are others' votes).
+    */
+  def mayEditSource(sessionUser: User, round: Round): Boolean =
+    realAdmin(sessionUser, round) &&
+      othersVotesSeen(Secured.inContest(sessionUser, round.contestId), round)
+
+  /** [[Secured.realAdminOf]] the round's contest: its admins by a real Admin row or account reach, and root. */
+  private def realAdmin(sessionUser: User, round: Round): Boolean = Secured.realAdminOf(sessionUser, Some(round.contestId))
+
+  /** Whether `user` (in the round's contest) sees other jurors' votes in the round
+    * ([[services.GalleryService.othersVotesVisible]]): a preview's page, its apply and the review page's line
+    * linking it are for them only.
+    */
+  def othersVotesSeen(user: User, round: Round): Boolean = services.GalleryService.othersVotesVisible(user, round)
+
+  /** The round's latest change of source and filters, as the review page links it: its latest apply (its preview),
+    * with its latest done preview if that is newer than the apply's (F24: a change previewed since, not applied, is
+    * reached from there too); else its latest done preview. None for a viewer who doesn't see other jurors' votes in
+    * it ([[othersVotesSeen]]).
+    */
+  def latestChange(user: User, round: Round): Option[SourceChange] =
+    if (!othersVotesSeen(user, round)) None
+    else {
+      val roundId = round.getId
+      // the latest done preview, whatever newer one runs or failed
+      val previewed = SourcePreview.latestDonePreview(roundId).map(p => SourceChange(p.id, None, p.finishedAt))
+      // its latest source edit (by its action, so that a later action of the kind, PR B's, never hides it)
+      JobJdbc.latestOfSubjectWithAction(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
+          RoundMembershipHandler.Action.SourceEdit)
+        .flatMap(a => (a.params \ "previewJobId").asOpt[Long].map(SourceChange(_, Some(a))))
+        .map(c => c.copy(newer = previewed.filter(_.previewJobId > c.previewJobId)))
+        .orElse(previewed)
+    }
+
+  /** What the round form and the review page show `sessionUser` beside a distributed round's source (its contest not
+    * retired): "Edit source and filters…" to those who may edit it ([[mayEditSource]]), unless the round's latest
+    * source edit is half applied (F23: its form would be refused), when that is said instead, with the job and its
+    * reference (Q4); to an admin of its contest who is a juror of the open round (who sees only their own votes in
+    * it, so may not edit it), why there is no link (F26). None: nothing.
+    */
+  def sourceEditState(sessionUser: User, round: Round): Option[SourceEditState] =
+    if (!SourcePreview.editable(round) || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
+    else if (mayEditSource(sessionUser, round))
+      Some(RoundMembershipHandler.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
+        SourceEditState.HalfApplied(_)))
+    else if (realAdmin(sessionUser, round)) Some(SourceEditState.Juror)
+    else None
+
+  /** Whether the round form and the review page offer "Edit source and filters…" to `sessionUser`
+    * ([[sourceEditState]]): the round distributed ([[SourcePreview.editable]]), its contest not retired,
+    * [[mayEditSource]], and no source edit of the round half applied.
+    */
+  def sourceEditOffered(sessionUser: User, round: Round): Boolean =
+    sourceEditState(sessionUser, round).contains(SourceEditState.Offered)
+
   val NotDistributedKey = "round.source.preview.not.distributed"
   val RetiredKey = "round.source.preview.retired"
   val BusyKey = "round.source.preview.busy"
+  /** Another account's preview of the round is queued or running: this one not started (F22). */
+  val OtherRunningKey = "round.source.preview.other.running"
   val FailedKey = "round.source.preview.failed"
   val FailedReferenceKey = "round.source.preview.failed.reference"
 }
 
+/** What the round form and the review page show beside a distributed round's source
+  * ([[RoundSourcePreviewController.sourceEditState]]).
+  */
+sealed trait SourceEditState
+
+object SourceEditState {
+  /** "Edit source and filters…". */
+  case object Offered extends SourceEditState
+  /** An admin of the contest who is a juror of the open round: why there is no link (F26). */
+  case object Juror extends SourceEditState
+  /** The round's latest source edit failed after saving its change: said, with its job and reference, in place of
+    * the link (F23, Q4: if a Retry can't finish it, the tool's administrators, root, can abandon it).
+    */
+  final case class HalfApplied(job: Job) extends SourceEditState {
+    /** The job's failure's logged reference, if it has one. */
+    def reference: Option[String] = job.failure.flatMap(_.reference)
+
+    /** The message key and arguments: the round's number, the job's number as digits (no grouping: it is passed on
+      * to root as it reads), and the reference when there is one.
+      */
+    def message(roundNumber: Long): (String, Seq[Any]) = HalfApplied.message("round.membership.half.applied.state",
+      roundNumber, job)
+  }
+
+  object HalfApplied {
+    /** `key` (with the job and its reference) or `key.noref` (with the job only): the job's number as digits. */
+    def message(key: String, roundNumber: Long, job: Job): (String, Seq[Any]) =
+      job.failure.flatMap(_.reference) match {
+        case Some(ref) => (key, Seq(roundNumber, job.id.toString, ref))
+        case None      => (key + ".noref", Seq(roundNumber, job.id.toString))
+      }
+  }
+}
+
+/** A round's latest change of source and filters (the review page's line): the preview it links, and its apply if it
+  * was applied; `at` when the apply ended, else when the preview did; `newer`, a done preview of the round newer than
+  * the applied one's (not applied), linked on a line of its own (F24).
+  */
+final case class SourceChange(previewJobId: Long, apply: Option[Job], previewedAt: Option[java.time.Instant] = None,
+    newer: Option[SourceChange] = None) {
+  def at: Option[java.time.Instant] = apply.fold(previewedAt)(a => a.finishedAt.orElse(Some(a.createdAt)))
+}
+
+/** The apply form as posted (R4 A2): the voted files' choice, the reason, and a refusal's message key with its
+  * arguments and the field it is about.
+  */
+final case class ApplyForm(voted: Option[String] = None, reason: String = "", error: Option[(String, Seq[String])] = None,
+    field: Option[String] = None) {
+  def refused(key: String, args: Seq[String], field: Option[String]): ApplyForm =
+    copy(error = Some(key -> args), field = field)
+}
+
+object ApplyForm {
+  val empty: ApplyForm = ApplyForm()
+}
+
 /** The preview page's figures ([[RoundSourcePreviewController.page]]).
   *
-  * @param mayManage the viewer may poll, cancel and retry the job (organizers see its state only)
-  * @param stale     the "out of date" reasons, message keys ([[SourcePreview.staleness]])
+  * @param mayManage the viewer may poll, cancel and retry the job, and apply the preview
+  *                  ([[RoundSourcePreviewController.mayEditSource]]; organizers see its state only)
+  * @param stale     the "out of date" reasons, message keys: an apply's that ended out of date, then
+  *                  [[SourcePreview.staleness]]'s; none while an apply of the preview holds (running, failed, done,
+  *                  abandoned): its job says what it did
+  * @param apply     the apply form, when offered: the viewer may apply, the preview is done and current, and no
+  *                  apply of it holds (one cancelled before saving anything doesn't)
+  * @param halfApplied the form held back: the round's latest source edit (another preview's) failed after saving its
+  *                  change (its Retry, or root's Abandon, first); said in its place, with that job and its reference
+  * @param refusal   an apply refused: its message key and arguments (shown in the form, or above when the page
+  *                  offers none: an out-of-date preview, one not done)
+  * @param again     an out-of-date preview the viewer may apply: its own filters, posted again by "Preview again"
+  * @param editAgain an out-of-date preview the viewer may apply whose own filters can't be posted again (a list whose
+  *                  proposed version a newer preview replaced): "Edit source and filters…" instead
+  * @param applyJob  this preview's apply (the round's latest `round_membership` job, if it is this preview's)
+  * @param applyOutOfDate the apply ended out of date (the round changed since the preview): nothing changed; its
+  *                  reasons are in [[stale]], and "Preview again" is offered, never Retry
+  * @param followUp  after the apply, its "Distribute new files" (the round's distribution job queued after it)
   * @param settings  the settings changed: label, before, after
   * @param proposedList a list preview's proposed version (V120) while it is kept: its counts, and its lines on
   *                     [[RoundSourceController.browse]]
   * @param tasks     a removal tab's files: (open tasks, cast votes)
   * @param addedHow  a removal tab's files: how each was added (older rows marked)
+  * @param againRefused the page shows a refused "Preview again" (of a list preview): its refusal with "Edit source and
+  *                  filters…" beside it
   */
 final case class PreviewView(
     round: Round,
@@ -358,6 +700,16 @@ final case class PreviewView(
     mayManage: Boolean,
     state: SourcePreview.State,
     stale: Seq[String],
+    apply: Option[ApplyForm],
+    refusal: Option[(String, Seq[String])],
+    halfApplied: Option[SourceEditState.HalfApplied],
+    again: Option[Seq[(String, String)]],
+    editAgain: Boolean,
+    applyJob: Option[Job],
+    applyOutOfDate: Boolean,
+    applyJobTitle: String,
+    followUp: Option[Job],
+    followUpTitle: String,
     settings: Seq[(String, String, String)],
     sourceBefore: RoundSourceSnapshot.Summary,
     sourceAfter: RoundSourceSnapshot.Summary,
@@ -368,5 +720,6 @@ final case class PreviewView(
     pager: Pager,
     files: Seq[org.intracer.wmua.Image],
     tasks: Map[Long, (Int, Int)],
-    addedHow: Map[Long, String]
+    addedHow: Map[Long, String],
+    againRefused: Boolean = false
 )
