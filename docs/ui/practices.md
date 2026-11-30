@@ -315,7 +315,8 @@ texts, for view specs. Each can get a browser test with its fix.
   `SessionLifetimeFilter`), so a large view loaded that long after the sign-in, as late in a CI
   run, set the HttpOnly session cookie, and Chromium kept it out of the cache
   (`CacheControlNoStoreHTTPOnlyCookieModified`), failing the four checks; they now fail with a clear
-  message if any response from the load to Back gives a cookie a value. A fix would reload on `pageshow`
+  message if a page GET from the load to Back gives a cookie a value (GETs only, so a vote that
+  changes a cookie, as below, shows as the page not restored). A fix would reload on `pageshow`
   with `persisted` (`Secured.noStore`'s comment weighs that against a flash of the old votes), or
   change a cookie on a vote: the flake shows that Chromium 156 keeps a `no-store` page out of the
   cache once an HttpOnly cookie changed, so the second would work if that cookie is HttpOnly

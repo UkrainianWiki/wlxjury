@@ -94,9 +94,10 @@ The Back tests run in the routeless browser (practices §10.3). On the large vie
   sign-in set the cookie and was never restored (a CI run's late tests). So the test's context
   refreshes the session with a request of its own (`context.request`, which shares the pages'
   cookies) before the page loads, and the test fails, naming the response and the cookie, if a
-  response from the load to Back gives a cookie a value (the vote's redirect clearing a flash
-  cookie the browser doesn't have changes nothing). To reproduce: `npx playwright test --project=setup-chromium`, wait more than
-  5 minutes, then `npx playwright test tests/voting.spec.js --project=chromium --no-deps`.
+  page GET from the load to Back gives a cookie a value: the refresh didn't take. Only GETs: a
+  vote (a POST) that changes a cookie on purpose would be one of U23's fixes, which the check of
+  the restored page reports. To reproduce: `npx playwright test --project=setup-chromium`, wait
+  more than 5 minutes, then `npx playwright test tests/voting.spec.js --project=chromium --no-deps`.
 - **WebKit (Windows):** the tests pass without `no-store` too, so Back after a vote in Safari
   stays a manual check ([release checklist](../deployment.md#release-checklist)).
 

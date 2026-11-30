@@ -14,7 +14,7 @@
 // console); on CI, or for any other reason, they fail, with Chromium's reasons in the message.
 // Before the large view loads, its context refreshes the saved session (largeView): a session
 // refreshed by the page's own response, once 5 minutes old, changed the HttpOnly cookie and kept
-// Chromium from restoring the page; from the load to Back no response may give a cookie a value.
+// Chromium from restoring the page; from the load to Back no page GET may give a cookie a value.
 // Each engine votes as its own juror (lib/server.js), so the engines can share a server; each
 // test reads the file's vote first and casts one that changes it, so a rerun votes again.
 import AxeBuilder from '@axe-core/playwright';
@@ -92,12 +92,15 @@ async function expectBackShowsVote(page, url, read, expected, before, browserNam
   await expect(page).toHaveURL(url);
   let restored = false;
   if (browserName === 'chromium') {
-    // no cookie given a value from the load to Back (largeView refreshed the session first): a
-    // changed HttpOnly cookie would keep Chromium from restoring the page, whatever U23 is
+    // the session refresh taken before the load (largeView): no page GET from the load to Back
+    // gave a cookie a value, which would keep Chromium from restoring the page whatever U23 is.
+    // GETs only: a vote (a POST) that changes a cookie on purpose is one of U23's fixes, and the
+    // poll below reports it (the page not restored, with Chromium's reasons)
     const writes = cookieWrites.get(page);
     await Promise.all(writes.pending);
-    expect(writes.set, 'no response from the large view\'s load to Back gives a cookie a value (Chromium restores no '
-      + 'no-store page after a changed HttpOnly cookie: CacheControlNoStoreHTTPOnlyCookieModified)').toEqual([]);
+    expect(writes.set, 'a page GET from the load to Back set a cookie: the session refresh before the load (largeView) '
+      + 'did not take, and Chromium restores no no-store page after a changed HttpOnly cookie '
+      + '(CacheControlNoStoreHTTPOnlyCookieModified)').toEqual([]);
     // not restored: Chromium's reasons (largeView's CDP session) in the message
     let outcome;
     await expect.poll(async () => {
@@ -129,7 +132,7 @@ async function expectBackShowsVote(page, url, read, expected, before, browserNam
 /** Chromium's reasons for not restoring a page from the back/forward cache, by page (CDP). */
 const notRestored = new WeakMap();
 
-/** The responses that give a cookie a value, by page, from the large view's load on: { set, pending }. */
+/** The GET responses that give a cookie a value, by page, from the large view's load on: { set, pending }. */
 const cookieWrites = new WeakMap();
 
 /** The juror's large view of `url`, in the routeless browser, its session refreshed first. */
@@ -157,13 +160,16 @@ async function largeView(routelessAs, url, browserName) {
   }
   const writes = { set: [], pending: [] };
   cookieWrites.set(page, writes);
-  // a cookie given a value, by name (a value may be a session); not one cleared with an empty
-  // value, as the vote's redirect clears a flash cookie the browser doesn't have (no change)
-  page.on('response', (r) => writes.pending.push(r.headerValue('set-cookie').then((value) => {
-    const names = (value || '').split('\n').map((c) => /^\s*([^=;]+)=([^;]*)/.exec(c))
-      .filter((m) => m && m[2].trim() !== '').map((m) => m[1].trim());
-    if (names.length) writes.set.push(`${r.request().method()} ${new URL(r.url()).pathname}: ${names.join(', ')}`);
-  }, () => {})));
+  // a GET's cookie given a value, by name (a value may be a session); not one cleared with an
+  // empty value, as of a flash cookie the browser doesn't have (no change)
+  page.on('response', (r) => {
+    if (r.request().method() !== 'GET') return;
+    writes.pending.push(r.headerValue('set-cookie').then((value) => {
+      const names = (value || '').split('\n').map((c) => /^\s*([^=;]+)=([^;]*)/.exec(c))
+        .filter((m) => m && m[2].trim() !== '').map((m) => m[1].trim());
+      if (names.length) writes.set.push(`GET ${new URL(r.url()).pathname}: ${names.join(', ')}`);
+    }, () => {}));
+  });
   await page.goto(url);
   return page;
 }
