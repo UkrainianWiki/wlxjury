@@ -31,10 +31,16 @@ class SourcePreviewListSpec extends Specification with TestDb with BeforeAll wit
       Some(s"14-101-$i"), author = Option.when(i == 12)("Board member"))
 
   /** Commons has the contest's files 1-12, 100 (large) and 101 (small), neither stored. */
-  private class Commons extends FakeCommonsSource(((1L to 12L) ++ Seq(100L, 101L)).map(i => FakeFile(image(i)))) {
+  private class Commons(maxIds: Int = 500)
+      extends FakeCommonsSource(((1L to 12L) ++ Seq(100L, 101L)).map(i => FakeFile(image(i))), maxIdsPerRequest = maxIds) {
     @volatile var down = false
-    override def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page] =
+    /** Run before each lookup of titles (the n-th, from 1). */
+    @volatile var beforeLookup: Int => Unit = _ => ()
+    private val lookups = new java.util.concurrent.atomic.AtomicInteger
+    override def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page] = {
+      beforeLookup(lookups.incrementAndGet())
       if (down) throw new RuntimeException("Commons is down") else super.filesByTitles(titles, info, text)
+    }
   }
 
   private val commons = new Commons
@@ -206,6 +212,26 @@ class SourcePreviewListSpec extends Specification with TestDb with BeforeAll wit
         (withSecond.count(_._2.isEmpty) === 3) and (secondVersion must beSome) and (firstAfterSecond must beNone) and
         // a preview of another source deletes it too, writing none
         (third.status === JobStatus.Done) and (versions(r).map(_._1) === written)
+    }
+  }
+
+  "a list preview whose proposed version is deleted while it runs" should {
+
+    "fail with the version gone, never classifying the round against an empty list" in {
+      val (contest, jurors) = setUp()
+      // a line per lookup: the version is deleted (as a rollback's DELETE would) before the second
+      val oneByOne = new Commons(maxIds = 1)
+      val handler = TestRoundServices.handler(chunkRows = 3, commons = oneByOne)
+      val own = new RoundSourcePreviewHandler(handler)
+      val ownPreviews = new SourcePreviewService(TestRoundServices.inlineScheduler(handler, own))
+      val r = TestRoundServices.roundService(handler).createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
+      val before = rows(r)
+      oneByOne.beforeLookup = n => if (n == 2) sql1(sql"DELETE FROM round_source WHERE preview_job_id IS NOT NULL")
+      val job = started(ownPreviews.start(proposed(round(r), identity), "list", Some(1L), Some(titles(5, 100))))
+      val st = SourcePreview.stateOf(job)
+      (job.status === JobStatus.Failed) and (job.failure.map(_.key) === Some(SourcePreview.ListGoneKey)) and
+        (st.phase === SourcePreview.Phase.Resolve) and (st.diff.count(Category.Unvoted) === 0L) and
+        (st.fingerprint must beNone) and (rows(r) === before)
     }
   }
 

@@ -225,7 +225,8 @@ but a pasted list, with no migration, as decided in
   it. **Retry** refuses with `round.source.preview.retry.superseded` once a newer preview exists and with
   `round.source.preview.list.gone` when the version is no longer kept; otherwise it undoes the version's lookup
   (`RoundSourceSnapshot.resetLookup`, under the round's lock) and starts from `resolve`, so no part of a run mixes
-  two lookups. A run whose version is gone fails with the same key.
+  two lookups. A run whose version is gone (deleted while it runs, as a rollback's `DELETE` would) fails with the
+  same key, checked at each step and before Done, so its passes never run on an empty list.
 - **Browse.** `RoundSourceController.browse` shows a proposed version's lines (paged by `lineCount` and
   `linesPage`, the tabs as for a list round) with the preview page's visibility: `ViewRoles` and
   `GalleryService.othersVotesVisible` (404 to a juror of the open round); it says the list is a preview's and
@@ -233,13 +234,16 @@ but a pasted list, with no migration, as decided in
   source after and links to its lines not found, not eligible and all.
 - **Docs:** db practices §7.1 (the preview's lock orders, and "a save and a fill never run together" not covering
   it), the roadmap's 26.11.18 notes and [deployment](../deployment.md#before-rolling-back-past-round-file-lists)
-  (the rollback's `DELETE`). No changelog fragment: the feature stays unlinked (decision 2).
+  (the rollback's `DELETE`, after cancelling the previews queued or running, and before the list rounds'
+  queries). The changelog fragment has no Features line, since the feature stays unlinked (decision 2); its
+  Operations line lists V120.
 - **Tests:** `services.distribution.SourcePreviewListSpec`: parity with a re-apply of the same list on a twin round
   in review (each §8 decoration, a small and a Commons-only file, a missing line; shared rows only for new
   eligible files; the round untouched); a list round's proposed version never current ("Distribute new files" from
   the old list, the summaries, the form's list, the latest fill, the mode) and out of date once the source
   changes; retention of three applied and one proposed version (a preview of another source deletes it too);
-  failure keeps it, Retry looks it up again, Cancel deletes it, Retry refused once newer or gone.
+  failure keeps it, Retry looks it up again, Cancel deletes it, Retry refused once newer or gone; a version
+  deleted mid-lookup fails the run with the version gone, the round untouched.
   `controllers.RoundSourcePreviewSpec`: a list's POST queued with its version and the page's links, an empty list
   refused; browse of the proposed version (admin, organizer and root allowed; a juror of the open round, organizer
   or admin, a juror, an inactive member and another contest's admin 404; signed out to sign in; nothing written).

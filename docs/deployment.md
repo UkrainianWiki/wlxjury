@@ -541,12 +541,17 @@ A release from before round file lists ignores `round_source`: it treats a list 
 all contest files, so re-applying its filters, "Distribute new files" and any new distribution job
 of it add the contest's files (and a re-apply removes listed files from outside the contest). A job
 of it still looking its list up (phase `resolve`) fails there instead: the older release doesn't
-know the phase. One past that phase takes the contest's files when it runs or is retried. **On the new release, before restoring an older one**, let the distribution
-jobs of list rounds finish or cancel them, and don't use those actions on list rounds while the
-older release runs. A release with V120 (a source preview's proposed list, `round_source.preview_job_id`)
-first deletes the proposed lists, which an older release would read as the rounds' sources (their latest
-rows): `DELETE FROM round_source WHERE preview_job_id IS NOT NULL;`, also when the column is kept. Rolling
-back after `reopen` first removes V120 if the release has it (that `DELETE`, then its foreign key, index and
+know the phase. One past that phase takes the contest's files when it runs or is retried. **On the new release, before restoring an older one**:
+
+1. With V120 (a source preview's proposed list, `round_source.preview_job_id`), first cancel the source previews
+   that are queued or running (each on its job page), then delete the proposed lists, which an older release would
+   read as the rounds' sources (their latest rows): `DELETE FROM round_source WHERE preview_job_id IS NOT NULL;`,
+   also when the column is kept. Until then, a round with a proposed list counts as a list round in the next
+   step's queries.
+2. Let the distribution jobs of list rounds finish or cancel them, and don't use those actions on list rounds
+   while the older release runs.
+
+Rolling back after `reopen` first removes V120 if the release has it (that `DELETE`, then its foreign key, index and
 column, and its history row), then V119 if the release has it (a
 round's directions, coordinator note and deadline: three columns on `round`, and its history row;
 the older release needs nothing else for it), then V118 (the first-upload columns on

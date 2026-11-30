@@ -14,8 +14,11 @@ import scala.collection.concurrent.TrieMap
   * ([[SourcePreview.dedupeKey]]). It evaluates the proposed settings with the fill's own evaluator
   * (RoundDistributionHandler's `contextFor`, `nextWindow`, `candidates` and ranking, opened to this
   * package) as a re-apply's fill does (D17), and classifies the round's `round_image` rows. It never
-  * writes `round_image`, `vote`, the round's settings or status, and freezes no round: every step reads
-  * plainly, in its short transaction, with only its own job row locked.
+  * writes `round_image`, `vote`, the round's settings or status, and freezes no round: every step but a
+  * list's `resolve` reads plainly, in its short transaction, with only its own job row locked. A `resolve`
+  * step (below) locks the round, the files whose first upload it records (`images`), and writes the
+  * version's `round_source_file` and `round_source_input` rows, a new eligible file's shared `images` row and
+  * first uploads.
   *
   * Phases, each step one window in one transaction: `resolve` (a list only: its proposed version's lines
   * looked up on Commons, a chunk per step, with the fill's own code), `rank` (a top-N only: its rankings),
@@ -28,7 +31,9 @@ import scala.collection.concurrent.TrieMap
   * ([[RoundSourceSnapshot.proposedOf]]): `resolve` decides its files' dispositions by the proposed context and,
   * like a fill's lookup, inserts a shared `images` row only for a new eligible file, under the round's lock
   * (job, round, images, `round_source_file`, `round_source_input`), changing no membership. A Cancel deletes
-  * the version; a failure keeps it for Retry.
+  * the version; a failure keeps it for Retry. A version deleted while its preview runs (a rollback's `DELETE`, a
+  * hand's) fails the run with [[SourcePreview.ListGoneKey]], checked at each step and again before Done: its
+  * lookup would otherwise find no line pending and its passes classify the round against an empty list.
   */
 @Singleton
 class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandler) extends JobHandler with Logging {
@@ -123,9 +128,13 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       // prepared for no run of ours (forgotten meanwhile): the next turn prepares it
       case None => StepResult.Continue(job.state, progress(st))
       case Some(Left(error)) => StepResult.Failed(error, job.state, progress(st))
+      // a list's proposed version no longer kept: before the step, so neither the lookup nor a pass runs on it
+      case Some(Right(p)) if listGone(job, p) => gone(job, p, st)
       case Some(Right(p)) =>
         val next = advance(p, st, resolveChunks.get(job.id))
         if (next.phase != Phase.Done) StepResult.Continue(Json.toJsObject(next), progress(next))
+        // and once more before Done (read in the step's transaction)
+        else if (listGone(job, p)) gone(job, p, st)
         else {
           val base = SourcePreview.baseOf(job)
           // a list's: its proposed version (V120)
@@ -143,6 +152,17 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
           StepResult.Done(Json.toJsObject(done), progress(done))
         }
     }
+  }
+
+  /** A list preview whose proposed version is no longer its own (deleted, so none): the version its run was
+    * prepared with.
+    */
+  private def listGone(job: Job, p: Prepared)(implicit session: DBSession): Boolean =
+    p.c.listSource.isDefined && RoundSourceSnapshot.proposedOf(job.id) != p.c.listSource
+
+  private def gone(job: Job, p: Prepared, st: State): StepResult = {
+    logger.warn(s"Job ${job.id} (${job.kind}): round ${p.roundId}'s proposed list version is no longer kept")
+    StepResult.Failed(JobError(SourcePreview.ListGoneKey), job.state, progress(st))
   }
 
   /** A Retry starts the preview again from the start (its contexts read again, so no part of it mixes two

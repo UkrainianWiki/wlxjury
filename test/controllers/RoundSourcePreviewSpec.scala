@@ -260,7 +260,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
     }
 
     "show a list preview's proposed version as its preview page does: 404 to a juror of the open round, another " +
-      "contest's admin and a juror, 403 to a member with no role; to its admins, organizers and root with a link back" in {
+      "contest's admin and a juror, 403 to an inactive member; to its admins, organizers and root with a link back" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, _, _) = setUp()
         val r = open.getId
@@ -274,7 +274,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val browse = s"/admin/rounds/source/$version"
         val before = jobCount
         val admin = get(app, Some("admin@example.com"), browse + "?show=notfound")
-        // a member with no role: refused by the action's role gate before the version is looked up (403), as for any list
+        // an inactive member (no role in the contest): refused by the action's role gate before the version is looked up (403), as for any list
         val codes = Seq("organizer@example.com", "root@example.com", "organizer-juror@example.com", "admin-juror@example.com",
           "juror@example.com", "inactive@example.com", "other-admin@example.com").map(e => e -> status(get(app, Some(e), browse)))
         val signedOut = get(app, None, browse)
