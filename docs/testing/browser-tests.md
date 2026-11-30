@@ -89,16 +89,18 @@ The Back tests run in the routeless browser (practices §10.3). On the large vie
   stands the tests assert it there (`pageshow` with `persisted`, the old vote shown, a fresh load
   showing the stored one, a `U23` annotation), so they fail once Chromium stops restoring the
   stale page. Chromium restores a `no-store` page only if no HttpOnly cookie changed after it
-  loaded (`CacheControlNoStoreHTTPOnlyCookieModified`), and the server refreshes a session on a
-  page response once its `last_seen` is 5 minutes old (`wlxjury.session.touchMinutes`). Each test's
-  context comes from the sign-in's saved session, so a large view loaded 5 minutes after the
-  sign-in set the cookie and was never restored (a CI run's late tests). So the test's context
-  refreshes the session with a request of its own (`context.request`, which shares the pages'
-  cookies) before the page loads, and the test fails, naming the response and the cookie, if a
-  page GET from the load to Back gives a cookie a value: the refresh didn't take. Only GETs: a
-  vote (a POST) that changes a cookie on purpose would be one of U23's fixes, which the check of
-  the restored page reports. To reproduce: `npx playwright test --project=setup-chromium`, wait
-  more than 5 minutes, then `npx playwright test tests/voting.spec.js --project=chromium --no-deps`.
+  loaded (`CacheControlNoStoreHTTPOnlyCookieModified`), and the app refreshes a session on a page
+  response or a POST once its `last_seen` is `wlxjury.session.touchMinutes` old (5 by default), a
+  Set-Cookie of that cookie. Each test's context comes from the sign-in's saved session, so with 5
+  minutes a test whose load-to-Back span held the moment 5 minutes after the sign-in was never
+  restored (the vote's POST got the new cookie in a CI trace). So the fixture refreshes once a day
+  (`SESSION_TOUCH_MINUTES` in `lib/server.js`, passed by `fixture-server.mjs`; `server.json`'s
+  `sessionTouchMinutes`, which `global-setup.js` checks), longer than any run. The test fails,
+  naming the response, if any response from the load to Back (any method: the vote's POST, its
+  redirect, a subresource) sets the session cookie, and a page not restored lists the cookies the
+  responses set (a vote that changes another cookie on purpose would be one of U23's fixes). To
+  see the old failure: edit `SESSION_TOUCH_MINUTES` in `lib/server.js` to 1, restart the fixture,
+  and vote in a large view loaded just under a minute after the sign-in, the vote just over it.
 - **WebKit (Windows):** the tests pass without `no-store` too, so Back after a vote in Safari
   stays a manual check ([release checklist](../deployment.md#release-checklist)).
 

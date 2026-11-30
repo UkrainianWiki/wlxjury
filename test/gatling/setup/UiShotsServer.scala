@@ -566,6 +566,7 @@ object UiShotsServer {
       s"""{
          |  "baseUrl": ${q(f.baseUrl)},
          |  "images": ${q(images)},
+         |  "sessionTouchMinutes": ${controllers.SessionLifetime.default.touchEvery.toMinutes},
          |  "contestId": ${f.contestId},
          |  "roundBinaryId": ${f.roundBinaryId},
          |  "roundRatingId": ${f.roundRatingId},
