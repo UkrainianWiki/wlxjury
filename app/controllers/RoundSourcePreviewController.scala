@@ -63,7 +63,10 @@ class RoundSourcePreviewController @Inject() (
   /** The POST: validated as a re-apply validates (writing nothing), then the earlier failed preview
     * cancelled and the preview queued ([[SourcePreviewService.start]]); to its page. A refusal: the form
     * again, 400, logged as `form_refused`; so is a preview of the round queued or running by another account
-    * ([[OtherRunningKey]]), while the viewer's own is shown instead. "Preview again" posts here too.
+    * ([[OtherRunningKey]]), while the viewer's own is shown instead. "Preview again" posts here too; for a list
+    * preview it names the preview ([[AgainPreviewField]]: its lines are read here, never posted back), and a refusal
+    * shows that preview's page again with its message and its "Preview again" ([[Again]]), not the form, which
+    * couldn't carry a long list back; [[AgainReplacedKey]] when a newer preview replaced its list.
     */
   def preview(id: Long): EssentialAction =
     withAuthOn(blocking, Some(RoundSourceController.MaxFormBytes))(rolePermission(User.ADMIN_ROLES, derived = true)) {
@@ -71,7 +74,13 @@ class RoundSourcePreviewController @Inject() (
         withAdminRound(sessionUser, id) { (user, stored) =>
           refusal(stored) match {
             case Some(key) => Conflict(views.html.errorPage(Some(user), "error.title", key))
-            case None      => RoundSourceSnapshot.withParseMemo(validated(user, stored, bind(stored)))
+            case None =>
+              implicit val again: Again = Again(sessionUser, againPreviewOf(stored))
+              again.job match {
+                case Some(job) if RoundSourceSnapshot.proposedOf(job.id).isEmpty =>
+                  refused(user, stored, editRoundForm, AgainReplacedKey)
+                case _ => RoundSourceSnapshot.withParseMemo(validated(user, stored, bind(stored, again.job)))
+              }
           }
         }
     }
@@ -158,6 +167,14 @@ class RoundSourcePreviewController @Inject() (
     }
   }
 
+  /** The list preview "Preview again" names ([[AgainPreviewField]]), if it is a list preview of this round in its
+    * contest; None for anything else (another round's or contest's job, another kind, no number): its lines are
+    * then never read.
+    */
+  private def againPreviewOf(stored: Round)(implicit request: Request[AnyContent]): Option[Job] =
+    editRoundForm.bindFromRequest().data.get(AgainPreviewField).flatMap(_.trim.toLongOption).flatMap(JobJdbc.findById(_))
+      .filter(j => isPreviewOf(j, stored) && SourcePreview.sourceModeOf(j).contains("list"))
+
   private def isPreviewOf(job: Job, round: Round): Boolean =
     job.kind == SourcePreview.Kind && round.id.exists(job.subjectId.contains) && job.contestId.contains(round.contestId)
 
@@ -222,14 +239,13 @@ class RoundSourcePreviewController @Inject() (
   /** The stored round's form data, overlaid by the posted source and filter fields (§2): only those are
     * taken from the request; a field the page did not post (a disabled one) is none.
     */
-  private def bind(stored: Round)(implicit request: Request[AnyContent]): Form[EditRound] = {
+  private def bind(stored: Round, again: Option[Job])(implicit request: Request[AnyContent]): Form[EditRound] = {
     val all = editRoundForm.bindFromRequest().data
     val asPosted = all.filter { case (k, _) => isFilterKey(k) }
     val noList = !asPosted.get("sourceFileList").exists(_.trim.nonEmpty)
-    // "Preview again" of a list preview: its lines from that preview's stored proposed version, named by the preview's
-    // id (never posted back: a list may be longer than the form may be); a preview of this round in its contest only
-    lazy val againList = all.get(AgainPreviewField).flatMap(_.toLongOption).flatMap(JobJdbc.findById(_))
-      .filter(isPreviewOf(_, stored)).flatMap(j => RoundSourceSnapshot.proposedOf(j.id)).map(RoundSourceSnapshot.versionInput)
+    // "Preview again" of a list preview ([[againPreviewOf]]: of this round in its contest only): its lines from that
+    // preview's stored proposed version, never posted back (a list may be longer than the form may be)
+    lazy val againList = again.flatMap(j => RoundSourceSnapshot.proposedOf(j.id)).map(RoundSourceSnapshot.versionInput)
     // the kept saved list (R6a: too long for the form) with an empty box: the round's current version's, read here
     val posted = if (asPosted.get(RoundController.SourceListKeptField).contains("true") && noList)
       RoundSourceSnapshot.inputOf(stored.getId).fold(asPosted)(saved => asPosted.updated("sourceFileList", saved))
@@ -271,18 +287,32 @@ class RoundSourcePreviewController @Inject() (
 
   /** The form again with `key`, 400, logged as `form_refused`. */
   private def refused(user: User, stored: Round, form: Form[EditRound], key: String, args: Any*)(implicit
-      request: Request[AnyContent]): Result =
+      request: Request[AnyContent], again: Again): Result =
     refusedForm(user, stored, form.withGlobalError(key, args: _*), None)
 
+  /** The form again with its errors, 400, logged as `form_refused`; for "Preview again" of a list preview, that
+    * preview's page with the first error's message and its own "Preview again" instead (its list is never in a form).
+    */
   private def refusedForm(user: User, stored: Round, form: Form[EditRound], cutPicker: Option[services.CutPicker])(implicit
-      request: Request[AnyContent]): Result =
-    RoundController.formPage(FormRefusal.badRequest(FormId, user, Some(stored.contestId), stored.id,
-      RoundFormErrors.placed(form))(formPage(user, stored, form, cutPicker)))
+      request: Request[AnyContent], again: Again): Result =
+    again.job match {
+      case Some(job) =>
+        val placed = RoundFormErrors.placed(form)
+        val (key, args) = (placed.globalErrors ++ placed.errors).headOption
+          .map(e => (e.message, e.args.map(_.toString))).getOrElse((RoundService.SourceRefusedKey, Nil))
+        FormRefusal.refused(FormId, user, Some(stored.contestId), stored.id, Seq(key))(
+          BadRequest(views.html.round.sourcePreview(user, previewView(user, again.sessionUser, stored, job,
+            SourcePreview.Category.Tabs.head, 1, ApplyForm.empty.refused(key, args, None)))))
+      case None =>
+        RoundController.formPage(FormRefusal.badRequest(FormId, user, Some(stored.contestId), stored.id,
+          RoundFormErrors.placed(form))(formPage(user, stored, form, cutPicker)))
+    }
 
   /** The checks of a re-apply (RoundController's `reapplyFilters` and RoundService's), in its order, then
     * the queueing.
     */
-  private def validated(user: User, stored: Round, bound: Form[EditRound])(implicit request: Request[AnyContent]): Result =
+  private def validated(user: User, stored: Round, bound: Form[EditRound])(implicit request: Request[AnyContent],
+      again: Again): Result =
     bound.value match {
       case None => refusedForm(user, stored, bound, None)
       case Some(edit) =>
@@ -473,6 +503,14 @@ object RoundSourcePreviewController {
     * server, never posted back).
     */
   val AgainPreviewField = "againPreview"
+
+  /** "Preview again" of a list preview whose proposed version a newer preview replaced: its list is gone. */
+  val AgainReplacedKey = "round.source.preview.again.replaced"
+
+  /** A preview POST's "Preview again" of a list preview ([[AgainPreviewField]]), if it is one: its refusals show that
+    * preview's page (`sessionUser` decides what it offers, as on its GET).
+    */
+  final case class Again(sessionUser: User, job: Option[Job])
 
   /** The apply form's id in `form_refused` lines. */
   val ApplyFormId = "round_source_apply"

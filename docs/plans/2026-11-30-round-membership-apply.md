@@ -310,7 +310,10 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   proposed version); "Preview again" posts the preview's id (`againPreview`), not its lines: the POST reads the
   proposed version's lines on the server (`RoundSourceSnapshot.versionInput`, a preview of the same round in its
   contest only), so a list longer than the form may be (#258's limit) previews again too; it is not offered once a
-  newer preview replaced that version. A half-applied round refuses the apply
+  newer preview replaced that version (a POST naming it is refused with `round.source.preview.again.replaced`). A
+  refused Preview again of a list preview (another preview running, the round busy, a cut inside a tie, Commons
+  unavailable) shows that preview's page again with the refusal and its own Preview again, never the form, which
+  couldn't carry a long list back (`RoundSourcePreviewController.Again`). A half-applied round refuses the apply
   (`round.membership.half.applied`, A1's service), shown on the preview page.
 - **Review of #262:** an abandoned apply shows as such on the review page's line and holds the preview (no form
   again); the form is held back, with the half-applied message, while the round's latest source edit is half

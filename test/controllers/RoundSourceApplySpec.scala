@@ -509,7 +509,8 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val juror = User.findByEmail("juror@example.com").head
         val other = TestRoundServices.roundService().createNewRound(Round(None, 0, Some("Other"), contestId, active = true),
           Seq(juror.getId)).getId
-        require(status(post(app, Some("admin@example.com"), submit(other), listed(TwoFiles): _*)) == SEE_OTHER)
+        require(status(post(app, Some("admin@example.com"), submit(other),
+          listed(TwoFiles + "\nFile:Only in the other round.jpg"): _*)) == SEE_OTHER)
         val otherPv = SourcePreview.latestPreview(other).get.id
         require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
         val pv = SourcePreview.latestPreview(r).get.id
@@ -519,18 +520,110 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         // another round's preview named: its lines are not taken, the list is empty, refused
         val foreign = fields.filterNot(_._1 == RoundSourcePreviewController.AgainPreviewField) :+
           (RoundSourcePreviewController.AgainPreviewField -> otherPv.toString)
-        val foreignCode = status(post(app, Some("admin@example.com"), submit(r), foreign: _*))
+        val foreignResult = post(app, Some("admin@example.com"), submit(r), foreign: _*)
+        val foreignCode = status(foreignResult)
+        val foreignHtml = contentAsString(foreignResult)
+        // a job of another kind of the round (its fill), no number, and a list preview of the round in another contest
+        val fill = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(r)).get(r).get.id
+        val admin = User.findByEmail("admin@example.com").head
+        val elsewhere = DB.localTx { implicit s =>
+          val job = sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+            VALUES (${SourcePreview.Kind}, 20, 'round', $r, 'done', ${s"""{"roundId": $r, "sourceMode": "list"}"""}, '{}')"""
+            .updateAndReturnGeneratedKey()
+          RoundSourceSnapshot.write(r, 20L, admin.getId, "list", Some("File:From another contest.jpg"), previewJobId = Some(job))
+          job
+        }
+        def naming(value: String) = post(app, Some("admin@example.com"), submit(r),
+          fields.filterNot(_._1 == RoundSourcePreviewController.AgainPreviewField) :+
+            (RoundSourcePreviewController.AgainPreviewField -> value): _*)
+        val Seq(ofFill, notANumber, ofElsewhere) = Seq(fill.toString, "abc", elsewhere.toString).map(naming)
         def as(email: Option[String]) = status(post(app, email, submit(r), fields: _*))
-        (foreignCode === BAD_REQUEST) and
+        (foreignCode === BAD_REQUEST) and (foreignHtml must not(contain("Only in the other round"))) and
+          (Seq(ofFill, notANumber, ofElsewhere).map(status(_)) === Seq(BAD_REQUEST, BAD_REQUEST, BAD_REQUEST)) and
+          (contentAsString(ofElsewhere) must not(contain("From another contest"))) and
           (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
           (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
           (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(None) === SEE_OTHER) and
-          (SourcePreview.latestPreview(r).map(_.id) must beSome(pv)) and (snapshot(r) === before)
+          // the fixture's own row is the round's latest preview: none started since
+          (SourcePreview.latestPreview(r).map(_.id) must beSome(elsewhere)) and (snapshot(r) === before)
+      }
+    }
+  }
+
+  "a refused Preview again of a list preview" should {
+
+    "show the preview's page again with the refusal and its own Preview again, which then succeeds, however long " +
+      "the list (over the form's inline size)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        // long lines Commons doesn't know, over RoundSourceSnapshot.InlineChars together
+        val long = (TwoFiles +: (1 to 2100).map(i => s"File:${"Long name " * 23}$i.jpg")).mkString("\n")
+        require(long.length > RoundSourceSnapshot.InlineChars)
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(long): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
+        val fields = againFields(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        // another account's preview running: refused
+        val root = User.findByEmail("root@example.com").head
+        val others = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key,
+          status, params, state, created_by) VALUES (${SourcePreview.Kind}, $contestId, 'round', $r,
+          ${SourcePreview.dedupeKey(r)}, 'running', ${s"""{"roundId": $r}"""}, '{"phase": "members"}', ${root.getId})"""
+          .updateAndReturnGeneratedKey())
+        val refused = post(app, Some("admin@example.com"), submit(r), fields: _*)
+        val refusedHtml = contentAsString(refused)
+        DB.localTx(implicit s => sql"DELETE FROM job WHERE id = $others".update())
+        // its own Preview again, pressed again
+        val again = post(app, Some("admin@example.com"), submit(r), againFields(refusedHtml): _*)
+        val againCode = status(again)
+        val newer = SourcePreview.latestPreview(r).get
+        (status(refused) === BAD_REQUEST) and (refusedHtml must contain("Another preview of round")) and
+          (refusedHtml must contain("id=\"round-source-preview-again\"")) and
+          (refusedHtml must not(contain("round.source.list.reupload"))) and
+          (refusedHtml must not(contain("choose the file again"))) and
+          (againFields(refusedHtml) === fields) and (againCode === SEE_OTHER) and (newer.id must be_>(pv)) and
+          (RoundSourceSnapshot.proposedOf(newer.id).map(RoundSourceSnapshot.versionInput) must beSome(long))
+      }
+    }
+
+    "say when a newer preview replaced the list it names: Edit source and filters, not the generic refusal" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        DB.localTx(implicit s => Round.updateFilters(r, Round.findById(r).get.copy(minImageSize = Some(5))))
+        val fields = againFields(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        // a newer list preview: the round keeps one proposed version, the newer one
+        require(status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg"): _*)) == SEE_OTHER)
+        val newer = SourcePreview.latestPreview(r).get.id
+        val result = post(app, Some("admin@example.com"), submit(r), fields: _*)
+        val html = contentAsString(result)
+        (status(result) === BAD_REQUEST) and (html must contain("list was replaced by a newer preview")) and
+          (html must contain("id=\"round-source-preview-edit-again\"")) and
+          (SourcePreview.latestPreview(r).map(_.id) must beSome(newer))
       }
     }
   }
 
   "the preview page" should {
+
+    "say beside a failed apply's Retry that the tool's administrators can abandon it, with the job, and no " +
+      "reference when its failure has none" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        DB.localTx(implicit s => sql"""INSERT INTO job (id, kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (23456, ${RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
+            ${s"""{"roundId": $r, "previewJobId": $pv, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
+            '{"phase": "remove", "committed": true}')""".update())
+        val text = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+          .getElementById("round-source-apply-half").text
+        (text must contain("Retry it above")) and (text must contain("give them job 23456.")) and
+          (text must not(contain("reference")))
+      }
+    }
 
     "show the apply form to the admin, with the counts and no choice preselected; to the organizer read only, without it" in {
       testDbApp { app =>
