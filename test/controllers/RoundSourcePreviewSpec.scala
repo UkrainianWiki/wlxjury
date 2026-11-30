@@ -405,7 +405,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
   "series admins" should {
 
     "edit in a contest of their series from their start year, and be refused below it (no account reach): " +
-      "the form, the POST and the cut list" in {
+      "the form, the POST and the cut list; with reach, the job's poll and page, refused once a juror of the open round" in {
       testDbApp { app =>
         val thisYear = java.time.Year.now().getValue
         val root = User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
@@ -437,9 +437,21 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
         val postOld = status(postAs(old, submit(rOld), narrowed: _*))
         val cutOld = status(postAs(old, "/admin/rounds/cut-list", "contest" -> old.toString, "id" -> rOld.toString,
           "sourcePreview" -> "true"))
-        (juror.id must beSome) and (status(as(now, edit(rNow))) === OK) and
+        // by account reach, no real row: the preview queued, its poll and page shown (the poll's user has no derived
+        // role, the rule doesn't need one); once a juror of the open round, both 404
+        val form = status(as(now, edit(rNow)))
+        val queued = status(postAs(now, submit(rNow), narrowed: _*))
+        val job = previews(rNow).head._1
+        val poll = status(as(now, s"/admin/jobs/$job"))
+        val shown = status(as(now, page(rNow, job)))
+        DB.autoCommit(implicit s =>
+          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${sa.getId}, $rNow, 'jury', TRUE)".update())
+        val pollAsJuror = status(as(now, s"/admin/jobs/$job"))
+        val shownAsJuror = status(as(now, page(rNow, job)))
+        (juror.id must beSome) and (form === OK) and
           (status(as(old, edit(rOld))) === FORBIDDEN) and (postOld === FORBIDDEN) and (cutOld === FORBIDDEN) and
-          (previews(rOld) must beEmpty)
+          (previews(rOld) must beEmpty) and (queued === SEE_OTHER) and (poll === OK) and (shown === OK) and
+          (pollAsJuror === NOT_FOUND) and (shownAsJuror === NOT_FOUND)
       }
     }
   }
