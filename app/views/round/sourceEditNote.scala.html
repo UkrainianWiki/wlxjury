@@ -3,15 +3,15 @@
 @* Beside a distributed round's source, on the round form and the review page
    (RoundSourcePreviewController.sourceEditState): "Edit source and filters…" with its help link for those who may
    edit it; while the round's latest source edit is half applied, instead, what that means and what to do (F23):
-   Retry its job on the Rounds page, else, for an admin, ask the tool's administrators with the job's number and
-   reference (Q4), for root, abandon it there; to an admin who is a juror of the open round, why there is no link
+   Retry its job on the Rounds page, else ask the tool's administrators (root, who may abandon it there) with the
+   job's number and reference (Q4); to an admin who is a juror of the open round, why there is no link
    (F26). Inside the source's paragraph: phrasing content only. *@
 @state match {
     case Some(SourceEditState.Offered) => {
         <a class="ms-2" id="@idPrefix-source-edit" href="@routes.RoundSourcePreviewController.edit(roundId)">@Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")
     }
     case Some(h: SourceEditState.HalfApplied) => {
-        <span class="d-block alert alert-warning py-2 mt-2 mb-0" id="@idPrefix-source-half-applied" role="status" data-job="@h.job.id">@if(h.root) {@Messages("round.membership.half.applied.state.root", roundNumber, h.job.id)} else {@Messages("round.membership.half.applied.state", roundNumber, h.job.id, h.reference)}</span>
+        <span class="d-block alert alert-warning py-2 mt-2 mb-0" id="@idPrefix-source-half-applied" role="status" data-job="@h.job.id">@Messages("round.membership.half.applied.state", roundNumber, h.job.id, h.reference)</span>
     }
     case Some(SourceEditState.Juror) => {
         <span class="d-block form-text" id="@idPrefix-source-juror">@Messages("round.source.edit.juror")</span>

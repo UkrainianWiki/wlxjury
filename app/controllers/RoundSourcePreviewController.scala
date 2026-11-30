@@ -372,7 +372,7 @@ class RoundSourcePreviewController @Inject() (
     // the round's latest source edit failed after saving its change: its Retry (or root's Abandon) first
     val halfApplied = Option.when(mayApply && job.isDone && changeable && !applyHolds)(
       RoundMembershipHandler.halfApplied(roundId)).flatten
-      .map(SourceEditState.HalfApplied(_, services.AccountSearch.isRoot(sessionUser)))
+      .map(SourceEditState.HalfApplied(_))
     val offered = mayApply && job.isDone && changeable && !applyHolds && halfApplied.isEmpty
     val again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten
     val rounds = Round.findByContest(round.contestId)
@@ -461,8 +461,11 @@ object RoundSourcePreviewController {
     * not a juror of the open round, since a preview's voted and unvoted files are others' votes).
     */
   def mayEditSource(sessionUser: User, round: Round): Boolean =
-    Secured.realAdminOf(sessionUser, Some(round.contestId)) &&
+    realAdmin(sessionUser, round) &&
       othersVotesSeen(Secured.inContest(sessionUser, round.contestId), round)
+
+  /** [[Secured.realAdminOf]] the round's contest: its admins by a real Admin row or account reach, and root. */
+  private def realAdmin(sessionUser: User, round: Round): Boolean = Secured.realAdminOf(sessionUser, Some(round.contestId))
 
   /** Whether `user` (in the round's contest) sees other jurors' votes in the round
     * ([[services.GalleryService.othersVotesVisible]]): a preview's page, its apply and the review page's line
@@ -498,8 +501,8 @@ object RoundSourcePreviewController {
     if (!SourcePreview.editable(round) || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
     else if (mayEditSource(sessionUser, round))
       Some(RoundMembershipHandler.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
-        SourceEditState.HalfApplied(_, services.AccountSearch.isRoot(sessionUser))))
-    else if (Secured.realAdminOf(sessionUser, Some(round.contestId))) Some(SourceEditState.Juror)
+        SourceEditState.HalfApplied(_)))
+    else if (realAdmin(sessionUser, round)) Some(SourceEditState.Juror)
     else None
 
   /** Whether the round form and the review page offer "Edit source and filters…" to `sessionUser`
@@ -529,9 +532,9 @@ object SourceEditState {
   /** An admin of the contest who is a juror of the open round: why there is no link (F26). */
   case object Juror extends SourceEditState
   /** The round's latest source edit failed after saving its change: said, with its job and reference, in place of
-    * the link (F23, Q4: an admin asks the tool's administrators; `root` may abandon it on the Rounds page).
+    * the link (F23, Q4: if a Retry can't finish it, the tool's administrators, root, can abandon it).
     */
-  final case class HalfApplied(job: Job, root: Boolean) extends SourceEditState {
+  final case class HalfApplied(job: Job) extends SourceEditState {
     def reference: String = job.failure.flatMap(_.reference).getOrElse("-")
   }
 }

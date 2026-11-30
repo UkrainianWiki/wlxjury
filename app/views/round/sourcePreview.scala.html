@@ -179,7 +179,7 @@
         }
         @* in its place while the round's latest source edit is half applied: its Retry, or root's Abandon, first *@
         @for(h <- v.halfApplied) {
-            <p class="alert alert-warning" id="round-source-apply-half-applied" role="status" data-job="@h.job.id">@if(h.root) {@Messages("round.membership.half.applied.state.root", round.number, h.job.id)} else {@Messages("round.membership.half.applied.state", round.number, h.job.id, h.reference)}</p>
+            <p class="alert alert-warning" id="round-source-apply-half-applied" role="status" data-job="@h.job.id">@Messages("round.membership.half.applied.state", round.number, h.job.id, h.reference)</p>
         }
 
         <ul class="nav nav-tabs mb-2" id="round-source-preview-tabs">

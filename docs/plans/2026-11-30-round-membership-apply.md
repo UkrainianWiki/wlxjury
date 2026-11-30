@@ -351,8 +351,8 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **Half applied, where the admin looks (F23, Q4):** `RoundSourcePreviewController.sourceEditState` (a
   `SourceEditState`) decides what the round form and the review page show beside the source
   (`round/sourceEditNote`): the link, or, while the round's latest source edit is half applied, no link but
-  `round.membership.half.applied.state` with the job's number and its failure's reference (an admin asks the tool's
-  administrators: Abandon stays root's, Q4) or `.state.root` for root (Abandon on the Rounds page). The preview page
+  `round.membership.half.applied.state` with the job's number and its failure's reference: Retry it, else ask the
+  tool's administrators (Abandon stays root's, Q4; one text for every viewer, so no root check here). The preview page
   says `.here` beside the job's Retry, and `.state` where it holds the form back for another preview's half-applied
   change; the refusals' `round.membership.half.applied` asks the tool's administrators instead of "root".
 - **A newer preview after an apply (F24):** `latestChange` gives the latest apply's preview and, when the round's

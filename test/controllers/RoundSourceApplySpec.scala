@@ -369,7 +369,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
     }
 
     "while half applied, show no Edit link but the state, with the job and its reference, on the review page and " +
-      "the round form: the admin asks the tool's administrators, root may abandon it; nothing to an organizer (F23, Q4)" in {
+      "the round form, to the admin and root: ask the tool's administrators; nothing to an organizer (F23, Q4)" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
@@ -391,7 +391,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (rootReview.getElementById("round-review-source-edit") must beNull) and
           (adminNotes.forall(n => n.contains("ask the tool's administrators") && n.contains(s"job $job") &&
             n.contains("reference ab12cd34")) must beTrue) and
-          (rootNotes.forall(n => n.contains("abandon it there") && n.contains(s"job $job")) must beTrue) and
+          (rootNotes === adminNotes) and
           (organizerReview.getElementById("round-review-source-half-applied") must beNull)
       }
     }
@@ -668,16 +668,18 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val judgingReview = get(app, Some("admin-juror@example.com"), s"/admin/rounds/$r/review")
         val judgingForm = get(app, Some("admin-juror@example.com"), s"/admin/rounds/edit?contestId=$contestId&id=$r")
         val inReview = get(app, Some("admin@example.com"), s"/admin/rounds/${review.getId}/review")
-        DB.localTx(implicit s => Round.setStatus(r, Round.Status.Finalized, None))
-        val finalized = get(app, Some("admin@example.com"), s"/admin/rounds/$r/review")
         def juror(doc: Future[Result], id: String) =
           Option(Jsoup.parse(contentAsString(doc)).getElementById(id)).map(_.text).getOrElse("")
+        // read before the round is finalized below (the requests run on their own threads)
+        val judgingNotes = (juror(judgingReview, "round-review-source-juror"), juror(judgingForm, "round-form-source-juror"))
+        DB.localTx(implicit s => Round.setStatus(r, Round.Status.Finalized, None))
+        val finalized = get(app, Some("admin@example.com"), s"/admin/rounds/$r/review")
         (status(organizer) === OK) and (contentAsString(organizer) must not(contain("/source/edit"))) and
           (status(judgingReview) === OK) and (contentAsString(judgingReview) must not(contain("/source/edit"))) and
           (status(judgingForm) === OK) and (contentAsString(judgingForm) must not(contain("/source/edit"))) and
           // the admin who is a juror of the open round is told why (F26); the organizer, who may not edit it, isn't
-          (juror(judgingReview, "round-review-source-juror") must contain("You are a juror of this round")) and
-          (juror(judgingForm, "round-form-source-juror") must contain("another admin, or root, changes its source")) and
+          (judgingNotes._1 must contain("You are a juror of this round")) and
+          (judgingNotes._2 must contain("another admin, or root, changes its source")) and
           (contentAsString(organizer) must not(contain("round-review-source-juror"))) and
           (status(inReview) === OK) and (contentAsString(inReview) must not(contain("/source/edit"))) and
           (status(finalized) === OK) and (contentAsString(finalized) must not(contain("/source/edit")))

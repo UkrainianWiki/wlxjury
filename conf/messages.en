@@ -2365,7 +2365,6 @@ round.membership.retry.changed = Round {0}''s source, settings or state changed 
 round.membership.half.applied = A change of round {0}''s files is half applied. Retry it (its job on the Rounds page); if that isn''t possible, ask the tool''s administrators to abandon it.
 round.membership.half.applied.here = A change of round {0}''s files is half applied. Retry it above; if a Retry can''t finish it, the tool''s administrators can abandon it: give them job {1} (reference {2}).
 round.membership.half.applied.state = A change of round {0}''s files is half applied: its source and filters can''t be changed until it is finished. Retry its job on the Rounds page; if that isn''t possible, ask the tool''s administrators to abandon it, giving them job {1} (reference {2}).
-round.membership.half.applied.state.root = A change of round {0}''s files is half applied: its source and filters can''t be changed until it is finished. Retry job {1} on the Rounds page, or abandon it there if a Retry can''t finish it.
 round.membership.abandon = Abandon the change
 round.membership.abandon.reason = Reason for abandoning it
 round.membership.abandon.help = Try Retry first: abandon only a change a Retry can''t finish. The change stays partly applied: the files it removed stay out, their votes kept aside, and can be put back later.
