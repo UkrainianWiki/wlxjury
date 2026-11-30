@@ -1,7 +1,9 @@
 # Scores and the worst mark
 
 How a rated round scores its files, the criteria a round can rate on, and the worst mark. The
-admins set them on the round form, and the results show the scores and the worst marks.
+admins set them with the rating type: for a new round on its jurors form, step 3 of its setup
+([Choosing the jurors](round-jurors.md#a-round-jurors)), and for an existing round on its round
+form. The results show the scores and the worst marks.
 
 <a id="a-score-rule"></a>
 ## The file score
@@ -65,15 +67,15 @@ round forms of every contest offer the same criteria. It starts with criteria su
 **Aesthetics**, **Technical quality**, **Usefulness**, **Usefulness for Wikipedia**, **Scientific
 value**, **Uniqueness**, **Originality of the photo**, **Caption** and **Extra points**, each
 translated into the tool's languages. To see the catalogue, open **Criteria catalogue**, a link
-under **Criteria** on the round form. Any contest's admins and root can add a criterion there: type
+under **Criteria** on the jurors form and on an existing round's form. Any contest's admins and root can add a criterion there: type
 its name (up to 255 characters) in **New criterion** and press **Add criterion**. The new criterion
 is shown by the name you typed in every language until the tool's translators translate it. A name
 the catalogue already has, in your language or as typed, is refused. Criteria are never changed or
 removed in the catalogue, because rounds of every contest and their rates refer to them; if a name
 is wrong, ask the tool's administrators.
 
-**Choosing a round's criteria.** In the round form's **Criteria** section, for a rated round,
-**Add criteria** shows the first criterion's list, **Add another criterion** one more, and ×
+**Choosing a round's criteria.** In the **Criteria** section of the jurors form (for a new
+round) or of the round form (for an existing one), for a rated round, **Add criteria** shows the first criterion's list, **Add another criterion** one more, and ×
 beside a criterion removes it. A round has 1 to 10 criteria, in the order chosen: jurors see them
 in that order. A round with none is rated as usual, one rate per file. The section is hidden for a
 yes/no or comments-only round. If the contest's latest round has criteria, a new round starts with

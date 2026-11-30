@@ -30,6 +30,15 @@ The page has:
 - **History**: every disqualification and requalification, newest first: when, which file, the
   reason, the status before and after, and who did it.
 
+<!-- Not offered yet: applying a change of a running round's files is not linked in the tool. When
+it is, add here: a file that a change of the round's files took out shows the reason **Left out by
+a change of the round's files**, under Disqualified files and in the History, with a link to the
+section "Changing the files of a running round" (round-files.md, a-edit-source). -->
+
+For a round that is still being set up (not distributed to its jurors yet), the page shows the
+round's setup step at the top, with a link to that step, as the rounds list does (or its state,
+such as **Not started – its creation didn't finish**).
+
 In the picture, one of the round's files is a juror's own photo; no file is disqualified yet
 and there is no history. A part with nothing in it says so. Admins also have the
 controls to disqualify and requalify files there, see [Disqualifying and
@@ -59,7 +68,9 @@ contest's files, and of the round's files, are conflicts.
 Admins do these on the [conflicts page](#o-conflicts-page) of the round, which
 the button **Conflicts of interest of this round** at the bottom of the round form opens, **only
 while the round is stopped**. On an open round the page offers **Stop the round**, with a
-confirmation.
+confirmation. A round still being set up is not open: its jurors don't see it yet. The page says
+so, and that its files can't be disqualified or requalified until it has been distributed; a
+disqualify or requalify sent for such a round is refused with the same words.
 
 - Select files and press **Disqualify the selected files**. They leave every juror's list and
   the results. Their votes are kept aside. **Distribute new files** never adds them again.

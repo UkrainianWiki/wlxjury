@@ -145,4 +145,5 @@ shows for how many stored files the first upload time is known, for how many Com
 history without a time (unknown), and how many are still not checked. A file already checked is
 never changed by a later run.
 
-These facts are not yet a rule of any round: no round filters by upload date so far.
+A round can take or leave out files by their first upload time: see [Upload
+dates](round-files.md#a-upload-dates).
