@@ -83,7 +83,7 @@ jobs:
       - name: Resolve dependencies (with retries)
         run: |
           for i in 1 2 3 4; do
-            sbt -J-Xmx2g coverage update Test/update && exit 0
+            sbt -J-Xmx3g coverage update Test/update && exit 0
             echo "dependency resolution attempt $i failed"; sleep $((i * 20))
           done
           exit 1
@@ -95,7 +95,7 @@ jobs:
         run: >-
           env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD
           python3 scripts/agent-check.py --timeout 0 --
-          sbt -J-Xmx2g -J-Dfile.encoding=UTF-8 -Dwlxjury.test.mariadb-image=mariadb:10.6.22
+          sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 -Dwlxjury.test.mariadb-image=mariadb:10.6.22
           'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")'
           coverage Test/compile test coverageReport
 
