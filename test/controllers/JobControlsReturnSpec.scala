@@ -18,7 +18,8 @@ import scala.concurrent.Future
 
 /** A job's Retry and Cancel on a page rendered by a refused POST (the round form's save, the contest's import and
   * upload period) return to that page's GET URL, never to the POST's path, which answers no GET
-  * ([[views.ReturnTo]]); on the GET itself, to the page as it was opened.
+  * ([[views.ReturnTo]]); on the GET itself, to the page as it was opened. When the job ends there, job-status.js
+  * opens that GET URL (`data-reload-url`) instead of reloading, which would post the form again.
   */
 class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
 
@@ -58,6 +59,12 @@ class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
     Seq(status.select(".job-retry input[name=returnTo]").attr("value"), status.select(".job-cancel input[name=returnTo]").attr("value"))
   }
 
+  /** Where job-status.js opens the page when the job ends: the job's status element's data-reload-url (a page a POST
+    * rendered: its GET URL, never the form posted again by a reload), "" for a plain reload.
+    */
+  private def reloadUrl(doc: Document, job: Long): String =
+    doc.select(s".job-status[data-src='/admin/jobs/$job']").attr("data-reload-url")
+
   /** Cancel with the page's return target: where it lands, and that page's status. */
   private def cancelled(app: Application, job: Long, returnTo: String): (Option[String], Int) = {
     val result = post(app, s"/admin/jobs/$job/cancel", "returnTo" -> returnTo)
@@ -88,6 +95,8 @@ class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
           (returnTos(doc, fill) ++ returnTos(doc, check) must not(contain("/admin/rounds/save"))) and
           // on the GET, the page as opened
           (returnTos(opened, check).distinct === Seq(formUrl)) and
+          // the job's end opens the form's GET URL, not a reload of the POST; a GET page reloads as it is
+          (reloadUrl(doc, check) must startWith(s"/admin/rounds/edit?id=$r")) and (reloadUrl(opened, check) === "") and
           (back.exists(_.startsWith(s"/admin/rounds/edit?id=$r")) must beTrue) and (backStatus === OK) and
           (JobJdbc.findById(check).map(_.status) must beSome(JobStatus.Cancelled))
       }
@@ -112,6 +121,7 @@ class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
         val (back, backStatus) = cancelled(app, job, returnTos(periodDoc, job).last)
         (status(period) === BAD_REQUEST) and (returnTos(periodDoc, job).distinct === Seq(page)) and
           (status(imported) === BAD_REQUEST) and (returnTos(importDoc, job).distinct === Seq(page)) and
+          (reloadUrl(periodDoc, job) === page) and (reloadUrl(importDoc, job) === page) and
           (back must beSome(page)) and (backStatus === OK) and
           (JobJdbc.findById(job).map(_.status) must beSome(JobStatus.Cancelled))
       }
