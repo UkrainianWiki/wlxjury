@@ -98,8 +98,8 @@ The Back tests run in the routeless browser (practices §10.3). On the large vie
   naming the response, if any response from the load to Back (any method: the vote's POST, its
   redirect, a subresource) sets the session cookie, and a page not restored lists the cookies the
   responses set (a vote that changes another cookie on purpose would be one of U23's fixes). To
-  see the old failure: start the fixture with `SESSION_TOUCH_MINUTES` set to 1 and vote in the
-  large view loaded just under a minute after the sign-in, the vote just over it.
+  see the old failure: edit `SESSION_TOUCH_MINUTES` in `lib/server.js` to 1, restart the fixture,
+  and vote in a large view loaded just under a minute after the sign-in, the vote just over it.
 - **WebKit (Windows):** the tests pass without `no-store` too, so Back after a vote in Safari
   stays a manual check ([release checklist](../deployment.md#release-checklist)).
 

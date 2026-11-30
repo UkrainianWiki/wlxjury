@@ -99,7 +99,7 @@ async function expectBackShowsVote(page, url, read, expected, before, browserNam
     const writes = cookieWrites.get(page);
     await Promise.all(writes.pending);
     expect(writes.set.filter((w) => w.names.includes(SESSION_COOKIE)).map((w) => w.response),
-      `a response from the load to Back set ${SESSION_COOKIE}: a session refresh (wlxjury.session.touchMinutes; `
+      `a response from the load to Back set ${SESSION_COOKIE}, e.g. a session refresh (wlxjury.session.touchMinutes; `
       + `the fixture's is ${SESSION_TOUCH_MINUTES}), and Chromium restores no no-store page after a changed HttpOnly cookie `
       + '(CacheControlNoStoreHTTPOnlyCookieModified)').toEqual([]);
     // not restored: Chromium's reasons (largeView's CDP session) and the cookies the responses

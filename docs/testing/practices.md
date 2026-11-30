@@ -524,7 +524,7 @@ node fixture-server.mjs stop
 `start` compiles, starts `Test/runMain gatling.setup.UiShotsServer` in the background (log:
 `target/ui-shots/server-browser-test.log`), returns when `server.json` answers, and reuses a
 server that already answers. Stop a server started by `ui-shots.py` first: it lacks
-`-Dui.csrf=on` and `-Dui.images=stub`. Flags: `--project=<engine>`, `--headed`, `--debug`,
+`-Dui.csrf=on`, `-Dui.images=stub` and `-Dwlxjury.session.touchMinutes=1440`. Flags: `--project=<engine>`, `--headed`, `--debug`,
 `-g <title>`, `--trace on`; `WLX_CHROMIUM_BFCACHE=off` runs the routeless Chromium without its
 back/forward cache (U23). A failed test keeps its trace and screenshot under
 `target/browser-test/results/` (`npx playwright show-trace <zip>`); the routeless browser's pages

@@ -89,6 +89,12 @@ async function start() {
       throw new Error(`already serving ${running.baseUrl} with images '${running.images ?? 'unknown'}', ` +
         `not '${IMAGES}': stop it first (node fixture-server.mjs stop)`);
     }
+    // a server refreshing sessions every few minutes changes the session cookie during a run
+    // (voting.spec.js, U23): never reuse it
+    if (running.sessionTouchMinutes !== SESSION_TOUCH_MINUTES) {
+      throw new Error(`already serving ${running.baseUrl} with sessionTouchMinutes ${running.sessionTouchMinutes ?? 'unknown'}, ` +
+        `not ${SESSION_TOUCH_MINUTES}: stop it first (node fixture-server.mjs stop)`);
+    }
     console.log(`[fixture-server] already serving ${running.baseUrl} (images: ${IMAGES})`);
     return;
   }
