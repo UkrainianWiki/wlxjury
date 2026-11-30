@@ -102,15 +102,14 @@ object RoundStartBlock {
     if (!round.distributing) None
     else of(round, round.id.flatMap(id => latestJobs(Seq(id)).get(id)))
 
-  /** The latest of each round's distribution and juror-add jobs (they share the round's key): the
+  /** The latest of each round's distribution, juror-add and source-edit jobs (they share the round's key): the
     * Rounds page's jobs column and states, and a refused start's reason, from one source.
     */
   def latestJobs(roundIds: Seq[Long]): Map[Long, Job] = {
     def latest(kind: String) = JobJdbc.latestBySubjects(kind, RoundDistributionHandler.SubjectType, roundIds)
-    val distributions = latest(RoundDistributionHandler.Kind)
-    val rebalances = latest(RoundRebalanceHandler.Kind)
-    (distributions.keySet ++ rebalances.keySet).map { id =>
-      id -> (distributions.get(id).toSeq ++ rebalances.get(id)).maxBy(_.id)
+    val byKind = (RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds).map(latest)
+    byKind.flatMap(_.keySet).distinct.map { id =>
+      id -> byKind.flatMap(_.get(id)).maxBy(_.id)
     }.toMap
   }
 

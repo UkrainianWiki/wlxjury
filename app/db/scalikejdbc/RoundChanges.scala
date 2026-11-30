@@ -37,8 +37,17 @@ object RoundChanges {
     val Reinstate = "reinstate"
     /** The job page's Cancel of a creation's job: the creation `cancelled`. */
     val Cancel = "cancel"
+    /** R4's apply of a previewed source or filter change on a distributed round (`round_membership`): its entry is
+      * written even when no setting changed (a new list), with the job, the preview and the counts
+      * ([[record]]'s `extra`) and the admin's reason as its comment.
+      */
+    val SourceEdit = "source_edit"
+    /** Root's Abandon of a source edit failed after saving its change, with no Retry possible: the change left
+      * partly applied, the files it removed staying out ([[services.distribution.RoundMembershipService.abandon]]).
+      */
+    val SourceEditAbandoned = "source_edit_abandoned"
 
-    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, Jurors, Reinstate, Cancel)
+    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned)
   }
 
   /** The track label (V115, round lineage slice A): its change is an entry of its own kind,
@@ -205,17 +214,21 @@ object RoundChanges {
     * entry of the other settings, if any: the id of the first written.
     */
   def record(kind: String, before: Option[Snapshot], round: Round, after: Snapshot, actorId: Option[Long], path: String,
-      topImagesBasis: Option[JsObject] = None, extra: Seq[(String, JsValue, JsValue)] = Nil)(implicit
+      topImagesBasis: Option[JsObject] = None, extra: JsObject = Json.obj(), comment: Option[String] = None,
+      actions: Seq[(String, JsValue, JsValue)] = Nil)(implicit
       session: DBSession): Option[Long] = {
     require(ContestChangeJdbc.RoundSettingKinds.contains(kind) && kind != ContestChangeJdbc.RoundTrackChanged,
       "not a round settings kind")
     require(Path.All.contains(path), "unknown round change path")
-    val (track, others) = (diff(before, after) ++ extra).partition(_._1 == TrackField)
-    def write(k: String, changes: Seq[(String, JsValue, JsValue)]) =
-      actorId.filter(_ => changes.nonEmpty).map { actor =>
-        ContestChangeJdbc.create(Some(round.contestId), None, actor, k, detail = detail(round, path, changes, topImagesBasis))
+    // `actions` (the save's choices that are no stored setting, R6a [[action]]) as changes of the main entry
+    val (track, others) = (diff(before, after) ++ actions).partition(_._1 == TrackField)
+    // `extra` (what the change did besides its settings, R4) writes the main entry even with no setting changed
+    def write(k: String, changes: Seq[(String, JsValue, JsValue)], more: JsObject = Json.obj(), text: Option[String] = None) =
+      actorId.filter(_ => changes.nonEmpty || more.fields.nonEmpty).map { actor =>
+        ContestChangeJdbc.create(Some(round.contestId), None, actor, k,
+          detail = detail(round, path, changes, topImagesBasis) ++ more, comment = text)
       }
-    val main = write(kind, others)
+    val main = write(kind, others, extra, comment)
     val label = write(ContestChangeJdbc.RoundTrackChanged, track)
     main.orElse(label)
   }
@@ -225,12 +238,12 @@ object RoundChanges {
     * exception from `writes` rolls the entry back with them.
     */
   def logged[A](roundId: Long, actorId: Option[Long], kind: String, path: String,
-      topImagesBasis: Option[JsObject] = None, extra: Seq[(String, JsValue, JsValue)] = Nil)(writes: => A)(implicit
-      session: DBSession): A = {
+      topImagesBasis: Option[JsObject] = None, extra: JsObject = Json.obj(), comment: Option[String] = None,
+      actions: Seq[(String, JsValue, JsValue)] = Nil)(writes: => A)(implicit session: DBSession): A = {
     val before = actorId.flatMap(_ => snapshot(roundId))
     val result = writes
     for (b <- before; (round, after) <- snapshot(roundId))
-      record(kind, Some(b._2), round, after, actorId, path, topImagesBasis, extra)
+      record(kind, Some(b._2), round, after, actorId, path, topImagesBasis, extra, comment, actions)
     result
   }
 
@@ -238,10 +251,10 @@ object RoundChanges {
     * transaction.
     */
   def recordCreated(roundId: Long, actorId: Option[Long], topImagesBasis: Option[JsObject] = None,
-      extra: Seq[(String, JsValue, JsValue)] = Nil)(implicit session: DBSession): Option[Long] =
+      actions: Seq[(String, JsValue, JsValue)] = Nil)(implicit session: DBSession): Option[Long] =
     actorId.flatMap { _ =>
       snapshot(roundId).flatMap { case (round, after) =>
-        record(ContestChangeJdbc.RoundCreated, None, round, after, actorId, Path.Create, topImagesBasis, extra)
+        record(ContestChangeJdbc.RoundCreated, None, round, after, actorId, Path.Create, topImagesBasis, actions = actions)
       }
     }
 }

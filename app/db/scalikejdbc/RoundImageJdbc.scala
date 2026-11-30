@@ -49,11 +49,13 @@ object RoundImageJdbc {
     val All: Seq[String] = Seq(In, Dq, Deleted)
   }
 
-  /** Why a file is disqualified (`dq_code`, V84's comment): only `coi` is written so far. */
+  /** Why a file is disqualified (`dq_code`, V84's comment): `coi`, and `source` since R4. */
   object DqCode {
     val Coi = "coi"
     val Manual = "manual"
-    val All: Seq[String] = Seq(Coi, "min_mpx", "category", "date", Manual)
+    /** Left by R4's apply of a source or filter change (`round_membership`), `dq_detail` "job <id>". */
+    val Source = "source"
+    val All: Seq[String] = Seq(Coi, "min_mpx", "category", "date", Manual, Source)
   }
 
   /** `dq_detail`'s length (V84). */

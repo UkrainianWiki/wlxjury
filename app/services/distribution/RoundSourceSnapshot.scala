@@ -265,9 +265,13 @@ object RoundSourceSnapshot {
     * preview's queueing transaction ([[SourcePreviewService]]); never the round's current one
     * ([[DistributionSource.currentSource]]), and outside the applied versions' retention (a round keeps at
     * most one: [[deleteProposed]] before it is written).
+    *
+    * @param retain delete the applied versions past [[KeptVersions]] now; R4's apply of a source edit writes its
+    *               version without (its base version must outlive the job, for a later undo) and calls [[retain]]
+    *               at its end
     */
   def write(roundId: Long, contestId: Long, by: Long, mode: String, list: Option[String],
-      previewJobId: Option[Long] = None)(implicit session: DBSession): Long = {
+      previewJobId: Option[Long] = None, retain: Boolean = true)(implicit session: DBSession): Long = {
     val id = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode, preview_job_id)
                    VALUES ($roundId, $contestId, $by, $mode, $previewJobId)""".updateAndReturnGeneratedKey()
     val rows = list.filter(_ => mode == "list").toSeq.flatMap(parse).map { case (line, raw, outcome) =>
@@ -277,11 +281,7 @@ object RoundSourceSnapshot {
     rows.grouped(InsertBatch).foreach(batch =>
       SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
         .batch(batch: _*).apply())
-    if (previewJobId.isEmpty) {
-      val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL
-                             ORDER BY id DESC LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
-      if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update()
-    }
+    if (previewJobId.isEmpty && retain) this.retain(roundId)
     id
   }
 
@@ -293,6 +293,48 @@ object RoundSourceSnapshot {
     titles.zipWithIndex.map { case (title, i) => Seq(sourceId, i + 1, title, "pending") }.grouped(InsertBatch).foreach(batch =>
       SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
         .batch(batch: _*).apply())
+
+  /** Deletes the round's applied versions before its last [[KeptVersions]] (a source preview's proposed version,
+    * `preview_job_id` set, is never counted nor deleted here), with their lines and files (the round locked: no job
+    * of it uses them). [[write]]'s, and R4's apply's at its end.
+    */
+  def retain(roundId: Long)(implicit session: DBSession): Int = {
+    val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL
+                           ORDER BY id DESC LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
+    if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update() else 0
+  }
+
+  /** R4's apply of a list's source edit: the preview's proposed version (V120) made the round's current one, its
+    * `preview_job_id` cleared (its id is above the base's). Lock order: round, then `round_source`.
+    *
+    * @return whether the preview job had a version to promote
+    */
+  def promote(previewJobId: Long)(implicit session: DBSession): Boolean =
+    sql"UPDATE round_source SET preview_job_id = NULL WHERE preview_job_id = $previewJobId".update() > 0
+
+  /** The shared `images` rows a fill of the version `sourceId` needs and a source preview's version lacks (R2b: a
+    * preview stores a file whose first upload is unknown in its version only): every file it may take (eligible, or
+    * unknown, which a fill's `uploads` phase may make eligible) with no shared row, inserted from the version's
+    * checked information, with the first upload the version recorded (if checked). R4's apply of a list, as it
+    * promotes the version; the round is locked (round, `round_source`, then `images`).
+    *
+    * @return how many rows were inserted
+    */
+  def insertSharedRows(sourceId: Long)(implicit session: DBSession): Int = {
+    val missing = sql"""SELECT sf.page_id, sf.checked_info, sf.first_upload_ms, sf.original_uploader, sf.first_upload_checked
+          FROM round_source_file sf WHERE sf.source_id = $sourceId
+            AND sf.disposition IN (${DistributionSource.TakeableDispositions.toSeq})
+            AND NOT EXISTS (SELECT 1 FROM images i WHERE i.page_id = sf.page_id) ORDER BY sf.page_id"""
+      .map(rs => (Json.parse(rs.string(2)).as[Image](imageFormat), rs.longOpt(3), rs.stringOpt(4), rs.boolean(5))).list()
+    if (missing.isEmpty) 0
+    else {
+      db.scalikejdbc.ImageJdbc.insertIgnore(missing.map(_._1))
+      services.imports.FirstUploadIntake.write(missing.collect { case (image, ms, uploader, true) =>
+        image.pageId -> services.imports.CommonsSource.FirstUpload(ms.map(java.time.Instant.ofEpochMilli), uploader)
+      }.toMap)
+      missing.size
+    }
+  }
 
   // ── a source preview's proposed version (R2b, V120) ──────────────────────────
 

@@ -54,6 +54,9 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
     val fresh = Round.findById(roundId).filter(SourcePreview.editable).getOrElse(throw Refused(NotEditable))
     JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(roundId)).foreach(j => throw Refused(Busy(j)))
     JobJdbc.activeByDedupeKey(SourcePreview.dedupeKey(roundId)).foreach(j => throw Refused(Running(j)))
+    // nor while its latest source edit is half applied (failed after saving its change): its Retry first; the
+    // POST shows the refusal's key, as the rounds to leave out's
+    RoundMembershipHandler.requireNotHalfApplied(fresh)
     // the proposed filters on the round as it is now: its conflict-of-interest choice and the rest are its own
     val evaluated = RoundService.withFilters(fresh, proposed)
     def previous(r: Round) = if (r.previousIds.isEmpty) Nil else Round.findByIds(r.contestId, r.previousIds)

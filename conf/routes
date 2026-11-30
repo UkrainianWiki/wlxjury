@@ -222,6 +222,8 @@ POST        /series/:id/admins                                                  
 GET         /admin/jobs/:id                                                         @controllers.JobController.status(id: Long)
 POST        /admin/jobs/:id/cancel                                                  @controllers.JobController.cancel(id: Long)
 POST        /admin/jobs/:id/retry                                                   @controllers.JobController.retry(id: Long)
+# root's Abandon of a source edit (round_membership) failed after saving its change, with no Retry possible (R4)
+POST        /admin/jobs/:id/abandon                                                 @controllers.RoundMembershipJobController.abandon(id: Long)
 # root: another user's API tokens, and revoking them
 GET         /admin/users/:userId/tokens                                             @controllers.ApiTokenAdminController.tokens(userId: Long)
 POST        /admin/users/:userId/tokens/revoke                                      @controllers.ApiTokenAdminController.revokeAll(userId: Long)
