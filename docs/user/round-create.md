@@ -116,14 +116,14 @@ fame", or how many files to select.
 
 <a id="a-coordinator-note"></a>
 **Coordinator note** is for the round's organisers: it is shown to root and the contest's admins and
-organizers, on the round's statistics and review pages, in the galleries when they view them, and
-on this form. It is never shown to jurors. Use it for notes such as how the round was set up or what
+organizers, on the round's statistics and review pages, in the galleries and the large view when they
+view them, and on this form. It is never shown to jurors. Use it for notes such as how the round was set up or what
 is still to do.
 
 <a id="a-round-deadline"></a>
 **Deadline** is a date, with no time and no time zone, so everyone sees the same date. It is for
 information only: voting stays open after it, and the round is stopped only when you stop it
-([Starting and stopping a round](rounds.md#a-rounds-list)). Jurors see it above the directions
+([Starting and stopping a round](rounds.md#a-start-stop)). Jurors see it above the directions
 in their gallery and in the large view; the rounds list shows it under the round's name, and the
 statistics and review pages at the top. Leave it empty for none.
 

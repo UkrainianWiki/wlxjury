@@ -101,7 +101,7 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
 
   "the round form's directions, coordinator note and deadline" should {
 
-    "be saved directly on a distributed round while its jurors vote, logged with who and the old and new values" in {
+    "be saved directly on a distributed round while its jurors vote, logged with who and the old and new values [A-32]" in {
       testDbApp { app =>
         val f = fixture()
         val before = votes(f.binary)
@@ -132,7 +132,7 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be saved on a stopped round and on a new round" in {
+    "be saved on a stopped round and on a new round [A-32]" in {
       testDbApp { app =>
         val f = fixture()
         Round.setActive(f.rated.getId, active = false)
@@ -146,6 +146,24 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
           (created === SEE_OTHER) and (fresh.flatMap(_.directions) must beSome("Choose ten.")) and
           (fresh.flatMap(_.coordinatorNote) must beSome("Jury of five.")) and
           (fresh.flatMap(_.deadline) must beSome(LocalDate.of(2027, 2, 1)))
+      }
+    }
+
+    "be saved with a re-apply of a round in review, in its re-apply entry [A-32]" in {
+      testDbApp { app =>
+        val f = fixture()
+        val held = services.TestRoundServices.roundService().submit(Round(None, 0, Some("Semi"), f.contest.getId,
+          active = true, previous = Some(f.binary.getId.toString)), Nil, None, review = true).round
+        val code = status(save(app, Some(f.admin), Some(held), f.contest.getId,
+          (Seq("reapply" -> "true", "previousRound[0]" -> f.binary.getId.toString, "minMpx" -> "No", "minSize" -> "No") ++
+            details("Select the best.", "Held for review", "2026-12-31")): _*))
+        val entry = entries(f, held).find(_.kind == ContestChangeJdbc.RoundFiltersReapplied)
+        val changed = entry.flatMap(e => (e.detail \ "changed").asOpt[JsObject]).getOrElse(JsObject.empty)
+        (code === SEE_OTHER) and
+          (stored(held) === ((Some("Select the best."), Some("Held for review"), Some(LocalDate.of(2026, 12, 31))))) and
+          (entry.map(_.actorId) must beSome(f.admin.getId)) and
+          (changed.keys.toSet must containAllOf(Seq("directions", "coordinatorNote", "deadline"))) and
+          ((changed \ "directions" \ "to").as[String] === "Select the best.")
       }
     }
 
@@ -194,7 +212,7 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out" in {
+    "be refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out [A-32]" in {
       testDbApp { app =>
         val f = fixture()
         val body = details("Changed", "Changed", "2026-12-24")
@@ -230,7 +248,7 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
 
   "a round's directions, coordinator note and deadline" should {
 
-    "be shown to its juror where they vote, without the coordinator note" in {
+    "be shown to its juror where they vote, without the coordinator note [J-39]" in {
       testDbApp { app =>
         val f = fixture()
         Seq(f.binary, f.rated).foreach(r =>
@@ -249,7 +267,7 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show the coordinator note to the contest's organizers and admins" in {
+    "show the coordinator note to the contest's organizers and admins [O-09]" in {
       testDbApp { app =>
         val f = fixture()
         Round.setDetails(f.binary.getId, Some("Look closely."), Some("Organisers only"), Some(LocalDate.of(2026, 12, 15)))
@@ -273,8 +291,65 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         val none = page(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val noneLarge = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         val deadlineOnly = page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+        val deadlineLarge = page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        Round.setDetails(f.rated.getId, Some("Look closely."), None, None)
+        val directionsLarge = page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        def toggle(doc: Document) = doc.selectFirst("[aria-controls=large-round-details]")
         (none.getElementById("round-details") must beNull) and (noneLarge.getElementById("large-round-details") must beNull) and
-          (deadlineOnly.select("#round-deadline").size === 1) and (deadlineOnly.select("details.round-directions").size === 0)
+          (deadlineOnly.select("#round-deadline").size === 1) and (deadlineOnly.select("details.round-directions").size === 0) and
+          // the large view's section: headed by what it has, open, its state never kept (large-sections.js)
+          (toggle(deadlineLarge).text === "About this round") and (toggle(directionsLarge).text === "Directions for jurors") and
+          (toggle(deadlineLarge).hasAttr("data-large-section-transient") must beTrue) and
+          (deadlineLarge.select("#large-round-details.show").size === 1) and
+          (noneLarge.select("[data-large-section-transient]").size === 0)
+      }
+    }
+
+    "be shown in a rated round's by-rate gallery, its note to an organizer only [J-39] [O-09]" in {
+      testDbApp { app =>
+        val f = fixture()
+        Round.setDetails(f.rated.getId, Some("Rate the photo."), Some("Organisers only"), Some(LocalDate.of(2026, 12, 15)))
+        val juror = page(app, f.juror, s"/byrate/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+        val organizer = page(app, f.organizer, s"/byrate/round/${f.rated.getId}/user/0/page/1", f.contest.getId)
+        (juror.select("#round-directions").text === "Rate the photo.") and
+          (juror.select("#round-deadline time").text === "2026-12-15") and
+          (juror.getElementById("round-coordinator-note") must beNull) and
+          (juror.outerHtml must not(contain("Organisers only"))) and
+          (organizer.select("#round-directions").text === "Rate the photo.") and
+          (organizer.select("#round-coordinator-note").text === "Organisers only")
+      }
+    }
+
+    "show the coordinator note to an organizer in the large view [O-09]" in {
+      testDbApp { app =>
+        val f = fixture()
+        Round.setDetails(f.binary.getId, None, Some("Organisers only"), None)
+        val organizer = page(app, f.organizer, s"/large/round/${f.binary.getId}/user/0/pageid/1", f.contest.getId)
+        val juror = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        (organizer.select("#large-round-details #round-coordinator-note").text === "Organisers only") and
+          (organizer.selectFirst("[aria-controls=large-round-details]").text === "About this round") and
+          // a note alone is nothing to show a juror: no section
+          (juror.getElementById("large-round-details") must beNull) and (juror.outerHtml must not(contain("Organisers only")))
+      }
+    }
+
+    "be saved and shown in a criteria round [A-32] [J-39]" in {
+      testDbApp { app =>
+        val f = fixture()
+        val criteria = roundDao.create(Round(None, 3, Some("Criteria"), f.contest.getId, active = true,
+          rates = Round.ratesById(5), criterionIds = Seq(6L, 7L)))
+        criteria.addUsers(Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
+        selectionDao.batchInsert((1L to 2L).map(id => Vote(Image(id, s"File:Image$id.jpg", None, None, 640, 480,
+          Some(s"12-345-$id")), f.juror, criteria, 0)))
+        val code = status(save(app, Some(f.admin), Some(criteria), f.contest.getId,
+          details("Rate each criterion.", "Two criteria", "2026-12-20"): _*))
+        val gallery = page(app, f.juror, s"/gallery/round/${criteria.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
+        val large = page(app, f.juror, s"/large/round/${criteria.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
+        (code === SEE_OTHER) and (RoundCriterion.idsOf(criteria.getId) === Seq(6L, 7L)) and
+          (stored(criteria) === ((Some("Rate each criterion."), Some("Two criteria"), Some(LocalDate.of(2026, 12, 20))))) and
+          (gallery.select("#round-directions").text === "Rate each criterion.") and
+          (large.select("#large-round-details #round-directions").text === "Rate each criterion.") and
+          (gallery.getElementById("round-coordinator-note") must beNull)
       }
     }
 
