@@ -39,8 +39,9 @@ the source summary (`snippets/roundSource`) and **Edit source and filters…**:
 - that spot in the round form;
 - the review page header, next to the source (`RoundReviewController.scala:110`).
 
-Both show it when `mayEdit` holds, for distributed rounds only: not distributing, lifecycle
-`active` or `paused`. A round in review keeps Re-apply (`RoundService.reapplyable`, :587).
+Both show it, for distributed rounds only (not distributing, lifecycle `active` or `paused`), to
+the users the form and the POST let in: the same extracted admin helper (§6), not `mayEdit` or
+`Secured.administersRound`. A round in review keeps Re-apply (`RoundService.reapplyable`, :587).
 Finalized and cancelled rounds, and retired contests, are refused.
 
 **Form.** `GET /admin/rounds/:id/source/edit`, admins only.
@@ -69,7 +70,9 @@ Finalized and cancelled rounds, and retired contests, are refused.
 - a warning naming the rounds that take files from this round or leave its files out:
   `RoundLineage.links(round, rounds).next` for those taking files, plus a new helper
   `RoundLineage.excluders(round, rounds)` for those whose `excludeRounds` holds it, extracted from
-  the two copies of that filter (`RoundService.scala:230-231`, RDH:1648-1649).
+  the two copies of that filter (`RoundService.scala:230-231`, RDH:1648-1649). The helper keeps
+  their semantics, cancelled rounds included, so the lock and busy checks that use it don't
+  change; only the warning leaves cancelled rounds out.
   `RoundController.takenFrom` (:1476) is not enough: it is only a Boolean over previous rounds;
 - one tab per category with its count;
 - tiles of 30 ids per page, loaded by `ImageJdbc.findByPageIds`;
@@ -109,7 +112,8 @@ Finalized and cancelled rounds, and retired contests, are refused.
     also gets the same filter without the author exclusion (`perImageFilters` with no
     `excludeAuthors`). A failing `in` file that passes it fails only because of the COI filter.
     For a top-N that is a file of a COI account that is in a ranking done without the author
-    exclusion (a third ranking in the Rank phase, only when the round has COI accounts).
+    exclusion (a third ranking in the Rank phase, also with `skipDqOf = Some(roundId)`, only when
+    the round has COI accounts).
 
 **Why a job for every source.** Lists must be one, since Commons is read only in jobs. A
 50k-file round, a top-N over all previous votes or a Commons category takes seconds (db §5.5a).
@@ -123,28 +127,33 @@ rejected for three reasons:
 is one window in one short transaction (§5.5b).
 
 **Gate.**
-- The POST locks only the round (and, before it, the row of an earlier failed preview it cancels;
-  see the lock order below).
-- It refuses, queueing nothing, while a round-key job is active (fill, distribute, rebalance,
-  reassign).
+- The POST runs in three steps, never nested:
+  1. it validates (§2), writing nothing;
+  2. it cancels the round's earlier failed preview, if any, in its own transaction, as Cancel
+     does (`JobScheduler.cancelOrRefuse`, which opens its own `DB.localTx`, JobScheduler:313-318;
+     called under the round lock it would wait on itself through a second connection until a lock
+     wait timeout), deleting its proposed version;
+  3. only then it opens the queueing transaction, which locks only the round.
+- The queueing transaction refuses, queueing nothing, while a round-key job is active (fill,
+  distribute, rebalance, reassign).
 - A second preview while one is queued or running shows the running one.
-- Otherwise a new preview POST cancels the round's earlier failed preview, deleting its proposed
-  version, before it queues its own.
+- A POST refused in step 3 may already have cancelled the earlier failed preview in step 2; that
+  is the one write a refused POST can leave (§6).
 - A fill or rebalance started during a preview is allowed: the digests (§5) make the preview
   stale, not wrong.
 - Cancel deletes the job's proposed version (lock order: `job`, `round`, `round_source`). A
   failure keeps it for Retry.
 - `onRetry` refuses (`JobScheduler`'s handler refusal, with a message key such as
-  `round.source.preview.retry.superseded`, in all four `conf/messages.*` files) when the job's
-  proposed version is gone or a newer preview of the round exists.
+  `round.source.preview.retry.superseded`, in all four `conf/messages.*` files) when a newer
+  preview of the round exists (any source) or, for a list preview, its proposed version is gone.
 
 **Lock order.** The V120 PR updates db practices §7.1:
 - "a save and a fill of one round never run together" no longer holds for previews: a preview has
   its own dedupe key, so its version's writes and its `resolve` can run beside a fill of the round;
-- the POST: `round`, then the job insert, then the `round_source` delete (an earlier proposed
-  version) and insert. When it cancels an earlier failed preview, it locks that job's row before
-  the round (`job` → `round`, as Cancel does), so a Cancel of the same job cannot deadlock with it;
-- Cancel: `job`, `round`, `round_source`;
+- the POST's queueing transaction: `round`, then the job insert, then the `round_source` delete
+  (an earlier proposed version) and insert;
+- Cancel, and the POST's cancel of an earlier failed preview (its own transaction, before the
+  queueing one): `job`, `round`, `round_source`;
 - `resolve`'s `RoundWrites.lock` (RDH:835) briefly locks the round. It does not block votes,
   which never lock the round (§7.2), but it does block the counts' recompute, which locks the
   round for update.
@@ -267,7 +276,9 @@ rows are kept.
 - signed out gets the login page, or 401 as JSON;
 - a POST without CSRF gets 403;
 - these are refused with nothing written: a round in review, one being created, finalized or
-  cancelled, one with an active round-key job, and a second preview while one runs;
+  cancelled, one with an active round-key job, and a second preview while one runs. The one
+  exception: a POST refused in the queueing transaction may already have cancelled the round's
+  earlier failed preview (§3, Gate), which the spec asserts;
 - the GETs write nothing;
 - root is allowed.
 
@@ -303,10 +314,13 @@ its own code.
   - top-N, yes/no and rated;
   - lists.
 
-  Each case has an exclusion, a `dq` file, a `list` extra, a `manual` extra, a `legacy` row, a
-  `deleted` row (status `deleted`), an `in` row whose image has `deleted_at` set, and, with
-  `excludeCoi`, a file of a COI account. A no-op preview gives no removals and added = `countNew`
-  plus the D17 replacements; with no disqualified file, added = `countNew`.
+  Each case has an exclusion, a `dq` file, a `list` extra, a `manual` extra, a `legacy` row that
+  passes today's rules, a `deleted` row (status `deleted`), an `in` row whose image has
+  `deleted_at` set, and, with `excludeCoi`, a file of a COI account. A no-op preview gives no
+  removals and added = `countNew` plus the D17 replacements; with no disqualified file, added =
+  `countNew`.
+- **A failing legacy row.** A separate case: a `legacy` row that fails today's rules is an unvoted
+  removal even in a no-op preview (decision 1).
 - **Untouched.** Snapshot before and after: `round_image`, votes, `vote_aside`, the round row,
   previous rounds' freeze flags, the current source, `RoundChanges`, round-key jobs. A list
   preview's version is never current: "Distribute new files" still fills from the old one.
