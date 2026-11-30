@@ -346,7 +346,9 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     DB.readOnly { implicit session =>
       // a list's version looked up already: the lookup writes (a job's step), never this read
       require(proposedSource.forall(id => !DistributionSource.hasPending(id)), "the proposed list is not looked up yet")
-      var st = initialState.copy(phase = Phase.Rank)
+      // from `resolve`, as the job: with no line pending it only reads, and ends as the job's lookup ends (a list's
+      // "not checked yet" count, `uncheckedOutside`; none without a list)
+      var st = initialState
       while (st.phase != Phase.Done) st = advance(p, st)
       st
     }

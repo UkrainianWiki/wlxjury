@@ -254,12 +254,15 @@ class SourcePreviewListSpec extends Specification with TestDb with BeforeAll wit
       // 100 answered, in the window; 101 not answered
       val job = listPreview(r, titles(5, 100, 101))
       val st = SourcePreview.stateOf(job)
+      // the same proposal in one read (R4's check): the same count
+      val all = preview.computeAll(round(r), proposed(round(r), identity), RoundSourceSnapshot.proposedOf(job.id))
       val dispositions = RoundSourceSnapshot.proposedOf(job.id).toSeq.flatMap(id => DB.readOnly(implicit s =>
         sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $id ORDER BY page_id"
           .map(rs => rs.long(1) -> rs.string(2)).list()))
       (job.status === JobStatus.Done) and (round(r).uploadWindow must beSome(may)) and
         (dispositions === Seq(5L -> "unknown", 100L -> "eligible", 101L -> "unknown")) and
-        (st.diff.ids(Category.Added) === Seq(100L)) and (st.unchecked === 1L) and
+        (st.diff.ids(Category.Added) === Seq(100L)) and (st.unchecked === 1L) and (all.unchecked === st.unchecked) and
+        (all.diff.digests === st.diff.digests) and
         // a shared row only for the eligible file (a fill's lookup would also store 101's, for its uploads phase)
         (ImageJdbc.findById(100L) must beSome) and (ImageJdbc.findById(101L) must beNone)
     }
