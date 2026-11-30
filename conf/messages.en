@@ -2348,6 +2348,7 @@ round.source.preview.list.gone = The proposed file list of this preview is no lo
 round.source.proposed = This is the file list proposed in a preview: it is not the round''s source, and nothing has been changed.
 round.source.preview.back = Back to the preview
 round.source.preview.busy = Round {0} is being distributed or changed: preview again when that has finished.
+round.source.preview.other.running = Another preview of round {0} is running; yours was not started. Preview yours when it has finished.
 round.source.preview.failed = The settings could not be checked. If this happens again, give the organizers this reference: {0}.
 round.source.preview.failed.reference = The change can''t be previewed. If this happens again, give the organizers this reference: {0}.
 round.source.preview.retry.superseded = A newer preview of this round exists: open that one instead.

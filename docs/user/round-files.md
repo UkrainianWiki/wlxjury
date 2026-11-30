@@ -284,7 +284,8 @@ of the round while it is open (who sees only their own votes there).
    links them by status (not found, not eligible, all), as the review page links a list round's.
    Applying it makes that list the round's source.
 2. **Preview.** A preview runs in the background and changes nothing: not the round's files, its
-   settings or its jurors' tasks. When it is done, it shows the files before and after (with the
+   settings or its jurors' tasks. One preview of a round runs at a time: while another admin's runs,
+   yours is not started and the form says so; preview yours when it has finished. When it is done, it shows the files before and after (with the
    voted files kept, and with them disqualified), the settings before and after, the rounds the
    change affects, and the files by what would happen to them: **Added**; **Leaving, no votes**
    (with their open tasks); **Leaving, voted**; **Conflicts of interest** (not removed here: they

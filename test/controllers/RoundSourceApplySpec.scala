@@ -542,6 +542,30 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "not open another account's running preview in place of the admin's own: the form again, saying so; the " +
+      "admin's own running one is shown (F22)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val root = User.findByEmail("root@example.com").head
+        val admin = User.findByEmail("admin@example.com").head
+        def running(by: Long): Long = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type,
+          subject_id, dedupe_key, status, params, state, created_by) VALUES (${SourcePreview.Kind}, $contestId, 'round', $r,
+          ${SourcePreview.dedupeKey(r)}, 'running', ${s"""{"roundId": $r}"""}, '{"phase": "members"}', $by)"""
+          .updateAndReturnGeneratedKey())
+        val others = running(root.getId)
+        val refused = post(app, Some("admin@example.com"), submit(r), narrowed: _*)
+        val refusedHtml = contentAsString(refused)
+        val jobsAfter = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = ${SourcePreview.Kind}".map(_.int(1)).single())
+        DB.localTx(implicit s => sql"DELETE FROM job WHERE id = $others".update())
+        val own = running(admin.getId)
+        val shown = post(app, Some("admin@example.com"), submit(r), narrowed: _*)
+        (status(refused) === BAD_REQUEST) and (refusedHtml must contain("Another preview of round")) and
+          (refusedHtml must contain("yours was not started")) and (jobsAfter must beSome(1)) and
+          ((status(shown), redirectLocation(shown)) === (SEE_OTHER, Some(page(r, own))))
+      }
+    }
+
     "refuse Preview again of an out-of-date apply to an organizer, a juror, an inactive member (403), another " +
       "contest's admin and an admin who is a juror of the open round (404); sign-in when signed out; no preview" in {
       testDbApp { app =>

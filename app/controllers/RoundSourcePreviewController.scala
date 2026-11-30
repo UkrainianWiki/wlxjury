@@ -62,7 +62,8 @@ class RoundSourcePreviewController @Inject() (
 
   /** The POST: validated as a re-apply validates (writing nothing), then the earlier failed preview
     * cancelled and the preview queued ([[SourcePreviewService.start]]); to its page. A refusal: the form
-    * again, 400, logged as `form_refused`.
+    * again, 400, logged as `form_refused`; so is a preview of the round queued or running by another account
+    * ([[OtherRunningKey]]), while the viewer's own is shown instead. "Preview again" posts here too.
     */
   def preview(id: Long): EssentialAction =
     withAuthOn(blocking, Some(RoundSourceController.MaxFormBytes))(rolePermission(User.ADMIN_ROLES, derived = true)) {
@@ -305,8 +306,11 @@ class RoundSourcePreviewController @Inject() (
                   RoundDistributionHandler.excludedRounds(configured)
                   previews.start(configured, mode, user.id, list) match {
                     case SourcePreviewService.Started(job) => Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
-                    // one queued or running: shown instead
-                    case SourcePreviewService.Running(job) => Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
+                    // one of the viewer's own queued or running (a second press): shown instead; another admin's: the
+                    // form again, saying so, never their change shown as this one (F22)
+                    case SourcePreviewService.Running(job) if job.createdBy.exists(user.id.contains) =>
+                      Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
+                    case SourcePreviewService.Running(_) => refused(user, stored, bound, OtherRunningKey, stored.number)
                     case SourcePreviewService.Busy(_) => refused(user, stored, bound, BusyKey, stored.number)
                     case SourcePreviewService.NotEditable => refused(user, stored, bound, NotDistributedKey)
                   }
@@ -489,6 +493,8 @@ object RoundSourcePreviewController {
   val NotDistributedKey = "round.source.preview.not.distributed"
   val RetiredKey = "round.source.preview.retired"
   val BusyKey = "round.source.preview.busy"
+  /** Another account's preview of the round is queued or running: this one not started (F22). */
+  val OtherRunningKey = "round.source.preview.other.running"
   val FailedKey = "round.source.preview.failed"
   val FailedReferenceKey = "round.source.preview.failed.reference"
 }

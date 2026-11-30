@@ -344,3 +344,7 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **An applied preview (F21):** the "out of date" banner and "Preview again" show only while no apply of the preview
   holds (running, failed, done or abandoned): its own change wrote the round's source and settings and its
   "Distribute new files" added files, so the job's card says what it did instead.
+- **Another account's running preview (F22):** the preview POST (and so "Preview again") shows the viewer's own
+  queued or running preview of the round, as before, but refuses one started while another account's runs:
+  the form again with `round.source.preview.other.running` (400, `form_refused`), never that account's change
+  shown as the viewer's.
