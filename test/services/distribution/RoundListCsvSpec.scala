@@ -70,10 +70,10 @@ class RoundListCsvSpec extends Specification {
     "read back exactly a name starting with ', '= or = that an export wrote, one guard removed (#258)" in {
       val names = Seq("'@Beach.jpg", "'=x.jpg", "=x.jpg", "'Quoted.jpg", "''.jpg")
       val written = (Seq("filename", "file_id") +: names.zipWithIndex.map { case (n, i) => Seq(n, (i + 1).toString) })
-        .map(Csv.writeRow).mkString
+        .map(Csv.uploadRow).mkString
       // the entries export's filename column, then re-uploaded as one
       (written must contain("''@Beach.jpg,1")) and (lines(written).map(_._2) === names) and
-        (lines(Csv.writeRow(Seq("filename")) + names.map(n => Csv.writeRow(Seq(n))).mkString).map(_._2) === names)
+        (lines(Csv.uploadRow(Seq("filename")) + names.map(n => Csv.uploadRow(Seq(n))).mkString).map(_._2) === names)
     }
 
     "refuse a header with only file_id, and a first row of columns without filename" in {

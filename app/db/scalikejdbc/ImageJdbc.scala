@@ -161,12 +161,6 @@ object ImageJdbc extends CRUDMapper[Image]
         .map(rs => (ImageJdbc(i)(rs), rs.boolean("linked")))
         .list()
 
-  /** Of `pageIds`, those in the category `categoryId` (its `category_members`). */
-  def linkedIn(categoryId: Long, pageIds: Seq[Long])(implicit session: DBSession): Set[Long] =
-    if (pageIds.isEmpty) Set.empty
-    else sql"SELECT page_id FROM category_members WHERE category_id = $categoryId AND page_id IN ($pageIds)"
-      .map(_.long(1)).list().toSet
-
   /** The stored images' monument ids, by page id (NULL ones as None). */
   def monumentIds(pageIds: Seq[Long])(implicit session: DBSession): Map[Long, Option[String]] =
     if (pageIds.isEmpty) Map.empty

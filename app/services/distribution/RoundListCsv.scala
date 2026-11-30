@@ -24,7 +24,7 @@ import scala.util.control.NonFatal
   *    like a header without a `filename` column.
   *
   * A cell that starts with `'` before a character the formula guard protects (a formula's, or `'`) has that
-  * one `'` removed, so that a CSV this tool wrote (`controllers.Csv.text`, Montage's downloads alike) reads
+  * one `'` removed, so that a CSV this tool wrote (`controllers.Csv.uploadText`, Montage's downloads alike) reads
   * back unchanged ([[unguard]]).
   * The bytes are UTF-8 (a BOM ignored), or UTF-16 with its BOM; anything else is refused, never guessed.
   * A refusal is a message key ([[Refused]]), never a parser's text.
@@ -290,10 +290,10 @@ object RoundListCsv {
   /** A header file's cell as a line's part: on one line, with no tab (the line's own separator). */
   private def cellText(cell: String): String = unguard(cell.replaceAll("[\\r\\n\\t]+", " ").trim)
 
-  /** What `'` guards in a spreadsheet cell: this tool's `Csv.text` and Montage's guard. */
+  /** What `'` guards in a spreadsheet cell: this tool's `Csv.uploadText` and Montage's guard. */
   private val Guarded: Set[Char] = Set('=', '+', '-', '@', '\'', '\t', '\r')
 
-  /** A cell without the formula guard's leading `'` ([[controllers.Csv.text]]: before `= + - @`, `'`, a tab or a
+  /** A cell without the formula guard's leading `'` ([[controllers.Csv.uploadText]]: before `= + - @`, `'`, a tab or a
     * CR, or before white space and one of `= + - @`; Montage's guard alike): exactly one removed, so a text this
     * tool wrote reads back as it was (`'@Beach.jpg` written `''@Beach.jpg`). A name typed into a spreadsheet as
     * `'=x` (no guard of ours) loses its `'`; such names are rare, and reading back a download matters more.
