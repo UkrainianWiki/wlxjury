@@ -162,7 +162,7 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
     }
 
     "show a source edit's and its Abandon's reason as plain text, not another entry's comment; not to a juror of " +
-      "the open round [A-35]" in {
+      "the open round [A-37]" in {
       testDbApp { app =>
         val round = setUp()
         val admin = User.findByEmail("admin@example.com").head

@@ -43,7 +43,7 @@ test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
   test('edits a running round\'s source and filters: previews the change, applies it, the files change; the organizer reads it',
-    { tag: ['@A-35', '@O-10'] }, async ({ page, fixture, contextAs, browserName }) => {
+    { tag: ['@A-37', '@O-11'] }, async ({ page, fixture, contextAs, browserName }) => {
       test.setTimeout(300_000);
       const name = `Source apply ${browserName} ${Date.now()}`;
 

@@ -28,7 +28,7 @@ import scala.jdk.CollectionConverters._
   * files' choice, an out-of-date preview, a round no longer distributed, a round or a linked round busy, the jurors,
   * a half-applied change, a preview not done, another round's preview) writes nothing. The preview page: the apply
   * form only for those who may apply a current preview, "Preview again" for an out-of-date one. "Edit source and
-  * filters…" on the round form and the review page per role, and the review page's latest change line [A-35] [O-10].
+  * filters…" on the round form and the review page per role, and the review page's latest change line [A-37] [O-11].
   */
 class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
 
@@ -129,7 +129,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
   "POST /admin/rounds/:id/source/apply/:jobId" should {
 
     "apply the preview for the round's admin: the files without votes out, the reason in the change log; to the " +
-      "preview page, which shows the result and no form [A-35]" in {
+      "preview page, which shows the result and no form [A-37]" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
@@ -484,7 +484,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
 
   "Edit source and filters…" should {
 
-    "be on the round form and the review page of a distributed round for its admin and root [A-35]" in {
+    "be on the round form and the review page of a distributed round for its admin and root [A-37]" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
@@ -561,7 +561,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
   "the review page's latest change of source and filters" should {
 
     "link the latest preview, then its apply, for the admin and the organizer (read only); not for a juror of the " +
-      "open round [O-10]" in {
+      "open round [O-11]" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
