@@ -315,7 +315,8 @@ of the round while it is open (who sees only their own votes there).
    The preview page shows the job while it runs, then what it did: the files that left, the voted
    files disqualified or kept, the files kept because their upload time is not checked yet, and any
    file that got its first vote after the check (kept or disqualified with the voted files, never
-   lost); then the **Distribute new files** job.
+   lost); then the **Distribute new files** job. An applied preview is not called out of date: its
+   own change is what changed the round.
    - <a id="a-apply-voted"></a>**Voted files that no longer match** (asked only when there are
      some, with nothing chosen for you): **Keep them in the round, with their votes**, or
      **Disqualify them**: they leave the round and their cast votes are set aside, so the round's

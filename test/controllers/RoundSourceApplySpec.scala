@@ -143,7 +143,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
   "POST /admin/rounds/:id/source/apply/:jobId" should {
 
     "apply the preview for the round's admin: the files without votes out, the reason in the change log; to the " +
-      "preview page, which shows the result and no form [A-37]" in {
+      "preview page, which shows the result, no form and no out-of-date banner [A-37]" in {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
@@ -160,7 +160,11 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (Round.findById(r).flatMap(_.minMpx) must beSome(1)) and
           (entry must beSome((Some("source_edit"), Some("Only 1 Mpx and up")))) and
           (shown must contain("id=\"round-source-apply-done\"")) and (shown must contain("data-unvoted=\"2\"")) and
-          (shown must not(contain("id=\"round-source-apply-form\"")))
+          (shown must not(contain("id=\"round-source-apply-form\""))) and
+          // its own change wrote the round's source and settings: the page never calls it out of date (F21)
+          (SourcePreview.staleness(JobJdbc.findById(pv).get, Round.findById(r).get) must not(beEmpty)) and
+          (shown must not(contain("id=\"round-source-preview-stale\""))) and
+          (shown must not(contain("id=\"round-source-preview-again\"")))
       }
     }
 

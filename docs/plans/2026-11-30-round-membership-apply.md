@@ -341,3 +341,6 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   review page's line says `round.review.source.change.out.of.date`; the Rounds page's jobs column says
   `round.source.apply.state.out.of.date.short` instead of the job's "Done". The upload facts an `uploads` step
   recorded before stay (facts about Commons files, as on Cancel).
+- **An applied preview (F21):** the "out of date" banner and "Preview again" show only while no apply of the preview
+  holds (running, failed, done or abandoned): its own change wrote the round's source and settings and its
+  "Distribute new files" added files, so the job's card says what it did instead.

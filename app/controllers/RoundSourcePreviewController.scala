@@ -350,8 +350,6 @@ class RoundSourcePreviewController @Inject() (
     // the apply ended out of date (the round changed since the preview, nothing changed): what it found, then what
     // the preview's own signals say now; only "Preview again" is offered
     val applyOutOfDate = applyJob.flatMap(RoundMembershipHandler.outOfDate)
-    val stale = if (!job.isDone) Nil
-      else (applyOutOfDate.getOrElse(Nil) ++ SourcePreview.staleness(job, round)).distinct
     // its "Distribute new files": the round's distribution job queued after it (a fill, then its distribute)
     val followUp = applyJob.filter(a => a.isDone && applyOutOfDate.isEmpty).flatMap(a =>
       JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId))
@@ -362,6 +360,11 @@ class RoundSourcePreviewController @Inject() (
     // to preview again (it is stale); one root abandoned, partly applied, doesn't
     val applyHolds = applyJob.exists(a => (a.status != services.jobs.JobStatus.Cancelled ||
       RoundMembershipHandler.stateOf(a).abandonedBy.isDefined) && applyOutOfDate.isEmpty)
+    // out of date: only while no apply of it holds (an applied preview's own change wrote the round's new source and
+    // settings, and its "Distribute new files" added files: its job says what it did, never "out of date"); an apply
+    // that ended out of date gives what it found first
+    val stale = if (!job.isDone || applyHolds) Nil
+      else (applyOutOfDate.getOrElse(Nil) ++ SourcePreview.staleness(job, round)).distinct
     // the round's latest source edit failed after saving its change: its Retry (or root's Abandon) first
     val halfApplied = mayApply && job.isDone && changeable && !applyHolds &&
       RoundMembershipHandler.halfApplied(roundId).isDefined
@@ -515,7 +518,8 @@ object ApplyForm {
   * @param mayManage the viewer may poll, cancel and retry the job, and apply the preview
   *                  ([[RoundSourcePreviewController.mayEditSource]]; organizers see its state only)
   * @param stale     the "out of date" reasons, message keys: an apply's that ended out of date, then
-  *                  [[SourcePreview.staleness]]'s
+  *                  [[SourcePreview.staleness]]'s; none while an apply of the preview holds (running, failed, done,
+  *                  abandoned): its job says what it did
   * @param apply     the apply form, when offered: the viewer may apply, the preview is done and current, and no
   *                  apply of it holds (one cancelled before saving anything doesn't)
   * @param halfApplied the form held back: the round's latest source edit failed after saving its change (its Retry,
