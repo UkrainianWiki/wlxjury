@@ -113,7 +113,8 @@ Playwright fixture server alike) by prefixing the command with
   ```
 
   `-Xmx3g` is sbt's own heap (scalac runs there): a fresh checkout's first test compile needs
-  about 3 GB, and the process then takes 3.5–4 GB besides the 768m test JVM and MariaDB.
+  about 3 GB, and the process then takes 3.5–4 GB besides the 768m test JVM and MariaDB
+  ([workflow practices](docs/workflow/practices.md) §4.7).
   Run one test JVM at a time.
 - **Jest** (page scripts in `public/javascripts/`): `cd javascript-test && npm ci && npm test`;
   the lint: `npm --prefix javascript-test run lint`.

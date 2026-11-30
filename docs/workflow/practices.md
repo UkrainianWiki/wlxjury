@@ -172,13 +172,22 @@ check free RAM: about 5 GB when it includes a fresh worktree's first test compil
 otherwise. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
 "Running checks as an agent"): a process of about 3.5–4 GB, plus the 768m forked test JVM and
 MariaDB. scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
-heap, not a larger `Test / javaOptions`. Two builders (implementers, §2.1) work at once and share
-one heavy-run slot: one heavy run at a time, while the other codes or writes (decided
-2026-11-30). A builder opens its draft PR early, once the affected specs pass locally, so CI runs
-the full suite and all three browsers; locally it runs the affected specs plus `security.*`, and
-Playwright on Chromium only. *Why:* several heavy runs at once made the host kill processes
-(2026-11-16/17); fresh-worktree compiles ran out of heap at 1536m with about 455 test sources
-(2026-11-30); the documented `-Xmx512m` dated from 242.
+heap, not a larger `Test / javaOptions`.
+
+The heavy-run slot is the file `.heavy-run.lock` in the folder that holds the repository and its
+worktrees, next to §4.2's `.sbt-jvm.lock`
+(`SLOT="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.heavy-run.lock"`); it covers sbt,
+fixture-server and Playwright runs. Read it before writing; create it only if absent, atomically
+(`set -o noclobber; printf '%s %s\n' <branch> "$(date -u -Iseconds)" > "$SLOT"`), with the branch
+name and the UTC time; delete it after the run, a failed one too, and only if its text is yours.
+One older than 90 minutes is reported to the orchestrator, not deleted. Two builders (implementers, §2.1) work at once and share the slot:
+one heavy run at a time, while the other codes or writes (decided 2026-11-30). A builder opens its
+draft PR early, once the affected specs pass locally, so CI runs the full suite and all three
+browsers; locally it runs the affected specs plus `security.*`, and Playwright on Chromium only.
+*Why:* several heavy runs at once made the host kill processes (2026-11-16/17), and builders that
+wrote the lock without reading it overwrote each other's (2026-11-26); fresh-worktree compiles ran
+out of heap at 1536m (2026-11-30); the documented `-Xmx512m` dated from about 242 test sources
+(now about 455).
 
 ## 5. Commits
 

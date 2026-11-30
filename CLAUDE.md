@@ -58,7 +58,7 @@ python scripts/agent-check.py --lock -- java -Xmx3g -Dfile.encoding=UTF-8 -jar '
 python scripts/agent-check.py --lock --timeout 1800 -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'test'
 ```
 
-`-Xmx3g` is sbt's own heap, where scalac runs; a fresh worktree's first `Test/compile` needs about 3 GB (1536m ran out). The process is then about 3.5–4 GB, plus the 768m test JVM and MariaDB, so check about 5 GB of free RAM first (workflow §4.7). Stage 2 of the test-framework evaluation plan measures whether 2 GB suffices.
+`-Xmx3g` is sbt's own heap, where scalac runs; a fresh worktree's first `Test/compile` needs about 3 GB (1536m ran out). The process is then about 3.5–4 GB, plus the 768m test JVM and MariaDB, so check about 5 GB of free RAM first (workflow §4.7).
 
 ### Changelog entries as an agent
 
