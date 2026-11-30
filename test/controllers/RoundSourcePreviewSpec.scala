@@ -4,12 +4,14 @@ import controllers.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.Image
 import play.api.Application
+import play.api.inject.bind
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import services.TestRoundServices
-import services.distribution.{RoundDistributionHandler, SourcePreview}
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot, SourcePreview}
+import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 
 import scala.concurrent.Future
@@ -19,8 +21,9 @@ import scala.concurrent.Future
   * (read only); a juror refused everywhere, an organizer 403 on the form and the POST, another contest's
   * admin 404 (also with a mismatched round and job, or a distribution job's id), an inactive membership
   * refused, a series admin below their start year refused on the form, signed out sent to sign in; the
-  * POST refused for a list, for a round in review, and without its CSRF token, with nothing written; the
-  * GETs write nothing; no page links to it (decision 2).
+  * POST refused for an empty list, for a round in review, and without its CSRF token, with nothing written; a
+  * list's preview queued with its proposed version (R2b PR 2, V120), which is shown with the preview page's
+  * visibility; the GETs write nothing; no page links to it (decision 2).
   */
 class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
 
@@ -87,6 +90,14 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
   /** The form's filters as a browser posts them: all contest files, at least 1 Mpx. */
   private val narrowed = Seq("sourceMode" -> "all", "sourceControlsShown" -> "true", "minMpx" -> "1", "minSize" -> "No",
     "mediaType" -> MediaType.All, "sourcePreview" -> "true")
+
+  /** Commons for a list's lookup: the contest's files and file 100, which is not stored. */
+  private def commons = new FakeCommonsSource(((1L to 6L) :+ 100L).map(i =>
+    FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")))))
+
+  /** The form's filters with a file list as the source. */
+  private def listed(list: String): Seq[(String, String)] =
+    narrowed.filterNot(_._1 == "sourceMode") ++ Seq("sourceMode" -> "list", "sourceFileList" -> list)
 
   private def previews(r: Long): Seq[(Long, String)] = DB.readOnly(implicit s =>
     sql"SELECT id, status FROM job WHERE kind = ${SourcePreview.Kind} AND subject_id = $r ORDER BY id"
@@ -224,17 +235,57 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "refuse a file list (a later PR), and a round in review, with nothing queued" in {
-      testDbApp { app =>
+    "queue a file list's preview with its proposed version (R2b PR 2), refuse an empty list and a round in review, " +
+      "with nothing queued" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
         val (open, review, _) = setUp()
-        val list = post(app, Some("admin@example.com"), submit(open.getId),
-          (narrowed.filterNot(_._1 == "sourceMode") ++ Seq("sourceMode" -> "list", "sourceFileList" -> "File:Image3.jpg")): _*)
+        val r = open.getId
+        val empty = status(post(app, Some("admin@example.com"), submit(r), listed("https://example.org/x"): _*))
+        val emptyQueued = previews(r)
+        val list = post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg\nFile:Image100.jpg"): _*)
         val listCode = status(list)
+        val job = previews(r).head._1
+        val version = RoundSourceSnapshot.proposedOf(job)
+        val shown = contentAsString(get(app, Some("admin@example.com"), page(r, job, "added")))
         val inReview = post(app, Some("admin@example.com"), submit(review.getId), narrowed: _*)
         val inReviewCode = status(inReview)
-        (listCode === BAD_REQUEST) and
-          (contentAsString(list) must contain("Previewing a changed file list comes later")) and
-          (inReviewCode === CONFLICT) and (previews(open.getId) must beEmpty) and (previews(review.getId) must beEmpty)
+        (empty === BAD_REQUEST) and (emptyQueued must beEmpty) and
+          (listCode === SEE_OTHER) and (previews(r).map(_._2) === Seq(JobStatus.Done)) and (version must beSome) and
+          (DistributionSource.currentSource(r) must beNone) and
+          (SourcePreview.stateOf(JobJdbc.findById(job).get).diff.ids(SourcePreview.Category.Added) === Seq(100L)) and
+          (shown must contain(s"/admin/rounds/source/${version.get}?")) and
+          (shown must contain("id=\"round-source-preview-list\"")) and
+          (inReviewCode === CONFLICT) and (previews(review.getId) must beEmpty)
+      }
+    }
+
+    "show a list preview's proposed version as its preview page does: 404 to a juror of the open round, another " +
+      "contest's admin and a juror, 403 to a member with no role; to its admins, organizers and root with a link back" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val judging = member("organizer-juror@example.com", "organizer")
+        val adminJudging = member("admin-juror@example.com", "admin")
+        status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg\nFile:Missing.jpg"): _*))
+        val job = previews(r).head._1
+        val version = RoundSourceSnapshot.proposedOf(job).get
+        Seq(judging, adminJudging).foreach(u => DB.autoCommit(implicit s =>
+          sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES (${u.getId}, $r, 'jury', TRUE)".update()))
+        val browse = s"/admin/rounds/source/$version"
+        val before = jobCount
+        val admin = get(app, Some("admin@example.com"), browse + "?show=notfound")
+        // a member with no role: refused by the action's role gate before the version is looked up (403), as for any list
+        val codes = Seq("organizer@example.com", "root@example.com", "organizer-juror@example.com", "admin-juror@example.com",
+          "juror@example.com", "inactive@example.com", "other-admin@example.com").map(e => e -> status(get(app, Some(e), browse)))
+        val signedOut = get(app, None, browse)
+        (status(admin) === OK) and (contentAsString(admin) must contain("id=\"round-source-proposed\"")) and
+          (contentAsString(admin) must contain(s"/admin/rounds/$r/source/preview/$job")) and
+          (contentAsString(admin) must contain("File:Missing.jpg")) and
+          (contentAsString(admin) must not(contain("id=\"round-source-review\""))) and
+          (codes === Seq("organizer@example.com" -> OK, "root@example.com" -> OK, "organizer-juror@example.com" -> NOT_FOUND,
+            "admin-juror@example.com" -> NOT_FOUND, "juror@example.com" -> NOT_FOUND, "inactive@example.com" -> FORBIDDEN,
+            "other-admin@example.com" -> NOT_FOUND)) and
+          (status(signedOut) === SEE_OTHER) and (jobCount === before)
       }
     }
 

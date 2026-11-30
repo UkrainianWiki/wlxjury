@@ -260,11 +260,18 @@ class RoundDistributionHandler @Inject() (
         listChunks.put(job.id, listChunk(c.round, st.listIndex, titlesOf(job, st.listIndex, commons.maxIdsPerRequest)))
       // the list's next lines, looked up on Commons here, outside any transaction
       if (st.phase == Phase.Resolve) c.listSource.foreach { sourceId =>
-        val lines = DB.readOnly(implicit s => DistributionSource.pendingLines(sourceId, commons.maxIdsPerRequest))
-        if (lines.nonEmpty && !resolveChunks.get(job.id).exists(_.firstLine == lines.head._1))
-          resolveChunks.put(job.id, resolveChunk(c.round, lines))
+        nextResolveChunk(c.round, sourceId, resolveChunks.get(job.id)).foreach(resolveChunks.put(job.id, _))
       }
     }
+
+  /** The next pending lines of the list version `sourceId`, looked up on Commons, unless `current` already
+    * holds them (None then, and when no line is pending): read outside any transaction, by a handler's
+    * `prepare`. Shared by the fill's `resolve` and the source preview's ([[RoundSourcePreviewHandler]]).
+    */
+  private[distribution] def nextResolveChunk(round: Round, sourceId: Long, current: Option[ResolveChunk]): Option[ResolveChunk] = {
+    val lines = DB.readOnly(implicit s => DistributionSource.pendingLines(sourceId, commons.maxIdsPerRequest))
+    Option.when(lines.nonEmpty && !current.exists(_.firstLine == lines.head._1))(resolveChunk(round, lines))
+  }
 
   /** The job's context, built once per run; or the refusal of the round's rounds to leave out
     * ([[excludedRounds]], [[requireNoExcluderBusy]]): a refusal of our own checks, which fails the
@@ -851,80 +858,103 @@ class RoundDistributionHandler @Inject() (
     */
   private def resolve(job: Job, ctx: StepContext, st: DistributionState, c: Context)(implicit
       session: DBSession): StepResult = {
-    val roundId = roundIdOf(job)
     val sourceId = c.listSource.getOrElse(throw new IllegalStateException(s"Job ${job.id}: no list to resolve"))
-    DistributionSource.pendingLines(sourceId, 1).headOption match {
+    resolveStep(roundIdOf(job), sourceId, resolveChunks.get(job.id), c) match {
       // the lookup's progress set aside: the fill counts its own
-      case None => continue(st.copy(phase = if (reapplyMode(job)) Phase.Scan else Phase.Distribute, cursor = 0L,
-        total = None, candidatesSeen = 0L))
+      case ResolveStep.Finished => continue(st.copy(phase = if (reapplyMode(job)) Phase.Scan else Phase.Distribute,
+        cursor = 0L, total = None, candidatesSeen = 0L))
       // prepared for other lines: the next turn prepares these
-      case Some((line, _)) if !resolveChunks.get(job.id).exists(_.firstLine == line) => continue(st)
-      case Some(_) =>
-        val chunk = resolveChunks(job.id)
-        // the round first (round, then images)
-        RoundWrites.lock(Seq(roundId))
-        val listed = DistributionSource.listedFiles(sourceId)
-        def attributed(title: String): Option[Image] =
-          chunk.byTitle.get(title).orElse(chunk.targets.get(title).flatMap(chunk.byTitle.get))
-        val seen = scala.collection.mutable.Set.empty[Long]
-        val outcomes = chunk.lines.map { case (number, raw) =>
-          val title = FileTitles.title(raw.trim)
-          val file = title.flatMap(attributed)
-          // another line of the list named this file already (its old and its new name)
-          val duplicate = file.exists(f => listed.contains(f.pageId) || seen.contains(f.pageId))
-          file.foreach(f => seen.add(f.pageId))
-          val outcome = if (title.isEmpty) "unreadable"
-            else if (duplicate) "duplicate"
-            else if (title.exists(chunk.byTitle.contains)) "found"
-            else if (file.isDefined) "renamed"
-            else if (title.exists(t => chunk.missing.contains(t) || chunk.targets.get(t).exists(chunk.missing.contains)))
-              "missing"
-            else "unresolved"
-          (number, outcome, file)
-        }
-        val named = outcomes.collect { case (_, "found" | "renamed", Some(file)) => file }
-        val stored = ImageJdbc.findByPageIds(named.map(_.pageId))
-        val passing = c.filter(named.map(i => ImageWithRating(i, Nil))).map(_.pageId).toSet
-        val ids = named.map(_.pageId)
-        val inExcluded = if (ids.isEmpty || c.excluded.isEmpty) Set.empty[Long]
-          else sql"""SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded})
-                     AND page_id IN ($ids)""".map(_.long(1)).list().toSet
-        // a stored file the tool has marked deleted on Commons (Commons gave it now: restored, not yet
-        // re-checked): recorded as `deleted`, not eligible, so this version's fills never take it (a
-        // version's dispositions never change; a re-apply in review writes a new version)
-        val markedDeleted = if (ids.isEmpty) Set.empty[Long]
-          else sql"SELECT page_id FROM images WHERE page_id IN ($ids) AND deleted_at IS NOT NULL".map(_.long(1)).list().toSet
-        def disposition(id: Long) =
-          if (markedDeleted(id)) "deleted" else if (passing(id) && !inExcluded(id)) "eligible" else "ineligible"
-        // the files whose first upload Commons answered: their shared rows for update in page order, in
-        // one set after the round and before any insert, as an import and the list step lock theirs
-        val idSet = ids.toSet
-        val fetched = chunk.firstUploads.found.filter { case (id, _) => idSet(id) }
-        RoundWrites.lockFiles(fetched.keys.toSeq)
-        // only an eligible file needs a shared row (the fill joins it); a stored one is not changed
-        ImageJdbc.insertIgnore(named.filter(i => disposition(i.pageId) == "eligible" && !stored.contains(i.pageId)))
-        // their first uploads: on the shared rows not checked yet (those locked above, and those just
-        // inserted), and in the version: as the shared row has them, else as Commons gave them (a file
-        // with no shared row, not eligible)
-        FirstUploadIntake.write(fetched)
-        val uploads = fetched ++ FirstUploadJdbc.find(ids).map { case (id, f) => id -> CommonsSource.FirstUpload(f.at, f.uploader) }
-        named.foreach { image =>
-          val info = Json.stringify(Json.toJson(image)(RoundSourceSnapshot.imageFormat))
-          val local = stored.get(image.pageId).map(i => Json.stringify(Json.toJson(i)(RoundSourceSnapshot.imageFormat)))
-          val upload = uploads.get(image.pageId)
-          val uploadMs = upload.flatMap(_.at).map(_.toEpochMilli)
-          sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition,
-                  first_upload_ms, original_uploader, first_upload_checked)
-                VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, ${disposition(image.pageId)},
-                  $uploadMs, ${upload.flatMap(_.uploader)}, ${upload.isDefined})""".update()
-        }
-        outcomes.foreach { case (number, outcome, file) =>
-          sql"""UPDATE round_source_input SET outcome = $outcome, page_id = ${file.map(_.pageId)}
-                WHERE source_id = $sourceId AND line_number = $number AND outcome = 'pending'""".update()
-        }
+      case ResolveStep.NotPrepared => continue(st)
+      case ResolveStep.Resolved(lines) =>
         // the job page's progress: the list's lines looked up of all
         val total = st.total.getOrElse(DistributionSource.lineCount(sourceId))
-        continue(st.copy(total = Some(total), candidatesSeen = st.candidatesSeen + chunk.lines.size))
+        continue(st.copy(total = Some(total), candidatesSeen = st.candidatesSeen + lines))
+    }
+  }
+
+  /** One step of a list version's lookup, shared by the fill's `resolve` and the source preview's
+    * ([[RoundSourcePreviewHandler]], R2b: its proposed version, V120): the version's next pending lines, if
+    * `chunk` holds them ([[nextResolveChunk]]), each with its outcome, and the files they name in
+    * `round_source_file` with their dispositions decided by `c` (the round's context, or the preview's proposed
+    * one). Under the round's lock, a shared `images` row is inserted only for a new eligible file; no membership
+    * changes. Lock order: the caller's `job`, `round`, `images` (first uploads, in page order; then the
+    * inserts), `round_source_file`, `round_source_input` (db practices §7.1).
+    */
+  private[distribution] def resolveStep(roundId: Long, sourceId: Long, chunk: Option[ResolveChunk], c: Context)(implicit
+      session: DBSession): ResolveStep =
+    DistributionSource.pendingLines(sourceId, 1).headOption match {
+      case None => ResolveStep.Finished
+      case Some((line, _)) => chunk.filter(_.firstLine == line) match {
+        case None => ResolveStep.NotPrepared
+        case Some(prepared) =>
+          applyResolved(roundId, sourceId, prepared, c)
+          ResolveStep.Resolved(prepared.lines.size)
+      }
+    }
+
+  /** The lines of `chunk` resolved into the version `sourceId` ([[resolveStep]]). */
+  private def applyResolved(roundId: Long, sourceId: Long, chunk: ResolveChunk, c: Context)(implicit
+      session: DBSession): Unit = {
+    // the round first (round, then images)
+    RoundWrites.lock(Seq(roundId))
+    val listed = DistributionSource.listedFiles(sourceId)
+    def attributed(title: String): Option[Image] =
+      chunk.byTitle.get(title).orElse(chunk.targets.get(title).flatMap(chunk.byTitle.get))
+    val seen = scala.collection.mutable.Set.empty[Long]
+    val outcomes = chunk.lines.map { case (number, raw) =>
+      val title = FileTitles.title(raw.trim)
+      val file = title.flatMap(attributed)
+      // another line of the list named this file already (its old and its new name)
+      val duplicate = file.exists(f => listed.contains(f.pageId) || seen.contains(f.pageId))
+      file.foreach(f => seen.add(f.pageId))
+      val outcome = if (title.isEmpty) "unreadable"
+        else if (duplicate) "duplicate"
+        else if (title.exists(chunk.byTitle.contains)) "found"
+        else if (file.isDefined) "renamed"
+        else if (title.exists(t => chunk.missing.contains(t) || chunk.targets.get(t).exists(chunk.missing.contains)))
+          "missing"
+        else "unresolved"
+      (number, outcome, file)
+    }
+    val named = outcomes.collect { case (_, "found" | "renamed", Some(file)) => file }
+    val stored = ImageJdbc.findByPageIds(named.map(_.pageId))
+    val passing = c.filter(named.map(i => ImageWithRating(i, Nil))).map(_.pageId).toSet
+    val ids = named.map(_.pageId)
+    val inExcluded = if (ids.isEmpty || c.excluded.isEmpty) Set.empty[Long]
+      else sql"""SELECT DISTINCT page_id FROM round_image WHERE round_id IN (${c.excluded})
+                 AND page_id IN ($ids)""".map(_.long(1)).list().toSet
+    // a stored file the tool has marked deleted on Commons (Commons gave it now: restored, not yet
+    // re-checked): recorded as `deleted`, not eligible, so this version's fills never take it (a
+    // version's dispositions never change; a re-apply in review writes a new version)
+    val markedDeleted = if (ids.isEmpty) Set.empty[Long]
+      else sql"SELECT page_id FROM images WHERE page_id IN ($ids) AND deleted_at IS NOT NULL".map(_.long(1)).list().toSet
+    def disposition(id: Long) =
+      if (markedDeleted(id)) "deleted" else if (passing(id) && !inExcluded(id)) "eligible" else "ineligible"
+    // the files whose first upload Commons answered: their shared rows for update in page order, in
+    // one set after the round and before any insert, as an import and the list step lock theirs
+    val idSet = ids.toSet
+    val fetched = chunk.firstUploads.found.filter { case (id, _) => idSet(id) }
+    RoundWrites.lockFiles(fetched.keys.toSeq)
+    // only an eligible file needs a shared row (the fill joins it); a stored one is not changed
+    ImageJdbc.insertIgnore(named.filter(i => disposition(i.pageId) == "eligible" && !stored.contains(i.pageId)))
+    // their first uploads: on the shared rows not checked yet (those locked above, and those just
+    // inserted), and in the version: as the shared row has them, else as Commons gave them (a file
+    // with no shared row, not eligible)
+    FirstUploadIntake.write(fetched)
+    val uploads = fetched ++ FirstUploadJdbc.find(ids).map { case (id, f) => id -> CommonsSource.FirstUpload(f.at, f.uploader) }
+    named.foreach { image =>
+      val info = Json.stringify(Json.toJson(image)(RoundSourceSnapshot.imageFormat))
+      val local = stored.get(image.pageId).map(i => Json.stringify(Json.toJson(i)(RoundSourceSnapshot.imageFormat)))
+      val upload = uploads.get(image.pageId)
+      val uploadMs = upload.flatMap(_.at).map(_.toEpochMilli)
+      sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition,
+              first_upload_ms, original_uploader, first_upload_checked)
+            VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, ${disposition(image.pageId)},
+              $uploadMs, ${upload.flatMap(_.uploader)}, ${upload.isDefined})""".update()
+    }
+    outcomes.foreach { case (number, outcome, file) =>
+      sql"""UPDATE round_source_input SET outcome = $outcome, page_id = ${file.map(_.pageId)}
+            WHERE source_id = $sourceId AND line_number = $number AND outcome = 'pending'""".update()
     }
   }
 
@@ -1454,6 +1484,17 @@ object RoundDistributionHandler {
       firstUploads: CommonsSource.FirstUploads = CommonsSource.FirstUploads.empty
   )
 
+  /** What one step of a list version's lookup did ([[RoundDistributionHandler.resolveStep]]): no line was
+    * pending (the lookup is finished), the prepared lines were not the next ones (the next turn prepares them),
+    * or that many lines were resolved.
+    */
+  sealed trait ResolveStep
+  object ResolveStep {
+    case object Finished extends ResolveStep
+    case object NotPrepared extends ResolveStep
+    final case class Resolved(lines: Int) extends ResolveStep
+  }
+
   object Phase {
     /** A list source's lines looked up on Commons (decided 2026-11-29), before the fill. */
     val Resolve = "resolve"
@@ -1833,9 +1874,12 @@ object DistributionSource {
     */
   private def unfiltered(votes: PrevVotes): Boolean = !votes.rated && votes.rejectedBy.isEmpty
 
-  /** A missing source row is legacy, including jobs created by older versions. */
+  /** The round's source: its latest applied version. A missing source row is legacy, including jobs created by
+    * older versions. A source preview's proposed version (`preview_job_id` set, V120) is never current: fills,
+    * "Distribute new files", `sourceIsCurrent`, `latestFillJob`, `inputOf` and `failedListCreation` ignore it.
+    */
   def currentSource(roundId: Long)(implicit session: DBSession = AutoSession): Option[(Long, String)] =
-    sql"SELECT id, mode FROM round_source WHERE round_id = $roundId ORDER BY id DESC LIMIT 1"
+    sql"SELECT id, mode FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL ORDER BY id DESC LIMIT 1"
       .map(rs => rs.long(1) -> rs.string(2)).single()
 
   def currentList(roundId: Long)(implicit session: DBSession = AutoSession): Option[Long] =
@@ -1882,10 +1926,16 @@ object DistributionSource {
     Window(ids.size, ids.lastOption.getOrElse(cursor), ids)
   }
 
+  /** The list's eligible files in (from, to] ([[candidates]]); with `anyChecked`, also those its lookup found not
+    * eligible (not those marked deleted): the source preview's conflict-of-interest check of a list
+    * ([[RoundSourcePreviewHandler]]), whose dispositions were decided with the conflicts of interest left out.
+    */
   def listCandidates(sourceId: Long, roundId: Long, from: Long, to: Long, excluded: Seq[Long],
-      restrictTo: Option[Seq[Long]])(implicit session: DBSession): Seq[ImageWithRating] =
+      restrictTo: Option[Seq[Long]], anyChecked: Boolean = false)(implicit session: DBSession): Seq[ImageWithRating] =
     sql"""SELECT ${i.result.*}, sf.checked_info FROM round_source_file sf JOIN images i ON i.page_id = sf.page_id
-          WHERE sf.source_id = $sourceId AND sf.disposition = 'eligible' AND sf.page_id > $from AND sf.page_id <= $to
+          WHERE sf.source_id = $sourceId
+            AND ${if (anyChecked) sqls"sf.disposition <> 'deleted'" else sqls"sf.disposition = 'eligible'"}
+            AND sf.page_id > $from AND sf.page_id <= $to
             AND i.deleted_at IS NULL AND ${inWindow(roundId, restrictTo, sqls"sf.page_id")}
             ${notInExcluded(excluded, sqls"sf.page_id")} ORDER BY sf.page_id"""
       .map { rs =>

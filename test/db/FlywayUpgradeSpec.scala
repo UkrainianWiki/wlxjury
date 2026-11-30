@@ -1246,6 +1246,70 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V120's rollback SQL after reopen (the script's last comment): the proposed versions deleted first, then the
+    * key, the index and the column.
+    */
+  private val v120Rollback = Seq(
+    "DELETE FROM round_source WHERE preview_job_id IS NOT NULL",
+    "ALTER TABLE round_source DROP FOREIGN KEY IF EXISTS round_source_preview_job_fk",
+    "ALTER TABLE round_source DROP INDEX IF EXISTS round_source_preview_job_idx, DROP COLUMN IF EXISTS preview_job_id",
+    "DELETE FROM flyway_schema_history WHERE version = '120'")
+
+  "V120's proposed source versions" should {
+    "run after V119 without copying round_source, keep its versions applied, cascade from the job, rerun as a no-op, " +
+      "and roll back" in {
+      val before = versions.takeWhile(_ != "120").last
+      emptyDb("fw_v120_prev")
+      flyway("fw_v120_prev", production.copy(target = Some(before))).migrate()
+      emptyDb("fw_v120")
+      flyway("fw_v120", production.copy(target = Some(before))).migrate().success must beTrue
+      Using.resource(connect("fw_v120"))(c => run(c, Seq(
+        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLM', 2026, 'Ukraine')",
+        "INSERT INTO round (id, number, contest_id, created_at) VALUES (1, 1, 1, '2020-01-02 03:04:05')",
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')",
+        "INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (1, 1, 'File:A.jpg', 'pending')")))
+      flyway("fw_v120", production.copy(target = Some("120"))).migrate().success must beTrue
+      val once = schema("fw_v120")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      def versionsOf(db: String) = Using.resource(connect(db))(c =>
+        rows(c, "SELECT id, preview_job_id FROM round_source ORDER BY id")(rs => rs.getLong(1) -> Option(rs.getObject(2)).map(_.toString)))
+      val existing = versionsOf("fw_v120")
+      def refused(sql: String): Boolean = Using.resource(connect("fw_v120"))(c => scala.util.Try(run(c, Seq(sql))).isFailure)
+      // a proposed version of a job: deleted with its job, its lines with it; no job, refused
+      val noJob = refused("INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) " +
+        "VALUES (3, 1, 1, 7, 'list', 999)")
+      Using.resource(connect("fw_v120"))(c => run(c, Seq(
+        "INSERT INTO job (id, kind, status, params, state) VALUES (5, 'round_source_preview', 'done', '{}', '{}')",
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES (2, 1, 1, 7, 'list', 5)",
+        "INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (2, 1, 'File:B.jpg', 'pending')")))
+      val proposed = versionsOf("fw_v120")
+      Using.resource(connect("fw_v120"))(c => run(c, Seq("DELETE FROM job WHERE id = 5")))
+      val afterJobDeleted = versionsOf("fw_v120")
+      val lines = Using.resource(connect("fw_v120"))(c => rows(c, "SELECT source_id FROM round_source_input")(_.getLong(1)))
+      val statements120 = statements("V120__Round_source_preview_version.sql")
+      (statements120.exists(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) must beTrue) and
+        (statements120.count(_.contains("ALGORITHM=INSTANT")) === 2) and
+        (history("fw_v120").map(_.split(" \\| ")(1)) === upTo("120")) and
+        (history("fw_v120").map(_.split(" \\| ")(1)) must contain("119")) and
+        (existing === List(1L -> None)) and (noJob must beTrue) and
+        (proposed === List(1L -> None, 2L -> Some("5"))) and (afterJobDeleted === List(1L -> None)) and
+        (lines === List(1L)) and {
+          Using.resource(connect("fw_v120"))(c => run(c, statements120))
+          tablesOnly(schema("fw_v120")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v120"))(c => run(c, Seq(
+            "INSERT INTO job (id, kind, status, params, state) VALUES (6, 'round_source_preview', 'done', '{}', '{}')",
+            "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES (4, 1, 1, 7, 'list', 6)")))
+          Using.resource(connect("fw_v120"))(c => run(c, v120Rollback))
+          (history("fw_v120").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (Using.resource(connect("fw_v120"))(c => rows(c, "SELECT id FROM round_source")(_.getLong(1))) === List(1L)) and
+            (tablesOnly(schema("fw_v120")) === tablesOnly(schema("fw_v120_prev"))) and
+            (flyway("fw_v120", production.copy(target = Some("120"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v120")) === tablesOnly(once))
+        }
+    }
+  }
+
   /** V96's rollback SQL after reopen (CHANGELOG, the account change log): the live unsent
     * invitations revoked first, since an older release would show one as mailed; the log dropped.
     */
