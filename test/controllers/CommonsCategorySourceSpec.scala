@@ -76,7 +76,7 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
           (browse.select("h1").text must startWith(messages("round.source.page.title.commons_category", round.number,
             round.description))) and
           (browse.select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq === Seq("found", "found")) and
-          (DB.readOnly(implicit s => ImageJdbc.linkedIn(category, Seq(101L))) === Set(101L))
+          (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
       }
     }
 
@@ -87,7 +87,7 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         val round = Round.findByContest(contest.getId).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
         (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
-          (DB.readOnly(implicit s => ImageJdbc.linkedIn(category, Seq(101L))) must beEmpty)
+          (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) must beEmpty)
       }
     }
 
@@ -163,4 +163,10 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
     val request = FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(fields: _*)
     route(app, email.fold(request)(e => request.withSession(((Secured.UserName -> e) +: session): _*)).withCSRFToken).get
   }
+
+  /** Of `pageIds`, those in the category `categoryId` (its `category_members`): read here, as #258's specs do. */
+  private def linkedIn(categoryId: Long, pageIds: Seq[Long])(implicit session: DBSession): Set[Long] =
+    if (pageIds.isEmpty) Set.empty
+    else sql"SELECT page_id FROM category_members WHERE category_id = $categoryId AND page_id IN ($pageIds)"
+      .map(_.long(1)).list().toSet
 }

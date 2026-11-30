@@ -124,7 +124,7 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
 
   private def contestFiles(contest: ContestJury, ids: Seq[Long]): Set[Long] = {
     val category = contestDao.findById(contest.getId).get.categoryId.get
-    DB.readOnly(implicit s => ImageJdbc.linkedIn(category, ids))
+    DB.readOnly(implicit s => linkedIn(category, ids))
   }
 
   private def fills(r: Long): Seq[Job] = DB.readOnly(implicit s =>
@@ -355,4 +355,10 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         (SourcePreview.stateOf(retried.toOption.get).diff.ids(SourcePreview.Category.Added).toSet === Set(100L))
     }
   }
+
+  /** Of `pageIds`, those in the category `categoryId` (its `category_members`): read here, as #258's specs do. */
+  private def linkedIn(categoryId: Long, pageIds: Seq[Long])(implicit session: DBSession): Set[Long] =
+    if (pageIds.isEmpty) Set.empty
+    else sql"SELECT page_id FROM category_members WHERE category_id = $categoryId AND page_id IN ($pageIds)"
+      .map(_.long(1)).list().toSet
 }
