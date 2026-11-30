@@ -536,8 +536,10 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   lines and files was `list`: `DistributionSource.currentList` (so `c.listSource`, the fill's candidates, the
   count, "leftOut", "also add"), the summaries, `listRound` (browse and the line report), the entries export, the
   review page's dated counts, the source preview's proposed version (written with no lines), its Cancel and Retry
-  (Retry also deletes a category version's lines: the run lists it again). `inputOf` (the form's list) stays `list`
-  only.
+  (Retry also deletes a category version's lines: the run lists it again), and R4's apply (#257): a Commons
+  category's proposed version is promoted as a list's (`RoundMembershipHandler`), with its files as the preview
+  listed them, and the follow-up fill reads it (`sourceEditFollowUp`), never listing the category again.
+  `inputOf` (the form's list) stays `list` only.
 - **The intake, reusing #256's resolve:** a `commons_category` version is written with no line. In the fill's
   `resolve` phase, `prepare` lists the categories' files on Commons outside any transaction
   (`RoundDistributionHandler.nextIntakeChunk`: `CommonsSource.listFileTitles`, a new paged listing that keeps

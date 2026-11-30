@@ -819,7 +819,9 @@ class RoundDistributionHandler @Inject() (
     val params = Json.obj("roundId" -> roundId, "completingCreation" -> false, "mode" -> Mode.Fill,
       "distributeAfter" -> true, "skipDq" -> true,
       "settings" -> services.RoundService.distributionSettings(round, previous)) ++
-      sourceVersion.collect { case (id, "list") => Json.obj("sourceId" -> id) }.getOrElse(Json.obj()) ++
+      // a list's version, or a Commons category's (R6b): the fill reads its files
+      sourceVersion.collect { case (id, mode) if RoundSourceSnapshot.Checked(mode) => Json.obj("sourceId" -> id) }
+        .getOrElse(Json.obj()) ++
       sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) }
     (NewJob(kind = Kind, contestId = Some(round.contestId), subjectType = Some(SubjectType), subjectId = Some(roundId),
       dedupeKey = Some(dedupeKey(roundId)), params = params,
