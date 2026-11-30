@@ -1,21 +1,56 @@
 # Choosing a round's files
 
-The round form's **Media filtering** and its other ways to fill a round: earlier rounds' votes,
-categories, regions and sizes, a pasted list, and files added to the contest later.
+Choose a file source, then use **Filters** and the other controls to narrow the round's files. (On
+a round whose source can no longer be changed, the filters are under **Media filtering**.)
 
 <a id="a-choose-files"></a>
 ## Choosing the round's files
 
-The **Media filtering** section of the form decides which of the contest's files go into the
-round. Leave a filter at its default to not use it. Filters add up: a file must pass all of them.
-A round for all the files takes no filters at all.
+<a id="a-file-source"></a>Choose **File source** before saving a new round: no source is selected for
+you, and a round can't be saved without one. Each choice shows its own settings under it:
+
+- **All contest files** starts with the contest's current files; the choice shows their count. It
+  can't be combined with a category the round only takes files from: choose the next one then.
+- **Category within contest files** starts with contest files in the category you enter in
+  **Only files in category**, under **Filters**. A category used only to leave files out is a filter
+  on **All contest files**.
+- **Previous round(s)** starts with the files of the earlier rounds you choose under it, with their
+  vote filters and the cut (described below).
+- <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
+  Commons files outside the contest's files. Enter up to 1,000 non-empty lines (200,000 characters),
+  one file name or Commons link per line, in the box under the choice, and press **Save and find
+  matching files**. A list entered while another source is chosen is not used: the form asks you to
+  choose **File list** or remove the list. A round's saved list is the exception: re-applying a list
+  round with another source chosen, its saved list still in the box, saves the other source. While the
+  round's files are found, each line is looked up on Commons, and a file it names is taken if the
+  round's other settings allow it: its filters, leaving out conflicts of interest, and the rounds it
+  leaves out. There is no way to take a file these rules leave out.
+
+  Step 2, the review page, links the list: each line with what was found for it, by status:
+  **Eligible**, **Not eligible**, and **Not found** (a file Commons doesn't have, a line with no file
+  name, a title that leads to no file). A line with an old name of a renamed file counts as the file
+  it was renamed to; a line naming a file listed already is a **Duplicate**. A file the tool has
+  marked deleted on Commons is listed under **Not eligible** as **Marked deleted on Commons**, and
+  the round doesn't take it; re-applying a round in review looks its list up again. If a file's information
+  on Commons differs from what the tool stored, the list says so; the information found for the list
+  is used. A list in which no line names a file can't be saved. A list whose files are all missing or
+  not eligible leaves the round with no files, and it can't be distributed.
+
+  Later, files the round takes from its list are those found then: one that is deleted on Commons,
+  no longer passes a rule or is now in a round this round leaves out is left out, nothing takes its
+  place, and the review page lists it. Files already in the round stay.
+
+The filters add up: a file must pass all applicable filters. Leave a filter at its default to not
+use it. Filters are optional with every source: a round for all contest files may use any of them
+(leaving out a category's files included) or none. Only a category the round takes its files from
+needs **Category within contest files** as its source. **Add extra files** is a separate operation:
+its extra files follow the existing add-files rules rather than becoming the source list.
 
 **From earlier rounds**
 
 - **Previous rounds**: take the files of one or more earlier rounds, which must all be rated the
   same way (all yes/no, all comments only, or all rated on the same scale with the same number
-  of criteria). With none chosen, the files come from the whole contest, and the filters below
-  that name earlier rounds don't apply. With several, each earlier round a file was in is
+  of criteria). With several, each earlier round a file was in is
   checked on its own, with its own jurors, votes and file score: a file is taken if it passes
   the filters in at least one of them.
 - **Selected by at least X jurors**: for earlier yes/no rounds. A file is taken when at least X
@@ -41,7 +76,7 @@ A round for all the files takes no filters at all.
   is the default. **Files must be in both categories** takes only the files that are in the two
   categories, and the second box reads **…and also in category**. **Files may be in either
   category** takes the files of both, and the second box reads **…or in category**. These two
-  need both boxes filled. The **Media filtering** section opens by itself when the round has a
+  need both boxes filled. The **Filters** section opens by itself when the round has a
   category.
 - **Regions** and **Monument ids (comma separated)**: for contests where the tool knows the
   regions (at present Ukraine's, Wiki Loves Monuments and Wiki Loves Earth alike). Choose one or more
@@ -52,8 +87,10 @@ A round for all the files takes no filters at all.
 - **Minimum resolution (Mpx)** and **Minimum file size (MB)**: leave out small files.
 - **Special nomination**: only the files of one special nomination, for contests that have them.
 
-Most of these filters can only be set when the round is created. On an existing round the form
-shows them, but they can't be changed.
+While a round waits for review and has no votes, its source and filters can be changed and
+re-applied. Re-applying a list round looks its list up again, so files that were not eligible are
+considered again. A list round whose first search for files failed (for example, Commons didn't
+answer) can be re-applied with its list as well, or its job retried.
 
 <a id="a-leave-out-rounds"></a>
 **Example: the files of the previous round that didn't pass into round X.** Round Q-00 still has
@@ -163,7 +200,7 @@ cut. A file that appeared in two previous rounds counts once.
 <a id="a-add-files"></a>
 ## Adding files by name
 
-In **Add files**, type or paste file names or Commons addresses, one per line, in **Files to
+In **Add extra files**, type or paste file names or Commons addresses, one per line, in **Files to
 add**. The tool adds these files to the round whatever its filters say. Files already in the
 round are skipped. If a line doesn't name a file, nothing is added and the page lists the lines.
 You can add files this way both when you create a round and later.

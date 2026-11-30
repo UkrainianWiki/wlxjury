@@ -42,11 +42,11 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       extra: Seq[(String, String)] = Nil) =
     FakeRequest(POST, "/admin/rounds/save")
       .withSession(Secured.UserName -> user.email)
-      .withFormUrlEncodedBody(
+      .withFormUrlEncodedBody(RoundFormSource.withSource(
         Seq("number" -> "0", "name" -> "Round 2", "contest" -> contestId.toString, "roles" -> "jury",
           "distribution" -> "1", "rates" -> "1", "minMpx" -> "", "minSize" -> "", "mediaType" -> "all",
           "submitToken" -> token).filterNot(f => extra.exists(_._1 == f._1)) ++ extra ++
-          jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }: _*)
+          jurors.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }): _*)
       .withCSRFToken
 
   /** The top-N order select's option values and the selected ones. */
@@ -170,7 +170,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
     "show any other failure of the creation as a reference, not its text" in {
       val failing = org.mockito.Mockito.mock(classOf[services.RoundService])
       import org.mockito.ArgumentMatchers.any
-      org.mockito.Mockito.when(failing.submit(any(), any(), any(), any(), any(), any(), any()))
+      org.mockito.Mockito.when(failing.submit(any(), any(), any(), any(), any(), any(), any(), any(), any()))
         .thenThrow(new IllegalStateException("Duplicate entry 'secret' for key 'round.name'"))
       testDbAppWith(bind[services.RoundService].toInstance(failing)) { implicit app =>
         val (contest, admin, round) = fixture()
@@ -448,7 +448,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
         def post(url: String, form: (String, String)*) =
           route(app, FakeRequest(POST, url).withSession(Secured.UserName -> admin.email)
-            .withFormUrlEncodedBody(form: _*).withCSRFToken).get
+            .withFormUrlEncodedBody(RoundFormSource.withSource(form): _*).withCSRFToken).get
         val results = Seq(
           post("/admin/rounds/save", "id" -> missing, "number" -> "1", "name" -> "Round 1",
             "contest" -> contest.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1",

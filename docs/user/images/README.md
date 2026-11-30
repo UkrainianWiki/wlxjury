@@ -29,7 +29,9 @@ changed: `admin-contests` (its Type, Country, Year and Order menus), `admin-roun
 `organizer-round-statistics` (type icons, and the docs fixture's criteria round as a third round),
 `organizer-round-statistics-link`, `admin-contest-images` (the contest health link),
 `admin-new-round-form` (the criteria section, from that latest round), `organizer-contest-files`
-and the three large views (the icon after **Full resolution**). Text rendering depends on the
+and the three large views (the icon after **Full resolution**); on 2026-11-30, on the same platform,
+all regenerated and the two that round file sources changed kept: `admin-new-round-form` (the File
+source choices, Filters and Add extra files) and `admin-rounds-list` (each round's source). Text rendering depends on the
 operating system, so regenerate all the images together on one platform and update this line.
 
 **Size:** 29 images, about 5.0 MiB in all. The largest are the two galleries (about 700 and 610

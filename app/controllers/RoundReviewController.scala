@@ -106,7 +106,14 @@ class RoundReviewController @Inject() (
             nextStep = nextStep,
             // step 2's heading once the matching has ended: the contest's files (a count over its
             // category), read only then, not on each view while the files are being matched
-            contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L
+            contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
+            source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId),
+            // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
+            // checked files it left out (decided 2026-11-29: skip and report)
+            listLeftOut = RoundService.latestFillJob(round).map { j =>
+              val pruned = RoundDistributionHandler.stateOf(j).pruned
+              ListLeftOut(pruned.leftOut, pruned.leftOutTitles)
+            }
           )
           Secured.switchingContest(sessionUser, user)(
             Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
@@ -390,6 +397,9 @@ final case class DistributeChoice(
   */
 final case class ReapplyDiff(added: Long, removed: Long, removedTitles: Seq[String])
 
+/** A list round's checked files a fill left out, and the first of their titles. */
+final case class ListLeftOut(count: Long, titles: Seq[String])
+
 /** The review page's summary: the round's files by status and by how they were added, its
   * conflicts of interest, its latest distribution job, its jurors, and whether the viewer may
   * distribute it now (the jurors form's link).
@@ -412,7 +422,9 @@ final case class RoundReview(
     links: services.RoundLineage.Links = services.RoundLineage.Links.empty,
     nextStep: Option[RoundNextStep] = None,
     /** The contest's files (step 2's heading), if it is being set up. */
-    contestFiles: Long = 0L
+    contestFiles: Long = 0L,
+    source: Option[services.distribution.RoundSourceSnapshot.Summary] = None,
+    listLeftOut: Option[ListLeftOut] = None
 ) {
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
 }

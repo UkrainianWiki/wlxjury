@@ -1,5 +1,5 @@
 // The round form's category filter (docs/user/round-files.md "Choosing the round's files"): two
-// boxes always shown in the Media filtering section, "Only files in category" with its hint and
+// boxes always shown in the Filters section, "Only files in category" with its hint and
 // "Leave out files in category"; "More category options" (a <details>, closed) says what the second
 // box does, and its label follows the choice. Nothing is saved: the form's POST is answered here,
 // so no round is created and Commons is never asked for a category's files. Commons' suggestions
@@ -133,5 +133,26 @@ test.describe('the new-round form', () => {
       await expect(toggle).toHaveAttribute('aria-expanded', 'false');
       await expect(panel).not.toHaveClass(/\b(show|collapsing)\b/);
       expect(await page.evaluate(() => window.scrollY)).toBe(scrollY);
+    });
+
+  // R1: a list typed under File list and then left for another source is never dropped: the box keeps
+  // posting it (round-source.js), the server refuses the save, and the form comes back with the list
+  test('keeps a typed list when another source is chosen, and refuses the save with the list shown', { tag: '@A-31' },
+    async ({ page, fixture, diagnostics }) => {
+      diagnostics.expectStatus(400); // the refused form, shown again
+      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.getByRole('radio', { name: 'File list' }).check();
+      const list = page.getByLabel('Files for the source list');
+      await expect(list).toBeVisible();
+      const typed = ['File:Kept one.jpg', 'File:Kept two.jpg'].join('\n');
+      await list.fill(typed);
+      await page.getByRole('radio', { name: /^All contest files/ }).check();
+      await expect(list).toBeHidden();
+      await page.locator('#round-form-save-find').click();
+      await expect(page.locator('#source-panel-list')).toContainText(
+        'A file list is entered, but another source is chosen. Choose File list, or remove the list.');
+      await expect(list).toBeVisible();
+      await expect(list).toHaveValue(typed);
+      await expect(page.getByRole('radio', { name: /^All contest files/ })).toBeChecked();
     });
 });

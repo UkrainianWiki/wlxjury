@@ -187,6 +187,11 @@ export doesn't capture accounts.
 | `round_user`, `round_criterion`, `round_image` (status, counts), votes, `criteria_rate`, `vote_aside`, `round_image_event`, comments (with by-file threads) | account rows, `images` rows (global, by page id) |
 | `contest_change` history (copied, marked) plus a `copied_from` entry; the original gets `archived` and `copied_to` | |
 
+**Note (2026-11-29):** the export (§3) and this copy must also cover the round source tables of V117
+(`round_source`, `round_source_input`, `round_source_file`:
+[round editing parity](2026-11-28-round-editing-parity.md), R1) and, once they land, the first-upload
+metadata columns (V118). The tables above were listed before them.
+
 - **Round 1222** (485, WLE 2021 Wales: a round over the whole shared list, 835 files outside the clean
   list) is **copied as is** (round_image and votes, so its results don't change) and marked **Mixed**
   (the reuse report's Mixed, `ReuseReport`). New rounds and "Distribute new files" read only the clean list. Confirmation: Q4.

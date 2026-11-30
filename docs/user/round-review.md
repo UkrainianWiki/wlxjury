@@ -15,6 +15,12 @@ menu, the large view), with tabs for the files **In the round**, **Deleted on Co
 **Disqualified**, each with its number of files after its name. Above them: how the files were added (by the round's filters, from a pasted
 list, ...), the round's conflicts of interest, if it has any, and its jurors.
 
+The round's source is shown on this page and on the rounds page. For a
+[file list](round-files.md#a-file-list), its counts link the list's lines, read only and paged: all
+of them, or the eligible, not eligible or not found ones. Organizers can open it as they open the
+review page. The checked files the latest search for files left out (deleted on Commons, no longer
+eligible, or in a round this round leaves out) are listed here too.
+
 - The **place menu** in the bar lists the contest's places with the files of the tab shown in each:
   the countries of an international contest (by the contest's country categories), the regions of
   a national one. Open it to check that each country (region) has the number of files it should;
@@ -29,7 +35,9 @@ list, ...), the round's conflicts of interest, if it has any, and its jurors.
   its filters (previous rounds, categories, regions, sizes, ...) can be changed and the main button
   is **Re-apply filters**: the images are selected again. Files the filters chose before (also those
   **Distribute new files** added) that no longer pass are taken out, new matches are added, a top-N is chosen again from scratch (files you
-  disqualified don't take a place in it). Files added from a list and disqualified files stay as
+  disqualified don't take a place in it). A file list is looked up again, so files that were not
+  eligible are considered again.
+  Files added as extras and disqualified files stay as
   they are. The review page then shows how many files were added and removed, and the first
   removed files by name. Check the files again, and re-apply again if needed. If a re-apply fails or
   is cancelled, the review page says so and **Distribute to jurors** waits until you re-apply the

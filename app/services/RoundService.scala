@@ -9,7 +9,7 @@ import play.api.Logging
 import play.api.libs.json.{JsObject, JsString, Json}
 import scalikejdbc.{DB, DBSession}
 import scalikejdbc._
-import services.distribution.RoundDistributionHandler
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.jobs.{Job, JobError, JobJdbc, JobScheduler, NewJob, Progress}
 
 import javax.inject.Inject
@@ -68,12 +68,17 @@ class RoundService @Inject() (
       titles: Seq[String] = Nil,
       review: Boolean,
       // how its top N was chosen (the cut picker): kept with its settings log entry
-      topImagesBasis: Option[JsObject] = None
+      topImagesBasis: Option[JsObject] = None,
+      // the file source chosen on the form (R1), and a list source's text, checked by the round's fill
+      explicitSource: Option[String] = None,
+      sourceList: Option[String] = None
   ): Submitted =
     submitToken.flatMap(submitted(_, round.contestId)) match {
       case Some(existing) => resubmitted(existing)
       case None =>
         val canonical = round.withFixedCategories.withCanonicalCategoryRule
+        if (!RoundService.validSource(explicitSource, sourceList, canonical, createdBy))
+          throw RoundService.SourceRefused()
         val prevRounds = RoundDistributionHandler.previousRounds(canonical)
         RoundDistributionHandler.excludedRounds(canonical)
         val configuredRound = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
@@ -85,7 +90,7 @@ class RoundService @Inject() (
           jurors.isEmpty || round.distribution <= jurors.size,
           s"${round.distribution} jurors per image, but only ${jurors.size} jurors selected"
         )
-        insert(configuredRound, jurors, submitToken, createdBy, titles, review, topImagesBasis) match {
+        insert(configuredRound, jurors, submitToken, createdBy, titles, review, topImagesBasis, explicitSource, sourceList) match {
           case Left(existing) => resubmitted(existing)
           case Right((created, job)) =>
             logger.info(
@@ -140,7 +145,9 @@ class RoundService @Inject() (
       createdBy: Option[Long],
       titles: Seq[String],
       review: Boolean,
-      topImagesBasis: Option[JsObject]
+      topImagesBasis: Option[JsObject],
+      explicitSource: Option[String],
+      sourceList: Option[String]
   ): Either[Round, (Round, Job)] = {
     val number = dao.countByContest(round.contestId) + 1
     try
@@ -161,8 +168,13 @@ class RoundService @Inject() (
           logger.info(s"Round ${created.getId}: retired accounts left out of its jurors: ${retired.map(_.getId).mkString(",")}")
         created.addUsersIn(kept.map(u => RoundUser(created.getId, u.getId, u.contestRole.getOrElse(User.JURY_ROLE), active = true)))
         // "Create and review images" (D3): a fill that ends in review; else one pass (D4)
+        // its source version (a list's lines, looked up by the fill), under the round's lock, before the job
+        // that is pinned to it; no image is locked here
         val job = enqueueOrFail(created, completingCreation = true, createdBy, titles, distributeAfter = !review,
-          topNChecked = topImagesBasis.isDefined)
+          topNChecked = topImagesBasis.isDefined, underLocks = { s =>
+            explicitSource.foreach(mode =>
+              RoundSourceSnapshot.write(created.getId, created.contestId, createdBy.get, mode, sourceList)(s))
+          })
         // its settings as written, in the round's settings log (RoundChanges), with the round
         RoundChanges.recordCreated(created.getId, createdBy, topImagesBasis)
         (created, job)
@@ -259,6 +271,8 @@ class RoundService @Inject() (
     // "only" whatever the sources, as the job applies it (the form refuses a filter without one)
     val rejectedBy = round.rejectedByFilter.filter(_ =>
       rejectingPrevious || (previous.nonEmpty && round.prevRejectedMode == org.intracer.wmua.RejectedMode.Only))
+    val sourceVersion = if (listOnly || distribute) None else DistributionSource.currentSource(round.getId)
+    val sourceId = sourceVersion.collect { case (id, "list") => id }
     jobs.enqueue(
       NewJob(
         kind = RoundDistributionHandler.Kind,
@@ -303,7 +317,8 @@ class RoundService @Inject() (
             // "Leave out files that are in round(s)" (V95); the job reads the round's
             "excludeRounds" -> round.excludeRounds
           )
-        ) ++ (if (titles.isEmpty) Json.obj()
+        ) ++ sourceId.fold(Json.obj())(id => Json.obj("sourceId" -> id)) ++
+          sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) } ++ (if (titles.isEmpty) Json.obj()
               else Json.obj("titles" -> titles, "titleCount" -> titles.size, "listOnly" -> listOnly)),
         state = state,
         progress = Progress(unit = Some("images")),
@@ -570,7 +585,7 @@ class RoundService @Inject() (
     * of it queued or running. A plain read: [[reapplyFilters]] checks again under the round's lock.
     */
   def reapplyable(round: Round): Boolean =
-    round.inReview && !RoundImageJdbc.hasVotes(round.getId) &&
+    (round.inReview || RoundService.failedListCreation(round)) && !RoundImageJdbc.hasVotes(round.getId) &&
       JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isEmpty
 
   /** "Re-apply filters" (P3-5): the round held in review gets the filters of `updated` (the round
@@ -589,11 +604,16 @@ class RoundService @Inject() (
     *                  is queued
     */
   def reapplyFilters(updated: Round, createdBy: Option[Long], titles: Seq[String] = Nil,
-      alsoWrite: DBSession => Unit = _ => (), topImagesBasis: Option[JsObject] = None): RoundService.ReviewDistribution =
+      alsoWrite: DBSession => Unit = _ => (), topImagesBasis: Option[JsObject] = None,
+      explicitSource: Option[String] = None,
+      sourceList: Option[String] = None): RoundService.ReviewDistribution =
     dao.findById(updated.getId) match {
       case None => RoundService.ReviewDistribution.NotInReview
       case Some(stored) =>
         val roundId = stored.getId
+        // a list round whose creation's fill failed: not in review, but its list may be checked and
+        // applied again (its creation completes as a re-apply's fill does, held in review)
+        val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)
         val u = updated
         val merged = stored.copy(previous = u.previous, prevSelectedBy = u.prevSelectedBy,
           prevRejectedBy = u.prevRejectedBy, prevRejectedMode = u.prevRejectedMode, prevMinAvgRate = u.prevMinAvgRate,
@@ -614,11 +634,21 @@ class RoundService @Inject() (
               // the new previous rounds are locked and frozen while it runs; the old ones were released
               // at the fill's end (D18) and aren't read
               enqueueOrFail(configured,
-                completingCreation = true, createdBy, titles, fromReview = true, requireInReview = true, reapply = true,
+                completingCreation = true, createdBy, titles, fromReview = !failedCreation,
+                requireInReview = !failedCreation, reapply = true,
                 topNChecked = topImagesBasis.isDefined,
                 underLocks = { s =>
+                  // read again under the round's lock
+                  if (failedCreation && !Round.findById(roundId).exists(RoundService.failedListCreation(_)(s)))
+                    throw NotInReviewRefused
                   // D16: no file is deleted once the round has a vote
                   if (RoundImageJdbc.hasVotes(roundId)(s)) throw ReviewRefused(ReapplyVotedKey, Seq(stored.number.toString))
+                  // a source chosen on the form: a new version (a list's text checked again by this fill, its
+                  // held files reconsidered); none (a form without the choice): the round's own stays
+                  explicitSource.foreach { mode =>
+                    if (!RoundService.validSource(Some(mode), sourceList, configured, createdBy)) throw RoundService.SourceRefused()
+                    RoundSourceSnapshot.write(roundId, configured.contestId, createdBy.get, mode, sourceList)(s)
+                  }
                   // what the filters and the caller's writes change, in the round's settings log
                   // (RoundChanges), committed only with them and the job
                   RoundChanges.logged(roundId, createdBy, ContestChangeJdbc.RoundFiltersReapplied,
@@ -636,6 +666,7 @@ class RoundService @Inject() (
             case AlreadyDistributing(active) => RoundService.ReviewDistribution.Running(active)
             case NotInReviewRefused          => RoundService.ReviewDistribution.NotInReview
             case ReviewRefused(key, args)    => RoundService.ReviewDistribution.Refused(key, args)
+            case _: RoundService.SourceRefused => RoundService.ReviewDistribution.Refused(RoundService.SourceRefusedKey, Nil)
           }
         }
     }
@@ -735,6 +766,7 @@ class RoundService @Inject() (
 }
 
 object RoundService {
+  final case class SourceRefused() extends RuntimeException
 
   /** The numbers of a round's statistics (the statistics page, the edit page's stat table, GraphQL's
     * `roundStat`): each juror's votes by rate, the round's files, a binary round's files by rate.
@@ -816,11 +848,51 @@ object RoundService {
     JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(round.getId))
       .get(round.getId)
 
+  /** A source chosen without what it needs (a list with no file name, a category or previous round
+    * missing), or by no account.
+    */
+  val SourceRefusedKey = "round.source.mode.required"
+
+  /** Whether the source chosen on the form fits the round: "all" and "list" without previous rounds, a
+    * category with an including category rule and no previous rounds ("all" without one), "previous" with
+    * them; a list
+    * with a line naming a file, within its limits. None: a form without the choice (legacy).
+    */
+  def validSource(mode: Option[String], list: Option[String], round: Round, by: Option[Long]): Boolean =
+    mode.forall(_ => by.isDefined) && (mode match {
+      case None             => true
+      case Some("all")      => round.previousIds.isEmpty && !RoundSourceSnapshot.includesCategory(round)
+      case Some("category") => round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
+      case Some("previous") => round.previousIds.nonEmpty
+      case Some("list")     => round.previousIds.isEmpty &&
+        list.exists(l => RoundSourceSnapshot.readable(l) && !RoundSourceSnapshot.tooLong(l))
+      case _                => false
+    })
+
+  /** A list round whose creation's fill failed: still being created (`draft`), its latest distribution
+    * job a failed fill of the creation. Its list can be checked and applied again
+    * ([[RoundService.reapplyable]]), else the only way out would be deleting the round.
+    */
+  def failedListCreation(round: Round)(implicit session: DBSession = AutoSession): Boolean =
+    round.distributing && round.lifecycle == Round.Status.Draft &&
+      DistributionSource.currentList(round.getId).isDefined &&
+      JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(round.getId))
+        .get(round.getId).exists(j => j.isFailed && RoundDistributionHandler.fillOnly(j) &&
+          !RoundDistributionHandler.fromReview(j))
+
   /** The round's latest fill, if its latest distribution job is one, done: what the review shows of
     * it (the re-apply diff, the previous rounds' fingerprint).
     */
   def latestFill(round: Round): Option[Job] =
     latestJob(round).filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
+
+  /** The round's latest fill of its current source version, whatever came after it (the distribute it
+    * queued, a top-up, an "Add files" fill, which reads no source): the one whose left-out files the
+    * review page lists. A round without a recorded source: its latest fill.
+    */
+  def latestFillJob(round: Round): Option[Job] =
+    JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, round.getId,
+      RoundDistributionHandler.Mode.Fill, DistributionSource.currentSource(round.getId).map(_._1))
 
   /** The round's jurors as the review page shows them, active and stopped ids
     * ([[services.distribution.RoundRebalanceService.signature]]'s form): its Distribute posts it back.

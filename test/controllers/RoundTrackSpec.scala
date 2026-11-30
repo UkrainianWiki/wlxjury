@@ -72,12 +72,12 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
       extra: (String, String)*): Future[Result] =
     route(app, FakeRequest(POST, "/admin/rounds/save")
       .withSession(Secured.UserName -> viewer.email)
-      .withFormUrlEncodedBody(
+      .withFormUrlEncodedBody(RoundFormSource.withSource(
         (Seq("number" -> round.fold("0")(_.number.toString), "name" -> round.flatMap(_.name).getOrElse("New"),
           "contest" -> contestId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "1", "minMpx" -> "",
           "minSize" -> "", "mediaType" -> "all") ++ round.map("id" -> _.getId.toString) ++
           Option.when(round.isEmpty)("submitToken" -> java.util.UUID.randomUUID().toString))
-          .filterNot(f => extra.exists(_._1 == f._1)) ++ extra: _*)
+          .filterNot(f => extra.exists(_._1 == f._1)) ++ extra): _*)
       .withCSRFToken).get
 
   private def label(r: Round): Option[String] = roundDao.findById(r.getId).flatMap(_.track)

@@ -24,6 +24,11 @@
         }
     }
     @snippets.roundLinks(r.links)
+    @for(source <- r.source) {
+        <p id="round-review-source">
+            @snippets.roundSource(source)
+        </p>
+    }
 
     @flash.get("success").map { msg => <div class="alert alert-info" id="flash-success">@msg</div> }
     @flash.get("error").map { msg => <div class="alert alert-danger" id="flash-error">@msg</div> }
@@ -68,6 +73,17 @@
             @if(d.removedTitles.nonEmpty) {
                 <details><summary class="wlx-disclosure"><i class="bi bi-chevron-right wlx-disclosure-icon" aria-hidden="true"></i>@Messages("round.review.reapplied.removed.list", d.removedTitles.size)</summary>
                     <ul class="small mb-0" id="round-review-removed">@for(t <- d.removedTitles) {<li>@t</li>}</ul>
+                </details>
+            }
+        </div>
+    }
+    @* a list round's checked files its last fill left out (deleted, no longer eligible, in a round left out) *@
+    @for(left <- r.listLeftOut if left.count > 0) {
+        <div id="round-review-left-out" class="mb-2">
+            <p class="mb-1">@Messages("round.source.left.out", left.count)</p>
+            @if(left.titles.nonEmpty) {
+                <details><summary class="wlx-disclosure"><i class="bi bi-chevron-right wlx-disclosure-icon" aria-hidden="true"></i>@Messages("round.source.left.out.list", left.titles.size)</summary>
+                    <ul class="small mb-0" id="round-review-left-out-list">@for(t <- left.titles) {<li>@t</li>}</ul>
                 </details>
             }
         </div>

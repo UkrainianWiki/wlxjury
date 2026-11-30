@@ -245,8 +245,8 @@ test.describe('the guides\' screenshots', () => {
       // the form's collapsed sections, opened, and their opening animation done before the form
       // is measured (Bootstrap's .collapsing becomes .collapse.show)
       prepare: async (page) => {
-        for (const name of ['Media filtering', 'Add files']) {
-          const toggle = page.getByRole('button', { name }).or(page.getByRole('link', { name })).first();
+        for (const name of ['Filters', 'Add extra files']) {
+          const toggle = page.getByRole('button', { name, exact: true }).or(page.getByRole('link', { name, exact: true })).first();
           await toggle.click();
           await expect(page.locator(`#${await toggle.getAttribute('aria-controls')}.collapse.show`)).toHaveCount(1);
         }
@@ -319,7 +319,10 @@ test.describe('the guides\' screenshots', () => {
     await page.screenshot({ path: path.join(OUT_DIR, 'admin-add-person.png'), fullPage: true,
       clip: { x: 0, y: lastMember.y + addScrollY - 2, width: VIEWPORT.width,
         height: sendHelp.y + sendHelp.height - lastMember.y + 14 } });
-    const heading = await page.getByRole('heading', { name: 'Invitations', exact: true }).boundingBox();
+    // the heading over the invitations' table, named Invitations (its name ends with the help link's
+    // hidden text, #243)
+    const heading = await page.getByRole('heading', { name: /^Invitations/ })
+      .and(page.locator('h2:has(+ .table-responsive table.pending-invitations)')).boundingBox();
     const table = await page.locator('table.pending-invitations').boundingBox();
     expect(heading && table, 'the Invitations heading and its table are shown').toBeTruthy();
     await page.screenshot({ path: path.join(OUT_DIR, 'admin-invitations.png'), fullPage: true,

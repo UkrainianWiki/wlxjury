@@ -4,6 +4,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.specs2.mutable.Specification
 import org.specs2.specification.{BeforeAll, BeforeEach}
+import play.api.libs.json.Json
 import scalikejdbc._
 import services.imports.{DeletedFiles, FakeCommonsSource, FakeFile, ImportSource}
 import services.jobs.{JobJdbc, JobStatus}
@@ -21,6 +22,8 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
 
   private def image(id: Long) =
     Image(id, s"File:Image $id.jpg", Some(s"url$id"), Some(s"pageUrl$id"), 640, 480, Some(s"12-345-$id"))
+
+  private def cached(id: Long): String = Json.stringify(Json.toJson(image(id))(RoundSourceSnapshot.imageFormat))
 
   /** On Commons only: not stored yet. */
   private val onCommons = image(100)
@@ -57,6 +60,45 @@ class RoundFileListSpec extends Specification with TestDb with BeforeAll with Be
   ).mkString("\n")
 
   "a round's file list" should {
+
+    "count only a persisted list source, not the rest of the contest" in {
+      val (contest, jurors) = setUp()
+      val round = roundDao.create(newRound(contest, filtered = false))
+      DB.autoCommit { implicit s =>
+        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        Seq(3L, 4L).foreach { id =>
+          val info = cached(id)
+          sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, 'eligible')".update()
+        }
+      }
+      TestRoundServices.handler().countNew(round.getId) === 2L
+    }
+
+    "leave a checked file deleted on Commons out of the count, without failing it" in {
+      val (contest, jurors) = setUp()
+      val round = roundDao.create(newRound(contest, filtered = false))
+      DB.autoCommit { implicit s =>
+        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        val info = cached(3L)
+        sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, 3, $info, 'eligible')".update()
+        sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 3".update()
+      }
+      TestRoundServices.handler().countNew(round.getId) === 0L
+    }
+
+    "hold checked candidates until they are eligible without adding them to round membership" in {
+      val (contest, jurors) = setUp()
+      val round = roundDao.create(newRound(contest, filtered = false))
+      DB.autoCommit { implicit s =>
+        val source = sql"INSERT INTO round_source (round_id, contest_id, checked_by, mode) VALUES (${round.getId}, ${contest.getId}, ${jurors.head.getId}, 'list')".updateAndReturnGeneratedKey()
+        Seq(3L -> "eligible", 4L -> "ineligible").foreach { case (id, disposition) =>
+          val info = cached(id)
+          sql"INSERT INTO round_source_file (source_id, page_id, checked_info, disposition) VALUES ($source, $id, $info, $disposition)".update()
+        }
+      }
+      (TestRoundServices.handler().countNew(round.getId) === 1L) and
+        (RoundImageJdbc.byRound(round.getId) must beEmpty)
+    }
 
     "add the listed files to an existing round, whatever its filters" in {
       val (contest, jurors) = setUp()

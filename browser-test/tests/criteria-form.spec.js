@@ -13,6 +13,7 @@ test.describe(() => {
   async function openJurors(page, fixture) {
     await page.goto(formPath(fixture));
     await page.getByLabel('Round name (optional)').fill(`Criteria ${Date.now()} ${Math.random()}`);
+    await page.getByRole('radio', { name: /^All contest files/ }).check();
     await page.locator('#round-form-save-find').click();
     await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname));
     const roundId = new URL(page.url()).pathname.split('/')[3];

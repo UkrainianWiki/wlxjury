@@ -5,7 +5,7 @@
   var keyPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   // The editable controls only. In particular, no request tokens, hidden flags or context ids.
   var editable = [
-    'name', 'trackLabel', 'previousRound', 'excludeRounds', 'minJurors', 'rejectionFilter',
+    'name', 'trackLabel', 'sourceMode', 'sourceFileList', 'previousRound', 'excludeRounds', 'minJurors', 'rejectionFilter',
     'topBinaryOrder', 'mediaType', 'categoryCombine', 'source', 'excludeCategory', 'regions',
     'monumentIds', 'minMpx', 'minSize', 'specialNomination', 'excludeCoi', 'fileList', 'jurors',
     'distribution', 'rates', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting'

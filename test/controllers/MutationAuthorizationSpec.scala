@@ -40,12 +40,12 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
   /** The round form as the edit page posts it. */
   private def saveRoundRequest(email: String, contestId: Long, roundId: Option[Long], name: String) =
     FakeRequest(POST, "/admin/rounds/save")
-      .withFormUrlEncodedBody(
+      .withFormUrlEncodedBody(RoundFormSource.withSource(
         Seq(
           "number" -> "1", "name" -> name, "contest" -> contestId.toString, "roles" -> "jury",
           "distributeAfter" -> "true", "distribution" -> "0", "rates" -> "1", "minMpx" -> "", "minSize" -> "",
           "mediaType" -> "all", "jurors[0]" -> "1"
-        ) ++ roundId.map(id => "id" -> id.toString): _*
+        ) ++ roundId.map(id => "id" -> id.toString)): _*
       )
       .withSession(Secured.UserName -> email)
       .withCSRFToken
@@ -1350,7 +1350,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
   /** A POST of `form` to `url` with the user's session, as the round pages submit it. */
   private def adminPost(url: String, email: String, form: (String, String)*) =
     FakeRequest(POST, url)
-      .withFormUrlEncodedBody(form: _*)
+      .withFormUrlEncodedBody(RoundFormSource.withSource(form): _*)
       .withSession(Secured.UserName -> email)
       .withCSRFToken
 

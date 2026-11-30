@@ -32,6 +32,7 @@ class SeriesReachGuardSpec extends Specification {
       "Find the matching files again (saveRound's reinstating path, as the round form)"),
     "app/controllers/RoundJurorsController.scala" -> (4, "a round's jurors"),
     "app/controllers/RoundReviewController.scala" -> (5, "round review"),
+    "app/controllers/RoundSourceController.scala" -> (1, "browse a round's file list with round review visibility"),
     "app/controllers/RoundConflictsController.scala" -> (3, "conflicts of interest"),
     "app/controllers/RoundImageCheckController.scala" -> (1, "a round's file check"),
     "app/controllers/ImageController.scala" -> (7, "imports and the image cache"),

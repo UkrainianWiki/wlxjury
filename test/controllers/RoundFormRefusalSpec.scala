@@ -64,7 +64,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
   }
 
   private def request(method: String, email: String, path: String, body: Seq[(String, String)]) =
-    FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
+    FakeRequest(method, path).withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .withSession(Secured.UserName -> email).withCSRFToken
 
   private def get(app: Application, email: String, path: String): Future[Result] =
@@ -104,6 +104,66 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
   }
 
   "a refused new round's save" should {
+
+    "offer explicit file sources with no choice selected" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val page = doc(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=${contest.getId}"))
+        val modes = page.select("input[name=sourceMode]")
+        (modes.asScala.map(_.attr("value")).toSet === Set("all", "category", "previous", "list")) and
+          (page.select("input[name=sourceMode][checked]").size === 0) and
+          (page.select("input[name=sourceControlsShown][value=true]").size === 1) and
+          (page.select("textarea[name=sourceFileList]").size === 1) and
+          (page.select("button[name=sourceCheckUi]").size === 0) and
+          // each choice's label its text alone (no template text around it)
+          (page.select("label[for=source-mode-category]").text === "Category within contest files") and
+          (page.select("label[for=source-mode-previous]").text === "Previous round(s)") and
+          (page.select("label[for=source-mode-list]").text === "File list") and
+          (page.select("label[for=source-mode-all]").text must beMatching("""All contest files \([\d,]+ files?\)"""))
+      }
+    }
+
+    "store the explicit all-contest source when creating a round" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val saved = save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "all"): _*)
+        val result = status(saved)
+        val source = scalikejdbc.DB.readOnly { implicit s =>
+          import scalikejdbc._
+          sql"SELECT mode FROM round_source WHERE contest_id = ${contest.getId} AND round_id IS NOT NULL"
+            .map(_.string(1)).list()
+        }
+        (result === SEE_OTHER) and (source === Seq("all"))
+      }
+    }
+
+    "refuse source choices without their required inputs" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val previous = inReview(contest)
+        val allWithPrevious = status(save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "all", "previousRound[0]" -> previous.getId.toString): _*))
+        val missingPrevious = status(save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "previous"): _*))
+        val missingCategory = status(save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "category"): _*))
+        val exclusionOnly = status(save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "category", "excludeCategory" -> "Category:Absent"): _*))
+        Seq(allWithPrevious, missingPrevious, missingCategory, exclusionOnly) === Seq.fill(4)(BAD_REQUEST)
+      }
+    }
+
+    "refuse an empty explicit list source without creating a round" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val refused = save(app, "admin@example.com", newRound(contest, token(),
+          "sourceControlsShown" -> "true", "sourceMode" -> "list", "sourceFileList" -> ""): _*)
+        val message = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))("round.source.list.required")
+        (status(refused) === BAD_REQUEST) and (doc(refused).text must contain(message)) and
+          (Round.findByContest(contest.getId) must beEmpty)
+      }
+    }
 
     "come back as the GET's form: its token, the regions menu, every error at the top and at its field, Media filtering open" in {
       testDbApp { implicit app =>
@@ -631,7 +691,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val jobId = runningJob(contest, busy, services.distribution.RoundDistributionHandler.Kind)
         val session = Seq(Secured.UserName -> sa.email, Secured.CurrentContestId -> contest.getId.toString)
         val refused = route(app, FakeRequest(POST, "/admin/rounds/save").withSession(session: _*)
-          .withFormUrlEncodedBody(newRound(contest, token(), "excludeRounds[0]" -> busy.getId.toString): _*).withCSRFToken).get
+          .withFormUrlEncodedBody(RoundFormSource.withSource(newRound(contest, token(), "excludeRounds[0]" -> busy.getId.toString)): _*).withCSRFToken).get
         val poll = route(app, FakeRequest(GET, s"/admin/jobs/$jobId").withSession(session: _*)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
         (status(refused) === BAD_REQUEST) and (doc(refused).select("#round-form-wait-unknown").size === 1) and
