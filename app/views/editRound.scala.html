@@ -25,6 +25,9 @@
 @waiting = @{ state.waiting }
 @lockedCriteria = @{ state.lockedCriteria }
 @nextStep = @{ state.nextStep }
+@* where its jobs' Retry and Cancel return (views.ReturnTo): a refused save is rendered by POST /admin/rounds/save, so
+   the form's GET URL (state.resolveUrl), else the Rounds page *@
+@formReturnTo = @{ views.ReturnTo.here(state.resolveUrl.getOrElse(routes.RoundController.rounds(contestId).url)) }
 @ratesEditable = @{ state.ratesEditable }
 @resolveUrl = @{ state.resolveUrl }
 @* `reapply`: a round held in review with no vote and no job (P3-5): its filters editable, the main
@@ -142,7 +145,8 @@
 
             @for(job <- distributionJob if !job.isDone) {
                 <div class="card card-body p-2 mb-3">
-                    @snippets.jobStatus(job, req.uri, label = Some(Messages("job.status")))
+                    @* Retry and Cancel back to the form's GET URL: a refused save is rendered by POST /admin/rounds/save *@
+                    @snippets.jobStatus(job, formReturnTo, label = Some(Messages("job.status")))
                 </div>
                 <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
             }
@@ -506,7 +510,7 @@
                 <button type="submit" class="btn btn-outline-secondary">@Messages("round.images.check")</button>
               </form>
               @for(job <- imageCheckJob) {
-                @snippets.imageCheckStatus(job, req.uri)
+                @snippets.imageCheckStatus(job, formReturnTo)
               }
             }
 }
