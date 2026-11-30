@@ -32,6 +32,19 @@ async function reloadUntil(page, path, locator, timeout = 120_000) {
   }).toPass({ timeout, intervals: [500, 1_000, 2_000] });
 }
 
+/** Clicks a form's submit button and waits until its POST (path matching `postPath`) has answered 303 and the page
+  * it redirects to has loaded: only then may the test open a page itself. A navigation started while the POST or its
+  * redirect is in flight cancels it, and WebKit sends a form's POST later than the other engines (the apply, or the
+  * distribute, then never ran). The page's own `load` event marks the new document, also when the redirect
+  * lands on the URL already shown (the apply's preview page). */
+async function postAndLand(page, button, postPath) {
+  const answered = page.waitForResponse((r) => r.request().method() === 'POST' && postPath.test(new URL(r.url()).pathname));
+  const loaded = page.waitForEvent('load');
+  await button.click();
+  expect((await answered).status()).toBe(303);
+  await loaded;
+}
+
 /** The Filters panel opened (a collapsible). */
 async function openFiltering(page) {
   const toggle = page.getByRole('button', { name: 'Filters', exact: true });
@@ -74,7 +87,7 @@ test.describe('an admin', () => {
         chosen.forEach((id) => ts.addItem(id));
       }, ids);
       await page.locator('#distribution').selectOption('1');
-      await page.getByRole('button', { name: 'Distribute to jurors' }).click();
+      await postAndLand(page, page.getByRole('button', { name: 'Distribute to jurors' }), /\/distribute$/);
       const state = page.locator('#round-review-state');
       await expect(async () => {
         await page.goto(reviewPath);
@@ -111,7 +124,8 @@ test.describe('an admin', () => {
       await expect(page.locator('#round-source-apply-job')).toHaveCount(0);
       await expect(applyForm).toBeVisible();
       await reason.fill(`Only one monument (${browserName})`);
-      await apply.click();
+      // its redirect lands on the URL already shown: the URL alone doesn't tell that the POST went through
+      await postAndLand(page, apply, /\/source\/apply\//);
       await expect(page).toHaveURL((url) => url.pathname === previewUrl);
 
       // the apply's job runs; the page shows what it did once it ends
