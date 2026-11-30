@@ -203,7 +203,9 @@ class RoundSourcePreviewController @Inject() (
             try {
               // a top N inside a tie refused, its picker shown; ranked without the round's disqualified
               // files, as a re-apply ranks (D17)
-              val (cutRound, _) = RoundController.checkCut(roundsService, posted, Some(roundId), edit.uploadSaveAnyway)
+              // never refused for files with no recorded upload time (V121): the preview writes nothing, and its
+              // page says how many it left out; an apply (R4) looks them up first
+              val (cutRound, _) = RoundController.checkCut(roundsService, posted, Some(roundId), preview = true)
               val canonical = RoundService.withFilters(stored, cutRound).withFixedCategories.withCanonicalCategoryRule
               val prevRounds = RoundDistributionHandler.previousRounds(canonical)
               if (canonical.previousIds.exists(_ >= roundId))

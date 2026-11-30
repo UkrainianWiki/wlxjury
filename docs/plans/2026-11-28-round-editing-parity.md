@@ -319,7 +319,12 @@ doesn't know reads as `Europe/Kyiv`, its older name `Europe/Kiev` on old time zo
 logged once. With R2b's source preview (#253): the preview evaluates with the same rule
 (`eligibleFilter` in its rankings and windows) and the round's own saved window (its form shows the
 rule read only), and `RoundService.canonicalSettings` includes the window (mode, start, end, zone),
-so a changed rule or window makes a preview stale.
+so a changed rule or window makes a preview stale. The preview never refuses a dated top N for files
+with no recorded upload time (it writes nothing): its page says how many candidates it left out as not
+checked yet (`SourcePreview.State.unchecked`, ranked ones or Added's), as "Count new files" does. **R4's
+apply must run the fill's `uploads` lookup first**, and may then rank and add differently from the preview:
+that is the fingerprint's job (a lookup that changes what the preview read makes the preview stale), so the
+apply re-checks it after the lookup.
 
 **V121 deploy notes.** Columns on `contest_jury` and `round` added instantly, and the
 `round_source_file` disposition CHECK replaced in one statement (a copy of that small table). V120 is

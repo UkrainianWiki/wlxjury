@@ -2406,3 +2406,4 @@ round.upload.count.unchecked=(and {0} with no recorded upload time yet: the sear
 round.upload.topn.unchecked={0} of the files this top N ranks have no recorded upload time yet ({1}), so the cut can''t be checked against the upload dates. The search for files asks Commons about them first and ranks again; files Commons can''t answer stay out. Root''s Check first uploads records them now; or tick Save anyway, or save the round without a date rule.
 round.upload.save.anyway=Save anyway
 round.upload.save.anyway.help=The search for files looks these files up on Commons and ranks again. If the cut then falls inside a tie, it stops and says so: choose the top N again.
+round.source.preview.upload.unchecked={0} candidates have no recorded upload time yet and are left out here; an apply would look them up on Commons first, so it may take some of them.

@@ -493,11 +493,14 @@ class SourcePreviewSpec extends Specification with TestDb with BeforeAll with Be
         java.time.LocalDate.of(2026, 4, 1), java.time.LocalDate.of(2026, 5, 31), kyiv)
       // the round's saved window, as a re-apply writes it
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      // a new contest file not checked yet: Added leaves it out, and the preview counts it (V121)
+      addImages(contest, Seq(13L))
       val stored = round(r)
       val st = preview.computeAll(stored, proposed(stored, identity))
       def hash(w: Option[org.intracer.wmua.UploadWindow]) =
         services.SettingsHash.of(RoundService.canonicalSettings(stored.copy(uploadWindow = w), Nil, Some("all")))
       (stored.uploadWindow must beSome(may)) and (ids(st, Category.Unvoted) === Seq(11L)) and
+        (ids(st, Category.Added) must not(contain(13L))) and (st.unchecked === 1L) and
         (ids(st, Category.Unchanged) must not(contain(11L))) and
         (hash(Some(may)) must not(beEqualTo(hash(Some(april))))) and (hash(Some(may)) must not(beEqualTo(hash(None)))) and
         (hash(Some(may)) === hash(Some(may)))

@@ -1408,8 +1408,8 @@ object RoundController {
     * A threshold alone is kept as it is: any threshold is a cut (it can't fall inside a tie). With how a
     * cut was chosen, for the round's settings log; nothing without a top N.
     */
-  def checkCut(roundsService: RoundService, round: Round, skipDqOf: Option[Long], uploadSaveAnyway: Boolean = false)(implicit
-      request: Request[AnyContent]): (Round, Option[JsObject]) =
+  def checkCut(roundsService: RoundService, round: Round, skipDqOf: Option[Long], uploadSaveAnyway: Boolean = false,
+      preview: Boolean = false)(implicit request: Request[AnyContent]): (Round, Option[JsObject]) =
     round.topImages match {
       case Some(n) if round.previousIds.nonEmpty =>
         val keep = RoundController.CutParams.keep(request)
@@ -1428,8 +1428,9 @@ object RoundController {
             // are known: the fill looks the others up before ranking, which could change the cut. Refused, naming
             // the first of them, unless "Save anyway" was ticked (files Commons never answers stay unchecked, so
             // the refusal alone could block the round for good): then the fill decides, and its Rank step's
-            // backstop (TopNCheckedParam) stops it with the tie's message if the cut then falls inside a tie
-            if (round.uploadWindow.isDefined && picker.ranking.unchecked > 0 && !uploadSaveAnyway)
+            // backstop (TopNCheckedParam) stops it with the tie's message if the cut then falls inside a tie. Not
+            // for the source preview (`preview`), which writes nothing: it says how many it left out instead
+            if (round.uploadWindow.isDefined && picker.ranking.unchecked > 0 && !uploadSaveAnyway && !preview)
               throw RoundController.TopNRefused(picker.holding(Some(n), None, keep),
                 services.TopNCandidates.Msg(RoundController.UploadUncheckedTopNKey,
                   Seq(picker.ranking.unchecked, picker.ranking.uncheckedTitles.mkString(" · "))))

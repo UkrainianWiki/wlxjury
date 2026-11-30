@@ -141,11 +141,17 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
 
       case Phase.Rank =>
         val n = c.topN.getOrElse(0)
-        def rank(cc: RoundDistributionHandler.Context, skipDq: Boolean) =
-          DistributionSource.rankRows(cc.prevRounds.flatMap(_.id), cc.votes, cc.denominators, n, distribution.eligibleFilter(cc), cc.topOrder,
-            cc.excluded, skipDqOf = Option.when(skipDq)(roundId)).map(_.pageId).sorted
-        st.copy(phase = Phase.Added, cursor = 0L, ranked = rank(c, skipDq = true), rankedPlain = rank(c, skipDq = false),
-          rankedNoCoi = p.noCoi.map(rank(_, skipDq = true)))
+        // the files its upload-date rule left out as not checked yet, in the ranking the preview shows
+        val leftOut = scala.collection.mutable.LinkedHashMap.empty[Long, (String, org.intracer.wmua.UploadWindow.Decision)]
+        def rank(cc: RoundDistributionHandler.Context, skipDq: Boolean,
+            tally: Option[scala.collection.mutable.LinkedHashMap[Long, (String, org.intracer.wmua.UploadWindow.Decision)]] = None) =
+          DistributionSource.rankRows(cc.prevRounds.flatMap(_.id), cc.votes, cc.denominators, n,
+            distribution.eligibleFilter(cc, tally), cc.topOrder, cc.excluded, skipDqOf = Option.when(skipDq)(roundId))
+            .map(_.pageId).sorted
+        val ranked = rank(c, skipDq = true, Some(leftOut))
+        st.copy(phase = Phase.Added, cursor = 0L, ranked = ranked, rankedPlain = rank(c, skipDq = false),
+          rankedNoCoi = p.noCoi.map(rank(_, skipDq = true)),
+          unchecked = leftOut.values.count(_._2 == org.intracer.wmua.UploadWindow.Unknown).toLong)
 
       case Phase.Added if c.topN.isDefined =>
         // the ranked files a re-apply's fill would add (the anti-join on the round's rows), a window of them
@@ -162,8 +168,12 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         val window = distribution.nextWindow(c, DistributionState(RoundDistributionHandler.Phase.Distribute, cursor = st.cursor))
         if (window.size == 0) st.copy(phase = Phase.Members, cursor = 0L)
         else {
-          val added = distribution.eligibleFilter(c).apply(distribution.candidates(c, roundId, st.cursor, window.last)).map(_.pageId).distinct
-          st.copy(cursor = window.last, seen = st.seen + window.size, diff = st.diff.add(Category.Added, added))
+          // and the candidates its upload-date rule left out as not checked yet (V121), as "Count new files"
+          val leftOut = scala.collection.mutable.LinkedHashMap.empty[Long, (String, org.intracer.wmua.UploadWindow.Decision)]
+          val added = distribution.eligibleFilter(c, Some(leftOut))
+            .apply(distribution.candidates(c, roundId, st.cursor, window.last)).map(_.pageId).distinct
+          st.copy(cursor = window.last, seen = st.seen + window.size, diff = st.diff.add(Category.Added, added),
+            unchecked = st.unchecked + leftOut.values.count(_._2 == org.intracer.wmua.UploadWindow.Unknown))
         }
 
       case Phase.Members =>

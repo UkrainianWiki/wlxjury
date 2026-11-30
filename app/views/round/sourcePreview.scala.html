@@ -38,6 +38,10 @@
             </div>
         }
 
+        @* candidates the round's upload-date rule (V121) left out as not checked yet: an apply looks them up first *@
+        @if(st.unchecked > 0) {
+            <p class="alert alert-warning py-2" id="round-source-preview-unchecked" role="status">@Messages("round.source.preview.upload.unchecked", st.unchecked)</p>
+        }
         <dl class="row mb-3" id="round-source-preview-counts">
             <dt class="col-sm-6">@Messages("round.source.preview.counts.before")</dt>
             <dd class="col-sm-6" id="round-source-preview-before">@st.before</dd>
