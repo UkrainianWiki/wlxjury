@@ -10,7 +10,7 @@ import play.api.inject.bind
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
-import services.distribution.{DistributionSource, RoundSourceSnapshot}
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 
 import scala.jdk.CollectionConverters._
@@ -29,7 +29,10 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
 
   /** Commons: the contest's files 1-3 and file 101, outside the contest; the category has 1 and 101. */
   private val commons = new FakeCommonsSource((Seq(1L, 2L, 3L, 101L)).map(i => FakeFile(image(i))),
-    members = Map(Intake -> Seq(1L, 101L)))
+    members = Map(Intake -> Seq(1L, 101L), Empty -> Nil))
+
+  /** A category with no file on Commons. */
+  private lazy val Empty = "Category:Empty"
 
   /** The category filter's files, from the same members. */
   private val distributeImages = new DistributeImages(ImageJdbc) {
@@ -96,11 +99,14 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         val (contest, admin) = contestWithFiles()
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val none = postAs(app, Some(admin.email), fields(contest.getId, ""))
-        val refused = (status(none), Jsoup.parse(contentAsString(none)).text.contains(messages("round.source.mode.required")),
-          Round.findByContest(contest.getId).size)
+        val page = Jsoup.parse(contentAsString(none))
+        // said at "Only files in category" (review F53), not as "Choose a file source"
+        val refused = (status(none),
+          page.select("#category-first").text.contains(messages(EditRound.CommonsCategoryRequiredKey)),
+          page.text.contains(messages("round.source.mode.required")), Round.findByContest(contest.getId).size)
         status(postAs(app, Some(admin.email), fields(contest.getId, "Intake"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        (refused === ((BAD_REQUEST, true, 0))) and (round.category must beSome(Intake)) and
+        (refused === ((BAD_REQUEST, true, false, 0))) and (round.category must beSome(Intake)) and
           (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L))
       }
     }
@@ -129,6 +135,33 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
   }
 
   "the round form's POST with a Commons category" should {
+
+    "show a failed reading's reason in its summary, not 0 eligible files (review F51)" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val saved = postAs(app, Some(admin.email), fields(contest.getId, Empty))
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, redirectLocation(saved).get)))
+        val reason = messages(RoundDistributionHandler.CategoryEmptyKey, Empty, 1L)
+        (status(saved) === SEE_OTHER) and
+          (review.select(".round-source-unread").text === messages("round.source.summary.commons_category.failed", reason)) and
+          (review.text must not(contain(messages("round.source.summary.commons_category", 0, 0, 0))))
+      }
+    }
+
+    "say beside Count that it counts the category's last reading, which Distribute new files reads again (F52)" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val count = getAs(app, admin, s"/admin/rounds/newfiles?id=${round.getId}")
+        val at = RoundSourceSnapshot.categoryReadAt(round.getId).map(RoundController.ReadAtFormat.format)
+        (status(count) === OK) and (at must beSome) and
+          ((contentAsJson(count) \ "note").asOpt[String] must
+            beSome(messages(RoundController.CategoryReadCountKey, at.get)))
+      }
+    }
 
     "be refused without the CSRF token, writing nothing" in {
       CsrfTestApp.withCsrfApp { implicit app =>

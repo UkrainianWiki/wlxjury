@@ -423,11 +423,15 @@ class RoundDistributionHandler @Inject() (
     if (current.exists(_.sourceId == sourceId) || !DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId))) None
     else {
       val categories = RoundSourceSnapshot.intakeCategories(round)
-      fromCommons(round, sourceId, categories) {
+      // a name that is no title on Commons: refused before asking, by its own key
+      categories.find(c => !services.imports.WikiTitle.isLegal(c)).map(invalid =>
+        IntakeChunk(sourceId, categories, Nil, over = false, unavailable = true,
+          failure = Some(JobError(CategoryInvalidKey, Seq(invalid))))
+      ).orElse(fromCommons(round, sourceId, categories) {
         // a category Commons counts over the limit: not listed (a version takes at most MaxLines files)
         val counted = categories.flatMap(commons.categoryFileCount).maxOption.getOrElse(0L)
         Option.when(counted > RoundSourceSnapshot.MaxLines)(IntakeChunk(sourceId, categories, Nil, over = true))
-      }(chunk => Some(chunk))
+      }(chunk => Some(chunk)))
     }
 
   private def intakeChunk(round: Round, sourceId: Long): IntakeChunk = {
@@ -448,26 +452,39 @@ class RoundDistributionHandler @Inject() (
     }(identity)
   }
 
-  /** `read` from Commons; Commons failing (an API error, a timeout): logged by its class at WARN (no text), and
-    * `failed` of a chunk refusing with [[RoundDistributionHandler.CategoryUnavailableKey]]. Retry reads again.
+  /** `read` from Commons; Commons failing (an API error, a timeout): logged with the exception and a reference, as
+    * a crash is (`job_crashed`), and `failed` of a chunk refusing with [[RoundDistributionHandler.CategoryUnavailableKey]]
+    * and that reference; a name Commons refuses as a title, with [[RoundDistributionHandler.CategoryInvalidKey]].
+    * Retry reads again.
     */
   private def fromCommons[A](round: Round, sourceId: Long, categories: Seq[String])(read: => A)(
       failed: IntakeChunk => A): A =
     try read
     catch {
       case NonFatal(e) =>
-        logger.warn(s"Round ${round.getId}: Commons category source $sourceId not read from Commons " +
-          s"(${e.getClass.getSimpleName})")
-        failed(IntakeChunk(sourceId, categories, Nil, over = false, unavailable = true))
+        val failure = e match {
+          // the admin's name to correct, not Commons failing (CommonsSource.listPage refuses an illegal title)
+          case mw: org.scalawiki.dto.MwException if mw.code == "invalidtitle" =>
+            JobError(CategoryInvalidKey, Seq(categories.mkString(", ")))
+          case _ =>
+            val reference = controllers.Secured.newReference()
+            logger.error(s"commons_category_unread roundId=${round.getId} sourceId=$sourceId ref=$reference", e)
+            JobError(CategoryUnavailableKey, Seq(categories.mkString(", ")), Some(reference))
+        }
+        failed(IntakeChunk(sourceId, categories, Nil, over = false, unavailable = true, failure = Some(failure)))
     }
 
-  /** The refusal of a listed or counted chunk (R6b), if it refuses: Commons failing, over the limit, or no file. */
-  private[distribution] def intakeRefusal(chunk: IntakeChunk): Option[JobError] =
-    if (chunk.unavailable) Some(JobError(CategoryUnavailableKey, Seq(chunk.categories.mkString(", "))))
-    else if (chunk.over)
-      Some(JobError(CategoryTooLargeKey, Seq(chunk.categories.mkString(", "), RoundSourceSnapshot.MaxLines.toString)))
-    else if (chunk.titles.isEmpty) Some(JobError(CategoryEmptyKey, Seq(chunk.categories.mkString(", "))))
+  /** The refusal of a listed or counted chunk (R6b), if it refuses: a name that is no title, Commons failing, over
+    * the limit, or no file. The categories' names and their number (one, or more for "either category").
+    */
+  private[distribution] def intakeRefusal(chunk: IntakeChunk): Option[JobError] = {
+    val names = chunk.categories.mkString(", ")
+    val count = chunk.categories.size.toString
+    if (chunk.unavailable) Some(chunk.failure.getOrElse(JobError(CategoryUnavailableKey, Seq(names))))
+    else if (chunk.over) Some(JobError(CategoryTooLargeKey, Seq(names, RoundSourceSnapshot.MaxLines.toString, count)))
+    else if (chunk.titles.isEmpty) Some(JobError(CategoryEmptyKey, Seq(names, count)))
     else None
+  }
 
   /** The refusal [[intakeCount]] prepared for a job's Commons category version still to list (R6b), if any: the
     * step fails with it before building its context, so no category is read.
@@ -1985,7 +2002,7 @@ object RoundDistributionHandler {
     * [[RoundSourceSnapshot.MaxLines]] files (`over`: then not all are listed).
     */
   final case class IntakeChunk(sourceId: Long, categories: Seq[String], titles: Seq[String], over: Boolean,
-      unavailable: Boolean = false)
+      unavailable: Boolean = false, failure: Option[JobError] = None)
 
   /** Files per request of a Commons category's listing (the API's limit without `apihighlimits`). */
   val IntakePage = 500
@@ -2000,6 +2017,9 @@ object RoundDistributionHandler {
     * nothing written; Retry reads it again.
     */
   val CategoryUnavailableKey = "round.source.commons.category.unavailable"
+
+  /** A Commons category source whose category's name is no title on Commons (R6b): the job fails, nothing written. */
+  val CategoryInvalidKey = "round.source.commons.category.invalid"
 
   /** The category rule that filters the files of the version `sourceId` ([[RoundSourceSnapshot.filterRule]]; none:
     * the round's rule).

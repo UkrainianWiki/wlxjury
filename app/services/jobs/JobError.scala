@@ -83,8 +83,9 @@ object JobError {
     // a Commons category source with no file, or over the files a version takes (R6b)
     services.distribution.RoundDistributionHandler.CategoryEmptyKey +
     services.distribution.RoundDistributionHandler.CategoryTooLargeKey +
-    // a Commons category source Commons failed to count or list (R6b)
-    services.distribution.RoundDistributionHandler.CategoryUnavailableKey ++
+    // a Commons category source Commons failed to count or list, or whose name is no title (R6b)
+    services.distribution.RoundDistributionHandler.CategoryUnavailableKey +
+    services.distribution.RoundDistributionHandler.CategoryInvalidKey ++
     // R4's apply of a source edit refused as it runs (its preview out of date, the round no longer editable)
     services.distribution.RoundMembershipHandler.RefusalKeys
 

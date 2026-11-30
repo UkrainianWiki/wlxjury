@@ -571,6 +571,16 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   files only adds). A failed fill resumed instead keeps its version. "Count new files" counts the current version's
   files (it doesn't read Commons on the request), so it may count fewer than the distribute then takes; the guide
   says so.
+- **The workflow review's G3 (F51-F53):** a version not listed yet reads in its summary as being read, or as not
+  read with its fill's reason (`Summary.unread`, `readFailure`), never as 0 eligible files, and doesn't link its
+  empty page; "Count new files" says it counts the category's last reading, with its time, and that "Distribute new
+  files" reads it again (`RoundSourceSnapshot.categoryReadAt`); a missing category is said at "Only files in
+  category" (`round.source.commons_category.category.required`); `round.source.all.category` names both category
+  choices; the empty and too-large refusals name one category or several ("together"), say a missing or
+  subcategory-only category reads as empty, and that the cap is for a Commons category or a file list. Commons
+  failing is logged with its exception and a reference, which the job's message gives; a name that is no title is
+  refused by `round.source.commons.category.invalid` before Commons is asked. The version stays current after a
+  failed reading (its Retry is pinned to it); the summary says why it wasn't read.
 - **Tests:** `services.distribution.CommonsCategoryIntakeSpec` (a stubbed Commons category: its files in order, a
   contest file, files outside the contest, a small one, one marked deleted, one Commons no longer has; the
   checkbox ticked and unticked; the upload-date rule's early, unknown and in-window files; count and fill agree;

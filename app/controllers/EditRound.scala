@@ -118,6 +118,9 @@ object EditRound {
   /** A file list over its limits ([[services.distribution.RoundSourceSnapshot.tooLong]]). */
   val SourceListTooLongKey = "round.source.list.too.long"
 
+  /** "Commons category (all its files)" chosen with no category in "Only files in category" (R6b, review F53). */
+  val CommonsCategoryRequiredKey = "round.source.commons_category.category.required"
+
   def nonEmptySeq[T]: Constraint[Seq[T]] =
     Constraint[Seq[T]]("constraint.required") { o =>
       if (o.nonEmpty) Valid else Invalid(ValidationError("error.required"))
@@ -423,12 +426,15 @@ object EditRound {
           // this one too for a category source with no category the round takes its files from
           case "all" | "list" => true
           case "category" => services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
-          // a Commons category (R6b): the category boxes name the categories it takes all files of
-          case services.distribution.RoundSourceSnapshot.CommonsCategory =>
-            services.distribution.RoundSourceSnapshot.includesCategory(edit.round)
+          // a Commons category (R6b): chosen; a missing category is said at its box (below, review F53)
+          case services.distribution.RoundSourceSnapshot.CommonsCategory => true
           case "previous" => edit.round.previousIds.nonEmpty
           case _          => false
         }))
+      // a Commons category chosen with no category the round takes its files from: said at "Only files in category"
+      .verifying(CommonsCategoryRequiredKey, edit =>
+        !edit.sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory) ||
+          services.distribution.RoundSourceSnapshot.includesCategory(edit.round))
       // previous rounds chosen (a panel the admin left: without a script it still posts them) while
       // another source is: said at the previous rounds, whose panel then shows
       .verifying("round.source.previous.unused", edit => edit.round.previousIds.isEmpty ||

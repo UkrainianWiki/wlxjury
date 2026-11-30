@@ -268,12 +268,38 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
       commons.failListings = 1
       val listing = scheduler.retry(counting.id).map(_ => JobJdbc.findById(counting.id).get)
       val listed = scheduler.retry(counting.id).map(_ => JobJdbc.findById(counting.id).get)
+      // the key, the category and a logged reference (review G3), never the exception's text
       def unavailable(j: Job) = (j.status === JobStatus.Failed) and
         (j.failure.map(_.key) must beSome(RoundDistributionHandler.CategoryUnavailableKey)) and
-        (j.failure.toSeq.flatMap(_.args).mkString must not(contain("Commons")))
+        (j.failure.map(_.args) must beSome(Seq(Intake))) and (j.failure.flatMap(_.reference) must beSome)
       unavailable(counting) and (listing must beRight) and unavailable(listing.toOption.get) and
         (listed.map(_.status) must beRight(JobStatus.Done)) and
         (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and (commons.listings.get === 2)
+    }
+
+    "be refused by its own key for a name that is no title, before asking Commons" in {
+      val (contest, jurors) = setUp()
+      val round = submit(categoryRound(contest).copy(category = Some("Category:Bad[name]")), jurors)
+      val job = fills(round.getId).head
+      (job.failure.map(_.key) must beSome(RoundDistributionHandler.CategoryInvalidKey)) and
+        (job.failure.map(_.args) must beSome(Seq("Category:Bad[name]"))) and (commons.listings.get === 0)
+    }
+
+    "say in its summary that the category is being read, or why its reading failed, never 0 files (review F51)" in {
+      val (contest, jurors) = setUp()
+      commons.members = Map(Intake -> Nil)
+      val failed = submit(categoryRound(contest, "Empty"), jurors)
+      val failure = RoundSourceSnapshot.summaries(Seq(failed.getId))(failed.getId)
+      // a version saved and not read yet (its fill not run): being read
+      val reading = roundDao.findById(submit(categoryRound(contest, "Read"), jurors).getId).get
+      DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(reading.getId))
+        RoundSourceSnapshot.write(reading.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None)
+      }
+      val pending = RoundSourceSnapshot.summaries(Seq(reading.getId))(reading.getId)
+      (failure.unread must beTrue) and
+        (failure.readFailure.map(f => f.key -> f.args) must beSome(RoundDistributionHandler.CategoryEmptyKey -> Seq(Intake, "1"))) and
+        (pending.unread must beTrue) and (pending.readFailure must beNone)
     }
 
     "fill on Retry after an empty category's refusal, once the category has files" in {

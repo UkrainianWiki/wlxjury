@@ -20,7 +20,10 @@ object RoundSourceSnapshot {
     * ([[legacyMode]]), or None.
     */
   final case class Summary(id: Option[Long], mode: Option[String], eligible: Int = 0, ineligible: Int = 0,
-      notFound: Int = 0, pending: Int = 0, early: Int = 0, late: Int = 0, unknown: Int = 0, noTime: Int = 0) {
+      notFound: Int = 0, pending: Int = 0, early: Int = 0, late: Int = 0, unknown: Int = 0, noTime: Int = 0,
+      // a Commons category version whose files are not listed yet (R6b, review F51): being read, or its reading
+      // failed (`readFailure`, the fill's refusal or crash), so no count of 0 files is shown for it
+      unread: Boolean = false, readFailure: Option[services.jobs.JobError] = None) {
     def recorded: Boolean = id.isDefined
 
     /** A list's files its round's upload-date rule left out (V121): counted among `ineligible`. */
@@ -193,9 +196,24 @@ object RoundSourceSnapshot {
     latest.map { case (roundId, id, mode) =>
       val (eligible, ineligible, early, late, unknown, noTime) = files.getOrElse(id, (0, 0, 0, 0, 0, 0))
       val (notFound, pending) = lines.getOrElse(id, (0, 0))
-      roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown, noTime)
+      // a Commons category version with no line: its reading's state, by the latest fill of this version
+      val unread = mode == CommonsCategory && !lines.contains(id)
+      val failure = if (!unread) None else services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
+          RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, Some(id))
+        .filter(_.isFailed).flatMap(_.failure)
+      roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown, noTime,
+        unread, failure)
     }
   }
+
+  /** When the round's current version, if a Commons category's (R6b), was saved to be read: what "Count new files"
+    * counts from (review F52), since Count doesn't read Commons; "Distribute new files" reads the category again.
+    */
+  def categoryReadAt(roundId: Long)(implicit session: DBSession = AutoSession): Option[java.time.Instant] =
+    sql"""SELECT mode, created_at FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL
+          ORDER BY id DESC LIMIT 1"""
+      .map(rs => rs.string(1) -> rs.timestamp(2).toInstant).single()
+      .collect { case (CommonsCategory, at) => at }
 
   /** A list's text with its line endings as LF: a browser posts a textarea's as CRLF. */
   def lines(text: String): String = text.replace("\r\n", "\n").replace('\r', '\n')

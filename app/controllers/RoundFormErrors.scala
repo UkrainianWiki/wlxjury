@@ -45,6 +45,7 @@ object RoundFormErrors {
     case "round.source.list.required"                     => Some("sourceFileList")
     case "round.source.list.too.long" | "round.source.list.unused" => Some("sourceFileList")
     case "round.source.all.category"                      => Some("sourceMode")
+    case EditRound.CommonsCategoryRequiredKey             => Some("source")
     case "round.source.previous.unused"                   => Some("previousRound")
     case k if Criterion.ErrorKeys(k)                      => Some("criteria")
     case k if ExcludeRoundsKeys(k)                        => Some("excludeRounds")
