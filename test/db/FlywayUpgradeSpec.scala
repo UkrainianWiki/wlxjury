@@ -1283,16 +1283,20 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
         "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES (2, 1, 1, 7, 'list', 5)",
         "INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (2, 1, 'File:B.jpg', 'pending')")))
       val proposed = versionsOf("fw_v120")
+      val statements120 = statements("V120__Round_source_preview_version.sql")
+      // replayed with a proposed version stored: kept, still its job's, the key still there (the cascade below)
+      Using.resource(connect("fw_v120"))(c => run(c, statements120))
+      val replayed = versionsOf("fw_v120")
       Using.resource(connect("fw_v120"))(c => run(c, Seq("DELETE FROM job WHERE id = 5")))
       val afterJobDeleted = versionsOf("fw_v120")
       val lines = Using.resource(connect("fw_v120"))(c => rows(c, "SELECT source_id FROM round_source_input")(_.getLong(1)))
-      val statements120 = statements("V120__Round_source_preview_version.sql")
       (statements120.exists(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) must beTrue) and
         (statements120.count(_.contains("ALGORITHM=INSTANT")) === 2) and
         (history("fw_v120").map(_.split(" \\| ")(1)) === upTo("120")) and
         (history("fw_v120").map(_.split(" \\| ")(1)) must contain("119")) and
         (existing === List(1L -> None)) and (noJob must beTrue) and
-        (proposed === List(1L -> None, 2L -> Some("5"))) and (afterJobDeleted === List(1L -> None)) and
+        (proposed === List(1L -> None, 2L -> Some("5"))) and (replayed === proposed) and
+        (afterJobDeleted === List(1L -> None)) and
         (lines === List(1L)) and {
           Using.resource(connect("fw_v120"))(c => run(c, statements120))
           tablesOnly(schema("fw_v120")) === tablesOnly(once)

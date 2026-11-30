@@ -217,16 +217,19 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       case Phase.Resolve => c.listSource match {
         case None => st.copy(phase = Phase.Rank, cursor = 0L)
         case Some(sourceId) =>
-          distribution.resolveStep(roundId, sourceId, chunk, c) match {
+          // the lines to look up, counted before the first chunk (a line found to name a file another line named
+          // becomes a duplicate, which the count leaves out: the progress never passes its total)
+          val total = st.total.orElse(Some(DistributionSource.lineCount(sourceId)))
+          distribution.resolveStep(roundId, sourceId, chunk, c, previewOnly = true) match {
+            // the version's files the upload-date rule (V121) left out as not checked yet (`unknown`) that the
+            // round doesn't have: a fill's `uploads` phase looks them up again, so an apply may add some of them, as
+            // the Added pass counts its own
             case RoundDistributionHandler.ResolveStep.Finished =>
-              st.copy(phase = Phase.Rank, cursor = 0L, seen = 0L, total = None)
+              st.copy(phase = Phase.Rank, cursor = 0L, seen = 0L, total = None,
+                unchecked = st.unchecked + RoundSourceSnapshot.uncheckedOutside(sourceId, roundId))
             // prepared for other lines: the next turn prepares these
             case RoundDistributionHandler.ResolveStep.NotPrepared => st
-            // the files the upload-date rule (V121) left out as not checked yet (`unknown`): a fill's `uploads`
-            // phase looks them up again, so an apply may take some of them, as the Added pass counts its own
-            case RoundDistributionHandler.ResolveStep.Resolved(lines, tally) =>
-              st.copy(seen = st.seen + lines, total = st.total.orElse(Some(DistributionSource.lineCount(sourceId))),
-                unchecked = st.unchecked + tally.unknown)
+            case RoundDistributionHandler.ResolveStep.Resolved(lines, _) => st.copy(seen = st.seen + lines, total = total)
           }
       }
 

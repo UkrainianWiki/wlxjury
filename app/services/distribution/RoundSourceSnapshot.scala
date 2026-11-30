@@ -193,6 +193,14 @@ object RoundSourceSnapshot {
   def deleteProposedOf(jobId: Long)(implicit session: DBSession): Int =
     sql"DELETE FROM round_source WHERE preview_job_id = $jobId".update()
 
+  /** The version's files whose first upload is not checked yet (`unknown`, V121) that round `roundId` has no row
+    * of: those a fill's `uploads` phase may still add (the source preview's "not checked yet" count of a list).
+    */
+  def uncheckedOutside(sourceId: Long, roundId: Long)(implicit session: DBSession): Long =
+    sql"""SELECT COUNT(*) FROM round_source_file sf WHERE sf.source_id = $sourceId AND sf.disposition = 'unknown'
+          AND NOT EXISTS (SELECT 1 FROM round_image ri WHERE ri.round_id = $roundId AND ri.page_id = sf.page_id)"""
+      .map(_.long(1)).single().getOrElse(0L)
+
   /** The proposed version's lookup undone, for a Retry that starts the preview again from the start: its files
     * deleted and each line's outcome as on saving ([[parse]]: unreadable, a duplicate title, else pending).
     * Under the round's lock (`job`, `round`, `round_source_file`, `round_source_input`).

@@ -241,22 +241,27 @@ class SourcePreviewListSpec extends Specification with TestDb with BeforeAll wit
 
   "a list preview of a round with an upload-date rule (V121)" should {
 
-    "count a listed file whose first upload Commons didn't answer as not checked yet" in {
+    "count a listed file whose first upload Commons didn't answer as not checked yet, if the round lacks it, and " +
+      "store no shared row for it" in {
       val (contest, jurors) = setUp()
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
       sql1(sql"UPDATE images SET first_upload_ms = ${InMay.toEpochMilli}, first_upload_checked = TRUE")
+      // file 5, in the round, not checked either: not one an apply could add
+      sql1(sql"UPDATE images SET first_upload_ms = NULL, first_upload_checked = FALSE WHERE page_id = 5")
       val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
         java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), java.time.ZoneId.of("Europe/Kyiv"))
       DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
       // 100 answered, in the window; 101 not answered
-      val job = listPreview(r, titles(100, 101))
+      val job = listPreview(r, titles(5, 100, 101))
       val st = SourcePreview.stateOf(job)
       val dispositions = RoundSourceSnapshot.proposedOf(job.id).toSeq.flatMap(id => DB.readOnly(implicit s =>
         sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $id ORDER BY page_id"
           .map(rs => rs.long(1) -> rs.string(2)).list()))
       (job.status === JobStatus.Done) and (round(r).uploadWindow must beSome(may)) and
-        (dispositions === Seq(100L -> "eligible", 101L -> "unknown")) and
-        (st.diff.ids(Category.Added) === Seq(100L)) and (st.unchecked === 1L)
+        (dispositions === Seq(5L -> "unknown", 100L -> "eligible", 101L -> "unknown")) and
+        (st.diff.ids(Category.Added) === Seq(100L)) and (st.unchecked === 1L) and
+        // a shared row only for the eligible file (a fill's lookup would also store 101's, for its uploads phase)
+        (ImageJdbc.findById(100L) must beSome) and (ImageJdbc.findById(101L) must beNone)
     }
   }
 

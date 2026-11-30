@@ -978,15 +978,16 @@ class RoundDistributionHandler @Inject() (
   private def resolve(job: Job, ctx: StepContext, st: DistributionState, c: Context)(implicit
       session: DBSession): StepResult = {
     val sourceId = c.listSource.getOrElse(throw new IllegalStateException(s"Job ${job.id}: no list to resolve"))
-    resolveStep(roundIdOf(job), sourceId, resolveChunks.get(job.id), c) match {
+    // the job page's progress: the list's lines to look up, counted before the first chunk (a line found to name
+    // a file another line named becomes a duplicate, which the count leaves out)
+    val total = st.total.getOrElse(DistributionSource.lineCount(sourceId))
+    resolveStep(roundIdOf(job), sourceId, resolveChunks.get(job.id), c, previewOnly = false) match {
       // the lookup's progress set aside: the fill counts its own
       case ResolveStep.Finished => continue(st.copy(phase = if (reapplyMode(job)) Phase.Scan else Phase.Distribute,
         cursor = 0L, total = None, candidatesSeen = 0L))
       // prepared for other lines: the next turn prepares these
       case ResolveStep.NotPrepared => continue(st)
       case ResolveStep.Resolved(lines, tally) =>
-        // the job page's progress: the list's lines looked up of all
-        val total = st.total.getOrElse(DistributionSource.lineCount(sourceId))
         continue(st.copy(total = Some(total), candidatesSeen = st.candidatesSeen + lines,
           pruned = st.pruned.copy(uploads = st.pruned.uploads + tally)))
     }
@@ -997,24 +998,27 @@ class RoundDistributionHandler @Inject() (
     * `chunk` holds them ([[nextResolveChunk]]), each with its outcome, and the files they name in
     * `round_source_file` with their dispositions decided by `c` (the round's context, or the preview's proposed
     * one: its filters and its upload-date rule, V121). Under the round's lock, a shared `images` row is inserted
-    * only for a file the version may take; no membership changes. Lock order: the caller's `job`, `round`,
-    * `images` (first uploads, in page order; then the inserts), `round_source_file`, `round_source_input` (db
-    * practices §7.1).
+    * only for a file the version may take: an eligible one, and for a fill (not `previewOnly`) one whose first
+    * upload is unknown, which its `uploads` phase may make eligible; a preview inserts none for those, so a
+    * cancelled preview leaves only eligible files' rows (R2b plan §3). No membership changes. Lock order: the
+    * caller's `job`, `round`, `images` (first uploads, in page order; then the inserts), `round_source_file`,
+    * `round_source_input` (db practices §7.1).
     */
-  private[distribution] def resolveStep(roundId: Long, sourceId: Long, chunk: Option[ResolveChunk], c: Context)(implicit
-      session: DBSession): ResolveStep =
+  private[distribution] def resolveStep(roundId: Long, sourceId: Long, chunk: Option[ResolveChunk], c: Context,
+      previewOnly: Boolean)(implicit session: DBSession): ResolveStep =
     DistributionSource.pendingLines(sourceId, 1).headOption match {
       case None => ResolveStep.Finished
       case Some((line, _)) => chunk.filter(_.firstLine == line) match {
         case None => ResolveStep.NotPrepared
-        case Some(prepared) => ResolveStep.Resolved(prepared.lines.size, applyResolved(roundId, sourceId, prepared, c))
+        case Some(prepared) =>
+          ResolveStep.Resolved(prepared.lines.size, applyResolved(roundId, sourceId, prepared, c, previewOnly))
       }
     }
 
   /** The lines of `chunk` resolved into the version `sourceId` ([[resolveStep]]); the files the upload-date rule
     * decided, tallied.
     */
-  private def applyResolved(roundId: Long, sourceId: Long, chunk: ResolveChunk, c: Context)(implicit
+  private def applyResolved(roundId: Long, sourceId: Long, chunk: ResolveChunk, c: Context, previewOnly: Boolean)(implicit
       session: DBSession): UploadTally = {
     // the round first (round, then images)
     RoundWrites.lock(Seq(roundId))
@@ -1064,10 +1068,11 @@ class RoundDistributionHandler @Inject() (
       c.upload.fold[UploadWindow.Decision](UploadWindow.InWindow)(_.decide(uploads.get(id).map(_.at.map(_.toEpochMilli))))
     def disposition(id: Long) =
       if (markedDeleted(id)) "deleted" else if (passing(id) && !inExcluded(id)) dated(id).disposition else "ineligible"
-    // only an eligible file needs a shared row (the fill joins it), and one whose first upload is unknown
-    // (it may become eligible); a stored one is not changed
-    ImageJdbc.insertIgnore(named.filter(i => DistributionSource.TakeableDispositions(disposition(i.pageId)) &&
-      !stored.contains(i.pageId)))
+    // only an eligible file needs a shared row (the fill joins it), and for a fill one whose first upload is
+    // unknown (its uploads phase may make it eligible); a preview keeps that one in its version only; a stored
+    // one is not changed
+    val sharedRows = if (previewOnly) Set("eligible") else DistributionSource.TakeableDispositions
+    ImageJdbc.insertIgnore(named.filter(i => sharedRows(disposition(i.pageId)) && !stored.contains(i.pageId)))
     // their first uploads on the shared rows not checked yet (those locked above, and those just inserted)
     FirstUploadIntake.write(fetched)
     named.foreach { image =>
