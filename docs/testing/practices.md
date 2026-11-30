@@ -469,7 +469,11 @@ two tests that leave a gallery by a POST, in Firefox only. The route doesn't see
 *Why:* WebKit's media player there fetches from Commons past the routes, and a webm keeps the
 load event from firing. The fixture runs with the production CSP, CSRF checked on POSTs, and its
 image proxy fetching from a stub in its JVM, never from Commons (`-Dui.csp=production
--Dui.csrf=on -Dui.images=stub`, `fixture-server.mjs`). The guides' screenshots use a docs image
+-Dui.csrf=on -Dui.images=stub`, `fixture-server.mjs`). It refreshes a session's `last_seen` once a
+day, not every 5 minutes (`-Dwlxjury.session.touchMinutes=1440`): a refresh in the middle of a
+test changes the HttpOnly session cookie, which keeps Chromium from restoring a page from its
+back/forward cache ([browser-tests.md](browser-tests.md#back-after-a-vote-which-engine-catches-a-dropped-no-store)).
+The guides' screenshots use a docs image
 mode: [browser-tests.md](browser-tests.md#opt-in-screenshots).
 
 **10.3 Back after a vote, without routes.** The Back checks run in a second browser per worker

@@ -309,15 +309,18 @@ texts, for view specs. Each can get a browser test with its fix.
   host's critical memory pressure (`CacheLimitPrunedOnCriticalMemoryPressure`, seen in full
   parallel runs on a 16 GB Windows host), the check takes the reloaded page's stored vote instead,
   as in Firefox and WebKit, annotated `U23` "not checked" with the reasons on the console; on CI
-  that reason fails, and any other reason fails everywhere (2026-11-19). The checks' context
-  refreshes the saved session before the large view loads (2026-11-30): the server refreshes a
-  session on a page response once its `last_seen` is 5 minutes old (`wlxjury.session.touchMinutes`,
-  `SessionLifetimeFilter`), so a large view loaded that long after the sign-in, as late in a CI
-  run, set the HttpOnly session cookie, and Chromium kept it out of the cache
-  (`CacheControlNoStoreHTTPOnlyCookieModified`), failing the four checks; they now fail with a clear
-  message if a page GET from the load to Back gives a cookie a value (GETs only, so a vote that
-  changes a cookie, as below, shows as the page not restored). A fix would reload on `pageshow`
+  that reason fails, and any other reason fails everywhere (2026-11-19). The browser tests' server
+  refreshes a session once a day (2026-11-30, `-Dwlxjury.session.touchMinutes=1440`,
+  `fixture-server.mjs`; the app's default is 5): `SessionLifetimeFilter` refreshes a session on a
+  page response or a POST once its `last_seen` is `touchMinutes` old, a Set-Cookie of the HttpOnly
+  session cookie, and Chromium then kept the large view out of the cache
+  (`CacheControlNoStoreHTTPOnlyCookieModified`), failing a check whose load-to-Back span held the
+  moment 5 minutes after the sign-in. A first fix refreshed the session before the load, which
+  didn't take while the session was a second short of 5 minutes: a CI trace showed the vote's
+  POST answering with the refreshed cookie. The checks fail with a clear message if any response
+  from the load to Back sets the session cookie, and list the cookies the responses set when the
+  page wasn't restored. A fix would reload on `pageshow`
   with `persisted` (`Secured.noStore`'s comment weighs that against a flash of the old votes), or
-  change a cookie on a vote: the flake shows that Chromium 156 keeps a `no-store` page out of the
-  cache once an HttpOnly cookie changed, so the second would work if that cookie is HttpOnly
+  change a cookie on a vote: that trace shows that Chromium 156 keeps a `no-store` page out of the
+  cache once the vote's own response changed an HttpOnly cookie, so the second would work if that cookie is HttpOnly
   (untested as a fix).
