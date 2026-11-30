@@ -8,8 +8,8 @@ import play.api.data.Form
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import services.RoundService
-import services.distribution.{DistributionSource, RoundDistributionHandler, RoundMembershipHandler, RoundMembershipService,
-  RoundSourceSnapshot, SourcePreview, SourcePreviewService}
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundJobGate, RoundMembershipHandler,
+  RoundMembershipService, RoundSourceSnapshot, SourcePreview, SourcePreviewService}
 import services.imports.FileTitles
 import services.jobs.{Job, JobJdbc, JobScheduler}
 
@@ -425,9 +425,10 @@ class RoundSourcePreviewController @Inject() (
     // that ended out of date gives what it found first
     val stale = if (!job.isDone || applyHolds) Nil
       else (applyOutOfDate.getOrElse(Nil) ++ SourcePreview.staleness(job, round)).distinct
-    // the round's latest source edit failed after saving its change: its Retry (or root's Abandon) first
+    // the round's latest source edit, or a change of its jurors per file (R5), failed after saving its change: its
+    // Retry (or root's Abandon) first (RoundJobGate, as the preview's and the apply's POSTs refuse)
     val halfApplied = Option.when(mayApply && job.isDone && changeable && !applyHolds)(
-      RoundMembershipHandler.halfApplied(roundId)).flatten
+      RoundJobGate.halfApplied(roundId)).flatten
       .map(SourceEditState.HalfApplied(_))
     val offered = mayApply && job.isDone && changeable && !applyHolds && halfApplied.isEmpty
     val again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten
@@ -526,8 +527,8 @@ object RoundSourcePreviewController {
     * reads, Commons unavailable, an unexpected error, a half-applied change retried): its "Preview again" stays.
     */
   lazy val AgainRetryKeys: Set[String] = Set(OtherRunningKey, BusyKey, FailedReferenceKey, RoundController.CommonsUnavailableKey,
-    RoundDistributionHandler.ExcludeRoundsBusy, RoundDistributionHandler.PreviousRebalancing,
-    RoundMembershipHandler.HalfAppliedKey)
+    RoundDistributionHandler.ExcludeRoundsBusy, RoundDistributionHandler.PreviousRebalancing) ++
+    RoundJobGate.HalfAppliedKeys
 
   /** A preview POST's "Preview again" of a list preview ([[AgainPreviewField]]), if it is one: its refusals show that
     * preview's page (`sessionUser` decides what it offers, as on its GET).
@@ -576,14 +577,15 @@ object RoundSourcePreviewController {
 
   /** What the round form and the review page show `sessionUser` beside a distributed round's source (its contest not
     * retired): "Edit source and filters…" to those who may edit it ([[mayEditSource]]), unless the round's latest
-    * source edit is half applied (F23: its form would be refused), when that is said instead, with the job and its
-    * reference (Q4); to an admin of its contest who is a juror of the open round (who sees only their own votes in
+    * source edit or change of its jurors per file is half applied (F23, R5: its form would be refused), when that is
+    * said instead, with the job and its reference (Q4); to an admin of its contest who is a juror of the open round (who sees only their own votes in
     * it, so may not edit it), why there is no link (F26). None: nothing.
     */
   def sourceEditState(sessionUser: User, round: Round): Option[SourceEditState] =
     if (!SourcePreview.editable(round) || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
     else if (mayEditSource(sessionUser, round))
-      Some(RoundMembershipHandler.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
+      // a half-applied source edit or change of the jurors per file (RoundJobGate): its form would be refused
+      Some(RoundJobGate.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
         SourceEditState.HalfApplied(_)))
     else if (realAdmin(sessionUser, round)) Some(SourceEditState.Juror)
     else None
@@ -614,8 +616,9 @@ object SourceEditState {
   case object Offered extends SourceEditState
   /** An admin of the contest who is a juror of the open round: why there is no link (F26). */
   case object Juror extends SourceEditState
-  /** The round's latest source edit failed after saving its change: said, with its job and reference, in place of
-    * the link (F23, Q4: if a Retry can't finish it, the tool's administrators, root, can abandon it).
+  /** The round's latest source edit, or a change of its jurors per file (R5, [[services.distribution.RoundJobGate]]),
+    * failed after saving its change: said, with its job and reference, in place of the link (F23, Q4: if a Retry
+    * can't finish it, the tool's administrators, root, can abandon it). Each kind its own text.
     */
   final case class HalfApplied(job: Job) extends SourceEditState {
     /** The job's failure's logged reference, if it has one. */
@@ -624,7 +627,8 @@ object SourceEditState {
     /** The message key and arguments: the round's number, the job's number as digits (no grouping: it is passed on
       * to root as it reads), and the reference when there is one.
       */
-    def message(roundNumber: Long): (String, Seq[Any]) = HalfApplied.message("round.membership.half.applied.state",
+    def message(roundNumber: Long): (String, Seq[Any]) = HalfApplied.message(
+      if (job.kind == RoundMembershipHandler.Kind) "round.membership.half.applied.state" else "round.quorum.half.applied.state",
       roundNumber, job)
   }
 

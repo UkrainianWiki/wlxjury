@@ -259,9 +259,15 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
     `RoundCriteriaSpec`'s rule) with the help link (`round/edit/quorumChange.scala.html`,
     `RoundFormState.quorumChange`); the options reach the stored N, which a quorum change may have set to as many as
     the round's jurors.
-  - **F26:** an admin who is a juror of the round gets `round.quorum.own.juror` in place of "Change…" on the
-    statistics line (`round-quorum-own-juror`) and as the form field's help. An organizer who is a juror gets
-    nothing (organizers change nothing). The key is the quorum's own; #262's G1 words the source link's reason.
+  - **F26:** an admin who is a juror of the round gets the reason in place of "Change…" on the statistics line
+    (`round-quorum-own-juror`) and on the round form. An organizer who is a juror gets nothing (organizers change
+    nothing). After master (#262) came in, the quorum's and the source link's reasons are one sentence,
+    `round.own.votes.changes` (source and filters, jurors per file); the round form says it once, beside the source,
+    and the jurors per file field only when that note doesn't show.
+  - **#262 merged in:** its `sourceEditState` and the preview page's held-back form read `RoundJobGate.halfApplied`,
+    so a half-applied quorum change hides "Edit source and filters…" too and says so in its own words
+    (`round.quorum.half.applied.state`, `.noref`; `SourceEditState.HalfApplied.message` picks the text by the job's
+    kind); "Preview again" counts both kinds' refusals as passing (`RoundJobGate.HalfAppliedKeys`).
   - **F35:** "stopped jurors" is "paused jurors and former jurors" (the review's Q10 words), and the hint to use the
     two-arrows button "Reassign files…" is `round.quorum.departed.reassign`, shown only on a running round.
   - **F36:** the page's stale hint is its own `round.quorum.preview.stale` ("The number changed").

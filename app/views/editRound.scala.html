@@ -296,8 +296,9 @@
                     @defining(jurorsMapping.bind(editRoundForm.data).getOrElse(Nil).size) { numJurors =>
                         @* the jurors per file are the jurors form's for a new round; locked here, with "Change…" to
                            their own page on a running or stopped round (F33 of the workflow review; an admin who is a
-                           juror of the round is told why not, F26). The options reach the stored number, which a change
-                           of jurors per file may have set to as many as the round's jurors *@
+                           juror of the round is told why not, F26, once: the reason beside the source says it for both,
+                           round.own.votes.changes). The options reach the stored number, which a change of jurors per
+                           file may have set to as many as the round's jurors *@
                         @if(!newRound) {
                         @defining(editRoundForm("distribution").value.flatMap(v => scala.util.Try(v.toInt).toOption).getOrElse(0)) { stored =>
                         @bs.select(editRoundForm("distribution"),
@@ -306,7 +307,8 @@
                             Symbol("_label") -> Messages("file.distribution"),
                             Symbol("_help") -> (state.quorumChange match {
                                 case Some(true) => round.edit.quorumChange(editRoundForm("id").value)
-                                case Some(false) => Messages("round.quorum.own.juror")
+                                case Some(false) if state.sourceEdit.contains(controllers.SourceEditState.Juror) => ""
+                                case Some(false) => Messages("round.own.votes.changes")
                                 case None => Messages("round.distribution.locked")
                             }),
                             Symbol("readonly") -> (noEdit || numJurors == 0), Symbol("_locked") -> (noEdit || numJurors == 0))

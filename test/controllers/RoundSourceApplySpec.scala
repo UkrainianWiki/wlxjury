@@ -410,6 +410,28 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "after a half-applied change of the jurors per file (R5), show no Edit link but its own note, on the review page " +
+      "and the round form (RoundJobGate)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val job = 12346L
+        DB.localTx(implicit s => sql"""INSERT INTO job (id, kind, contest_id, subject_type, subject_id, status,
+          params, state, error) VALUES ($job, ${services.distribution.RoundRebalanceHandler.Kind}, $contestId, 'round', $r,
+            'failed', ${s"""{"roundId": $r, "action": "quorum", "from": 0, "to": 1}"""},
+            '{"phase": "trim", "committed": true}',
+            ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ef56ab78")).encode})""".update())
+        val Seq(review, form) = Seq(s"/admin/rounds/$r/review", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+          .map(p => Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), p))))
+        def note(doc: org.jsoup.nodes.Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
+        val notes = Seq(note(review, "round-review-source-half-applied"), note(form, "round-form-source-half-applied"))
+        (review.getElementById("round-review-source-edit") must beNull) and
+          (form.getElementById("round-form-source-edit") must beNull) and
+          (notes.forall(n => n.contains("jurors per file is half applied") && n.contains(s"job $job") &&
+            n.contains("reference ef56ab78")) must beTrue)
+      }
+    }
+
     "on a refused apply's page, send its job's Cancel back to the preview page (a GET), not to the apply's POST" in {
       testDbApp { app =>
         val (open, _) = setUp()

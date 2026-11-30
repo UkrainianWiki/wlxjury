@@ -370,8 +370,8 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   Filters' lock line says `round.filters.locked.source.edit` (change them with "Edit source and filters…" above)
   instead of `round.filters.locked` (only while waiting for review), which other locked forms keep.
 - **An admin who is a juror of the open round (F26, the source link):** `sourceEditState` gives them
-  `SourceEditState.Juror`: in place of the link, `round.source.edit.juror` (another admin, or root, changes its source
-  and filters). The rule (own votes only) is unchanged; the quorum link's half is #261's (G2).
+  `SourceEditState.Juror`: in place of the link, `round.own.votes.changes` (another admin, or root, changes its source
+  and filters and its jurors per file: one sentence with #261's quorum reason, merged when #261 took master in). The rule (own votes only) is unchanged; the quorum link's half is #261's (G2).
 - **G1's review:** a job's number goes into the messages as digits (`SourceEditState.HalfApplied.message`: MessageFormat
   would group a `Long`, "12,345", and the admin passes it on to root); a failure without a reference uses the
   `.noref` keys instead of "(reference -)"; the out-of-date apply's "Preview the change again below"
