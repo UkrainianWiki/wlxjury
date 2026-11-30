@@ -19,7 +19,11 @@ The round's source is shown on this page and on the rounds page. For a
 [file list](round-files.md#a-file-list), its counts link the list's lines, read only and paged: all
 of them, or the eligible, not eligible or not found ones. Organizers can open it as they open the
 review page. The checked files the latest search for files left out (deleted on Commons, no longer
-eligible, or in a round this round leaves out) are listed here too.
+eligible, or in a round this round leaves out) are listed here too. **Download the round's files (CSV)** downloads every file of the
+round with its page id, source, how it was added and its disqualification
+([The round's files as CSV](results.md#o-round-entries)). With **Also add these files to the contest's
+files** ticked, the page says how many of the round's files its latest search added to the contest's files
+([what that does](round-files.md#a-files-to-contest)).
 
 A round with [upload dates](round-files.md#a-upload-dates) shows them here: their first and last day
 and the timezone, and whether they are the contest's dates or the round's own. Under them, the files

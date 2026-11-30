@@ -358,6 +358,65 @@ pre-deploy queries and the rollback SQL are in the roadmap's
 
 **Accept when:** a checked import applies the exact reviewed IDs once and exports a reusable file list. Failed imports cannot leave a silently different source or publish an empty round. Finalizing records the chosen selection and prevents vote writes, and successor creation retains provenance without silently altering other tracks.
 
+**Decided (user, 2026-11-30): files from outside the contest's set.** Files a round takes from outside the
+contest's files (hand-added extras, pasted or CSV file lists, later direct category intake) get an admin
+choice per add, a checkbox **"Also add these files to the contest's files"**, unticked by default. Ticked:
+the outside files the round actually takes are also linked into the contest's file set (`category_members`
+of `contest_jury.categoryId`) as an import links them, so the contest files page shows them and other
+all-contest or category rounds can take them on their next fill. Unticked: round only, as before. The box
+sits beside **Add extra files** and beside the File list source; the linking is done by the job step that
+admits the files (the List phase for extras, the fill for lists), never on the request thread, in lock
+order, with the region and country caches invalidated as an import does; the choice is recorded with the
+job's params (a Retry repeats it) and in the change log. The guide explains the trade-off.
+
+*As built (R6a, `feature/round-list-csv-export`, no migration):*
+
+- **CSV upload** (bullet 1, the uploaded-CSV slice): the round form is `multipart/form-data`; its body is read
+  by `controllers.FormFileParser` (`Secured.withAuthOn`'s new `parser`): url-encoded as before, multipart
+  with its file parts in memory, never on disk (Play's default parser writes them to temporary files), given
+  to the action as url-encoded fields so every `asFormUrlEncoded` reader works; 2 MB for fields and file
+  together (`RoundSourceController.MaxFormBytes`, the error handler's 413 page above). `RoundController
+  .withUploadedList` turns the file into the list box's text (`services.distribution.RoundListCsv.toList`,
+  scala-csv 2.0.0, already a dependency): a header row naming `filename` (else `img_name`) and optionally
+  `file_id`, comma, semicolon or tab separated (detected on the header), quotes, a BOM, CRLF, UTF-16 by its
+  BOM; or a header-less list as typed (a single quoted cell unquoted); a first row of several columns without
+  `filename` is refused, as is `file_id` alone (page ids alone aren't looked up: no Commons lookup by id in
+  this slice). One list line per CSV record, so a line's number is the row's (header = 1). A row's `file_id`
+  rides on its line after `RoundSourceSnapshot.GivenIdMarker` (`<TAB>file_id=`), so the version's
+  `submitted` text keeps it (no column, no migration), the form shows it on a re-apply, and a Retry or a
+  re-apply reads it again. Refusals are message keys at the list (`round.source.csv.*`), never parser text;
+  a typed list besides a file is refused (`round.source.csv.both`), the round's saved list on a re-apply
+  form excepted (read only for a round the user administers). The formula guard of `Csv.text` (and
+  Montage's) is removed from a cell on reading, so an export uploads unchanged.
+- **Outcomes:** the resolve step compares a given `file_id` with the page id Commons gives for the name: a
+  disagreement is stored as `unresolved` with Commons' page id (an unresolved line otherwise has none) and
+  shown as **file_id doesn't match** (`RoundSourceSnapshot.Mismatch`); a `file_id` that is no whole number
+  makes the line `unreadable`, shown as **file_id is not a page id** (`BadId`). Both are derived for display
+  (`Line.shownOutcome`): a distinct stored outcome needs V122's CHECK change, not done. The other outcomes,
+  V121's dispositions included, are the pasted list's, per row.
+- **Line report** (bullet 1's downloadable report): `GET /admin/rounds/source/:id/report`
+  (`RoundSourceController.report`), the list page's visibility (the contest's admins and organizers, root;
+  404 for anyone else): line, input, file_id_given, outcome, status code, status text in the viewer's
+  language, resolved title and page id.
+- **Entries export** (bullet 2's export): `GET /admin/rounds/:id/entries` (`RoundSourceController.entries`),
+  linked from the review page, the review page's visibility (404 for others), streamed in windows of 1,000
+  by page id (`RoundImageJdbc.entries`): filename, file_id, title, status, added_how, added_by_job,
+  added_at_utc, source_version, source_mode, list_line, list_status, dq_reason, dq_at_utc; no vote-derived
+  column, and no `dq_detail` (a conflict of interest's member name). Every cell through `Csv.cell`; served by
+  the new `Csv.download`, which `GalleryController.csvStream` now calls (`security.ExportsSpec`: `Csv.scala`
+  only).
+- **Also add to the contest's files:** `listToContest` (beside File list) and `extrasToContest` (beside Add
+  extra files) on the round form, `RoundService.ToContest` through `submit`, `reapplyFilters` and
+  `distributeNewFiles` into the job's params (`RoundDistributionHandler.ListToContestParam`,
+  `ExtrasToContestParam`, dropped from the distribute a fill queues); the Distribute (list source) and List
+  (extras) steps link the files they admit (`alsoToContest` → `ImageService.linkToContest`): into the
+  contest's own category, switching a contest to it first as an import does (its previous category copied);
+  a category the contest may not copy (blank or another contest's too) gets nothing (said on the review
+  page), so a contest never loses its other files. Counted in `Passes.toContest` / `toContestShared` (the
+  state's 22-field limit); the creation's, re-apply's or edit's change log entry records the choice
+  (`round.change.field.listToContest` / `extrasToContest`). The source edit page (R2b) has neither the file
+  field nor the box yet.
+
 ## Decisions to record before implementation
 
 1. **Category intake.** Approve the first slice using the existing contest set and the R6 direct Commons intake. For direct intake, decide whether confirmed files also enter the contest's shared file inventory. Label the two scopes separately wherever both are offered.

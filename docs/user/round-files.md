@@ -44,6 +44,42 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   no longer passes a rule or is now in a round this round leaves out is left out, nothing takes its
   place, and the review page lists it. Files already in the round stay.
 
+  <a id="a-file-list-csv"></a>**A CSV file as the list.** Under the box, **Or upload a CSV file** takes a
+  file instead of typed lines, within the same limits (1,000 rows, and a file of at most 2 MB). The file
+  is one of:
+
+  - a table whose first row names its columns: a **filename** column (or **img_name**), with the file
+    name with or without `File:`, a Commons link too, and optionally **file_id**, the file's Commons
+    page id. Other columns are ignored. Columns are separated by commas, semicolons or tabs; quoted
+    cells may hold those, quotes and line breaks. The round's export (see
+    [The round's files as CSV](results.md#o-round-entries)) is such a file;
+  - one file name or Commons link per line, with no header row, as typed in the box.
+
+  Save it as UTF-8 (a spreadsheet's **CSV UTF-8**); a file in another encoding is refused rather than
+  read wrongly. A cell that starts with `'` before `=`, `+`, `-` or `@` loses that `'`: it is the guard a
+  spreadsheet export puts there, so a downloaded file uploads unchanged. The file's rows replace the
+  box's lines, each numbered as its row in the file (the header is row 1), and go through the same
+  check as typed lines; the box shows them if the form comes back with an error, so the file need not
+  be chosen again. A file with a typed list beside it is refused: clear the box or remove the file.
+
+  A row's **file_id** is checked: if Commons gives the row's file name another page id (a file deleted
+  and uploaded again under the same name, a wrong row), the line is listed under **Not found** as
+  **file_id doesn't match**, and the round doesn't take it. A file_id that is no whole number is
+  **file_id is not a page id**. The list's page has **Download the lines (CSV)**: each line's number, the
+  name and file_id as entered, its outcome and status, and the title and page id found.
+
+  <a id="a-files-to-contest"></a>**Also add these files to the contest's files.** Under the list, and
+  under **Add extra files**, a box, unticked by default, decides where files from outside the contest
+  end up. Unticked, the files the round takes stay the round's only, as before. Ticked, they also join
+  the contest's files once the round's search for files takes them, as an import adds files: the
+  contest files page and its counts show them, and other rounds that take all contest files, or a
+  category within them, can take them with **Distribute N new files** or a re-apply. Tick it for files
+  that belong to the contest and were missed by its import; leave it for files you want in this round
+  only (another contest's, an exception). The choice is kept with the round's search for files, so a
+  retry does the same, and the round's change log records it. A contest whose files come from a
+  category another contest uses too gets none added (the review page says so): import the contest's
+  files first, which gives it a list of its own.
+
 The filters add up: a file must pass all applicable filters. Leave a filter at its default to not
 use it. Filters are optional with every source: a round for all contest files may use any of them
 (leaving out a category's files included) or none. Only a category the round takes its files from
@@ -254,6 +290,8 @@ In **Add extra files**, type or paste file names or Commons addresses, one per l
 add**. The tool adds these files to the round whatever its filters say. Files already in the
 round are skipped. If a line doesn't name a file, nothing is added and the page lists the lines.
 You can add files this way both when you create a round and later.
+Tick **Also add these files to the contest's files** beside them to add them to the contest's files
+too ([what that does](#a-files-to-contest)).
 
 <a id="a-distribute-new-files"></a>
 ## Distributing new files

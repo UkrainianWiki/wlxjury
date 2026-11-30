@@ -605,13 +605,14 @@ in place within V80's window); key rotation (P16) ends every session.
 **Rule.** Every export goes through `controllers.Csv`: `Csv.writeRow`/`Csv.write` pass each
 cell through `Csv.cell` (numbers as they are, other text through `Csv.text`, which prefixes `'`
 to a cell starting, after whitespace, with `= + - @`, tab or CR). Served by
-`GalleryController.csvStream`.
+`Csv.download` (`GalleryController.csvStream` calls it). An export's visibility is its page's: the
+round entries and list line exports (R6a) are the review page's, with no vote-derived column.
 
 **Example.** `Csv.rateRows` (juror names in the header, file titles in rows).
 
 **Guards.** `security.ExportsSpec` (G8), `CsvSpec`.
 
-**Exceptions** (`ExportsSpec.Allowed`): `Csv.scala`, `GalleryController.scala` (`csvStream`).
+**Exceptions** (`ExportsSpec.Allowed`): `Csv.scala`.
 
 ## 17. Outbound requests
 
@@ -650,7 +651,10 @@ request (one live link, one per 60 s). Request bodies keep Play's 100 KB, except
 actions, which carry a file list of up to 1,000 lines and 200,000 characters
 (`RoundSourceController.MaxFormBytes`, 2 MB, through `Secured.withAuthOn`'s `maxBodyBytes`). The
 body is read before the session is checked, as for every action: such a request needs a valid CSRF
-token (the filter runs first) but not a signed-in account, so up to 2 MB is buffered for it.
+token (the filter runs first) but not a signed-in account, so up to 2 MB is buffered for it. The round form is
+multipart (its CSV file, R6a): `FormFileParser` reads its files into memory, never to disk, within
+the same 2 MB, and refuses more with a 413; an uploaded file is parsed by `RoundListCsv`, whose
+refusals are message keys, never the parser's text.
 
 **Guards.** `PasswordHasherSpec`, `ApiTokenPageSpec`, `AccountReviewFixesSpec` (L5),
 `ImageProxyWidthSpec` (P5). Planned: fail2ban on sign-in failures (S4, infra plan).
