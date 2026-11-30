@@ -51,6 +51,10 @@ object SourcePreview {
     val Exceptions = "exceptions"
     val Dq = "dq"
     val Deleted = "deleted"
+    /** An `in` file failing the proposed rules whose first upload the round's date rule can't decide yet (not
+      * checked, even after the job's lookup): never removed (R4), "upload time not checked: kept".
+      */
+    val Unchecked = "unchecked"
 
     /** Sub-counts: added files that take the places of the round's disqualified files in a top-N (D17);
       * disqualified files that pass the new rules; manually added exceptions no longer matching.
@@ -60,7 +64,7 @@ object SourcePreview {
     val ExceptionsNotMatching = "exceptions_not_matching"
 
     /** The page's tabs, in order. */
-    val Tabs: Seq[String] = Seq(Added, Unvoted, Voted, Coi, Exceptions, Dq, Deleted, Unchanged)
+    val Tabs: Seq[String] = Seq(Added, Unvoted, Voted, Coi, Unchecked, Exceptions, Dq, Deleted, Unchanged)
 
     /** The categories whose digests [[matches]] compares: the removals. */
     val Removals: Seq[String] = Seq(Unvoted, Voted)
@@ -168,6 +172,11 @@ object SourcePreview {
   object Phase {
     /** A list's proposed version looked up on Commons (R2b PR 2, V120); any other source moves on at once. */
     val Resolve = "resolve"
+    /** The first uploads not checked yet of the candidates and the round's own files, looked up on Commons (a
+      * round with an upload-date rule, V121; as the fill's and R4's apply's `uploads`): the preview and the
+      * apply judge by the same facts.
+      */
+    val Uploads = "uploads"
     /** A top-N's rankings (with and without the round's disqualified files, and without the conflicts of interest). */
     val Rank = "rank"
     /** Pass A: the files the proposed settings would add. */
@@ -182,11 +191,14 @@ object SourcePreview {
     * @param ranked      a top-N's files, ranked as a re-apply ranks (the round's disqualified files skipped, D17), ascending
     * @param rankedPlain the same top-N ranked without skipping them, as "Count new files" ranks: the replacements' sub-count
     * @param rankedNoCoi the top-N ranked without leaving out the conflicts of interest (only with some): the COI category
+    * @param rankedUnknownPass a dated top-N ranked with the date rule passed by files not checked yet: the `unchecked` category
     * @param seen        rows and candidates read (the progress)
     * @param total       pass B's rows, for the progress
     * @param inRows      the round's rows `in` it: "before"
     * @param attemptStart when its latest Retry started it again (the database's clock, epoch millis): a fill
     *                    finished before then is in this run's result ([[staleness]]); None: since the POST
+    * @param votedCast   the cast votes (`vote.rate <> 0`) of the voted removals: the effect on the round's results
+    *                    of disqualifying them (R4)
     */
   final case class State(
       phase: String,
@@ -194,6 +206,9 @@ object SourcePreview {
       ranked: Seq[Long] = Nil,
       rankedPlain: Seq[Long] = Nil,
       rankedNoCoi: Option[Seq[Long]] = None,
+      // a top N with an upload-date rule ranked with that rule taken as passed by a file not checked yet: the
+      // members "upload time not checked: kept" must be in it (they pass every other rule)
+      rankedUnknownPass: Option[Seq[Long]] = None,
       seen: Long = 0L,
       total: Option[Long] = None,
       inRows: Long = 0L,
@@ -202,7 +217,8 @@ object SourcePreview {
       attemptStart: Option[Long] = None,
       // the candidates the round's upload-date rule (V121) left out as not checked yet: a top N's ranked ones, or
       // the files Added read; an apply (R4) looks them up first, so it may take some of them
-      unchecked: Long = 0L
+      unchecked: Long = 0L,
+      votedCast: Long = 0L
   ) {
     def before: Long = inRows
 

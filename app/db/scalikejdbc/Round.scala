@@ -603,7 +603,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     updateById(id).withAttributes("excludeCoi" -> excludeCoi): Unit
 
   /** The round is paused for its jurors while a `round_rebalance` job moves its unrated files
-    * (docs/plans/2026-11-16-round-editing.md, §5): the job froze it while it was open
+    * (docs/plans/2026-11-16-round-editing.md, §5), or a `round_membership` job applies a change of its
+    * files (R4, [[services.distribution.RoundRebalanceHandler.PausingKinds]]): the job froze it while it was open
     * (`freeze_count > 0`, `active_before_freeze = 1`) and holds its dedupe key. Its jurors keep it
     * in their menus and get the "paused" page and the vote error `round_paused` instead of the
     * closed round's; a round frozen as a previous round of a distribution isn't paused. One
@@ -616,7 +617,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
             AND EXISTS (SELECT 1 FROM job pj
                         WHERE pj.active_dedupe_key = CONCAT(${services.distribution.RoundDistributionHandler.Kind + ":" +
       services.distribution.RoundDistributionHandler.SubjectType + ":"}, $table.id)
-                          AND pj.kind = ${services.distribution.RoundRebalanceHandler.Kind}))"""
+                          AND pj.kind IN (${services.distribution.RoundRebalanceHandler.PausingKinds})))"""
 
   /** Whether the round is frozen while open: inactive only because a job reads or moves it
     * (`freeze_count > 0`, `active_before_freeze = 1`, not being distributed), e.g. the previous

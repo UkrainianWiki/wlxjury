@@ -37,7 +37,7 @@ describe("voteErrorMessage", () => {
         expect(voteErrorMessage(409, { error: "round_closed" }, texts)).toBe("CLOSED");
     });
 
-    test("says the round is paused while its files are being reassigned", () => {
+    test("says the round is paused while its files are being updated", () => {
         expect(voteErrorMessage(409, { error: "round_paused" }, texts)).toBe("PAUSED");
         // another conflict: closed
         expect(voteErrorMessage(409, null, texts)).toBe("CLOSED");

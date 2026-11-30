@@ -81,7 +81,7 @@ object AccountRetirement {
   final class Refused(val refusal: Refusal) extends RuntimeException(refusal.reason, null, false, false)
 
   /** The round jobs that hand files to a round's jurors (M4). */
-  val RoundJobKinds: Seq[String] = Seq(RoundDistributionHandler.Kind, RoundRebalanceHandler.Kind)
+  val RoundJobKinds: Seq[String] = RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds
 
   private def isRoot(u: User): Boolean = u.isRoot || u.hasRole(User.ROOT_ROLE)
 

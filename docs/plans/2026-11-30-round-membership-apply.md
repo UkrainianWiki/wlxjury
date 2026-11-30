@@ -1,0 +1,279 @@
+# Apply a previewed source or filter change to a distributed round (R4 PR A1)
+
+**Status:** design, from the design review of 2026-11-30, for R4's first bullet of the
+[round-editing parity plan](2026-11-28-round-editing-parity.md). It applies a preview of
+[R2b](2026-11-30-round-source-preview.md) (§5, §7 and "R4's apply-time precondition" there) under the
+rules of the [two-step plan](2026-11-02-round-images-two-step.md) (D16, D16a, D17, D20, P3-4). A1 is
+unlinked: the service entry exists and the specs call it; A2 adds the POST and the link, PR B the
+manual disqualify and requalify. Line references are to `master` at `6d7c6cb8` (#255). "RDH" is
+`app/services/distribution/RoundDistributionHandler.scala`.
+
+**Decided (maintainer, 2026-11-30):**
+
+1. Pause, restore, Retry and Cancel as in §4: the round returns to active or stopped as it was, and
+   a newer start or stop made meanwhile wins.
+2. **Cancel only before the settings are saved; a full undo to the previous round state is planned
+   for later** ("we can plan an undo for later"). After `commit` the job can only finish, or, after a
+   failure, be retried at its cursor. The undo is described in §8 as planned, not built.
+3. **Requalifying a file that no longer matches the round's source or filters is refused**, with no
+   "keep as an exception" override: the admin changes the filters first, through Edit source and
+   filters. With the date rule, conflicts of interest and files deleted on Commons (hard blocks
+   already), every rule failure refuses a requalify (PR B).
+4. **Files a source change removed (`dq_code = 'source'`) stay out** when a later change would take
+   them again. The preview counts them apart (as built: the `dq_passing` sub-count, "N removed
+   earlier would match again"); they come back only on request, through the `dq` tab's "Put back
+   the files change N removed" (PR B), which also reverts a mistaken change.
+5. **Root's Abandon** (maintainer, 2026-11-30): a `round_membership` job failed after `commit` whose Retry is not
+   possible (the round no longer editable, its source or settings changed since, or its count check failed) can be
+   ended by root alone, as Cancelled: the change stays partly applied, the files it removed stay `dq` (`source`) with
+   their votes aside (PR B's "Put back the files change N removed" brings them back), and a change log entry with
+   path `source_edit_abandoned` and root's reason records it. Admins keep "Cancel only before the change is saved".
+
+## 1. Job kind `round_membership`
+
+- **Actions:** `params.action`: `source_edit` (A1); `disqualify` and `requalify` (PR B, later). The
+  handler's phases are named per action so that B adds its own without changing A1's.
+- **Dedupe key:** the round's existing key, `RoundDistributionHandler.dedupeKey` (RDH:1590), as
+  `round_rebalance` uses it, so it never runs beside a fill, distribute, rebalance or reassign of the
+  round. `priority = true` (it holds the round paused) and `jobs.concurrency.round_membership = 1`.
+- **Why not a `round_distribution` mode:** many readers take that kind's latest job as "the fill":
+  `RoundService.latestJob` (:888), `distributionJob` (:295), `distributeNewFiles` (:318),
+  `RoundNextStep`, and `SourcePreview.staleness` (:305).
+- **Readers of the rebalance kind widened** to `{round_rebalance, round_membership}`:
+  `Round.pausedCond` (`Round.scala`:614), `RoundFreezes.FreezingKinds` (:19),
+  `RoundDistributionHandler.requireNoPreviousRebalance` (RDH:1927), `RoundStartBlock.latestJobs`
+  (:108), `views/rounds.scala.html` (:149), `RoundFormWait` (:49) and
+  `AccountRetirement.RoundJobKinds` (:84).
+- **Paused texts:** `round.paused.text` and `vote.error.paused` say the round is "being updated"
+  instead of "being reassigned", in all four messages files.
+
+## 2. The service entry (A2's POST calls it; A1 has no route)
+
+`RoundMembershipService.applySourceEdit(user, roundId, previewJobId, voted, reason)`, `voted` one of
+`keep` and `disqualify`. `voted` is required when the preview has voted removals; `reason` is
+required, trimmed, 1 to 255 characters, stored as the change log's comment and never logged.
+
+One transaction locks the round, its previous rounds, the rounds it leaves out and the rounds
+leaving it out, in id order, as `RoundService.enqueueOrFail` does (:208). Each refusal is a keyed
+result with nothing written:
+
+- the job is a Done `round_source_preview` of this round in its contest;
+- `SourcePreview.staleness` is empty;
+- `SourcePreview.editable` holds and the contest is not retired;
+- no round-key job of the round is active;
+- no round taking files from this one (`RoundLineage.links(..).next`, :306) and no excluder (:320)
+  has an active round-key job;
+- `requireNoPreviousRebalance`;
+- if files are added, `DistributeImages.checkJury`.
+
+Then it enqueues the job and logs one INFO line with ids and counts only.
+
+## 3. Phases
+
+Each step is one window in one short transaction; the lock order is `job`, then the round(s) by id,
+then the rest (§7).
+
+- **`uploads`:** R3a's lookup of the first uploads not checked yet (`uploadsToCheck`, RDH:2106, in
+  `prepare`; `FirstUploadIntake.write` in the step, as RDH's `uploads` phase at :1070). The round is
+  not paused yet. If every batch fails, the job fails with `job.error.first.uploads`, retryable.
+- **`pause`:** locks the round and checks the refusals of §2 again; `Round.freeze(roundId +:
+  previousIds)`, recorded in `state.frozen`; the invariants baseline
+  (`RoundRebalanceHandler.baseline`); `inBefore`; and **the before-state a later undo needs**: the
+  round's filter settings as stored and the current source version id.
+- **`rank` and `members` (the recheck):** the preview's own steps, run while the round is frozen;
+  pass A (added) is skipped. The classification of `RoundSourcePreviewHandler.advance` (:135, Members
+  :179) is extracted into `classifyWindow`, shared by the preview, the recheck and `remove`.
+  `computeAll` stays, for specs only.
+- **`commit`, one transaction:**
+  1. `SourcePreview.matches(preview.fingerprint, recheck)`; if false the job fails with
+     `round.source.apply.stale` (the page links to a new preview), nothing changed.
+  2. `Round.updateFilters` (:577) with `SourcePreview.proposedOf`.
+  3. The source. A list's proposed version is promoted, `UPDATE round_source SET preview_job_id =
+     NULL WHERE preview_job_id = :previewJob`; any other source is written with
+     `RoundSourceSnapshot.write(.., mode, None)`. Applied-version retention does **not** run here but
+     at Done, so the base version still exists for a later undo.
+  4. The change log entry: kind `round_filters_reapplied`, path `source_edit`, through an extended
+     `RoundChanges.logged` (:216) with detail `{job, preview, counts: {before, unvoted, voted,
+     votedChoice, addedPreviewed, votedCast}}` and the reason as its comment.
+  5. The first `remove` window.
+- **`remove`:** keyset windows over `round_image` (`RoundImageJdbc.previewWindow`, :507), classified
+  against the stored settings; a top N's ranked list is kept in the state. For each failing `in` row
+  that is not a manually added exception nor a conflict-of-interest file:
+  - its `vote` rows are locked `ORDER BY page_id, id FOR UPDATE` and `VoteJdbc.workRecorded` (:282)
+    is computed again under the lock;
+  - no work recorded: the file leaves;
+  - work recorded: with `voted = keep` it stays `in`; with `voted = disqualify` it leaves, its votes
+    set aside;
+  - a vote that lands after the recheck is never lost, and is counted as "voted after the check";
+  - a member whose first upload is still not checked after `uploads` is never removed ("upload time
+    not checked: kept").
+- **What "leaves" means:** `ImageJdbc.moveVotesAsideInRound`, then `RoundImageJdbc.disqualify`
+  (:295) with a new `DqCode.Source = "source"` (`DqCode`, :53) and `dq_detail = "job <id>"`, then a
+  `round_image_event` with code `source`: the sequence of `RoundConflicts.disqualifyLocked` (:156).
+  Rate-0 open tasks move to `vote_aside` (D16a); nothing is deleted.
+- **`verify`:** `COUNT(dq_code = 'source' AND dq_detail = 'job <id>') = state.left`, and no new
+  violation of invariants 1–3. Then the deferred applied-version retention, then
+  `Round.release(frozen, close = false)`, then Done.
+  - The follow-up is "Distribute new files": a `round_distribution` fill with `distributeAfter`,
+    origin `new_files`, pinned to the new source version. Its previous rounds' freeze is handed over
+    in `onFollowUpQueued`, as `endFill` does (RDH:1155).
+  - It ranks with `skipDqOf`: RDH's Rank (:741) gets a `skipDq` parameter, so the additions match
+    the preview's "replacing disqualified files" (D17).
+
+## 4. Pause, restore, Retry and Cancel (decided, maintainer, 2026-11-30)
+
+- `Round.freeze` and `Round.release` keep `active_before_freeze`. On success, failure, Cancel and
+  Retry the round returns to active or stopped as it was; if someone starts or stops it meanwhile
+  (`setActiveGuarded`), that newer choice wins.
+- A restart (lease takeover) keeps the freeze and resumes from `state`. A job given up after its
+  attempts whose cleanup failed shows as left frozen, and root releases it.
+- **Retry:** before `commit`, from `pause` with a full recheck, refused once a newer preview exists
+  or the round is no longer editable; after `commit`, from `remove` at the saved cursor.
+- **Cancel only before `commit`.** Nothing has changed then apart from the upload facts, which are
+  facts about Commons files and stay; Cancel releases the freeze to the original state.
+- **After `commit` there is no Cancel.** `onCancelled` refuses it with
+  `JobScheduler.CancelRefusal("round.membership.cancel.committed")` ("the change is saved; it can
+  only finish"), and the job UI hides Cancel: the handler's `details` carry `cancellable: false`,
+  which `job-status.js` reads, and the pages that render the job's status pass `cancellable` from
+  its state. The job can only finish, or, after a failure, be retried from `remove` at its cursor.
+- After Done there is no Cancel either; a change is undone by a new preview and apply, or by PR B's
+  "Put back the files change N removed".
+
+## 5. Preview changes in A1
+
+- `SourcePreview` gets a `votedCast` accumulator (cast votes of the voted removals, for the counts).
+- A category "upload time not checked: kept", for members whose first upload is unknown under a date
+  rule.
+- An `uploads` phase in the preview job too, so the preview and the apply see the same facts. #255's
+  `State.unchecked` is reconciled with it (the counts of candidates left out as not checked stay).
+
+## 6. Migrations
+
+None, so V122 stays free: `round_image.dq_code` is VARCHAR(16) with no CHECK (V84),
+`round_image_event.code` has no CHECK (V88), `job.kind` has none (V60), and the change log's paths
+are JSON with the reused kinds passing `contest_change_kind_chk`.
+
+## 7. Lock order
+
+db practices §7.1 gets the commit step's order: `job` → the round(s) by id → `round_source` →
+`contest_change` → `vote` → `criteria_rate` → `vote_aside` → `round_image` → `round_image_event`.
+A `remove` window takes `job` → the round(s) → `images` (the window's files, page order) → `vote` →
+`criteria_rate` → `vote_aside` → `round_image` → `round_image_event`, as `RoundConflicts`'
+disqualification does.
+
+## 8. Planned: undo (later)
+
+*Planned, not built (maintainer, 2026-11-30).* A1 keeps what makes it cheap: the before-state in the
+job's state (the stored filter settings and the base source version id) and applied-version
+retention deferred to Done. The undo, as a Cancel after `commit` or as its own action, would run as
+phases inside the job, not in the request:
+
+1. requalify every row this job disqualified (`dq_code = 'source' AND dq_detail = 'job <id>'`),
+   reusing the body of `RoundConflicts.requalify` (:216): `ImageJdbc.lockFiles`,
+   `moveVotesBackInRound`, `RoundImageJdbc.requalifyRows` (:197), so votes, rates, `criteria_rate`
+   and rate-0 assignments come back;
+2. restore the before-state filter settings with `Round.updateFilters`;
+3. restore the source: a promoted list version gets `preview_job_id` set back to the preview job, so
+   the base version is current again; a non-list source writes the base mode back, or the stored
+   before-version becomes current again (`currentSource` returns the base);
+4. write a change log entry, path `source_edit_undone`, linked to the job;
+5. release the freeze to the original state;
+6. end Cancelled, with the note "the change was undone".
+
+It must be idempotent and resumable (a crash mid-undo resumes it). `JobScheduler.cancelOrRefuse`
+runs `onCancelled` in one transaction, so the undo would be "Cancel requested → the job runs undo
+phases → Cancelled". Its spec: Cancel after `commit` and one `remove` window leaves settings, source,
+membership, votes, aside rows and criteria marks exactly as before, the round's active state
+restored, and both change log entries.
+
+## 9. Tests (A1)
+
+`RoundMembershipHandlerSpec`, with hooks as in the rebalance handler:
+
+- **Parity:** the apply's removals equal the preview's unvoted removals, plus its voted ones with
+  `disqualify`.
+- **Follow-up:** `imagesAdded` equals the preview's added, the D17 replacements included.
+- **A vote after the preview:** `commit` refuses, nothing changes, and the round is restored to
+  active, and in a second case to stopped.
+- **A vote racing a `remove` window** (a hook between the plain read and the lock): kept with
+  `keep`, set aside with `disqualify`, never lost.
+- **An already-disqualified extra** stays `dq`.
+- **A later round S:** S's rows, votes and aside rows are untouched; the apply is refused while S has
+  a job; S's fill is refused while the apply runs; S's next "Distribute new files" skips R's
+  disqualified files.
+- **Interrupted job:** a hook throws in `remove` window 2: on failure the round is released, and
+  Retry finishes with the own-row count, invariants 1–3, the `RoundCounts` recount and
+  `in = before − left`; a lease takeover resumes frozen.
+- **Cancel:** before `commit` it restores everything (settings, source, membership, the round's
+  active state); after `commit` it is refused and the job finishes.
+- **Pause:** a juror gets `round_paused` and the paused page, not 403, while the job runs.
+- **Upload dates:** an unchecked member is kept.
+- **List versions:** promotion makes the version current, retention keeps three at Done, and
+  "Distribute new files" uses the new list (after #256).
+
+Specs to run: `security.*` (`SeriesReachGuardSpec` if callers change), `RoundDistributionJobSpec`,
+the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
+
+## As built (A1, `feature/round-membership-apply`)
+
+- **Job and service:** `services.distribution.RoundMembershipHandler` (kind `round_membership`, the round's
+  dedupe key, `priority`, `jobs.concurrency.round_membership = 1`) and `RoundMembershipService.applySourceEdit`
+  (no route). `RoundRebalanceHandler.PausingKinds` (rebalance and membership) is what the readers of §1 read.
+- **Phases** as §3. The recheck runs `RoundSourcePreviewHandler.advance` from `rank`; `classifyWindow` (and its
+  `Classified`) is shared by the preview's `members`, the recheck and `remove`. A window's failing files are
+  share-locked in `images`, then their `vote` rows locked `FOR UPDATE` by page and id, and
+  `VoteJdbc.workRecorded` is read again under the lock.
+- **Freeze:** `pause` freezes the round and the previous rounds of the *proposed* settings (those the recheck
+  reads); a Retry after `commit` freezes the round and its stored previous rounds (the same, once saved).
+- **Removals tied to the recheck (review of #257):** `state.removals` keeps every `unvoted` and `voted` file of
+  the recheck, delta-encoded in base 36 (`Removals`, a few hundred KB for tens of thousands of files); `remove`
+  acts only on a window's failing files in that set, so a run after a Retry or a lease takeover, which reads the
+  categories, conflicts of interest and previous rounds' votes again, never removes a file the admin didn't
+  preview. `commit` checks again, under the round's lock, that the round is editable.
+- **Half applied (review of #257):** a Retry after `commit` is refused (`round.membership.retry.changed`) unless the
+  round is editable, its current source is the version the job wrote and its settings hash is the preview's
+  proposed one. While the round's latest `round_membership` job is failed after `commit`, a new apply, a source
+  preview and "Distribute new files" are refused with `round.membership.half.applied`
+  (`RoundMembershipHandler.halfApplied`, `requireNotHalfApplied`).
+- **Abandon (decision 5):** `RoundMembershipService.abandon`, `POST /admin/jobs/:id/abandon`
+  (`RoundMembershipJobController`, root only, CSRF, a reason, logged with ids), offered to root beside such a job on
+  the Rounds page; refused while `RoundMembershipHandler.retryPossible` holds, unless the failure would repeat
+  (`RoundMembershipHandler.lastResort`: failed in `verify`, its attempts exhausted, or a step crashed again after a
+  Retry following `commit`, counted in `state.retriesAfterCommit`: a single crash is usually finished by a Retry,
+  so root tries Retry first, as the Abandon form says). It prunes the
+  source versions past the three kept, as Done would have. The
+  job's state records `abandonedBy`. While a change is half applied the round form's save and a re-apply are refused
+  too, so its settings can't change under it.
+- **Rounds it leaves out:** the refusals also check that no round in `excludeRounds` (stored or proposed) is
+  being distributed (`round.membership.refused.excluded.busy`).
+- **Upload not checked:** a member is kept as "upload time not checked" only if it passes every other rule, the
+  date rule taken as passed (`eligibleFilter(.., unknownPasses = true)`; a top N's `rankedUnknownPass`); one
+  failing another rule is an ordinary removal.
+- **Voted choice:** forced to `keep` when the preview has no voted removal.
+- **Lists (after #256, V120):** the preview's phases are `resolve`, `uploads`, `rank`, `added`, `members`
+  (`computeAll` from `resolve`, its `uploads` taken as done: it looks nothing up). `commit` promotes the preview's
+  proposed version (`RoundSourceSnapshot.proposedOf`, then `promote`) and inserts the shared `images` rows a fill
+  needs that the preview kept in its version only (its files of unknown first upload,
+  `RoundSourceSnapshot.insertSharedRows`); the `uploads` step records a list version's `unknown` files from Commons'
+  answer when they have no shared row. Retention at Done (`RoundSourceSnapshot.retain`) counts and deletes applied
+  versions only (`preview_job_id IS NULL`).
+- **Before-state:** `state.before` (the stored filters as `SourcePreview.filtersJson`, "Leave out conflicts of
+  interest", the base source version and mode), written by the first `pause`. Retention:
+  `RoundSourceSnapshot.write(.., retain = false)` at `commit`, `RoundSourceSnapshot.retain` at Done; a list is
+  promoted by `RoundSourceSnapshot.promote` (V120, after #256).
+- **Change log:** `RoundChanges.Path.SourceEdit`; `RoundChanges.logged`/`record` take `extra` (written even with no
+  setting changed) and `comment` (the reason).
+- **Cancel:** `onCancelled` throws `CancelRefusal("round.membership.cancel.committed")` once committed; the status
+  JSON's `details.cancellable` and `RoundMembershipHandler.cancellable(job)` (the Rounds page) hide the button.
+- **Follow-up:** `RoundDistributionHandler.sourceEditFollowUp` (a fill with `distributeAfter`, `skipDq`, pinned to
+  the new version; its previous rounds frozen in `onFollowUpQueued`), queued when the preview added files or left
+  some out as not checked yet; the service checks the jury in the same case.
+- **Preview (§5):** an `uploads` phase (`RoundDistributionHandler.uploadChunk` / `writeUploads`, shared with the
+  fill; the round's own `in` files not checked yet are looked up too, `DistributionSource.membersToCheck`), the
+  category `unchecked` ("Kept: upload time not checked", a tab), and `State.votedCast`. `computeAll` starts at
+  `rank` (no lookup in a read-only session).
+- **Changelog:** `changes/unreleased/feature-round-membership-apply.md` (the paused text).
+- **Messages:** `round.membership.*`, `round.source.apply.stale`, `job.error.membership.*`, `coi.code.source`,
+  `round.source.preview.tab.unchecked`, `round.source.preview.about.unchecked`; the paused texts say "being
+  updated"; `error.previous.round.rebalancing` names a change of files too. The refusal keys a job can fail with
+  are in `JobError.RefusalKeys`.
