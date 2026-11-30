@@ -128,7 +128,12 @@
                                 <li data-rule="partly">@Messages("round.quorum.scores.partly", plan.partlyKept)</li>
                             }
                         </ul>
-                        <p class="text-muted">@Messages("round.juror.add.pause")</p>
+                        @* running: the job pauses it for its jurors; stopped: it stays stopped (as the add page) *@
+                        @if(services.distribution.RoundRebalanceHandler.isRunning(round)) {
+                            <p class="text-muted" id="round-quorum-pause">@Messages("round.juror.add.pause")</p>
+                        } else {
+                            <p class="text-muted" id="round-quorum-stopped">@Messages("round.juror.add.stopped.round", round.number)</p>
+                        }
                     </div>
                     @if(mayChange) {
                         <p class="text-muted" id="round-quorum-stale" role="status" data-stale-text="@Messages("round.juror.preview.stale", Messages("round.quorum.show"))"></p>
