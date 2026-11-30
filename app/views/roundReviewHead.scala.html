@@ -24,6 +24,8 @@
         }
     }
     @snippets.roundLinks(r.links)
+    @* its deadline and directions for jurors, its coordinator note for those who see its organisation info (V119) *@
+    @snippets.roundDetails(r.round, showNote = r.showNote)
     @for(source <- r.source) {
         <p id="round-review-source">
             @snippets.roundSource(source)

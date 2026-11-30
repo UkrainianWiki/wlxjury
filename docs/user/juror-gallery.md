@@ -13,6 +13,17 @@ The bar at the top of the gallery has, from left to right:
 
 On a narrow window the groups move to a new line as a whole, the pager first.
 
+<a id="j-round-directions"></a>
+## The round's directions and deadline
+
+If the organisers wrote directions for the round, they are shown under the top bar, under
+**Directions for jurors**; the arrow before the heading hides them on this page. If the round has
+a deadline, its date is shown above them, for example **Deadline: 2026-12-15**. The deadline is for
+information: you can still vote after it, until the organisers stop the round. In the large view
+the same directions and deadline are in a section of the side column under the stars, **Directions
+for jurors** (or **About this round** when there are no directions), which always opens again on
+the next file.
+
 <a id="j-votes-menu"></a>
 ## The votes menu
 

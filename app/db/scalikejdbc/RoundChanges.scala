@@ -52,7 +52,9 @@ object RoundChanges {
     "name", "rates", "halfStar", "criteria", "averageRule", "worstMark",
     "previous", "prevSelectedBy", "prevRejectedBy", "prevRejectedMode", "prevMinAvgRate", "topImages", "topBinaryOrder",
     "category", "excludeCategory", "categoryClause", "regions", "monuments", "minImageSize", "minMpx", "mediaType",
-    "specialNomination", "excludeRounds", "excludeCoi", "distribution", "active", "status", TrackField)
+    "specialNomination", "excludeRounds", "excludeCoi", "distribution", "active", "status", TrackField,
+    // the directions, the coordinator note and the informational deadline (V119)
+    "directions", "coordinatorNote", "deadline")
 
   /** Left out of a creation's entry: every new round starts in the same state. */
   private val Lifecycle = Set("active", "status")
@@ -118,7 +120,11 @@ object RoundChanges {
       "distribution" -> JsNumber(r.distribution),
       "active" -> JsBoolean(r.active),
       "status" -> text(r.status),
-      TrackField -> text(r.track)
+      TrackField -> text(r.track),
+      "directions" -> text(r.directions),
+      "coordinatorNote" -> text(r.coordinatorNote),
+      // a date as ISO 8601 (yyyy-MM-dd): no time, no timezone
+      "deadline" -> r.deadline.fold[JsValue](JsNull)(d => JsString(d.toString))
     )
   }
 

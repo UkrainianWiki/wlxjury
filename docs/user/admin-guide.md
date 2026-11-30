@@ -95,6 +95,7 @@ Now on [Running the judging](rounds.md), [Creating and changing a round](round-c
 - <a id="a-round-jurors"></a><a id="choosing-the-jurors"></a>[Choosing the jurors](round-jurors.md#a-round-jurors)
 - <a id="a-distribute-new-files"></a><a id="distributing-new-files"></a>[Distributing new files](round-files.md#a-distribute-new-files)
 - <a id="a-edit-round"></a><a id="changing-a-round"></a>[Changing a round](round-create.md#a-edit-round)
+- <a id="a-round-details"></a>[Directions, coordinator note and deadline](round-create.md#a-round-details)
 - <a id="a-image-check"></a>[Checking a round's images](round-create.md#a-image-check)
 - <a id="a-tracks"></a><a id="tracks"></a>[Tracks](tracks.md#a-tracks)
 - <a id="a-score-rule"></a><a id="the-file-score"></a>[The file score](scoring.md#a-score-rule)

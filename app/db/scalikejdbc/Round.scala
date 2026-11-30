@@ -83,7 +83,13 @@ case class Round(
     status: Option[String] = None,
     // its manual track label (V115, round lineage §2.3, decision 4): None is the automatic track
     // (services.RoundLineage); "Main" puts its track in the Main group
-    track: Option[String] = None
+    track: Option[String] = None,
+    // its directions for jurors and its coordinator note (V119): plain text, None for none; the
+    // note is shown only to those who see the round's organisation info (User.canViewOrgInfo)
+    directions: Option[String] = None,
+    coordinatorNote: Option[String] = None,
+    // its informational deadline (V119): a date only, no time or timezone; it blocks nothing
+    deadline: Option[java.time.LocalDate] = None
 ) extends HasId {
 
   /** The round's state ([[Round.Status]]): the stored one, or for a round without one (created by
@@ -369,6 +375,17 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       else l.substring(0, l.offsetByCodePoints(0, TrackMaxLength)).trim
     }
 
+  /** The longest directions or coordinator note (V119), in UTF-16 code units after [[detailText]]'s
+    * line break normalization: what a textarea's `maxlength` counts, so the browser and the form agree.
+    */
+  val DetailsMaxLength = 2000
+
+  /** A directions or coordinator note text as stored (V119): plain text, its line breaks as LF (a
+    * browser posts CR LF), trimmed; None if empty.
+    */
+  def detailText(text: Option[String]): Option[String] =
+    text.map(_.replace("\r\n", "\n").replace('\r', '\n').trim).filter(_.nonEmpty)
+
   /** Round ids stored comma-separated (`previous`, `exclude_rounds`); a part that is no id is skipped. */
   def parseIds(stored: Option[String]): Seq[Long] =
     stored.map(_.split(",").toSeq.flatMap(s => s.trim.toLongOption)).getOrElse(Nil)
@@ -422,7 +439,10 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       averageRule = AverageRule.fromStored(rs.stringOpt(c.averageRule)),
       worstMark = rs.booleanOpt(c.worstMark).getOrElse(false),
       status = rs.stringOpt(c.status),
-      track = Round.trackLabel(rs.stringOpt(c.track))
+      track = Round.trackLabel(rs.stringOpt(c.track)),
+      directions = rs.stringOpt(c.directions),
+      coordinatorNote = rs.stringOpt(c.coordinatorNote),
+      deadline = rs.localDateOpt(c.deadline)
     ).withFixedCategories
 
   def create(round: Round)(implicit session: DBSession = AutoSession): Round = {
@@ -470,7 +490,11 @@ object Round extends RoundRepo with CRUDMapper[Round] {
           column.status -> status,
           column.column("status_changed_at") -> ZonedDateTime.now,
           // its manual track label (V115), if the form gave one
-          column.track -> Round.trackLabel(round.track)
+          column.track -> Round.trackLabel(round.track),
+          // its directions, coordinator note and deadline (V119), if the form gave them
+          column.directions -> Round.detailText(round.directions),
+          column.coordinatorNote -> Round.detailText(round.coordinatorNote),
+          column.deadline -> round.deadline
         )
     }.updateAndReturnGeneratedKey()
 
@@ -506,6 +530,24 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     val label = trackLabel(track, mainNames)
     sql"""UPDATE round SET track = $label, created_at = created_at
           WHERE id = $id AND NOT (track <=> $label)""".update() > 0
+  }
+
+  /** The round's directions for jurors, its coordinator note and its informational deadline (V119),
+    * set on the round form for a new or an existing round at any time, whatever its state, also while
+    * its jurors vote (round editing parity plan, R2): the texts as [[detailText]] stores them, the
+    * deadline a date. The texts are compared byte for byte (their columns are utf8mb4_general_ci, which
+    * would take a change of case alone for no change and skip it). `created_at` set to itself, as every
+    * writer of the row does (production's has ON UPDATE CURRENT_TIMESTAMP, V86).
+    *
+    * @return whether any stored value changed
+    */
+  def setDetails(id: Long, directions: Option[String], coordinatorNote: Option[String],
+      deadline: Option[java.time.LocalDate])(implicit session: DBSession = AutoSession): Boolean = {
+    val (d, n) = (detailText(directions), detailText(coordinatorNote))
+    sql"""UPDATE round SET directions = $d, coordinator_note = $n, deadline = $deadline, created_at = created_at
+          WHERE id = $id AND NOT ((BINARY directions) <=> $d AND (BINARY coordinator_note) <=> $n
+            AND deadline <=> $deadline)"""
+      .update() > 0
   }
 
   /** The rating type of a round being set up (#184: in review, nothing distributed, no later round

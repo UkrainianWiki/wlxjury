@@ -74,6 +74,9 @@ object RoundFormErrors {
   def labelKey(field: String, form: Form[_]): Option[String] = base(field) match {
     case "name"              => Some("round.name.optional")
     case "trackLabel"        => Some("round.track.label")
+    case "directions"        => Some("round.directions.label")
+    case "coordinatorNote"   => Some("round.coordinator.note.label")
+    case "deadline"          => Some("round.deadline.field")
     case "previousRound"     => Some("previous.round")
     case "minJurors"         => Some("selected.by.at.least.x.jurors")
     case "topBinaryOrder"    => Some("top.images.binary.order")

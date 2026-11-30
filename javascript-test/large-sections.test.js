@@ -107,6 +107,27 @@ describe("a section's state", () => {
         expect(isOpen("large-next")).toBe(false);
     });
 
+    test("is neither restored nor kept for a transient section (the round's directions)", () => {
+        // the side column with the round's section first, as large/sideSection renders it with remember = false
+        document.body.innerHTML = column("rated-own.html");
+        document.querySelector(".large-side").insertAdjacentHTML("afterbegin",
+            '<section class="large-section"><button type="button" class="large-section-toggle" data-bs-toggle="collapse"' +
+            ' data-bs-target="#large-round-details" aria-expanded="true" aria-controls="large-round-details"' +
+            ' data-large-section="large-round-details" data-large-section-transient>About this round</button>' +
+            '<div id="large-round-details" class="collapse show">Deadline</div></section>');
+        localStorage.setItem(PREFIX + "large-round-details", "closed");
+        restore(document);
+        expect(isOpen("large-round-details")).toBe(true);
+        toggle("large-round-details").click();
+        expect(localStorage.getItem(PREFIX + "large-round-details")).toBe("closed"); // the old value, not written again
+        localStorage.removeItem(PREFIX + "large-round-details");
+        toggle("large-round-details").click();
+        expect(localStorage.getItem(PREFIX + "large-round-details")).toBeNull();
+        // the other sections are still kept
+        toggle("large-next").click();
+        expect(localStorage.getItem(PREFIX + "large-next")).toBe("open");
+    });
+
     test("isn't applied twice to a column already restored", () => {
         load();
         localStorage.setItem(PREFIX + "large-info", "closed");

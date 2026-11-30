@@ -95,6 +95,14 @@ object UiShotsServer {
       sql"UPDATE images SET author = $coiAccount WHERE page_id = $coiPage".update()
       db.scalikejdbc.User.setWikiAccount(coiJuror, Some(coiAccount))
     }
+    // the rated round's directions for jurors, coordinator note and informational deadline (V119): the
+    // browser tests' pages of it (the accessibility tour's large view, large-side.spec.js's organizer
+    // view, the galleries) render their section. Not for the guides' screenshots, which show the
+    // rounds as before
+    if (!sys.props.get("ui.images").contains("docs"))
+      db.scalikejdbc.Round.setDetails(f.roundRatingId,
+        Some("Rate the photograph, not the monument's fame.\nUse the whole scale: 1 is weak, 5 is excellent."),
+        Some("Set up from the regional lists; results due to the national jury."), Some(java.time.LocalDate.of(2026, 12, 15)))
     // the browser tests (browser-test/): jurors with files in both rounds, each engine voting
     // as its own juror and signing in and out as another, so engines may share one server
     val listedJurors = f.jurorsIn(Some(f.roundBinaryId)).filter(j => f.roundsOf(j._1).contains(f.roundRatingId)).take(8)

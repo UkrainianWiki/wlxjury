@@ -92,6 +92,8 @@ class RoundReviewController @Inject() (
             jobTitle = job.map(roundsService.jobTitle),
             mayDistribute = mayDistribute(user, round) && round.inReview && !job.exists(_.isActive),
             mayEdit = mayDistribute(user, round),
+            // its coordinator note (V119): for those who see the round's organisation info
+            showNote = user.canViewOrgInfo(round),
             roundJurors = User.distributionJurors(round.getId).sortBy(_.getId),
             prevChanged = mainView && round.inReview && RoundService.prevChanged(round),
             reapplied = lastFill.filter(RoundDistributionHandler.reapplyMode).map { j =>
@@ -424,7 +426,9 @@ final case class RoundReview(
     /** The contest's files (step 2's heading), if it is being set up. */
     contestFiles: Long = 0L,
     source: Option[services.distribution.RoundSourceSnapshot.Summary] = None,
-    listLeftOut: Option[ListLeftOut] = None
+    listLeftOut: Option[ListLeftOut] = None,
+    /** The viewer sees the round's organisation info ([[User.canViewOrgInfo]]): its coordinator note. */
+    showNote: Boolean = false
 ) {
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
 }

@@ -107,6 +107,10 @@
                                         @snippets.roundSource(source)
                                     </div>
                                 }
+                                @* its informational deadline (V119): a date, the same for everyone; it blocks nothing *@
+                                @for(d <- round.deadline) {
+                                    <div class="small round-deadline" data-round="@round.getId"><i class="bi bi-calendar-event" aria-hidden="true"></i> @Messages("round.deadline.label") <time datetime="@d.toString">@d.toString</time></div>
+                                }
                                 @* a previous round that no longer exists: with none left the round is a root of
                                    its own track; with some left, it is placed by them alone *@
                                 @for(l <- lineage; gone <- l.missingPrevious.get(round.getId)) {
