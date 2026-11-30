@@ -86,7 +86,16 @@ The Back tests run in the routeless browser (practices §10.3). On the large vie
   `no-store` or without it; with `WLX_CHROMIUM_BFCACHE=off` it shows the stored one. While U23
   stands the tests assert it there (`pageshow` with `persisted`, the old vote shown, a fresh load
   showing the stored one, a `U23` annotation), so they fail once Chromium stops restoring the
-  stale page.
+  stale page. Chromium restores a `no-store` page only if no HttpOnly cookie changed after it
+  loaded (`CacheControlNoStoreHTTPOnlyCookieModified`), and the server refreshes a session on a
+  page response once its `last_seen` is 5 minutes old (`wlxjury.session.touchMinutes`). Each test's
+  context comes from the sign-in's saved session, so a large view loaded 5 minutes after the
+  sign-in set the cookie and was never restored (a CI run's late tests). So the test's context
+  refreshes the session with a request of its own (`context.request`, which shares the pages'
+  cookies) before the page loads, and the test fails, naming the response and the cookie, if a
+  response from the load to Back gives a cookie a value (the vote's redirect clearing a flash
+  cookie the browser doesn't have changes nothing). To reproduce: `npx playwright test --project=setup-chromium`, wait more than
+  5 minutes, then `npx playwright test tests/voting.spec.js --project=chromium --no-deps`.
 - **WebKit (Windows):** the tests pass without `no-store` too, so Back after a vote in Safari
   stays a manual check ([release checklist](../deployment.md#release-checklist)).
 

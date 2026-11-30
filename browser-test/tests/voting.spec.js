@@ -12,6 +12,9 @@
 // pressure, as in a full parallel run on a busy 16 GB Windows host, do they check the reloaded
 // page instead, as in the other engines (U23 annotated "not checked", the reasons on the
 // console); on CI, or for any other reason, they fail, with Chromium's reasons in the message.
+// Before the large view loads, its context refreshes the saved session (largeView): a session
+// refreshed by the page's own response, once 5 minutes old, changed the HttpOnly cookie and kept
+// Chromium from restoring the page; from the load to Back no response may give a cookie a value.
 // Each engine votes as its own juror (lib/server.js), so the engines can share a server; each
 // test reads the file's vote first and casts one that changes it, so a rerun votes again.
 import AxeBuilder from '@axe-core/playwright';
@@ -89,6 +92,12 @@ async function expectBackShowsVote(page, url, read, expected, before, browserNam
   await expect(page).toHaveURL(url);
   let restored = false;
   if (browserName === 'chromium') {
+    // no cookie given a value from the load to Back (largeView refreshed the session first): a
+    // changed HttpOnly cookie would keep Chromium from restoring the page, whatever U23 is
+    const writes = cookieWrites.get(page);
+    await Promise.all(writes.pending);
+    expect(writes.set, 'no response from the large view\'s load to Back gives a cookie a value (Chromium restores no '
+      + 'no-store page after a changed HttpOnly cookie: CacheControlNoStoreHTTPOnlyCookieModified)').toEqual([]);
     // not restored: Chromium's reasons (largeView's CDP session) in the message
     let outcome;
     await expect.poll(async () => {
@@ -120,9 +129,22 @@ async function expectBackShowsVote(page, url, read, expected, before, browserNam
 /** Chromium's reasons for not restoring a page from the back/forward cache, by page (CDP). */
 const notRestored = new WeakMap();
 
-/** The juror's large view of `url`, in the routeless browser. */
+/** The responses that give a cookie a value, by page, from the large view's load on: { set, pending }. */
+const cookieWrites = new WeakMap();
+
+/** The juror's large view of `url`, in the routeless browser, its session refreshed first. */
 async function largeView(routelessAs, url, browserName) {
   const context = await routelessAs('juror');
+  // The saved session (auth.setup.js) is as old as the sign-in: once its last_seen is 5 minutes
+  // old (wlxjury.session.touchMinutes), the next page response refreshes it, a Set-Cookie of the
+  // HttpOnly session cookie (modules.SessionLifetimeFilter). Chromium restores a no-store page
+  // from its back/forward cache only if no HttpOnly cookie changed since it loaded
+  // (CacheControlNoStoreHTTPOnlyCookieModified), so a large view loaded 5 minutes after the
+  // sign-in, as late in a CI run, was never restored. A request of the context's own (its
+  // cookies are the pages') takes the refresh first; a page GET to the server
+  // (Secured.isPageRequest: no Sec-Fetch-Mode, no X-Requested-With).
+  const refreshed = await context.request.get(url, { maxRedirects: 0 });
+  expect(refreshed.status(), 'the session refreshed by a request of the context').toBe(200);
   // each pageshow: persisted is true for a page the back/forward cache brought back
   await context.addInitScript(() => {
     window.addEventListener('pageshow', (e) => { window.wlxPageshow = { persisted: e.persisted }; });
@@ -133,6 +155,15 @@ async function largeView(routelessAs, url, browserName) {
     await cdp.send('Page.enable');
     cdp.on('Page.backForwardCacheNotUsed', (e) => notRestored.set(page, e.notRestoredExplanations.map((r) => r.reason)));
   }
+  const writes = { set: [], pending: [] };
+  cookieWrites.set(page, writes);
+  // a cookie given a value, by name (a value may be a session); not one cleared with an empty
+  // value, as the vote's redirect clears a flash cookie the browser doesn't have (no change)
+  page.on('response', (r) => writes.pending.push(r.headerValue('set-cookie').then((value) => {
+    const names = (value || '').split('\n').map((c) => /^\s*([^=;]+)=([^;]*)/.exec(c))
+      .filter((m) => m && m[2].trim() !== '').map((m) => m[1].trim());
+    if (names.length) writes.set.push(`${r.request().method()} ${new URL(r.url()).pathname}: ${names.join(', ')}`);
+  }, () => {})));
   await page.goto(url);
   return page;
 }
