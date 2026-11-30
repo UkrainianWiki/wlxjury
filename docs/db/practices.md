@@ -323,7 +323,9 @@ and a lease (`owner`, `heartbeat_at`). A `JobHandler` per kind does the steps:
 `round_distribution` (`services.distribution.RoundDistributionHandler`, the single fill path for
 a new round, a resubmit and "Distribute new files"), `round_image_check`
 (`RoundImageCheckHandler`: repairs `round_image` against the votes, a round's by its admins or
-every round's and the criteria rates of no vote by root), and the import jobs. A round being
+every round's and the criteria rates of no vote by root), `round_source_preview`
+(`RoundSourcePreviewHandler`: a distributed round's source or filter change previewed, read only, with
+its own dedupe key, R2b), and the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the
@@ -402,6 +404,10 @@ other order, and a save and a fill of one round never run together (the round's 
 active job). Recording first uploads (the resolve step, an import, "Add files", the backfill) locks
 only `images` rows, in page order and in one set with the files the step locks anyway, before it
 inserts any, never the files' rounds: upload facts are not round membership.
+A source preview (R2b, `round_source_preview`, no list yet) writes nothing but its job: its steps
+lock only their own `job` row and read plainly; its POST cancels an earlier failed preview in its own
+transaction (`job`) and then queues in another: `round`, then the job's insert, as a distribution's
+queueing does.
 Accounts (the account join plan's J-2): `users` (ascending id) → `user_contest`,
 `account_token` come before `round` in a transaction that holds both (an account join's step,
 `AccountJoinHandler`, and the retirement it ends with, `AccountRetirement.retireIn`): `job` →

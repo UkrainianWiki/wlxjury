@@ -29,6 +29,9 @@
     @for(source <- r.source) {
         <p id="round-review-source">
             @snippets.roundSource(source)
+            @* R2b: a distributed round's "Edit source and filters…" (routes.RoundSourcePreviewController.edit, for
+               the users Secured.realAdminOf lets in) goes here, beside its source, in the release whose R4 can apply
+               the change: no link before (R2b plan, decision 2) *@
         </p>
     }
 

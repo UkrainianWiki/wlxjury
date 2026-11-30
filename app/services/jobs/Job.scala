@@ -174,6 +174,24 @@ object JobJdbc {
           AND JSON_VALUE(params, '$$.mode') = $mode $version ORDER BY id DESC LIMIT 1""".map(extract).single()
   }
 
+  /** Whether the subject has a job of the kind whose params' `mode` isn't `exceptMode` (none counts) that ran
+    * after `sinceMillis` (epoch milliseconds, the database's clock): created after then, queued or running now
+    * (a Retry clears `finished_at` and queues it again), or finished after then; with `newerThan`, also any job
+    * with a higher id than that one, whatever its times. Whatever its id otherwise: an older job retried or
+    * resumed since counts. One existence query on the job subject index, no limit (the source preview's "a
+    * fill since", [[services.distribution.SourcePreview.staleness]]).
+    */
+  def ranSince(kind: String, subjectType: String, subjectId: Long, exceptMode: String, sinceMillis: Long,
+      newerThan: Option[Long])(implicit session: DBSession = AutoSession): Boolean = {
+    val at = BigDecimal(sinceMillis) / 1000
+    val newer = newerThan.fold(sqls"")(id => sqls"id > $id OR")
+    sql"""SELECT 1 FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND NOT (JSON_VALUE(params, '$$.mode') <=> $exceptMode)
+          AND ($newer created_at > FROM_UNIXTIME($at) OR status IN (${JobStatus.active.toSeq})
+               OR finished_at > FROM_UNIXTIME($at)) LIMIT 1"""
+      .map(_ => ()).single().isDefined
+  }
+
   /** The latest job with the dedupe key, active or not (e.g. the latest all-rounds image check). Only for jobs of no contest: with
     * `contest_id IS NULL` the contest index narrows the scan (no index covers `dedupe_key`).
     */

@@ -274,6 +274,34 @@ object VoteJdbc extends CRUDMapper[Vote] {
     sql"""SELECT 1 FROM vote WHERE round_id = $roundId AND ${VoteSql.positive(VoteSql.bare)} AND deleted_at IS NULL LIMIT 1"""
       .map(_.int(1)).single().isDefined
 
+  /** Of `pageIds`, the round's files with work recorded (R2b plan §4): a cast vote (`rate <> 0`, in
+    * `vote` or aside in `vote_aside`), or, `criteria`, a criteria mark above 0 on a vote whose own rate
+    * is 0 (partly rated: voted). A row of rate 0 without marks is an open task, not work. Plain reads,
+    * each by the `(round_id, page_id, rate)` indexes; the caller gives at most one window of files.
+    */
+  def workRecorded(roundId: Long, pageIds: Seq[Long], criteria: Boolean)(implicit session: DBSession): Set[Long] =
+    if (pageIds.isEmpty) Set.empty
+    else {
+      val cast = sql"""SELECT DISTINCT page_id FROM vote WHERE round_id = $roundId AND page_id IN ($pageIds) AND rate <> 0"""
+        .map(_.long(1)).list()
+      val aside = sql"""SELECT DISTINCT page_id FROM vote_aside WHERE round_id = $roundId AND page_id IN ($pageIds) AND rate <> 0"""
+        .map(_.long(1)).list()
+      val marked = if (!criteria) Nil
+        else sql"""SELECT DISTINCT v.page_id FROM vote v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
+                   WHERE v.round_id = $roundId AND v.page_id IN ($pageIds) AND v.rate = 0 AND cr.rate > 0"""
+          .map(_.long(1)).list()
+      (cast ++ aside ++ marked).toSet
+    }
+
+  /** The round's vote rows of `pageIds`, by file: (open tasks, rate 0; cast votes, rate other than 0).
+    * The source preview's lists of removals show them (R2b plan §4).
+    */
+  def taskCounts(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, (Int, Int)] =
+    if (pageIds.isEmpty) Map.empty
+    else sql"""SELECT page_id, SUM(rate = 0), SUM(rate <> 0) FROM vote WHERE round_id = $roundId AND page_id IN ($pageIds)
+               GROUP BY page_id"""
+      .map(rs => rs.long(1) -> (rs.int(2), rs.int(3))).list().toMap
+
   /** Whether the round has a vote below 0 (a yes/no round's no, a rated round's ✗): one read of
     * the (round_id, rate) index. The CSV's legend of a rated round whose option was turned off.
     */

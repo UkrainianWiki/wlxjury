@@ -227,8 +227,7 @@ class RoundService @Inject() (
     // checks for its active job under the round's lock (RoundConflicts.disqualify). And the rounds
     // it leaves out and those leaving it out (V95), in one id order: two such rounds queued at once
     // take turns here, so the second sees the first's job (checked below)
-    val excluders = Round.findByContest(round.contestId)
-      .filter(r => !r.id.contains(round.getId) && r.excludeRounds.contains(round.getId)).flatMap(_.id)
+    val excluders = services.RoundLineage.excluders(round, Round.findByContest(round.contestId)).flatMap(_.id)
     Round.lock(round.previousIds ++ round.excludeRounds ++ excluders :+ round.getId)
     // read under that lock: in review still, with no job (checked next)
     if (requireInReview && !Round.findById(round.getId).exists(_.inReview)) throw NotInReviewRefused
@@ -253,24 +252,8 @@ class RoundService @Inject() (
     // who queued it (round lineage §2.6); a round in review stays `paused`, its distribute too (the
     // two-step plan's §4); under the round's lock, taken above
     if (completingCreation && !distribute && !fromReview) Round.setStatus(round.getId, Round.Status.Draft, createdBy)
-    // the top-N's order and the rejected-by filter only where they apply: from a yes/no
-    // previous round, and the rejected-by from a rated one without criteria too (its ✗, whether
-    // its option is on now or not): from any such previous round, as the job and the form have it
+    // the previous rounds' rules and rating, read under their lock (RoundService.distributionSettings)
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
-    val binaryPrevious = previous.exists(_.isBinary)
-    val rejectingPrevious = previous.exists(_.rejects)
-    // the rule a rated previous round scores its files by (V90), read under its lock: the
-    // distribution ranks and filters by this one, whatever the round's rule is changed to later
-    val prevAverageRule = round.previousIds.headOption.flatMap(id => previous.find(_.id.contains(id)))
-      .filterNot(_.isBinary).map(_.averageRule.param)
-    // and each rated previous round's, by its id: a file of one of them is scored by that
-    // round's rule (triage R196-1; RoundDistributionHandler.jobAverageRules)
-    val prevAverageRules = JsObject(previous.filterNot(_.isBinary).flatMap(p => p.id.map(id =>
-      id.toString -> JsString(p.averageRule.param))))
-    val topOrder = round.topImages.filter(_ => binaryPrevious).map(_ => round.topOrderParam)
-    // "only" whatever the sources, as the job applies it (the form refuses a filter without one)
-    val rejectedBy = round.rejectedByFilter.filter(_ =>
-      rejectingPrevious || (previous.nonEmpty && round.prevRejectedMode == org.intracer.wmua.RejectedMode.Only))
     val sourceVersion = if (listOnly || distribute) None else DistributionSource.currentSource(round.getId)
     val sourceId = sourceVersion.collect { case (id, "list") => id }
     jobs.enqueue(
@@ -294,29 +277,7 @@ class RoundService @Inject() (
           // for the record: the job reads the round, whose settings don't change once created;
           // but prevAverageRule(s) and prevRejectedMode, which the job reads from here
           // (RoundDistributionHandler.context)
-          "settings" -> Json.obj(
-            "previous" -> round.previous,
-            "distribution" -> round.distribution,
-            "prevSelectedBy" -> round.selectedByFilter,
-            "prevRejectedBy" -> rejectedBy,
-            "prevRejectedMode" -> rejectedBy.map(_ => round.prevRejectedMode.param),
-            "prevMinAvgRate" -> round.prevMinAvgRate,
-            "topImages" -> round.topImages,
-            "topBinaryOrder" -> topOrder,
-            "prevAverageRule" -> prevAverageRule,
-            "prevAverageRules" -> prevAverageRules,
-            "regions" -> round.regions,
-            "monuments" -> round.monuments,
-            "category" -> round.category,
-            "excludeCategory" -> round.excludeCategory,
-            "categoryClause" -> round.categoryClause,
-            "minMpx" -> round.minMpx,
-            "minImageSize" -> round.minImageSize,
-            "mediaType" -> round.mediaType,
-            "specialNomination" -> round.specialNomination,
-            // "Leave out files that are in round(s)" (V95); the job reads the round's
-            "excludeRounds" -> round.excludeRounds
-          )
+          "settings" -> RoundService.distributionSettings(round, previous)
         ) ++ sourceId.fold(Json.obj())(id => Json.obj("sourceId" -> id)) ++
           sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) } ++ (if (titles.isEmpty) Json.obj()
               else Json.obj("titles" -> titles, "titleCount" -> titles.size, "listOnly" -> listOnly)),
@@ -614,14 +575,7 @@ class RoundService @Inject() (
         // a list round whose creation's fill failed: not in review, but its list may be checked and
         // applied again (its creation completes as a re-apply's fill does, held in review)
         val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)
-        val u = updated
-        val merged = stored.copy(previous = u.previous, prevSelectedBy = u.prevSelectedBy,
-          prevRejectedBy = u.prevRejectedBy, prevRejectedMode = u.prevRejectedMode, prevMinAvgRate = u.prevMinAvgRate,
-          category = u.category, excludeCategory = u.excludeCategory, categoryClause = u.categoryClause,
-          regions = u.regions, minImageSize = u.minImageSize, minMpx = u.minMpx, monuments = u.monuments,
-          topImages = u.topImages, topBinaryOrder = u.topBinaryOrder, specialNomination = u.specialNomination,
-          mediaType = u.mediaType, excludeRounds = u.excludeRounds)
-        val canonical = merged.withFixedCategories.withCanonicalCategoryRule
+        val canonical = RoundService.withFilters(stored, updated).withFixedCategories.withCanonicalCategoryRule
         // previous rounds of its contest, one rating (refused by a requirement, which the form shows)
         val prevRounds = RoundDistributionHandler.previousRounds(canonical)
         // as at creation, only rounds created before it: never itself, nor a round taking files from it
@@ -767,6 +721,83 @@ class RoundService @Inject() (
 
 object RoundService {
   final case class SourceRefused() extends RuntimeException
+
+  /** `stored` with the settings that choose a round's files taken from `edited` ([[Round.updateFilters]]'
+    * columns), the rest kept: the merge of "Re-apply filters", of the source preview of a distributed
+    * round (R2b, [[services.distribution.SourcePreview]]) and of applying such a change (R4). Not
+    * "Leave out conflicts of interest", the jurors or the rating, which keep their own actions.
+    */
+  def withFilters(stored: Round, edited: Round): Round =
+    stored.copy(previous = edited.previous, prevSelectedBy = edited.prevSelectedBy,
+      prevRejectedBy = edited.prevRejectedBy, prevRejectedMode = edited.prevRejectedMode,
+      prevMinAvgRate = edited.prevMinAvgRate, category = edited.category, excludeCategory = edited.excludeCategory,
+      categoryClause = edited.categoryClause, regions = edited.regions, minImageSize = edited.minImageSize,
+      minMpx = edited.minMpx, monuments = edited.monuments, topImages = edited.topImages,
+      topBinaryOrder = edited.topBinaryOrder, specialNomination = edited.specialNomination,
+      mediaType = edited.mediaType, excludeRounds = edited.excludeRounds)
+
+  /** The settings a distribution job records with its params (`params.settings`): for the record, and
+    * the previous rounds' rules and rejected-by mode, which the job reads from here
+    * ([[RoundDistributionHandler.jobAverageRules]], [[RoundDistributionHandler.jobRejectedMode]]).
+    * `previous`: the round's previous rounds, read by the caller (under their lock, when queueing).
+    * The top-N's order and the rejected-by filter only where they apply: from a yes/no previous
+    * round, and the rejected-by from a rated one without criteria too (its ✗, whether its option is
+    * on now or not): from any such previous round, as the job and the form have it.
+    */
+  def distributionSettings(round: Round, previous: Seq[Round]): JsObject = {
+    val binaryPrevious = previous.exists(_.isBinary)
+    val rejectingPrevious = previous.exists(_.rejects)
+    // the rule a rated previous round scores its files by (V90): the distribution ranks and filters by
+    // this one, whatever the round's rule is changed to later
+    val prevAverageRule = round.previousIds.headOption.flatMap(id => previous.find(_.id.contains(id)))
+      .filterNot(_.isBinary).map(_.averageRule.param)
+    // and each rated previous round's, by its id: a file of one of them is scored by that round's rule
+    // (triage R196-1; RoundDistributionHandler.jobAverageRules)
+    val prevAverageRules = JsObject(previous.filterNot(_.isBinary).flatMap(p => p.id.map(id =>
+      id.toString -> JsString(p.averageRule.param))))
+    val topOrder = round.topImages.filter(_ => binaryPrevious).map(_ => round.topOrderParam)
+    // "only" whatever the sources, as the job applies it (the form refuses a filter without one)
+    val rejectedBy = round.rejectedByFilter.filter(_ =>
+      rejectingPrevious || (previous.nonEmpty && round.prevRejectedMode == org.intracer.wmua.RejectedMode.Only))
+    Json.obj(
+      "previous" -> round.previous,
+      "distribution" -> round.distribution,
+      "prevSelectedBy" -> round.selectedByFilter,
+      "prevRejectedBy" -> rejectedBy,
+      "prevRejectedMode" -> rejectedBy.map(_ => round.prevRejectedMode.param),
+      "prevMinAvgRate" -> round.prevMinAvgRate,
+      "topImages" -> round.topImages,
+      "topBinaryOrder" -> topOrder,
+      "prevAverageRule" -> prevAverageRule,
+      "prevAverageRules" -> prevAverageRules,
+      "regions" -> round.regions,
+      "monuments" -> round.monuments,
+      "category" -> round.category,
+      "excludeCategory" -> round.excludeCategory,
+      "categoryClause" -> round.categoryClause,
+      "minMpx" -> round.minMpx,
+      "minImageSize" -> round.minImageSize,
+      "mediaType" -> round.mediaType,
+      "specialNomination" -> round.specialNomination,
+      // "Leave out files that are in round(s)" (V95); the job reads the round's
+      "excludeRounds" -> round.excludeRounds
+    )
+  }
+
+  /** The settings that decide which files a round has, canonical (R2b plan §5): a distribution's
+    * ([[distributionSettings]]) plus "Leave out conflicts of interest" and the file source's mode,
+    * which those lack (the first changes the preview's conflict-of-interest category). Sets are kept
+    * in one order (the rounds left out sorted; the regions as the fill reads them, [[Round.regionIds]]: split
+    * on commas, nothing trimmed or dropped, then sorted), so the same settings always give the same text and
+    * settings that filter differently never do. The source preview's job params and its fingerprint use this one
+    * definition ([[services.SettingsHash.of]]).
+    */
+  def canonicalSettings(round: Round, previous: Seq[Round], sourceMode: Option[String]): JsObject = {
+    val regions = round.regions.map(_ => round.regionIds.distinct.sorted)
+    SettingsHash.canonical(distributionSettings(round, previous) ++
+      Json.obj("excludeRounds" -> round.excludeRounds.distinct.sorted, "regions" -> regions,
+        "excludeCoi" -> round.excludeCoi, "sourceMode" -> sourceMode)).as[JsObject]
+  }
 
   /** The numbers of a round's statistics (the statistics page, the edit page's stat table, GraphQL's
     * `roundStat`): each juror's votes by rate, the round's files, a binary round's files by rate.

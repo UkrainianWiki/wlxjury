@@ -495,6 +495,30 @@ object RoundImageJdbc {
       }.sum
     }
 
+  /** A row of the round as the source preview classifies it ([[previewWindow]]): its file, status, how
+    * it was added, and whether its image is marked deleted on Commons (`images.deleted_at`).
+    */
+  final case class PreviewRow(pageId: Long, status: String, addedHow: String, imageDeleted: Boolean)
+
+  /** The next window after `cursor`, by page id, of the round's rows, whatever their status, with
+    * whether each file's image is marked deleted (R2b plan §4, pass B): a keyset over the primary key
+    * `(round_id, page_id)`, each row joined to its image by its key. Plain reads, no lock.
+    */
+  def previewWindow(roundId: Long, cursor: Long, limit: Int)(implicit session: DBSession): Seq[PreviewRow] =
+    sql"""SELECT ri.page_id, ri.status, ri.added_how, i.deleted_at IS NOT NULL
+          FROM round_image ri JOIN images i ON i.page_id = ri.page_id
+          WHERE ri.round_id = $roundId AND ri.page_id > $cursor
+          ORDER BY ri.page_id LIMIT $limit"""
+      .map(rs => PreviewRow(rs.long(1), rs.string(2), rs.string(3), rs.boolean(4))).list()
+
+  /** How the round's rows of `pageIds` were added (`added_how`), by file: the preview page marks the older
+    * rows (`legacy`, `repair`) in its lists.
+    */
+  def addedHowOf(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, String] =
+    if (pageIds.isEmpty) Map.empty
+    else sql"SELECT page_id, added_how FROM round_image WHERE round_id = $roundId AND page_id IN ($pageIds)"
+      .map(rs => rs.long(1) -> rs.string(2)).list().toMap
+
   /** The round's files, whatever their status: those with votes moved aside too. */
   def countAll(roundId: Long)(implicit session: DBSession = AutoSession): Long =
     sql"SELECT COUNT(*) FROM round_image WHERE round_id = $roundId".map(_.long(1)).single().getOrElse(0L)

@@ -140,6 +140,65 @@ No statistics visibility control (no use case yet).
 
 **Accept when:** an organizer can update directions and the deadline while jurors continue voting. A file-change preview leaves membership and tasks untouched. An old preview cannot authorize the removal of a file that has since received a vote.
 
+**As built (R2b PR 1).** The preview of a source or filter change on a distributed round, for every source
+but a pasted list, with no migration, as decided in
+[2026-11-30-round-source-preview.md](2026-11-30-round-source-preview.md) (its §9 PR 1 row and the UI row):
+
+- **No link yet** (decision 2): the routes `GET /admin/rounds/:id/source/edit`, `POST /admin/rounds/:id/source/preview`
+  and `GET /admin/rounds/:id/source/preview/:jobId` exist and the specs reach them; the round form and the
+  review page say in a comment where the link goes in the release whose R4 applies the change.
+- **The job:** kind `round_source_preview` (`RoundSourcePreviewHandler`), its own dedupe key, concurrency 1;
+  phases `rank` (a top-N only), `added`, `members`, each step one window in one transaction, reading plainly
+  with only its job row locked. It runs on RoundDistributionHandler's evaluator (`contextFor`,
+  `nextWindow`, `candidates` and the ranking opened as `private[distribution]`), the category files read
+  fresh per run (`freshCategoryIds`). `SourcePreview` holds the pure `Diff` accumulator, the
+  order-independent `Digest`, `Fingerprint` and `matches` (removal digests, versions and hashes only), the
+  stale signals of §5 and the categories of §4 with the D17 "replacing disqualified files" sub-count (the
+  three sub-counts keep counts and digests only; the done state keeps no ranking);
+  `computeAll` runs the same steps in one read-only session for specs and R4.
+- **Shared code:** `RoundService.withFilters` (re-apply uses it), `RoundService.distributionSettings`
+  (the job params' settings, extracted from `enqueueOrFail`) and `canonicalSettings` (with `excludeCoi`
+  and the source mode, the rounds left out and the regions in one order), hashed by `services.SettingsHash`
+  (SHA-256; that file allowlisted in `security.RawSqlSpec`), `RoundLineage.excluders` (both copies'
+  semantics kept; the page's warning leaves cancelled rounds out), `Secured.realAdminOf` (the job poll's
+  rule, now also `JobController`'s; its callers listed in `security.SeriesReachGuardSpec`),
+  `RoundController.checkCut` in the companion, the File source partial `round/edit/sourceChoice` shared with
+  the round form, and `cutList` accepting a distributed round posted from the source edit page.
+- **Gate:** the POST validates as a re-apply does, cancels the round's earlier failed preview in its own
+  transaction, then queues under the round's lock; refused while a round-key job is active; a second
+  preview while one runs shows the running one; `onRetry` refuses once a newer preview exists, and
+  otherwise starts again from the first phase (contexts read again), a fill finished before that start no
+  longer marking it out of date.
+- **Lists** are refused with `round.source.preview.list.later`; V120 and the resolve phase are PR 2.
+- **Tests:** `services.distribution.SourcePreviewSpec`:
+  - parity with re-apply as the oracle, each case with every §8 decoration (an exclusion, a disqualified
+    file, a list and a manual extra, a legacy row passing today's rules, a `deleted` row, an image marked
+    deleted, a conflict of interest) and so the three stated differences: all contest files; previous rounds
+    without a vote filter, then with one on the same round; a yes/no top-N and a rated top-N (the conflict
+    of interest found through the ranking without the author exclusion); a category source. The D17
+    replacement sub-count on an undecorated yes/no top-N, against "Count new files";
+  - the legacy row failing today's rules (decision 1);
+  - untouched: a distributed round with a previous round (rows, votes, `vote_aside`, the round and its
+    previous round's row and freeze count, the current source, the settings log, its distribution jobs);
+  - work recorded through a cast vote, a criteria mark on a vote of rate 0, and a vote in `vote_aside`;
+  - the fingerprint (a vote on an unvoted removal breaks `matches`; a vote on an unchanged file and a new
+    file don't), digests' order independence, every stale signal (newer, source, settings, fill, not
+    distributed; not a distribute, nor active to paused; a fill before a Retry not counted);
+  - the gate (busy, running, an earlier failed preview cancelled; review, being created, finalized and
+    cancelled refused) and Retry.
+
+  `services.SettingsHashSpec` (one hash for one set of settings). `controllers.RoundSourcePreviewSpec`: the
+  §6 negative list through the router (a juror, an organizer, a member with no role, an admin of a retired
+  contest, another contest's admin, a series admin below their start year, signed out; root allowed; a round
+  in review, being created, finalized or cancelled; an active round-key job; CSRF; the GETs writing nothing;
+  an organizer's page without the job's buttons), `cutList`'s flag (allowed, 409 without it, 403 for an
+  organizer, another contest's admin and a series admin without reach, 409 for a finalized or cancelled
+  round), no link. The browser spec `source-preview.spec.js`.
+- **Follow-up:** `EXPLAIN` of pass B (`RoundImageJdbc.previewWindow`: the `round_image` primary key range,
+  each row joined to `images` by its key) and of the work lookup (`VoteJdbc.workRecorded`: `page_id IN` one
+  window under `round_id`, the `(round_id, page_id, rate)` index) on the Gatling fixture, and a 50k-file
+  preview's time, are not recorded yet (db practices §3.1).
+
 ### R3. Add contest upload dates and eligibility rules (M–L)
 
 - [ ] Take up [support diagnostics D-6](2026-11-18-support-diagnostics.md#4-recommendation-and-pr-split) for first Commons upload time and provenance. Store original uploader separately from credited author. The archived model notes describe earliest revision metadata and the public Montage guide warns that updates can affect eligibility. WLX should define the rule explicitly as the first file upload so a later overwrite cannot make a timely submission late. Read first revision metadata via Commons, store timestamps in UTC and backfill in resumable batches. Keep missing metadata explicit and report its coverage.
