@@ -361,3 +361,6 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **The locked Filters (F25):** on the round form of a distributed round whose source the viewer may edit, the
   Filters' lock line says `round.filters.locked.source.edit` (change them with "Edit source and filters…" above)
   instead of `round.filters.locked` (only while waiting for review), which other locked forms keep.
+- **An admin who is a juror of the open round (F26, the source link):** `sourceEditState` gives them
+  `SourceEditState.Juror`: in place of the link, `round.source.edit.juror` (another admin, or root, changes its source
+  and filters). The rule (own votes only) is unchanged; the quorum link's half is #261's (G2).

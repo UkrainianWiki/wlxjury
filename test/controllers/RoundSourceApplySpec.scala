@@ -659,7 +659,8 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "not be offered to an organizer, an admin who is a juror of the open round, nor on a round in review or finalized" in {
+    "not be offered to an organizer, an admin who is a juror of the open round (told why), nor on a round in review " +
+      "or finalized" in {
       testDbApp { app =>
         val (open, review) = setUp()
         val r = open.getId
@@ -669,9 +670,15 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val inReview = get(app, Some("admin@example.com"), s"/admin/rounds/${review.getId}/review")
         DB.localTx(implicit s => Round.setStatus(r, Round.Status.Finalized, None))
         val finalized = get(app, Some("admin@example.com"), s"/admin/rounds/$r/review")
+        def juror(doc: Future[Result], id: String) =
+          Option(Jsoup.parse(contentAsString(doc)).getElementById(id)).map(_.text).getOrElse("")
         (status(organizer) === OK) and (contentAsString(organizer) must not(contain("/source/edit"))) and
           (status(judgingReview) === OK) and (contentAsString(judgingReview) must not(contain("/source/edit"))) and
           (status(judgingForm) === OK) and (contentAsString(judgingForm) must not(contain("/source/edit"))) and
+          // the admin who is a juror of the open round is told why (F26); the organizer, who may not edit it, isn't
+          (juror(judgingReview, "round-review-source-juror") must contain("You are a juror of this round")) and
+          (juror(judgingForm, "round-form-source-juror") must contain("another admin, or root, changes its source")) and
+          (contentAsString(organizer) must not(contain("round-review-source-juror"))) and
           (status(inReview) === OK) and (contentAsString(inReview) must not(contain("/source/edit"))) and
           (status(finalized) === OK) and (contentAsString(finalized) must not(contain("/source/edit")))
       }

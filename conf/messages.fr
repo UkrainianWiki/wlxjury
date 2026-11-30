@@ -2434,6 +2434,7 @@ help.more.apply-source = En savoir plus sur l''application d''une modification d
 help.more.apply-voted = En savoir plus sur les fichiers votés qui ne correspondent plus
 help.more.apply-reason = En savoir plus sur la raison d''une modification
 round.source.edit.link = Modifier la source et les filtres…
+round.source.edit.juror = Vous êtes juré de ce tour et n''y voyez que vos propres votes : un autre administrateur, ou root, en modifie la source et les filtres.
 round.source.preview.again = Prévisualiser à nouveau
 round.source.preview.again.help = Plus à jour : prévisualisez la même modification à nouveau, sur le tour tel qu''il est maintenant.
 round.source.apply.heading = Appliquer cette modification

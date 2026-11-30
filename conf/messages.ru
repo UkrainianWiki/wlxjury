@@ -2411,6 +2411,7 @@ help.more.apply-source = Подробнее о применении измене
 help.more.apply-voted = Подробнее о файлах с оценками, которые больше не подходят
 help.more.apply-reason = Подробнее о причине изменения
 round.source.edit.link = Изменить источник и фильтры…
+round.source.edit.juror = Вы — член жюри этого раунда и видите в нём только свои голоса: его источник и фильтры меняет другой администратор или root.
 round.source.preview.again = Просмотреть снова
 round.source.preview.again.help = Просмотр устарел: просмотрите то же изменение снова, на раунде в его нынешнем виде.
 round.source.apply.heading = Применить это изменение

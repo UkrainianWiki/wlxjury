@@ -275,7 +275,8 @@ Once a round is distributed (open or stopped for its jurors, not finalized or ca
 shows the source and the filters read only, and its **Filters** point to the link. To change them, use **Edit source and filters…** beside
 the round's source, at the top of the round form (above its fields) or on its [review
 page](round-review.md#a-review). The link is there for the contest's admins and root, not for organizers, and not for an admin who is a juror
-of the round while it is open (who sees only their own votes there).
+of the round while it is open (who sees only their own votes there: the page tells them so, and
+another admin, or root, changes the round's files).
 
 1. **Edit.** The page shows the round's **File source** and **Filters**, as for a new round. Change
    them and press **Preview the change**. The round's other settings (its name, conflicts of

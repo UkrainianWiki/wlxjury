@@ -2450,6 +2450,7 @@ help.more.apply-source = More about applying a change of files
 help.more.apply-voted = More about voted files that no longer match
 help.more.apply-reason = More about the reason for a change
 round.source.edit.link = Edit source and filters…
+round.source.edit.juror = You are a juror of this round, so you see only your own votes in it: another admin, or root, changes its source and filters.
 round.source.preview.again = Preview again
 round.source.preview.again.help = Out of date: preview the same change again, against the round as it is now.
 round.source.apply.heading = Apply this change

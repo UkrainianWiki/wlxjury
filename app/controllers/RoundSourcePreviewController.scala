@@ -491,13 +491,15 @@ object RoundSourcePreviewController {
   /** What the round form and the review page show `sessionUser` beside a distributed round's source (its contest not
     * retired): "Edit source and filters…" to those who may edit it ([[mayEditSource]]), unless the round's latest
     * source edit is half applied (F23: its form would be refused), when that is said instead, with the job and its
-    * reference (Q4). None: nothing.
+    * reference (Q4); to an admin of its contest who is a juror of the open round (who sees only their own votes in
+    * it, so may not edit it), why there is no link (F26). None: nothing.
     */
   def sourceEditState(sessionUser: User, round: Round): Option[SourceEditState] =
     if (!SourcePreview.editable(round) || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
     else if (mayEditSource(sessionUser, round))
       Some(RoundMembershipHandler.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
         SourceEditState.HalfApplied(_, services.AccountSearch.isRoot(sessionUser))))
+    else if (Secured.realAdminOf(sessionUser, Some(round.contestId))) Some(SourceEditState.Juror)
     else None
 
   /** Whether the round form and the review page offer "Edit source and filters…" to `sessionUser`
@@ -524,6 +526,8 @@ sealed trait SourceEditState
 object SourceEditState {
   /** "Edit source and filters…". */
   case object Offered extends SourceEditState
+  /** An admin of the contest who is a juror of the open round: why there is no link (F26). */
+  case object Juror extends SourceEditState
   /** The round's latest source edit failed after saving its change: said, with its job and reference, in place of
     * the link (F23, Q4: an admin asks the tool's administrators; `root` may abandon it on the Rounds page).
     */
