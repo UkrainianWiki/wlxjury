@@ -18,6 +18,9 @@
 @st = @{ v.state }
 @round = @{ v.round }
 @pageUrl(tab: String, page: Int) = @{ routes.RoundSourcePreviewController.page(round.getId, v.job.id, tab, page).url }
+@* where a job's Retry and Cancel return: this page's own GET URL, also when it was rendered by a POST (a refused
+   apply or Preview again), whose path is POST only *@
+@back = @{ if (req.method == "GET") req.uri else routes.RoundSourcePreviewController.page(round.getId, v.job.id).url }
 @mainAdmin("round.source.preview.title", user, contestId = Some(round.contestId),
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page))) {
     <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", round.number, round.description) @snippets.helpLink("edit-source")</h1>
@@ -44,7 +47,7 @@
                 <p class="mb-0" id="round-source-apply-out-of-date" role="status">@Messages("round.source.apply.state.out.of.date")@if(v.again.isDefined) { @Messages("round.source.apply.state.out.of.date.again")} else if(v.editAgain) { @Messages("round.source.apply.state.out.of.date.edit")}</p>
             } else if(!a.isDone) {
                 @if(v.mayManage && a.status != services.jobs.JobStatus.Cancelled) {
-                    @snippets.jobStatus(a, req.uri, label = Some(v.applyJobTitle),
+                    @snippets.jobStatus(a, back, label = Some(v.applyJobTitle),
                         cancellable = services.distribution.RoundMembershipHandler.cancellable(a))
                 } else {
                     <p class="mb-1" id="round-source-apply-state" role="status">@Messages(
@@ -71,7 +74,7 @@
                 }
                 @for(f <- v.followUp) {
                     @if(!f.isDone && v.mayManage) {
-                        @snippets.jobStatus(f, req.uri, label = Some(v.followUpTitle))
+                        @snippets.jobStatus(f, back, label = Some(v.followUpTitle))
                     } else {
                         <p class="mb-0" id="round-source-apply-followup" data-status="@f.status">@Messages("round.source.apply.followup") @views.JobStatusText.text(f)</p>
                     }
@@ -86,7 +89,7 @@
     @if(!v.job.isDone) {
         @if(v.mayManage) {
             <div class="card card-body p-2 mb-3" id="round-source-preview-job">
-                @snippets.jobStatus(v.job, req.uri, label = Some(v.jobTitle))
+                @snippets.jobStatus(v.job, back, label = Some(v.jobTitle))
             </div>
             <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
         } else {

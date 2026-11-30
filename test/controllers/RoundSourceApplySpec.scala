@@ -410,6 +410,30 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "on a refused apply's page, send its job's Cancel back to the preview page (a GET), not to the apply's POST" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        // an apply of the preview failed before it saved anything: its Retry and Cancel on the page
+        val job = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params,
+          state) VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
+            ${s"""{"roundId": $r, "previewJobId": $pv, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
+            '{"phase": "pause"}')""".updateAndReturnGeneratedKey())
+        // a refused POST (no reason): the page rendered by the apply's POST
+        val refused = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> " ")
+        val doc = Jsoup.parse(contentAsString(refused))
+        val returnTo = doc.select(".job-cancel input[name=returnTo]").attr("value")
+        val cancelled = post(app, Some("admin@example.com"), s"/admin/jobs/$job/cancel", "returnTo" -> returnTo)
+        val back = redirectLocation(cancelled)
+        (status(refused) === BAD_REQUEST) and (returnTo === page(r, pv)) and
+          (doc.select(".job-retry input[name=returnTo]").attr("value") === page(r, pv)) and
+          (status(cancelled) === SEE_OTHER) and (back must beSome(page(r, pv))) and
+          (status(get(app, Some("admin@example.com"), back.get)) === OK) and
+          (JobJdbc.findById(job).map(_.status) must beSome(JobStatus.Cancelled))
+      }
+    }
+
     "refuse a second apply of the same preview (409, its message, no form); one job" in {
       testDbApp { app =>
         val (open, _) = setUp()
@@ -478,7 +502,8 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val codes = dqCodes(r)
         (version must beSome) and (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
           (codes.collect { case (p, Some(_)) => p }.toSeq.sorted === Seq(1L, 2L, 5L, 6L)) and
-          (DistributionSource.currentSource(r).map(_._2) must beSome("list"))
+          // the preview's own version promoted: the round's source is exactly it
+          (DistributionSource.currentSource(r) must beSome((version.get, "list")))
       }
     }
 
