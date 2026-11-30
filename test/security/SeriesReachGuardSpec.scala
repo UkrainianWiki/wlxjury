@@ -33,6 +33,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundJurorsController.scala" -> (4, "a round's jurors"),
     "app/controllers/RoundReviewController.scala" -> (5, "round review"),
     "app/controllers/RoundSourceController.scala" -> (1, "browse a round's file list with round review visibility"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (3, "a distributed round's source preview: form and POST a " +
+      "coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with round review visibility"),
     "app/controllers/RoundConflictsController.scala" -> (3, "conflicts of interest"),
     "app/controllers/RoundImageCheckController.scala" -> (1, "a round's file check"),
     "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
@@ -52,13 +54,16 @@ class SeriesReachGuardSpec extends Specification {
 
   /** Each action that takes account reach (CA17: a real Admin row, or a contest the grant reaches). */
   private val AccountReach: Map[String, (Int, String)] = Map(
-    "app/controllers/Secured.scala" -> (2, "the permission's definition"),
+    "app/controllers/Secured.scala" -> (4, "the permission's definition; realAdminOf's definition (two lines)"),
+    // realAdminOf: a real Admin row or account reach, checked on inContestReal (Secured.realAdminOf)
+    "app/controllers/JobController.scala" -> (1, "a job's poll, Cancel and Retry (adminOf)"),
+    "app/controllers/RoundController.scala" -> (1, "the cut list posted from a distributed round's source edit page"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's form and POST; its page's job buttons"),
     "app/controllers/UserController.scala" -> (11, "users page, search, adds, import, invitations, share and password links, edit"),
     "app/controllers/AccountChangeController.scala" -> (1, "the contest's change log"),
     "app/controllers/AccountJoinController.scala" -> (3, "account joins: preview, start, mayManage"),
     "app/controllers/DuplicateAccountsController.scala" -> (2, "duplicates: report, keep separate"),
-    "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest"),
-    "app/controllers/JobController.scala" -> (1, "account-kind jobs (adminOf)")
+    "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest")
   )
 
   /** The files where `.isRoot` or `is_root` may stay: actor checks, the root flag itself, display. */
@@ -130,8 +135,8 @@ class SeriesReachGuardSpec extends Specification {
     "be exactly the listed derived = true actions" in {
       counts("""derived = true""".r) === DerivedOptIns.view.mapValues(_._1).toMap
     }
-    "be exactly the listed account-reach actions" in {
-      counts("""accountReach = true|accountAdminPermission\(""".r) === AccountReach.view.mapValues(_._1).toMap
+    "be exactly the listed account-reach actions (Secured.realAdminOf's callers among them)" in {
+      counts("""accountReach = true|accountAdminPermission\(|realAdminOf\(""".r) === AccountReach.view.mapValues(_._1).toMap
     }
   }
 
@@ -207,6 +212,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/AuthorsController.scala" -> (2, "a round's authors with every juror's votes, and the accessible rounds in its Track menu"),
     "app/views/roundStatTable.scala.html" -> (1, "the statistics: other jurors' selections, rejections, lists, totals"),
     "app/views/navbar.scala.html" -> (1, "the organisers' bar: the juror menu and all the jurors' views"),
+    "app/controllers/RoundSourcePreviewController.scala" -> (2, "a source preview's page, form and POST: its voted and " +
+      "unvoted files and the tiles' tasks and votes (VoteJdbc.taskCounts) are other jurors' votes: 404 to a juror of the open round"),
     "app/views/roundStat.scala.html" -> (1, "the statistics' comments report link: the viewer's own list in an open round they judge"),
     "app/controllers/RoundController.scala" -> (2, "the statistics' entries of the round stopped, started again or closed by " +
       "a juror of it: none for a juror of the open round; the round form's cut control's link to the previous round's " +
@@ -248,6 +255,8 @@ class SeriesReachGuardSpec extends Specification {
     ("""\bImageJdbc\.rateDistribution\(""", Set("app/controllers/GalleryController.scala", "app/services/GalleryService.scala"),
       "a round's files per rate of a juror, every juror's with asUserId 0: the gallery's tabs (asUserId from viewAs) and " +
         "GalleryService.rateDistribution; a new page needs the rule, not canViewOrgInfo alone"),
+    ("""\btaskCounts\(""", Set("app/db/scalikejdbc/VoteJdbc.scala", "app/controllers/RoundSourcePreviewController.scala"),
+      "every juror's open tasks and votes of a file: the source preview's removal tiles, its page behind othersVotesVisible"),
     ("""RoundImageQuery\.of\(""", Set("app/controllers/RoundList.scala"),
       "a list's files with round_image's sums: RoundList only")
   )

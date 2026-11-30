@@ -1,0 +1,53 @@
+@import db.scalikejdbc.Round
+@(
+        editRoundForm: Form[controllers.EditRound],
+        rounds: Seq[Round],
+        // the previous rounds' fields locked (a round whose filters aren't edited)
+        previousLocked: Boolean,
+        cutPicker: Option[services.CutPicker],
+        contestFileCount: Option[Long]
+)(implicit messages: Messages)
+@* R1: File source first, no choice preselected; each choice's own fields in its panel under it
+   (Previous round(s): the rounds, their vote filters and the cut; File list: the list). A
+   stylesheet rule hides the panels of the choices not taken (main.css, .round-source-panel),
+   round-source.js also disables their fields; a panel with an error stays shown. Shared by the round
+   form (a new round, a re-apply) and a distributed round's source edit page (R2b, round/sourceEdit). *@
+@implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+<input type="hidden" name="sourceControlsShown" value="true">
+@defining(editRoundForm("sourceMode").errors) { modeErrors =>
+<fieldset id="sourceMode_field" class="mb-3 round-source"@if(modeErrors.nonEmpty) { aria-describedby="@modeErrors.indices.map(i => s"sourceMode-error-$i").mkString(" ")"}>
+    <legend class="h5">@Messages("round.source.heading") @snippets.helpLink("file-source")</legend>
+    @for(mode <- Seq("all", "category", "previous", "list")) {
+        <div class="form-check round-source-choice">
+            <input class="form-check-input" type="radio" name="sourceMode" id="source-mode-@mode"
+                value="@mode" @if(editRoundForm("sourceMode").value.contains(mode)) {checked}@if(modeErrors.nonEmpty) { aria-invalid="true"}>
+            @* Twirl's else only on the line of its if's closing brace *@
+            <label class="form-check-label" for="source-mode-@mode">@if(mode == "all") {@Messages("round.source.all." + views.Plural.form(contestFileCount.getOrElse(0L), messages.lang.language), contestFileCount.getOrElse(0L))} else {@Messages("round.source." + mode)}</label>
+            @mode match {
+                case "category" => {
+                    <div class="round-source-panel form-text" id="source-panel-category">@Messages("round.source.category.help")</div>
+                }
+                case "previous" => {
+                    @defining(Seq("previousRound", "minJurors", "topBinaryOrder", "rejectionFilter", "minAvgRate", "topImages").exists(editRoundForm(_).hasErrors)) { previousError =>
+                    <div class="round-source-panel@if(previousError) { round-source-panel-error}" id="source-panel-previous">
+                        @views.html.round.edit.previousRounds(editRoundForm, rounds, previousLocked, cutPicker,
+                            routes.RoundController.cutList().url)
+                    </div>
+                    }
+                }
+                case "list" => {
+                    <div class="round-source-panel@if(editRoundForm("sourceFileList").hasErrors) { round-source-panel-error}" id="source-panel-list">
+                        @bs.textarea(editRoundForm("sourceFileList"), Symbol("_label") -> Messages("round.source.list.input"),
+                            Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8)
+                    </div>
+                }
+                case _ => {}
+            }
+        </div>
+    }
+    @for((error, i) <- modeErrors.zipWithIndex) {
+        <div class="text-danger" id="sourceMode-error-@i">@Messages(error.messages, error.args: _*)</div>
+    }
+</fieldset>
+}
+<script src="@routes.Assets.versioned("javascripts/round-source.js")"></script>

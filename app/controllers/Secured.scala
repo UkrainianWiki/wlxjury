@@ -566,6 +566,15 @@ object Secured {
   def administersRound(user: User, round: Round): Boolean =
     ContestPermission(User.ADMIN_ROLES, Some(round.contestId))(inContest(user, round.contestId))
 
+  /** Whether the user administers the contest by a real Admin row, or by a live series grant that
+    * reaches it for the account rules (CA17): checked on [[inContestReal]], never a merged role
+    * (contest series plan §3.3). Root for a job or action of no contest. The rule of a job's poll,
+    * Cancel and Retry (`JobController`) and of who may start a job those manage (the source preview
+    * of a distributed round, R2b plan §6), so that no admin starts one they can't poll or cancel.
+    */
+  def realAdminOf(user: User, contestId: Option[Long]): Boolean =
+    ContestPermission(User.ADMIN_ROLES, contestId, accountReach = true)(contestId.fold(user)(inContestReal(user, _)))
+
   /** What the permission requires, if it says; else nothing (`requiredRoles=unknown`). */
   def denialOf(permission: User => Boolean): Denial = permission match {
     case described: DescribedPermission => described.denial

@@ -1,0 +1,62 @@
+// A distributed round's source preview (R2b, docs/plans/2026-11-30-round-source-preview.md), reached by
+// its routes: no page links to it until R4 can apply a change (decision 2). As the contest's admin: the
+// source edit form (the round form's File source and Filters), "Preview the change" queues a preview
+// job and lands on its page, which shows its progress, then the counts before and after, the settings
+// and the categories' tabs (links, aria-current on the one shown); the organizer sees the same page
+// read only, without the job's buttons. In Chromium an axe-core scan of both pages.
+//
+// It writes one job per run to the shared fixture (a preview, which changes no round, file or vote);
+// engines running at once on the same round share the preview queued first.
+import AxeBuilder from '@axe-core/playwright';
+import { test, expect } from '../lib/fixtures.js';
+
+/** The serious or critical axe-core findings of the page (WCAG 2.1 A and AA). */
+async function serious(page) {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  return results.violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id);
+}
+
+test.describe('an admin', () => {
+  test.use({ role: 'admin' });
+
+  test('previews a distributed round\'s source from its routes: counts and tabs; the organizer reads it',
+    async ({ page, fixture, contextAs, browserName }) => {
+      test.setTimeout(180_000);
+      const roundId = fixture.roundBinaryId;
+      const previewPath = new RegExp(`^/admin/rounds/${roundId}/source/preview/(\\d+)$`);
+
+      // the form: the File source and the Filters, the source chosen as the round has it (or All contest files)
+      await page.goto(`/admin/rounds/${roundId}/source/edit`);
+      await expect(page.getByRole('heading', { level: 1 })).toContainText(`Source and filters of round`);
+      if (browserName === 'chromium') expect(await serious(page)).toEqual([]);
+      const all = page.getByRole('radio', { name: /^All contest files/ });
+      if (!(await page.locator('input[name="sourceMode"]:checked').count())) await all.check();
+      await page.getByRole('button', { name: 'Preview the change' }).click();
+      await expect(page).toHaveURL((url) => previewPath.test(url.pathname));
+      const url = new URL(page.url()).pathname;
+
+      // the job in the background: the page reloads as it ends (job-status.js); reloaded here until done
+      const counts = page.locator('#round-source-preview-counts');
+      await expect(async () => {
+        await page.goto(url);
+        await expect(counts).toBeVisible({ timeout: 1_000 });
+      }).toPass({ timeout: 120_000, intervals: [500, 1_000, 2_000] });
+      await expect(page.locator('#round-source-preview-before')).toHaveText(/^\d+$/);
+      await expect(page.locator('#round-source-preview-settings')).toBeVisible();
+
+      // the tabs are links: the one shown is the current page's
+      const unchanged = page.getByRole('link', { name: /^Unchanged/ });
+      await unchanged.click();
+      await expect(page).toHaveURL((u) => u.searchParams.get('show') === 'unchanged');
+      await expect(page.getByRole('link', { name: /^Unchanged/ })).toHaveAttribute('aria-current', 'page');
+      await expect(page.locator('#round-source-preview-unlisted')).toBeVisible();
+      if (browserName === 'chromium') expect(await serious(page)).toEqual([]);
+
+      // the organizer: the same page, read only
+      const organizer = await (await contextAs('organizer')).newPage();
+      const response = await organizer.goto(url);
+      expect(response.status()).toBe(200);
+      await expect(organizer.locator('#round-source-preview-counts')).toBeVisible();
+      await expect(organizer.locator('form[action*="/admin/jobs/"]')).toHaveCount(0);
+    });
+});

@@ -311,6 +311,16 @@ object RoundLineage {
       next = live.filter(r => r.getId != id && r.previousIds.contains(id)).sortBy(_.getId))
   }
 
+  /** The rounds of `rounds` (its contest's, as already read) that leave out `round`'s files
+    * ([[Round.excludeRounds]], V95): every one, cancelled and deleted rounds included, as the
+    * distribution's lock and busy checks read them (`RoundService.enqueueOrFail`,
+    * `RoundDistributionHandler.excluderBusy`). A page that names them leaves the cancelled ones out
+    * itself. Pure, no query.
+    */
+  def excluders(round: Round, rounds: Seq[Round]): Seq[Round] = round.id.fold(Seq.empty[Round]) { id =>
+    rounds.filter(r => !r.id.contains(id) && r.excludeRounds.contains(id))
+  }
+
   /** The contest's lineage. */
   def of(rounds: Seq[Round], contest: ContestJury): Lineage = apply(rounds, Context.of(contest))
 

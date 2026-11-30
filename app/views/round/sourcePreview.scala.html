@@ -1,0 +1,137 @@
+@import controllers.{Global, PreviewView}
+@import db.scalikejdbc.User
+@import services.distribution.SourcePreview.Category
+@(user: User, v: PreviewView)(implicit messages: Messages, req: RequestHeader)
+@* A source preview of a distributed round (R2b, RoundSourcePreviewController.page): while its job runs,
+   its progress (an organizer, who can't poll the job, a static line); once done, the "out of date" banner
+   (SourcePreview.staleness), the counts before and after, the source and the settings before and after,
+   the rounds the change affects, and the files of each category, a page of tiles at a time. The tabs are
+   links (each a page of its own), so a navigation list marked with aria-current, not an ARIA tablist.
+   Nothing on this page changes anything; no page links here yet (R2b plan, decision 2). *@
+@st = @{ v.state }
+@round = @{ v.round }
+@pageUrl(tab: String, page: Int) = @{ routes.RoundSourcePreviewController.page(round.getId, v.job.id, tab, page).url }
+@mainAdmin("round.source.preview.title", user, contestId = Some(round.contestId),
+    pager = pagerNav(v.pager, page => pageUrl(v.tab, page))) {
+    <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", round.number, round.description) @snippets.helpLink("file-source")</h1>
+    <p id="round-source-preview-help">@Messages("round.source.preview.help")</p>
+
+    @if(!v.job.isDone) {
+        @if(v.mayManage) {
+            <div class="card card-body p-2 mb-3" id="round-source-preview-job">
+                @snippets.jobStatus(v.job, req.uri, label = Some(v.jobTitle))
+            </div>
+            <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
+        } else {
+            <p class="alert alert-info" id="round-source-preview-job" role="status">@Messages(
+                if (v.job.isActive) "round.source.preview.generating"
+                else if (v.job.isFailed) "round.source.preview.state.failed"
+                else "round.source.preview.state.cancelled")</p>
+        }
+    } else {
+        @if(v.stale.nonEmpty) {
+            <div class="alert alert-warning" id="round-source-preview-stale" role="status">
+                <h2 class="h6">@Messages("round.source.preview.stale.heading")</h2>
+                <ul class="mb-0">
+                    @for(reason <- v.stale) { <li data-stale="@reason">@Messages(reason)</li> }
+                </ul>
+            </div>
+        }
+
+        <dl class="row mb-3" id="round-source-preview-counts">
+            <dt class="col-sm-6">@Messages("round.source.preview.counts.before")</dt>
+            <dd class="col-sm-6" id="round-source-preview-before">@st.before</dd>
+            <dt class="col-sm-6">@Messages("round.source.preview.counts.after.kept")</dt>
+            <dd class="col-sm-6" id="round-source-preview-after-kept">@st.afterKept</dd>
+            <dt class="col-sm-6">@Messages("round.source.preview.counts.after.disqualified")</dt>
+            <dd class="col-sm-6" id="round-source-preview-after-disqualified">@st.afterDisqualified</dd>
+        </dl>
+
+        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-source-preview-settings-caption">
+        <table class="table table-sm" id="round-source-preview-settings">
+            <caption id="round-source-preview-settings-caption">@Messages("round.source.preview.settings")</caption>
+            <thead><tr>
+                <th scope="col">@Messages("round.source.preview.setting")</th>
+                <th scope="col">@Messages("round.source.preview.now")</th>
+                <th scope="col">@Messages("round.source.preview.proposed")</th>
+            </tr></thead>
+            <tbody>
+                <tr id="round-source-preview-source">
+                    <th scope="row">@Messages("round.source.heading")</th>
+                    <td>@snippets.roundSource(v.sourceBefore)</td>
+                    <td>@snippets.roundSource(v.sourceAfter)</td>
+                </tr>
+                @for((label, from, to) <- v.settings) {
+                    <tr>
+                        <th scope="row">@label</th>
+                        <td class="text-break">@from</td>
+                        <td class="text-break">@to</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+        </div>
+        @if(v.settings.isEmpty) { <p id="round-source-preview-settings-none">@Messages("round.source.preview.settings.none")</p> }
+
+        @if(v.takingFiles.nonEmpty || v.excluding.nonEmpty) {
+            <div class="alert alert-warning" id="round-source-preview-affects">
+                @if(v.takingFiles.nonEmpty) {
+                    <p class="mb-1" id="round-source-preview-taking">@Messages("round.source.preview.affects.taking", v.takingFiles.map(_.description).mkString(", "))</p>
+                }
+                @if(v.excluding.nonEmpty) {
+                    <p class="mb-0" id="round-source-preview-excluding">@Messages("round.source.preview.affects.excluding", v.excluding.map(_.description).mkString(", "))</p>
+                }
+            </div>
+        }
+
+        <ul class="nav nav-tabs mb-2" id="round-source-preview-tabs">
+        @for(tab <- Category.Tabs) {
+            <li class="nav-item">
+                <a class="nav-link@if(tab == v.tab) { active}" @if(tab == v.tab) {aria-current="page"} id="round-source-preview-tab-@tab"
+                   href="@pageUrl(tab, 1)">@Messages("round.source.preview.tab." + tab)@snippets.count(st.diff.count(tab))</a>
+            </li>
+        }
+        </ul>
+        <p id="round-source-preview-about">@Messages("round.source.preview.about." + v.tab)</p>
+        @defining(v.tab match {
+            case Category.Added      => Some(Category.AddedReplacing)
+            case Category.Dq         => Some(Category.DqPassing)
+            case Category.Exceptions => Some(Category.ExceptionsNotMatching)
+            case _                   => None
+        }) { sub =>
+            @for(s <- sub if st.diff.count(s) > 0) {
+                <p id="round-source-preview-sub" data-sub="@s">@Messages("round.source.preview.sub." + s, st.diff.count(s))</p>
+            }
+        }
+        @if(v.tab == Category.Coi && st.diff.count(Category.Coi) > 0) {
+            <p><a id="round-source-preview-conflicts" href="@routes.RoundConflictsController.page(round.getId)">@Messages("round.source.preview.conflicts")</a></p>
+        }
+        @if(st.diff.count(v.tab) > st.diff.ids(v.tab).size && v.tab != Category.Unchanged) {
+            <p id="round-source-preview-capped">@Messages("round.source.preview.first", st.diff.ids(v.tab).size, st.diff.count(v.tab))</p>
+        }
+        @if(v.tab == Category.Unchanged) {
+            <p id="round-source-preview-unlisted">@Messages("round.source.preview.unchanged.unlisted")</p>
+        } else {
+            @if(v.files.isEmpty) {
+                <p id="round-source-preview-empty">@Messages("round.source.preview.none")</p>
+            } else {
+                <ul class="list-unstyled d-flex flex-wrap gap-3" id="round-source-preview-files" aria-label="@Messages("round.source.preview.tab." + v.tab)">
+                @for(image <- v.files) {
+                    <li class="source-preview-file" data-page-id="@image.pageId">
+                        <a href="@Global.commonsPageUrl(image)" target="_blank" rel="noopener">
+                            @if(image.width > 0 && image.height > 0) { <img class="source-thumbnail d-block" src="@Global.resizeTo(image, 120)" alt="" loading="lazy"> }
+                            <span class="d-block text-break small">@image.title</span>
+                        </a>
+                        @for((open, cast) <- v.tasks.get(image.pageId)) {
+                            <span class="d-block small text-body-secondary" data-tasks="@open" data-votes="@cast">@Messages("round.source.preview.tasks", open, cast)</span>
+                        }
+                        @if(v.addedHow.get(image.pageId).exists(services.distribution.SourcePreview.olderRow)) {
+                            <span class="badge text-bg-secondary" data-older="true">@Messages("round.source.preview.older")</span>
+                        }
+                    </li>
+                }
+                </ul>
+            }
+        }
+    }
+}
