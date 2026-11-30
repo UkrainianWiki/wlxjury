@@ -324,10 +324,15 @@ too ([what that does](#a-files-to-contest)).
 ## Distributing new files
 
 When files are added to the contest after a round was created, or a file list is added to it,
-the round can take them. A round whose source is a [Commons category](#a-commons-category) reads
-the category again, and takes the files added to it on Commons since. Open the round form: the box **Distribute N new files** is there, and
+the round can take them. Open the round form: the box **Distribute N new files** is there, and
 **Count** shows how many files the round would take. Tick the box and press **Save** to start the
 distribution of these files to the round's jurors, by the same filters as before.
+
+A round whose source is a [Commons category](#a-commons-category) reads the category on Commons again
+each time: **Distribute N new files**, and **Find the matching files again** on the Rounds page, save
+a new reading of the category and add its eligible files that the round doesn't have yet. Files that
+left the category since stay in the round. **Count** counts only the files of the last reading (it
+doesn't ask Commons), so it may show fewer files than the distribution then takes.
 
 The round keeps its own settings. For example, a next round whose files were taken from this
 round by its score keeps the rule it started with.

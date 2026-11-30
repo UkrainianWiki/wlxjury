@@ -553,7 +553,7 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   the R2b source edit page has no box, as for a list), bound to `ToContest.list` when the source is a Commons
   category, so #258's `ListToContestParam` and `alsoToContest` link the outside files the fill admits, and the change
   log records `listToContest`.
-- **"Distribute new files"** (decision below, a question): on a Commons category round it writes a new version of
+- **"Distribute new files"** (decided below, user 2026-11-30): on a Commons category round it writes a new version of
   the same source under the round's lock in its queueing transaction (`RoundService.distributeNewFiles`), so the fill
   lists the category again and takes its new files; files that left the category stay in the round (Distribute new
   files only adds). A failed fill resumed instead keeps its version. "Count new files" counts the current version's
@@ -569,10 +569,12 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   an organizer, a juror, another contest's admin, an inactive member refused, signed out sent to sign in; no
   CSRF token refused; nothing written).
 
-**Open question for the maintainer (R6b).** Should "Distribute new files" on a Commons category round read the
-category again (built: a new version, so files added to the category since are taken), or keep the version read
-when the round was saved (a fixed snapshot, as a pasted list)? Default as built: read again, since a live category
-is the point of taking one.
+**Decided (user, 2026-11-30): a Commons category round reads its category again.** "Distribute new files" and
+"Find files again" on a `commons_category` round save a new version read from Commons and add its eligible new
+files, as built; files that left the category stay in the round. The alternative, keeping the version read when the
+round was saved (a fixed snapshot, as a pasted list), was not taken: a live category is the point of taking one.
+"Count new files" counts the current version without reading Commons, so it may show fewer files than the
+distribute then takes; the guide (`round-files.md`, "Distributing new files") says so.
 
 ## Decisions to record before implementation
 
