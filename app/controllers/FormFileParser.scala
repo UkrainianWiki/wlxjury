@@ -29,23 +29,30 @@ import scala.util.control.NonFatal
   *    read and its file converted, and released however that ends;
   *  - **bounded and in memory, never on disk:** its fields at most `maxBytes` in all, each file at most
   *    [[FormFileParser.MaxFileBytes]], its bytes past that dropped as they stream in (the 413 page then);
-  *  - **converted once:** each file's bytes are given to `convert` with its field's name, still inside the
-  *    permit, and only the fields it returns reach the action (the round form: the CSV's list text,
-  *    `RoundController.uploadedFields`); the bytes are not kept.
+  *  - **converted once:** each file's bytes are given to `convert` with its field's name, on the blocking pool
+  *    (decoding and parsing a CSV is CPU work, not for a stream thread), still inside the permit, and only the
+  *    fields it returns reach the action (the round form: the CSV's list text, `RoundController.uploadedFields`);
+  *    the bytes are not kept. A posted field named as a conversion's ([[FormFileParser.ConvertedPrefix]]) is
+  *    dropped from any body, url-encoded too, so the action may trust those fields.
   *
   * The action gets url-encoded fields, so that every reader of the form (`asFormUrlEncoded`, the form's
   * binding) works unchanged. A field without a file chosen (no name, no bytes) is left out. A body that isn't
   * valid multipart gets the error handler's 400 page.
   */
 @Singleton
-class FormFileParser @Inject() (parsers: PlayBodyParsers, errorHandler: HttpErrorHandler)(implicit mat: Materializer) {
+class FormFileParser @Inject() (parsers: PlayBodyParsers, errorHandler: HttpErrorHandler,
+    blocking: modules.BlockingExecutionContext)(implicit mat: Materializer) {
 
   /** The multipart bodies being read now ([[FormFileParser.MaxInFlight]]); open to the specs. */
   private[controllers] val inFlight = new Semaphore(FormFileParser.MaxInFlight)
 
   def apply(maxBytes: Long, signedOut: RequestHeader => Result,
       convert: (String, Array[Byte]) => Map[String, Seq[String]]): BodyParser[AnyContent] = parsers.using { request =>
-    if (!FormFileParser.isMultipart(request)) parsers.default(Some(maxBytes))
+    // a url-encoded form: as Play reads it, a field named as a conversion's dropped (only the parser writes those)
+    if (!FormFileParser.isMultipart(request)) parsers.default(Some(maxBytes)).map {
+      case AnyContentAsFormUrlEncoded(data) => AnyContentAsFormUrlEncoded(FormFileParser.posted(data))
+      case other                            => other
+    }(ExecutionContext.parasitic)
     else if (!Secured.signedInSession(request)) BodyParser(_ => Accumulator.done(Left(signedOut(request))))
     else if (!inFlight.tryAcquire())
       BodyParser(_ => Accumulator.done(errorHandler.onClientError(request, SERVICE_UNAVAILABLE, "").map(Left(_))(
@@ -71,7 +78,9 @@ class FormFileParser @Inject() (parsers: PlayBodyParsers, errorHandler: HttpErro
       Multipart.multipartParser(maxBytes, allowEmptyFiles = true, FormFileParser.inMemory, errorHandler)).validateM {
       case Left(_) => tooLarge
       case Right(form) if form.files.exists(_.ref.isEmpty) => tooLarge
-      case Right(form) => Future.successful(Right(AnyContentAsFormUrlEncoded(FormFileParser.fields(form, convert))))
+      // the conversion (decoding and parsing a CSV: up to about half a second) on the blocking pool, not on the
+      // stream's thread; still inside the permit, which the parser's end releases
+      case Right(form) => Future(Right(AnyContentAsFormUrlEncoded(FormFileParser.fields(form, convert))))(blocking)
     }
   }
 }
@@ -102,12 +111,17 @@ object FormFileParser {
       FilePart(info.partName, info.fileName, info.contentType, bytes, bytes.fold(-1L)(_.size.toLong), info.dispositionType)
     }(ExecutionContext.parasitic)
 
+  /** A body's own fields, without any named as a conversion's ([[ConvertedPrefix]]): only `convert` writes those,
+    * so the action may trust them (a url-encoded `upload:sourceFile:list` is dropped).
+    */
+  def posted(data: Map[String, Seq[String]]): Map[String, Seq[String]] = data.filterNot(_._1.startsWith(ConvertedPrefix))
+
   /** The form's fields, and what `convert` makes of each chosen file (the bytes not kept). */
   private def fields(form: MultipartFormData[Option[ByteString]],
       convert: (String, Array[Byte]) => Map[String, Seq[String]]): Map[String, Seq[String]] =
     // a posted field named as a conversion's is dropped: only `convert` writes those
     form.files.filterNot(f => f.filename.isEmpty && f.ref.exists(_.isEmpty))
-      .foldLeft(form.dataParts.filterNot(_._1.startsWith(ConvertedPrefix))) { (fields, file) =>
+      .foldLeft(posted(form.dataParts)) { (fields, file) =>
       fields ++ file.ref.fold(Map.empty[String, Seq[String]])(bytes => convert(file.key, bytes.toArrayUnsafe()))
     }
 }

@@ -660,13 +660,17 @@ multipart (its CSV file, R6a), and `FormFileParser` bounds it before and while i
   the sign-in redirect, its body not read: a signed-out request holds no file in memory;
 - **two at once:** at most `FormFileParser.MaxInFlight` (2) multipart bodies are read and converted at
   a time; past them a 503 page (`round.form.busy`), the body not read; the permit is released
-  however the read ends;
+  however the read ends. *Accepted (#258):* a signed-in session of any role can hold both permits by
+  sending two slow bodies until the server's idle timeout; then only uploads get the 503, nothing
+  else waits on them;
 - **per request:** its fields at most 2 MB, its file at most `FormFileParser.MaxFileBytes` (10 MB,
   bytes past that dropped as they stream in, then a 413 whose page says to upload a long list as
-  CSV), in memory, never to disk. The file is converted to the list's text inside the body parser
-  and its bytes dropped: the action gets the text only. The decoded text is read in place (no copy
-  for its BOM or line endings), and a long list is parsed once per request
-  (`RoundSourceSnapshot.parse`, by the text), so a request peaks at about the file (10 MB), its
+  CSV), in memory, never to disk. The file is converted to the list's text inside the body parser, on
+  the blocking pool (not a stream thread), and its bytes dropped: the action gets the text only, and
+  a field named as a conversion's (`FormFileParser.ConvertedPrefix`, `upload:`) is dropped from any
+  posted body, so only the parser writes those. The decoded text is read in place (no copy for its BOM
+  or line endings), and a long list is parsed once per request (`RoundSourceSnapshot.withParseMemo`
+  around the action, dropped when it ends), so a request peaks at about the file (10 MB), its
   decoded text (up to 20 MB) and the list's text and lines (up to about the same again), within the
   two permits;
 

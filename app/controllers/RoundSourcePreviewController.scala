@@ -68,7 +68,7 @@ class RoundSourcePreviewController @Inject() (
         withAdminRound(sessionUser, id) { (user, stored) =>
           refusal(stored) match {
             case Some(key) => Conflict(views.html.errorPage(Some(user), "error.title", key))
-            case None      => validated(user, stored, bind(stored))
+            case None      => RoundSourceSnapshot.withParseMemo(validated(user, stored, bind(stored)))
           }
         }
     }

@@ -444,8 +444,10 @@ job's params (a Retry repeats it) and in the change log. The guide explains the 
 - **Follow-up review (#258):** the round form's multipart body is refused unread unless the signed session
   names an account within its lifetime (`Secured.signedInSession`, no database read); at most two are read and
   converted at once (`FormFileParser.MaxInFlight`, a 503 page past them, `round.form.busy`); the CSV is
-  converted to the list's text inside the body parser and its bytes dropped, the decoded text read in place,
-  and a long list parsed once per request (`RoundSourceSnapshot.parse`, by the text). A file replaces a kept
+  converted to the list's text inside the body parser (on the blocking pool) and its bytes dropped, a posted
+  `upload:` field dropped from any body (only the parser writes those), the decoded text read in place, and a
+  long list parsed once per request (`RoundSourceSnapshot.withParseMemo` around the action). A session holding
+  both permits with slow bodies only makes uploads wait (accepted, secure-coding §18). A file replaces a kept
   saved list (the flag dropped, so a refused form asks for the file again). The R2b source edit page keeps a
   long saved list on the server too. *Measured* (`RoundListCsvSpec`, the test database in Docker on a
   developer laptop, 2026-11-30): a 100,000-row CSV saved and resolved through its fill (20 lookup steps of

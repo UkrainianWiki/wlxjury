@@ -148,19 +148,26 @@ object RoundSourceSnapshot {
     * two lines naming one file a duplicate by its page id.
     */
   def parse(list: String): Seq[(Int, String, String)] =
-    if (list.length < ParsedCacheMinChars) parseLines(list)
-    else Parsed.synchronized(Option(Parsed.get(list))).getOrElse {
-      val parsed = parseLines(list)
-      Parsed.synchronized(Parsed.put(list, parsed))
-      parsed
+    Option(ParseMemo.get) match {
+      case Some(memo) if list.length >= MemoMinChars => memo.getOrElseUpdate(list, parseLines(list))
+      case _                                       => parseLines(list)
     }
 
-  /** A long list's lines parsed once per request (R6a, #258: the form's checks, the service's and the version's
-    * write all read them): by the text, held only while the text is (weak keys), so a 100,000-line list is
-    * split and its titles read once. Short lists are parsed each time.
+  /** A request's long lists parsed once (R6a, #258: the form's checks, the service's and the version's write all
+    * read them): within [[withParseMemo]] only, on the thread that runs the request's action, by the text
+    * (its hash cached by the string), and dropped when the request ends, so nothing outlives it.
+    * Short lists are parsed each time.
     */
-  private val Parsed = new java.util.WeakHashMap[String, Seq[(Int, String, String)]]()
-  private val ParsedCacheMinChars = 100000
+  private val ParseMemo = new ThreadLocal[scala.collection.mutable.Map[String, Seq[(Int, String, String)]]]
+  private val MemoMinChars = 100000
+
+  /** `f`, with the long lists it parses parsed once ([[parse]]); the memo dropped after, however `f` ends. */
+  def withParseMemo[A](f: => A): A =
+    if (ParseMemo.get != null) f
+    else {
+      ParseMemo.set(scala.collection.mutable.Map.empty[String, Seq[(Int, String, String)]])
+      try f finally ParseMemo.remove()
+    }
 
   private def parseLines(list: String): Seq[(Int, String, String)] = {
     val seen = scala.collection.mutable.Set.empty[String]

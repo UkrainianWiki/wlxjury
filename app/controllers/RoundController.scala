@@ -560,7 +560,8 @@ class RoundController @Inject() (
           val (withList, refusal) = RoundController.withUploadedList(request, id =>
             Round.findById(id).filter(r => contestPermission(User.ADMIN_ROLES, Some(r.contestId))(user))
               .flatMap(r => RoundSourceSnapshot.inputOf(r.getId)))
-          bindAndSave(user, refusal)(withList)
+          // a long list parsed once by the form's checks, the service's and the save (R6a)
+          RoundSourceSnapshot.withParseMemo(bindAndSave(user, refusal)(withList))
       }
     }
 

@@ -152,6 +152,23 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "ignore a posted field named as the parser's conversion, url-encoded or multipart (#258)" in {
+      val commons = new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        // no file: a posted "list" is not a list, and a posted "refusal" refuses nothing
+        val forgedList = status(postAs(app, admin, listFields(contest.getId, "") :+
+          (RoundController.UploadedListKey -> "File:One.jpg")))
+        val forgedListMultipart = status(postMultipart(app, admin, listFields(contest.getId, "") :+
+          (RoundController.UploadedListKey -> "File:One.jpg"), None))
+        val none = Round.findByContest(contest.getId)
+        val forgedRefusal = status(postAs(app, admin, listFields(contest.getId, "File:One.jpg") :+
+          (RoundController.UploadedRefusalKey -> RoundListCsv.EmptyKey)))
+        (forgedList === BAD_REQUEST) and (forgedListMultipart === BAD_REQUEST) and (none must beEmpty) and
+          (forgedRefusal === SEE_OTHER) and (Round.findByContest(contest.getId).size === 1)
+      }
+    }
+
     "show its rows in the list box when another field refuses the form" in {
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
