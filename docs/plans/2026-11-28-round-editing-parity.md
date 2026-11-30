@@ -222,7 +222,11 @@ but a pasted list, with no migration, as decided in
   extracted, not copied (`nextResolveChunk` in `prepare`, `resolveStep` in the step, used by the fill's `resolve`
   too), against the proposed version with the proposed context's dispositions (its filters and, since V121, its
   upload-date rule: `early`, `late`, `unknown` and `no_time` as a fill records them, the step's tally kept by the
-  fill); a shared `images` row only for a file the version may take, under the round's lock; no membership change. The conflict-of-interest category of a list
+  fill); a shared `images` row only for an eligible file (`previewOnly`: a fill also stores one for an `unknown`
+  file, for its `uploads` phase; a preview keeps that file in its version only, so R4's apply looks it up before
+  taking it), under the round's lock; no membership change. Its "not checked yet" count is the version's `unknown`
+  files the round has no row of (`RoundSourceSnapshot.uncheckedOutside`), and its progress counts the lines to look
+  up before the first chunk. The conflict-of-interest category of a list
   also checks the version's files found not eligible (`listCandidates(..., anyChecked = true)`), since the
   lookup decided them with the conflicts left out, and matches the version's checked author. The fingerprint's proposed source is the version.
 - **Cancel** (`onCancelled`) deletes the job's proposed version (`job`, `round`, `round_source`); a failure keeps
@@ -238,8 +242,8 @@ but a pasted list, with no migration, as decided in
   source after and links to its lines not found, not eligible and all.
 - **Docs:** db practices §7.1 (the preview's lock orders, and "a save and a fill never run together" not covering
   it), the roadmap's 26.11.18 notes and [deployment](../deployment.md#before-rolling-back-past-round-file-lists)
-  (the rollback's `DELETE`: request handling stopped first, the previews queued or running finished or cancelled,
-  then the `DELETE`, before the list rounds' queries and the older release's start). The changelog fragment has no Features line, since the feature stays unlinked (decision 2); its
+  (the rollback: the previews', list rounds' and dated rounds' jobs finished or cancelled while the app takes
+  requests, then the app stopped, not only maintenance, then the `DELETE`, then the older release). The changelog fragment has no Features line, since the feature stays unlinked (decision 2); its
   Operations line lists V120.
 - **Tests:** `services.distribution.SourcePreviewListSpec`: parity with a re-apply of the same list on a twin round
   in review (each §8 decoration, a small and a Commons-only file, a missing line; shared rows only for new

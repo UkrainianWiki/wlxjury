@@ -543,17 +543,20 @@ of it add the contest's files (and a re-apply removes listed files from outside 
 of it still looking its list up (phase `resolve`) fails there instead: the older release doesn't
 know the phase. One past that phase takes the contest's files when it runs or is retried. **On the new release, before restoring an older one**:
 
-1. With V120 (a source preview's proposed list, `round_source.preview_job_id`, which an older release would read
-   as the round's source, its latest row), also when the column is kept, in this order: stop request handling
-   (maintenance on, the jobs running behind it, or the app stopped), so that no new preview writes a proposed list
-   after the delete; let the source previews that are queued or running finish, or cancel each on its job page
-   before maintenance goes on; then run `DELETE FROM round_source WHERE preview_job_id IS NOT NULL;`. Until the
-   delete, a round with a proposed list counts as a list round in the next step's queries.
-2. Let the distribution jobs of list rounds finish or cancel them, and don't use those actions on list rounds
-   while the older release runs. With V121, also let the fills of rounds with a date rule finish (or cancel
-   them): a job of such a round in its `uploads` phase fails under an older release, which also fills such a
-   round without its rule.
-3. Then start the older release.
+1. While the app still takes requests (before maintenance goes on), let these jobs finish or cancel each on its job
+   page, which can't be reached once maintenance is on: the distribution jobs of list rounds; with V121, the fills
+   of rounds with a date rule; with V120, the source previews queued or running. One left over runs on the older
+   release: a list round's in phase `resolve` fails there and one past it takes the contest's files; a dated
+   round's in its `uploads` phase fails there and one past it fills without the rule; a source preview stays queued
+   or running (no handler for its kind) and fails with its list gone on a later new release. Don't use those
+   actions on list or dated rounds while the older release runs.
+2. Stop the app: maintenance on, then the service stopped. Maintenance only refuses new requests, and a source
+   preview's POST already past it could still commit its job and a proposed list.
+3. With V120, also when the column is kept: `DELETE FROM round_source WHERE preview_job_id IS NOT NULL;` (the
+   proposed lists, which an older release would read as the rounds' sources, their latest rows). Until then, a
+   round with only a proposed list counts as a list round in the roadmap's queries; run its list-rounds query
+   again after it.
+4. Then start the older release.
 
 Rolling back after `reopen` first removes V121 if the release has it (the contests' upload periods and timezones
 on `contest_jury` and the rounds' upload-date rules on `round`, with a list's `early`, `late`, `unknown` and
