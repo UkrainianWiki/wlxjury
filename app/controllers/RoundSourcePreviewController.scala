@@ -343,25 +343,30 @@ class RoundSourcePreviewController @Inject() (
       applyForm: ApplyForm)(implicit messages: Messages): PreviewView = {
     val st = SourcePreview.stateOf(job)
     val roundId = round.getId
-    val stale = if (job.isDone) SourcePreview.staleness(job, round) else Nil
     // the apply of this preview: the round's latest `round_membership` job of this preview (by its params, so that
     // a later action of that kind, PR B's, never hides it)
     val applyJob = JobJdbc.latestOfSubjectForPreview(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType,
       roundId, job.id)
+    // the apply ended out of date (the round changed since the preview, nothing changed): what it found, then what
+    // the preview's own signals say now; only "Preview again" is offered
+    val applyOutOfDate = applyJob.flatMap(RoundMembershipHandler.outOfDate)
+    val stale = if (!job.isDone) Nil
+      else (applyOutOfDate.getOrElse(Nil) ++ SourcePreview.staleness(job, round)).distinct
     // its "Distribute new files": the round's distribution job queued after it (a fill, then its distribute)
-    val followUp = applyJob.filter(_.isDone).flatMap(a =>
+    val followUp = applyJob.filter(a => a.isDone && applyOutOfDate.isEmpty).flatMap(a =>
       JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(roundId))
         .get(roundId).filter(_.id > a.id))
     val mayApply = mayEditSource(sessionUser, round)
     val changeable = SourcePreview.editable(round) && !ContestJuryJdbc.findById(round.contestId).exists(_.retired)
-    // an apply cancelled before it saved anything leaves the preview to apply again; one root abandoned, partly
-    // applied, doesn't
-    val applyHolds = applyJob.exists(a => a.status != services.jobs.JobStatus.Cancelled ||
-      RoundMembershipHandler.stateOf(a).abandonedBy.isDefined)
+    // an apply cancelled before it saved anything leaves the preview to apply again, and one that ended out of date
+    // to preview again (it is stale); one root abandoned, partly applied, doesn't
+    val applyHolds = applyJob.exists(a => (a.status != services.jobs.JobStatus.Cancelled ||
+      RoundMembershipHandler.stateOf(a).abandonedBy.isDefined) && applyOutOfDate.isEmpty)
     // the round's latest source edit failed after saving its change: its Retry (or root's Abandon) first
     val halfApplied = mayApply && job.isDone && changeable && !applyHolds &&
       RoundMembershipHandler.halfApplied(roundId).isDefined
     val offered = mayApply && job.isDone && changeable && !applyHolds && !halfApplied
+    val again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten
     val rounds = Round.findByContest(round.contestId)
     val proposed = SourcePreview.proposedOf(job, round)
     val tab = SourcePreview.Category.Tabs.find(_ == show).getOrElse(SourcePreview.Category.Tabs.head)
@@ -384,8 +389,10 @@ class RoundSourcePreviewController @Inject() (
       apply = Option.when(offered && stale.isEmpty)(applyForm),
       refusal = applyForm.error,
       halfApplied = halfApplied,
-      again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten,
+      again = again,
+      editAgain = offered && stale.nonEmpty && again.isEmpty,
       applyJob = applyJob,
+      applyOutOfDate = applyOutOfDate.isDefined,
       applyJobTitle = applyJob.map(jobs.title).getOrElse(""),
       followUp = followUp,
       followUpTitle = followUp.map(jobs.title).getOrElse(""),
@@ -507,7 +514,8 @@ object ApplyForm {
   *
   * @param mayManage the viewer may poll, cancel and retry the job, and apply the preview
   *                  ([[RoundSourcePreviewController.mayEditSource]]; organizers see its state only)
-  * @param stale     the "out of date" reasons, message keys ([[SourcePreview.staleness]])
+  * @param stale     the "out of date" reasons, message keys: an apply's that ended out of date, then
+  *                  [[SourcePreview.staleness]]'s
   * @param apply     the apply form, when offered: the viewer may apply, the preview is done and current, and no
   *                  apply of it holds (one cancelled before saving anything doesn't)
   * @param halfApplied the form held back: the round's latest source edit failed after saving its change (its Retry,
@@ -515,7 +523,11 @@ object ApplyForm {
   * @param refusal   an apply refused: its message key and arguments (shown in the form, or above when the page
   *                  offers none: an out-of-date preview, one not done)
   * @param again     an out-of-date preview the viewer may apply: its own filters, posted again by "Preview again"
+  * @param editAgain an out-of-date preview the viewer may apply whose own filters can't be posted again (a list whose
+  *                  proposed version a newer preview replaced): "Edit source and filters…" instead
   * @param applyJob  this preview's apply (the round's latest `round_membership` job, if it is this preview's)
+  * @param applyOutOfDate the apply ended out of date (the round changed since the preview): nothing changed; its
+  *                  reasons are in [[stale]], and "Preview again" is offered, never Retry
   * @param followUp  after the apply, its "Distribute new files" (the round's distribution job queued after it)
   * @param settings  the settings changed: label, before, after
   * @param proposedList a list preview's proposed version (V120) while it is kept: its counts, and its lines on
@@ -534,7 +546,9 @@ final case class PreviewView(
     refusal: Option[(String, Seq[String])],
     halfApplied: Boolean,
     again: Option[Seq[(String, String)]],
+    editAgain: Boolean,
     applyJob: Option[Job],
+    applyOutOfDate: Boolean,
     applyJobTitle: String,
     followUp: Option[Job],
     followUpTitle: String,

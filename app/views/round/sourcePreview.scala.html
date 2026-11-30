@@ -13,7 +13,8 @@
    files or leaving them out and to the results, the voted files' choice (none preselected) and the reason,
    posted once (submit-once.js); out of date, "Preview again", posting the preview's own filters. Once applied,
    the apply's job (its poll, Retry and Cancel to those who may act on it, its state to organizers), then its
-   result and its "Distribute new files". *@
+   result and its "Distribute new files". An apply that ended out of date (the round changed since the preview)
+   says that nothing changed, with what changed in the "out of date" banner and "Preview again" there; no Retry. *@
 @st = @{ v.state }
 @round = @{ v.round }
 @pageUrl(tab: String, page: Int) = @{ routes.RoundSourcePreviewController.page(round.getId, v.job.id, tab, page).url }
@@ -30,7 +31,9 @@
     @for(a <- v.applyJob) {
         <section class="card card-body p-2 mb-3" id="round-source-apply-job" aria-labelledby="round-source-apply-job-heading">
             <h2 class="h5" id="round-source-apply-job-heading">@Messages("round.source.apply.job.heading")</h2>
-            @if(!a.isDone) {
+            @if(v.applyOutOfDate) {
+                <p class="mb-0" id="round-source-apply-out-of-date" role="status">@Messages("round.source.apply.state.out.of.date")</p>
+            } else if(!a.isDone) {
                 @if(v.mayManage && a.status != services.jobs.JobStatus.Cancelled) {
                     @snippets.jobStatus(a, req.uri, label = Some(v.applyJobTitle),
                         cancellable = services.distribution.RoundMembershipHandler.cancellable(a))
@@ -100,6 +103,10 @@
                         <p class="mb-2">@Messages("round.source.preview.again.help")</p>
                         <button type="submit" class="btn btn-primary btn-sm">@Messages("round.source.preview.again")</button>
                     </form>
+                }
+                @* its own filters can't be posted again (a list a newer preview replaced): the edit form *@
+                @if(v.editAgain) {
+                    <p class="mt-2 mb-0"><a id="round-source-preview-edit-again" href="@routes.RoundSourcePreviewController.edit(round.getId)">@Messages("round.source.edit.link")</a></p>
                 }
             </div>
         }

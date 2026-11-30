@@ -28,6 +28,11 @@ manual disqualify and requalify. Line references are to `master` at `6d7c6cb8` (
    ended by root alone, as Cancelled: the change stays partly applied, the files it removed stay `dq` (`source`) with
    their votes aside (PR B's "Put back the files change N removed" brings them back), and a change log entry with
    path `source_edit_abandoned` and root's reason records it. Admins keep "Cancel only before the change is saved".
+6. **Out of date is its own outcome** (maintainer, 2026-11-30, F20 of the workflow review): an apply that finds
+   at `commit` (or `pause`) that the preview no longer matches ends as "out of date", not as a failed job:
+   nothing is changed, the round is reopened (or left stopped) as it was, the page says the round changed since
+   the preview and offers only **Preview again** (no Retry), and votes cast since the preview count as a stale
+   reason.
 
 ## 1. Job kind `round_membership`
 
@@ -85,8 +90,8 @@ then the rest (§7).
   :179) is extracted into `classifyWindow`, shared by the preview, the recheck and `remove`.
   `computeAll` stays, for specs only.
 - **`commit`, one transaction:**
-  1. `SourcePreview.matches(preview.fingerprint, recheck)`; if false the job fails with
-     `round.source.apply.stale` (the page links to a new preview), nothing changed.
+  1. `SourcePreview.matches(preview.fingerprint, recheck)`; if false the job ends out of date (decision 6, As
+     built A2), nothing changed.
   2. `Round.updateFilters` (:577) with `SourcePreview.proposedOf`.
   3. The source. A list's proposed version is promoted, `UPDATE round_source SET preview_job_id =
      NULL WHERE preview_job_id = :previewJob`; any other source is written with
@@ -311,3 +316,28 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   `latestOfSubjectWithAction`), so a later action of the kind (PR B) never hides it; the reason shows in the
   round's change list on the statistics page (`RoundChangeText.reason`, `source_edit` and `source_edit_abandoned`
   entries, as plain text, to those who see that list).
+- **Out of date (decision 6, F20 of the workflow review):** `pause` (its refusal `round.source.apply.stale`, from
+  `SourcePreview.staleness`) and `commit` (the recheck's fingerprint no longer matching, checked before its first
+  write) end the job through `RoundMembershipHandler.endOutOfDate`: the rounds it froze released as they were
+  (`Round.release`), a change log entry (kind `round_filters_reapplied`, path `source_edit_out_of_date`, detail
+  `{job, preview, outOfDate}`, the admin's reason as its comment; `RoundChangeText.headKey` gives it its own line,
+  `round.change.source.edit.out.of.date`), and **Done** with `state.outOfDate`, what changed as `SourcePreview.Stale`
+  keys (never empty). Done, not Failed: no Retry (`job.retry.not.failed`), no Cancel, not half applied
+  (`halfApplied` reads failed jobs only), no follow-up; the job's poll reloads the preview page as for any Done.
+  `RoundMembershipHandler.outOfDate(job)` tells it apart; the status JSON's `details.outOfDate` too.
+- **What changed:** `SourcePreview.changes(preview, now)` compares the fingerprints: `stale.source` (either version),
+  `stale.settings` (either hash), `stale.votes` (the removals' files the same together, moved between "no votes"
+  and "voted": the digests are additive, `Digest.plus`), `stale.files` (the removals' files not the same); `commit`
+  adds `stale.votes` when a kept unvoted id has work recorded now. `stale.files` when nothing else is known.
+- **Votes as a stale reason:** `SourcePreview.staleness` adds `stale.votes` (`SourcePreview.votedSince`: a file of
+  the preview's kept "Leaving, no votes" ids, the first 2000, with work recorded now: a cast vote, one set aside, a
+  criteria mark), so the page shows the banner and "Preview again" before an apply, the service refuses the apply,
+  and `pause` ends out of date. Past the first 2000 such files only the recheck finds a vote. A vote on a kept file
+  or on a voted removal is no reason.
+- **The page:** an out-of-date apply holds no form and no apply's job controls: its card says
+  `round.source.apply.state.out.of.date` (nothing changed, the round as it was), and the "out of date" banner lists
+  its recorded reasons with the preview's own ones now, with "Preview again" (`againFields`, the preview's POST:
+  `withAdminRound`, CSRF), or "Edit source and filters…" when a list's proposed version is gone (`editAgain`). The
+  review page's line says `round.review.source.change.out.of.date`; the Rounds page's jobs column says
+  `round.source.apply.state.out.of.date.short` instead of the job's "Done". The upload facts an `uploads` step
+  recorded before stay (facts about Commons files, as on Cancel).

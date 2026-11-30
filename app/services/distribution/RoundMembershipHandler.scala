@@ -60,6 +60,10 @@ object MembershipBefore {
   *                      ([[RoundMembershipService.abandon]]): the change left partly applied
   * @param retriesAfterCommit the Retries of the job after "commit": a crash is a last resort for Abandon only once a
   *                      Retry has crashed too ([[RoundMembershipHandler.lastResort]])
+  * @param outOfDate     the job ended out of date (the maintainer's decision of 2026-11-30): the round changed since the
+  *                      preview, found at "pause" or "commit" before anything was saved; nothing changed, the round
+  *                      released as it was, the job Done (no Retry, no half-applied change). What changed, as
+  *                      [[SourcePreview.Stale]] keys (never empty)
   */
 final case class MembershipState(
     phase: String = RoundMembershipHandler.Phase.Uploads,
@@ -75,7 +79,8 @@ final case class MembershipState(
     seen: Long = 0L,
     removals: Removals = Removals(),
     abandonedBy: Option[Long] = None,
-    retriesAfterCommit: Int = 0
+    retriesAfterCommit: Int = 0,
+    outOfDate: Option[Seq[String]] = None
 )
 
 /** A set of page ids added in ascending order, compactly: each id's difference from the one before, in base 36,
@@ -130,8 +135,8 @@ object MembershipState {
   *     [[Round.pausedCond]]); the invariants' baseline, the `in` count and the settings before;
   *  3. "rank", "members": the preview's own steps run again while frozen ([[RoundSourcePreviewHandler.advance]],
   *     its pass A skipped);
-  *  4. "commit": the recheck's fingerprint must match the preview's ([[SourcePreview.matches]]), else the job
-  *     fails with [[RoundMembershipHandler.StaleKey]], nothing changed; then the filters, the source version (a
+  *  4. "commit": the recheck's fingerprint must match the preview's ([[SourcePreview.matches]]), else the job ends
+  *     out of date ([[outOfDate]]), nothing changed; then the filters, the source version (a
   *     list's promoted, any other written; retention deferred to Done), the change log entry
   *     (`round_filters_reapplied`, path `source_edit`, with the counts and the reason), and the first "remove"
   *     window, in one transaction;
@@ -144,6 +149,12 @@ object MembershipState {
   *  6. "verify": the rows this job disqualified counted, the invariants 1-3 checked, the source's old versions
   *     pruned, the rounds released, and "Distribute new files" queued (a fill pinned to the new version that
   *     distributes after it, ranking with the round's disqualified files skipped).
+  *
+  * Out of date (the maintainer's decision of 2026-11-30): when "pause" finds the preview out of date
+  * ([[SourcePreview.staleness]], votes since the preview included) or "commit" finds the recheck no longer matching
+  * it, before either writes anything, the job ends Done with `state.outOfDate` (what changed), not failed: the
+  * rounds released as they were, a change log entry (path `source_edit_out_of_date`), no Retry and no half-applied
+  * change; the preview page offers "Preview again".
   *
   * The round returns to active or stopped as it was ([[Round.release]]) on success, failure and Cancel; a start or
   * stop made meanwhile wins. Cancel is allowed only before "commit" (decided 2026-11-30: a full undo is planned for
@@ -177,7 +188,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
   override def details(job: Job): JsObject = {
     val st = stateOf(job)
     Json.obj("roundId" -> roundIdOf(job), "phase" -> st.phase, "cancellable" -> !st.committed,
-      "abandoned" -> st.abandonedBy.isDefined,
+      "abandoned" -> st.abandonedBy.isDefined, "outOfDate" -> st.outOfDate.isDefined,
       "left" -> st.counts.left, "unvoted" -> st.counts.unvoted, "voted" -> st.counts.voted,
       "keptVoted" -> st.counts.keptVoted, "votedAfterCheck" -> st.counts.votedAfterCheck,
       "keptUnchecked" -> st.counts.keptUnchecked)
@@ -288,6 +299,9 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val round = Round.findById(roundId).getOrElse(return failed(job, st, JobError(MissingKey, Seq(roundId.toString))))
     val pv = JobJdbc.findById(previewIdOf(job)).getOrElse(return failed(job, st, JobError(PreviewKey)))
     refusal(round, pv, SourcePreview.proposedOf(pv, round), stale = true, self = Some(job.id)) match {
+      // the round changed since the preview (nothing frozen yet, nothing saved): out of date, not a failure
+      case Some(error) if error.key == StaleKey =>
+        return endOutOfDate(job, ctx, st, round, pv, SourcePreview.staleness(pv, round))
       case Some(error) => return failed(job, st, error)
       case None        =>
     }
@@ -331,9 +345,12 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val now = SourcePreview.Fingerprint(roundId, Some(pv.id), DistributionSource.currentSource(roundId).map(_._1),
       p.c.listSource, SourcePreview.settingsHashOf(round), SourcePreview.proposedHashOf(pv).getOrElse(""),
       st.recheck.diff.digests)
+    // checked before this step writes anything: out of date, not a failure (nothing saved, the round released)
     if (!pvState.fingerprint.exists(SourcePreview.matches(_, now))) {
-      logger.info(s"Round $roundId: source edit job ${job.id} refused at its recheck: preview ${pv.id} out of date")
-      return failed(job, st, JobError(StaleKey))
+      val voted = Option.when(VoteJdbc.workRecorded(roundId, pvState.diff.ids(SourcePreview.Category.Unvoted),
+        p.stored.hasCriteria).nonEmpty)(SourcePreview.Stale.Votes)
+      val changed = pvState.fingerprint.fold(Seq.empty[String])(SourcePreview.changes(_, now)) ++ voted
+      return endOutOfDate(job, ctx, st, round, pv, changed)
     }
     val proposed = SourcePreview.proposedOf(pv, round)
     val by = job.createdBy.getOrElse(throw new IllegalStateException(s"Job ${job.id}: no account"))
@@ -449,6 +466,31 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       onFollowUpQueued = s => followUp.foreach(f => Round.freeze(f._2)(s)))
   }
 
+  /** Ends the job out of date (the maintainer's decision of 2026-11-30), from "pause" or "commit" before either wrote
+    * anything: the rounds it froze released as they were, a change log entry (path `source_edit_out_of_date`, the
+    * job, the preview and what changed, the admin's reason as its comment), and Done with `state.outOfDate` (what
+    * changed, [[SourcePreview.Stale]] keys; the files', when nothing else is known), no follow-up. The caller holds
+    * the round's lock.
+    */
+  private def endOutOfDate(job: Job, ctx: StepContext, st: MembershipState, round: Round, pv: Job, changed: Seq[String])(
+      implicit session: DBSession): StepResult = {
+    val roundId = round.getId
+    val reasons = Some(SourcePreview.Stale.All.filter(changed.contains)).filter(_.nonEmpty)
+      .getOrElse(Seq(SourcePreview.Stale.Files))
+    lockRounds(st.frozen :+ roundId)
+    Round.release(st.frozen, close = false)
+    if (st.frozen.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
+    val extra = Json.obj("job" -> job.id, "preview" -> pv.id, "outOfDate" -> reasons)
+    RoundChanges.logged(roundId, job.createdBy, ContestChangeJdbc.RoundFiltersReapplied, RoundChanges.Path.SourceEditOutOfDate,
+      extra = extra, comment = Some(reasonOf(job)).filter(_.nonEmpty))(())
+    logger.info(s"Round $roundId: source edit job ${job.id} ended out of date (preview ${pv.id}: " +
+      s"${reasons.map(_.stripPrefix("round.source.preview.stale.")).mkString(", ")}); nothing changed")
+    val ended = st.copy(phase = Phase.Done, frozen = Nil, outOfDate = Some(reasons),
+      recheck = st.recheck.copy(ranked = Nil, rankedPlain = Nil, rankedNoCoi = None, rankedUnknownPass = None),
+      removals = Removals(count = st.removals.count))
+    StepResult.Done(Json.toJsObject(ended), progress(ended))
+  }
+
   // ── refusals, failure, cancel, retry ──────────────────────────────────────
 
   override def onFailed(job: Job, ctx: StepContext): JsObject = end(job, ctx, cancelled = false)
@@ -545,7 +587,9 @@ object RoundMembershipHandler {
   val BusyKey = "round.membership.refused.busy"
   val LinkedBusyKey = "round.membership.refused.linked.busy"
   val JuryKey = "round.membership.refused.jury"
-  /** The preview no longer authorizes the change (out of date, or a vote since on a file it removes). */
+  /** The preview no longer authorizes the change (out of date, or a vote since on a file it removes): the service's
+    * refusal; the job ends out of date instead ([[outOfDate]]).
+    */
   val StaleKey = "round.source.apply.stale"
   /** A newer preview of the round exists: a Retry refused. */
   val SupersededKey = "round.membership.retry.superseded"
@@ -584,6 +628,12 @@ object RoundMembershipHandler {
   def detailOf(job: Job): String = s"job ${job.id}"
 
   def stateOf(job: Job): MembershipState = job.state.validate[MembershipState].getOrElse(MembershipState())
+
+  /** What changed since the preview when the source edit `job` ended out of date ([[MembershipState.outOfDate]]):
+    * Done, nothing changed, no Retry; the preview page offers "Preview again". None for any other job.
+    */
+  def outOfDate(job: Job): Option[Seq[String]] =
+    Option.when(job.kind == Kind && job.isDone)(stateOf(job).outOfDate).flatten
 
   /** Whether the job's status may offer Cancel: not once it saved the change (the Rounds page's, and the status
     * JSON's `details.cancellable`); any other kind's job: yes.

@@ -126,6 +126,20 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
   private def vote(r: Long, pageId: Long, rate: Int): Unit =
     DB.autoCommit(implicit s => sql"UPDATE vote SET rate = $rate WHERE round_id = $r AND page_id = $pageId".update())
 
+  /** An apply of the preview `pv` that ended out of date (a vote since the preview, found by its recheck), as the
+    * job leaves it: Done, nothing changed (RoundMembershipHandlerSpec runs the real race).
+    */
+  private def outOfDateApply(r: Long, pv: Long): Unit =
+    DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+      VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'done',
+        ${s"""{"roundId": $r, "previewJobId": $pv, "action": "source_edit", "voted": "keep", "reason": "Late"}"""},
+        '{"phase": "done", "outOfDate": ["round.source.preview.stale.votes"]}')""".update())
+
+  /** The page's "Preview again" form's fields, without the CSRF token. */
+  private def againFields(html: String): Seq[(String, String)] =
+    Jsoup.parse(html).getElementById("round-source-preview-again").select("input[type=hidden]").asScala
+      .map(i => i.attr("name") -> i.attr("value")).filterNot(_._1 == "csrfToken").toSeq
+
   "POST /admin/rounds/:id/source/apply/:jobId" should {
 
     "apply the preview for the round's admin: the files without votes out, the reason in the change log; to the " +
@@ -478,6 +492,91 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           (newer.id aka s"the latest preview after posting ${fields.sorted}" must be_>(pv)) and
           (SourcePreview.proposedOf(newer, Round.findById(r).get).minMpx must beSome(1)) and
           (SourcePreview.stateOf(newer).diff.ids(SourcePreview.Category.Unvoted) === Seq(1L, 2L))
+      }
+    }
+    "hold the apply form back once a file it removes as unvoted got a vote: out of date, its reason, Preview again" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        val juror = User.findByEmail("juror@example.com").head
+        DB.autoCommit(implicit s => sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id = 1 AND jury_id = ${juror.getId}".update())
+        val html = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
+        (html must contain("data-stale=\"round.source.preview.stale.votes\"")) and
+          (html must contain("id=\"round-source-preview-again\"")) and (html must not(contain("id=\"round-source-apply-form\"")))
+      }
+    }
+
+    "show an apply that ended out of date: nothing changed, what changed, no Retry, and Preview again, which starts a " +
+      "fresh preview; the organizer reads it; the review page's line says not applied" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        outOfDateApply(r, pv)
+        val before = snapshot(r)
+        val html = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
+        val doc = Jsoup.parse(html)
+        val form = doc.getElementById("round-source-preview-again")
+        val fields = againFields(html)
+        val organizer = contentAsString(get(app, Some("organizer@example.com"), page(r, pv)))
+        val review = contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review"))
+        val again = post(app, Some("admin@example.com"), form.attr("action"), fields: _*)
+        val againCode = status(again)
+        val newer = SourcePreview.latestPreview(r).get
+        (html must contain("id=\"round-source-apply-out-of-date\"")) and
+          (html must contain("data-stale=\"round.source.preview.stale.votes\"")) and
+          (doc.select(".job-retry, .job-cancel, .job-status").size === 0) and
+          (html must not(contain("id=\"round-source-apply-form\""))) and
+          (html must not(contain("id=\"round-source-apply-done\""))) and
+          (form.attr("action") === submit(r)) and (snapshot(r) === before) and
+          (organizer must contain("id=\"round-source-apply-out-of-date\"")) and
+          (organizer must not(contain("round-source-preview-again"))) and
+          (review must contain("not applied, the round had changed since its preview")) and
+          ((againCode, redirectLocation(again)) === (SEE_OTHER, Some(page(r, newer.id)))) and (newer.id must be_>(pv)) and
+          (SourcePreview.proposedOf(newer, Round.findById(r).get).minMpx must beSome(1))
+      }
+    }
+
+    "refuse Preview again of an out-of-date apply to an organizer, a juror, an inactive member (403), another " +
+      "contest's admin and an admin who is a juror of the open round (404); sign-in when signed out; no preview" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        outOfDateApply(r, pv)
+        val fields = againFields(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        val before = snapshot(r)
+        def as(email: Option[String]) = status(post(app, email, submit(r), fields: _*))
+        (as(Some("organizer@example.com")) === FORBIDDEN) and (as(Some("juror@example.com")) === FORBIDDEN) and
+          (as(Some("inactive@example.com")) === FORBIDDEN) and (as(Some("other-admin@example.com")) === NOT_FOUND) and
+          (as(Some("admin-juror@example.com")) === NOT_FOUND) and (as(None) === SEE_OTHER) and
+          (SourcePreview.latestPreview(r).map(_.id) must beSome(pv)) and (snapshot(r) === before)
+      }
+    }
+
+    "refuse Preview again of an out-of-date apply without its CSRF token; with it, a fresh preview" in {
+      withCsrfApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val sessionToken = token(app)
+        def send(path: String, body: Seq[(String, String)]) =
+          route(app, FakeRequest(POST, path)
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+              "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody(body: _*)).get
+        status(send(submit(r), narrowed :+ ("csrfToken" -> sessionToken))) === SEE_OTHER
+        val pv = SourcePreview.latestPreview(r).get.id
+        outOfDateApply(r, pv)
+        val fields = againFields(contentAsString(route(app, FakeRequest(GET, page(r, pv))
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+            "csrfToken" -> sessionToken)).get))
+        val refused = status(send(submit(r), fields))
+        val unchanged = SourcePreview.latestPreview(r).map(_.id)
+        (refused === FORBIDDEN) and (unchanged must beSome(pv)) and
+          (status(send(submit(r), fields :+ ("csrfToken" -> sessionToken))) === SEE_OTHER) and
+          (SourcePreview.latestPreview(r).map(_.id) must beSome(be_>(pv)))
       }
     }
   }

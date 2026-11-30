@@ -42,6 +42,7 @@
         <p id="round-review-source-change" data-preview="@change.previewJobId">
             @Messages(change.apply match {
                 case None => "round.review.source.change.previewed"
+                case Some(a) if services.distribution.RoundMembershipHandler.outOfDate(a).isDefined => "round.review.source.change.out.of.date"
                 case Some(a) if a.isDone => "round.review.source.change.applied"
                 case Some(a) if a.isActive => "round.review.source.change.running"
                 case Some(a) if a.isFailed => "round.review.source.change.failed"

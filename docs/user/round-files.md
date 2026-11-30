@@ -301,8 +301,12 @@ of the round while it is open (who sees only their own votes there).
    **Apply the change** starts a job:
    - the round is paused for its jurors while it runs, and is open or stopped again as it was
      when it ends (if someone starts or stops it meanwhile, that choice stays);
-   - the votes are checked again first; if a file that would leave got a vote since the preview,
-     nothing changes, the job fails with "The preview is out of date", and you preview again;
+   - <a id="a-apply-out-of-date"></a>the round is checked again first; if it changed since the
+     preview (a file that would leave without votes got a vote, its source or settings changed, or
+     the files that would leave are not the same), nothing changes: the job ends as "Not applied:
+     the round changed since this preview", the round is open or stopped again as it was, the
+     round's change log notes it with your reason, and the page offers only **Preview again**
+     (no Retry, which would find the same);
    - files without votes leave the round with their open tasks; the voted files that no longer
      match stay or are disqualified, as you chose; nothing is deleted: a file that leaves is
      disqualified with the code "source", its votes and tasks kept aside;
@@ -323,7 +327,8 @@ of the round while it is open (who sees only their own votes there).
 The apply is refused, with nothing changed, while the round or a round linked to it (one taking its
 files or leaving them out) has a job running, while the round's jurors couldn't take the added
 files, and when the preview is out of date. An out-of-date preview (a newer preview, a changed
-source or settings, files added to the round since, or the round no longer distributed) shows
+source or settings, files added to the round since, a vote since on a file that would leave without
+votes, or the round no longer distributed) says why and shows
 **Preview again**, which previews the same change against the round as it is now (for a file list,
 while its preview's list is kept: a newer preview replaces it, and then you start from **Edit source
 and filters…**).
