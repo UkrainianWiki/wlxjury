@@ -486,7 +486,14 @@ against both, and a new text comes from a CI log. Which engine catches a dropped
 
 **10.4 Sharing a server.** Each engine votes as its own juror and each voting test changes the
 file's vote, so the three engines can run at once against one server and a rerun votes again.
-The jurors per engine: [browser-tests.md](browser-tests.md#jurors-and-fixture-data).
+The jurors per engine: [browser-tests.md](browser-tests.md#jurors-and-fixture-data). A page that
+reloads itself when a background job ends (`job-status.js`: the Rounds page, a round's review and
+jurors pages) changes under a test while a spec in another worker runs a job in its contest:
+`review.spec.js` and `round-form-back.spec.js` add rounds to the fixture contest, whose fill and
+distribution are jobs. A test that works on such a page after its load (opens menus, measures,
+scans) opens it in a contest no spec writes to: `phone-menus.spec.js` takes the round icons
+contest's Rounds page, as root (it lost the fixture contest's page to such a reload). The
+specs that still open the fixture contest's Rounds page that way: §12, T9.
 
 **10.5 Accessibility.** In Chromium each page of the tour gets an axe-core scan (WCAG 2.1 A and
 AA rules; axe is injected from `node_modules` by `@axe-core/playwright`, never a CDN); its
@@ -637,3 +644,9 @@ Ids continue the dependencies doc's T1–T4.
   `ConvertToInnoDbMigrationSpec` and `CommonsFileCheckSpec`.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
+- **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
+  round job of `review.spec.js` or `round-form-back.spec.js` in another worker can reload (or
+  change: their rounds are listed there): `pages.spec.js`'s "rounds" (its axe scan; it once failed
+  on a review round's link), `rounds-filter.spec.js`'s "no item of 0" (root) and
+  `organizer.spec.js`'s rounds list. Fix: give the round-creating specs a contest of their own
+  (images of the two monuments, jurors, an admin), or point these at one no spec writes to.

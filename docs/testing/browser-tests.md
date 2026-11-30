@@ -31,6 +31,7 @@ stories its tests carry ([stories.md](stories.md)); `npx playwright test --list`
 | `category-suggest` | the category fields' saved value (a Tom Select) on the contest files page's import source and the round form's first category: a click or a phone's tap selects all of it, typing replaces it, leaving unchanged keeps it, Enter keeps it and a second Enter sends it, a form sent from the focused field sends the text typed. Commons' suggestions answered empty | A-01, A-09 |
 | `criteria-form` | the round form's criteria: only "Add criteria" at first, criteria added, chosen and removed with the focus following, up to ten by keyboard; without script all ten selects and no add button; a round of one criterion's gallery naming it once, its stars rating it, the large view showing it. Nothing saved | A-01, J-23 |
 | `image-cache` | "Download images locally" on the contest files page and a round's form, posted by script: no reload, the status shown in place; a refused post (a stale CSRF token) says why under the button. In the round icons contest (no files, offline), as root | A-02 |
+| `phone-menus` | at 390 and 412 px every menu of the top bar, opened, inside the window and no sideways scroll, on each role's galleries, lists, statistics, contest files, users and Contests pages and the Rounds page (the round icons contest's, as root: the fixture contest's reloads when another worker's round job ends, practices §10.4); a desktop's menus where Bootstrap puts them (Chromium) | – |
 | `pages` | a tour of the pages (each role's, a round's jurors form and reassign page, the duplicates report's two and the account join's preview among them): status 200, one `h1`; in Chromium an axe-core scan per page (practices §10.5) | S-04 |
 
 ## Opt-in screenshots
@@ -87,7 +88,17 @@ The Back tests run in the routeless browser (practices §10.3). On the large vie
   `no-store` or without it; with `WLX_CHROMIUM_BFCACHE=off` it shows the stored one. While U23
   stands the tests assert it there (`pageshow` with `persisted`, the old vote shown, a fresh load
   showing the stored one, a `U23` annotation), so they fail once Chromium stops restoring the
-  stale page.
+  stale page. Chromium restores a `no-store` page only if no HttpOnly cookie changed after it
+  loaded (`CacheControlNoStoreHTTPOnlyCookieModified`), and the server refreshes a session on a
+  page response once its `last_seen` is 5 minutes old (`wlxjury.session.touchMinutes`). Each test's
+  context comes from the sign-in's saved session, so a large view loaded 5 minutes after the
+  sign-in set the cookie and was never restored (a CI run's late tests). So the test's context
+  refreshes the session with a request of its own (`context.request`, which shares the pages'
+  cookies) before the page loads, and the test fails, naming the response and the cookie, if a
+  page GET from the load to Back gives a cookie a value: the refresh didn't take. Only GETs: a
+  vote (a POST) that changes a cookie on purpose would be one of U23's fixes, which the check of
+  the restored page reports. To reproduce: `npx playwright test --project=setup-chromium`, wait
+  more than 5 minutes, then `npx playwright test tests/voting.spec.js --project=chromium --no-deps`.
 - **WebKit (Windows):** the tests pass without `no-store` too, so Back after a vote in Safari
   stays a manual check ([release checklist](../deployment.md#release-checklist)).
 
