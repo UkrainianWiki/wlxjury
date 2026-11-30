@@ -48,11 +48,13 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
   }
 
   /** Root's Abandon (the maintainer's decision of 2026-11-30): a source edit that failed after saving its change and
-    * can't be retried ([[RoundMembershipHandler.retryPossible]] false, or its count check failed) ends as Cancelled,
+    * can't be retried ([[RoundMembershipHandler.retryPossible]] false), or whose failure would repeat
+    * ([[RoundMembershipHandler.lastResort]]: in its final check, a crash, its attempts exhausted), ends as Cancelled,
     * with a note in its state (`abandonedBy`) and a change log entry (path `source_edit_abandoned`, the reason its
     * comment): the change stays partly applied, the files it removed stay `dq` (`source`) with their votes aside,
-    * to be put back on request (PR B). The round's half-applied refusals end with it. Root only; the reason as for
-    * an apply, never logged. Lock order: `job`, then the round(s), then `contest_change`.
+    * to be put back on request (PR B); the round's source versions past the three kept are pruned, as its Done would
+    * have. The round's half-applied refusals end with it. Root only; the reason as for an apply, never logged. Lock
+    * order: `job`, then the round(s), then `round_source`, then `contest_change`.
     */
   def abandon(user: User, jobId: Long, reason: String): Outcome = {
     val text = Option(reason).map(_.trim).getOrElse("")
@@ -68,10 +70,14 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
           val roundId = RoundMembershipHandler.roundIdOf(job)
           Round.lock((st.frozen :+ roundId).distinct.sorted)
           val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey))
-          val verifyFailed = job.failure.exists(_.key == VerifyKey)
-          if (!verifyFailed && RoundMembershipHandler.retryPossible(job, round)) refuse(AbandonRetryKey, Seq(round.number.toString))
+          // a last resort whatever a Retry would find: a failure that repeats (its final check, a step that crashes,
+          // a job given up after its attempts)
+          if (!RoundMembershipHandler.lastResort(job) && RoundMembershipHandler.retryPossible(job, round))
+            refuse(AbandonRetryKey, Seq(round.number.toString))
           // nothing frozen, normally: its failure released the rounds
           Round.release(st.frozen, close = false)
+          // the versions its Done would have pruned (round, then `round_source`)
+          RoundSourceSnapshot.retain(roundId)
           val extra = play.api.libs.json.JsObject(Seq("job" -> play.api.libs.json.JsNumber(job.id),
             "abandoned" -> play.api.libs.json.JsBoolean(true), "left" -> play.api.libs.json.JsNumber(st.counts.left)))
           RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundFiltersReapplied,
@@ -91,7 +97,8 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
   }
 
   /** [[abandon]] of a quorum change (R5, docs/plans/2026-11-30-round-quorum.md §3): refused while its Retry is
-    * possible ([[RoundRebalanceHandler.quorumRetryPossible]]) unless its count check failed; else Cancelled with
+    * possible ([[RoundRebalanceHandler.quorumRetryPossible]]) unless its failure would repeat
+    * ([[RoundRebalanceHandler.quorumLastResort]], the source edit's rule); else Cancelled with
     * `abandonedBy`, and a change log entry (path `quorum_abandoned`, the reason its comment): the new N stays saved,
     * the tasks as the job left them. Lock order: `job` (held), the round, `contest_change`.
     */
@@ -101,8 +108,8 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     val roundId = RoundRebalanceHandler.roundIdOf(job)
     Round.lock((st.frozen :+ roundId).distinct.sorted)
     val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey, Nil))
-    val verifyFailed = job.failure.exists(f => f.key == RoundQuorum.VerifyKey || f.key == RoundQuorum.RatedKey)
-    if (!verifyFailed && RoundRebalanceHandler.quorumRetryPossible(job, round))
+    // the source edit's last-resort rule ([[RoundRebalanceHandler.quorumLastResort]])
+    if (!RoundRebalanceHandler.quorumLastResort(job) && RoundRebalanceHandler.quorumRetryPossible(job, round))
       refuse(RoundQuorum.AbandonRetryKey, Seq(round.number.toString))
     Round.release(st.frozen, close = false)
     val extra = Json.obj("job" -> job.id, "abandoned" -> true, "added" -> st.added, "removed" -> st.removed)

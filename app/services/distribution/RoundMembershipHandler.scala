@@ -58,6 +58,8 @@ object MembershipBefore {
   *                      of interest and the previous rounds' votes again, never removes a file the recheck kept
   * @param abandonedBy   root abandoned the job, failed after "commit" with no Retry possible
   *                      ([[RoundMembershipService.abandon]]): the change left partly applied
+  * @param retriesAfterCommit the Retries of the job after "commit": a crash is a last resort for Abandon only once a
+  *                      Retry has crashed too ([[RoundMembershipHandler.lastResort]])
   */
 final case class MembershipState(
     phase: String = RoundMembershipHandler.Phase.Uploads,
@@ -72,7 +74,8 @@ final case class MembershipState(
     counts: MembershipCounts = MembershipCounts(),
     seen: Long = 0L,
     removals: Removals = Removals(),
-    abandonedBy: Option[Long] = None
+    abandonedBy: Option[Long] = None,
+    retriesAfterCommit: Int = 0
 )
 
 /** A set of page ids added in ascending order, compactly: each id's difference from the one before, in base 36,
@@ -491,7 +494,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       // preview's (a failed job frees the round's key: a new apply or a fill may have run meanwhile)
       if (!retryPossible(job, round)) throw JobScheduler.RetryRefusal(ChangedKey, Seq(round.number.toString))
       Round.freeze(ids)
-      Json.toJsObject(st.copy(phase = Phase.Remove, frozen = ids))
+      Json.toJsObject(st.copy(phase = Phase.Remove, frozen = ids, retriesAfterCommit = st.retriesAfterCommit + 1))
     }
   }
 
@@ -601,6 +604,20 @@ object RoundMembershipHandler {
     val st = stateOf(job)
     editable(round) && DistributionSource.currentSource(round.getId).map(_._1) == st.sourceVersion &&
       JobJdbc.findById(previewIdOf(job)).flatMap(SourcePreview.proposedHashOf).contains(SourcePreview.settingsHashOf(round))
+  }
+
+  /** Whether root may abandon the failed job whatever a Retry would find (the last resort of the maintainer's
+    * decision of 2026-11-30): its failure would repeat. It failed in its final check ("verify": its own rows'
+    * count, or the invariants), it was given up after its attempts ([[JobError.AttemptsKey]]), or a step crashed
+    * ([[JobError.CrashedKey]]) again after a Retry following "commit" (a single crash, a one-off database or
+    * Commons error, is usually finished by a Retry, and the files an Abandon leaves out come back only on request).
+    */
+  def lastResort(job: Job): Boolean = {
+    val st = stateOf(job)
+    st.phase == Phase.Verify || job.failure.exists { f =>
+      Set(VerifyKey, RoundRebalanceHandler.InvariantsKey, RoundRebalanceHandler.InvariantsCountKey, JobError.AttemptsKey)
+        .contains(f.key) || (f.key == JobError.CrashedKey && st.retriesAfterCommit >= 1)
+    }
   }
 
   /** The round's latest source edit if it failed after saving the change ("half applied"): until its Retry finishes
