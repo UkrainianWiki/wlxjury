@@ -12,7 +12,8 @@ import scala.collection.concurrent.TrieMap
 /** The source preview of a distributed round (R2b, docs/plans/2026-11-30-round-source-preview.md), a
   * [[Job]] of kind [[SourcePreview.Kind]] whose subject is the round, with its own dedupe key
   * ([[SourcePreview.dedupeKey]]). It evaluates the proposed settings with the fill's own evaluator
-  * (RoundDistributionHandler's `contextFor`, `nextWindow`, `candidates` and ranking, opened to this
+  * (RoundDistributionHandler's `contextFor`, `nextWindow`, `candidates`, `eligibleFilter` (the per-image filters
+  * and the upload-date rule, V121) and ranking, opened to this
   * package) as a re-apply's fill does (D17), and classifies the round's `round_image` rows. It never
   * writes `round_image`, `vote`, the round's settings or status, and freezes no round: every step reads
   * plainly, in its short transaction, with only its own job row locked.
@@ -140,11 +141,17 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
 
       case Phase.Rank =>
         val n = c.topN.getOrElse(0)
-        def rank(cc: RoundDistributionHandler.Context, skipDq: Boolean) =
-          DistributionSource.rankRows(cc.prevRounds.flatMap(_.id), cc.votes, cc.denominators, n, cc.filter, cc.topOrder,
-            cc.excluded, skipDqOf = Option.when(skipDq)(roundId)).map(_.pageId).sorted
-        st.copy(phase = Phase.Added, cursor = 0L, ranked = rank(c, skipDq = true), rankedPlain = rank(c, skipDq = false),
-          rankedNoCoi = p.noCoi.map(rank(_, skipDq = true)))
+        // the files its upload-date rule left out as not checked yet, in the ranking the preview shows
+        val leftOut = scala.collection.mutable.LinkedHashMap.empty[Long, (String, org.intracer.wmua.UploadWindow.Decision)]
+        def rank(cc: RoundDistributionHandler.Context, skipDq: Boolean,
+            tally: Option[scala.collection.mutable.LinkedHashMap[Long, (String, org.intracer.wmua.UploadWindow.Decision)]] = None) =
+          DistributionSource.rankRows(cc.prevRounds.flatMap(_.id), cc.votes, cc.denominators, n,
+            distribution.eligibleFilter(cc, tally), cc.topOrder, cc.excluded, skipDqOf = Option.when(skipDq)(roundId))
+            .map(_.pageId).sorted
+        val ranked = rank(c, skipDq = true, Some(leftOut))
+        st.copy(phase = Phase.Added, cursor = 0L, ranked = ranked, rankedPlain = rank(c, skipDq = false),
+          rankedNoCoi = p.noCoi.map(rank(_, skipDq = true)),
+          unchecked = leftOut.values.count(_._2 == org.intracer.wmua.UploadWindow.Unknown).toLong)
 
       case Phase.Added if c.topN.isDefined =>
         // the ranked files a re-apply's fill would add (the anti-join on the round's rows), a window of them
@@ -161,8 +168,12 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
         val window = distribution.nextWindow(c, DistributionState(RoundDistributionHandler.Phase.Distribute, cursor = st.cursor))
         if (window.size == 0) st.copy(phase = Phase.Members, cursor = 0L)
         else {
-          val added = c.filter(distribution.candidates(c, roundId, st.cursor, window.last)).map(_.pageId).distinct
-          st.copy(cursor = window.last, seen = st.seen + window.size, diff = st.diff.add(Category.Added, added))
+          // and the candidates its upload-date rule left out as not checked yet (V121), as "Count new files"
+          val leftOut = scala.collection.mutable.LinkedHashMap.empty[Long, (String, org.intracer.wmua.UploadWindow.Decision)]
+          val added = distribution.eligibleFilter(c, Some(leftOut))
+            .apply(distribution.candidates(c, roundId, st.cursor, window.last)).map(_.pageId).distinct
+          st.copy(cursor = window.last, seen = st.seen + window.size, diff = st.diff.add(Category.Added, added),
+            unchecked = st.unchecked + leftOut.values.count(_._2 == org.intracer.wmua.UploadWindow.Unknown))
         }
 
       case Phase.Members =>
@@ -174,7 +185,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
           val (from, to) = (st.cursor, ids.max)
           val passing: Set[Long] =
             if (c.topN.isDefined) st.ranked.toSet
-            else c.filter(distribution.candidates(c, roundId, from, to, restrictTo = Some(ids))).map(_.pageId).toSet
+            else distribution.eligibleFilter(c).apply(distribution.candidates(c, roundId, from, to, restrictTo = Some(ids))).map(_.pageId).toSet
           val in = RoundImageJdbc.Status.In
           val dq = rows.filter(_.status == RoundImageJdbc.Status.Dq).map(_.pageId)
           val deleted = rows.filter(r => r.status != RoundImageJdbc.Status.Dq && (r.status != in || r.imageDeleted))
@@ -214,7 +225,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     p.noCoi.filter(_ => failing.nonEmpty).fold(Set.empty[Long]) { noCoi =>
       val passing: Set[Long] =
         if (p.c.topN.isDefined) st.rankedNoCoi.getOrElse(Nil).toSet.intersect(failing.toSet)
-        else noCoi.filter(distribution.candidates(noCoi, roundId, from, to, restrictTo = Some(failing))).map(_.pageId).toSet
+        else distribution.eligibleFilter(noCoi).apply(distribution.candidates(noCoi, roundId, from, to, restrictTo = Some(failing))).map(_.pageId).toSet
       if (passing.isEmpty) Set.empty
       else ImageJdbc.findByPageIds(passing.toSeq).values
         .filter(image => CoiMembers.matchOf(p.c.coi)(image.author).isDefined).map(_.pageId).toSet

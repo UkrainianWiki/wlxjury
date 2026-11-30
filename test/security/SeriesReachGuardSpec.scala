@@ -37,7 +37,7 @@ class SeriesReachGuardSpec extends Specification {
       "coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with round review visibility"),
     "app/controllers/RoundConflictsController.scala" -> (3, "conflicts of interest"),
     "app/controllers/RoundImageCheckController.scala" -> (1, "a round's file check"),
-    "app/controllers/ImageController.scala" -> (7, "imports and the image cache"),
+    "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
     "app/controllers/CriteriaController.scala" -> (2, "criteria"),
     "app/controllers/GalleryController.scala" -> (9, "galleries and contest files (votes stay VotePermission)"),
     "app/controllers/LargeViewController.scala" -> (2, "the large view (votes stay VotePermission)"),

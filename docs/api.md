@@ -20,6 +20,11 @@ reads ([operations §5.5](operations/practices.md)):
 
 All `GET` endpoints above, the contests' reads included, are open to read-only, server-only tokens (`ApiAuth.Endpoints`); `POST` and `PUT` are not.
 
+**A contest's upload period** (V121): a contest's JSON has `uploadFirstDay` and `uploadLastDay` (ISO
+dates, both or neither; absent for none) and `timezone` (an IANA name, `Europe/Kyiv` by default). They
+are **read-only** here: `POST` and `PUT` ignore them (a new contest has no period and the default
+timezone); the contest's admins set them on its files page.
+
 **The health report** (`/api/contests/{id}/health`) has the contest (`id`, `name`, `year`,
 `country`, `retired`), its `outcome` (`pass`, `info`, `warn`, `fail`: the worst check's), `files`,
 `recentActivity`, the `checks` (`code` H1…H12, `title`, `outcome`, and `hints`, each with its

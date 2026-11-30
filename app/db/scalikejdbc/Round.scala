@@ -89,7 +89,10 @@ case class Round(
     directions: Option[String] = None,
     coordinatorNote: Option[String] = None,
     // its informational deadline (V119): a date only, no time or timezone; it blocks nothing
-    deadline: Option[java.time.LocalDate] = None
+    deadline: Option[java.time.LocalDate] = None,
+    // its upload-date rule as applied (V121, round editing parity R3a): the window of first uploads it
+    // takes, saved when the round was saved or re-applied; None: no date rule (every round before V121)
+    uploadWindow: Option[org.intracer.wmua.UploadWindow] = None
 ) extends HasId {
 
   /** The round's state ([[Round.Status]]): the stored one, or for a round without one (created by
@@ -442,7 +445,10 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       track = Round.trackLabel(rs.stringOpt(c.track)),
       directions = rs.stringOpt(c.directions),
       coordinatorNote = rs.stringOpt(c.coordinatorNote),
-      deadline = rs.localDateOpt(c.deadline)
+      deadline = rs.localDateOpt(c.deadline),
+      uploadWindow = org.intracer.wmua.UploadWindow.stored(rs.stringOpt(c.column("upload_rule")),
+        rs.longOpt(c.column("upload_start_ms")), rs.longOpt(c.column("upload_end_ms")),
+        rs.stringOpt(c.column("upload_zone")))
     ).withFixedCategories
 
   def create(round: Round)(implicit session: DBSession = AutoSession): Round = {
@@ -494,7 +500,12 @@ object Round extends RoundRepo with CRUDMapper[Round] {
           // its directions, coordinator note and deadline (V119), if the form gave them
           column.directions -> Round.detailText(round.directions),
           column.coordinatorNote -> Round.detailText(round.coordinatorNote),
-          column.deadline -> round.deadline
+          column.deadline -> round.deadline,
+          // its upload-date rule (V121), if the form chose one
+          column.column("upload_rule") -> round.uploadWindow.map(_.mode),
+          column.column("upload_start_ms") -> round.uploadWindow.map(_.startMs),
+          column.column("upload_end_ms") -> round.uploadWindow.map(_.endMs),
+          column.column("upload_zone") -> round.uploadWindow.map(_.zone.getId)
         )
     }.updateAndReturnGeneratedKey()
 
@@ -561,7 +572,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   /** A re-apply's filters (P3-5): the settings that choose a round's files, as the round form posts
     * them, written before its `fill` job is queued, under the round's lock
     * ([[services.RoundService.reapplyFilters]]). The rating, the jurors and the distribution aren't
-    * filters.
+    * filters. The upload-date rule (V121) is: its window as the re-apply computed it.
     */
   def updateFilters(id: Long, round: Round)(implicit session: DBSession): Unit =
     // created_at set to itself: production's has ON UPDATE CURRENT_TIMESTAMP (V86)
@@ -572,7 +583,10 @@ object Round extends RoundRepo with CRUDMapper[Round] {
             regions = ${round.regions}, min_image_size = ${round.minImageSize}, min_mpx = ${round.minMpx},
             monuments = ${round.monuments}, top_images = ${round.topImages},
             top_binary_order = ${round.topBinaryOrder.map(_.param)}, special_nomination = ${round.specialNomination},
-            media_type = ${round.mediaType}, exclude_rounds = ${round.excludeRoundsStored}, created_at = created_at
+            media_type = ${round.mediaType}, exclude_rounds = ${round.excludeRoundsStored},
+            upload_rule = ${round.uploadWindow.map(_.mode)}, upload_start_ms = ${round.uploadWindow.map(_.startMs)},
+            upload_end_ms = ${round.uploadWindow.map(_.endMs)}, upload_zone = ${round.uploadWindow.map(_.zone.getId)},
+            created_at = created_at
           WHERE id = $id""".update(): Unit
 
   /** "Leave out conflicts of interest" written in the caller's transaction (a re-apply's, P3-5: its

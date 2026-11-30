@@ -1228,3 +1228,7 @@ label.wlx-field-label.col-form-label > span { pointer-events: auto; }
     display: none;
 }
 .round-source-panel { margin: .5rem 0 1rem; }
+
+/* The local image cache's status (contest_images, editRound: cache-status.js): one line reserved, so that its
+   text appearing never moves "Download images locally" below it (A-02, image-cache.spec.js). */
+#cache-status, #round-cache-status { min-height: 1.5em; }

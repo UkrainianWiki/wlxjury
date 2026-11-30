@@ -180,6 +180,13 @@ describe("the round form", () => {
         expect($("#new-files-count").text()).toBe("42");
         expect($("#count-new-files").prop("disabled")).toBe(false);
     });
+
+    test("shows the server's note beside the count (candidates with no recorded upload time yet)", () => {
+        page();
+        jest.spyOn($, "getJSON").mockImplementation(() => $.Deferred().resolve({ count: 3, note: "(and 2 more)" }).promise());
+        $("#count-new-files").trigger("click");
+        expect($("#new-files-count").text()).toBe("3 (and 2 more)");
+    });
 });
 
 describe("a new round's criteria", () => {

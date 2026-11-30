@@ -543,7 +543,12 @@ of it add the contest's files (and a re-apply removes listed files from outside 
 of it still looking its list up (phase `resolve`) fails there instead: the older release doesn't
 know the phase. One past that phase takes the contest's files when it runs or is retried. **On the new release, before restoring an older one**, let the distribution
 jobs of list rounds finish or cancel them, and don't use those actions on list rounds while the
-older release runs. Rolling back after `reopen` first removes V119 if the release has it (a
+older release runs. If the release has V121, also let the fills of rounds with a date rule finish (or
+cancel them): a job of such a round in its `uploads` phase fails under an older release, which also
+fills such a round without its rule. Rolling back after `reopen` first removes V121 if the release has it (the
+contests' upload periods and timezones on `contest_jury` and the rounds' upload-date rules on `round`,
+with a list's `early`, `late`, `unknown` and `no_time` files made `ineligible` and the disposition check put back;
+an older release has no date rule), then V119 if the release has it (a
 round's directions, coordinator note and deadline: three columns on `round`, and its history row;
 the older release needs nothing else for it), then V118 (the first-upload columns on
 `images` and `round_source_file`, and its history row), then drops the source tables (or keeps

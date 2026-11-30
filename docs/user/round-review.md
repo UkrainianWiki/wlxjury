@@ -21,6 +21,15 @@ of them, or the eligible, not eligible or not found ones. Organizers can open it
 review page. The checked files the latest search for files left out (deleted on Commons, no longer
 eligible, or in a round this round leaves out) are listed here too.
 
+A round with [upload dates](round-files.md#a-upload-dates) shows them here: their first and last day
+and the timezone, and whether they are the contest's dates or the round's own. Under them, the files
+the dates left out, counted apart: **uploaded before**, **uploaded after**, **with the upload time not
+checked yet** and **with no upload time on Commons** (neither counted as late). For a file list these
+are its lines' statuses; for any other round, the latest search for files counted them, and the first
+files not checked yet are listed by name. A later search for files ("Distribute new files",
+re-applying the filters) asks Commons about those again; files with no upload time on Commons are not
+asked again.
+
 - The **place menu** in the bar lists the contest's places with the files of the tab shown in each:
   the countries of an international contest (by the contest's country categories), the regions of
   a national one. Open it to check that each country (region) has the number of files it should;

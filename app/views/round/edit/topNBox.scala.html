@@ -36,6 +36,13 @@
 @for(p <- picker; votes <- p.ranking.voteFilters) {
     @voteFilterChoices(editRoundForm, votes, p.ranking.order.isDefined)
 }
+@* the round's upload-date rule (V121) left out files with no recorded upload time yet: the fill looks them
+   up before ranking, so the cuts may change; a top N is refused on save until they are recorded *@
+@for(p <- picker if p.ranking.unchecked > 0) {
+    <div class="row mb-3"><div class="col-md-8 offset-md-4">
+        <div class="alert alert-warning py-2 mb-0" id="top-n-unchecked" role="status">@Messages("round.upload.unchecked", p.ranking.unchecked)</div>
+    </div></div>
+}
 @picker match {
     case None => {
         <div class="row mb-3" id="topImages_field">

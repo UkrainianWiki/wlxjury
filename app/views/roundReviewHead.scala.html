@@ -34,6 +34,30 @@
                the change: no link before (R2b plan, decision 2) *@
         </p>
     }
+    @* its upload-date rule (V121, R3a): the window's days and timezone, and what it left out: a list's by its
+       files' dispositions (its page lists them), any other round's by its latest fill *@
+    @for(w <- r.round.uploadWindow) {
+        <div id="round-review-upload" class="mb-2">
+            <p class="mb-1" id="round-review-upload-rule">@views.UploadDates.rule(Some(w)) @snippets.helpLink("upload-dates")</p>
+            @r.source.filter(_.mode.contains("list")) match {
+                case Some(list) => {
+                    @if(list.dated) {
+                        <p class="mb-1" id="round-review-upload-counts">@Messages("round.review.upload.left.out", list.early, list.late, list.unknown, list.noTime)</p>
+                    }
+                }
+                case None => {
+                    @for(t <- r.uploadsLeftOut if !t.isEmpty) {
+                        <p class="mb-1" id="round-review-upload-counts">@Messages("round.review.upload.left.out", t.early, t.late, t.unknown, t.noTime)</p>
+                        @if(t.unknownTitles.nonEmpty) {
+                            <details><summary class="wlx-disclosure"><i class="bi bi-chevron-right wlx-disclosure-icon" aria-hidden="true"></i>@Messages("round.review.upload.unknown.list", t.unknownTitles.size)</summary>
+                                <ul class="small mb-0" id="round-review-upload-unknown">@for(title <- t.unknownTitles) {<li>@title</li>}</ul>
+                            </details>
+                        }
+                    }
+                }
+            }
+        </div>
+    }
 
     @flash.get("success").map { msg => <div class="alert alert-info" id="flash-success">@msg</div> }
     @flash.get("error").map { msg => <div class="alert alert-danger" id="flash-error">@msg</div> }

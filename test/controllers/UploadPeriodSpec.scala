@@ -1,0 +1,120 @@
+package controllers
+
+import controllers.CsrfTestApp.{token, withCsrfApp}
+import db.scalikejdbc._
+import org.intracer.wmua.ContestJury
+import org.jsoup.Jsoup
+import play.api.Application
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+
+import java.time.LocalDate
+import scala.concurrent.Future
+
+/** A contest's eligible upload period and timezone (V121, round editing parity R3a), set on its files page
+  * by those who set its files source (its admins and root): both days or neither, the first not after the
+  * last, an IANA timezone; a refusal saves nothing and shows the values with the error at its field;
+  * refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the
+  * signed out, and without the CSRF token. A contest without one has none and Europe/Kyiv.
+  */
+class UploadPeriodSpec extends PlaySpecification with PlayTestDb {
+  sequential
+
+  private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, adminB: User, inactive: User)
+
+  private def fixture(): Fixture = {
+    val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
+    val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
+    def user(name: String, role: String, c: ContestJury) =
+      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = c.id))
+    val inactive = user("Inactive", "admin", other)
+    UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+    Fixture(contest, user("Admin", "admin", contest), user("Org", "organizer", contest), user("Juror", "jury", contest),
+      user("AdminB", "admin", other), inactive)
+  }
+
+  private def save(app: Application, viewer: Option[User], contestId: Long, fields: (String, String)*): Future[Result] = {
+    val request = FakeRequest(POST, s"/contest/$contestId/upload-period").withFormUrlEncodedBody(fields: _*)
+    route(app, viewer.fold(request)(v => request.withSession(Secured.UserName -> v.email,
+      Secured.CurrentContestId -> contestId.toString)).withCSRFToken).get
+  }
+
+  private def period(first: String, last: String, zone: String = "Europe/Kyiv") =
+    Seq("uploadFirstDay" -> first, "uploadLastDay" -> last, "timezone" -> zone)
+
+  private def stored(c: ContestJury) = {
+    val s = ContestJuryJdbc.findById(c.getId).get
+    (s.uploadFirstDay, s.uploadLastDay, s.timezone)
+  }
+
+  "a contest's upload period" should {
+
+    "be none with the default timezone until set, then saved by its admin, and cleared [A-33]" in {
+      testDbApp { app =>
+        val f = fixture()
+        val before = stored(f.contest)
+        val saved = save(app, Some(f.admin), f.contest.getId, period("2026-05-01", "2026-05-31", "America/New_York"): _*)
+        val savedStatus = status(saved)
+        val after = stored(f.contest)
+        val page = route(app, FakeRequest(GET, s"/contest/${f.contest.getId}/images")
+          .withSession(Secured.UserName -> f.admin.email)).get
+        val doc = Jsoup.parse(contentAsString(page))
+        val cleared = status(save(app, Some(f.admin), f.contest.getId, period("", "", "Europe/Kyiv"): _*))
+        (before === ((None, None, "Europe/Kyiv"))) and (savedStatus === SEE_OTHER) and
+          (redirectLocation(saved) must beSome(endWith("#upload-period"))) and
+          (after === ((Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)), "America/New_York"))) and
+          (doc.select("#uploadFirstDay").attr("value") === "2026-05-01") and
+          (doc.select("#timezone").attr("value") === "America/New_York") and
+          (doc.select("a.help-link[data-help-topic=contest-upload-period]").size === 1) and
+          (cleared === SEE_OTHER) and (stored(f.contest) === ((None, None, "Europe/Kyiv")))
+      }
+    }
+
+    "refuse one day without the other, a reversed or invalid day and an unknown timezone, saving nothing [A-33]" in {
+      testDbApp { app =>
+        val f = fixture()
+        def refused(fields: Seq[(String, String)], field: String) = {
+          val result = save(app, Some(f.admin), f.contest.getId, fields: _*)
+          (status(result) === BAD_REQUEST) and
+            (Jsoup.parse(contentAsString(result)).select(s"#${field}_error_0").text must not(beEmpty))
+        }
+        refused(period("2026-05-01", ""), "uploadLastDay") and
+          refused(period("", "2026-05-31"), "uploadFirstDay") and
+          refused(period("2026-05-31", "2026-05-01"), "uploadLastDay") and
+          refused(period("20026-05-01", "2026-05-31"), "uploadFirstDay") and
+          refused(period("2026-05-01", "2026-05-31", "+02:00"), "timezone") and
+          refused(period("2026-05-01", "2026-05-31", "Kyiv"), "timezone") and
+          (stored(f.contest) === ((None, None, "Europe/Kyiv")))
+      }
+    }
+
+    "be refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out [A-33]" in {
+      testDbApp { app =>
+        val f = fixture()
+        val body = period("2026-05-01", "2026-05-31")
+        val refused = Seq(f.adminB, f.organizer, f.juror, f.inactive).map(u => status(save(app, Some(u), f.contest.getId, body: _*)))
+        val signedOut = save(app, None, f.contest.getId, body: _*)
+        (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
+          (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
+          (stored(f.contest) === ((None, None, "Europe/Kyiv")))
+      }
+    }
+
+    "need the CSRF token [A-33]" in {
+      withCsrfApp { app =>
+        val f = fixture()
+        val csrf = token(app)
+        def send(extra: (String, String)*) = route(app, FakeRequest(POST, s"/contest/${f.contest.getId}/upload-period")
+          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+          .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString, "csrfToken" -> csrf)
+          .withFormUrlEncodedBody((period("2026-05-01", "2026-05-31") ++ extra): _*)).get
+        val missing = status(send())
+        val forged = status(send("csrfToken" -> "forged"))
+        val unchanged = stored(f.contest)
+        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (unchanged === ((None, None, "Europe/Kyiv"))) and
+          (status(send("csrfToken" -> csrf)) === SEE_OTHER) and (stored(f.contest)._1 must beSome(LocalDate.of(2026, 5, 1)))
+      }
+    }
+  }
+}

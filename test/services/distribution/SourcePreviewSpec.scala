@@ -477,4 +477,33 @@ class SourcePreviewSpec extends Specification with TestDb with BeforeAll with Be
         (refused.left.map(_.messageKey) must beLeft(SourcePreview.SupersededKey))
     }
   }
+
+  "a preview of a round with upload dates (V121)" should {
+    "classify a file first uploaded outside its window as a removal, and a changed window change the settings hash [A-34]" in {
+      val (contest, jurors) = setUp()
+      val r = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
+      val inside = java.time.Instant.parse("2026-05-10T12:00:00Z").toEpochMilli
+      val early = java.time.Instant.parse("2026-04-10T12:00:00Z").toEpochMilli
+      sql1(sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE")
+      sql1(sql"UPDATE images SET first_upload_ms = $early WHERE page_id = 11")
+      val kyiv = java.time.ZoneId.of("Europe/Kyiv")
+      val may = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
+        java.time.LocalDate.of(2026, 5, 1), java.time.LocalDate.of(2026, 5, 31), kyiv)
+      val april = org.intracer.wmua.UploadWindow.of(org.intracer.wmua.UploadWindow.Custom,
+        java.time.LocalDate.of(2026, 4, 1), java.time.LocalDate.of(2026, 5, 31), kyiv)
+      // the round's saved window, as a re-apply writes it
+      DB.localTx(implicit s => Round.updateFilters(r, round(r).copy(uploadWindow = Some(may))))
+      // a new contest file not checked yet: Added leaves it out, and the preview counts it (V121)
+      addImages(contest, Seq(13L))
+      val stored = round(r)
+      val st = preview.computeAll(stored, proposed(stored, identity))
+      def hash(w: Option[org.intracer.wmua.UploadWindow]) =
+        services.SettingsHash.of(RoundService.canonicalSettings(stored.copy(uploadWindow = w), Nil, Some("all")))
+      (stored.uploadWindow must beSome(may)) and (ids(st, Category.Unvoted) === Seq(11L)) and
+        (ids(st, Category.Added) must not(contain(13L))) and (st.unchecked === 1L) and
+        (ids(st, Category.Unchanged) must not(contain(11L))) and
+        (hash(Some(may)) must not(beEqualTo(hash(Some(april))))) and (hash(Some(may)) must not(beEqualTo(hash(None)))) and
+        (hash(Some(may)) === hash(Some(may)))
+    }
+  }
 }
