@@ -15,7 +15,7 @@ import scala.concurrent.{Await, ExecutionContext, Future}
 /** A start or stop of a round while a job of its own freezes it (finding F11 of the round-editing workflow review,
   * the maintainer's decision of 2026-12-01): the start or stop waits for the round's lock (`INNODB_TRX` `LOCK WAIT`)
   * and, once the job's first step has committed, finds the round held and saves the change for the job's end
-  * (`active_before_freeze`), at READ COMMITTED (the pools' level).
+  * (`active_before_freeze`), at READ COMMITTED (the pools' level). Its wait is [[LockWaits]]' (db practices §7.6).
   */
 class RoundHoldLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
 
@@ -23,29 +23,6 @@ class RoundHoldLockSpec extends Specification with TestDb with BeforeAll with Be
 
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()
-
-  /** Waits, 20 s at most, until a transaction waits for a lock (as WritePathLockSpec's). */
-  private def lockWait(waiter: Future[_]): String = {
-    val url = SharedTestDb.jdbcUrl.takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try {
-      def transactions = {
-        val rs = root.createStatement().executeQuery(
-          "SELECT trx_mysql_thread_id, trx_state, trx_query FROM information_schema.INNODB_TRX")
-        Iterator.continually(rs).takeWhile(_.next()).map(r => s"${r.getLong(1)} ${r.getString(2)} ${r.getString(3)}").toList
-      }
-      val deadline = 20.seconds.fromNow
-      var outcome = Option.empty[String]
-      while (outcome.isEmpty) {
-        val now = transactions
-        if (now.exists(_.contains(" LOCK WAIT "))) outcome = Some("LOCK WAIT")
-        else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
-        else if (deadline.isOverdue()) outcome = Some(s"no lock wait in 20 s: $now")
-        else Thread.sleep(200)
-      }
-      outcome.get
-    } finally root.close()
-  }
 
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)
@@ -83,7 +60,7 @@ class RoundHoldLockSpec extends Specification with TestDb with BeforeAll with Be
         ready.await(30, TimeUnit.SECONDS) must beTrue
         // the Rounds page's Stop of an open round, or Start of a stopped one
         val changing = Future(Round.setActiveOutcome(r, active = !open, None))
-        (lockWait(changing) aka s"open=$open" must_== "LOCK WAIT") and {
+        (LockWaits.lockWait(changing) aka s"open=$open" must_== "LOCK WAIT") and {
           go.countDown()
           Await.result(freezing, 30.seconds)
           (Await.result(changing, 30.seconds) aka s"open=$open" must_== Round.StartStop.SavedForJob) and
