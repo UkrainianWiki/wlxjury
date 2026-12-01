@@ -66,10 +66,21 @@
                     @if(c.keptUnchecked > 0) {
                         <p class="mb-1" id="round-source-apply-kept-unchecked">@Messages("round.source.apply.kept.unchecked", c.keptUnchecked)</p>
                     }
+                    @* first voted after its check (while the round was open again after a failure): kept whatever
+                       the voted choice (decision Q1), listed *@
                     @if(c.votedAfterCheck > 0) {
-                        <p class="mb-1" id="round-source-apply-voted-after" data-count="@c.votedAfterCheck">@Messages(
-                            if (services.distribution.RoundMembershipHandler.votedOf(a) == services.distribution.RoundMembershipHandler.Voted.Disqualify)
-                                "round.source.apply.voted.after.disqualified" else "round.source.apply.voted.after.kept", c.votedAfterCheck)</p>
+                        <p class="mb-1" id="round-source-apply-voted-after" data-count="@c.votedAfterCheck">@Messages("round.source.apply.voted.after", c.votedAfterCheck)</p>
+                        @if(v.votedAfter.nonEmpty) {
+                            <ul class="mb-1" id="round-source-apply-voted-after-files">
+                            @for(image <- v.votedAfter) {
+                                <li data-page-id="@image.pageId"><a href="@Global.commonsPageUrl(image)" target="_blank" rel="noopener">@image.title</a></li>
+                            }
+                            </ul>
+                            @* fewer listed than counted: past the list's length, or no longer in the tool *@
+                            @if(c.votedAfterCheck > v.votedAfter.size) {
+                                <p class="mb-1" id="round-source-apply-voted-after-first">@Messages("round.source.apply.voted.after.listed", v.votedAfter.size, c.votedAfterCheck)</p>
+                            }
+                        }
                     }
                 }
                 @for(f <- v.followUp) {

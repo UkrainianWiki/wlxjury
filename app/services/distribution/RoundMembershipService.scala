@@ -86,8 +86,12 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
             "abandoned" -> play.api.libs.json.JsBoolean(true), "left" -> play.api.libs.json.JsNumber(st.counts.left)))
           RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundFiltersReapplied,
             RoundChanges.Path.SourceEditAbandoned, extra = extra, comment = Some(text))(())
+          // the lists only its "remove" read trimmed to their counts, as at Done: an abandoned job never runs again
           JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
-            Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
+            Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id, removals = Removals(count = st.removals.count),
+              unvotedAtCommit = Removals(count = st.unvotedAtCommit.count),
+              recheck = st.recheck.copy(ranked = Nil, rankedPlain = Nil, rankedNoCoi = None, rankedUnknownPass = None))),
+            JobScheduler.progressOf(job), job.error)
         }
         job
       }

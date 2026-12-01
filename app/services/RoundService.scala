@@ -518,6 +518,11 @@ class RoundService @Inject() (
                     if (worstMark.contains(true) && selectedWorst && (!rated || selectedCriteria.nonEmpty))
                       throw ReviewRefused(controllers.EditRound.WorstMarkRatedOnly, Nil)
                     if (changedRating) Round.updateRates(roundId, selected)(s)
+                    // its score rule, read by a round taking its files (decision Q2): refused while a change to that
+                    // round is half applied (a plain read: those rounds aren't in this distribution's locks)
+                    if (averageRule.exists(_ != current.averageRule))
+                      services.distribution.RoundJobGate.scoreRuleRefusal(current, Round.findByContestIn(current.contestId)(s))(s)
+                        .foreach(e => throw ReviewRefused(e.key, e.args))
                     if (averageRule.isDefined || selectedWorst != current.worstMark)
                       Round.updateRound(roundId, current.copy(averageRule = averageRule.getOrElse(current.averageRule),
                         worstMark = selectedWorst))(s)
@@ -789,6 +794,15 @@ class RoundService @Inject() (
 
     prevRoundIds.foreach(rId => Round.setActiveGuarded(rId, active = false, by))
     Round.setActiveGuarded(round.getId, active = round.active, by)
+  }
+
+  /** The Rounds page's Start or Stop of a round ([[Round.setActiveOutcome]]): done, saved for the end of the job of
+    * its own that holds it (F11), or refused (being created, its contest retired).
+    */
+  def startOrStop(roundId: Long, active: Boolean, by: Option[Long]): Round.StartStop = {
+    val outcome = Round.setActiveOutcome(roundId, active, by)
+    logger.info(s"Round $roundId ${if (active) "start" else "stop"}: $outcome")
+    outcome
   }
 }
 

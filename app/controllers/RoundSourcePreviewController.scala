@@ -507,7 +507,13 @@ class RoundSourcePreviewController @Inject() (
       tasks = if (removals) VoteJdbc.taskCounts(round.getId, ids) else Map.empty,
       addedHow = if (removals) RoundImageJdbc.addedHowOf(round.getId, ids) else Map.empty,
       toContest = Option.when(toContestOffered(job))(
-        RoundController.ToContestView(services.ImageService.linkPlan(round.contestId), round.alsoToContest))
+        RoundController.ToContestView(services.ImageService.linkPlan(round.contestId), round.alsoToContest)),
+      // the done apply's files first voted after its check, kept (decision Q1): their titles, the first few
+      votedAfter = applyJob.filter(_.isDone).map { a =>
+        val kept = RoundMembershipHandler.stateOf(a).votedAfter.ids.take(RoundSourcePreviewController.VotedAfterShown)
+        val found = ImageJdbc.findByPageIds(kept)
+        kept.flatMap(found.get)
+      }.getOrElse(Nil)
     )
   }
 }
@@ -516,6 +522,9 @@ object RoundSourcePreviewController {
 
   /** The form's id in `form_refused` lines. */
   val FormId = "round_source"
+
+  /** How many of a done apply's files first voted after its check its result lists (all are counted). */
+  val VotedAfterShown = 50
 
   /** The round form's fields of the File source and the filters: the only ones the POST takes from the request. */
   val FilterKeys: Set[String] = Set("previousRound", "minJurors", "minAvgRate", "source", "excludeCategory",
@@ -722,6 +731,8 @@ object ApplyForm {
   *                  filters…" beside it
   * @param toContest the apply form's "Also add these files to the contest's files" (V123), for a proposed File list or
   *                  Commons category: what it would do to the contest's files, and whether the round has it on
+  * @param votedAfter the done apply's files first voted after its check, kept whatever the voted choice (decision Q1):
+  *                  the first [[RoundSourcePreviewController.VotedAfterShown]]
   */
 final case class PreviewView(
     round: Round,
@@ -752,5 +763,6 @@ final case class PreviewView(
     tasks: Map[Long, (Int, Int)],
     addedHow: Map[Long, String],
     againRefused: Boolean = false,
-    toContest: Option[RoundController.ToContestView] = None
+    toContest: Option[RoundController.ToContestView] = None,
+    votedAfter: Seq[org.intracer.wmua.Image] = Nil
 )

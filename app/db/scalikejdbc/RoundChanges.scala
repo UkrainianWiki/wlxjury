@@ -31,6 +31,10 @@ object RoundChanges {
     val Start = "start"
     /** The rounds list's (or the round's conflicts page's) stop. */
     val Stop = "stop"
+    /** The rounds list's start of a round held by a job of its own (F11): saved for the job's end. */
+    val StartDuringJob = "start_during_job"
+    /** The rounds list's stop of a round held by a job of its own (F11): saved for the job's end. */
+    val StopDuringJob = "stop_during_job"
     /** The round's jurors form, before its distribute: the jurors per file. */
     val Jurors = "jurors"
     /** "Distribute new files" on a cancelled creation: reinstated (`draft`). */
@@ -64,7 +68,7 @@ object RoundChanges {
       */
     val ToContest = "to_contest"
 
-    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
+    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, StartDuringJob, StopDuringJob, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
       SourceEditOutOfDate, Quorum, QuorumAbandoned, ToContest)
   }
 

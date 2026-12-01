@@ -171,6 +171,28 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "list in its result the files first voted after its check, kept whatever the voted choice (Q1)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Size"))
+        // as a Retry leaves it after file 3 got its first vote while the round was open again (the handler's spec
+        // runs that)
+        DB.autoCommit(implicit s => sql"""UPDATE job SET state = JSON_SET(state,
+          '$$.votedAfter', JSON_OBJECT('deltas', '3', 'last', 3, 'count', 1), '$$.counts.votedAfterCheck', 1)
+          WHERE kind = ${RoundMembershipHandler.Kind}""".update())
+        def shown(email: String) = Jsoup.parse(contentAsString(get(app, Some(email), page(r, pv))))
+        forall(Seq("admin@example.com", "organizer@example.com")) { email =>
+          val doc = shown(email)
+          (doc.select("#round-source-apply-voted-after").attr("data-count") aka email must_== "1") and
+            (doc.select("#round-source-apply-voted-after").text must contain("they stay in the round")) and
+            (doc.select("#round-source-apply-voted-after-files li").asScala.map(_.attr("data-page-id")).toSeq === Seq("3")) and
+            (doc.select("#round-source-apply-voted-after-files li a").text === "File:Image3.jpg")
+        }
+      }
+    }
+
     "disqualify the voted files with `disqualify`, their votes aside; keep them with `keep`" in {
       testDbApp { app =>
         val (open, _) = setUp()

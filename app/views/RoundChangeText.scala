@@ -121,20 +121,37 @@ object RoundChangeText {
   def number(c: ContestChange): String = (c.detail \ "number").asOpt[Long].fold("?")(_.toString)
 
   /** The paths whose entry carries the admin's (or root's) reason as its comment: R4's source edit, its Abandon, and
-    * an apply that ended out of date.
+    * an apply that ended out of date; root's Abandon of a change of the jurors per file (R5).
     */
   val ReasonPaths: Set[String] = Set(RoundChanges.Path.SourceEdit, RoundChanges.Path.SourceEditAbandoned,
-    RoundChanges.Path.SourceEditOutOfDate)
+    RoundChanges.Path.SourceEditOutOfDate, RoundChanges.Path.QuorumAbandoned)
 
-  /** The entry's line's message key (its round's number and who are its arguments): by its kind, but an apply that
-    * ended out of date (R4) has its own, since it changed nothing.
+  /** The paths whose entry reads by its path, not by its kind (a source edit and its Abandon are stored as
+    * `round_filters_reapplied`, a change of the jurors per file and its Abandon as `round_changed`; review F18): each
+    * path's `round.change.` key (the round's statistics) and its suffix of `series.change.` (the change logs' column).
     */
-  def headKey(c: ContestChange): String = (c.detail \ "path").asOpt[String] match {
-    case Some(RoundChanges.Path.SourceEditOutOfDate) => "round.change.source.edit.out.of.date"
+  private val PathKeys: Map[String, (String, String)] = Map(
+    RoundChanges.Path.SourceEdit -> ("round.change.source.edit", "source_edit"),
+    RoundChanges.Path.SourceEditAbandoned -> ("round.change.source.edit.abandoned", "source_edit_abandoned"),
+    RoundChanges.Path.SourceEditOutOfDate -> ("round.change.source.edit.out.of.date", "source_edit_out_of_date"),
+    RoundChanges.Path.Quorum -> ("round.change.quorum", "quorum"),
+    RoundChanges.Path.QuorumAbandoned -> ("round.change.quorum.abandoned", "quorum_abandoned"),
     // what a search for the round's files added to the contest's files (V123): no setting changed by the account
-    case Some(RoundChanges.Path.ToContest)           => "round.change.to.contest"
-    case _                                           => "round.change." + c.kind
-  }
+    RoundChanges.Path.ToContest -> ("round.change.to.contest", "to_contest"))
+
+  private def pathKeys(c: ContestChange): Option[(String, String)] =
+    (c.detail \ "path").asOpt[String].flatMap(PathKeys.get)
+
+  /** The entry's line's message key (its round's number and who are its arguments): by its kind, but R4's source
+    * edit, its Abandon and an apply that ended out of date, and R5's change of the jurors per file and its Abandon,
+    * by their path ([[PathKeys]]).
+    */
+  def headKey(c: ContestChange): String = pathKeys(c).fold("round.change." + c.kind)(_._1)
+
+  /** The entry's kind as a contest's or a series' change log names it (no arguments): `series.change.` and its kind,
+    * or its path for those [[headKey]] reads by their path.
+    */
+  def logKey(c: ContestChange): String = "series.change." + pathKeys(c).fold(c.kind)(_._2)
 
   /** The reason given for the change, shown with its entry as plain text (escaped by the page), if it has one. */
   def reason(c: ContestChange): Option[String] =
