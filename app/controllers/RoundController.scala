@@ -182,12 +182,11 @@ class RoundController @Inject() (
   )(implicit request: RequestHeader): Html = {
     val contestId = round.contestId
     val rounds = knownRounds.getOrElse(Round.findByContest(contestId))
-    // a round held in review with no vote and no job: its filters editable, "Re-apply filters" (P3-5)
+    // the round as saved (a refused save's `round` is the posted one)
     val stored = round.id.flatMap(id => rounds.find(_.id.contains(id)).orElse(Round.findById(id)))
-    val reapply = stored.exists(roundsService.reapplyable)
-    // #184: the rating type of a round being set up is editable (a re-apply's round, no later round
-    // taking its files); then the form is a rated one's as for a new round
-    val ratesEditable = stored.exists(s => reapply && !RoundController.takenFrom(s.getId, rounds))
+    // which settings can change now, and why not: the one computation the Round info page reads too (RoundEditState)
+    val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty))(s =>
+      RoundEditState.load(user, s, rounds, storedCriteria))
     val job = round.id.flatMap(roundsService.distributionJob)
     val contest = ContestJuryJdbc.findById(contestId)
     // New forms keep their token in the URL. A refused edit also needs a GET URL for reload.
@@ -218,19 +217,11 @@ class RoundController @Inject() (
       round.id.flatMap(id =>
         JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind, RoundImageCheckHandler.SubjectType, Seq(id)).get(id)),
       RoundFormState(
-        reapply = reapply,
-        // an existing yes/no or comments-only round, by its stored rating (the form's is not
-        // editable, unless the round is being set up): no criteria, no worst mark
-        unratedRound = stored.exists(!_.isRated) && !ratesEditable,
-        lockedCriteria = stored.flatMap(RoundController.lockedCriteria(_, storedCriteria)),
+        edit = edit,
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
         // their author among the active jurors lacks, which the top-up skips (the workflow review's Q6)
         waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
-        // a distributed round's jurors per file: "Change…" beside the locked field, or why not (F33, F26)
-        quorumChange = stored.filter(r => services.distribution.RoundQuorum.offered(r))
-          .map(r => RoundQuorumController.mayPreview(user, r)),
         nextStep = stored.flatMap(s => RoundNextStep.of(s, job, RoundNextStep.inCount(s))),
-        ratesEditable = ratesEditable,
         resolveUrl = resolveUrl,
         // refused to wait for another round's job (Q7): that job's live progress at the top
         waitFor = RoundFormWait.of(form, contestId, waitKey),
@@ -240,16 +231,12 @@ class RoundController @Inject() (
         contest = contest,
         storedUpload = stored.flatMap(_.uploadWindow),
         // a distributed round: its source, and "Edit source and filters…" for those who may (R2b, R4)
-        source = stored.filter(services.distribution.SourcePreview.editable)
+        source = stored.filter(_ => edit.distributed)
           .flatMap(s => services.distribution.RoundSourceSnapshot.summariesFor(Seq(s)).get(s.getId).map(s.getId -> _)),
-        sourceEdit = stored.flatMap(RoundSourcePreviewController.sourceEditState(user, _)),
         // "Also add these files to the contest's files": what it would do to the contest's files (Q9), and whether the
         // round has it on already (no confirmation asked then)
         toContest = Some(RoundController.ToContestView(services.ImageService.linkPlan(contestId),
-          stored.exists(_.alsoToContest))),
-        // a change to it half applied: "Leave out conflicts of interest" held at its stored value, by the server's own
-        // test (saveEdit), whatever the viewer or the round's state
-        coiHeld = stored.filter(s => RoundJobGate.halfApplied(s.getId).isDefined).map(_.excludeCoi))
+          stored.exists(_.alsoToContest))))
     )
   }
 
@@ -781,7 +768,7 @@ class RoundController @Inject() (
             // posted other one is ignored)
             def withRating(stored: Round, r: Round): Round =
               if (round.rates == stored.rates ||
-                  !(roundsService.reapplyable(stored) && !RoundController.takenFrom(stored.getId, Round.findByContest(contestId))))
+                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)))
                 r.copy(rates = stored.rates)
               else r.copy(rates = round.rates, worstMark = r.worstMark && round.isRated)
 
@@ -1464,18 +1451,6 @@ object RoundController {
     */
   val JurorChangesShown = 20
 
-  /** A rated round's stored criteria if it is started ([[RoundCriterion.started]]: running or
-    * with a vote, criterion rates included, as the save checks), for its edit form: its
-    * criteria can't be changed ([[RoundCriterion.update]]), so the form lists them, read
-    * only, without selects. None for a round not started (stopped before its first vote: the
-    * selects), and for a yes/no or comments-only round (no criteria in its form).
-    *
-    * @param storedIds the round's stored criteria, if already read (read here only if it is started)
-    */
-  def lockedCriteria(round: Round, storedIds: Option[Seq[Long]] = None): Option[Seq[Long]] =
-    round.id.filter(id => round.isRated && RoundCriterion.started(id, criteriaRates = true))
-      .map(id => storedIds.getOrElse(RoundCriterion.idsOf(id)))
-
   /** The flash key of a warning after a done action (DG10: warned, never refused): a juror
     * started in a stopped round, an open round left with no active juror. Shown on the rounds
     * list, the round statistics and the round's conflicts page.
@@ -1870,30 +1845,22 @@ object RoundController {
 
 /** The round form's state beyond its form and lists ([[RoundController]], editRound.scala.html).
   *
-  * @param reapply        a round held in review with no vote and no job: its filters editable, "Re-apply filters"
-  * @param unratedRound   an existing yes/no or comments-only round: no criteria, no worst mark
+  * @param edit           which settings can change now, and why not ([[RoundEditState]], shared with the Round info
+  *                       page): the re-apply state, the rating type, the criteria, the jurors per file, "Edit source
+  *                       and filters…" beside a distributed round's source, "Leave out conflicts of interest" held
+  *                       while a change is half applied
   * @param waiting        its files waiting for a juror: "Also give out the N waiting files"
-  * @param lockedCriteria a started rated round's stored criteria, listed read only
   * @param nextStep       a round being set up: its next step (#186)
-  * @param ratesEditable  a round being set up: its rating type can change (#184)
   * @param resolveUrl     a new round's form: its URL with its token, for the page's history entry
   * @param waitFor        a save refused to wait for another round's job: that job (Q7)
   * @param summaryHeading the error summary's heading, if not "Nothing was saved" (a saved edit's refused distribution)
   * @param cutPicker      the cut control, rendered with the page after a save refused its cut (§10.4); otherwise cut-list.js loads it in place
   * @param source         a distributed round's id and source, shown with "Edit source and filters…"
-  * @param sourceEdit     beside that source: "Edit source and filters…", or why not
-  *                       ([[RoundSourcePreviewController.sourceEditState]])
-  * @param coiHeld        a change to the round half applied ([[services.distribution.RoundJobGate.halfApplied]], the
-  *                       test the save refuses by): "Leave out conflicts of interest" shown locked at this, its stored
-  *                       value, whatever the form posted (decision Q2)
   */
 final case class RoundFormState(
-    reapply: Boolean = false,
-    unratedRound: Boolean = false,
+    edit: RoundEditState = RoundEditState.NewRound,
     waiting: Option[Long] = None,
-    lockedCriteria: Option[Seq[Long]] = None,
     nextStep: Option[RoundNextStep] = None,
-    ratesEditable: Boolean = false,
     resolveUrl: Option[String] = None,
     waitFor: Option[RoundFormWait] = None,
     summaryHeading: Option[String] = None,
@@ -1902,15 +1869,9 @@ final case class RoundFormState(
     // the contest (its upload dates and timezone, V121) and the round's saved upload window
     contest: Option[org.intracer.wmua.ContestJury] = None,
     storedUpload: Option[org.intracer.wmua.UploadWindow] = None,
-    // a running or stopped round whose jurors per file can change (RoundQuorum.offered): whether the viewer sees the
-    // other jurors' votes in the round's own contest (RoundQuorumController.mayPreview; true: "Change…"; false: a juror
-    // of the round, told why not); None: the locked text only
-    quorumChange: Option[Boolean] = None,
     source: Option[(Long, services.distribution.RoundSourceSnapshot.Summary)] = None,
-    sourceEdit: Option[SourceEditState] = None,
     // "Also add these files to the contest's files" (V123): its confirmation and note (Q9)
-    toContest: Option[RoundController.ToContestView] = None,
-    coiHeld: Option[Boolean] = None
+    toContest: Option[RoundController.ToContestView] = None
 )
 
 /** The round form's conflict-of-interest counts: the contest's files that are conflicts of
