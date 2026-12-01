@@ -391,11 +391,14 @@ and filters…**).
 While the change runs, **Cancel** on its job stops it before anything is saved; once the change is
 saved it can only finish, or, after a failure, be retried from where it stopped (**Retry**). While
 a saved change waits for its Retry, nothing its Retry depends on can change: no other change of
-the round's files or jurors per file starts, and the round form refuses **Re-apply filters**, a
-change of **Leave out conflicts of interest**, **Distribute new files** and a pasted list of files
-(the name, the directions, the coordinator note, the deadline and the other details save as
-usual). The round form and the review page say so in place of **Edit source and filters…**, with
-the job's number and reference. If a Retry can't finish it, give those to the tool's
+the round's files or jurors per file starts, the conflicts page's **Disqualify** and **Requalify**
+are refused, and so is **Re-apply filters** on the round form. A save of the round form that
+changes **Leave out conflicts of interest** (shown locked meanwhile), or the file score of a round
+whose files this round takes, is refused as a whole: nothing of it is saved. Any other save goes
+through (the name, the directions, the coordinator note, the deadline and the other details), but
+its **Distribute new files** and pasted list of files are refused, the form saying the round is
+saved and its new files weren't distributed. The round form and the review page say so in place of
+**Edit source and filters…**, with the job's number and reference. If a Retry can't finish it, give those to the tool's
 administrators. If a Retry is no
 longer possible (the round's source or settings changed since), **root** can **Abandon** the change
 on the Rounds page, with a reason: the change stays partly applied, the files it removed stay

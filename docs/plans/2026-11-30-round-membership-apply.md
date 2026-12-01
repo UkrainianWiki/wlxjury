@@ -253,8 +253,13 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   so root tries Retry first, as the Abandon form says). It prunes the
   source versions past the three kept, as Done would have. The
   job's state records `abandonedBy`. While a change is half applied the round form refuses only what its Retry reads
-  (decision Q2 of the review, 2026-11-30): a re-apply, a change of "Leave out conflicts of interest", "Distribute new
-  files" and a pasted list; the name, rating, track, directions, coordinator note and deadline save normally. The
+  (decision Q2 of the review, 2026-11-30): a re-apply; a save changing "Leave out conflicts of interest" (the
+  checkbox shown locked) or the score rule of a round whose files a half-applied round takes (that round's settings
+  hash reads it: `RoundLineage.links(..).next`), each refused as a whole with a key naming the field
+  (`round.half.applied.coi`, `.score.rule`); "Distribute new files" and a pasted list after a save, refused by the
+  saved form ("Round N is saved. Its new files weren't distributed:"); the conflicts page's Disqualify and
+  Requalify (`RoundConflicts.Outcome.HalfApplied`), which its Retry would undo. The name, rating, track,
+  directions, coordinator note and deadline save normally. The
   change log reads such entries by their path: "source and filters changed", "change of files abandoned"
   (`RoundChangeText.headKey`, `logKey`).
 - **Rounds it leaves out:** the refusals also check that no round in `excludeRounds` (stored or proposed) is
