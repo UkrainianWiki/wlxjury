@@ -186,7 +186,7 @@ class RoundController @Inject() (
     val stored = round.id.flatMap(id => rounds.find(_.id.contains(id)).orElse(Round.findById(id)))
     // which settings can change now, and why not: the one computation the Round info page reads too (RoundEditState)
     val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty))(s =>
-      RoundEditState.load(user, s, rounds, storedCriteria)(scalikejdbc.AutoSession))
+      RoundEditState.load(user, s, rounds, storedCriteria))
     val job = round.id.flatMap(roundsService.distributionJob)
     val contest = ContestJuryJdbc.findById(contestId)
     // New forms keep their token in the URL. A refused edit also needs a GET URL for reload.
@@ -768,7 +768,7 @@ class RoundController @Inject() (
             // posted other one is ignored)
             def withRating(stored: Round, r: Round): Round =
               if (round.rates == stored.rates ||
-                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId))(scalikejdbc.AutoSession))
+                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)))
                 r.copy(rates = stored.rates)
               else r.copy(rates = round.rates, worstMark = r.worstMark && round.isRated)
 
