@@ -194,4 +194,39 @@ class RoundCountsVoteSpec extends PlaySpecification with PlayTestDb {
       }
     }
   }
+  "a vote while a structural writer holds the round longer than the gate waits (the airtight pause)" should {
+    "answer the gallery's 409 round_paused and the large view's same file again within the bound, never a server error" in {
+      testDbApp { app =>
+        val f = fixture(Round.binaryRound)
+        val Seq(j1, _) = f.jurors
+        val r = f.round.getId
+        val ready = new java.util.concurrent.CountDownLatch(1)
+        val go = new java.util.concurrent.CountDownLatch(1)
+        val pool = java.util.concurrent.Executors.newSingleThreadExecutor()
+        // an import's step, say: the round for update for longer than Round.VoteGateWaitSeconds
+        val holder = pool.submit(new Runnable {
+          def run(): Unit = DB.localTx { implicit s =>
+            RoundWrites.lock(Seq(r)); ready.countDown(); go.await(60, java.util.concurrent.TimeUnit.SECONDS); ()
+          }
+        })
+        try {
+          ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+          val t0 = System.nanoTime()
+          val tile = gallery(app, f, j1, 1L, 1)
+          val (tileStatus, tileBody) = (status(tile), contentAsString(tile))
+          val tileMs = (System.nanoTime() - t0) / 1000000L
+          val view = large(app, f, j1, 2L, 1)
+          val (viewStatus, viewTo) = (status(view), redirectLocation(view))
+          go.countDown()
+          holder.get(30, java.util.concurrent.TimeUnit.SECONDS)
+          (tileStatus === CONFLICT) and (tileBody must contain("round_paused")) and
+            (tileMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 3000L)) and
+            (viewStatus === SEE_OTHER) and (viewTo.exists(_.contains("/large/")) must beTrue) and
+            (rate(f, j1, 1L) === 0) and (rate(f, j1, 2L) === 0) and
+            // the holder gone, the vote goes in
+            (status(gallery(app, f, j1, 1L, 1)) === OK) and (rate(f, j1, 1L) === 1)
+        } finally { go.countDown(); pool.shutdownNow(): Unit }
+      }
+    }
+  }
 }

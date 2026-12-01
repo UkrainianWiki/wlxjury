@@ -24,8 +24,12 @@ step's commit and finds the round paused. The pause window is unchanged: only wh
 
 ## As built
 
-- `Round.voteGate(roundId)`: `Open`, `Paused` or `Closed`.
+- `Round.voteGate(roundId)`: `Open`, `Paused`, `Closed` or `Busy`.
   - Under the share lock it reads only the round's own columns (active, not being created).
+  - Its wait is bounded: `SET STATEMENT innodb_lock_wait_timeout = 3 FOR SELECT … LOCK IN SHARE MODE`
+    (`Round.VoteGateWaitSeconds`). A round held for update longer than that (an import's step, say) is `Busy`: the
+    gallery answers `409 round_paused`, so the juror's script shows the "being updated" text and tries again; the
+    large view shows the same file again. Never a server error (review of #272).
   - Whether a closed round is paused (`pausedCond`, a lookup of the job's dedupe key) is a plain read after it. A
     locking read of `job` there would take `job` after `round`, against a job step's order (`job` → `round`).
 - `VoteJdbc.rateIfOpen` and `CriteriaRate.rateCriterionIfOpen`: the gate, then the vote, in one transaction (retried
@@ -33,7 +37,12 @@ step's commit and finds the round paused. The pause window is unchanged: only wh
   - The criterion's rate applies only to a vote of the gated round.
   - `VoteJdbc.rate` itself is unchanged: data setup and the tests call it.
 - The gallery's tile vote answers `409 round_paused` or `round_closed`, as its earlier check does. The large view goes
-  to the list's first page, as for a closed round.
+  to the list's first page, as for a closed round. A juror stopped on the round between the check and the vote is
+  answered as closed too, not "not found".
+- Both vote endpoints run on the blocking dispatcher (`withAuthJsonOn(blocking)`, `withAuthOn(blocking)`): a gate
+  that waits never holds Play's default dispatcher's few threads.
+- `security.JurorVoteWritesSpec`: in `app/`, only `VoteJdbc` and `CriteriaRate` themselves may call the ungated
+  `VoteJdbc.rate`, `CriteriaRate.updateRate` and `rateCriterion`; the controllers call the gated writers.
 - **Lock order** (db practices §7.1, §7.2, §7.4): `round` (shared) → `vote` → `round_user`, `round_criterion`
   (shared) → `criteria_rate` → `round_image_dirty`.
   - Structural writers already take the round `FOR UPDATE` first, so they serialize on it with the votes; no deadlock
@@ -41,9 +50,12 @@ step's commit and finds the round paused. The pause window is unchanged: only wh
   - Votes share the lock with each other.
 - **Who holds the round `FOR UPDATE` during voting**: all one window, or one short transaction, each.
   - Job steps; the round is paused or closed then anyway.
-  - The counts' recompute: a timer, `FOR UPDATE NOWAIT`. It now finds the round busy while a vote is in progress and
-    tries again on its next tick.
-  - Commons imports' `lockForFiles`.
+  - The counts' full recount (`roundWindow`, `FOR UPDATE NOWAIT`): busy while a vote is in progress, it tries again
+    at a later tick. The file window (`fileWindow`), the common case, now takes the round `LOCK IN SHARE MODE NOWAIT`
+    beside the votes (review of #272: under steady voting the exclusive lock starved it, and when it got the lock it
+    blocked every vote of the round for a whole window). It still excludes the structural writers; the votes of a
+    window's files queue on their dirty entries, as before. `RoundWrites.requireRoundsShared` guards its writes.
+  - Commons imports' `lockForFiles`: one Commons page a step; a vote waits `VoteGateWaitSeconds` at most.
   - Start/Stop, a juror's pause, round form saves, a conflict-of-interest disqualify.
 - The jobs' own rechecks stay as a safety net: R4's `changedSinceRecheck` and its outcome at commit, R5's outcome at
   "stop" and `ratedBefore`.
@@ -55,9 +67,20 @@ step's commit and finds the round paused. The pause window is unchanged: only wh
   - a vote in progress holds the freeze back and commits first;
   - the same holds for a criterion's rate;
   - a criterion rate of another round's vote is not found;
-  - 40 votes beside a freeze, a window that locks every vote row, and the release end with no deadlock, each vote
-    written or refused whole.
-  - Without the shared lock, the three race examples fail.
+  - 40 votes beside a freeze, a window that locks every vote row, and the release end with no deadlock (the server's
+    `Innodb_deadlocks` delta is 0), each vote written or refused whole.
+  - the gate and the write are one transaction: with the vote row held by T0, a vote passes its gate and waits on the
+    row, and a freeze then waits too (two lock waits); released, the vote commits before the freeze. The same for a
+    criterion's rate.
+  - a long `FOR UPDATE` holder: the vote answers `Busy` within the bound, writes nothing, and goes in once it is gone.
+  - Without the shared lock, the race examples fail.
+- **`RoundCountsVoteSpec`**: the same long holder through the routes: the gallery answers `409 round_paused` within the
+  bound, the large view shows the same file again, no server error.
+- **The lock specs on the production path**: `RoundCountsLockSpec` (its window waits and its 20-juror stress, which
+  now also reports the recompute's windows and busy rounds and the slowest vote), `WritePathLockSpec` and
+  `CoiDisqualifyLockSpec` cast the juror's vote through `rateIfOpen` / `rateCriterionIfOpen` or its gate. A full
+  recount finds a round busy while a vote is in progress. A disqualify's round is closed, so the gated vote is refused
+  there; the data-level race with the ungated writer stays as robustness.
 - **`RoundMembershipHandlerSpec`**: a vote past its gate holds the apply's lock back and is kept. A vote after the
   apply's pause step is refused, paused.
 - **`RoundQuorumJobSpec`**:

@@ -14,6 +14,7 @@ import javax.inject.Inject
 class LargeViewController @Inject() (
     cc: ControllerComponents,
     galleryService: GalleryService,
+    blocking: modules.BlockingExecutionContext,
     config: Configuration = Configuration.empty
 ) extends Secured(cc)
     with I18nSupport {
@@ -62,8 +63,9 @@ class LargeViewController @Inject() (
       criteria: Option[Long] = None
   ): EssentialAction =
     // only a juror of the round's contest votes (Secured.VotePermission), by the buttons, the
-    // keys or a criterion's rate: an organizer, admin or root without that role is a 403 page
-    withAuth(Secured.VotePermission(roundId)) { user => implicit request =>
+    // keys or a criterion's rate: an organizer, admin or root without that role is a 403 page. On the blocking
+    // dispatcher: the vote's gate may wait (Round.VoteGateWaitSeconds at most) for a structural writer of the round
+    withAuthOn(blocking)(Secured.VotePermission(roundId)) { user => implicit request =>
     // a round open to its jurors, and the juror not stopped on it (P6): else as a stopped round,
     // to the first page of the juror's list the vote was cast in (its tab, order and monument
     // kept), whose page says the round is closed
@@ -101,8 +103,11 @@ class LargeViewController @Inject() (
         }
         val voted = gated.toOption.flatten
 
-        // paused or closed meanwhile: the list's first page, whose page says so (as a closed round above)
-        if (gated.isLeft) Redirect(list.pageUrl(1))
+        // held longer than the gate waits (Busy): the same file again, to vote once more; paused or closed meanwhile,
+        // or the juror stopped on the round since the check above: the list's first page, whose page says so (as a
+        // closed round above)
+        if (gated == Left(Round.VoteGate.Busy)) Redirect(list.largeUrl(pageId))
+        else if (gated.isLeft || (voted.isEmpty && RoundUser.isStopped(roundId, user.getId))) Redirect(list.pageUrl(1))
         else if (voted.isEmpty) NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))
         else {
           // the file itself in a round of several criteria, voted for one by one; else, a

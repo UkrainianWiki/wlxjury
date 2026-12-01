@@ -650,7 +650,16 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     case object Paused extends VoteGate
     /** Stopped, being created, frozen as a distribution's previous round, or gone: `round_closed`. */
     case object Closed extends VoteGate
+    /** Held for update longer than the gate waits ([[VoteGateWaitSeconds]]: an import's step, say): answered as
+      * paused (`round_paused`, "reload shortly"), so the juror's script tries again; never a server error.
+      */
+    case object Busy extends VoteGate
   }
+
+  /** How long a vote's gate waits for the round's shared lock (`innodb_lock_wait_timeout` of that one statement):
+    * a few seconds, so that a long `FOR UPDATE` holder never stalls the jurors' requests.
+    */
+  val VoteGateWaitSeconds = 3
 
   /** The airtight pause (the maintainer's decision of 2026-12-01): a juror's vote or rating clear reads its round
     * row first in its transaction, `LOCK IN SHARE MODE`, and is written only if the round is open to jurors as
@@ -662,11 +671,17 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * take `job` after `round`, against a job step's order, db practices §7.1).
     */
   def voteGate(roundId: Long)(implicit session: DBSession): VoteGate =
-    sql"""SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0 FROM round WHERE id = $roundId
-          LOCK IN SHARE MODE""".map(_.boolean(1)).single() match {
-      case Some(true)  => VoteGate.Open
-      case Some(false) => if (isPaused(roundId)) VoteGate.Paused else VoteGate.Closed
-      case None        => VoteGate.Closed
+    try {
+      // its wait bounded ([[VoteGateWaitSeconds]], the literal below); a timeout (1205) rolls back this statement only
+      sql"""SET STATEMENT innodb_lock_wait_timeout = 3 FOR
+            SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0 FROM round WHERE id = $roundId
+            LOCK IN SHARE MODE""".tags(SqlLogging.ExpectedFailureTag).map(_.boolean(1)).single() match {
+        case Some(true)  => VoteGate.Open
+        case Some(false) => if (isPaused(roundId)) VoteGate.Paused else VoteGate.Closed
+        case None        => VoteGate.Closed
+      }
+    } catch {
+      case e: Throwable if DbErrors.isLockWaitTimeout(e) => VoteGate.Busy
     }
 
   /** Whether the round is paused for its jurors ([[pausedCond]]), a plain read. */

@@ -394,7 +394,8 @@ clears (`VoteJdbc.rateIfOpen`, `CriteriaRate.rateCriterionIfOpen`) read their ro
 in progress, and a vote after it waits for the step's commit and finds the round paused. Votes
 share the lock; the gate reads only the round's columns under it (whether a closed round is
 paused, a `job` lookup, is a plain read after it: `job` comes before `round`). The counts' recompute locks the round
-for update, then a window's `round_image` rows, then their dirty entries, and reads `vote`
+(a file window shared, `LOCK IN SHARE MODE NOWAIT`, beside the votes; a full recount for update,
+`FOR UPDATE NOWAIT`), then a window's `round_image` rows, then their dirty entries, and reads `vote`
 plainly; a bulk writer bumps its round's `counts_gen` under the round lock it holds. A
 criteria change (`RoundCriterion.update`) locks the round and its votes before writing
 `round_criterion`, so it never waits on a vote holding them. Within a table in key order:
@@ -480,7 +481,14 @@ The DAO's structural writers `require` the recorded locks at run time (`requireR
 `security.StructuralWritesSpec` until listed with the lock it takes. Juror votes are row-level
 and never lock the round for update; they share-lock it (the airtight pause, §7.1), so a
 structural writer's `FOR UPDATE` waits for the votes in progress and blocks new ones until its
-commit: keep structural transactions on an open round short (one window a step).
+commit: keep structural transactions on an open round short (one window a step). A vote's gate
+waits `Round.VoteGateWaitSeconds` at most, then answers "paused, reload shortly"
+(`VoteGate.Busy`), and the vote endpoints run on the blocking dispatcher. The counts' file
+window shares the round too (`LOCK IN SHARE MODE NOWAIT`); only the full recount takes it for
+update. The rare deadlock stays possible where a writer locks a round out of order
+(`lockMissing`, a restore's `moveVotesBack` that finds a round the lookup missed) while a vote
+holds it shared and waits on a vote row the writer holds: one is rolled back and retried
+(`WriteTx` for the vote, the job step's transient retry for the writer).
 
 **7.3 Lock by primary key, sets in key order.** A single-row write finds its id with a plain
 read and locks `WHERE id = ?` (h4, `VoteJdbc.rateIn`): locking through the secondary unique

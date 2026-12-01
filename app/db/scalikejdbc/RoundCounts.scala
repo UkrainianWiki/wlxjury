@@ -15,8 +15,9 @@ import scalikejdbc._
   * '''Marks.'''
   *  - A juror's vote whose rate changes upserts its file's entry in `round_image_dirty`
   *    ([[markFile]], the last statement of [[VoteJdbc.rate]] and
-  *    [[org.intracer.wmua.CriteriaRate.updateRate]]): no count delta, no lock on the round or
-  *    on `round_image`, only the entry's record (exclusive: the file's votes queue on it).
+  *    [[org.intracer.wmua.CriteriaRate.updateRate]]): no count delta, no lock on `round_image`, the round only
+  *    shared (the airtight pause, [[Round.voteGate]]), and the entry's record (exclusive: the file's votes queue
+  *    on it).
   *  - A bulk writer of a round's votes bumps the round's generation, `round.counts_gen`, in its
   *    own transaction ([[markRounds]]): it holds the round for update already (the round-first
   *    rule, [[RoundWrites]]), so it takes no new lock. The production ones, all through
@@ -38,7 +39,9 @@ import scalikejdbc._
   * '''The recompute''' ([[fileWindow]], [[roundWindow]]; run by
   * `services.counts.RoundCountsRecompute` on a timer, `modules.RoundCountsTask`), one window of
   * at most `limit` files per transaction:
-  *  1. the round `FOR UPDATE` (round-first: no structural writer of the round runs meanwhile);
+  *  1. the round locked (round-first: no structural writer of the round runs meanwhile): a file window shares it
+  *     with the votes (`LOCK IN SHARE MODE NOWAIT`), a full recount takes it `FOR UPDATE NOWAIT` (it writes the
+  *     round's `counts_gen_done`);
   *  2. the window's `round_image` rows `FOR UPDATE`, with their stored counts;
   *  3. the window's dirty entries `FOR UPDATE`: a vote that has marked its file and not yet
   *     committed holds its entry, so this waits for its commit; a vote that marks it after this
@@ -56,9 +59,10 @@ import scalikejdbc._
   *
   * Lock order: `round` → … → `round_image` → `round_image_dirty` → `round_image_event`. A
   * juror's vote takes `round` shared (the airtight pause, [[Round.voteGate]]) → `vote` (→ `round_user`,
-  * `round_criterion` shared → `criteria_rate`) → `round_image_dirty`: a window's `FOR UPDATE NOWAIT` on the
-  * round finds it busy while a vote is in progress, and the timer tries again; the recompute `round` → `round_image` → `round_image_dirty` and reads
-  * `vote` without a lock; no other transaction locks `round_image_dirty`.
+  * `round_criterion` shared → `criteria_rate`) → `round_image_dirty`; the recompute `round` (a file window shared,
+  * beside the votes; a full recount for update: busy while a vote is in progress, it tries again at a later tick) →
+  * `round_image` → `round_image_dirty` and reads `vote` without a lock; no other transaction locks
+  * `round_image_dirty`.
   */
 object RoundCounts {
 
@@ -195,19 +199,23 @@ object RoundCounts {
   private case object LockGone extends Locked
   private final case class LockHeld(gen: Long, done: Long, distributing: Boolean) extends Locked
 
-  /** Locks the round for update (recorded, [[RoundWrites]]) without waiting (`NOWAIT`): its
-    * generation, the generation of its last recount and whether it is being created. A round
-    * another transaction holds is [[LockBusy]] (only this statement's lock wait timeout error, 1205, is read
-    * so, and the statement alone is rolled back: the transaction goes on, holding nothing).
+  /** Locks the round without waiting (`NOWAIT`), recorded ([[RoundWrites]]): its generation, the generation of its
+    * last recount and whether it is being created. `shared`: `LOCK IN SHARE MODE` (the file window: it excludes the
+    * structural writers, who take the round `FOR UPDATE`, but not the votes, who share it since the airtight pause,
+    * [[Round.voteGate]]; the file's votes queue on its dirty entry, step 3); else `FOR UPDATE` (the full recount,
+    * which writes the round's `counts_gen_done`). A round another transaction holds that way is [[LockBusy]] (only
+    * this statement's lock wait timeout error, 1205, is read so, and the statement alone is rolled back: the
+    * transaction goes on, holding nothing).
     */
-  private def lockRound(roundId: Long)(implicit session: DBSession): Locked =
+  private def lockRound(roundId: Long, shared: Boolean = false)(implicit session: DBSession): Locked =
     try {
       // MariaDB answers a held row with 1205 (the lock wait timeout error); the failure is expected,
       // so it is tagged and SqlLogging logs it at DEBUG
-      val row = sql"SELECT counts_gen, counts_gen_done, distributing FROM round WHERE id = $roundId FOR UPDATE NOWAIT"
+      val mode = if (shared) sqls"LOCK IN SHARE MODE NOWAIT" else sqls"FOR UPDATE NOWAIT"
+      val row = sql"SELECT counts_gen, counts_gen_done, distributing FROM round WHERE id = $roundId $mode"
         .tags(SqlLogging.ExpectedFailureTag)
         .map(rs => LockHeld(rs.long(1), rs.long(2), rs.booleanOpt(3).getOrElse(false))).single()
-      row.foreach(_ => RoundWrites.recordRounds(Seq(roundId)))
+      row.foreach(_ => if (shared) RoundWrites.recordSharedRounds(Seq(roundId)) else RoundWrites.recordRounds(Seq(roundId)))
       row.getOrElse(LockGone)
     } catch {
       case e: Throwable if DbErrors.isLockWaitTimeout(e) => LockBusy
@@ -246,7 +254,7 @@ object RoundCounts {
   private def writeCounts(roundId: Long, rows: Seq[(Long, Counts)], actual: Map[Long, Counts])(implicit
       session: DBSession
   ): Int = {
-    RoundWrites.requireRounds(Seq(roundId))
+    RoundWrites.requireRoundsShared(Seq(roundId))
     val changed = rows.collect { case (pageId, was) if actual.getOrElse(pageId, Counts.Zero) != was =>
       pageId -> actual.getOrElse(pageId, Counts.Zero)
     }
@@ -271,7 +279,7 @@ object RoundCounts {
     */
   def fileWindow(roundId: Long, limit: Int = DefaultWindow)(implicit session: DBSession): Window =
     if (inDistribution(roundId, None)) Window(0, 0, 0, None, Some(InDistribution))
-    else lockRound(roundId) match {
+    else lockRound(roundId, shared = true) match {
       case LockBusy => Window(0, 0, 0, None, Some(Busy))
       case LockGone =>
         // entries of a round deleted since (no foreign key): nothing to count
@@ -279,8 +287,9 @@ object RoundCounts {
       case LockHeld(_, _, true) =>
         Window(0, 0, 0, None, Some(InDistribution)) // authoritative, under the lock
       case _: LockHeld =>
-        // which entries: a plain read under the round's lock (only this recompute deletes
-        // entries, and it holds the round); a vote's entry added after it waits for the next one
+        // which entries: a plain read under the round's shared lock (only the recompute deletes entries; two file
+        // windows of one round lock the same entries in page order and the second finds them gone); a vote's entry
+        // added after it waits for the next one
         val candidates = sql"""SELECT page_id FROM round_image_dirty WHERE round_id = $roundId
                                ORDER BY page_id LIMIT $limit""".map(_.long(1)).list()
         if (candidates.isEmpty) Window(0, 0, 0, None)

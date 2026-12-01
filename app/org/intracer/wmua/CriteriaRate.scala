@@ -63,12 +63,13 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
     */
   def rateCriterionIfOpen(roundId: Long, voteId: Long, criterionId: Long, rate: Int)
       : Either[db.scalikejdbc.Round.VoteGate, Option[Int]] =
-    db.scalikejdbc.DbErrors.retryOnDeadlock(db.scalikejdbc.ReadCommitted.localTx { implicit session =>
+    // one owner per transaction, retried on a deadlock (db practices §5.1a): the pool's connections are READ COMMITTED
+    db.scalikejdbc.WriteTx.write { implicit session =>
       db.scalikejdbc.Round.voteGate(roundId) match {
         case db.scalikejdbc.Round.VoteGate.Open => Right(rateCriterionIn(voteId, criterionId, rate, Some(roundId)))
         case closed                             => Left(closed)
       }
-    })
+    }
 
   /** [[updateRate]] in the caller's transaction: at READ COMMITTED, or at REPEATABLE READ one
     * that has not read before (the sum's plain read must see the latest rates).

@@ -33,6 +33,8 @@ object RoundWrites {
     */
   private final class Held {
     val rounds: mutable.Set[Long] = mutable.Set.empty
+    /** Rounds share-locked ([[recordSharedRounds]]): enough for [[requireRoundsShared]], never for a structural write. */
+    val sharedRounds: mutable.Set[Long] = mutable.Set.empty
     val files: mutable.Set[Long] = mutable.Set.empty
   }
 
@@ -139,6 +141,24 @@ object RoundWrites {
       case None => refuse(s"of rounds ${roundIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
       case Some(h) =>
         val missing = roundIds.filterNot(h.rounds.contains).toSeq.distinct.sorted
+        if (missing.nonEmpty) refuse(s"of rounds ${missing.mkString(", ")}")
+    }
+
+  /** Records rounds the caller has share-locked in its transaction (`LOCK IN SHARE MODE`): the counts' file window
+    * ([[RoundCounts.fileWindow]]), which writes only `round_image`'s counts and must exclude structural writers (their
+    * `FOR UPDATE`), not the votes (the airtight pause's share locks, [[Round.voteGate]]).
+    */
+  def recordSharedRounds(roundIds: Iterable[Long])(implicit session: DBSession): Unit =
+    heldOf(session).foreach(_.sharedRounds ++= roundIds)
+
+  /** Refuses a write of these rounds' counts unless this transaction locked them, for update or shared: no structural
+    * writer of them runs meanwhile.
+    */
+  def requireRoundsShared(roundIds: Iterable[Long])(implicit session: DBSession): Unit =
+    if (roundIds.nonEmpty) heldOf(session) match {
+      case None => refuse(s"of rounds ${roundIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
+      case Some(h) =>
+        val missing = roundIds.filterNot(r => h.rounds.contains(r) || h.sharedRounds.contains(r)).toSeq.distinct.sorted
         if (missing.nonEmpty) refuse(s"of rounds ${missing.mkString(", ")}")
     }
 

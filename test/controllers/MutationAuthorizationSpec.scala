@@ -23,7 +23,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
       new BlockingExecutionContext(app.actorSystem))
 
   private def largeViewController =
-    new LargeViewController(Helpers.stubControllerComponents(), galleryService)
+    new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.ec)
 
   private def imageDiscussionController =
     new ImageDiscussionController(Helpers.stubControllerComponents(), galleryService)

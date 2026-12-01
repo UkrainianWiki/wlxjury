@@ -249,11 +249,11 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * `voted_at` to now, or clears it with the rate back to unrated ([[VoteSql.votedAt]]); the
     * same rate again keeps it. A rate that changes marks the
     * file's counts in the round dirty, last ([[RoundCounts.markFile]], P2a): no count delta and
-    * no lock on the round or its `round_image` row.
+    * no lock on its `round_image` row; the round itself only shared, by [[rateIfOpen]]'s gate.
     *
     * A ✗ (-1) is checked against the round's worst mark by the caller (`Round.acceptsRate`, on the
-    * round read before), not here: a vote doesn't lock the round row, so a ✗ racing the option's
-    * turn-off is taken, as a ✗ given just before it is (both stay, counted as 0; round images §18).
+    * round read before), not here: the rate isn't checked again under the gate's shared lock on the round row, so a ✗
+    * racing the option's turn-off is taken, as a ✗ given just before it is (both stay, counted as 0; round images §18).
     *
     * @return the number of votes rated (0 or 1), or None if the row `id` is gone
     */

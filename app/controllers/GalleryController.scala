@@ -481,13 +481,14 @@ class GalleryController @Inject() (
     // a tile's vote, sent by script: JSON answers (401, 403 with the denial's reference, 409,
     // 400 for a rate the round doesn't take, a criteria round's vote without its criterion or
     // another round's with one) that the gallery explains (vote-errors.js). It changes only the
-    // juror's own selection of the file in the round (VoteJdbc.rate), or its rate of a criterion
-    // (CriteriaRate.updateRate, as the large view's: the stars of a round of one criterion,
+    // juror's own selection of the file in the round (VoteJdbc.rateIfOpen), or its rate of a criterion
+    // (CriteriaRate.rateCriterionIfOpen, as the large view's: the stars of a round of one criterion,
     // TileStars): a file not assigned to them, or a criterion the round hasn't, changes nothing
     // and is a 404. Only a
     // juror of the round's contest votes (Secured.VotePermission): an organizer, admin or root
-    // without that role is a 403.
-    withAuthJson(Secured.VotePermission(roundId)) { user => implicit request =>
+    // without that role is a 403. On the blocking dispatcher: the vote's gate may wait (a few seconds at most,
+    // Round.VoteGateWaitSeconds) for a structural writer of the round, never holding the default dispatcher's threads.
+    withAuthJsonOn(blocking)(Secured.VotePermission(roundId)) { user => implicit request =>
     val round = Round.findById(roundId)
     // Votes only in a round open to its jurors: not in a stopped round, a previous round
     // frozen while a distribution reads its votes, or a round still being distributed; and only
@@ -511,10 +512,15 @@ class GalleryController @Inject() (
             CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, select).map(_.isDefined))
       }
       voted match {
-        case Left(Round.VoteGate.Paused) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
-        case Left(_)                     => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
-        case Right(false)                => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
-        case Right(true)                 => Ok("success")
+        // paused, or held longer than the gate waits (Busy): "being updated", the script tries again
+        case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+        case Left(_)                                           => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+        // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
+        // above, not "not found"
+        case Right(false) if RoundUser.isStopped(roundId, user.getId) =>
+          Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+        case Right(false) => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
+        case Right(true)  => Ok("success")
       }
     }
   }

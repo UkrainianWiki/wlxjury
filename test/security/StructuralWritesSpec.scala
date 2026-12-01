@@ -29,7 +29,8 @@ class StructuralWritesSpec extends Specification {
       "requireRounds (a re-apply's scan step locks the round first, checks it has no vote, P3-5)",
     "app/db/scalikejdbc/RoundImageJdbc.scala#setStatus" -> "its callers markVotelessDeleted / restoreVoteless requireRounds",
     "app/db/scalikejdbc/RoundCounts.scala#writeCounts" ->
-      "requireRounds (the recompute's window: the round FOR UPDATE first, then its rows, then their dirty entries)",
+      ("requireRoundsShared (the recompute's window: the round first, shared for a file window, FOR UPDATE for a full " +
+        "recount, then its rows, then their dirty entries)"),
     "app/db/scalikejdbc/RoundImageEventJdbc.scala#record" ->
       "requireRounds (its callers RoundImageJdbc.disqualify / requalifyRows, after the rows: last)",
     "app/db/scalikejdbc/AccountJoinJdbc.scala#moveRound" ->
@@ -47,14 +48,16 @@ class StructuralWritesSpec extends Specification {
     "app/db/scalikejdbc/CriterionJdbc.scala#updateIn" -> "the round FOR UPDATE first, then its votes (RoundCriterion.update)",
     "app/db/scalikejdbc/CriterionJdbc.scala#insert" -> "a new round's criteria, in its creating transaction (the inserted round row)",
     "app/db/scalikejdbc/RoundCounts.scala#clear" ->
-      "the recompute's window: its own round FOR UPDATE (lockRound, recorded), the entries it locked FOR UPDATE",
+      ("the recompute's window: its own round lock (lockRound, recorded: shared for a file window, FOR UPDATE for a " +
+        "full recount), the entries it locked FOR UPDATE"),
     "app/db/scalikejdbc/RoundCounts.scala#fileWindow" ->
-      "entries of a round that no longer exists (none to lock); else the round FOR UPDATE first (lockRound)",
+      "entries of a round that no longer exists (none to lock); else the round shared first (lockRound)",
     "app/services/distribution/RoundImageCheckHandler.scala#monumentStep" ->
       "the repair job's monument fix: the round FOR UPDATE (lockRound), then images in share mode, then round_image by key",
     "app/services/distribution/RoundImageCheckHandler.scala#orphansStep" ->
       "criteria rates of no vote: their votes looked up FOR UPDATE first; no round has them",
-    // a juror's own vote: row-level by design (never the round)
+    // a juror's own vote: row-level by design (never the round for update; rateIfOpen / rateCriterionIfOpen share it
+    // first, the airtight pause, and only they are called from app/: JurorVoteWritesSpec)
     "app/db/scalikejdbc/VoteJdbc.scala#rateIn" -> "the juror's vote row by primary key, then round_user and round_criterion shared",
     "app/org/intracer/wmua/CriteriaRate.scala#rateCriterionIn" ->
       "the juror's vote row FOR UPDATE, then round_criterion shared, then criteria_rate (updateRateIn delegates to it)",
