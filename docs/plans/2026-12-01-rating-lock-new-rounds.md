@@ -1,6 +1,18 @@
-# The rating type's lock on rounds with no votes
+# The rating type's lock on rounds with no votes: the text now, the rule later
 
-**Status:** plan, for the maintainer's decisions (Q1–Q5 below). Not built. Work order: after the 26.11.18 tag.
+**Status:** plan; the maintainer's decisions of 2026-12-01 are below. 26.11.18: the per-state text (option A), built in
+#286. After 26.11.18: the rule, rate-0 rows not counted as votes (Q2 b); B or C still open (Q1).
+
+## Decisions (the maintainer, 2026-12-01)
+
+- **Now, in 26.11.18: the text only (option A).** The locked text names the actual reason for the round's state (Q3
+  a); the rule stays as it is for now. Built in PR #286 by its builder; the texts and the conditions that select them
+  are in [The texts for 26.11.18](#the-texts-for-261118-option-a).
+- **Later, after 26.11.18: the rule.** In the maintainer's words: "0 values should not be counted as votes as of now,
+  they are unrated". So **Q2 is (b)**: the rate-0 rows the distribution adds are not votes for this lock; a vote is a
+  rate other than 0 or a criterion mark, in `vote` or `vote_aside`. Whether the later rule is B (until started) or C
+  (also while running, with the stale-page guard) stays open (Q1).
+- **Q3 is (a)**: one reason per state. **Q5 is moot**: the text goes into #286, the rule is its own PR later.
 
 ## The report
 
@@ -181,45 +193,72 @@ reading the directions sees the new rating only on reload.
 
 ## Recommendation
 
-**B**, built with A's per-state reasons: the text names the one condition that applies, and the rule becomes the one
-the criteria already follow. It fixes the reported case (a round distributed with the wrong rating: stop it, change
-it, start it) without touching the vote path. C only if stopping first is too much friction in practice; it can come
-later on top of B.
+For the later rule: **B** (the criteria's rule, until the round is started), with rate-0 rows not counted (decided,
+Q2 b). It fixes the reported case (a round distributed with the wrong rating: stop it, change it, start it) without
+touching the vote path. C only if stopping first is too much friction in practice; it can come later on top of B.
+
+## The texts for 26.11.18 (option A)
+
+The rule doesn't change: the rating is editable for a new round, and for a stored round when
+`RoundService.reapplyable` holds and no later round takes its files (`RoundEditState.ratesEditable`). Only when it is
+locked, one reason is chosen, by the first condition that holds, in this order (the stored round, read as the form or
+the save reads it):
+
+| # | Condition (first that holds) | Key | English text |
+|---|---|---|---|
+| 1 | Distributed: `!round.distributing` (running, stopped, or later; opened to its jurors at least once) | `round.rates.locked.distributed` | The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round. |
+| 2 | A later round takes its files: `RoundController.takenFrom` | `round.rates.locked.taken` | The vote type and the highest rate can’t change: round {0} takes this round’s files. |
+| 3 | A job of the round is queued or running: `JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id))` | `round.rates.locked.job` | The vote type and the highest rate can’t change while a job of this round is running (finding its files or giving them to jurors). Reload the page when it ends. |
+| 4 | Files already given to jurors: `RoundImageJdbc.hasVotes` (any row; in review after a distribution that didn't finish) | `round.rates.locked.given` | The vote type and the highest rate can’t change: some of the round’s files were already given to jurors by a distribution that didn’t finish. |
+| 5 | Otherwise: still being created, its files not found (a fill cancelled or failed, not a list round's, which is editable) | `round.rates.locked.setup` | The vote type and the highest rate can’t change until the round’s files are found: find the matching files again on its review page. |
+
+Notes for the builder:
+
+- {0} in row 2: the lowest number of the later rounds taking its files (naming one is enough and always true).
+- Row 5 is also where a round cancelled during its setup (`lifecycle == cancelled`, still `distributing`) lands; check
+  that its review page offers what the text says, or give it row 1's sense ("set up a new round") if it doesn't.
+- Row 1 comes before row 3 so that a running round with a job of its own (an added juror, a source edit) gets its
+  lasting reason, not "reload when it ends". Row 3 comes before rows 4 and 5 so that a round in step 2 (its fill
+  running: `draft`, not in review) or in step 3's distribute gets the job, not "distributed" or "setup".
+- The facts beyond today's (`distributing`, the active job, any vote row, the taking round's number) are read only when
+  the rating is locked, so the form's GET for an editable round reads nothing more.
+- `round.rates.locked.help` goes. The save's refusal `round.rates.locked` becomes "{0} Nothing was saved.", with {0}
+  the reason's text, computed from the state the save read under the round's lock; the jurors form's distribute
+  refusal (`RoundService.scala:503-505`) too.
+- The round form, the jurors form and Round info read the same reason; Round info shows its note for every rating
+  type, not only a rated one (`roundInfo.scala.html:149`).
+- The four `conf/messages.*` files; the ru/uk/fr wording is reviewed on the PR as usual.
+- Tests: the reason per state in `RoundEditStateLoadSpec` (rows 1–5, and the order where two hold: distributed with a
+  job, in review with a job and vote rows), the refusal's text in `RoundFormRefusalSpec`, the jurors form's rows 2 and
+  4, Round info's note on a yes/no round.
 
 ## Open questions for the maintainer
 
-**Q1. The rule.** When may a distributed round change its vote type and highest rate?
-- (a) Never (today's rule): only the text changes (option A).
+**Q1. The later rule** (after 26.11.18; rate-0 rows not counted, decided). When may a distributed round change its
+vote type and highest rate?
 - (b) Until it is started: in review, or stopped with no cast vote, as the criteria (option B, recommended).
 - (c) Until its first cast vote, also while it runs, with the stale-page guard on votes (option C).
 
-**Q2. What counts as a vote for this lock.**
-- (a) Any vote row, also the rate-0 rows the distribution adds for unvoted files (today).
-- (b) A cast vote only: a rate other than 0 or a criterion mark, in `vote` or `vote_aside` (as the criteria's lock;
-  recommended).
+**Q2.** Decided (b), 2026-12-01: a cast vote only; rate-0 rows are unrated.
 
-**Q3. The locked text.**
-- (a) One reason per state, naming what applies: distributed / running (stop it first) / a job running / files given
-  out / round N takes its files (recommended).
-- (b) One sentence for all, reworded with the user's terms ("before it is distributed", "before a juror votes").
+**Q3.** Decided (a), 2026-12-01: one reason per state (the table above).
 
-**Q4. A running round with no votes under B: what the form offers.**
+**Q4. Under B, later: what the form offers a running round with no votes.** Open only if Q1 is (b).
 - (a) The reason only ("Stop the round to change its vote type; it can change until a juror votes"; recommended).
 - (b) The reason with a link to the Rounds page's Stop for that round.
 - (c) Nothing more than the generic locked reason.
 
-**Q5. The PRs.**
-- (a) One PR after 26.11.18: text and rule (recommended; the text depends on the rule's states).
-- (b) The text first (A) as its own small PR, the rule second.
+**Q5.** Moot: the text is built in #286, the rule is its own PR after 26.11.18.
 
 ## Work order
 
-After the 26.11.18 tag, in the queue after the round editing items already planned for it. #286 merges first (this
-builds on its `RatingChoice` and `RoundEditState`). Size: A alone S (about half a day to a day with the four message
-files and tests); B with A's text M (about 2 days: the shared rule, the three checks under the lock, the reasons, the
-docs, specs for each state and the negative cases: running, a cast vote, a criterion mark only, a vote aside, a job, a
-later round, half applied); C on top of B L (about 3 more days with the vote path, three pages' scripts, browser tests
-and a gate benchmark). No migration in any option.
+- **26.11.18: the per-state text (A), in #286.** Built by #286's builder from the table above. Size S (about half a
+  day with the four message files and the specs). No migration.
+- **After 26.11.18: the rule, rate-0 rows not counted (Q2 b); B or C open (Q1).** Its own PR, after the tag. B: M
+  (about 2 days: the shared rule, the three checks under the round's lock, row 1's and row 4's texts replaced by "stop
+  it first" (Q4) and the cast-vote reason, the guides, specs for each state and the negative cases: running, a cast
+  vote, a criterion mark only, a vote aside, a job, a later round, half applied). C on top of B: L (about 3 more days
+  with the vote path, three pages' scripts, browser tests and a gate benchmark). No migration.
 
 ## Tests (for whichever option is chosen)
 
