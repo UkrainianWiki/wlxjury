@@ -7,8 +7,10 @@ import scalikejdbc._
 /** A round's `created_at` is its creation time: production's column has ON UPDATE CURRENT_TIMESTAMP (V86), so every
   * writer of the round row sets it to itself. The test schema has the same definition (V86 gives a 10.10+ database
   * 10.6's), checked first, so a writer that forgets would move it here too. Each writer here runs on a round whose
-  * `created_at` is set to a fixed past time first: a freeze and its release, a nested freeze, "Leave out conflicts of
-  * interest" (both writers), the criteria's flag. Truncation (autocommit reads).
+  * `created_at` is set to a fixed past time first, and each changes the column it writes (MariaDB fires ON UPDATE
+  * only for a row that changes): a freeze and its release, a nested freeze, "Leave out conflicts of interest"
+  * (Round.setExcludeCoi, and the conflicts page's disqualify on a stopped and an open round), the criteria's flag set
+  * and cleared. Truncation (autocommit reads).
   */
 class RoundCreatedAtSpec extends Specification with TestDb with BeforeAll with BeforeEach {
 
