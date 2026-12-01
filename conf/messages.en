@@ -2680,3 +2680,16 @@ round.change.to.contest = Round {0}: files added to the contest''s files by a se
 round.to.contest.state=Also add these files to the contest''s files: {0}
 round.to.contest.state.change=Change it with the source (Edit source and filters…)
 help.more.round-entries=More about the round''s files as CSV
+# Round info (round info plan, I2): a round's settings read only, grouped as the round form, with an Edit link per group
+round.info=Round info
+round.info.title=Round {0} ({1}): its settings
+round.info.intro=The round''s settings, read only. The contest''s admins change them.
+round.info.intro.edit=The round''s settings, read only. Each group''s link opens the page that changes it now, or says why it can''t change.
+round.info.group.round=Round
+round.info.group.about=About the round
+round.info.group.files=Files
+round.info.group.conflicts=Conflicts of interest
+round.info.group.rating=Rating
+round.info.group.jurors=Jurors
+help.more.round-info=More about a round''s info page
+round.half.applied.score.rule.locked=This can''t change now: a change to round {1}, which takes this round''s files, is half applied.

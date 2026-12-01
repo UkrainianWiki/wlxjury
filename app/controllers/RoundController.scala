@@ -912,11 +912,12 @@ class RoundController @Inject() (
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
                         throw RoundController.CriteriaRefused(r.messageKey)))
-                    // #184: its rating type, only while it is being set up, checked under the lock
+                    // #184: its rating type, only while it is being set up, checked under the lock by the rule the
+                    // form and the check before this transaction read (RoundService.reapplyable, RoundEditState.rates:
+                    // also a list round whose creation's fill failed); a later round taking its files: writeRating
                     if (edited.rates != stored.rates) {
                       val fresh = Round.findById(roundId).getOrElse(stored)
-                      if (!(fresh.inReview && !RoundImageJdbc.hasVotes(roundId) &&
-                          JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(roundId)).isEmpty))
+                      if (!RoundService.reapplyable(fresh))
                         throw RoundController.CriteriaRefused(RoundController.RatesLockedKey)
                     }
                     writeRating(stored, edited)
