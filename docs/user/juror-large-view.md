@@ -47,11 +47,11 @@ You see only the files of your rounds: the contest's other files aren't shown to
 
 <img src="images/juror-large-view-worst-mark.png" alt="The large view of a file with the worst mark: the worst-mark button and the eraser under the stars" width="820">
 
-If the round has directions for jurors or a deadline, the side column has a section **Directions
-for jurors** under the stars with them (**About this round** when the round has a deadline but no
-directions), as at the top of the gallery (see [The round's directions and deadline](juror-gallery.md#j-round-directions)).
-Its heading hides or shows it on this file; unlike the column's other sections, it always opens again on the
-next file, so that you see directions the organisers change while you vote.
+If the round has directions for jurors or a deadline, the row of buttons at the top of the side
+column ends with a **Directions** button, as in the gallery's top bar (see [The round's directions and
+deadline](juror-gallery.md#j-round-directions)). It opens a window with them; while it is open, the
+keys don't vote or move, and Esc closes the window, not the large view. A dot on the button means
+the directions are new to you, or changed since you last opened them.
 
 <a id="j-vote-large-view"></a>
 ## Voting in the large view

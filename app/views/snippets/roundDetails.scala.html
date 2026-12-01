@@ -1,29 +1,31 @@
-@(round: db.scalikejdbc.Round, showNote: Boolean, disclosure: Boolean = true)(implicit messages: Messages)
+@(round: db.scalikejdbc.Round, showNote: Boolean, disclosure: Boolean = true, ids: Boolean = true)(implicit messages: Messages)
 @* A round's informational deadline, its directions for jurors and, for those who see its organisation info
    (`showNote`: User.canViewOrgInfo of the round), its coordinator note (V119, round editing parity plan R2).
-   Shown in the galleries a juror votes in, in the large view's side column (`disclosure = false`: no
-   disclosure of its own, the side section is one), and on the round's statistics and review pages.
+   Shown on the round's statistics and review pages, and in the dialog of the Directions button of
+   the galleries a juror votes in and of the large view (snippets/roundDirections, `disclosure = false`:
+   the dialog has its own heading); `ids = false` for that dialog's copy for a browser without
+   scripts (snippets/roundDirectionsNoScript), so that the page has each id once.
    The texts are plain text: Twirl escapes them, and `wlx-plain-text` keeps their line breaks
    (white-space: pre-line); no HTML or Markdown. The deadline is a date only, the same for everyone; it
    blocks nothing. Nothing is rendered when there is nothing to show. *@
 
 @texts(note: Option[String], labelNote: Boolean) = {
     @for(text <- round.directions) {
-        <div class="wlx-plain-text" id="round-directions">@text</div>
+        <div class="wlx-plain-text"@if(ids) { id="round-directions"}>@text</div>
     }
     @for(text <- note) {
         @if(labelNote) {
-            <p class="mb-0 mt-2 small text-body-secondary" id="round-coordinator-note-label">@Messages("round.coordinator.note.heading")</p>
+            <p class="mb-0 mt-2 small text-body-secondary"@if(ids) { id="round-coordinator-note-label"}>@Messages("round.coordinator.note.heading")</p>
         }
-        <div class="wlx-plain-text" id="round-coordinator-note">@text</div>
+        <div class="wlx-plain-text"@if(ids) { id="round-coordinator-note"}>@text</div>
     }
 }
 
 @defining(round.coordinatorNote.filter(_ => showNote)) { note =>
 @if(round.directions.nonEmpty || round.deadline.nonEmpty || note.nonEmpty) {
-<div class="round-details mb-2" id="round-details">
+<div class="round-details mb-2"@if(ids) { id="round-details"}>
     @for(d <- round.deadline) {
-        <p class="mb-1" id="round-deadline"><i class="bi bi-calendar-event" aria-hidden="true"></i> @Messages("round.deadline.label") <time datetime="@d.toString">@d.toString</time> <span class="small text-body-secondary">@Messages("round.deadline.informational")</span></p>
+        <p class="mb-1"@if(ids) { id="round-deadline"}><i class="bi bi-calendar-event" aria-hidden="true"></i> @Messages("round.deadline.label") <time datetime="@d.toString">@d.toString</time> <span class="small text-body-secondary">@Messages("round.deadline.informational")</span></p>
     }
     @if(round.directions.nonEmpty || note.nonEmpty) {
         @if(disclosure) {

@@ -5,8 +5,8 @@
 // before it is painted, so that a section the viewer changed doesn't show in its default state
 // first (as the layout's first script sets the colour mode before any stylesheet). Without
 // storage (blocked, a private window, full) a section keeps the state the page renders. A section
-// whose toggle has `data-large-section-transient` (the round's directions) is neither restored nor
-// kept: it always shows as the page renders it.
+// whose toggle has `data-large-section-transient` is neither restored nor kept: it always shows as
+// the page renders it (the round's directions were one until 2026-12-01; none is now).
 (function () {
   'use strict';
 

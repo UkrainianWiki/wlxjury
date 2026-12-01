@@ -797,6 +797,27 @@ summary.wlx-disclosure::-webkit-details-marker { display: none; }
    the template, its line breaks kept; a long word or URL wraps instead of widening the page */
 .wlx-plain-text { white-space: pre-line; overflow-wrap: break-word; }
 .round-details summary { font-weight: 600; }
+/* The round's Directions button and its dialog (snippets/roundDirections; the maintainer's decision of
+   2026-12-01): the button's unread mark a dot in the danger colour, its words for screen readers beside
+   it (round-directions.js); the dialog a native modal, centred by the browser, no wider than the
+   window less 2 rem, scrolling inside itself when long. Its text in the page's colours and size,
+   not the navbar's it sits in. Scrolling in it or over its backdrop doesn't scroll the page under
+   it (overscroll-behavior; where unsupported the page may scroll, the dialog still modal) */
+.wlx-unread-dot {
+    display: inline-block; width: .5rem; height: .5rem; margin-inline-start: .25rem;
+    border-radius: 50%; background-color: var(--bs-danger); vertical-align: middle;
+}
+.wlx-directions-dialog {
+    width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow-y: auto;
+    padding: 1rem 1.25rem; border: var(--bs-border-width) solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg); background-color: var(--bs-body-bg); color: var(--bs-body-color);
+    font-size: 1rem; font-weight: 400; text-align: start; white-space: normal;
+}
+.wlx-directions-dialog:modal { overscroll-behavior: contain; }
+.wlx-directions-dialog::backdrop { background-color: rgba(0, 0, 0, .5); overflow: hidden; overscroll-behavior: contain; }
+.wlx-directions-dialog-head { display: flex; align-items: flex-start; gap: .5rem; margin-bottom: .75rem; }
+.wlx-directions-dialog-head > h2 { flex: 1 1 auto; }
+.wlx-directions-noscript > summary { font-weight: 600; }
 .card-header.wlx-card-toggle-header { padding: 0; }
 .wlx-card-toggle {
     display: flex; align-items: center; padding: var(--bs-card-cap-padding-y) var(--bs-card-cap-padding-x);

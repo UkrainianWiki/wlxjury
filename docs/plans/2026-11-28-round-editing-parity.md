@@ -141,6 +141,24 @@ pages; the deadline also on the Rounds page; the coordinator note only to those 
 organisation info (`User.canViewOrgInfo`: root, the contest's admins and organizers), never to jurors.
 No statistics visibility control (no use case yet).
 
+*Decision (the maintainer, 2026-12-01): directions behind a top-bar button.* Testing on a local app,
+the box at the top of the juror gallery (an open `<details>` that reopened on every page, its
+deadline line not foldable) took room above the photos, and the large view repeated it as a side
+section. So the deadline and directions leave the juror gallery and the large view: no box above
+the photos and no side section. Instead a small **Directions** button in the top bar of the juror
+gallery and by-rate gallery (in the navbar's help group, before Help; the bar wraps on a phone, so
+it stays visible) and in the large view's row of buttons (its last button), shown only when the
+round has a deadline or directions, or a coordinator note the viewer may see. It opens a native
+modal `<dialog>` (`showModal`, by the button's invoker command or `round-directions.js` where
+commands are missing) with the same content: the deadline with its "for information" note, the
+directions, and the coordinator note for those allowed. The button carries a dot until the viewer
+has opened the current version: a hash of the deadline, the directions and the visible note
+(`views.RoundDirections.version`), kept per round in localStorage; without storage the dot shows,
+and changed directions bring it back. The button's accessible name includes "(new)" while the dot
+shows. Without scripts the content is in a closed disclosure in the page (`<noscript>`). The large
+view's keys neither vote nor move while the dialog is open. The round's statistics and review pages
+keep the details in place (`snippets.roundDetails`), unchanged.
+
 **Accept when:** an organizer can update directions and the deadline while jurors continue voting. A file-change preview leaves membership and tasks untouched. An old preview cannot authorize the removal of a file that has since received a vote.
 
 **As built (R2b PR 1).** The preview of a source or filter change on a distributed round, for every source

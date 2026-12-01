@@ -64,13 +64,13 @@ a guide or a test needs them.
 | J-30 | A juror picks light, dark or system theme, shown from the first frame | [Light, dark or system theme](../user/settings.md#light-dark-or-system-theme) | |
 | J-31 | A juror changes the interface language | [Interface language](../user/settings.md#interface-language) | |
 | J-32 | A juror opens their profile and links a Wikimedia account | [Your profile](../user/settings.md#your-profile) | browser: the page tour opens the profile only |
-| J-33 | The large view's side sections stay as the juror left them | – | *Part:* the first frame is `fixme` (U18, UI practices §9); not the round's directions section, which always opens (J-39) |
+| J-33 | The large view's side sections stay as the juror left them | – | *Part:* the first frame is `fixme` (U18, UI practices §9) |
 | J-34 | An expired page or token says to reload | ["This page has expired or you were signed out"](../user/troubleshooting.md#this-page-has-expired-or-you-were-signed-out) | |
 | J-35 | "Access denied" shows a reference and a way to sign in as another account | ["Access denied" and its reference](../user/troubleshooting.md#access-denied-and-its-reference) | |
 | J-36 | A juror changes an earlier vote from the Selected, Rejected or Rated choice | [The votes menu](../user/juror-gallery.md#the-votes-menu) | *Part:* no test changes a vote from the Selected, Rejected or Rated choice; the browser changes one from the first tab, the Scala specs one voted out of a filtered list |
 | J-37 | The large view shows the file's resolution, monument and Commons link; a video plays | [Opening a file in the large view](../user/juror-large-view.md#opening-a-file-in-the-large-view) | browser: the page tour opens it only |
 | J-38 | In a rated round with the worst mark, a juror gives a file ✗ and clears a vote apart, by the buttons, the tile and the keys (Delete, Backspace) | [Rated rounds (stars)](../user/juror-rounds.md#rated-rounds-stars) | *Part:* no browser test yet; Jest (`worst-mark.test.js`) and the Scala specs |
-| J-39 | A juror sees the round's directions and its informational deadline (a date, the same for everyone) at the top of the gallery and in the large view's side column, the large view's section always open again on the next file; voting stays open after the deadline | [The round's directions and deadline](../user/juror-gallery.md#the-rounds-directions-and-deadline) | never the coordinator note (O-09) |
+| J-39 | A juror sees the round's directions and its informational deadline (a date, the same for everyone) behind a Directions button in the gallery's top bar and the large view's row of buttons, the button marked with a dot until the juror has opened them, again when they change; voting stays open after the deadline | [The round's directions and deadline](../user/juror-gallery.md#the-rounds-directions-and-deadline) | never the coordinator note (O-09) |
 
 ## Organizer
 

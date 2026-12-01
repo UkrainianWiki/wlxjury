@@ -8,12 +8,19 @@
 //   own view of an open round: space selects and del rejects in a binary round, a digit rates
 //   in a rated one (0 clears it), and in a rated round with the worst mark del gives it and
 //   backspace clears the vote.
-// A key without its attribute does nothing here, so Space scrolls a read-only view.
+// A key without its attribute does nothing here, so Space scrolls a read-only view. While a modal
+// dialog is open (the round's Directions, snippets/roundDirections) no key moves or votes: its keys
+// are the dialog's (Esc closes it, Space and Enter press its button).
 (function () {
   'use strict';
 
   var MOVES = ['down', 'up', 'esc', 'pagedown', 'pageup', 'home', 'end'];
   var VOTES = ['space', 'del', 'backspace', '0', '1', '2', '3', '4', '5', '6', '7', '8', '9'];
+
+  /** Whether a modal dialog of `doc` is open: the page under it is inert, its keys are the dialog's. */
+  function inDialog(doc) {
+    return !!doc.querySelector('dialog[open]');
+  }
 
   function go(e, url) {
     e.preventDefault();
@@ -30,13 +37,14 @@
     MOVES.forEach(function (key) {
       var url = el.getAttribute('data-key-' + key);
       if (!url) return;
-      $(doc).on('keydown', null, key, function (e) { return go(e, url); });
+      $(doc).on('keydown', null, key, function (e) { return inDialog(doc) || go(e, url); });
       bound.push(key);
     });
     VOTES.forEach(function (key) {
       var url = el.getAttribute('data-vote-key-' + key);
       if (!url) return;
       $(doc).on('keydown', null, key, function (e) {
+        if (inDialog(doc)) return true;
         e.preventDefault();
         window.wlxLargeView.vote(url);
         return false;
