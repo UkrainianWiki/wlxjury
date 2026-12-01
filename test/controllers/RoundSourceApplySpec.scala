@@ -1087,6 +1087,9 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
     def withOutside = new FakeCommonsSource(((1L to 7L).map(i =>
       FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i"))))))
 
+    /** A list of a contest file and file 7. */
+    val WithOutside = Seq("File:Image3.jpg", "File:Image7.jpg").mkString("\n")
+
     def outsideLinked: Boolean = DB.readOnly(implicit s =>
       sql"""SELECT 1 FROM category_members cm JOIN contest_jury c ON c.category_id = cm.category_id
             WHERE c.id = $contestId AND cm.page_id = 7""".map(_.int(1)).single().isDefined)
@@ -1111,8 +1114,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
         val r = open.getId
-        require(status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg
-File:Image7.jpg"): _*)) == SEE_OTHER)
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
         val pv = SourcePreview.latestPreview(r).get.id
         val before = snapshot(r)
         val response = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside", "alsoToContestShown" -> "true",
@@ -1128,8 +1130,7 @@ File:Image7.jpg"): _*)) == SEE_OTHER)
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
         val r = open.getId
-        require(status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg
-File:Image7.jpg"): _*)) == SEE_OTHER)
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
         val pv = SourcePreview.latestPreview(r).get.id
         val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside", "alsoToContestShown" -> "true",
           "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
