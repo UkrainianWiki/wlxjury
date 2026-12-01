@@ -518,6 +518,106 @@ job's params (a Retry repeats it) and in the change log. The guide explains the 
   add of the contest's category is read again, and an edit's "Add files" choice is logged by
   `distributeNewFiles` with the job that does it. Linked files get no country categories (documented).
 
+*As built (R6b, `feature/round-category-intake`, V122): direct Commons category intake* (bullet 1's "direct
+Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-30 above):
+
+- **The source:** a new mode `commons_category`, labelled **Commons category (all its files)** beside **Category
+  within contest files** on the File source (`round/edit/sourceChoice`), with its own help link
+  (`round-files.md#a-commons-category`). **V122** replaces V117's `round_source_mode_chk` to allow it (a copy of
+  the small `round_source`; rollback SQL in the migration, the roadmap and deployment). The category is the round's
+  own category rule, as for `category`, so nothing new is stored: `RoundSourceSnapshot.intakeCategories` takes the
+  first category, and the second too for "either category" (`or`); `and` and `minus` filter by the second category
+  (`Round.withFixedCategories` adds the namespace to a name typed without it). The version's files are its
+  categories', so the filter takes being in them as given (`RoundSourceSnapshot.filterRule`, the review of #263):
+  "only" and "either" read no category to filter, "in both" and "leave out" only the second one, and never a whole
+  first category, which the cap doesn't bound. Like the existing
+  category handling (`DistributeImages.categoryFileIds`, `freshCategoryIds`), only direct File-namespace members:
+  no subcategories, no depth setting.
+- **A list's version:** `RoundSourceSnapshot.Checked` (`list`, `commons_category`) is every place a version with
+  lines and files was `list`: `DistributionSource.currentList` (so `c.listSource`, the fill's candidates, the
+  count, "leftOut", "also add"), the summaries, `listRound` (browse and the line report), the entries export, the
+  review page's dated counts, the source preview's proposed version (written with no lines), its Cancel and Retry
+  (Retry also deletes a category version's lines: the run lists it again), and R4's apply (#257): a Commons
+  category's proposed version is promoted as a list's (`RoundMembershipHandler`), with its files as the preview
+  listed them, and the follow-up fill reads it (`sourceEditFollowUp`), never listing the category again.
+  `inputOf` (the form's list) stays `list` only.
+- **The intake, reusing #256's resolve:** a `commons_category` version is written with no line. In the fill's
+  `resolve` phase, `prepare` lists the categories' files on Commons outside any transaction
+  (`RoundDistributionHandler.nextIntakeChunk`: `CommonsSource.listFileTitles`, a new paged listing that keeps
+  titles, 500 a request, each file once by page id, in Commons' order), after asking each category's file count
+  (`categoryFileCount`, `intakeCount`: in `prepare` before the job's context, which reads the filter's category, is
+  built, so a category over the cap is refused before anything lists one); the step (`intakeStep`) writes them as the version's lines, `pending`, in batches of 1,000,
+  under the round's lock, only while the version has none (`DistributionSource.needsIntake`). Then #256's
+  `resolveStep` looks them up as a pasted list's lines: the same evaluator (filters, marked deleted, conflicts of
+  interest, the rounds left out, R3a's upload-date dispositions), outcomes, browsing, the line report, the counts
+  and the preview all work unchanged. The source preview (R2b) runs the same intake on its proposed version before
+  its `resolve` (`RoundSourcePreviewHandler.step`). **The cap:** over `RoundSourceSnapshot.MaxLines` (100,000, as
+  lists, #258) by Commons' count, or by the listing (stopped one past it), the job fails with
+  `round.source.commons.category.too.large`, nothing written; a category with no file fails with
+  `round.source.commons.category.empty`, so no round opens on an empty source; Commons failing to count or list it
+  (an API error, a timeout) fails it with `round.source.commons.category.unavailable`, never the exception's text.
+  Retry lists it again. The listing records no `continue` cursor (integrations practices §5, I3): a restart lists the
+  category again, so its one step writes a whole listing (up to 100,000 rows in one transaction, as a pasted list's
+  save; not split across steps, since a version has all its lines or none: db practices).
+- **Also add to the contest's files:** the round form's `categoryToContest` box in the category's panel (unticked;
+  the R2b source edit page has no box, as for a list), bound to `ToContest.list` when the source is a Commons
+  category, so #258's `ListToContestParam` and `alsoToContest` link the outside files the fill admits, and the change
+  log records `listToContest`. Reading the category again ("Distribute new files", "Find files again") keeps the
+  choice: `RoundService.categoryToContest` takes it from the fill of the current version, so each reading's fill
+  carries it on.
+- **"Distribute new files"** (decided below, user 2026-11-30): on a Commons category round it writes a new version of
+  the same source under the round's lock in its queueing transaction (`RoundService.distributeNewFiles`), so the fill
+  lists the category again and takes its new files; files that left the category stay in the round (Distribute new
+  files only adds). A failed fill resumed instead keeps its version. "Count new files" counts the current version's
+  files (it doesn't read Commons on the request), so it may count fewer than the distribute then takes; the guide
+  says so.
+- **The workflow review's G3 (F51-F53):** a version not listed yet reads in its summary as being read, or as not
+  read with its fill's reason (`Summary.unread`, `readFailure`), never as 0 eligible files, and doesn't link its
+  empty page; "Count new files" says it counts the category's last reading, with its time, and that "Distribute new
+  files" reads it again (`RoundSourceSnapshot.categoryReadAt`); a missing category is said at "Only files in
+  category" (`round.source.commons_category.category.required`); `round.source.all.category` names both category
+  choices; the empty and too-large refusals name one category or several ("together"), say a missing or
+  subcategory-only category reads as empty, and that the cap is for a Commons category or a file list. Commons
+  failing is logged with its exception and a reference, which the job's message gives; a name that is no title is
+  refused by `round.source.commons.category.invalid` before Commons is asked.
+- **Decided (user, 2026-11-30): a failed reading's version stays current, and the last version read is kept.** The
+  version stays current after a failed reading, so its Retry (pinned to it) works; but the round's newest version
+  that was read successfully is never deleted by `retain`'s three-version limit while the current one is a Commons
+  category's (`RoundSourceSnapshot.lastRead`). Until a new reading succeeds, the summary (review and Rounds pages)
+  shows that version's counts and links its lines (`Summary.shownId`), and the review page its fill's left-out files,
+  with the newest reading's state: under way (its job queued or running), failed (its reason; Retry is beside the
+  round's job status, for its admins), or not read (cancelled, or no job). A proposed version's state is its source
+  preview's. The reading shown (`RoundSourceSnapshot.shownReading`) is the newest version with lines and no applied
+  version of another mode after it (`lastRead`), and only while the current version is a reading of the same
+  categories again: its fill is "Distribute new files"' or "Find the matching files again"', not a re-apply's (review
+  of #263). A version doesn't record its categories, and a re-apply or a source edit may change them, so after one the
+  round shows the new reading's state alone, never another category's counts as its own. `retain` keeps `lastRead`
+  while the current version is a Commons category's (the version it writes has no fill yet to tell a re-read from a
+  re-apply); the entries export and the lines page follow the version shown. "Count new files" gives the time the version was read: the
+  end of the source preview an R4 apply promoted (the apply reuses its listing), else of the version's first done fill
+  (the one that read it); else it says it is being read, failed or not read (`RoundSourceSnapshot.categoryCountBasis`).
+  A re-apply that posts no source and changes a Commons category round's categories reads them as a new version (its
+  old version lists the old categories, which its filter takes as given), or is refused without a category to take. A category's name is checked without its `Category:` prefix, by the form
+  and the job alike (`WikiTitle.isLegalCategory`).
+- **Tests:** `services.distribution.CommonsCategoryIntakeSpec` (a stubbed Commons category: its files in order, a
+  contest file, files outside the contest, a small one, one marked deleted, one Commons no longer has; the
+  checkbox ticked and unticked; the upload-date rule's early, unknown and in-window files; count and fill agree;
+  Distribute new files reads the category again and keeps "Also add"; empty, over the limit by count and by
+  listing; refused by its count before any category is listed or read as a filter; "in both" and "leave out" read
+  only the second category; "either" takes a file of both once; Commons failing to count or list it, then Retry;
+  Retry after an empty category's refusal; no category refused; a source preview's Added against a re-apply of the
+  same source on a twin round in review, the round untouched; a preview's Retry lists the category again). `controllers.CommonsCategorySourceSpec` (the form's two labels and the box; saved with the one button,
+  the review's summary and the lines' page; linked when ticked, not when unticked; a name without its namespace taken as the category; none refused;
+  an organizer, a juror, another contest's admin, an inactive member refused, signed out sent to sign in; no
+  CSRF token refused; nothing written).
+
+**Decided (user, 2026-11-30): a Commons category round reads its category again.** "Distribute new files" and
+"Find files again" on a `commons_category` round save a new version read from Commons and add its eligible new
+files, as built; files that left the category stay in the round. The alternative, keeping the version read when the
+round was saved (a fixed snapshot, as a pasted list), was not taken: a live category is the point of taking one.
+"Count new files" counts the current version without reading Commons, so it may show fewer files than the
+distribute then takes; the guide (`round-files.md`, "Distributing new files") says so.
+
 ## Decisions to record before implementation
 
 1. **Category intake.** Approve the first slice using the existing contest set and the R6 direct Commons intake. For direct intake, decide whether confirmed files also enter the contest's shared file inventory. Label the two scopes separately wherever both are offered.

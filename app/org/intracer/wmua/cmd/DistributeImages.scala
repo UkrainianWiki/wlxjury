@@ -69,10 +69,13 @@ class DistributeImages @Inject()(imageRepo: ImageRepo) extends Logging {
       firstCategoryIds: Iterable[Long],
       secondCategoryIds: Iterable[Long],
       excludeAuthors: Set[String] = Set.empty,
-      distinctFiles: Boolean = true
+      distinctFiles: Boolean = true,
+      // the rule the category ids are of, if not the round's (a Commons category source's, R6b:
+      // services.distribution.RoundSourceSnapshot.filterRule)
+      filterRule: Option[CategoryRule] = None
   ): Seq[ImageWithRating] => Seq[ImageWithRating] = {
     val prevRound = prevRounds.headOption
-    val categoryRule = round.categoryRule
+    val categoryRule = filterRule.getOrElse(round.categoryRule)
     categoryRule.requireValid()
     val chain = ImageWithRatingSeqFilter.makeFunChain(
       Seq(CategoryImages(categoryRule, firstCategoryIds.toSet, secondCategoryIds.toSet)) ++

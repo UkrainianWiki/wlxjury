@@ -17,6 +17,8 @@ class RawSqlSpec extends Specification {
     "app/services/distribution/RoundDistributionHandler.scala" -> "an order from an enumerated set",
     "app/db/scalikejdbc/rewrite/RoundImageQuery.scala" ->
       "the counts' list query (P2b): order and rank columns from a fixed vocabulary (translate), filters from fixed conditions; values and limits bound",
+    "app/db/scalikejdbc/Round.scala" ->
+      "the vote gate's lock wait: Round.VoteGateWaitSeconds, an integer constant (SET STATEMENT takes no bound value)",
     "app/db/scalikejdbc/DbTime.scala" ->
       "UNIX_TIMESTAMP(column) AS <column>_epoch: a column name from code, checked against [a-z_]+(\\.[a-z_]+)?"
   )

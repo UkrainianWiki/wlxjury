@@ -23,6 +23,10 @@ final case class FakeFile(image: Image, text: Option[String] = None, categories:
   * @param templates        the text of templates' pages, by name without the namespace
   * @param names            what [[probeName]] finds under a prefix-less name (DG11); any other
   *                         name is neither a page nor a category
+  * @param members          the files of categories by title (page ids, in the order Commons lists them, which may
+  *                         name files Commons doesn't have, as a deleted file a category page still lists): a
+  *                         category's files in [[listFiles]], [[listFileTitles]] and [[categoryFileCount]]; any
+  *                         other source has all the files
   */
 class FakeCommonsSource(
     files: Seq[FakeFile],
@@ -31,7 +35,8 @@ class FakeCommonsSource(
     parents: Map[String, Seq[String]] = Map.empty,
     renamed: Map[String, String] = Map.empty,
     templates: Map[String, String] = Map.empty,
-    names: Map[String, NameProbe] = Map.empty
+    names: Map[String, NameProbe] = Map.empty,
+    members: Map[String, Seq[Long]] = Map.empty
 ) extends CommonsSource {
 
   private val sorted = files.sortBy(_.image.pageId)
@@ -54,7 +59,24 @@ class FakeCommonsSource(
     }
     val from = (cursor \ "offset").asOpt[Int].getOrElse(0)
     val next = from + limit
-    FilePage(sorted.slice(from, next).map(_.image.pageId), Option.when(next < sorted.size)(Json.obj("offset" -> next)))
+    val listed = listedIds(source)
+    FilePage(listed.slice(from, next), Option.when(next < listed.size)(Json.obj("offset" -> next)))
+  }
+
+  /** The page ids `source` lists: a category's of `members`, else all the files'. */
+  private def listedIds(source: ImportSource): Seq[Long] = source match {
+    case ImportSource.Category(t) if members.contains(t) => members(t)
+    case _                                              => sorted.map(_.image.pageId)
+  }
+
+  /** As [[listFiles]], with each file's title (a listed id Commons has no file of: `File:Gone <id>.jpg`). */
+  def listFileTitles(source: ImportSource, cursor: play.api.libs.json.JsObject, limit: Int): FileTitlePage = {
+    listCalls.incrementAndGet()
+    val from = (cursor \ "offset").asOpt[Int].getOrElse(0)
+    val next = from + limit
+    val listed = listedIds(source)
+    FileTitlePage(listed.slice(from, next).map(id => id -> byId.get(id).fold(s"File:Gone $id.jpg")(_.image.title)),
+      Option.when(next < listed.size)(Json.obj("offset" -> next)))
   }
 
   def files(pageIds: Seq[Long], info: Boolean, text: Boolean): Seq[Page] = {
@@ -89,7 +111,8 @@ class FakeCommonsSource(
     if (n > maxIdsPerRequest) throw new IllegalArgumentException(s"$n files in one request, the limit is $maxIdsPerRequest")
   }
 
-  def categoryFileCount(category: String): Option[Long] = categoryCounts.get(category).orElse(Some(files.size.toLong))
+  def categoryFileCount(category: String): Option[Long] =
+    categoryCounts.get(category).orElse(members.get(category).map(_.size.toLong)).orElse(Some(files.size.toLong))
 
   /** Fails [[probeName]], as Commons down or timing out does, while set. */
   @volatile var probeFailure: Option[Throwable] = None

@@ -258,7 +258,8 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     (Round.findById(roundId), JobJdbc.findById(previewIdOf(job))) match {
       case (Some(stored), Some(pv)) =>
         val listSource =
-          if (!SourcePreview.sourceModeOf(pv).contains("list")) None
+          // a list's version, or a Commons category's (R6b): the preview's proposed one, the same id once promoted
+          if (!SourcePreview.sourceModeOf(pv).exists(RoundSourceSnapshot.Checked)) None
           else if (st.committed) st.sourceVersion
           else RoundSourceSnapshot.proposedOf(pv.id)
         try Right(preview.prepare(stored, SourcePreview.proposedOf(pv, stored),
@@ -366,13 +367,13 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     val now = SourcePreview.Fingerprint(roundId, Some(pv.id), DistributionSource.currentSource(roundId).map(_._1),
       p.c.listSource, SourcePreview.settingsHashOf(round), SourcePreview.proposedHashOf(pv).getOrElse(""),
       st.recheck.diff.digests)
-    // checked before this step writes anything: out of date, not a failure (nothing saved, the round released). A
-    // vote since the recheck (a juror's request that passed the pause check before "pause" and wrote after "members")
-    // on a file the recheck removes as unvoted leaves the digests as they were: the removals' work is read again here,
-    // on every commit. This narrows the window, it doesn't close it: a vote landing between this read and a "remove"
-    // window's FOR UPDATE (or while the round is open again after a failure, before a Retry) is counted there as
-    // voted after the check (§3) and kept, whatever the voted choice (decision Q1): the removals without work now are
-    // kept for that ([[MembershipState.unvotedAtCommit]])
+    // checked before this step writes anything: out of date, not a failure (nothing saved, the round released). While
+    // the job holds the round frozen no juror's vote is written: a vote reads the round's gate under a share lock in
+    // its own transaction ([[Round.voteGate]], #272), so "pause"'s freeze waits for the votes in flight and later ones
+    // see the round paused. The removals' work is read again here, on every commit, as a safety net (a vote written
+    // by another path). A vote can land on a removal only while the round is open again after a failure, before a
+    // Retry: a "remove" window counts it as voted after the check (§3) and keeps the file, whatever the voted choice
+    // (decision Q1), by the removals without work now ([[MembershipState.unvotedAtCommit]])
     val (sinceRecheck, unvotedNow) = changedSinceRecheck(roundId, st, p.stored.hasCriteria)
     val votedSince = sinceRecheck.contains(SourcePreview.Stale.Votes) ||
       VoteJdbc.workRecorded(roundId, pvState.diff.ids(SourcePreview.Category.Unvoted), p.stored.hasCriteria).nonEmpty
@@ -397,8 +398,9 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       extra = extra, comment = Some(reasonOf(job))) {
       Round.updateFilters(roundId, proposed)
       Round.writeExcludeCoi(roundId, proposed.excludeCoi)
-      // the source: a list's proposed version promoted, any other written; the old versions kept until Done
-      if (mode == "list") {
+      // the source: a list's proposed version promoted, a Commons category's too (R6b: its files as the preview
+      // listed them, never listed again), any other written; the old versions kept until Done
+      if (RoundSourceSnapshot.Checked(mode)) {
         val version = RoundSourceSnapshot.proposedOf(pv.id)
           .getOrElse(throw new IllegalStateException(s"Job ${job.id}: preview ${pv.id}'s list is gone"))
         RoundSourceSnapshot.promote(pv.id)

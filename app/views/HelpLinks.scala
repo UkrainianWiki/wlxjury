@@ -43,6 +43,7 @@ object HelpLinks {
     "file-list"            -> HelpTopic("round-files.md", "a-file-list"),
     "file-list-csv"        -> HelpTopic("round-files.md", "a-file-list-csv"),
     "files-to-contest"     -> HelpTopic("round-files.md", "a-files-to-contest"),
+    "commons-category"     -> HelpTopic("round-files.md", "a-commons-category"),
     "distribute-new-files" -> HelpTopic("round-files.md", "a-distribute-new-files"),
     "edit-source"          -> HelpTopic("round-files.md", "a-edit-source"),
     "apply-source"         -> HelpTopic("round-files.md", "a-apply-source"),

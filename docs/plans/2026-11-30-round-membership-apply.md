@@ -394,10 +394,16 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **CodeRabbit's review of #262:** `commit` reads the recheck's removals' work again on every run
   (`changedSinceRecheck`: the removals without work now, as a digest, against the recheck's unvoted digest), so a vote
   written after the recheck's `members` (a request that passed the pause check before `pause`) ends the job out of
-  date (Q3, `stale.votes`; a voted removal that lost its work, `stale.files`). This narrows the window without
-  closing it: a vote landing between that read and a `remove` window's FOR UPDATE is counted there as voted after the
-  check (§3) and kept whatever the voted choice (decision Q1, G6); the preview keeps the round's filters as it found them
+  date (Q3, `stale.votes`; a voted removal that lost its work, `stale.files`). Since the airtight pause (#272,
+  `Round.voteGate`) no vote is written while the job holds the round frozen, so this read is a safety net; a vote can
+  land on a removal only while the round is open again after a failure, before a Retry, and a `remove` window counts
+  it as voted after the check (§3) and keeps it whatever the voted choice (decision Q1, G6); the preview keeps the round's filters as it found them
   (`params.baseFilters`, `baseExcludeCoi`) and its page's settings diff starts from them
   (`SourcePreview.baseRoundOf`; older previews: the live round), so an applied preview still shows its change; the
   review page's line falls back to the latest done preview (`SourcePreview.latestDonePreview`), whatever newer one
   runs or failed.
+- **After the airtight pause** (`fix/airtight-round-pause`, the maintainer's decision of 2026-12-01: votes and rating
+  clears share-lock the round row and recheck it in their transaction, so a job's freeze waits for the votes in
+  progress and none lands while the round is frozen; `docs/plans/2026-12-01-airtight-round-pause.md`): the job's own
+  rechecks (`changedSinceRecheck`, the outcome check at commit) stay as a safety net; they no longer
+  race a vote that passed the pause check before the freeze.

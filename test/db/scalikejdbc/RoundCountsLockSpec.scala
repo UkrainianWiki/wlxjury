@@ -86,8 +86,10 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       VoteJdbc.rate(1L, j2.getId, r, -1) // the file's entry, committed
       val held = new CountDownLatch(1)
       val go = new CountDownLatch(1)
-      // juror 1's vote, its file's entry (there already) locked exclusively by the upsert, not committed
+      // juror 1's vote as the gallery's (VoteJdbc.rateIfOpen: the round shared first, the airtight pause), its file's
+      // entry (there already) locked exclusively by the upsert, not committed
       val vote = Future(DB.localTx { implicit s =>
+        Round.voteGate(r) must_=== Round.VoteGate.Open
         val n = VoteJdbc.rate(1L, j1.getId, r, 1)
         held.countDown()
         go.await(30, TimeUnit.SECONDS)
@@ -103,29 +105,32 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       }
     }
 
-    "of a full recount wait for a vote whose new entry it meets, and read it" in withPool() { implicit ec =>
-      implicit val contest: ContestJury = createContests(10).head
-      val (r, Seq(j1)) = setUp(1)
-      DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
-      val held = new CountDownLatch(1)
-      val go = new CountDownLatch(1)
-      val vote = Future(DB.localTx { implicit s =>
-        val n = VoteJdbc.rate(2L, j1.getId, r, 1)
-        held.countDown()
-        go.await(30, TimeUnit.SECONDS)
-        n
-      })
-      held.await(30, TimeUnit.SECONDS) must beTrue
-      val window = Future(WriteTx.write(implicit s =>
-        RoundCounts.roundWindow(r, None, None, RoundDistributionHandler.dedupeKey(r))))
-      (lockWait(window) === "LOCK WAIT") and {
+    "of a full recount find the round busy while a vote is in progress (shared by its gate), then read it" in
+      withPool() { implicit ec =>
+        implicit val contest: ContestJury = createContests(10).head
+        val (r, Seq(j1)) = setUp(1)
+        DB.localTx { implicit s => RoundWrites.lock(Seq(r)); RoundCounts.markRounds(Seq(r)) }
+        val held = new CountDownLatch(1)
+        val go = new CountDownLatch(1)
+        // a vote as the gallery's: the round shared first (the airtight pause), then the vote, not committed
+        val vote = Future(DB.localTx { implicit s =>
+          Round.voteGate(r) must_=== Round.VoteGate.Open
+          val n = VoteJdbc.rate(2L, j1.getId, r, 1)
+          held.countDown()
+          go.await(30, TimeUnit.SECONDS)
+          n
+        })
+        held.await(30, TimeUnit.SECONDS) must beTrue
+        // the full recount takes the round for update without waiting (NOWAIT): busy now, it runs at a later tick
+        val busy = WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, RoundDistributionHandler.dedupeKey(r)))
         go.countDown()
-        (Await.result(vote, 30.seconds) === 1) and
-          (Await.result(window, 30.seconds) must beLike { case RecountStep.Ran(w, _) => w.cleared === 1 }) and
+        val voted = Await.result(vote, 30.seconds)
+        val later = WriteTx.write(implicit s => RoundCounts.roundWindow(r, None, None, RoundDistributionHandler.dedupeKey(r)))
+        (busy === RecountStep.Busy) and (voted === 1) and
+          (later must beLike { case RecountStep.Ran(w, _) => w.cleared === 1 }) and
           (RoundCounts.of(r, 2L) === Some(Counts(1, 1, 1, 0, 1))) and (RoundCounts.isClean(r) must beTrue) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }
-    }
   }
 
   "a juror's vote" should {
@@ -143,11 +148,12 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
         w
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
-      val vote = Future(VoteJdbc.rate(1L, j1.getId, r, -1))
+      // the gallery's vote (rateIfOpen): the round shared with the window, the vote's own row, then the entry
+      val vote = Future(VoteJdbc.rateIfOpen(1L, j1.getId, r, -1))
       (lockWait(vote) === "LOCK WAIT") and {
         go.countDown()
         val w = Await.result(window, 30.seconds)
-        (Await.result(vote, 30.seconds) === 1) and (w.cleared === 1) and
+        (Await.result(vote, 30.seconds) === Right(1)) and (w.cleared === 1) and
           // the window read the votes before juror 1's: its file is marked again
           (RoundCounts.of(r, 1L) === Some(Counts(2, 1, 1, 0, 1))) and (entries(r) === Seq(1L)) and {
             recompute.untilClean()
@@ -224,7 +230,8 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
   }
 
   "the recompute, while a dump holds LOCK TABLES round READ," should {
-    "skip the round promptly and count its marks after UNLOCK TABLES" in withPool() { implicit ec =>
+    "never wait on it: the file window shares the round and counts the marks (it writes round_image only)" in
+      withPool() { implicit ec =>
       implicit val contest: ContestJury = createContests(10).head
       val (r, Seq(j1)) = setUp(1)
       VoteJdbc.rate(1L, j1.getId, r, 1)
@@ -240,7 +247,9 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
         dump.createStatement().execute("UNLOCK TABLES")
         val free = recompute.untilClean()
         println(s"[RoundCountsLockSpec] LOCK TABLES round READ: tick took $tookMs ms, busy=${held.busy}")
-        (tookMs must beLessThan(5000L)) and (held.busy must beGreaterThanOrEqualTo(1)) and (kept === Seq(1L)) and
+        // since the airtight pause the file window takes the round LOCK IN SHARE MODE NOWAIT, which a table READ
+        // lock allows: it counts the marks at once instead of finding the round busy
+        (tookMs must beLessThan(5000L)) and (held.busy === 0) and (kept must beEmpty) and
           (free.busy === 0) and (entries(r) must beEmpty) and (RoundCounts.of(r, 1L) === Some(Counts(1, 1, 1, 0, 1)))
       } finally { scala.util.Try(dump.createStatement().execute("UNLOCK TABLES")); dump.close() }
     }
@@ -268,17 +277,30 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
         val votesCast = new AtomicInteger()
         val stop = new AtomicBoolean(false)
         val ticks = new AtomicInteger()
+        // the recompute's progress beside the votes: windows run, and rounds found busy (the file window shares the
+        // round with the votes since the airtight pause, so it isn't starved)
+        val windows = new AtomicInteger()
+        val busyRounds = new AtomicInteger()
         val background = Future {
-          while (!stop.get()) { recompute.runOnce(); ticks.incrementAndGet() }
+          while (!stop.get()) {
+            val summary = recompute.runOnce()
+            windows.addAndGet(summary.windows); busyRounds.addAndGet(summary.busy); ticks.incrementAndGet()
+          }
         }
+        // each vote's time, cast as the gallery casts it (rateIfOpen / rateCriterionIfOpen: the round shared first)
+        val slowest = new java.util.concurrent.atomic.AtomicLong()
         val voters = jurors.zip(criteriaVotes).zipWithIndex.map { case ((j, criteriaVote), i) =>
           Future {
             val rnd = new Random(1000 + i)
             (1 to 40).foreach { _ =>
               try {
-                if (rnd.nextBoolean()) VoteJdbc.rate(1L, j.getId, binary, rnd.nextInt(3) - 1)
-                else CriteriaRate.updateRate(criteriaVote, 1L + rnd.nextInt(2), rnd.nextInt(11))
-                votesCast.incrementAndGet()
+                val t0 = System.nanoTime()
+                val written =
+                  if (rnd.nextBoolean()) VoteJdbc.rateIfOpen(1L, j.getId, binary, rnd.nextInt(3) - 1).isRight
+                  else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2), rnd.nextInt(11)).isRight
+                val ms = (System.nanoTime() - t0) / 1000000L
+                slowest.accumulateAndGet(ms, (a: Long, b: Long) => math.max(a, b))
+                if (written) votesCast.incrementAndGet() else failures.add("refused by the gate")
               } catch { case e: Throwable => failures.add(s"${e.getClass.getSimpleName}: ${e.getMessage}") }
             }
           }
@@ -290,9 +312,12 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
         recompute.untilClean()
         val serverDeadlocks = deadlocks() - before
         // shown in the spec's output for the plan's results (§16)
-        println(s"[RoundCountsLockSpec] votes ${votesCast.get}, recompute ticks during them $during, " +
-          s"server deadlocks $serverDeadlocks, failures ${failures.size}")
+        println(s"[RoundCountsLockSpec] votes ${votesCast.get}, recompute ticks during them $during, windows " +
+          s"${windows.get}, rounds busy ${busyRounds.get}, slowest vote ${slowest.get} ms, server deadlocks " +
+          s"$serverDeadlocks, failures ${failures.size}")
         (failures.asScala.toList must beEmpty) and (votesCast.get === 800) and (during must be_>(0)) and
+          // the recompute made progress while the jurors voted, and no vote waited long for it
+          (windows.get must be_>(0)) and (slowest.get must beLessThan(Round.VoteGateWaitSeconds * 1000L)) and
           forall(Seq(binary, criteriaRound)) { r =>
             (RoundCounts.isClean(r) must beTrue) and (RoundCounts.drift(r) must beEmpty) and
               (RoundImageInvariants.violations(r) must beEmpty)

@@ -296,6 +296,46 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
 
   // ── a stale page ─────────────────────────────────────────────────────────
 
+  // ── the airtight pause (the maintainer's decision of 2026-12-01) ─────────
+
+  "a juror's vote beside a quorum change" should {
+
+    "hold the change back while a vote is in progress, which it then counts; refuse a vote while it holds the round" in {
+      val (round, js, admin) = setUp(4, 2, jurors = 2)
+      val r = round.getId
+      val Seq(a, b) = js
+      val pool = java.util.concurrent.Executors.newFixedThreadPool(3)
+      implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+      try {
+        val h = new Hooks(chunkRows = 2)
+        // in a trim step, the round held for update and frozen: b's vote on file 3 waits, then finds it paused
+        @volatile var duringTrim: Option[scala.concurrent.Future[Either[Round.VoteGate, Int]]] = None
+        h.onLock = Some(_ => duringTrim = Some(scala.concurrent.Future(VoteJdbc.rateIfOpen(3L, b.getId, r, 1))))
+        val (service, _) = inline(h)
+        // a's vote on file 1, past its gate (the round share-locked) when the change is confirmed
+        val ready = new java.util.concurrent.CountDownLatch(1)
+        val go = new java.util.concurrent.CountDownLatch(1)
+        val voting = scala.concurrent.Future(DB.localTx { tx =>
+          Round.voteGate(r)(tx) must_=== Round.VoteGate.Open
+          ready.countDown()
+          go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          VoteJdbc.rate(1L, a.getId, r, 1)(tx)
+        })
+        ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+        val changing = scala.concurrent.Future(queued(change(service, round, 1, admin)))
+        (LockWaits.lockWait(changing) === "LOCK WAIT") and {
+          go.countDown()
+          val voted = scala.concurrent.Await.result(voting, 30.seconds)
+          val job = scala.concurrent.Await.result(changing, 60.seconds)
+          val refused = duringTrim.map(scala.concurrent.Await.result(_, 30.seconds))
+          (voted === 1) and (job.status === JobStatus.Done) and (refused must beSome(Left(Round.VoteGate.Paused))) and
+            // a's vote, cast before the change, kept: b's open row of file 1 went
+            (rows(r, 1L) === Seq(a.getId -> 1)) and (perPage(r).values.toSet === Set(1)) and clean(r)
+        }
+      } finally pool.shutdownNow(): Unit
+    }
+  }
+
   "the confirm of a page shown before a vote" should {
 
     "check the confirmed outcome again at the job's stop: votes since the POST that change it leave nothing saved" in {

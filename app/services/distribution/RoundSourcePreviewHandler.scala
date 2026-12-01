@@ -52,6 +52,9 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   /** A list preview's next lines of its proposed version and their files on Commons, for its next `resolve` step. */
   private val resolveChunks = TrieMap.empty[Long, RoundDistributionHandler.ResolveChunk]
 
+  /** A Commons category preview's files listed on Commons (R6b), for its intake step (the first of `resolve`). */
+  private val intakeChunks = TrieMap.empty[Long, RoundDistributionHandler.IntakeChunk]
+
   /** The next `uploads` step's lookup, per job. */
   private val uploadChunks = TrieMap.empty[Long, RoundDistributionHandler.UploadChunk]
 
@@ -75,25 +78,50 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
       !services.GalleryService.ownVotesOnlyRounds(user, Seq(round)).contains(round.getId))
 
   override def prepare(job: Job): Unit = {
-    if (!prepared.contains(job.id)) prepared.put(job.id, build(job))
     val st = SourcePreview.stateOf(job)
-    // a list's next lines, looked up on Commons here, outside any transaction
-    if (st.phase == Phase.Resolve) prepared.get(job.id).foreach {
-      case Right(p) => p.c.listSource.foreach(sourceId =>
-        distribution.nextResolveChunk(p.c.round, sourceId, resolveChunks.get(job.id)).foreach(resolveChunks.put(job.id, _)))
-      case Left(_) => ()
-    }
-    // the first uploads not checked yet, likewise
-    if (st.phase == Phase.Uploads) prepared.get(job.id).foreach {
-      case Right(p) if p.c.upload.isDefined && !uploadChunks.get(job.id).exists(_.cursor == st.cursor) =>
-        uploadChunks.put(job.id, distribution.uploadChunk(p.c, st.cursor, members = Some(p.roundId)))
-      case _ => ()
+    // a Commons category's proposed version still to list (R6b): its file counts asked before `build` reads any
+    // category; refused (over the limit, Commons failing): nothing else prepared, the step fails the job
+    val counted = st.phase == Phase.Resolve && countIntake(job)
+    if (!intakeChunks.get(job.id).exists(c => c.over || c.unavailable)) {
+      if (!prepared.contains(job.id)) prepared.put(job.id, build(job))
+      // a list's next lines, looked up on Commons here, outside any transaction
+      if (st.phase == Phase.Resolve) prepared.get(job.id).foreach {
+        case Right(p) => p.c.listSource.foreach { sourceId =>
+          // a Commons category's files first (R6b), listed as the proposed version's lines
+          distribution.nextIntakeChunk(p.c.round, sourceId, intakeChunks.get(job.id), counted)
+            .foreach(intakeChunks.put(job.id, _))
+          distribution.nextResolveChunk(p.c.round, sourceId, resolveChunks.get(job.id)).foreach(resolveChunks.put(job.id, _))
+        }
+        case Left(_) => ()
+      }
+      // the first uploads not checked yet, likewise
+      if (st.phase == Phase.Uploads) prepared.get(job.id).foreach {
+        case Right(p) if p.c.upload.isDefined && !uploadChunks.get(job.id).exists(_.cursor == st.cursor) =>
+          uploadChunks.put(job.id, distribution.uploadChunk(p.c, st.cursor, members = Some(p.roundId)))
+        case _ => ()
+      }
     }
   }
+
+  /** A Commons category preview's proposed version still to list (R6b), counted on Commons
+    * ([[RoundDistributionHandler.intakeCount]]; a refusal kept as its intake chunk): whether it was.
+    */
+  private def countIntake(job: Job): Boolean =
+    SourcePreview.sourceModeOf(job).contains(RoundSourceSnapshot.CommonsCategory) &&
+      RoundSourceSnapshot.proposedOf(job.id).exists { sourceId =>
+        Round.findById(SourcePreview.roundIdOf(job)).exists { stored =>
+          val pending = !intakeChunks.get(job.id).exists(_.sourceId == sourceId) &&
+            DB.readOnly(implicit s => DistributionSource.needsIntake(sourceId))
+          if (pending)
+            distribution.intakeCount(SourcePreview.proposedOf(job, stored), sourceId, None).foreach(intakeChunks.put(job.id, _))
+          pending
+        }
+      }
 
   override def forget(jobId: Long): Unit = {
     prepared.remove(jobId)
     resolveChunks.remove(jobId)
+    intakeChunks.remove(jobId)
     uploadChunks.remove(jobId)
   }
 
@@ -103,7 +131,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   private def build(job: Job): Either[JobError, Prepared] = {
     val roundId = SourcePreview.roundIdOf(job)
     val stored = Round.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
-    val list = SourcePreview.sourceModeOf(job).contains("list")
+    val list = SourcePreview.sourceModeOf(job).exists(RoundSourceSnapshot.Checked)
     val source = if (list) RoundSourceSnapshot.proposedOf(job.id) else None
     if (list && source.isEmpty) {
       logger.warn(s"Job ${job.id} (${job.kind}): round $roundId's proposed list version is no longer kept")
@@ -127,7 +155,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   private[distribution] def prepare(stored: Round, proposed: Round,
       averageRules: Option[Long => org.intracer.wmua.AverageRule],
       rejectedMode: Option[org.intracer.wmua.RejectedMode], proposedSource: Option[Long] = None): Prepared = {
-    val categoryIds = distribution.freshCategoryIds(proposed)
+    val categoryIds = distribution.freshCategoryIds(proposed, proposedSource)
     def context(round: Round) = distribution.contextFor(round, averageRules, rejectedMode, countOnly = true,
       distribute = false, checkPrevious = true, checkJurors = false, categoryIds = Some(categoryIds),
       sourceId = proposedSource, jobSource = true)
@@ -139,12 +167,37 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
   def step(job: Job, ctx: StepContext): StepResult = {
     implicit val session: DBSession = ctx.session
     val st = SourcePreview.stateOf(job)
-    prepared.get(job.id) match {
+    // a Commons category refused by its count (R6b): nothing else was prepared
+    val countRefused =
+      if (st.phase == Phase.Resolve) distribution.countRefusal(intakeChunks.get(job.id))(session) else None
+    (countRefused, prepared.get(job.id)) match {
+      case (Some(error), _) =>
+        logger.warn(s"Job ${job.id} (${job.kind}): round ${SourcePreview.roundIdOf(job)}'s category source refused: ${error.key}")
+        StepResult.Failed(error, job.state, progress(st))
+      case (None, ready) => stepPrepared(job, st, ready)
+    }
+  }
+
+  private def stepPrepared(job: Job, st: SourcePreview.State, ready: Option[Either[JobError, Prepared]])(implicit
+      session: DBSession): StepResult = {
+    ready match {
       // prepared for no run of ours (forgotten meanwhile): the next turn prepares it
       case None => StepResult.Continue(job.state, progress(st))
       case Some(Left(error)) => StepResult.Failed(error, job.state, progress(st))
       // a list's proposed version no longer kept: before the step, so neither the lookup nor a pass runs on it
       case Some(Right(p)) if listGone(job, p) => gone(job, p, st)
+      // a Commons category's files (R6b), listed as the proposed version's lines before its lookup: with the
+      // fill's code, refused as a fill's is
+      case Some(Right(p)) if st.phase == Phase.Resolve && p.c.listSource.exists(DistributionSource.needsIntake(_)(session)) =>
+        distribution.intakeStep(p.roundId, p.c.listSource.get, intakeChunks.get(job.id)) match {
+          case RoundDistributionHandler.IntakeStep.Refused(error) =>
+            logger.warn(s"Job ${job.id} (${job.kind}): round ${p.roundId}'s category source refused: ${error.key}")
+            StepResult.Failed(error, job.state, progress(st))
+          case RoundDistributionHandler.IntakeStep.Listed(_) =>
+            intakeChunks.remove(job.id)
+            StepResult.Continue(job.state, progress(st))
+          case _ => StepResult.Continue(job.state, progress(st))
+        }
       // Commons answered none of the lookup's requests: failed at its cursor, as a fill's (Retry starts again)
       case Some(Right(_)) if st.phase == Phase.Uploads && uploadChunks.get(job.id).exists(c => c.cursor == st.cursor &&
           c.uploads.allFailed) =>
@@ -198,7 +251,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     forget(job.id)
     val roundId = SourcePreview.roundIdOf(job)
     if (SourcePreview.latestPreview(roundId).exists(_.id > job.id)) throw JobScheduler.RetryRefusal(SourcePreview.SupersededKey)
-    if (SourcePreview.sourceModeOf(job).contains("list")) {
+    if (SourcePreview.sourceModeOf(job).exists(RoundSourceSnapshot.Checked)) {
       Round.lock(Seq(roundId))
       RoundSourceSnapshot.proposedOf(job.id) match {
         case None         => throw JobScheduler.RetryRefusal(SourcePreview.ListGoneKey)
@@ -215,7 +268,7 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     */
   override def onCancelled(job: Job, ctx: StepContext): JsObject = {
     implicit val session: DBSession = ctx.session
-    if (SourcePreview.sourceModeOf(job).contains("list")) {
+    if (SourcePreview.sourceModeOf(job).exists(RoundSourceSnapshot.Checked)) {
       Round.lock(Seq(SourcePreview.roundIdOf(job)))
       RoundSourceSnapshot.deleteProposedOf(job.id)
     }
@@ -420,7 +473,8 @@ class RoundSourcePreviewHandler @Inject() (distribution: RoundDistributionHandle
     val p = prepare(stored, proposed, None, None, proposedSource)
     DB.readOnly { implicit session =>
       // a list's version looked up already: the lookup writes (a job's step), never this read
-      require(proposedSource.forall(id => !DistributionSource.hasPending(id)), "the proposed list is not looked up yet")
+      require(proposedSource.forall(id => !DistributionSource.hasPending(id) && !DistributionSource.needsIntake(id)),
+        "the proposed list is not looked up yet")
       // from `resolve`, as the job: with no line pending it only reads; no lookup of first uploads on Commons (the
       // first uploads as recorded: a job's `uploads` step writes), ending as the job's lookup ends
       var st = initialState

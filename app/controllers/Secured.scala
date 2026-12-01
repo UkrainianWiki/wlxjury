@@ -517,7 +517,8 @@ object Secured {
     * the one role the vote controls are drawn for. Organizers (read-only), admins and root
     * without that role never vote; a juror made an organizer keeps their round assignment and
     * earlier votes, but votes no more. A vote changes only the voter's own vote rows, which only
-    * the round's jurors have ([[db.scalikejdbc.VoteJdbc.rate]]): a file not theirs is a 404.
+    * the round's jurors have ([[db.scalikejdbc.VoteJdbc.rateIfOpen]], [[org.intracer.wmua.CriteriaRate.rateCriterionIfOpen]]):
+    * a file not theirs is a 404.
     */
   final case class VotePermission(roundId: Long) extends DescribedPermission {
     private lazy val round = Round.findById(roundId)
