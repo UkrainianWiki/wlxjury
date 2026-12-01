@@ -29,6 +29,15 @@ class RoundCreatedAtSpec extends Specification with TestDb with BeforeAll with B
     id
   }
 
+  /** `created_at` back to [[Past]], "Leave out conflicts of interest" off: so the next write changes the flag. */
+  private def reset(id: Long): Unit =
+    DB.autoCommit(implicit autoSession => sql"UPDATE round SET created_at = $Past, exclude_coi = 0 WHERE id = $id".update())
+
+  /** An admin of the round's contest (the disqualify's `by`). */
+  private def admin(id: Long): User =
+    User.findByEmail("admin@example.com").headOption.getOrElse(User.create(User("Admin", "admin@example.com", None,
+      Set("admin"), Some("hash"), Round.findById(id).map(_.contestId))))
+
   private def createdAt(id: Long): String =
     sql"SELECT DATE_FORMAT(created_at, '%Y-%m-%d %H:%i:%s') FROM round WHERE id = $id".map(_.string(1)).single().get
 
@@ -58,21 +67,42 @@ class RoundCreatedAtSpec extends Specification with TestDb with BeforeAll with B
         (Round.findById(id).map(r => (r.freezeCount, r.active)) must beSome((0, false)))
     }
 
-    "stay as it was through \"Leave out conflicts of interest\" and the criteria's flag" in {
+    // each write below changes the column it sets (0 to 1, or 1 to 0): MariaDB fires ON UPDATE only for a row that
+    // changes, so without `created_at = created_at` each would move it
+
+    "stay as it was through \"Leave out conflicts of interest\" set by Round.setExcludeCoi" in {
       val id = pastRound()
       Round.setExcludeCoi(id, excludeCoi = true)
-      val coi = createdAt(id)
-      val admin = User.create(User("Admin", "admin@example.com", None, Set("admin"), Some("hash"),
-        Round.findById(id).map(_.contestId)))
-      // the conflicts page's disqualify with the flag (the round stopped: its gate passes)
+      (createdAt(id) === Past) and (Round.findById(id).map(_.excludeCoi) must beSome(true))
+    }
+
+    "stay as it was through the conflicts page's disqualify with the flag, on a stopped round" in {
+      val id = pastRound()
       Round.setActive(id, active = false)
-      DB.autoCommit(implicit autoSession => sql"UPDATE round SET created_at = $Past WHERE id = $id".update())
-      RoundConflicts.disqualify(id, admin, s"round-$id", excludeCoi = true)
-      val disqualify = createdAt(id)
+      reset(id)
+      val outcome = RoundConflicts.disqualify(id, admin(id), s"round-$id", excludeCoi = true)
+      (outcome must beAnInstanceOf[RoundConflicts.Outcome.Disqualified]) and (createdAt(id) === Past) and
+        (Round.findById(id).map(_.excludeCoi) must beSome(true))
+    }
+
+    "stay as it was through the flag set on an open round, whose disqualify is refused (disqualifyIn's setFlag)" in {
+      val id = pastRound()
+      reset(id)
+      val outcome = RoundConflicts.disqualify(id, admin(id), s"round-$id", excludeCoi = true)
+      (outcome === RoundConflicts.Outcome.Open) and (createdAt(id) === Past) and
+        (Round.findById(id).map(_.excludeCoi) must beSome(true))
+    }
+
+    "stay as it was through the criteria's flag, set and cleared" in {
+      val id = pastRound()
+      Round.setActive(id, active = false)
+      reset(id)
       DB.autoCommit(implicit autoSession => RoundCriterion.insert(id, Seq(1L, 2L)))
-      val criteria = createdAt(id)
-      (coi === Past) and (disqualify === Past) and (criteria === Past) and
-        (Round.findById(id).map(r => (r.excludeCoi, r.hasCriteria)) must beSome((true, true)))
+      val set = (createdAt(id), Round.findById(id).map(_.hasCriteria))
+      reset(id)
+      val cleared = RoundCriterion.update(id, Nil)
+      (set === ((Past, Some(true)))) and (cleared must beRight(true)) and (createdAt(id) === Past) and
+        (Round.findById(id).map(_.hasCriteria) must beSome(false))
     }
   }
 }

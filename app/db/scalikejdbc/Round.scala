@@ -595,13 +595,11 @@ object Round extends RoundRepo with CRUDMapper[Round] {
   def writeExcludeCoi(id: Long, excludeCoi: Boolean)(implicit session: DBSession): Unit =
     sql"UPDATE round SET exclude_coi = $excludeCoi, created_at = created_at WHERE id = $id".update(): Unit
 
-  /** The round form's "Leave out conflicts of interest", for a round with none of them to
-    * take out, or to stop leaving them out ([[RoundConflicts.disqualify]] sets it for
-    * one with some).
+  /** [[writeExcludeCoi]] in its own transaction by default (tests set the flag with it; the round form writes it with
+    * its other settings, [[RoundConflicts.disqualify]] for a round with conflicts to take out).
     */
   def setExcludeCoi(id: Long, excludeCoi: Boolean)(implicit session: DBSession = AutoSession): Unit =
-    // created_at set to itself: production's has ON UPDATE CURRENT_TIMESTAMP (V86)
-    sql"UPDATE round SET exclude_coi = $excludeCoi, created_at = created_at WHERE id = $id".update.apply(): Unit
+    writeExcludeCoi(id, excludeCoi)
 
   /** The round is paused for its jurors while a `round_rebalance` job moves its unrated files
     * (docs/plans/2026-11-16-round-editing.md, §5), or a `round_membership` job applies a change of its
