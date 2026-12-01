@@ -374,6 +374,11 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         (toContestAdded(round.getId) === Seq(2L))
     }
 
+    "take a link chunk below 1 as 1, never a step that links nothing and loops (review of #275)" in {
+      (TestRoundServices.handler(linkChunk = 0).linkChunk === 1) and (TestRoundServices.handler(linkChunk = -5).linkChunk === 1) and
+        (TestRoundServices.handler().linkChunk === RoundDistributionHandler.DefaultLinkChunk)
+    }
+
     "log only what a Retry after a failed verify adds, never the same files again (review of #275)" in {
       val (contest, jurors) = setUp()
       val round = submit(categoryRound(contest), jurors, toContest = true)

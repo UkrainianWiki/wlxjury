@@ -876,8 +876,11 @@ class RoundDistributionHandler @Inject() (
     implicit val session: DBSession = ctx.session
     lockRounds(stateOf(job).frozen :+ roundIdOf(job))
     if (!sourceIsCurrent(job)) throw JobScheduler.CancelRefusal("round.source.stale")
-    val ended = end(job, ctx)
     val roundId = roundIdOf(job)
+    // what its committed `link` chunks (or `list` steps) added to the contest's files and no entry logged yet (V123):
+    // logged now, under the round's lock taken above; the state keeps it marked logged
+    val logged = logToContest(job, roundId, stateOf(job))
+    val ended = end(job, ctx).deepMerge(Json.obj("passes" -> Json.toJson(logged.passes)))
     // locked by end, which runs first
     val distributing = sql"SELECT distributing FROM round WHERE id = $roundId".map(_.boolean(1)).single().getOrElse(false)
     // cancelled by a person (the job page's Cancel): in the round's settings log (RoundChanges), with
@@ -1655,29 +1658,41 @@ class RoundDistributionHandler @Inject() (
       else {
         val category = db.scalikejdbc.ContestJuryJdbc.findById(round.contestId).flatMap(_.categoryId)
         val chunk = RoundImageJdbc.inOutsideCategory(roundId, category, after = st.cursor, limit = linkChunk)
-        (alsoToContest(link = true, round.contestId, chunk, ctx, st).copy(cursor = chunk.lastOption.getOrElse(st.cursor)),
-          chunk.size == linkChunk)
+        val done = alsoToContest(link = true, round.contestId, chunk, ctx, st)
+        // a shared category takes none: no further chunk would either
+        (done.copy(cursor = chunk.lastOption.getOrElse(st.cursor)), chunk.size == linkChunk && !done.passes.toContestShared)
       }
     if (more) continue(linked)
     else {
-      val p = linked.passes
-      val added = p.toContest - p.toContestLogged
-      val ownList = p.ownList.filterNot(_ => p.ownListLogged)
-      if (added > 0 || ownList.isDefined)
-        RoundChanges.snapshot(roundId).foreach { case (r, now) =>
-          RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(now), r, now, job.createdBy, RoundChanges.Path.ToContest,
-            actions = RoundChanges.toContestResult(added, ownList))
-        }
-      logger.info(s"Round $roundId: job ${job.id} added $added files to contest ${round.contestId}'s files" +
-        ownList.fold("")(o => s" (the contest switched to its own file list, ${o._2} files copied)") +
-        (if (p.toContestShared) " (none: its files are a shared category)" else ""))
-      continue(linked.copy(phase = Phase.Verify, cursor = 0L,
-        passes = p.copy(toContestLogged = p.toContest, ownListLogged = p.ownListLogged || p.toContestSwitched)))
+      if (linked.passes.toContestShared) logger.info(s"Round $roundId: job ${job.id} added no file to contest " +
+        s"${round.contestId}'s files: its files are a shared category")
+      continue(logToContest(job, roundId, linked).copy(phase = Phase.Verify, cursor = 0L))
     }
   }
 
+  /** What the job added to the contest's files that no earlier entry logged ([[Passes.toContestLogged]],
+    * [[Passes.ownListLogged]]): an entry in the round's change log (path `to_contest`, by the account that queued it),
+    * if anything; the state with it marked logged. In the caller's transaction, under the round's lock (`contest_change`
+    * after the round, db practices §7.1): `link`'s last step, and a Cancel (the chunks its earlier steps committed).
+    */
+  private def logToContest(job: Job, roundId: Long, st: DistributionState)(implicit session: DBSession): DistributionState = {
+    val p = st.passes
+    val added = p.toContest - p.toContestLogged
+    val ownList = p.ownList.filterNot(_ => p.ownListLogged)
+    if (added > 0 || ownList.isDefined) {
+      RoundChanges.snapshot(roundId).foreach { case (r, now) =>
+        RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(now), r, now, job.createdBy, RoundChanges.Path.ToContest,
+          actions = RoundChanges.toContestResult(added, ownList))
+      }
+      logger.info(s"Round $roundId: job ${job.id} added $added files to its contest's files" +
+        ownList.fold("")(o => s" (the contest switched to its own file list, ${o._2} files copied)"))
+    }
+    st.copy(passes = p.copy(toContestLogged = p.toContest, ownListLogged = p.ownListLogged || p.toContestSwitched))
+  }
+
   /** The files a `link` step links at most ([[link]]): one bounded transaction a step. */
-  val linkChunk: Int = config.getOptional[Int]("jobs.roundDistribution.linkChunk").getOrElse(DefaultLinkChunk)
+  val linkChunk: Int =
+    math.max(1, config.getOptional[Int]("jobs.roundDistribution.linkChunk").getOrElse(DefaultLinkChunk))
 
   /** How this job adds files to the round ([[RoundImageJdbc.Origin]]): a creation's by its
     * filters (`fill`) or its pasted list (`list`); "Distribute new files" on a round created

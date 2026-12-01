@@ -561,6 +561,11 @@ know the phase. One past that phase takes the contest's files when it runs or is
    again after it.
 4. Then start the older release.
 
+Upgrading to a release with V123: first let the round fills that carry "Also add these files to the contest's files"
+(`listToContest`) finish, or cancel them, while the older release takes requests; V123 turns the setting on only from a
+round's latest fill that is done, so one queued, running or failed then leaves it off (the roadmap's "Before any
+production deploy of 26.11.18" has the query).
+
 Rolling back after `reopen` first removes V123 if the release has it (the rounds' "Also add these files to the
 contest's files" column on `round` and its history row; the files it linked stay in the contests' files, and fills in
 phase `link` are finished or cancelled before, while the app still takes requests), then V122 if the release has it (the Commons category versions read as
