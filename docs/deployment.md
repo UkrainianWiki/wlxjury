@@ -547,7 +547,8 @@ know the phase. One past that phase takes the contest's files when it runs or is
    page, which can't be reached once maintenance is on: the distribution jobs of list rounds; with V121, the fills
    of rounds with a date rule; with V120, the source previews queued or running; with V122, the fills and source
    previews of rounds whose source is a Commons category (an older release reads that source as "Category within
-   contest files", and one still in phase `resolve` fails there). One left over runs on the older
+   contest files", and one still in phase `resolve` fails there); with V123, the fills in phase `link` (an older
+   release fails them there). One left over runs on the older
    release: a list round's in phase `resolve` fails there and one past it takes the contest's files; a dated
    round's in its `uploads` phase fails there and one past it fills without the rule; a source preview stays queued
    or running (no handler for its kind) and fails with its list gone on a later new release. Don't use those
@@ -560,7 +561,14 @@ know the phase. One past that phase takes the contest's files when it runs or is
    again after it.
 4. Then start the older release.
 
-Rolling back after `reopen` first removes V122 if the release has it (the Commons category versions read as
+Upgrading to a release with V123: first let the round fills that carry "Also add these files to the contest's files"
+(`listToContest`) finish, or cancel them, while the older release takes requests; V123 turns the setting on only from a
+round's latest fill that is done, so one queued, running or failed then leaves it off (the roadmap's "Before any
+production deploy of 26.11.18" has the query).
+
+Rolling back after `reopen` first removes V123 if the release has it (the rounds' "Also add these files to the
+contest's files" column on `round` and its history row; the files it linked stay in the contests' files, and fills in
+phase `link` are finished or cancelled before, while the app still takes requests), then V122 if the release has it (the Commons category versions read as
 `category` again and `round_source`'s mode check put back, a copy of that small table), then V121 if the release has it (the contests' upload periods and timezones
 on `contest_jury` and the rounds' upload-date rules on `round`, with a list's `early`, `late`, `unknown` and
 `no_time` files made `ineligible` and the disposition check put back; an older release has no date rule), then

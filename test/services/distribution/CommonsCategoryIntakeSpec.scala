@@ -127,6 +127,13 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
     DB.readOnly(implicit s => linkedIn(category, ids))
   }
 
+  /** The round's change log entries of what its searches added to the contest's files (path `to_contest`), in order. */
+  private def toContestAdded(r: Long): Seq[Long] =
+    DB.readOnly(implicit s => sql"SELECT detail FROM contest_change ORDER BY id".map(_.string(1)).list())
+      .map(play.api.libs.json.Json.parse)
+      .filter(d => (d \ "round").asOpt[Long].contains(r) && (d \ "path").asOpt[String].contains("to_contest"))
+      .flatMap(d => (d \ "changed" \ "toContestAdded" \ "to").asOpt[Long])
+
   private def fills(r: Long): Seq[Job] = DB.readOnly(implicit s =>
     sql"SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r ORDER BY id DESC"
       .map(_.long(1)).list()).flatMap(JobJdbc.findById(_)).filterNot(RoundDistributionHandler.distributeMode)
@@ -161,8 +168,9 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
       val (contest, jurors) = setUp()
       val round = submit(categoryRound(contest), jurors, toContest = true)
       val job = fills(round.getId).head
-      (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and
-        (job.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].must(beSome(true)) and
+      // the round's stored setting (V123), which the fill reads: its job's params carry nothing
+      (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and (Round.findById(round.getId).map(_.alsoToContest) must beSome(true)) and
+        (job.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].must(beNone) and
         (contestFiles(contest, Seq(100L, 101L, 102L)) === Set(100L, 101L))
     }
 
@@ -356,6 +364,53 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         (retried.map(_.status) must beRight(JobStatus.Done)) and (inRound(round.getId) === Set(1L, 100L))
     }
 
+    "link the round's files one bounded chunk a step, logging once with the total (review of #275)" in {
+      val (contest, jurors) = setUp()
+      val small = TestRoundServices.handler(chunkRows = 3, commons = commons, distributeImages = distributeImages, linkChunk = 1)
+      val chunked = new RoundService(Round, TestRoundServices.inlineScheduler(small, new RoundSourcePreviewHandler(small)), small)
+      val round = chunked.submit(categoryRound(contest), jurors.map(_.getId), createdBy = Some(jurors.head.getId), review = true,
+        explicitSource = Some(RoundSourceSnapshot.CommonsCategory), toContest = RoundService.ToContest(list = true)).round
+      (fills(round.getId).head.status === JobStatus.Done) and (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L)) and
+        (toContestAdded(round.getId) === Seq(2L))
+    }
+
+    "log on failure what its committed link chunks added and no entry logged yet, once (CodeRabbit on #275)" in {
+      val (contest, jurors) = setUp()
+      commons.members = Map(Intake -> Seq(1L, 100L))
+      val round = submit(categoryRound(contest), jurors, toContest = true)
+      // as a job that failed after a committed `link` chunk: its files linked, no entry written yet
+      DB.autoCommit { implicit s =>
+        sql"DELETE FROM contest_change WHERE detail LIKE '%to_contest%'".update()
+        sql"""UPDATE job SET state = JSON_SET(state, '$$.passes.toContestLogged', 0) WHERE id = ${fills(round.getId).head.id}""".update()
+      }
+      val job = fills(round.getId).head
+      val state = DB.localTx(implicit s => distribution.onFailed(job, new services.jobs.StepContext(s)))
+      val again = DB.localTx(implicit s => distribution.onFailed(job.copy(state = state), new services.jobs.StepContext(s)))
+      (toContestAdded(round.getId) === Seq(1L)) and ((state \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L)) and
+        ((again \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L))
+    }
+
+    "take a link chunk below 1 as 1, never a step that links nothing and loops (review of #275)" in {
+      (TestRoundServices.handler(linkChunk = 0).linkChunk === 1) and (TestRoundServices.handler(linkChunk = -5).linkChunk === 1) and
+        (TestRoundServices.handler().linkChunk === RoundDistributionHandler.DefaultLinkChunk)
+    }
+
+    "log only what a Retry after a failed verify adds, never the same files again (review of #275)" in {
+      val (contest, jurors) = setUp()
+      val round = submit(categoryRound(contest), jurors, toContest = true)
+      val job = fills(round.getId).head
+      val logged = toContestAdded(round.getId)
+      // its final check failed, as a count mismatch leaves it: its Retry goes over the round again, `link` included
+      DB.autoCommit { implicit s =>
+        sql"""UPDATE job SET status = 'failed', error = '{"key": "job.error.count.mismatch", "args": []}',
+                state = JSON_SET(state, '$$.verifyFailed', JSON_EXTRACT('true', '$$'), '$$.phase', 'verify')
+              WHERE id = ${job.id}""".update()
+      }
+      val retried = scheduler.retry(job.id)
+      (logged === Seq(2L)) and (retried must beRight) and (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
+        (toContestAdded(round.getId) === Seq(2L)) and (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L))
+    }
+
     "keep \"Also add these files to the contest's files\" when Distribute new files reads the category again" in {
       val (contest, jurors) = setUp()
       commons.members = Map(Intake -> Seq(1L, 2L, 100L))
@@ -366,8 +421,8 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
       service.distributeNewFiles(unticked.getId, createdBy = Some(jurors.head.getId))
       val uncheckedLinks = contestFiles(contest, Seq(101L))
       service.distributeNewFiles(ticked.getId, createdBy = Some(jurors.head.getId))
-      def toContest(r: Round) = (fills(r.getId).head.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean]
-      (uncheckedLinks must beEmpty) and (toContest(unticked) must beNone) and
+      def toContest(r: Round) = Round.findById(r.getId).map(_.alsoToContest)
+      (uncheckedLinks must beEmpty) and (toContest(unticked) must beSome(false)) and
         (inRound(ticked.getId) === Set(1L, 2L, 100L, 101L)) and (toContest(ticked) must beSome(true)) and
         (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L))
     }

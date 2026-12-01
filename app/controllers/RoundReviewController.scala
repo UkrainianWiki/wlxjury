@@ -134,7 +134,7 @@ class RoundReviewController @Inject() (
             // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
             // distribute that fill queued, which links nothing)
             toContest = RoundService.latestAnyFill(round).map(j => RoundDistributionHandler.stateOf(j).passes)
-              .filter(p => p.toContest > 0 || p.toContestShared)
+              .filter(p => p.toContest > 0 || p.toContestShared || p.toContestSwitched)
           )
           Secured.switchingContest(sessionUser, user)(
             Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))

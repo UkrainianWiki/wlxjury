@@ -47,8 +47,13 @@ object RoundChangeText {
     case _                  => code
   }
 
-  /** A stored value as text: none "—", yes/no, a code translated ([[code]]), a list comma-separated. */
+  /** A stored value as text: none "—", yes/no, a code translated ([[code]]), a list comma-separated; a
+    * [[RoundChanges.ToContestOwnList]] result as the sentence Q9 decided ("the contest now uses its own file list (N
+    * files copied from Category:…)").
+    */
   def value(field: String, v: JsValue)(implicit messages: Messages): String = v match {
+    case o: JsObject if field == RoundChanges.ToContestOwnList =>
+      ownList((o \ "from").asOpt[String], (o \ "copied").asOpt[Long].getOrElse(0L))
     case JsNull | JsString("") => "—"
     case JsBoolean(b)          => messages(if (b) "yes" else "no")
     case JsString(s)           => code(field, s)
@@ -58,6 +63,12 @@ object RoundChangeText {
   }
 
   private def short(text: String): String = RoundChanges.cut(text, Shown)
+
+  /** The contest's switch to its own file list (Q9): "the contest now uses its own file list (N files copied from
+    * Category:…)", or, for a contest that had none, "the contest now has its own file list".
+    */
+  def ownList(from: Option[String], copied: Long)(implicit messages: Messages): String =
+    from.fold(messages("round.to.contest.own.list.new"))(title => messages("round.to.contest.own.list", copied, title))
 
   /** How a top N was chosen, from the entry's `topImagesBasis` (the cut picker): its candidate cut's
     * reasons, or "chosen from the list". Only the picker's own message keys are read.
@@ -90,7 +101,8 @@ object RoundChangeText {
     val basisField = if (basisJson.exists(b => (b \ "threshold").toOption.isDefined)) "prevMinAvgRate" else "topImages"
     order.map { f =>
       val entry = changed \ f
-      val from = Option.when(!created)(value(f, (entry \ "from").getOrElse(JsNull)))
+      // a result (what a search added to the contest's files) has its value only
+      val from = Option.when(!created && !RoundChanges.ResultFields(f))(value(f, (entry \ "from").getOrElse(JsNull)))
       val to = value(f, (entry \ "to").getOrElse(JsNull))
       val item = Item(f, label(f), from.map(short), short(to), from, to, topBasis.filter(_ => f == basisField))
       // the same text shown for two different values (cut, or a list whose texts hold its commas): each
@@ -123,7 +135,9 @@ object RoundChangeText {
     RoundChanges.Path.SourceEditAbandoned -> ("round.change.source.edit.abandoned", "source_edit_abandoned"),
     RoundChanges.Path.SourceEditOutOfDate -> ("round.change.source.edit.out.of.date", "source_edit_out_of_date"),
     RoundChanges.Path.Quorum -> ("round.change.quorum", "quorum"),
-    RoundChanges.Path.QuorumAbandoned -> ("round.change.quorum.abandoned", "quorum_abandoned"))
+    RoundChanges.Path.QuorumAbandoned -> ("round.change.quorum.abandoned", "quorum_abandoned"),
+    // what a search for the round's files added to the contest's files (V123): no setting changed by the account
+    RoundChanges.Path.ToContest -> ("round.change.to.contest", "to_contest"))
 
   private def pathKeys(c: ContestChange): Option[(String, String)] =
     (c.detail \ "path").asOpt[String].flatMap(PathKeys.get)

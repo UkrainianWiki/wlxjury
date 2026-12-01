@@ -13,12 +13,15 @@
     // file: choosing one marks the form changed, but a file can't be restored (only its name is kept, and
     // the restored form shows its data-round-draft-file-again hint: choose the file again)
     'listToContest', 'extrasToContest', 'sourceFile',
+    // R6b's box beside Commons category; and V123's "Yes, add them" under each box: its tick warns, but is never
+    // restored (neverRestored): a restored draft asks for the confirmation again
+    'categoryToContest', 'listToContestConfirmed', 'categoryToContestConfirmed', 'extrasToContestConfirmed',
     // R3a: the upload period (no rule, the contest's dates, or custom days) and, after a refused top N,
     // "Save anyway": its tick warns, but is never restored (neverRestored): it is shown only on a refused
     // page, which echoes it itself, and a later page must not carry the override over unasked
     'uploadRule', 'uploadFirstDay', 'uploadLastDay', 'uploadSaveAnyway'
   ];
-  var neverRestored = ['uploadSaveAnyway'];
+  var neverRestored = ['uploadSaveAnyway', 'listToContestConfirmed', 'categoryToContestConfirmed', 'extrasToContestConfirmed'];
   var cutFields = ['topImages', 'minAvgRate', 'cutKeep', 'cutHeldRate'];
 
   function nameOf(field) {
@@ -56,7 +59,13 @@
       // a browser never lets a page choose a file: the draft keeps its name only
       if (el.type === 'file') return;
       if (el.type === 'radio' || el.type === 'checkbox') {
+        var was = el.checked;
         el.checked = values.includes(el.value);
+        // a restored box tells the page's other scripts, as a click would (the "Also add these files to the contest's
+        // files" confirmation, to-contest-confirm.js); the draft's own listener is added only after the restore
+        if (el.type === 'checkbox' && el.checked !== was) {
+          el.dispatchEvent(new el.ownerDocument.defaultView.Event('change', { bubbles: true }));
+        }
       } else if (el.multiple) {
         Array.from(el.options).forEach(function (opt) { opt.selected = values.includes(opt.value); });
       } else if (i < values.length) {

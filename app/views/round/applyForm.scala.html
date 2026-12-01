@@ -69,6 +69,21 @@
                     </div>
                 </fieldset>
             }
+            @* "Also add these files to the contest's files" (V123, the workflow review's Q7a), for a proposed File list or
+               Commons category: the round's setting, saved with the change; turned on, "Yes, add them" first (Q9) *@
+            @for(tc <- v.toContest) {
+                <input type="hidden" name="alsoToContestShown" value="true">
+                <div class="form-check mb-1" id="round-source-apply-to-contest_field">
+                    <input type="checkbox" class="form-check-input" id="round-source-apply-to-contest" name="alsoToContest" value="true"
+                           aria-describedby="round-source-apply-to-contest-help"@if(form.alsoToContest.getOrElse(tc.storedOn)) { checked}>
+                    <label class="form-check-label" for="round-source-apply-to-contest">@Messages("round.to.contest")</label> @snippets.helpLink("files-to-contest")
+                </div>
+                <div class="form-text mb-2" id="round-source-apply-to-contest-help">@Messages("round.to.contest.help")</div>
+                @views.html.round.edit.toContestConfirm(controllers.RoundSourcePreviewController.ToContestConfirmedField,
+                    "round-source-apply-to-contest", Some(tc), form.toContestConfirmed,
+                    form.error.filter(_ => invalid(controllers.RoundSourcePreviewController.ToContestConfirmedField))
+                      .map { case (key, args) => Messages(key, args: _*) })
+            }
             <div class="mb-3">
                 <label class="form-label" for="round-source-apply-reason">@Messages("round.source.apply.reason") @snippets.helpLink("apply-reason")</label>
                 <input type="text" class="form-control@if(invalid("reason")) { is-invalid}" id="round-source-apply-reason" name="reason"

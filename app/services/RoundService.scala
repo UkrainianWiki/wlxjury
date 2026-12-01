@@ -72,7 +72,8 @@ class RoundService @Inject() (
       // the file source chosen on the form (R1), and a list source's text, checked by the round's fill
       explicitSource: Option[String] = None,
       sourceList: Option[String] = None,
-      // "Also add these files to the contest's files" (R6a), for the list source and the extra files
+      // "Also add these files to the contest's files": the round's setting (V123; a File list or Commons category
+      // source only), and the extra files' (R6a)
       toContest: RoundService.ToContest = RoundService.ToContest()
   ): Submitted =
     submitToken.flatMap(submitted(_, round.contestId)) match {
@@ -84,6 +85,7 @@ class RoundService @Inject() (
         val prevRounds = RoundDistributionHandler.previousRounds(canonical)
         RoundDistributionHandler.excludedRounds(canonical)
         val configuredRound = canonical.withExplicitTopOrder(prevRounds.exists(_.isBinary))
+          .copy(alsoToContest = RoundService.alsoToContest(toContest, explicitSource))
         val jurors = User.loadJurors(round.contestId, jurorIds).distinct
         // a round created for review may have no jurors yet: they are chosen on its review page,
         // before Distribute (P3, D3); distributing as soon as it is filled (D4) needs them now
@@ -179,8 +181,9 @@ class RoundService @Inject() (
             explicitSource.foreach(mode =>
               RoundSourceSnapshot.write(created.getId, created.contestId, createdBy.get, mode, sourceList)(s))
           })
-        // its settings as written, in the round's settings log (RoundChanges), with the round, and the files
-        // also added to the contest's files (R6a) as the job's params have it
+        // its settings as written (its "Also add these files to the contest's files" among them, V123), in the round's
+        // settings log (RoundChanges), with the round, and the extra files also added to the contest's files (R6a) as
+        // the job's params have it
         RoundChanges.recordCreated(created.getId, createdBy, topImagesBasis, RoundService.ToContest.logged(job))
         (created, job)
       })
@@ -225,8 +228,8 @@ class RoundService @Inject() (
       // its top N checked by the round form (the cut picker's `topImagesBasis`): the job's Rank step
       // checks it again, the votes frozen (RoundDistributionHandler.cutInTie)
       topNChecked: Boolean = false,
-      // "Also add these files to the contest's files" (R6a): a param for the list source's files, if the job
-      // reads a list, and for `titles`, if any
+      // "Also add these files to the contest's files" (R6a): a param for `titles`, if any (the round's own files by its
+      // stored setting, V123, which the job reads)
       toContest: RoundService.ToContest = RoundService.ToContest(),
       underLocks: DBSession => Unit = _ => ()
   )(implicit session: DBSession): Job = {
@@ -294,8 +297,6 @@ class RoundService @Inject() (
         ) ++ sourceId.fold(Json.obj())(id => Json.obj("sourceId" -> id)) ++
           sourceVersion.fold(Json.obj()) { case (id, _) => Json.obj("sourceVersion" -> id) } ++ (if (titles.isEmpty) Json.obj()
               else Json.obj("titles" -> titles, "titleCount" -> titles.size, "listOnly" -> listOnly)) ++
-          (if (toContest.list && sourceId.isDefined) Json.obj(RoundDistributionHandler.ListToContestParam -> true)
-           else Json.obj()) ++
           (if (toContest.extras && titles.nonEmpty) Json.obj(RoundDistributionHandler.ExtrasToContestParam -> true)
            else Json.obj()),
         state = state,
@@ -408,9 +409,9 @@ class RoundService @Inject() (
                 distributeAfter = distributeAfter, fromReview = round.inReview,
                 // the waiting files are topped up by the distribute after the fill: only a distributed round's
                 topUpWaiting = topUpWaiting && distributeAfter && !round.distributing && round.distribution > 0,
-                // a Commons category read again keeps the round's "Also add these files to the contest's files"
-                toContest = RoundService.ToContest(list = newFiles && RoundService.categoryToContest(roundId),
-                  extras = extrasToContest),
+                // the round's own "Also add these files to the contest's files" is its stored setting (V123), which
+                // the job reads: a Commons category read again keeps it
+                toContest = RoundService.ToContest(extras = extrasToContest),
                 underLocks = { s =>
                   before = if (round.distributing) RoundChanges.snapshot(roundId)(s).map(_._2) else None
                   // a Commons category source (R6b): its category read again, as a new version of the same source,
@@ -421,8 +422,9 @@ class RoundService @Inject() (
                 })
               for (b <- before; (r, after) <- RoundChanges.snapshot(roundId))
                 RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), r, after, createdBy, RoundChanges.Path.Reinstate)
-              // "Also add these files to the contest's files" (R6a), as the queued job's params have it: logged only
-              // with a job that does it, in its transaction (a refused or resumed distribution logs nothing)
+              // "Also add these files to the contest's files" for the extra files (R6a), as the queued job's params have
+              // it: logged only with a job that does it, in its transaction (a refused or resumed distribution logs
+              // nothing); what the job actually adds is logged by its `link` step (V123)
               val toContest = RoundService.ToContest.logged(queued)
               if (toContest.nonEmpty) RoundChanges.snapshot(roundId).foreach { case (r, now) =>
                 RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(now), r, now, createdBy, RoundChanges.Path.Edit,
@@ -671,13 +673,16 @@ class RoundService @Inject() (
                       None)(s)
                   }
                   // what the filters and the caller's writes change, in the round's settings log
-                  // (RoundChanges), committed only with them and the job; "Also add" for the list as the job's
-                  // params will have it: the round's source after the write above, a kept list source too
-                  val listSource = DistributionSource.currentSource(roundId)(s).exists(c => RoundSourceSnapshot.Checked(c._2))
+                  // (RoundChanges), committed only with them and the job; "Also add" for the extra files as the job's
+                  // params will have it
                   RoundChanges.logged(roundId, createdBy, ContestChangeJdbc.RoundFiltersReapplied,
                     RoundChanges.Path.Reapply, topImagesBasis,
-                    actions = toContest.logged(list = listSource, extras = titles.nonEmpty)) {
+                    actions = toContest.logged(extras = titles.nonEmpty)) {
                     Round.updateFilters(roundId, configured)(s)
+                    // "Also add these files to the contest's files" (V123), with the source chosen on the form: on only
+                    // for a File list or a Commons category; a form without the choice keeps the round's
+                    explicitSource.foreach(mode =>
+                      Round.setAlsoToContest(roundId, RoundService.alsoToContest(toContest, Some(mode)))(s))
                     // the caller's other changes (the form's name, score rule), committed only with the job
                     alsoWrite(s)
                   }(s)
@@ -805,39 +810,33 @@ object RoundService {
   final case class SourceRefused() extends RuntimeException
 
   /** "Also add these files to the contest's files" (R6a, the maintainer's decision of 2026-11-30), each
-    * unticked by default: the files a round takes from its list source (`list`) or as its extra files
-    * (`extras`, "Add files") are also linked into the contest's files, by the job that admits them
-    * ([[RoundDistributionHandler.ListToContestParam]], [[RoundDistributionHandler.ExtrasToContestParam]]).
+    * unticked by default: `list`, the round's stored setting (V123, the workflow review's Q7a: every search for its
+    * files links every round file from outside the contest, [[RoundDistributionHandler.alsoToContestOn]]), for a File
+    * list or a Commons category source; `extras`, an add's extra files ("Add files"), linked by the job that admits
+    * them ([[RoundDistributionHandler.ExtrasToContestParam]]).
     */
   final case class ToContest(list: Boolean = false, extras: Boolean = false) {
 
-    /** The change log's entries of the choices that apply: a list source chosen, extra files given. */
-    def logged(list: Boolean, extras: Boolean): Seq[(String, play.api.libs.json.JsValue, play.api.libs.json.JsValue)] =
-      Seq((this.list && list) -> RoundChanges.ToContestFields.head, (this.extras && extras) -> RoundChanges.ToContestFields(1))
-        .collect { case (true, field) => RoundChanges.action(field) }
+    /** The change log's entry of the extra files' choice (R6a), if it applies: extra files given. The round's setting
+      * is a setting of its own ([[RoundChanges.AlsoToContestField]]).
+      */
+    def logged(extras: Boolean): Seq[(String, play.api.libs.json.JsValue, play.api.libs.json.JsValue)] =
+      if (this.extras && extras) Seq(RoundChanges.action(RoundChanges.ToContestFields(1))) else Nil
   }
 
   object ToContest {
 
-    /** The change log's entries of a queued job's choices, as its params have them. */
+    /** The change log's entry of a queued job's extra files' choice, as its params have it. */
     def logged(job: Job): Seq[(String, play.api.libs.json.JsValue, play.api.libs.json.JsValue)] =
-      ToContest((job.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].contains(true),
-        (job.params \ RoundDistributionHandler.ExtrasToContestParam).asOpt[Boolean].contains(true))
-        .logged(list = true, extras = true)
+      ToContest(extras = (job.params \ RoundDistributionHandler.ExtrasToContestParam).asOpt[Boolean].contains(true))
+        .logged(extras = true)
   }
 
-  /** A Commons category round's "Also add these files to the contest's files" (R6b): as the fill of its current
-    * version had it (the creation's, a re-apply's or the last reading's, each carrying it on), so that reading the
-    * category again ("Distribute new files", "Find the matching files again") keeps the round's choice. False for
-    * any other source.
+  /** The round's stored "Also add these files to the contest's files" (V123) for the posted choice and source `mode`:
+    * on only when ticked with a File list or a Commons category source ([[RoundSourceSnapshot.Checked]]).
     */
-  def categoryToContest(roundId: Long)(implicit session: DBSession): Boolean =
-    DistributionSource.currentSource(roundId).exists { case (id, mode) =>
-      mode == RoundSourceSnapshot.CommonsCategory &&
-        JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
-          RoundDistributionHandler.Mode.Fill, sourceVersion = Some(id))
-          .exists(j => (j.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].contains(true))
-    }
+  def alsoToContest(toContest: ToContest, mode: Option[String]): Boolean =
+    toContest.list && mode.exists(RoundSourceSnapshot.Checked)
 
   /** `stored` with the settings that choose a round's files taken from `edited` ([[Round.updateFilters]]'
     * columns), the rest kept: the merge of "Re-apply filters", of the source preview of a distributed
