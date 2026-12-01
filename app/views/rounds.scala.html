@@ -35,9 +35,12 @@
         rounds = rounds, selectedRound = None, contestId = contest.id,
         roundFilter = Some(controllers.RoundsFilterBar(filter, roundsUrl, rounds, lineage)), stickyBar = true) {
         <div class="row" >
-            <h1 class="h3">@Messages("contest") @contest.fullName @snippets.helpLink("rounds-list")</h1>
-            @* the contest's health report (support diagnostics plan, D-1a): this page is its admins' and root's *@
-            <p class="mb-2"><a id="contest-health-link" class="text-decoration-underline" href="@routes.ContestHealthController.page(contest.getId)">@Messages("health.title")</a></p>
+            @* the heading and Add round above the list, seen without scrolling (the maintainer, 2026-12-01);
+               the contest health link is on the contest files page only *@
+            <div class="d-flex flex-wrap align-items-center column-gap-3 row-gap-2 mb-3">
+                <h1 class="h3 mb-0">@Messages("contest") @contest.fullName @snippets.helpLink("rounds-list")</h1>
+                <a class="btn btn-primary" id="add-round" href="@filter.addTo(routes.RoundController.editRound(id = None, contestId = contest.getId).url)">@Messages("add.round")</a>
+            </div>
 
             @flash.get("error").map { err =>
                 <div class="alert alert-danger">@err
@@ -53,12 +56,6 @@
             @* a round started with no active juror: done, with a warning (DG10) *@
             @flash.get(controllers.RoundController.WarningFlash).map { msg =>
                 <div class="alert alert-warning" role="status" id="flash-warning">@msg</div>
-            }
-
-            @* a merge round alone on the Main track (round lineage slice A, §8.1): the earlier main rounds
-               are on their own tracks until labelled "Main" on their round form *@
-            @for(l <- lineage; merge <- l.loneMerge) {
-                <div class="alert alert-info" role="status" id="rounds-main-hint" data-round="@merge.getId">@Messages("round.track.main.hint", merge.description)</div>
             }
 
             @if(rounds.nonEmpty && shown.isEmpty) {
@@ -93,11 +90,16 @@
                     <tbody>
 
                     @* an inactive round's row in the secondary grey, each one's type icons, coloured if active
-                       (snippets/roundIcon), before its name, which opens its statistics; the
-                       number its form, as before; both keep the filter *@
+                       (snippets/roundIcon), before its name, which opens its statistics; the number plain
+                       text with a pencil button beside it that opens the round form, named "Edit round N"
+                       with the same tooltip (the maintainer, 2026-12-01); both links keep the filter *@
                     @for(round <- shown) {
                         <tr class="round-row@if(!round.active) { wlx-round-inactive}" data-round="@round.getId" id="round-@round.getId">
-                            <td> <a class="round-edit-link" href="@filter.addTo(routes.RoundController.editRound(id = round.id, contestId = contest.getId).url)">@round.number</a> </td>
+                            <td class="text-nowrap"><span class="wlx-round-number">@round.number</span>
+                                @defining(Messages("edit.round.n", round.number)) { label =>
+                                <a class="btn btn-outline-secondary btn-sm ms-1 round-edit-link" href="@filter.addTo(routes.RoundController.editRound(id = round.id, contestId = contest.getId).url)" title="@label" aria-label="@label"><i class="bi bi-pencil" aria-hidden="true"></i></a>
+                                }
+                            </td>
                             <td> <div class="wlx-round-named">@snippets.roundIcon(round)<a class="round-stat-link" href="@filter.addTo(routes.RoundController.roundStat(round.getId).url)">@round.description</a>@snippets.roundSpoken(round)@snippets.trackChip(round, lineage)</div>
                                 @for(source <- sources.get(round.getId)) {
                                     <div class="small round-source-summary">
@@ -212,9 +214,9 @@
         </div>
 
         <div class="row" >
-            <div class="mb-3">
-                <a class="btn btn-primary" id="add-round" href="@filter.addTo(routes.RoundController.editRound(id = None, contestId = contest.getId).url)">@Messages("add.round")</a>
-                @if(adminUser.isRoot) {
+            @* root's tools for all rounds stay under the list *@
+            @if(adminUser.isRoot) {
+                <div class="mb-3">
                     <form method="post" action="@routes.RoundImageCheckController.checkAll()" class="d-inline">
                         @csrfField()
                         <input type="hidden" name="returnTo" value="@routes.RoundController.rounds(contest.id).url">
@@ -233,9 +235,8 @@
                         <button type="submit" class="btn btn-outline-secondary" id="first-upload-backfill">@Messages("uploads.backfill.start")</button>
                     </form>
                     <span class="small ms-1">@snippets.helpLink("first-uploads")</span>
-                }
-
-            </div>
+                </div>
+            }
             @for(job <- imageCheckJob if adminUser.isRoot) {
                 @snippets.imageCheckStatus(job, req.uri)
             }

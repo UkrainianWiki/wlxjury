@@ -237,16 +237,6 @@ object RoundLineage {
 
     /** Whether the contest's rounds show their Track chips ([[showsTracks]] of all its rounds). */
     lazy val chipsShown: Boolean = showsTracks()
-
-    /** The merge round alone on the Main track, if so (no other live round on it): its earlier
-      * rounds are on their own tracks until an admin labels them "Main" (§8.1: the Rounds page's
-      * hint).
-      */
-    def loneMerge: Option[Round] =
-      trackOf.collect { case (id, t) if t.isMain && !cancelled(rounds(id)) => id }.toSeq match {
-        case Seq(id) if merges.contains(id) => rounds.get(id)
-        case _                              => None
-      }
   }
 
   /** The Track chips' colours other than Main's (views.TrackChip: `--wlx-track-1` … `-6`). */

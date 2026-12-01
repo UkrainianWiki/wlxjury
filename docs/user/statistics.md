@@ -46,7 +46,8 @@ configured yet**.
 
 There is no **Rounds** or **Users** menu for you: those are the admins'. The admins create the
 rounds, give their files to the jurors, start them and stop them; a round being prepared is
-hidden from the jurors until all its files are given.
+hidden from the jurors until all its files are given. Admins also have **Edit round** under the
+row of rounds, which opens the round's form.
 
 <a id="o-statistics"></a>
 ## Statistics

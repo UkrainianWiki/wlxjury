@@ -937,7 +937,8 @@ production (a dump of 2026-11-25, V113), in read-only transactions:
   gives Q-02 → Q-01-nf → Q-01 → Q-00 (#181 §7.5).
 - Organizers should be told to label Main: in slice A's UI (the label setter's help on the round
   form, the Track chip and the Track menu), and with a hint on the Rounds page when a merge round's
-  Main track has only that round.
+  Main track has only that round. Decision (the maintainer, 2026-12-01): the Rounds page's hint is
+  removed; the round form's track help and the user guide's Tracks page explain the Main label.
 
 **Size:** 3–4 agent days, with review and targeted specs: the unit spec on a synthetic fixture
 (tracks only, including WLM 2026's shape with its two labels), the migration specs, the form spec,

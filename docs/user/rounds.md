@@ -77,11 +77,9 @@ distributed, the round is hidden from jurors.
 <a id="a-rounds-list"></a>
 ## The rounds list
 
-Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number** (a link to the
-round form), its **Name** (a link to the round's statistics), the **Jurors per file**, the **Rating type**, whether it is
-**Active** (started), the number of **Images** and the state of its distribution. The
-**Contest health** link under the contest's name opens the contest's health report (see
-[Importing the contest's files](contest-files.md#a-import-files)).
+Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number**, with a pencil
+button beside it that opens the round form (**Edit round**), its **Name** (a link to the round's statistics), the **Jurors per file**, the **Rating type**, whether it is
+**Active** (started), the number of **Images** and the state of its distribution.
 
 Under a round's name:
 
@@ -134,7 +132,7 @@ pages menu) open with the same choices, which narrow the row of rounds there; **
 comes back to the same list. Starting or stopping a round, and the round form's **Save** and
 **Cancel**, come back to it too. With no choice made the list is all rounds, oldest first.
 
-**Add round** creates a new round.
+**Add round**, next to the contest's name above the list, creates a new round.
 
 <img src="images/admin-rounds-list.png" alt="The rounds list, with the Status, Type and Order menus in the top bar, each round's type icon before its name and the Active column" width="1280">
 
