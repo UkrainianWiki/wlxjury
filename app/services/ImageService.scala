@@ -3,7 +3,7 @@ package services
 import db.scalikejdbc.{CategoryJdbc, CategoryLinkJdbc, ContestJuryJdbc, ImageJdbc, RegionCountCache}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.Logging
-import scalikejdbc.{DB, DBSession}
+import scalikejdbc.{AutoSession, DB, DBSession}
 import services.imports.ImageImportHandler.Mode
 import services.imports.{ImageImportHandler, ImportParams, ImportSource, MonumentListImportHandler}
 import services.jobs.{Job, JobJdbc, JobScheduler}
@@ -149,7 +149,12 @@ object ImageService {
   /** What [[linkToContest]] did: the contest's category and the files it newly linked; or, refused, nothing. */
   sealed trait ContestLink
   object ContestLink {
-    final case class Linked(categoryId: Long, linked: Int, switched: Boolean) extends ContestLink
+    /** Linked `linked` files into its own category `categoryId`; `switched`: the contest's files were switched to that
+      * category first, its previous category's (`copiedFrom`, its title, None for a contest that had none) `copied`
+      * files copied into it (the workflow review's Q9: "the contest now uses its own file list").
+      */
+    final case class Linked(categoryId: Long, linked: Int, switched: Boolean, copiedFrom: Option[String] = None,
+        copied: Int = 0) extends ContestLink
 
     /** Not linked: the contest's files are a category it may not make its own (blank-titled or another
       * contest's too, [[CategoryLinkJdbc.mayCopyFrom]]): switching would drop its other files.
@@ -180,12 +185,43 @@ object ImageService {
       else {
         val own = if (isOwn) current.get else ownCategoryId(contestId)
         val switch = !current.contains(own)
-        current.filter(_ => switch).foreach(from => CategoryLinkJdbc.copyIgnore(from, own, contestId))
+        val copied = current.filter(_ => switch).map(from =>
+          CategoryJdbc.titleOf(from) -> CategoryLinkJdbc.copyCounted(from, own, contestId).getOrElse(0))
         if (switch) setOwnCategory(contestId, own)
         // the links this transaction added, as its inserts count them (another fill's concurrent links not)
-        ContestLink.Linked(own, CategoryLinkJdbc.linkCounted(own, pageIds), switch)
+        ContestLink.Linked(own, CategoryLinkJdbc.linkCounted(own, pageIds), switch, copied.flatMap(_._1),
+          copied.fold(0)(_._2))
       }
     }
+
+  /** What linking files into contest `contestId`'s files would do now ([[linkToContest]]'s cases, read only), for the
+    * confirmation the round form and a source edit's apply page ask before "Also add these files to the contest's
+    * files" is turned on (the workflow review's Q9).
+    */
+  sealed trait LinkPlan
+  object LinkPlan {
+    /** The contest has its own file list: the files join it. */
+    case object Own extends LinkPlan
+
+    /** The contest's files switch to its own file list first: `from`'s (its category's title; None: it has none)
+      * `files` copied into it.
+      */
+    final case class Switch(from: Option[String], files: Long) extends LinkPlan
+
+    /** Refused: its files are a category another contest uses too (or blank-titled); nothing would be added. */
+    case object Shared extends LinkPlan
+  }
+
+  def linkPlan(contestId: Long)(implicit session: DBSession = AutoSession): LinkPlan = {
+    val current = ContestJuryJdbc.findById(contestId).flatMap(_.categoryId)
+    val title = current.flatMap(CategoryJdbc.titleOf)
+    if (title.contains(ImageService.ownCategory(contestId))) LinkPlan.Own
+    else current match {
+      case None => LinkPlan.Switch(None, 0L)
+      case Some(from) if !CategoryLinkJdbc.mayCopyFrom(from, contestId) => LinkPlan.Shared
+      case Some(from) => LinkPlan.Switch(title, CategoryLinkJdbc.memberCount(from))
+    }
+  }
 
   /** The fetched images that are stored already but changed: those
     * [[db.scalikejdbc.ImageJdbc.update]] has something to write for. Compared on the fields

@@ -376,6 +376,8 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       extra = extra, comment = Some(reasonOf(job))) {
       Round.updateFilters(roundId, proposed)
       Round.writeExcludeCoi(roundId, proposed.excludeCoi)
+      // "Also add these files to the contest's files" (V123) as the apply form posted it; absent: kept
+      alsoToContestOf(job).foreach(Round.setAlsoToContest(roundId, _))
       // the source: a list's proposed version promoted, a Commons category's too (R6b: its files as the preview
       // listed them, never listed again), any other written; the old versions kept until Done
       if (RoundSourceSnapshot.Checked(mode)) {
@@ -478,9 +480,11 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     Round.release(st.frozen, close = false)
     ctx.afterCommit(RoundImageCounts.invalidate(roundId))
     // "Distribute new files" when the preview added files or left some out as not checked yet (the lookup may
-    // have taken them since): its jurors were checked when the job was queued
+    // have taken them since): its jurors were checked when the job was queued; or when the change turned "Also add these
+    // files to the contest's files" on (V123): its search links the round's files already in it (Q7b)
     val pv = JobJdbc.findById(previewIdOf(job)).map(SourcePreview.stateOf)
-    val adds = pv.exists(s => s.diff.count(SourcePreview.Category.Added) > 0 || s.unchecked > 0)
+    val adds = pv.exists(s => s.diff.count(SourcePreview.Category.Added) > 0 || s.unchecked > 0) ||
+      (alsoToContestTurnedOn(job) && round.alsoToContest)
     val followUp = Option.when(adds)(distribution.sourceEditFollowUp(round, job.createdBy))
     logger.info(s"Round $roundId: source edit job ${job.id} done: before ${st.inBefore.getOrElse(0L)}, left " +
       s"${st.counts.left} (${st.counts.unvoted} unvoted, ${st.counts.voted} voted), kept ${st.counts.keptVoted} voted and " +
@@ -649,6 +653,18 @@ object RoundMembershipHandler {
   def votedOf(job: Job): String = (job.params \ "voted").asOpt[String].getOrElse(Voted.Keep)
 
   def reasonOf(job: Job): String = (job.params \ "reason").asOpt[String].getOrElse("")
+
+  /** `params.alsoToContest` (V123, the workflow review's Q7a): the round's "Also add these files to the contest's files"
+    * as the apply form posted it, saved with the change by "commit"; absent (an older job, a client without the box):
+    * kept. `params.alsoToContestOn`: it was off and is turned on, so "verify" queues the follow-up's search, which links
+    * the round's files already in it (Q7b), also when the change adds no file.
+    */
+  val AlsoToContestParam = "alsoToContest"
+  val AlsoToContestOnParam = "alsoToContestOn"
+
+  def alsoToContestOf(job: Job): Option[Boolean] = (job.params \ AlsoToContestParam).asOpt[Boolean]
+
+  def alsoToContestTurnedOn(job: Job): Boolean = (job.params \ AlsoToContestOnParam).asOpt[Boolean].contains(true)
 
   /** `dq_detail` of the files the job disqualified. */
   def detailOf(job: Job): String = s"job ${job.id}"

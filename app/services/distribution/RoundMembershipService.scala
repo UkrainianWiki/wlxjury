@@ -30,13 +30,17 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     * `keep` whatever is given.
     *
     * @param voted [[RoundMembershipHandler.Voted]]: what happens to the voted files that leave
+    * @param alsoToContest the round's "Also add these files to the contest's files" (V123, the workflow review's Q7a)
+    *              as the apply form posts it, saved with the change (on only for a File list or a Commons category
+    *              source); None: kept as it is
     */
-  def applySourceEdit(user: User, roundId: Long, previewJobId: Long, voted: Option[String], reason: String): Outcome = {
+  def applySourceEdit(user: User, roundId: Long, previewJobId: Long, voted: Option[String], reason: String,
+      alsoToContest: Option[Boolean] = None): Outcome = {
     val text = Option(reason).map(_.trim).getOrElse("")
     if (text.isEmpty || text.length > ReasonMaxLength) return Refused(ReasonKey)
     if (voted.exists(v => !Voted.All.contains(v))) return Refused(VotedChoiceKey)
     try {
-      val (job, summary) = WriteTx.write { implicit session => queue(user, roundId, previewJobId, voted, text) }
+      val (job, summary) = WriteTx.write { implicit session => queue(user, roundId, previewJobId, voted, text, alsoToContest) }
       // ids and counts only: never the reason
       logger.info(s"round_membership_queued roundId=$roundId jobId=${job.id} previewJobId=$previewJobId " +
         s"accountId=${user.getId} $summary")
@@ -119,8 +123,8 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
   }
 
-  private def queue(user: User, roundId: Long, previewJobId: Long, voted: Option[String], reason: String)(implicit
-      session: DBSession): (Job, String) = {
+  private def queue(user: User, roundId: Long, previewJobId: Long, voted: Option[String], reason: String,
+      alsoToContest: Option[Boolean])(implicit session: DBSession): (Job, String) = {
     def refuse(key: String, args: Seq[String] = Nil): Nothing = throw RefusedBy(Refused(key, args))
     val round = Round.findById(roundId).getOrElse(refuse(PreviewKey))
     val pv = JobJdbc.findById(previewJobId).filter(_.subjectId.contains(roundId)).getOrElse(refuse(PreviewKey))
@@ -145,6 +149,11 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       catch { case _: IllegalArgumentException => refuse(JuryKey, Seq(fresh.number.toString)) }
     // no voted removal: nothing to disqualify, whatever was posted
     val choice = if (votedRemovals == 0) Voted.Keep else voted.getOrElse(Voted.Keep)
+    // "Also add these files to the contest's files" (V123) as saved with the change: on only for the proposed source a
+    // File list or a Commons category; turned on now, the follow-up's search links the round's files already in it
+    val toContest = alsoToContest.map(_ && SourcePreview.sourceModeOf(preview).exists(RoundSourceSnapshot.Checked))
+    val toContestParams = toContest.fold(Json.obj())(on => Json.obj(AlsoToContestParam -> on,
+      AlsoToContestOnParam -> (on && !fresh.alsoToContest)))
     val job = jobs.enqueue(NewJob(
       kind = Kind,
       contestId = Some(fresh.contestId),
@@ -152,7 +161,7 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       subjectId = Some(roundId),
       dedupeKey = Some(RoundDistributionHandler.dedupeKey(roundId)),
       params = Json.obj("roundId" -> roundId, "previewJobId" -> previewJobId, "action" -> Action.SourceEdit,
-        "voted" -> choice, "reason" -> reason),
+        "voted" -> choice, "reason" -> reason) ++ toContestParams,
       state = Json.toJsObject(MembershipState()),
       progress = Progress(unit = Some("images")),
       createdBy = user.id
@@ -161,7 +170,8 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       case Left(_)      => refuse(BusyKey, Seq(fresh.number.toString))
     }
     (job, s"before=${st.before} unvoted=${st.diff.count(SourcePreview.Category.Unvoted)} voted=$votedRemovals " +
-      s"votedChoice=$choice added=${st.diff.count(SourcePreview.Category.Added)}")
+      s"votedChoice=$choice added=${st.diff.count(SourcePreview.Category.Added)}" +
+      toContest.fold("")(on => s" alsoToContest=$on"))
   }
 }
 
