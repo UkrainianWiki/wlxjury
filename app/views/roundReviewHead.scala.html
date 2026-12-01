@@ -194,7 +194,6 @@
     </ul>
     @* the round form: while it is being set up or not yet given out; once given out, its source and filters are
        changed by "Edit source and filters…" beside its source; the round form stays on the Rounds page *@
-    @if(r.mayEdit && !r.distributed) {
-        <p><a id="round-review-edit" href="@routes.RoundController.editRound(id = r.round.id, contestId = r.round.contestId)">@Messages("round.review.edit")</a></p>
-    }
+    @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page *@
+    <p id="round-review-links"><a id="round-review-info" href="@routes.RoundInfoController.page(r.round.getId)">@Messages("round.info")</a>@if(r.mayEdit && !r.distributed) { · <a id="round-review-edit" href="@routes.RoundController.editRound(id = r.round.id, contestId = r.round.contestId)">@Messages("round.review.edit")</a>}</p>
 </div>
