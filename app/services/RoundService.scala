@@ -594,12 +594,8 @@ class RoundService @Inject() (
       logger.info(s"Round $roundId: jurors set on its review to ${jury.flatMap(_.id).mkString(",")}, $perFile per file")
   }
 
-  /** Whether the round can have its filters re-applied now (P3-5): in review, no vote in it, no job
-    * of it queued or running. A plain read: [[reapplyFilters]] checks again under the round's lock.
-    */
-  def reapplyable(round: Round): Boolean =
-    (round.inReview || RoundService.failedListCreation(round)) && !RoundImageJdbc.hasVotes(round.getId) &&
-      JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isEmpty
+  /** [[RoundService.reapplyable]], read on its own connection. */
+  def reapplyable(round: Round): Boolean = RoundService.reapplyable(round)(AutoSession)
 
   /** "Re-apply filters" (P3-5): the round held in review gets the filters of `updated` (the round
     * form's), and a `fill` job in re-apply mode: the round's `fill` files that no longer pass are
@@ -1022,6 +1018,14 @@ object RoundService {
         list.exists(l => RoundSourceSnapshot.readable(l) && !RoundSourceSnapshot.tooLong(l))
       case _                => false
     })
+
+  /** Whether the round can have its filters re-applied now (P3-5): in review (or a list round whose creation's fill
+    * failed, [[failedListCreation]]), no vote in it, no job of it queued or running. Plain reads:
+    * [[RoundService.reapplyFilters]] checks again under the round's lock.
+    */
+  def reapplyable(round: Round)(implicit session: DBSession): Boolean =
+    (round.inReview || failedListCreation(round)) && !RoundImageJdbc.hasVotes(round.getId) &&
+      JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isEmpty
 
   /** A list round whose creation's fill failed: still being created (`draft`), its latest distribution
     * job a failed fill of the creation. Its list can be checked and applied again

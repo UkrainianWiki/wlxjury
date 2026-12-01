@@ -19,16 +19,17 @@
         imageCheckJob: Option[services.jobs.Job] = None,
         state: controllers.RoundFormState = controllers.RoundFormState()
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
-@* the form's state (RoundFormState: a template takes at most 22 parameters, implicits included) *@
-@reapply = @{ state.reapply }
-@unratedRound = @{ state.unratedRound }
+@* the form's state (RoundFormState: a template takes at most 22 parameters, implicits included); which settings
+   can change now, and why not, is its `edit` (RoundEditState, which the Round info page reads too) *@
+@edit = @{ state.edit }
+@reapply = @{ edit.reapply }
+@unratedRound = @{ edit.unratedRound }
 @waiting = @{ state.waiting }
-@lockedCriteria = @{ state.lockedCriteria }
+@lockedCriteria = @{ edit.lockedCriteria }
 @nextStep = @{ state.nextStep }
 @* where its jobs' Retry and Cancel return (views.ReturnTo): a refused save is rendered by POST /admin/rounds/save, so
    the form's GET URL (state.resolveUrl), else the Rounds page *@
 @formReturnTo = @{ views.ReturnTo.here(state.resolveUrl.getOrElse(routes.RoundController.rounds(contestId).url)) }
-@ratesEditable = @{ state.ratesEditable }
 @resolveUrl = @{ state.resolveUrl }
 @* `reapply`: a round held in review with no vote and no job (P3-5): its filters editable, the main
    button "Re-apply filters" (the hidden `reapply` field), "Distribute new files" left out (a re-apply
@@ -37,11 +38,11 @@
    doesn't change): its form has no criteria and no worst mark, nor their hidden `criteriaShown` and
    `worstMarkShown`, so a save leaves its stored ones as they are;
    `lockedCriteria`: a rated round's stored criteria once it is started, running or with a vote
-   (RoundController.lockedCriteria): listed read only, without selects or `criteriaShown`, as its save
+   (RoundEditState.criteria): listed read only, without selects or `criteriaShown`, as its save
    refuses any change (RoundCriterion.update);
    `nextStep`: a round being set up, its next step (#186, round/nextStep.scala.html);
-   `ratesEditable`: the rating type of a round being set up can change (#184), its select as a new
-   round's;
+   `edit.rates`: the rating type of a round being set up can change (#184), its select as a new
+   round's; else locked, with its reason;
    `resolveUrl`: the new-round form's URL with its token, which round-form-token.js puts in the
    page's history entry: Back after a save opens the saved round's Edit page (RoundController.editRound);
    a refused save's errors: all listed at the top (round/edit/errorSummary), each also at its field,
@@ -124,12 +125,12 @@
                 @for((sourceRoundId, source) <- state.source) {
                     <p id="round-form-source">
                         <span class="fw-semibold">@Messages("round.source.heading"):</span> @snippets.roundSource(source)
-                        @views.html.round.sourceEditNote(sourceRoundId, rounds.find(_.id.contains(sourceRoundId)).fold(0L)(_.number), state.sourceEdit, "round-form")
+                        @views.html.round.sourceEditNote(sourceRoundId, rounds.find(_.id.contains(sourceRoundId)).fold(0L)(_.number), edit.sourceEdit, "round-form")
                     </p>
                     @* "Also add these files to the contest's files" (V123, Q7a), read only for a list or Commons category
                        source: changed with the source, on the apply page of "Edit source and filters…" *@
                     @if(source.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) {
-                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@if(state.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@routes.RoundSourcePreviewController.edit(sourceRoundId)">@Messages("round.to.contest.state.change")</a>}</p>
+                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@if(edit.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@routes.RoundSourcePreviewController.edit(sourceRoundId)">@Messages("round.to.contest.state.change")</a>}</p>
                     }
                 }
             }
@@ -239,40 +240,40 @@
                     <input type="hidden" name="detailsShown" value="true" />
 
                     @defining(!newRound) { noEdit =>
-                        @if(newRound || reapply) {
+                    @* the source and the filters: editable for a new round and a re-apply (RoundEditState.filters) *@
+                    @defining(edit.filters) { filtersLock =>
+                        @if(filtersLock.editable) {
                             @* the File source (R1), shared with a distributed round's source edit page (R2b) *@
-                            @round.edit.sourceChoice(editRoundForm, rounds, noEdit && !reapply, state.cutPicker, state.contestFileCount,
+                            @round.edit.sourceChoice(editRoundForm, rounds, !filtersLock.editable, state.cutPicker, state.contestFileCount,
                                 fileUpload = true, toContest = state.toContest)
                         }
                         @* the filters every source's files pass; beside the File source "Filters", without the previous
                            rounds (the source has them) *@
-                        @round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit && !reapply, specialNominations,
-                            state.cutPicker, routes.RoundController.cutList().url, withPrevious = !(newRound || reapply),
-                            headingKey = if (newRound || reapply) "round.filters" else "media.filtering",
-                            lockedKey = state.sourceEdit match {
-                                case Some(controllers.SourceEditState.Offered) => "round.filters.locked.source.edit"
-                                // half applied, or a juror of the open round: the note beside the source says why
-                                case Some(_) => "round.filters.locked.source.note"
-                                case None => "round.filters.locked"
-                            })
+                        @* locked, its reason: a distributed round's "Edit source and filters…", or, half applied or a
+                           juror of the open round, the note beside the source says why *@
+                        @round.edit.imageFiltering(editRoundForm, rounds, regions, user, !filtersLock.editable, specialNominations,
+                            state.cutPicker, routes.RoundController.cutList().url, withPrevious = !filtersLock.editable,
+                            headingKey = if (filtersLock.editable) "round.filters" else "media.filtering",
+                            lockedKey = filtersLock.reason.fold(controllers.RoundEditState.FiltersLockedKey)(_._1))
+                    }
 
                         @* the upload-date rule (V121, R3a): chosen for a new round and a re-apply, else read only *@
-                        @round.edit.uploadDates(editRoundForm, state.contest, editable = newRound || reapply,
+                        @round.edit.uploadDates(editRoundForm, state.contest, editable = edit.uploadDates.editable,
                             stored = editRoundForm("id").value.filter(_.nonEmpty).flatMap(_ => state.storedUpload))
 
                         @* for an existing round, saving it ticked disqualifies its conflicts of interest,
                            their votes kept (RoundController.leaveOutConflicts): asked first when it has some.
-                           While a change to it is half applied (state.coiHeld, the save's own test), read only
-                           at its stored value, whatever a refused save posted (decision Q2), and said why *@
-                        @defining(state.coiHeld.isDefined) { coiHeld =>
+                           While a change to it is half applied (edit.excludeCoi, the save's own test), read only
+                           at its stored value (edit.coiHeld), whatever a refused save posted (decision Q2), and said why *@
+                        @defining(!edit.excludeCoi.editable) { coiHeld =>
                         @bs.checkbox(field = editRoundForm("excludeCoi"), (Seq(
                             Symbol("_label") -> Messages("coi.exclude"),
                             Symbol("readonly") -> coiHeld, Symbol("_locked") -> coiHeld,
-                            Symbol("_help") -> (if (coiHeld) Messages("round.half.applied.coi.locked") else coi.fold("")(c => c.describe)),
+                            Symbol("_help") -> (if (coiHeld) edit.excludeCoi.text else coi.fold("")(c => c.describe)),
                             Symbol("_helpTopic") -> "leave-out-conflicts",
                             Symbol("data-coi-round-files") -> coi.fold(0)(_.toConfirm),
                             Symbol("data-coi-confirm") -> Messages("coi.exclude.confirm", coi.flatMap(_.inRound).getOrElse(0))) ++
-                            state.coiHeld.map(stored => Symbol("checked") -> stored)): _*)
+                            edit.coiHeld.map(stored => Symbol("checked") -> stored)): _*)
                         }
 
                         @* open when the form comes back with a list in it *@
@@ -327,11 +328,10 @@
                             Seq(("0", Messages("each.file.to.all.jurors"))) ++
                                     (1 until math.max(numJurors, stored + 1)).map(x => (x.toString, Messages("each.file.to.i.juror.s", x))),
                             Symbol("_label") -> Messages("file.distribution"),
-                            Symbol("_help") -> (state.quorumChange match {
-                                case Some(true) => round.edit.quorumChange(editRoundForm("id").value)
-                                case Some(false) if state.sourceEdit.contains(controllers.SourceEditState.Juror) => ""
-                                case Some(false) => Messages("round.own.votes.changes")
-                                case None => Messages("round.distribution.locked")
+                            Symbol("_help") -> (edit.jurorsPerFile match {
+                                case controllers.SettingLock.Elsewhere(_) => round.edit.quorumChange(editRoundForm("id").value)
+                                case _ if edit.jurorsPerFileSaidBesideSource => ""
+                                case lock => lock.text
                             }),
                             Symbol("readonly") -> (noEdit || numJurors == 0), Symbol("_locked") -> (noEdit || numJurors == 0))
                         }
@@ -341,13 +341,13 @@
                             <input type="hidden" id="rates" name="rates" value="@editRoundForm("rates").value.getOrElse("1")" />
                             <input type="hidden" name="averageRule" value="@editRoundForm("averageRule").value.getOrElse(org.intracer.wmua.AverageRule.Default.param)" />
                         } else {
-                        @* locked unless the round is being set up (#184), with its reason *@
-                        @defining(noEdit && !ratesEditable) { ratesLocked =>
+                        @* locked unless the round is being set up (#184), with its reason (RoundEditState.rates) *@
+                        @defining(!edit.rates.editable) { ratesLocked =>
                         @bs.select(
                             editRoundForm("rates"),
                             Round.rates.map(x => (x.id.toString, views.RatingType.label(x))),
                             Symbol("_label") -> Messages("rating.type"),
-                            Symbol("_help") -> (if (ratesLocked) Messages("round.rates.locked.help") else ""),
+                            Symbol("_help") -> edit.rates.text,
                             Symbol("readonly") -> ratesLocked, Symbol("_locked") -> ratesLocked)
                         }
 
@@ -417,7 +417,7 @@
                            save keeps them *@
                         <div id="round-criteria">
                         @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = true, helpTopic = Some("criteria")) {
-                            <p class="form-text wlx-locked-reason" id="round-criteria-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages("criteria.locked")</p>
+                            <p class="form-text wlx-locked-reason" id="round-criteria-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @edit.criteria.text</p>
                             @criteriaErrors
                             @if(stored.isEmpty) {
                             <p class="form-text" id="round-criteria-none">@Messages("criteria.locked.none")</p>
