@@ -9,7 +9,7 @@
 // - the conflicts of interest's confirmation, when saving a round with the box ticked would
 //   take files out of it (data-coi-round-files, data-coi-confirm);
 // - the rating's highest rate (#maxRate, its row #maxRate_field), shown and sent for the vote type
-//   Rating only (#voteType "rated"); without scripts it is always shown, its help saying so; a
+//   Rating only (#voteType "rated"); without scripts it is always shown (the server ignores it then); a
 //   locked one (read only) is left to post its value, its row hidden for another vote type; its
 //   prefill (data-prefill, 5 or the chosen previous rounds' largest rated highest rate) put in an
 //   empty box when Rating is chosen, and an untouched prefill (data-prefilled, never a typed value)

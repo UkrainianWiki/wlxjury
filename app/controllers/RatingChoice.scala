@@ -11,8 +11,8 @@ import play.api.data.format.Formatter
   *
   * A client without `voteType` (an older page, a script) may post the rates id as `rates`, as before; an id that is no
   * rating is refused there. A rating's maximum outside [[MinMax]]..[[MaxMax]] or missing is refused at `maxRate`; a
-  * maximum posted with another vote type is ignored (the box is hidden then, and without scripts says it is for a
-  * rating only).
+  * maximum posted with another vote type is ignored (the box is hidden then by the script; without scripts it is shown,
+  * and its value is ignored the same way).
   */
 object RatingChoice {
 

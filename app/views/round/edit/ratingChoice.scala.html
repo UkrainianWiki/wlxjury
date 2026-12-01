@@ -5,7 +5,7 @@
    "Highest rate" in the form's two columns (the maintainer's decision of 2026-12-01: not "Rate from 1 to [N]", whose
    "from 1 to" beside the help's "from 3 to 20" read confusingly). The server maps the two to the stored rating and back.
    round-form.js shows the box for Rating only;
-   without scripts it is always shown, its help saying it is for a rating. Locked: the rating can't change (votes, a
+   without scripts it is always shown (its value ignored for another vote type). Locked: the rating can't change (votes, a
    job, a later round taking the files; `lock`, RoundEditState.rates on the round form): the select read only, posting its
    value in a hidden input (bs.select), the box read only, which posts its own, the lock's reason under the select; the
    server keeps the stored rating then anyway.
