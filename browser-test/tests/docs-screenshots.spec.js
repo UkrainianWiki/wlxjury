@@ -269,9 +269,9 @@ test.describe('the guides\' screenshots', () => {
     });
     // the side column's File details with the monument line, and F1's directions section (juror-large-view.md)
     await shot(contextAs, 'juror', largePath(fixture.roundBinaryId, juror.id, juror.pageId), 'juror-large-view-monument',
-      { crop: '#large-info' });
+      { crop: ['[aria-controls="large-info"]', '#large-info'] });
     await shot(contextAs, 'juror', largePath(fixture.docsCriteria.roundId, juror.id, fixture.docsCriteria.pageId),
-      'juror-large-view-directions', { crop: '#large-round-details' });
+      'juror-large-view-directions', { crop: ['[aria-controls="large-round-details"]', '#large-round-details'] });
     // signing-in.md: Sessions under "Signing out"; settings.md: the theme and the language
     await shot(contextAs, 'juror', `/users/edit/${juror.id}`, 'juror-profile', { crop: '#sessions' });
     await shot(contextAs, 'juror', `/users/edit/${juror.id}`, 'juror-profile-theme', { crop: ['#theme-label', fieldRow('lang')] });
@@ -655,7 +655,8 @@ test.describe('the guides\' screenshots', () => {
       { crop: ['h1', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/review`, 'admin-review-head', {
-      crop: ['#round-review-title', '#round-review-state'],
+      // a round being set up: its heading down to its next step's box (Distribute to jurors)
+      crop: ['#round-review-title', '#round-next-step'],
       prepare: async (page) => {
         await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
       },
@@ -682,7 +683,7 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#rounds-track-menu .dropdown-menu')).toBeVisible();
       },
     });
-    await shot(contextAs, 'admin', newForm, 'admin-track-label', { crop: fieldRow('track') });
+    await shot(contextAs, 'admin', newForm, 'admin-track-label', { crop: fieldRow('trackLabel') });
   });
 
   // The shots that write, last (docs plan §3.3): the image check runs once (inline on the fixture); F4/F5's preview

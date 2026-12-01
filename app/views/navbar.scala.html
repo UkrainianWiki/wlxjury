@@ -222,7 +222,7 @@
         (order: ListOrder) => Call("GET", own.withOrder(order).pageUrl(1)),
         own.shownOrder,
         own.orderChoices.map(order => order -> SelectionItem(order.messageKey))
-    ).toDropDown())
+    ).toDropDown(id = Some("gallery-order-menu")))
     }
     }
     }
@@ -244,7 +244,7 @@
         (order: ListOrder) => Call("GET", l.withOrder(order).pageUrl(1)),
         l.shownOrder,
         l.orderChoices.map(order => order -> SelectionItem(if (order == ListOrder.ByRate && l.asUserId != user.getId) "sort.rate.juror" else order.messageKey))
-    ).toDropDown(compactIcon = Some("bi bi-sort-down"), id = Some("gallery-order-menu")))
+    ).toDropDown(compactIcon = Some("bi bi-sort-down")))
     }
     }
 }
