@@ -16,14 +16,19 @@ ALTER TABLE round
   ADD COLUMN IF NOT EXISTS also_to_contest TINYINT(1) NOT NULL DEFAULT 0,
   ALGORITHM=INSTANT, LOCK=NONE;
 
--- The rounds that had the choice ticked before this setting existed (a fill of theirs carried `listToContest`), whose
--- current source is still a File list or a Commons category: their setting on, so that their next search keeps it.
--- Only rounds created by a release with R6a (none on production before 26.11.18); rerunnable (sets 1 only).
+-- The rounds that had the choice ticked before this setting existed, as R6a and R6b carried it on: their latest fill
+-- (a round_distribution job of mode 'fill', the newest by id) is done and carried `listToContest`, and their current
+-- source (the newest applied version, a preview's proposed version left out) is still a File list or a Commons
+-- category: their setting on, so that their next search keeps it. A fill superseded by a newer one without the choice,
+-- or a latest fill that failed or was cancelled, turns nothing on. Only rounds created by a release with R6a (none on
+-- production before 26.11.18); rerunnable (sets 1 only).
 UPDATE round r SET r.also_to_contest = 1, r.created_at = r.created_at
 WHERE r.also_to_contest = 0
-  AND EXISTS (SELECT 1 FROM job j
-              WHERE j.kind = 'round_distribution' AND j.subject_type = 'round' AND j.subject_id = r.id
-                AND JSON_CONTAINS(j.params, 'true', '$.listToContest'))
+  AND (SELECT j.status = 'done' AND JSON_CONTAINS(j.params, 'true', '$.listToContest')
+       FROM job j
+       WHERE j.kind = 'round_distribution' AND j.subject_type = 'round' AND j.subject_id = r.id
+         AND JSON_VALUE(j.params, '$.mode') = 'fill'
+       ORDER BY j.id DESC LIMIT 1) = 1
   AND (SELECT s.mode FROM round_source s
        WHERE s.round_id = r.id AND s.preview_job_id IS NULL ORDER BY s.id DESC LIMIT 1)
       IN ('list', 'commons_category');

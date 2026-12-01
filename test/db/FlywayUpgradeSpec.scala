@@ -1436,24 +1436,37 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     "DELETE FROM flyway_schema_history WHERE version = '123'")
 
   "V123's round setting \"Also add these files to the contest's files\"" should {
-    "run after the migration before it, turn it on for the list and Commons category rounds whose fills had it, keep the rest off, rerun as a no-op, and roll back" in {
+    "run after the migration before it, turn it on for the list and Commons category rounds whose latest done fill had it, keep the rest off, rerun as a no-op, and roll back" in {
       val before = versions.takeWhile(_ != "123").last
       emptyDb("fw_v123_prev")
       flyway("fw_v123_prev", production.copy(target = Some(before))).migrate()
       emptyDb("fw_v123")
       flyway("fw_v123", production.copy(target = Some(before))).migrate().success must beTrue
-      // round 1: a list round whose fill had the choice; 2: a Commons category round whose fill hadn't; 3: a round whose
-      // fill had it while it was a list round, then changed to all contest files; 4: no source, no job
+      // the latest fill (mode 'fill') decides, done and with the choice, and the current applied source:
+      // 1: a list round whose fill had it (a distribute queued after, without it); 2: a Commons category round whose fill
+      // had it; 3: one whose fill had it while a list round, then changed to all contest files; 4: no source, no job;
+      // 5: a list round whose fill with it was superseded by a fill without; 6: a list round whose latest fill with it
+      // failed; 7: a list round whose fill had it, with a newer preview's proposed version (another mode) left out
+      def fill(id: Int, round: Int, status: String, ticked: Boolean, mode: String = "fill") = {
+        val params = play.api.libs.json.Json.obj("roundId" -> round, "mode" -> mode) ++
+          (if (ticked) play.api.libs.json.Json.obj("listToContest" -> true) else play.api.libs.json.Json.obj())
+        s"($id, 'round_distribution', '$status', 'round', $round, '${play.api.libs.json.Json.stringify(params)}', '{}')"
+      }
       Using.resource(connect("fw_v123"))(c => run(c, Seq(
         "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
-        "INSERT INTO round (id, number, contest_id, name, created_at) VALUES (1, 1, 1, 'R1', '2020-01-02 03:04:05'), " +
-          "(2, 2, 1, 'R2', '2020-01-02 03:04:05'), (3, 3, 1, 'R3', '2020-01-02 03:04:05'), (4, 4, 1, 'R4', '2020-01-02 03:04:05')",
-        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list'), " +
-          "(2, 2, 1, 7, 'commons_category'), (3, 3, 1, 7, 'list'), (4, 3, 1, 7, 'all')",
-        "INSERT INTO job (id, kind, status, subject_type, subject_id, params, state) VALUES " +
-          "(1, 'round_distribution', 'done', 'round', 1, '{\"roundId\": 1, \"listToContest\": true}', '{}'), " +
-          "(2, 'round_distribution', 'done', 'round', 2, '{\"roundId\": 2}', '{}'), " +
-          "(3, 'round_distribution', 'done', 'round', 3, '{\"roundId\": 3, \"listToContest\": true}', '{}')")))
+        "INSERT INTO round (id, number, contest_id, name, created_at) VALUES " +
+          (1 to 7).map(i => s"($i, $i, 1, 'R$i', '2020-01-02 03:04:05')").mkString(", "),
+        "INSERT INTO job (id, kind, status, subject_type, subject_id, params, state) VALUES " + Seq(
+          fill(1, 1, "done", ticked = true), fill(2, 1, "done", ticked = false, mode = "distribute"),
+          fill(3, 2, "done", ticked = true), fill(4, 3, "done", ticked = true),
+          fill(5, 5, "done", ticked = true), fill(6, 5, "done", ticked = false),
+          fill(7, 6, "done", ticked = false), fill(8, 6, "failed", ticked = true),
+          fill(9, 7, "done", ticked = true)).mkString(", "),
+        "INSERT INTO job (id, kind, status, params, state) VALUES (10, 'round_source_preview', 'done', '{}', '{}')",
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES " +
+          "(1, 1, 1, 7, 'list', NULL), (2, 2, 1, 7, 'commons_category', NULL), (3, 3, 1, 7, 'list', NULL), " +
+          "(4, 3, 1, 7, 'all', NULL), (5, 5, 1, 7, 'list', NULL), (6, 6, 1, 7, 'list', NULL), (7, 7, 1, 7, 'list', NULL), " +
+          "(8, 7, 1, 7, 'all', 10)")))
       flyway("fw_v123", production.copy(target = Some("123"))).migrate().success must beTrue
       val once = schema("fw_v123")
       def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
@@ -1462,8 +1475,8 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
       val migrated = rounds
       (statements("V123__Round_also_to_contest.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 1) and
         (history("fw_v123").map(_.split(" \\| ")(1)) === upTo("123")) and
-        (migrated === List((1L, 1, "2020-01-02 03:04:05"), (2L, 0, "2020-01-02 03:04:05"), (3L, 0, "2020-01-02 03:04:05"),
-          (4L, 0, "2020-01-02 03:04:05"))) and
+        (migrated.map(r => r._1 -> r._2) === List(1L -> 1, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0, 7L -> 1)) and
+        (migrated.map(_._3).distinct === List("2020-01-02 03:04:05")) and
         {
           Using.resource(connect("fw_v123"))(c => run(c, statements("V123__Round_also_to_contest.sql")))
           (tablesOnly(schema("fw_v123")) === tablesOnly(once)) and (rounds === migrated)
