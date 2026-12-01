@@ -13,7 +13,9 @@ Press **Add round**. The page **Create round** has these parts, from the top:
 - **Track label (optional)**: usually left empty; see [Tracks](tracks.md#a-tracks).
 - **Directions for jurors**, **Coordinator note** and **Deadline**, all optional: see [Directions,
   coordinator note and deadline](#a-round-details).
-- **File source** and **Filters**: which files the round takes. [Choosing files](round-files.md#a-choose-files) describes them.
+- **File source** and **Filters**: which files the round takes: all contest files, a category within
+  them, a [Commons category with all its files](round-files.md#a-commons-category) (also files outside the
+  contest's), previous rounds or a file list. [Choosing files](round-files.md#a-choose-files) describes them.
 - **Upload dates**: no date rule, the contest's upload dates or a custom range of days; see
   [Upload dates](round-files.md#a-upload-dates).
 - **Leave out conflicts of interest**: see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts).

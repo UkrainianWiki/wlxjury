@@ -545,7 +545,9 @@ know the phase. One past that phase takes the contest's files when it runs or is
 
 1. While the app still takes requests (before maintenance goes on), let these jobs finish or cancel each on its job
    page, which can't be reached once maintenance is on: the distribution jobs of list rounds; with V121, the fills
-   of rounds with a date rule; with V120, the source previews queued or running. One left over runs on the older
+   of rounds with a date rule; with V120, the source previews queued or running; with V122, the fills and source
+   previews of rounds whose source is a Commons category (an older release reads that source as "Category within
+   contest files", and one still in phase `resolve` fails there). One left over runs on the older
    release: a list round's in phase `resolve` fails there and one past it takes the contest's files; a dated
    round's in its `uploads` phase fails there and one past it fills without the rule; a source preview stays queued
    or running (no handler for its kind) and fails with its list gone on a later new release. Don't use those
@@ -558,7 +560,8 @@ know the phase. One past that phase takes the contest's files when it runs or is
    again after it.
 4. Then start the older release.
 
-Rolling back after `reopen` first removes V121 if the release has it (the contests' upload periods and timezones
+Rolling back after `reopen` first removes V122 if the release has it (the Commons category versions read as
+`category` again and `round_source`'s mode check put back, a copy of that small table), then V121 if the release has it (the contests' upload periods and timezones
 on `contest_jury` and the rounds' upload-date rules on `round`, with a list's `early`, `late`, `unknown` and
 `no_time` files made `ineligible` and the disposition check put back; an older release has no date rule), then
 V120 if the release has it (that `DELETE`, then its foreign key, index and column, and its history row), then

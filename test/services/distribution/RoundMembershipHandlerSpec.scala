@@ -1052,4 +1052,42 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (ins(r).toSet === Set(5L, 6L, 13L)) and (RoundImageInvariants.violations(r) must beEmpty)
     }
   }
+
+  "a Commons category's change (R6b)" should {
+    "promote the preview's listed version, fill from it, and never list the category again" in {
+      val listings = new AtomicInteger()
+      val changed = new java.util.concurrent.atomic.AtomicBoolean(false)
+      // Commons: the contest's files 1-12 and 13 outside it; the category's 5, 6, 8 and 13
+      val commons = new services.imports.FakeCommonsSource((1L to 13L).map(i => services.imports.FakeFile(images(Seq(i)).head)),
+          members = Map("Category:Cat" -> Seq(5L, 6L, 8L, 13L))) {
+        override def listFileTitles(source: services.imports.ImportSource, cursor: play.api.libs.json.JsObject,
+            limit: Int): services.imports.FileTitlePage = {
+          listings.incrementAndGet()
+          // the category on Commons after the preview: a re-listing would take 9, not 8
+          val page = super.listFileTitles(source, cursor, limit)
+          if (changed.get) page.copy(files = page.files.map { case (id, t) => if (id == 8L) 9L -> t.replace("8", "9") else id -> t })
+          else page
+        }
+      }
+      val s = new Setup(commons = commons)
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, _.copy(category = Some("Cat")), mode = RoundSourceSnapshot.CommonsCategory, by = admin)
+      val version = RoundSourceSnapshot.proposedOf(pv.id)
+      val listedByPreview = listings.get
+      changed.set(true)
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Category files"))
+      val fill = fills(r).last
+      (pv.status === JobStatus.Done) and (listedByPreview === 1) and (version must beSome) and
+        (SourcePreview.stateOf(pv).diff.ids(Category.Added) === Seq(13L)) and (job.status === JobStatus.Done) and
+        (DistributionSource.currentSource(r) === version.map(_ -> RoundSourceSnapshot.CommonsCategory)) and
+        ((fill.params \ "sourceId").asOpt[Long] === version) and (fill.status === JobStatus.Done) and
+        // the version as the preview listed it: never listed again
+        (listings.get === listedByPreview) and (ins(r).toSet === Set(5L, 6L, 8L, 13L)) and
+        (RoundImageInvariants.violations(r) must beEmpty) and
+        // Count's time: when the preview read the category, which the apply reused (review of #263)
+        (RoundSourceSnapshot.categoryCountBasis(r) === Some(Right(JobJdbc.findById(pv.id).get.finishedAt))) and
+        (JobJdbc.findById(pv.id).get.finishedAt must beSome)
+    }
+  }
 }

@@ -174,3 +174,21 @@ with `oauth.connectTimeout`/`readTimeout`; at most `oauth.maxConcurrent` exchang
   Commons file paths (no personal data), but the lines are not key-value (operations §1.1).
 - **I2 (1.4):** API requests use scalawiki's generic agent (`ScalaWiki/0.7`), not one naming the
   jury tool; set `SCALAWIKI_USER_AGENT` on the server or pass an agent from wlxjury.
+- **I3 (1.6):** a round's Commons category source (R6b, `RoundDistributionHandler.nextIntakeChunk`) lists its
+  categories' files in one `prepare`, page after page, 500 a request, each file once by page id. The limit is in
+  files, not requests: the listing stops once it has more than 100,000 distinct files (then refused). That takes
+  about 201 requests for one category; with "either category" each of the two is listed until the distinct total
+  passes the limit, so two categories that share few files take a few requests more, at most about 201 for each
+  category listed. It records no `continue` cursor. Outside any transaction and on no request thread, as 1.6 asks; its
+  one step then writes all the lines, so a version never holds a partial listing. Resuming would need the cursor in
+  the job's state, which is at Play JSON's 22 fields. **Retry**, by when it comes: a fill's Retry before its listing's
+  lines were written (Commons failing, the count refused, the category empty) lists the categories again from the
+  start; once a fill has written them, its Retry keeps them and resumes looking up their titles, so it reads no fresher
+  membership (only "Distribute new files" or "Find the matching files again" reads the category again, as a new
+  version). A source preview's Retry deletes its proposed version's lines (`RoundSourceSnapshot.resetLookup`) and lists
+  the categories again.
+  The categories' file counts are asked first (`intakeCount`, in `prepare` before the job's context is built), so a
+  category over the limit is refused before anything lists one. The version's files are its categories', so the
+  category filter doesn't read them again: only "in both"'s or "leave out"'s second category is read, by scalawiki's
+  unpaged `categoryMembers` as for any round (`RoundSourceSnapshot.filterRule`). Commons failing (an API error, a
+  timeout) fails the job with `round.source.commons.category.unavailable`, never its text; Retry reads again.

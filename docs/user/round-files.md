@@ -16,6 +16,23 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 - **Category within contest files** starts with contest files in the category you enter in
   **Only files in category**, under **Filters**. A category used only to leave files out is a filter
   on **All contest files**.
+- <a id="a-commons-category"></a>**Commons category (all its files)** starts with every file that is
+  directly in the category you enter in **Only files in category**, under **Filters**, as Commons has
+  it, including files that are not among the contest's files. Files in its subcategories are not taken, as with **Category within contest
+  files**. With **Either category** under **More category options**, the files of both categories are
+  taken; with the other options the second category filters them as it does for any source. A category
+  can give at most 100,000 files: the round's search for files stops with a message if it has more,
+  or if it has none. A category that only redirects to another one (it has {{Category redirect}}) is
+  read as it is, usually with no files: enter the category it redirects to. When you press **Save and find matching files**, the round's search for files
+  lists the category's files on Commons and checks each one as a [file list](#a-file-list)'s line is
+  checked, with the same filters, upload dates and conflicts of interest. Step 2 links the files
+  found, with their statuses, as for a file list: **Eligible**, **Not eligible** (marked deleted on
+  Commons, a filter, the upload dates) and **Not found** (a file the category lists but Commons no
+  longer has). Under the choice, **Also add these files to the contest's files** decides whether the
+  files from outside the contest join the contest's files ([what that does](#a-files-to-contest)).
+  **Distribute N new files** reads the category again, so files added to it on Commons since are
+  taken; files that left it stay in the round. **Count** counts only the files of the last read of
+  the category, so it may show fewer than **Distribute N new files** then takes.
 - **Previous round(s)** starts with the files of the earlier rounds you choose under it, with their
   vote filters and the cut (described below).
 - <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
@@ -81,8 +98,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   **Download the lines (CSV)**: each line's number, the
   name and file_id as entered, its outcome and status, and the title and page id found.
 
-  <a id="a-files-to-contest"></a>**Also add these files to the contest's files.** Under the list, and
-  under **Add extra files**, a box, unticked by default, decides where files from outside the contest
+  <a id="a-files-to-contest"></a>**Also add these files to the contest's files.** Under the list, under
+  **Commons category (all its files)**, and under **Add extra files**, a box, unticked by default, decides where files from outside the contest
   end up. Unticked, the files the round takes stay the round's only, as before. Ticked, they also join
   the contest's files once the round's search for files takes them, as an import adds files: the
   contest files page and its counts show them, and other rounds that take all contest files, or a
@@ -98,7 +115,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 The filters add up: a file must pass all applicable filters. Leave a filter at its default to not
 use it. Filters are optional with every source: a round for all contest files may use any of them
 (leaving out a category's files included) or none. Only a category the round takes its files from
-needs **Category within contest files** as its source. **Add extra files** is a separate operation:
+needs **Category within contest files** (or **Commons category (all its files)**) as its source. **Add extra files** is a separate operation:
 its extra files follow the existing add-files rules rather than becoming the source list.
 
 **From earlier rounds**
@@ -315,6 +332,19 @@ When files are added to the contest after a round was created, or a file list is
 the round can take them. Open the round form: the box **Distribute N new files** is there, and
 **Count** shows how many files the round would take. Tick the box and press **Save** to start the
 distribution of these files to the round's jurors, by the same filters as before.
+
+A round whose source is a [Commons category](#a-commons-category) reads the category on Commons again
+each time: **Distribute N new files**, and **Find the matching files again** on the Rounds page, save
+a new reading of the category and add its eligible files that the round doesn't have yet. Files that
+left the category since stay in the round. The round keeps its choice of **Also add these files to the
+contest's files**, as made when the round was saved or its filters last re-applied: if it was ticked,
+the new files from outside the contest join the contest's files too. **Count** doesn't ask Commons: once the
+category is read, it counts the files of that reading and says when it was, so it may show fewer files than the
+distribution then takes; while a new reading is under way, or after it failed, it says so instead. Meanwhile the
+round's pages keep showing the last reading's files and lines, with the new reading's state; a failed one says why,
+and **Retry** beside the round's job status (for its admins) reads the category again. After a change of the round's
+categories (re-applying its filters), the pages show only the new reading's state until it succeeds, never the old
+category's files as the new one's.
 
 The round keeps its own settings. For example, a next round whose files were taken from this
 round by its score keeps the rule it started with.
