@@ -847,13 +847,27 @@ class RoundController @Inject() (
                 worstMark = if (editForm.worstMarkShown) round.worstMark else stored.worstMark))
               val saved =
                 try Right(WriteTx.write { implicit s =>
-                  Round.lock(Seq(roundId))
-                  // while a change of its files or jurors per file is half applied (R4, R5): only the settings its
-                  // Retry reads are refused, so that it can finish it (decision Q2 of 2026-11-30). Of this save's,
-                  // "Leave out conflicts of interest" (in the settings hash); the name, rating, track, directions,
-                  // note and deadline save normally (read under the round's lock)
+                  // a changed score rule is read by the rounds taking this round's files (their settings hash,
+                  // RoundService.distributionSettings): locked too, in id order, to read their half-applied changes
+                  val ruleChanged = edited.averageRule != stored.averageRule
+                  val takers = if (!ruleChanged) Nil
+                    else services.RoundLineage.links(stored, Round.findByContest(stored.contestId)).next.flatMap(_.id)
+                  Round.lock((roundId +: takers).distinct.sorted)
+                  // while a change of files or jurors per file is half applied (R4, R5): only the settings its Retry
+                  // reads are refused, so that it can finish it (decision Q2 of 2026-11-30), and the whole save with
+                  // them. Of this save's: "Leave out conflicts of interest" (in the round's settings hash), and the
+                  // score rule (in the hash of a round taking its files); the name, rating, track, directions, note
+                  // and deadline save normally (read under the rounds' locks)
                   if (Round.findById(roundId).exists(_.excludeCoi) != round.excludeCoi)
-                    RoundJobGate.requireNotHalfApplied(stored)
+                    RoundJobGate.halfApplied(roundId).foreach(_ => throw RoundDistributionHandler.ExcludeRoundsRefused(
+                      RoundDistributionHandler.ExcludeRoundsRefusal(RoundController.HalfAppliedCoiKey,
+                        Seq(stored.number.toString)), s"round $roundId: its conflicts setting, while half applied"))
+                  takers.find(RoundJobGate.halfApplied(_).isDefined).flatMap(Round.findById(_)).foreach { taker =>
+                    throw RoundDistributionHandler.ExcludeRoundsRefused(
+                      RoundDistributionHandler.ExcludeRoundsRefusal(RoundController.HalfAppliedScoreRuleKey,
+                        Seq(stored.number.toString, taker.number.toString)),
+                      s"round $roundId: its score rule, while round ${taker.getId} taking its files is half applied")
+                  }
                   RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit) {
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
@@ -923,11 +937,8 @@ class RoundController @Inject() (
                     case _ => flashing()
                   }
                 } catch {
-                  // a change of its files or jurors per file half applied (decision Q2): the edit is saved, its
-                  // new files and pasted list are refused with the key
-                  case refused: RoundDistributionHandler.ExcludeRoundsRefused
-                      if RoundJobGate.HalfAppliedKeys(refused.refusal.key) =>
-                    flashing("error" -> messagesApi.preferred(request)(refused.refusal.key, refused.refusal.args: _*))
+                  // a change of its files or jurors per file half applied (decision Q2) among them: the edit saved,
+                  // the form again, its list kept, headed "Round N is saved. Its new files weren't distributed:"
                   case NonFatal(e) =>
                     failed(Round.findById(roundId).getOrElse(round), "round.distribute.failed",
                       "round.distribute.failed.reference", e, s"Round $roundId: could not start distributing new files",
@@ -1647,6 +1658,16 @@ object RoundController {
 
   /** A rating type change refused: the round left its setup meanwhile (#184). */
   val RatesLockedKey = "round.rates.locked"
+
+  /** A save changing "Leave out conflicts of interest" while a change of the round's files or jurors per file is half
+    * applied (decision Q2): refused as a whole, since its Retry reads that setting.
+    */
+  val HalfAppliedCoiKey = "round.half.applied.coi"
+
+  /** A save changing the score rule while a round taking the round's files has a half-applied change (decision Q2):
+    * refused as a whole, since that round's Retry reads the rule (its settings hash).
+    */
+  val HalfAppliedScoreRuleKey = "round.half.applied.score.rule"
 
   /** A round form's page: never stored by the browser, so Back asks the server again (the
     * new-round form's history entry then resolves its token, [[RoundController.editRound]]).

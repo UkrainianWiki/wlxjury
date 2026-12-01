@@ -849,6 +849,10 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (noReason === RoundMembershipService.Refused(RoundMembershipHandler.ReasonKey)) and
         (abandoned must beAnInstanceOf[RoundMembershipService.Started]) and (job.status === JobStatus.Cancelled) and
         (RoundMembershipHandler.stateOf(job).abandonedBy === root.id) and
+        // its lists trimmed to their counts, as at Done
+        (RoundMembershipHandler.stateOf(job).removals.ids must beEmpty) and
+        (RoundMembershipHandler.stateOf(job).removals.count === 4L) and
+        (RoundMembershipHandler.stateOf(job).unvotedAtCommit.ids must beEmpty) and
         (RoundMembershipHandler.halfApplied(r) must beNone) and (sourceDq(r) === leftBefore) and (leftBefore must not(beEmpty)) and
         (changes(r).last === ((ContestChangeJdbc.RoundFiltersReapplied, Some(RoundChanges.Path.SourceEditAbandoned),
           Some("Settings changed")))) and

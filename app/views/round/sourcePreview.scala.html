@@ -76,8 +76,9 @@
                                 <li data-page-id="@image.pageId"><a href="@Global.commonsPageUrl(image)" target="_blank" rel="noopener">@image.title</a></li>
                             }
                             </ul>
+                            @* fewer listed than counted: past the list's length, or no longer in the tool *@
                             @if(c.votedAfterCheck > v.votedAfter.size) {
-                                <p class="mb-1" id="round-source-apply-voted-after-first">@Messages("round.source.preview.first", v.votedAfter.size, c.votedAfterCheck)</p>
+                                <p class="mb-1" id="round-source-apply-voted-after-first">@Messages("round.source.apply.voted.after.listed", v.votedAfter.size, c.votedAfterCheck)</p>
                             }
                         }
                     }

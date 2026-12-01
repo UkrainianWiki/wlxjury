@@ -256,12 +256,18 @@
                             stored = editRoundForm("id").value.filter(_.nonEmpty).flatMap(_ => state.storedUpload))
 
                         @* for an existing round, saving it ticked disqualifies its conflicts of interest,
-                           their votes kept (RoundController.leaveOutConflicts): asked first when it has some *@
+                           their votes kept (RoundController.leaveOutConflicts): asked first when it has some.
+                           While a change of its files or jurors per file is half applied, read only (its Retry
+                           reads it; decision Q2), its stored value submitted, and said why *@
+                        @defining(state.sourceEdit.exists(_.isInstanceOf[controllers.SourceEditState.HalfApplied])) { coiHeld =>
                         @bs.checkbox(field = editRoundForm("excludeCoi"),
                             Symbol("_label") -> Messages("coi.exclude"),
-                            Symbol("_help") -> coi.fold("")(c => c.describe), Symbol("_helpTopic") -> "leave-out-conflicts",
+                            Symbol("readonly") -> coiHeld, Symbol("_locked") -> coiHeld,
+                            Symbol("_help") -> (if (coiHeld) Messages("round.half.applied.coi.locked") else coi.fold("")(c => c.describe)),
+                            Symbol("_helpTopic") -> "leave-out-conflicts",
                             Symbol("data-coi-round-files") -> coi.fold(0)(_.toConfirm),
                             Symbol("data-coi-confirm") -> Messages("coi.exclude.confirm", coi.flatMap(_.inRound).getOrElse(0)))
+                        }
 
                         @* open when the form comes back with a list in it *@
                         @snippets.collapsible("round.extra.files", "headingAddFiles", "collapseAddFiles",

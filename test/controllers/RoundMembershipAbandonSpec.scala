@@ -3,6 +3,7 @@ package controllers
 import controllers.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.Image
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -63,10 +64,10 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
     Fixture(c, other, round, root, sa)
   }
 
-  /** A `kind` job of the round as stored: a source edit's state saved (`committed`) or not. */
+  /** A `kind` job of the round (or of `round`) as stored: a source edit's state saved (`committed`) or not. */
   private def job(f: Fixture, kind: String = RoundMembershipHandler.Kind, status: String = JobStatus.Failed,
-      committed: Boolean = true): Long = DB.localTx { implicit s =>
-    val r = f.round.getId
+      committed: Boolean = true, round: Long = 0L): Long = DB.localTx { implicit s =>
+    val r = if (round > 0) round else f.round.getId
     val state = s"""{"phase": "remove", "committed": $committed, "sourceVersion": 999999}"""
     val params = s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
@@ -192,37 +193,79 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
 
   "a half-applied round's form" should {
 
-    "refuse a change of what its Retry reads and a re-apply, saving nothing; save its name, refusing its new files" in {
+    /** The round form's save of `r`, as the contest's admin: its fields, `extra` replacing those it names. */
+    def save(app: Application, f: Fixture, r: Round, extra: (String, String)*): Future[Result] =
+      route(app, FakeRequest(POST, "/admin/rounds/save")
+        .withFormUrlEncodedBody((Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> "Renamed",
+          "contest" -> f.contest.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> r.rates.id.toString,
+          "minMpx" -> "", "minSize" -> "", "mediaType" -> "all").filterNot(b => extra.exists(_._1 == b._1)) ++ extra): _*)
+        .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
+        .withCSRFToken).get
+
+    "refuse as a whole a save changing what its Retry reads, and a re-apply; save its name, refusing its new files " +
+      "in the saved form; show the setting locked" in {
       testDbApp { app =>
         val f = setUp()
         job(f)
         val r = f.round
-        // the form's fields, `extra` replacing those it names
-        def save(extra: (String, String)*) = route(app, FakeRequest(POST, "/admin/rounds/save")
-          .withFormUrlEncodedBody((Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> "Renamed",
-            "contest" -> f.contest.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> r.rates.id.toString,
-            "minMpx" -> "", "minSize" -> "", "mediaType" -> "all").filterNot(b => extra.exists(_._1 == b._1)) ++ extra): _*)
-          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
-          .withCSRFToken).get
         val before = changeCount
-        val coi = save("excludeCoi" -> "true")
+        val coi = save(app, f, r, "excludeCoi" -> "true")
         val coiCode = status(coi)
-        val reapplied = save("reapply" -> "true")
+        val reapplied = save(app, f, r, "reapply" -> "true")
         val reappliedCode = status(reapplied)
         val nothingSaved = (Round.findById(r.getId).map(x => (x.name, x.excludeCoi)) must beSome((Some("Open"), false))) and
           (changeCount === before)
         // the name alone: saved, as the directions, note and deadline would be
-        val renamed = save()
+        val renamed = save(app, f, r)
         val renamedCode = status(renamed)
         val nameSaved = Round.findById(r.getId).flatMap(_.name)
-        // with "Distribute new files": the edit saved, the distribution refused with the key
-        val distributed = save("name" -> "Renamed again", "newImages" -> "true")
-        (coiCode === BAD_REQUEST) and (contentAsString(coi) must contain("is half applied")) and
+        val afterRename = changeCount
+        // with "Distribute new files": the edit saved, the form again saying its new files weren't distributed, why
+        val distributed = save(app, f, r, "name" -> "Renamed again", "newImages" -> "true")
+        val distributedPage = contentAsString(distributed)
+        // the edit page: the checkbox locked, read only, with why
+        val page = Jsoup.parse(contentAsString(route(app, FakeRequest(GET,
+          s"/admin/rounds/edit?id=${r.getId}&contestId=${f.contest}").withSession(Secured.UserName -> "admin@example.com",
+          Secured.CurrentContestId -> f.contest.toString).withCSRFToken).get))
+        val box = page.getElementById("excludeCoi")
+        (coiCode === BAD_REQUEST) and (contentAsString(coi) must contain("Nothing was saved: ")) and
+          (contentAsString(coi) must contain("is half applied, since its Retry reads that setting")) and
           (reappliedCode === BAD_REQUEST) and (contentAsString(reapplied) must contain("is half applied")) and
           nothingSaved and (renamedCode === SEE_OTHER) and (nameSaved must beSome("Renamed")) and
-          (flash(renamed).get("error") must beNone) and (changeCount === before + 1) and
-          (status(distributed) === SEE_OTHER) and (flash(distributed).get("error") must beSome(contain("is half applied"))) and
-          (Round.findById(r.getId).flatMap(_.name) must beSome("Renamed again"))
+          (flash(renamed).get("error") must beNone) and (afterRename === before + 1) and
+          (status(distributed) === BAD_REQUEST) and (distributedPage must contain(s"Round ${r.number} is saved. Its new files weren")) and
+          (distributedPage must contain("is half applied")) and
+          (Round.findById(r.getId).flatMap(_.name) must beSome("Renamed again")) and
+          (box.hasAttr("disabled") must beTrue) and (box.hasAttr("checked") must beFalse) and
+          (page.text must contain("its Retry reads this setting"))
+      }
+    }
+
+    "refuse as a whole a change of the score rule of a round whose files it takes, naming it; save the rest" in {
+      testDbApp { app =>
+        val f = setUp()
+        val juror = User.findByEmail("juror@example.com").head
+        val service = TestRoundServices.roundService()
+        val first = service.createNewRound(Round(None, 0, Some("Rated"), f.contest, active = true,
+          rates = Round.ratesById(5)), Seq(juror.getId))
+        val taking = service.createNewRound(Round(None, 0, Some("Taking"), f.contest, active = true,
+          rates = Round.ratesById(5), previous = Some(first.getId.toString)), Seq(juror.getId))
+        val stored = Round.findById(first.getId).get
+        val other = if (stored.averageRule.param == "sum") "rated" else "sum"
+        def ruleSave(rule: String, name: String) = save(app, f, stored, "name" -> name, "averageRule" -> rule)
+        // the round taking its files has a half-applied change
+        job(f, round = taking.getId)
+        val before = changeCount
+        val refused = ruleSave(other, "Renamed")
+        val refusedCode = status(refused)
+        val kept = Round.findById(first.getId).map(x => (x.name, x.averageRule.param))
+        // its rule as it is: saved
+        val same = ruleSave(stored.averageRule.param, "Renamed")
+        (refusedCode === BAD_REQUEST) and
+          (contentAsString(refused) must contain(s"round ${taking.number} takes round ${stored.number}")) and
+          (kept must beSome((Some("Rated"), stored.averageRule.param))) and
+          (status(same) === SEE_OTHER) and (Round.findById(first.getId).flatMap(_.name) must beSome("Renamed")) and
+          (changeCount === before + 1)
       }
     }
   }

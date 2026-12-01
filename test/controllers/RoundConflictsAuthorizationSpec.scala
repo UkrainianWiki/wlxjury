@@ -266,6 +266,24 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
       }
     }
 
+    "be refused while a change of its files or jurors per file is half applied (Q2), saying so, nothing written" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        status(post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1")) === SEE_OTHER
+        // a source edit failed after saving its change: its Retry would undo a requalify or a disqualify
+        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${services.distribution.RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
+            ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""},
+            '{"phase": "remove", "committed": true}')""".update())
+        val more = post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "2")
+        val back = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
+        forall(Seq(more, back))(res => (status(res) === SEE_OTHER) and (redirectLocation(res) must beSome(page(r))) and
+          (flash(res).get("error") must beSome(contain("is half applied")))) and
+          (disqualified(round) === Seq(1L)) and (voted(round) === Set(2L, 3L))
+      }
+    }
+
     "refuse a requalify without a known reason, and an empty selection" in {
       testDbApp { app =>
         val (round, _) = setUp()

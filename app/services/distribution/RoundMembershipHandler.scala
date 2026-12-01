@@ -68,8 +68,8 @@ object MembershipBefore {
   *                      [[SourcePreview.Stale]] keys (never empty)
   * @param unvotedAtCommit the removals with no work recorded at "commit" (the recheck's unvoted ones, which the
   *                      commit matched): a file of these with work under a "remove" window's lock got its first vote
-  *                      since, and stays whatever the voted choice (decision Q1). None: a job committed before this
-  *                      was kept, whose "remove" tells such a file by the window's own read before its lock
+  *                      since, and stays whatever the voted choice (decision Q1). No fallback for a job committed
+  *                      without it: R4 is first released in 26.11.18, with this field
   * @param votedAfter    the files [[MembershipCounts.votedAfterCheck]] counts: kept, listed in the job's result
   */
 final case class MembershipState(
@@ -88,7 +88,7 @@ final case class MembershipState(
     abandonedBy: Option[Long] = None,
     retriesAfterCommit: Int = 0,
     outOfDate: Option[Seq[String]] = None,
-    unvotedAtCommit: Option[Removals] = None,
+    unvotedAtCommit: Removals = Removals(),
     votedAfter: Removals = Removals()
 )
 
@@ -223,7 +223,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
 
   // ── hooks for tests ────────────────────────────────────────────────────────
 
-  /** Runs in a "remove" step's transaction after the window's plain read of the work, before the votes' lock. */
+  /** Runs in a "remove" step's transaction before the votes' lock: the window's removals. */
   protected def beforeLock(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Unit = ()
 
   /** Runs in a "remove" step's transaction, its votes locked, before its writes: the files that leave. */
@@ -410,7 +410,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     logger.info(s"Round $roundId: source edit job ${job.id} saved the change of preview ${pv.id} by user $by " +
       s"(source version ${version.getOrElse("-")})")
     remove(job, ctx, st.copy(phase = Phase.Remove, cursor = 0L, committed = true, sourceVersion = version,
-      unvotedAtCommit = Some(Removals().add(unvotedNow))), p)
+      unvotedAtCommit = Removals().add(unvotedNow)), p)
   }
 
   /** Whether the recheck's removals' work changed since it read them, and how: the removals (every one, its unvoted
@@ -446,7 +446,6 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       val set = removalSet(job.id, st.removals)
       val failing = cl.failing.filter(set.contains)
       val criteria = p.stored.hasCriteria
-      val plain = VoteJdbc.workRecorded(roundId, failing, criteria)
       beforeLock(roundId, failing)
       // the files in share mode, then their vote rows for update, by page and id (round → images → vote): a vote
       // landing now waits for this step; its work is read again under the lock
@@ -460,9 +459,9 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
         }
       val worked = VoteJdbc.workRecorded(roundId, failing, criteria)
       val disqualifyVoted = votedOf(job) == Voted.Disqualify
-      // first voted since the commit's recheck (decision Q1): it stays, whatever the voted choice. A job committed
-      // before the unvoted removals were kept: no work at this window's read before the lock
-      val unvotedThen: Long => Boolean = st.unvotedAtCommit.fold[Long => Boolean](f => !plain(f))(unvotedSet(job.id, _))
+      // first voted since the commit's recheck (decision Q1): it stays, whatever the voted choice. No fallback for a
+      // job committed without `unvotedAtCommit`: R4 is first released in 26.11.18, with it
+      val unvotedThen = unvotedSet(job.id, st.unvotedAtCommit)
       val votedAfter = failing.filter(f => worked(f) && unvotedThen(f)).toSet
       val leave = failing.filter(f => !worked(f) || (disqualifyVoted && !votedAfter.contains(f)))
       beforeRemove(roundId, leave)
@@ -517,7 +516,7 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       (if (followUp.isDefined) "; distributing new files next" else ""))
     val done = st.copy(phase = Phase.Done, frozen = Nil, recheck = st.recheck.copy(ranked = Nil, rankedPlain = Nil,
       rankedNoCoi = None, rankedUnknownPass = None), removals = Removals(count = st.removals.count),
-      unvotedAtCommit = st.unvotedAtCommit.map(u => Removals(count = u.count)))
+      unvotedAtCommit = Removals(count = st.unvotedAtCommit.count))
     StepResult.Done(Json.toJsObject(done), progress(done), followUp.map(_._1),
       onFollowUpQueued = s => followUp.foreach(f => Round.freeze(f._2)(s)))
   }
