@@ -1,16 +1,19 @@
-@(name: String, box: String, view: Option[controllers.RoundController.ToContestView], checked: Boolean, error: Option[String])(implicit messages: Messages)
+@(name: String, box: String, view: Option[controllers.RoundController.ToContestView], checked: Boolean, error: Option[String],
+        unless: Seq[String] = Nil, list: Option[String] = None)(implicit messages: Messages)
 @* Under an "Also add these files to the contest's files" box (`box`, its input's id; V123, the round editing workflow
    review's Q9): when ticking it would add files to the contest's files (the round's setting off, the contest's files
    not a category another contest uses too), "Yes, add them" (`name`), which says that this can't be undone and, when
    the contest's files would switch to its own file list, how many files it copies from which category. Shown and
    required only while the box is ticked (to-contest-confirm.js); without scripts always shown, the server asking for it
-   (RoundController.ToContestConfirmKey, `error`). For a shared category, a note that nothing would be added. *@
+   (RoundController.ToContestConfirmKey, `error`). For a shared category, a note that nothing would be added. The extra
+   files' confirmation: not while one of the boxes `unless` (the setting's, enabled) is ticked, nor while the list `list`
+   is empty, as the server asks it. *@
 @for(v <- view) {
     @if(v.shared) {
         <p class="form-text" id="@{box}-shared">@Messages("round.to.contest.shared.note")</p>
     }
     @if(v.asks) {
-        <div class="form-check mb-3 ms-4" id="@{name}_field" data-to-contest-confirm="@box"@if(error.isDefined) { data-to-contest-error}>
+        <div class="form-check mb-3 ms-4" id="@{name}_field" data-to-contest-confirm="@box"@if(unless.nonEmpty) { data-to-contest-unless="@unless.mkString(" ")"}@for(l <- list) { data-to-contest-list="@l"}@if(error.isDefined) { data-to-contest-error}>
             <input type="checkbox" class="form-check-input@if(error.isDefined) { is-invalid}" id="@name" name="@name" value="true"@if(checked) { checked}@if(error.isDefined) { aria-invalid="true" aria-describedby="@{name}-error"}>
             <label class="form-check-label" for="@name">@v.confirmText</label>
             @for(e <- error) {<div class="invalid-feedback d-block" id="@{name}-error">@e</div>}
