@@ -238,6 +238,20 @@ describe("a binary round, the juror's own large view of an unrated file", () => 
         expect(submits).toHaveLength(0);
         expect(navigations).toHaveLength(0);
     });
+
+    // the round's Directions dialog (snippets/roundDirections, round-directions.js): its keys are
+    // its own while it is open; Esc closes it, not the large view
+    test("no key votes or moves while a dialog is open, and they do again once it is closed", () => {
+        const dialog = document.createElement("dialog");
+        dialog.setAttribute("open", "");
+        document.body.appendChild(dialog);
+        ["space", "del", "esc", "down", "up", "home", "end"].forEach(key => press(key, dialog));
+        expect(submits).toHaveLength(0);
+        expect(navigations).toHaveLength(0);
+        dialog.remove();
+        press("space");
+        expectVote(1);
+    });
 });
 
 // The maintainer's notes of 2026-11-16: both buttons always, the file's vote pressed, a click on

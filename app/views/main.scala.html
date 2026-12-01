@@ -19,7 +19,8 @@
         commentsBy: Html = Html(""),
         commentsByName: Option[String] = None,
         roundFilter: Option[RoundsFilterBar] = None,
-        stickyBar: Boolean = false)(content: Html)(implicit messages: Messages, request: RequestHeader)
+        stickyBar: Boolean = false,
+        directions: Html = Html(""))(content: Html)(implicit messages: Messages, request: RequestHeader)
 @* `head`: the page's own scripts and styles (snippets.galleryScripts, tileVoteScripts,
    multiSelectScripts), after the navbar's region menu and pager scripts, which every page with
    a navbar may show. `commented`: the number of the list's files with comments, for the navbar's
@@ -28,7 +29,9 @@
    report: navbar.scala.html commentsMenu). `roundFilter`: the round statistics page's Status, Type
    and Order menus (navbar.scala.html). `stickyBar`: the navbar stays at the window's top from
    576 px wide (main.css wlx-topbar-sticky, topbar.js), on the galleries and lists; its script
-   before file-anchor.js, which reads the bar's height *@
+   before file-anchor.js, which reads the bar's height. `directions`: the round's Directions button and
+   its dialog (snippets/roundDirections, the galleries a juror votes in), in the navbar, with its
+   script *@
 @layout(Messages(title), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
         <script src="@routes.Assets.versioned("javascripts/region-menu.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/menu-fit.js")"></script>
@@ -38,11 +41,14 @@
         <script src="@routes.Assets.versioned("javascripts/topbar.js")"></script>
         }
         <script src="@routes.Assets.versioned("javascripts/file-anchor.js")"></script>
+        @if(directions.body.trim.nonEmpty) {
+        <script src="@routes.Assets.versioned("javascripts/round-directions.js")"></script>
+        }
         @head
 } {
         @navbar(title, user, asUserId, selectedRound, rounds, list, pager,
             contestId = contestId.orElse(selectedRound.map(_.contestId)), rates, filters, backHere, commented, commentsBy, commentsByName,
-            pagesInline = !gallery, roundFilter = roundFilter)
+            pagesInline = !gallery, roundFilter = roundFilter, directions = directions)
         @accountNoticeBar(user)
 
      <div class="container-fluid">

@@ -61,22 +61,15 @@
                     @* the viewed juror's name, beside their read-only vote: one juror's votes as the
                        organisers view them, whose list of votes has the juror; none without a name.
                        The comments' link after the vote: as many as the comments section shows *@
+                    @* the round's deadline and directions for jurors (V119), its coordinator note for the
+                       organisers: behind the row's last button, Directions (the maintainer's decision of
+                       2026-12-01: no section of the column) *@
                     @navigationButtons(user, list, hood, score, criteria, readOnly,
                         viewedJuror = Option.when(list.asUserId != 0 && list.asUserId != user.getId)(
                             votes.collectFirst { case (_, juror) if juror.id.contains(list.asUserId) => juror.fullname }).flatten
                             .filter(_.trim.nonEmpty),
-                        comments = comments.size)
-                    @* the round's deadline and directions for jurors (V119), its coordinator note for the
-                       organisers: a section of its own, only when the round has one of them; headed
-                       "Directions for jurors" when it has directions, else "About this round"; always
-                       open as rendered, its state never kept (an admin may change the directions while
-                       the jurors vote: none may miss them) *@
-                    @if(round.directions.nonEmpty || round.deadline.nonEmpty || (round.coordinatorNote.nonEmpty && user.canViewOrgInfo(round))) {
-                        @sideSection("large-round-details", if (round.directions.nonEmpty) "round.directions.heading" else "round.details.heading",
-                            open = true, remember = false) {
-                            @snippets.roundDetails(round, showNote = user.canViewOrgInfo(round), disclosure = false)
-                        }
-                    }
+                        comments = comments.size,
+                        directions = snippets.roundDirections(round, user.canViewOrgInfo(round), user.getId, "btn btn-outline-secondary btn-sm"))
                     @* under the stars, what they rate: the file's details, then the files after it *@
                     @sideSection("large-info", "large.file.info", open = true) {
                         @if(user.canViewOrgInfo(round)){
@@ -86,6 +79,8 @@
                         @fullSizeUrl(image, round)
                         @juryStat(votes, list, jurorCriteria)
                     }
+                    @* the Directions dialog's content, for a browser without scripts *@
+                    @snippets.roundDirectionsNoScript(round, showNote = user.canViewOrgInfo(round))
                     @thumbsBar(list, hood, commentCounts)
                     @* the sections' stored states, before the column is painted (large-sections.js): the one
                        inline script besides the layout's theme script. Chrome paints frames before
