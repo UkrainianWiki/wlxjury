@@ -14,7 +14,8 @@
    changes an untouched prefill as the previous rounds change. A typed value is never replaced. *@
 @locked = @{ !lock.editable }
 @maxField = @{ form(controllers.RatingChoice.MaxRateField) }
-@prefilled = @{ !locked && maxField.value.isEmpty }
+@* not over a refused value: a box with an error shows what was posted *@
+@prefilled = @{ !locked && maxField.value.isEmpty && maxField.errors.isEmpty }
 @previousJson = @{ Option.when(!locked && previousMaxes.nonEmpty)(
     play.api.libs.json.Json.stringify(play.api.libs.json.Json.toJson(previousMaxes.map { case (id, max) => id.toString -> max }))) }
 @bs.select(form(controllers.RatingChoice.VoteTypeField),
