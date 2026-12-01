@@ -790,7 +790,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (page.select("input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
           (max.attr("value") === "7") and (max.hasAttr("readonly") must beTrue) and (max.hasAttr("disabled") must beFalse) and
           (max.hasClass("wlx-locked") must beTrue) and
-          (page.select("#voteType_help").text must startWith("The vote type and the highest rate can be changed only while")) and
+          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round 2 takes this round’s files.") and
           (status(other) === SEE_OTHER) and (Round.findById(round.getId).get.rates.id === 7)
       }
     }
@@ -851,6 +851,19 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (box(Seq(three, ten, yesNo)) === (("10", true, "10"))) and
           (map === play.api.libs.json.Json.obj(ten.getId.toString -> 10, three.getId.toString -> 3)) and
           (page(Nil).select("input#maxRate").attr("data-default-max") === "5")
+      }
+    }
+
+    "refuse a locked rating's change with its reason, then \"Nothing was saved.\" (2026-12-01)" in {
+      testDbApp { implicit app =>
+        implicit val messages: play.api.i18n.Messages =
+          app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        (RoundEditState.refusalText(RoundController.RatesLockedKey, Seq(RoundEditState.RatesLockedTakenKey, "2")) ===
+          "The vote type and the highest rate can’t change: round 2 takes this round’s files. Nothing was saved.") and
+          (RoundEditState.refusalText(RoundController.RatesLockedKey, Seq(RoundEditState.RatesLockedDistributedKey)) ===
+            "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round. Nothing was saved.") and
+          // another refusal: its own arguments
+          (RoundEditState.refusalText("round.distribute.running", Seq("4")) === messages("round.distribute.running", "4"))
       }
     }
 

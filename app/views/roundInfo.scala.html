@@ -146,7 +146,7 @@
         @group("rating", ratingAction) {
             @for(f <- RoundInfoRows.Rating if RoundInfoRows.shown(f, info, snap)) {
                 @f match {
-                    case "rates" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && round.isRated && !edit.rates.editable) {@note(f, edit.rates.text, locked = true)}} }
+                    case "rates" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.rates.editable) {@note(f, edit.rates.text, locked = true)}} }
                     case "averageRule" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.scoreRule.editable) {@note(f, edit.scoreRule.text, locked = true)}} }
                     case "worstMark" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.worstMark.editable) {@note(f, edit.worstMark.text, locked = false)}} }
                     case "criteria" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.criteria.editable) {@note(f, edit.criteria.text, locked = true)}} }

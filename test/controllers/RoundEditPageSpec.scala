@@ -127,7 +127,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val byNumber = Round.findByContest(contest.getId).map(r => r.number -> r).toMap
         Seq(1L, 2L, 3L).map(n => shown(byNumber(n))) must_== Seq(("binary", ""), ("comments", ""), ("rated", "5"))
         form.select("input#maxRate[type=number][min=3][max=20][step=1]").size must_== 1
-        form.select("label[for=maxRate]").text must_== "Rate from 1 to"
+        form.select("label[for=maxRate]").text must_== "Highest rate"
         forall(Seq(form, list))(_.text must not(contain("+/-")).and(not(contain("1-0 rating"))))
         // the labels are the message keys', in the page's language
         options(page(formUrl, "uk")) must_== Seq("Лише коментарі", "Так/Ні", "Оцінка")
@@ -529,7 +529,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         doc.select("select[multiple]:not([data-wlx-locked])").asScala.map(_.id).toSeq === Seq("jurors")
 
         (doc.getElementById("voteType").hasClass("wlx-locked") must beTrue) and
-          (doc.select("#voteType_help").text must startWith("The vote type and the highest rate can be changed only while")) and
+          (doc.select("#voteType_help").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
           (doc.getElementById("maxRate").hasClass("wlx-locked") must beTrue) and
           (doc.getElementById("maxRate").hasAttr("readonly") must beTrue) and
           (doc.getElementById("distribution").hasClass("wlx-locked") must beTrue) and

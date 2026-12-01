@@ -246,7 +246,7 @@ describe("the vote type and the highest rate (2026-12-01)", () => {
             <div class="row mb-3" id="maxRate_field">
               <input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1" value="${max}"${locked ? " readonly" : ""}
                 aria-describedby="maxRate_help">
-              <div class="form-text" id="maxRate_help">A number from 3 to 20, for the vote type Rating only.</div>
+              <div class="form-text" id="maxRate_help">Rates go from 1 to this number (3–20).</div>
             </div>
             ${criteria ? `<div id="round-criteria"><select name="criteria[0]"><option value=""></option><option value="6">Technical quality</option></select></div>
             <div id="round-worst-mark"><input type="hidden" name="worstMarkShown" value="true">

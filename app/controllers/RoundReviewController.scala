@@ -251,6 +251,8 @@ class RoundReviewController @Inject() (
     val roundJurors = User.distributionJurors(round.getId).sortBy(_.getId)
     val contestJurors = if (ready) User.loadJurors(round.contestId).filter(_.deletedAt.isEmpty) else Nil
     val chosen = if (roundJurors.nonEmpty) roundJurors.flatMap(_.id) else contestJurors.flatMap(_.id)
+    val contestRounds = Round.findByContest(round.contestId)
+    val ratesEditable = ready && !RoundImageJdbc.hasVotes(round.getId) && !RoundController.takenFrom(round.getId, contestRounds)
     // the images that passed the filters, and per place: only once the fill ended
     val places = if (!ready) None else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
       case (scheme, counts) => (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
@@ -267,8 +269,12 @@ class RoundReviewController @Inject() (
       roundJurors = roundJurors,
       contestJurors = contestJurors,
       jurorsEditable = ready && !RoundImageJdbc.hasVotes(round.getId),
-      ratesEditable = ready && !RoundImageJdbc.hasVotes(round.getId) &&
-        !RoundController.takenFrom(round.getId, Round.findByContest(round.contestId)),
+      ratesEditable = ratesEditable,
+      // locked: why, as the round form and Round info say it (RoundEditState.ratesReason), its facts read only then
+      ratesLock = if (!ready || ratesEditable) SettingLock.Editable
+        else RoundEditState.ratesLockReason(round, contestRounds)(scalikejdbc.AutoSession) match {
+          case (key, args) => SettingLock.Locked(key, args)
+        },
       prevChanged = ready && RoundService.prevChanged(round),
       reapplyUnfinished = reapplyUnfinished(round, job),
       form = distributeForm.fill(DistributeChoice(jurorsShown = true, chosen.map(_.toString),
@@ -278,7 +284,7 @@ class RoundReviewController @Inject() (
         criteriaShown = true, worstMark = round.worstMark, worstMarkShown = true,
         ratingSignature = Some(RoundService.ratingSignature(round, criterionIds)))),
       criteria = db.scalikejdbc.CriterionJdbc.all(),
-      scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, Round.findByContest(round.contestId)),
+      scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, contestRounds),
       // being set up: step 3's heading and the step bar
       nextStep = RoundNextStep.of(round, job, inCount),
       // the highest rate's prefill: 5, or its previous rounds' largest rated one
@@ -348,7 +354,7 @@ class RoundReviewController @Inject() (
             case RoundService.ReviewDistribution.Running(_) =>
               back.flashing("error" -> messages("round.distribute.running", round.number))
             case RoundService.ReviewDistribution.Refused(key, args) =>
-              back.flashing("error" -> messages(key, args: _*))
+              back.flashing("error" -> RoundEditState.refusalText(key, args)(messages))
             case RoundService.ReviewDistribution.NotInReview =>
               back.flashing("error" -> messages("round.review.distribute.not.in.review", round.number))
           }
@@ -581,6 +587,8 @@ final case class JurorsFormView(
     contestJurors: Seq[User],
     jurorsEditable: Boolean,
     ratesEditable: Boolean,
+    /** The rating's lock, with its reason when locked (RoundEditState.ratesReason). */
+    ratesLock: SettingLock = SettingLock.Editable,
     criteria: Seq[org.intracer.wmua.Criterion],
     scoreRuleWarning: Option[RoundController.ScoreRuleWarning],
     prevChanged: Boolean,

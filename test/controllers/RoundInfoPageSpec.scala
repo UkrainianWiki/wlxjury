@@ -186,6 +186,20 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "say why the rating can't change, for a yes/no round too: the first reason that holds (2026-12-01)" in {
+      testDbApp { app =>
+        val f = setUp()
+        // a yes/no round stopped after its distribution, and the rated running one: distributed
+        val yesNo = page(app, "admin@example.com", info(f.legacy))
+        val rated = page(app, "admin@example.com", info(f.running))
+        (f.legacy.rates === Round.binaryRound) and
+          (yesNo.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
+          (rated.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
+          // a round being set up: editable, no reason
+          (page(app, "admin@example.com", info(f.setUp)).select("#round-info-rates-note").size === 0)
+      }
+    }
+
     "say why conflicts of interest can't change while a change to the round is half applied" in {
       testDbApp { app =>
         val f = setUp()

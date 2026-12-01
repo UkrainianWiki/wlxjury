@@ -26,7 +26,7 @@ test.describe(() => {
   async function openCriteria(page, fixture) {
     await openJurors(page, fixture);
     await page.getByLabel('Vote type').selectOption('rated');
-    await page.getByLabel('Rate from 1 to').fill('10');
+    await page.getByLabel('Highest rate').fill('10');
     const heading = page.locator('#headingCriteria a.wlx-card-toggle');
     if ((await heading.getAttribute('aria-expanded')) !== 'true') await heading.click();
     await expect(page.locator('#collapseCriteria')).toHaveClass(/\bshow\b/);
@@ -108,7 +108,7 @@ test.describe(() => {
   test('the highest rate shows for Rating only, with the criteria and the worst mark, and is sent', { tag: '@A-01' }, async ({ page, fixture }) => {
     await openJurors(page, fixture);
     const voteType = page.getByLabel('Vote type');
-    const max = page.getByRole('spinbutton', { name: 'Rate from 1 to' });
+    const max = page.getByRole('spinbutton', { name: 'Highest rate' });
     // a new round is yes/no: no box, no criteria, no worst mark
     await expect(voteType).toHaveValue('binary');
     await expect(max).toBeHidden();
@@ -118,7 +118,10 @@ test.describe(() => {
     await expect(max).toBeVisible();
     await expect(max).toHaveAttribute('min', '3');
     await expect(max).toHaveAttribute('max', '20');
-    await expect(max).toHaveAccessibleDescription(/A number from 3 to 20/);
+    await expect(max).toHaveAccessibleDescription('Rates go from 1 to this number (3–20).');
+    // the steppers sit at the box's end: the browsers draw them inside the padding, so the end padding is small
+    // (main.css .wlx-max-rate; Bootstrap's .75rem left a gap, the maintainer's test of 2026-12-01)
+    expect(await max.evaluate((el) => parseFloat(getComputedStyle(el).paddingInlineEnd))).toBeLessThanOrEqual(4);
     await expect(page.locator('#round-criteria')).toBeVisible();
     await expect(page.locator('#round-worst-mark')).toBeVisible();
     // prefilled with 5 (no rated previous round; the maintainer's decision of 2026-12-01); the browser's stepper
@@ -151,12 +154,12 @@ test.describe(() => {
   test.describe('without script', () => {
     test.use({ javaScriptEnabled: false });
 
-    test("show the highest rate's box for every vote type, saying it is for Rating", { tag: '@A-01' }, async ({ page, fixture }) => {
+    test("show the highest rate's box for every vote type, with its help", { tag: '@A-01' }, async ({ page, fixture }) => {
       await openJurors(page, fixture);
       await expect(page.getByLabel('Vote type')).toHaveValue('binary');
-      const max = page.getByRole('spinbutton', { name: 'Rate from 1 to' });
+      const max = page.getByRole('spinbutton', { name: 'Highest rate' });
       await expect(max).toBeVisible();
-      await expect(max).toHaveAccessibleDescription('A number from 3 to 20, for the vote type Rating only.');
+      await expect(max).toHaveAccessibleDescription('Rates go from 1 to this number (3–20).');
     });
 
     test('show all ten selects and no add button', { tag: '@A-01' }, async ({ page, fixture }) => {

@@ -5,7 +5,7 @@ import play.api.data.FormError
 import play.api.data.format.Formatter
 
 /** A round's rating as the round form and the jurors form choose it (the maintainer's decision of 2026-12-01): a vote
-  * type (`voteType`: comments only, yes/no, rating) and, for a rating, its highest rate (`maxRate`, "Rate from 1 to N",
+  * type (`voteType`: comments only, yes/no, rating) and, for a rating, its highest rate (`maxRate`, "Highest rate",
   * an `<input type="number">`), instead of one select of every rating. The stored model is unchanged: the two map to
   * the rates id ([[Round.rates]]: 0 comments only, 1 yes/no, N a 1-N rating) here, and back for display.
   *

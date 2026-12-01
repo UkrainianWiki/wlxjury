@@ -121,7 +121,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
           // the round's yes/no rating as the form shows it: the vote type, the box's prefill (2026-12-01)
           (page.select("select#voteType option[selected]").attr("value") === "binary") and
           (page.select("input#maxRate").attr("value") === "5") and (page.select("input#maxRate[data-prefilled]").size === 1) and
-          (page.select("label[for=maxRate]").text === "Rate from 1 to") and
+          (page.select("label[for=maxRate]").text === "Highest rate") and
           (resultStatus === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (saved.rates.id === 5) and (saved.averageRule.param === "sum")
       }(Map("jobs.mode" -> "inline"))
@@ -248,7 +248,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
           (status(result) === BAD_REQUEST) and (page.select("#maxRate_error_0").text === error) and
             (page.select("#round-jurors-errors[role=alert] h2").text ===
               "Nothing was distributed. Correct the following, then distribute again:") and
-            (page.select("#round-jurors-errors li a[href=#maxRate_field]").text === "Rate from 1 to") and
+            (page.select("#round-jurors-errors li a[href=#maxRate_field]").text === "Highest rate") and
             (page.select("#round-jurors-errors li").text must contain(error)) and
             (box.attr("aria-describedby").split(" ").toSeq must contain("maxRate_help", "maxRate_error_0")) and
             (box.attr("aria-invalid") === "true") and (box.attr("value") === max.headOption.fold("")(_._2)) and
@@ -289,7 +289,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
           (page.select("#round-jurors-form input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
           (box.attr("value") === "7") and (box.hasAttr("readonly") must beTrue) and (box.hasAttr("disabled") must beFalse) and
           (box.hasClass("wlx-locked") must beTrue) and
-          (page.select("#voteType_help").text must startWith("The vote type and the highest rate can be changed only while"))
+          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round 2 takes this round’s files.")
       }
     }
 
@@ -311,6 +311,37 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
             (box.hasAttr("data-prefilled") must beTrue)
         }
       }
+    }
+
+    "say why the rating is locked, and refuse a change with that reason: a later round, files given out (2026-12-01)" in {
+      testDbAppWith() { app =>
+        def page(r: Round) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
+        def refused(r: Round, juror: User) = post(app, "admin@example.com", distribute(r.getId), "jurorsShown" -> "true",
+          "jurors[0]" -> juror.getId.toString, "voteType" -> "rated", "maxRate" -> "7")
+        val taken = "The vote type and the highest rate can’t change: round 2 takes this round’s files."
+        val given = "The vote type and the highest rate can’t change: some of the round’s files were already given to " +
+          "jurors by a distribution that didn’t finish."
+        // row 2: a later round takes its files
+        val (round, jurors) = setUp()
+        roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
+        val takenPage = page(round)
+        val takenRefusal = refused(round, jurors.head)
+        val takenFlash = flash(takenRefusal).get("error")
+        val takenRates = Round.findById(round.getId).get.rates
+        // row 4: in review with a vote row (a distribution that didn't finish)
+        SharedTestDb.truncateAll()
+        val (other, otherJurors) = setUp()
+        // its juror given a file (the page then has no juror picker: the form posts the rating alone)
+        other.addUsers(Seq(RoundUser(other.getId, otherJurors.head.getId, "jury", active = true)))
+        VoteJdbc.create(1L, 0, otherJurors.head.getId, other.getId)
+        val givenPage = page(other)
+        val givenFlash = flash(post(app, "admin@example.com", distribute(other.getId), "voteType" -> "rated",
+          "maxRate" -> "7")).get("error")
+        (takenPage.select("#voteType_help").text === taken) and (takenFlash must beSome(s"$taken Nothing was saved.")) and
+          (takenRates === round.rates) and
+          (givenPage.select("#voteType_help").text === given) and (givenFlash must beSome(s"$given Nothing was saved.")) and
+          (Round.findById(other.getId).get.rates === other.rates)
+      }(Map("jobs.mode" -> "inline"))
     }
 
     "refuse a bad rating with a flash, not the form again, once the rating is locked (2026-12-01)" in {
