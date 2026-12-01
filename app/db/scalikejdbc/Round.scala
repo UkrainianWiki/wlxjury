@@ -872,16 +872,17 @@ object Round extends RoundRepo with CRUDMapper[Round] {
         if (nowOpen) ContestChangeJdbc.RoundJurorReopened else ContestChangeJdbc.RoundJurorStopped, Seq(id), by)
     // by an account that doesn't judge it (a juror's entry says it already): its state, from and
     // to, in the round's settings log (RoundChanges); nothing if nothing changed. Held by a job of its own
-    // (F11): requested during the job, with the state it takes when the job ends
+    // (F11): requested during the job, with the state it takes when the job ends, from and to as read back
+    // after the update; logged also beside a juror's entry, which doesn't say it was saved for the job's end
     val path = (heldOpen.isDefined, active) match {
       case (true, true)   => RoundChanges.Path.StartDuringJob
       case (true, false)  => RoundChanges.Path.StopDuringJob
       case (false, true)  => RoundChanges.Path.Start
       case (false, false) => RoundChanges.Path.Stop
     }
-    val whenJobEnds = heldOpen.filter(_ != active).map(was =>
-      (ActiveWhenJobEndsField, play.api.libs.json.JsBoolean(was), play.api.libs.json.JsBoolean(active)))
-    if (jurorChanges.isEmpty)
+    val whenJobEnds = for (was <- heldOpen; now <- heldByJob(Seq(id)).get(id) if now != was)
+      yield (ActiveWhenJobEndsField, play.api.libs.json.JsBoolean(was), play.api.libs.json.JsBoolean(now))
+    if (jurorChanges.isEmpty || heldOpen.isDefined)
       for ((_, b) <- before; (round, after) <- RoundChanges.snapshot(id))
         RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), round, after, by, path, actions = whenJobEnds.toSeq)
     // After the update, and read as of then: see ImageJdbc.lockOpenRoundsOf

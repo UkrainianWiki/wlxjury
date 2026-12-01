@@ -11,17 +11,20 @@ import services.jobs.{Job, JobJdbc}
   * action for that state (Stop, or Start), which is saved for the job's end ([[Round.setActiveOutcome]]), and a line
   * saying what happens when the job ends.
   *
-  * @param job  the job holding the round
-  * @param open the round opens to its jurors when the job ends (`active_before_freeze`: open when the job froze it,
-  *             or started since)
+  * @param job       the job holding the round
+  * @param open      the round opens to its jurors when the job ends (`active_before_freeze`: open when the job froze
+  *                  it, or started since)
+  * @param savedStop the latest start or stop saved while the job holds it was a Stop ("will be stopped", not "will
+  *                  stay stopped")
   */
-final case class RoundJobHold(job: Job, open: Boolean) {
+final case class RoundJobHold(job: Job, open: Boolean, savedStop: Boolean = false) {
 
   /** The Rounds page's state, with [[whatKey]]'s text as its argument. */
   def stateKey: String = if (open) RoundJobHold.PausedKey else RoundJobHold.StoppedKey
 
   /** What happens when the job ends. */
-  def afterKey: String = if (open) RoundJobHold.AfterOpenKey else RoundJobHold.AfterStoppedKey
+  def afterKey: String =
+    if (open) RoundJobHold.AfterOpenKey else if (savedStop) RoundJobHold.AfterStoppedKey else RoundJobHold.AfterStaysStoppedKey
 
   /** What the job does, a clause ("a juror is being added"). */
   def whatKey: String = RoundJobHold.whatKey(job)
@@ -33,6 +36,12 @@ object RoundJobHold {
   val StoppedKey = "round.held.stopped"
   val AfterOpenKey = "round.held.after.open"
   val AfterStoppedKey = "round.held.after.stopped"
+  val AfterStaysStoppedKey = "round.held.after.stays.stopped"
+
+  /** Another job of the round's own queued, not yet holding it, when the round is stopped (the flash's warning): the
+    * round's number and what the job does ([[whatKey]]).
+    */
+  val QueuedKey = "round.held.queued"
 
   /** A start or a stop saved for the job's end (the flash): the round's number, its name, and [[whatKey]]'s text. */
   val SavedStartKey = "round.held.saved.start"
@@ -48,7 +57,8 @@ object RoundJobHold {
 
   /** Every key the hold is shown with (the messages files' completeness check). */
   val Keys: Seq[String] =
-    Seq(PausedKey, StoppedKey, AfterOpenKey, AfterStoppedKey, SavedStartKey, SavedStopKey) ++ WhatKeys
+    Seq(PausedKey, StoppedKey, AfterOpenKey, AfterStoppedKey, AfterStaysStoppedKey, SavedStartKey, SavedStopKey,
+      QueuedKey) ++ WhatKeys
 
   /** What the job does: an apply of a change of the round's files, or, by the rebalance job's action
     * ([[RoundRebalanceHandler.actionOf]], matched exactly), a juror's add, a reassign of a juror's files or a change of
@@ -69,12 +79,27 @@ object RoundJobHold {
     * round ([[RoundStartBlock.latestJobs]]) when it is an active job of the pausing kinds, else the one holding its
     * key, read.
     */
-  def of(rounds: Seq[Round], latestJobs: Map[Long, Job])(implicit session: DBSession = AutoSession): Map[Long, RoundJobHold] =
-    Round.heldByJob(rounds.flatMap(_.id)).flatMap { case (id, open) =>
+  def of(rounds: Seq[Round], latestJobs: Map[Long, Job])(implicit session: DBSession = AutoSession): Map[Long, RoundJobHold] = {
+    val byId = rounds.flatMap(r => r.id.map(_ -> r)).toMap
+    Round.heldByJob(byId.keys.toSeq).flatMap { case (id, open) =>
       latestJobs.get(id).filter(j => j.isActive && RoundRebalanceHandler.PausingKinds.contains(j.kind))
         .orElse(JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)))
-        .map(job => id -> RoundJobHold(job, open))
+        .map { job =>
+          // a stopped round: stopped by a Stop saved during the job, or stopped before it (one read, rare)
+          val savedStop = !open && db.scalikejdbc.ContestChangeJdbc.latestRoundPathSinceJob(byId(id).contestId, id,
+            Seq(db.scalikejdbc.RoundChanges.Path.StartDuringJob, db.scalikejdbc.RoundChanges.Path.StopDuringJob), job.id)
+            .contains(db.scalikejdbc.RoundChanges.Path.StopDuringJob)
+          id -> RoundJobHold(job, open, savedStop)
+        }
     }
+  }
+
+  /** A job of the round's own queued or running that doesn't hold it yet (not frozen): a Stop applies at once, and the
+    * job, if it needs a running round (a reassign), is refused when it runs, and can be retried (F11).
+    */
+  def queued(round: Round)(implicit session: DBSession = AutoSession): Option[Job] =
+    round.id.filterNot(Round.isHeldByJob(_)).flatMap(id => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)))
+      .filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind))
 
   /** [[of]] for one round, read now. */
   def of(round: Round): Option[RoundJobHold] =

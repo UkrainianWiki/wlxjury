@@ -593,6 +593,34 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
     }
   }
 
+  "a Stop saved while the apply holds the round, then a failure or a Cancel [F11]" should {
+
+    "be kept: failed before its commit, failed after it, or cancelled before it, the round ends stopped" in {
+      Seq("crash before commit", "failure after commit", "cancel before commit").map { path =>
+        SharedTestDb.truncateAll()
+        val s = new Setup(chunkRows = 3)
+        val (contest, jurors, admin) = contestOf()
+        val r = openRound(s, contest, jurors)
+        val pv = previewOf(s, r, minSize, by = admin)
+        val outcomes = mutable.Buffer.empty[Round.StartStop]
+        if (path.startsWith("crash")) s.membership.crashAt = Some(RoundMembershipHandler.Phase.Commit)
+        // the second "remove" window, after the commit (as the half-applied specs fail it)
+        if (path.startsWith("failure")) s.membership.failAtRemove = Some(2)
+        // after "pause" committed, the round held by the job: the Rounds page's Stop (and the job page's Cancel)
+        s.membership.afterPhase = Some(RoundMembershipHandler.Phase.Pause -> (() => {
+          outcomes += Round.setActiveOutcome(r, active = false, admin.id)
+          if (path.startsWith("cancel"))
+            s.scheduler.cancel(sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get)
+        }))
+        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+        (job.status aka path must_== (if (path.startsWith("cancel")) JobStatus.Cancelled else JobStatus.Failed)) and
+          (RoundMembershipHandler.stateOf(job).committed aka path must_== path.startsWith("failure")) and
+          (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (roundState(r) aka path must_== StoppedState) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }.reduce(_ and _)
+    }
+  }
+
   // ── a later round ──────────────────────────────────────────────────────────
 
   "a later round taking the round's files" should {

@@ -107,8 +107,9 @@ While a job changes a round's files (adding a juror, reassigning a juror's files
 jurors per file, or applying a change of its files), its jurors can't vote. Its **Active** column says
 what the job does, for example **Paused while a juror is being added** for a round that will be
 open to its jurors when the job ends, or **Stopped – a juror is being added** for one that will be
-stopped. A line under it says which: **Will be open to its jurors when the job ends** or **Will be
-stopped when the job ends**. The job's progress is in its column. Its button stops or starts the
+stopped. A line under it says which: **Will be open to its jurors when the job ends**, **Will stay
+stopped when the job ends** (it was stopped before the job), or **Will be stopped when the job ends**
+(it was stopped during the job). The job's progress is in its column. Its button stops or starts the
 round when the job ends; see [Starting and stopping a round](#a-start-stop).
 
 Before each name, an icon shows the round's type: a tick and a cross for **Yes/No**, a star for
@@ -153,6 +154,10 @@ recorded at once and applied when the job ends: a message says so, for example "
 will be stopped when its job ends", and the line under the state changes to **Will be stopped when
 the job ends**. The job finishes its change first; its jurors can't vote until it ends. The round's
 change log records the choice as made during the job.
+
+A job that is still waiting to run doesn't hold the round yet: **Stop the round** stops it at once.
+The message then warns that the waiting job, if it needs a started round (reassigning a juror's
+files does), will be refused when it runs; start the round again and retry the job from its row.
 
 <a id="a-what-jurors-see"></a>
 ## What jurors see

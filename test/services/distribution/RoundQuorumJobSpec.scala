@@ -481,6 +481,19 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       }.reduce(_ and _)
     }
 
+    "keep a Stop saved while it holds the round when it fails after its commit, the round ending stopped [F11]" in {
+      val (round, _, admin) = setUp(8, 2, jurors = 3)
+      val r = round.getId
+      val h = new Hooks(chunkRows = 2)
+      h.failAt = Some(2)
+      val outcomes = mutable.Buffer.empty[Round.StartStop]
+      h.afterStepN = Some(1 -> (() => outcomes += Round.setActiveOutcome(r, active = false, admin.id)))
+      val (service, _) = inline(h)
+      val job = queued(change(service, round, 1, admin))
+      (job.status === JobStatus.Failed) and (RoundRebalanceHandler.quorumStateOf(job).committed must beTrue) and
+        (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (flags(r) === (false -> 0))
+    }
+
     "change nothing when cancelled while queued" in {
       val (round, _, admin) = setUp(4, 2, jurors = 2)
       val r = round.getId

@@ -1049,6 +1049,10 @@ class RoundController @Inject() (
                     messages("round.start.refused.retired", r.number, r.description)
                   else
                     messages(RoundStartBlock.of(r).fold("round.start.refused.changed")(blockedKey(r, _)), r.number, r.description)
+                // started with no active juror (DG10: warned, never refused): nobody can vote in it, now or, saved for
+                // a job's end, then
+                def noJuror(r: Round) = Option.when(selectRound.active && RoundUser.openWithoutActiveJuror(Seq(r)).nonEmpty)(
+                  RoundController.WarningFlash -> messages("round.warning.nojurors.act", r.number))
                 // a round not yet distributed isn't started: its own reason, before any change (a crafted
                 // POST too; the Rounds page shows no Start for it)
                 val blocked = Option.when(selectRound.active)(RoundStartBlock.of(round)).flatten
@@ -1065,15 +1069,17 @@ class RoundController @Inject() (
                     case Round.StartStop.SavedForJob =>
                       import services.distribution.RoundJobHold
                       val what = RoundJobHold.of(round).fold(RoundJobHold.OtherKey)(_.whatKey)
-                      back.flashing("success" -> messages(RoundJobHold.savedKey(selectRound.active), round.number,
-                        round.description, messages(what)))
+                      back.flashing(("success" -> messages(RoundJobHold.savedKey(selectRound.active), round.number,
+                        round.description, messages(what))) +: noJuror(round).toSeq: _*)
                     case Round.StartStop.Done =>
+                      import services.distribution.RoundJobHold
                       val done = Option.when(toConflicts)("success" ->
                         messages(if (selectRound.active) "coi.round.started" else "coi.round.stopped", round.number))
-                      // started with no active juror (DG10: warned, never refused): nobody can vote in it
-                      val noJuror = Option.when(selectRound.active && RoundUser.openWithoutActiveJuror(Seq(round)).nonEmpty)(
-                        RoundController.WarningFlash -> messages("round.warning.nojurors.act", round.number))
-                      val flashed = done.toSeq ++ noJuror
+                      // stopped while a job of its own is queued, not yet holding it: stopped now, and the job, if it
+                      // needs a running round (a reassign), is refused when it runs; said so (F11)
+                      val queued = Option.when(!selectRound.active)(RoundJobHold.queued(round)).flatten.map(j =>
+                        RoundController.WarningFlash -> messages(RoundJobHold.QueuedKey, round.number, messages(RoundJobHold.whatKey(j))))
+                      val flashed = done.toSeq ++ noJuror(round) ++ queued
                       if (flashed.isEmpty) back else back.flashing(flashed: _*)
                   }
               }

@@ -154,7 +154,10 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
             if (open) "paused" -> s"Paused while $what" else "stopped" -> s"Stopped – $what")) and
             // the button for its state: Stop if it opens again when the job ends, else Start
             (action(html, r) aka s"$kind open=$open" must beSome(!open)) and
-            (after(html, r) === (if (open) "Will be open to its jurors when the job ends." else "Will be stopped when the job ends.")) and
+            (after(html, r) === (if (open) "Will be open to its jurors when the job ends." else "Will stay stopped when the job ends.")) and
+            // its name says it applies when the job ends
+            (row(html, r).select(s"#set-active-form-${r.getId} button").attr("title") ===
+              (if (open) "Stop the round when its job ends" else "Start the round when its job ends")) and
             (row(html, r).select(".wlx-start-stop-text").isEmpty must beTrue)
         }
       }
@@ -227,6 +230,70 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
           (action(html, stopped) must beSome(false)) and
           // applied at the release
           (stored(open)._1 must beFalse) and (stored(stopped)._1 must beTrue)
+      }
+    }
+
+    "follow two presses during one job: the last wins, each logged" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val open = round(f, 1, open = true)
+        val job = addJob(f, open)
+        status(setRound(app, Some(f.admin), f, open, active = false))
+        val between = roundsPage(app, f)
+        status(setRound(app, Some(f.admin), f, open, active = true))
+        val html = roundsPage(app, f)
+        finish(open, job)
+        (after(between, open) === "Will be stopped when the job ends.") and
+          (held(html, open) must beSome("paused" -> "Paused while a juror is being added")) and
+          (after(html, open) === "Will be open to its jurors when the job ends.") and
+          (logged(open) === Seq(RoundChanges.Path.StopDuringJob -> Some(true -> false),
+            RoundChanges.Path.StartDuringJob -> Some(false -> true))) and
+          (stored(open)._1 must beTrue)
+      }
+    }
+
+    "log a stop saved for the job's end also when the admin judges the round, beside the juror's entry" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val open = round(f, 1, open = true)
+        open.addUsers(Seq(RoundUser(open.getId, f.admin.getId, "jury", active = true)))
+        addJob(f, open)
+        status(setRound(app, Some(f.admin), f, open, active = false))
+        logged(open) === Seq("" -> None, RoundChanges.Path.StopDuringJob -> Some(true -> false))
+      }
+    }
+
+    "warn of a saved start with no active juror, as of a start done now" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val stopped = round(f, 1, open = false)
+        RoundUser.setActive(stopped.getId, f.juror.getId, active = false)
+        sourceJob(f, stopped)
+        val start = setRound(app, Some(f.admin), f, stopped, active = true)
+        (flash(start).get("success") must beSome(startWith("Round 1 (Round 1) will be started when its job ends"))) and
+          (flash(start).get(RoundController.WarningFlash) must beSome(startWith("No juror can vote in round 1")))
+      }
+    }
+
+    "stop a round at once while a job of its own is queued, not yet holding it, and warn that the job may be refused" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val open = round(f, 1, open = true)
+        // queued, never run here: no freeze yet
+        JobJdbc.insert(NewJob(RoundRebalanceHandler.Kind, contestId = f.contest.id,
+          subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = open.id,
+          dedupeKey = Some(RoundDistributionHandler.dedupeKey(open.getId)),
+          params = Json.obj("from" -> f.juror.getId, "receivers" -> Seq(f.juror.getId))), owner = None)(AutoSession)
+        val stop = setRound(app, Some(f.admin), f, open, active = false)
+        status(stop)
+        val start = setRound(app, Some(f.admin), f, open, active = true)
+        status(start)
+        (flash(stop).get(RoundController.WarningFlash) must beSome("A job of round 1 is waiting to run (a juror's files are " +
+          "being reassigned). If it needs a running round, it will be refused when it runs; retry it once the round is running.")) and
+          (flash(stop).get("success") must beNone) and
+          (logged(open) === Seq(RoundChanges.Path.Stop -> None, RoundChanges.Path.Start -> None)) and
+          // a start says nothing of it
+          (flash(start).get(RoundController.WarningFlash) must beNone) and (stored(open)._1 must beTrue)
       }
     }
 

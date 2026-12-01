@@ -134,6 +134,19 @@ object ContestChangeJdbc {
         .map(extract).list.apply()
     }
 
+  /** The latest round settings entry of round `roundId` with one of `paths`, written since job `jobId` was created:
+    * its path (a start or stop saved while that job holds the round, F11). One read.
+    */
+  def latestRoundPathSinceJob(contestId: Long, roundId: Long, paths: Seq[String], jobId: Long)(implicit
+      session: DBSession = AutoSession): Option[String] =
+    if (paths.isEmpty) None
+    else
+      sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) FROM contest_change
+            WHERE contest_id = $contestId AND kind = $RoundChanged AND JSON_EXTRACT(detail, '$$.round') = $roundId
+              AND JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) IN ($paths)
+              AND created_at >= (SELECT created_at FROM job WHERE id = $jobId)
+            ORDER BY id DESC LIMIT 1""".map(_.string(1)).single.apply()
+
   def findBySeries(seriesId: Long, limit: Int)(implicit session: DBSession = AutoSession): Seq[ContestChange] =
     sql"SELECT $columns FROM contest_change WHERE series_id = $seriesId ORDER BY id DESC LIMIT $limit"
       .map(extract).list.apply()

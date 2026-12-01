@@ -152,6 +152,7 @@ class MessagesCompletenessSpec extends Specification {
     Seq(BinaryOrder.LegacyMessageKey),                          // the round form's top-N of a round from before V72
     LoginController.ErrorPageKeys.toSeq,
     Seq("round", "juror").flatMap(w => Seq(s"$w.start", s"$w.stop")), // snippets.startStop
+    Seq("round.start.when.job.ends", "round.stop.when.job.ends"),   // snippets.startStop on a held round (F11)
     Seq("selected", "rejected", "unrated", "rated"),                   // voteMoved, navbar tabs
     Seq("no"),                                                         // imageFiltering: "No".toLowerCase
     Seq("", ".resumed", ".distributing").map("round.resubmitted" + _), // RoundService.Resubmitted.messageKey

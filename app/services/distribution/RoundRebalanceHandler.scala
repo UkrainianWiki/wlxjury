@@ -1450,11 +1450,10 @@ object RoundRebalanceHandler {
     /** Frozen by a job other than this one (a distribution reading it, or another rebalance). */
     def frozenByOther(frozenByUs: Boolean): Boolean = freezeCount > (if (frozenByUs) 1 else 0)
 
-    /** Open to its jurors (or held paused by this job, `activeBeforeFreeze`: the state it takes at the release, which a
-      * start or stop saved meanwhile sets, F11): active, not being created.
+    /** Open to its jurors: active, not frozen, not being created. A job's own freeze isn't asked: `activeBeforeFreeze`
+      * is then the state the round takes at the release, which a start or stop saved meanwhile sets (F11).
       */
-    def running(frozenByUs: Boolean): Boolean =
-      !distributing && (if (frozenByUs) activeBeforeFreeze else active && freezeCount == 0)
+    def running: Boolean = !distributing && active && freezeCount == 0
   }
 
   /** Locks the round for update (the lock order's first, [[RoundWrites]]) and reads its flags. */
@@ -1481,9 +1480,11 @@ object RoundRebalanceHandler {
     * read plainly: a retirement locks the contest's rounds and is refused while a job holds one
     * frozen, [[services.series.ContestSeries.liveRoundRefusal]]); no round_user rows, a legacy round
     * ([[LegacyKey]]). Not being set up nor frozen by another job, the round is running or stopped
-    * (with this job's freeze, `active_before_freeze` says which): both take a juror. A stopped round
-    * stays stopped: [[Round.freeze]] saves `active = 0` and [[Round.release]] restores it, so it is
-    * never open to its jurors (no `round_paused`, [[Round.pausedCond]]: they keep `round_closed`).
+    * (with this job's freeze, `active_before_freeze` says which it will be at the release): both take a juror. A
+    * stopped round stays stopped unless started while the job holds it: [[Round.freeze]] saves `active = 0`, a start
+    * or stop saved meanwhile changes the saved flag ([[Round.setActiveOutcome]], F11), and [[Round.release]]
+    * restores it; while it is 0 the round isn't open to its jurors (no `round_paused`, [[Round.pausedCond]]: they
+    * keep `round_closed`).
     * The stat table's "Add juror…" and "Start and give a fair share…" are offered exactly when this
     * and [[BusyKey]] don't refuse ([[addOffered]]).
     */
@@ -1537,7 +1538,7 @@ object RoundRebalanceHandler {
     * table offers "Reassign files…" only then.
     */
   def isRunning(round: Round): Boolean =
-    RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false).running(frozenByUs = false)
+    RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false).running
 
   /** Why reassigning `from`'s unrated files to `receivers` is refused now, if it is (§7, D3): checked on
     * the page, on the POST and by every step, each under the round's lock (but the page). In this
@@ -1562,7 +1563,7 @@ object RoundRebalanceHandler {
     if (run.frozenByOther(frozenByUs)) Some(JobError(FrozenKey, Seq(n)))
     // running when the job froze it: a Stop saved while the job holds it (F11) applies at its release, the job going
     // on to its end (the maintainer's decision of 2026-12-01)
-    else if (!frozenByUs && !run.running(frozenByUs = false)) Some(JobError(ReassignNotRunningKey, Seq(n)))
+    else if (!frozenByUs && !run.running) Some(JobError(ReassignNotRunningKey, Seq(n)))
     else if (!hasRoundUsers(round.getId)) Some(JobError(ReassignLegacyKey, Seq(n)))
     else if (!isRoundJuror(round.getId, from)) Some(JobError(FromKey, Seq(from.toString, n)))
     else if (fromName.exists(_ => RoundReassign.reassignableCount(round.getId, from) == 0))

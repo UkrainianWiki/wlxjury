@@ -705,6 +705,51 @@ class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with
     }
   }
 
+  "a Stop while the reassign is queued or cancelled [F11]" should {
+
+    "keep a Stop saved while it holds the round when it is cancelled meanwhile, the round ending stopped" in {
+      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      val h = new Hooks(chunkRows = 2)
+      val outcomes = mutable.Buffer.empty[Round.StartStop]
+      implicit val (service, scheduler) = inline(h)
+      h.afterStep = Some(RoundRebalanceHandler.Phase.Move -> (() => {
+        outcomes += Round.setActiveOutcome(r, active = false, admin.id)
+        scheduler.cancel(sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().get)
+      }))
+      val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
+      (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Cancelled)) and
+        (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (flags(r) === (false -> 0)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "apply a Stop at once while it is queued, not yet holding the round: it is then refused as not running, and its Retry runs once started" in {
+      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      val h = new Hooks(chunkRows = 10)
+      val outcomes = mutable.Buffer.empty[(Round.StartStop, (Boolean, Int))]
+      // queued, before its first step locks and freezes the round: the Rounds page's Stop, committed on its own
+      h.beforeStep = Some(RoundRebalanceHandler.Phase.Stop -> (() =>
+        outcomes += (Round.setActiveOutcome(r, active = false, admin.id) -> flags(r))))
+      implicit val (service, runner) = inline(h)
+      val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
+      val failed = JobJdbc.findById(job.id).get
+      val failedState = (roundUser(r, x.getId), flags(r))
+      require(Round.setActiveGuarded(r, active = true))
+      runner.retry(job.id)
+      val Seq((stopped, stoppedFlags)) = outcomes.toSeq
+      (stopped === Round.StartStop.Done) and (stoppedFlags === (false -> 0)) and
+        (failed.status === JobStatus.Failed) and
+        (failed.failure.map(_.key) must beSome(RoundRebalanceHandler.ReassignNotRunningKey)) and
+        // nothing changed by the refused job
+        (failedState === ((Some(true), (false, 0)))) and
+        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and (roundUser(r, x.getId) must beSome(false)) and
+        (flags(r) === (true -> 0))
+    }
+  }
+
   "the round form's “Also give out the files waiting for a juror”" should {
 
     /** A round of 16 files, 2 jurors each of 4, two files waiting; a new file in the contest's category
