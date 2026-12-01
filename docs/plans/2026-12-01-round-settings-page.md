@@ -96,7 +96,7 @@ stopped round after its first distribution (`SourcePreview.editable`).
 | Leave out files in rounds (V95) | only on the form | as the source | as the source |
 | Upload dates (V121) | review page (`round-review-upload-rule`); the form (read only) | new round, setup: form; distributed: not yet (R4 PR C, later) | after distribution |
 | Also add these files to the contest's files (V123) | the form's line `round-form-to-contest` for a list or category source | new round, setup: form; distributed: the apply page of a source edit | — |
-| Leave out conflicts of interest | not shown (the conflicts page lists the conflicts) | form (saving it ticked disqualifies them, asked first) | while a change is half applied (`coiHeld`) |
+| Leave out conflicts of interest | not shown (the conflicts page lists the conflicts) | form only, in every state (saving it ticked disqualifies them, asked first); not on the source edit | only while a change is half applied (`RoundEditState.excludeCoi`, `round.half.applied.coi.locked`) |
 | Jurors | statistics' jurors table (also in the form's Jurors panel, finding 6) | setup: jurors form; running: **Add juror**, **Reassign**; pause and resume on the statistics | — |
 | Jurors per file | statistics line `round-quorum-line` (R5) | setup: jurors form; distributed: the jurors per file page (R5, **Change…**) | the form's field always on an existing round; no "Change…" for an admin who is a juror of the open round |
 | Open or stopped, status | Rounds page, statistics | Rounds page's Start/Stop | held by a job (G7, #273) |
@@ -143,9 +143,22 @@ group's heading, one Edit link (Q8 [user]) to the place that changes it now, or 
 |---|---|---|
 | Round | name, track (its label, or "Automatic: X") | **Edit** → the form |
 | About the round | directions, coordinator note, deadline (`snippets.roundDetails`, `disclosure = false`) | **Edit** → the form, at the field |
-| Files | source (`snippets.roundSource`), previous rounds (named, linked to their info pages), vote filters and the cut, the filters, leave out files in rounds, upload dates (`UploadDates.rule`), also add to the contest's files, leave out conflicts of interest (with the conflicts page's link) | setup: **Edit** → the form's filters (re-apply); distributed: **Edit source and filters…**; else the reason (half applied, juror of the open round) |
+| Files | source (`snippets.roundSource`), previous rounds (named, linked to their info pages), vote filters and the cut, the filters, leave out files in rounds, upload dates (`UploadDates.rule`), also add to the contest's files | setup: **Edit** → the form's filters (re-apply); distributed: **Edit source and filters…**; else the reason (half applied, juror of the open round) |
+| Conflicts of interest | **Leave out conflicts of interest** (yes or no), with the link to the round's conflicts page (`RoundConflictsController.page`, which organizers may open too) | in every state, setup and distributed: **Edit** → the form at the field (`editRound…#excludeCoi_field`); while a change to the round is half applied, the lock reason in its place (below) |
 | Rating | rating type, file score, worst mark, criteria (by name) | setup: **Edit** → the form or the jurors form; then the file score and the worst mark → the form; the type and criteria "locked: …" |
 | Jurors | the number of jurors (the names stay on the statistics, with their state, link "Statistics"), jurors per file | setup: the jurors form; distributed: **Add juror**, **Change…** (jurors per file) |
+
+**Conflicts of interest is a group of its own** (CodeRabbit on #281): the setting is not part of
+the source or filters, and "Edit source and filters…" doesn't change it (the source edit page carries
+it hidden, unchanged); on any round it changes only on the round form. Inside the Files group a
+distributed round would have offered no path to it, and a second link there would break Q8's one
+link per group. Its own group keeps one link: **Edit** → the form's field `#excludeCoi_field` (the
+checkbox is outside the form's collapsibles, so the fragment alone scrolls to it; no `section`
+needed). The form locks the field only while a change to the round is half applied: I1's
+`RoundEditState.excludeCoi` is `Locked(RoundEditState.CoiLockedKey)`, the key
+`round.half.applied.coi.locked`, exactly when `coiHeld` is defined (`RoundJobGate.halfApplied`); the
+info page shows that key's text in place of **Edit** then, and **Edit** otherwise. Saving it ticked
+still disqualifies the round's conflicts, asked first on the form; the info page only links there.
 
 A setting that doesn't apply (the worst mark of a yes/no round) is left out; one at its default
 reads "none" or the form's default label ("No filter"). Values use the form's labels (so the guide's
@@ -168,6 +181,7 @@ jurors table (finding 6), and its tools at the bottom (Q7 [user]).
 
 **The link into the form** opens its section: `?section=files` (or `rating`, `details`) opens that
 collapsible on the server (its `open` flag) and the URL's `#heading…` scrolls to it; no new script.
+A field outside the collapsibles takes its wrapper's id alone (`#excludeCoi_field`).
 
 **One computation of the locks:** the state now computed in `roundFormView` moves into one function
 (`RoundEditState.of(user, round, rounds)`), which both the form and the page call, so the page never
