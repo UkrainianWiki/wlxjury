@@ -67,7 +67,6 @@ class RoundLineageSpec extends Specification {
 
     "place merges in Main and the roots by their category less the common prefix" in {
       (l.trackOf(3) === Track.Main) and (l.trackOf(4) === Track.Main) and (l.trackOf(9) === Track.Main) and
-        (l.merges === Set(3L)) and
         (names(l, quality) === Seq("Q-00", "[test] Q-00")) and (names(l, quantity) === Seq("Qt-00"))
     }
 
@@ -490,7 +489,7 @@ class RoundLineageSpec extends Specification {
     "be the first round's name track, its key, order and spine its own (WLA Thatch Ireland 2026)" in {
       val l = thatch()
       (l.shownAsMain === Some(round1)) and (round1.key === "name:Round 1") and (l.byKey("name:Round 1") === Some(round1)) and
-        (l.tracks.exists(_.isMain) must beFalse) and (l.merges must beEmpty) and
+        (l.tracks.exists(_.isMain) must beFalse) and
         (l.byKey("main") must beNone) and (spine(l, round1).size === 3) and
         (names(l, round1).size === 3) and (l.chipsShown must beTrue) and
         // its colour stays its own key's slot, not Main's

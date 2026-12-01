@@ -54,7 +54,8 @@
             }
         }
         @* the round's form, to see or change its settings, for those who may (`administers`: its
-           contest's admins, root; organizers read only), keeping the filter as the Rounds page's
+           contest's admins, a series admin whose grant gives the Admin role there (this action opts
+           in to derived roles), root; organizers read only), keeping the filter as the Rounds page's
            pencil buttons do (the maintainer, 2026-12-01) *@
         @if(administers) {
             <p class="mb-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@filter.addTo(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a></p>

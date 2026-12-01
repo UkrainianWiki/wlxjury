@@ -308,7 +308,9 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
           val number = row.selectFirst("td")
           number.selectFirst(".wlx-round-number").text === r.number.toString
           number.select("a").size === 1
-          val edit = number.selectFirst("a.round-edit-link.btn")
+          // the number and the button side by side, no whitespace between them (the gap is the button's margin)
+          number.childNodeSize === 2
+          val edit = number.selectFirst("a.round-edit-link.wlx-round-edit")
           edit.attr("aria-label") === s"Edit round ${r.number}"
           edit.attr("title") === s"Edit round ${r.number}"
           edit.attr("href") === s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}"
@@ -559,9 +561,19 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         org.select("#round-stat-edit").size === 0
         org.select(s"a[href^=/admin/rounds/edit]").size === 0
         status(get(app, f.organizer, edit.attr("href"))) === FORBIDDEN
-        // a juror and another contest's admin have no statistics page of it at all
-        status(get(app, f.juror, s"/roundstat/${f.stars.getId}")) === FORBIDDEN
-        status(get(app, f.adminB, s"/roundstat/${f.stars.getId}")) === FORBIDDEN
+        // root: the button too, and the form
+        val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        page(app, root, s"/roundstat/${f.stars.getId}").selectFirst("a#round-stat-edit").attr("href") ===
+          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+        status(get(app, root, edit.attr("href"))) === OK
+        // a juror, another contest's admin and an admin of B whose membership in A is inactive (no
+        // role) have no statistics page of it at all, nor its form
+        val inactive = userDao.create(User("Inactive", "inactive@example.com", None, Set("admin"), contestId = f.b.id))
+        UserContestJdbc.createMembership(inactive.getId, f.a.getId, User.NO_ROLE)
+        forall(Seq(f.juror, f.adminB, inactive)) { u =>
+          (status(get(app, u, s"/roundstat/${f.stars.getId}")) === FORBIDDEN) and
+            (status(get(app, u, edit.attr("href"))) === FORBIDDEN)
+        }
       }
     }
 

@@ -95,11 +95,8 @@
                        with the same tooltip (the maintainer, 2026-12-01); both links keep the filter *@
                     @for(round <- shown) {
                         <tr class="round-row@if(!round.active) { wlx-round-inactive}" data-round="@round.getId" id="round-@round.getId">
-                            <td class="text-nowrap"><span class="wlx-round-number">@round.number</span>
-                                @defining(Messages("edit.round.n", round.number)) { label =>
-                                <a class="btn btn-outline-secondary btn-sm ms-1 round-edit-link" href="@filter.addTo(routes.RoundController.editRound(id = round.id, contestId = contest.getId).url)" title="@label" aria-label="@label"><i class="bi bi-pencil" aria-hidden="true"></i></a>
-                                }
-                            </td>
+                            @* an icon link no taller than the text's line (main.css wlx-round-edit) *@
+                            <td class="text-nowrap">@defining(Messages("edit.round.n", round.number)) { label =><span class="wlx-round-number">@round.number</span><a class="round-edit-link wlx-round-edit" href="@filter.addTo(routes.RoundController.editRound(id = round.id, contestId = contest.getId).url)" title="@label" aria-label="@label"><i class="bi bi-pencil" aria-hidden="true"></i></a>}</td>
                             <td> <div class="wlx-round-named">@snippets.roundIcon(round)<a class="round-stat-link" href="@filter.addTo(routes.RoundController.roundStat(round.getId).url)">@round.description</a>@snippets.roundSpoken(round)@snippets.trackChip(round, lineage)</div>
                                 @for(source <- sources.get(round.getId)) {
                                     <div class="small round-source-summary">
