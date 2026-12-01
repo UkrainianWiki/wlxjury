@@ -2627,4 +2627,6 @@ round.change.field.alsoToContest=Также добавить эти файлы �
 round.change.field.toContestAdded=Добавлено в файлы конкурса
 round.change.field.toContestOwnList=Список файлов конкурса
 round.change.to.contest = Раунд {0}: файлы добавлены в файлы конкурса поиском его файлов ({1})
+round.to.contest.state=Также добавить эти файлы в файлы конкурса: {0}
+round.to.contest.state.change=Изменить вместе с источником («Изменить источник и фильтры…»)
 help.more.round-entries=Подробнее о файлах тура в CSV

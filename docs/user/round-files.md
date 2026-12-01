@@ -107,9 +107,10 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 
   <a id="a-files-to-contest"></a>**Also add these files to the contest's files.** Under the list and under
   **Commons category (all its files)**, a box, unticked by default, decides where the round's files from outside
-  the contest end up. It is a setting of the round: the round form shows it ticked once it is on, and the apply
-  form of [**Edit source and filters…**](#a-edit-source) shows it and lets you change it with the
-  change. Unticked, the files the round takes stay the round's only, as before. Ticked, every search for the
+  the contest end up. It is a setting of the round: the form of a new round, or of one being re-applied, shows the box
+  ticked once it is on; a running or stopped round's form shows it read only beside the round's source ("Also add
+  these files to the contest's files: Yes" or "No"), and the apply form of
+  [**Edit source and filters…**](#a-edit-source) shows the box and lets you change it with the change. Unticked, the files the round takes stay the round's only, as before. Ticked, every search for the
   round's files (saving the round, **Re-apply filters**, **Distribute N new files**, and the search after an
   applied change of source) adds every file of the round from outside the contest to the contest's files,
   those already in the round too, as an import adds files: the contest files page and its counts show them,

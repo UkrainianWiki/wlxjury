@@ -2650,4 +2650,6 @@ round.change.field.alsoToContest=Ajouter aussi ces fichiers aux fichiers du conc
 round.change.field.toContestAdded=Fichiers ajoutés aux fichiers du concours
 round.change.field.toContestOwnList=Liste de fichiers du concours
 round.change.to.contest = Tour {0} : fichiers ajoutés aux fichiers du concours par une recherche de ses fichiers lancée par {1}
+round.to.contest.state=Ajouter aussi ces fichiers aux fichiers du concours : {0}
+round.to.contest.state.change=Le changer avec la source (Modifier la source et les filtres…)
 help.more.round-entries=En savoir plus sur les fichiers du tour en CSV

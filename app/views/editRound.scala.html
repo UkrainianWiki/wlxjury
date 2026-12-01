@@ -126,6 +126,11 @@
                         <span class="fw-semibold">@Messages("round.source.heading"):</span> @snippets.roundSource(source)
                         @views.html.round.sourceEditNote(sourceRoundId, rounds.find(_.id.contains(sourceRoundId)).fold(0L)(_.number), state.sourceEdit, "round-form")
                     </p>
+                    @* "Also add these files to the contest's files" (V123, Q7a), read only for a list or Commons category
+                       source: changed with the source, on the apply page of "Edit source and filters…" *@
+                    @if(source.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) {
+                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@if(state.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@routes.RoundSourcePreviewController.edit(sourceRoundId)">@Messages("round.to.contest.state.change")</a>}</p>
+                    }
                 }
             }
 
@@ -284,7 +289,8 @@
                             @* "Yes, add them" (V123, Q9): not asked when the round's setting is on (its files join anyway) *@
                             @defining(editRoundForm("extrasToContestConfirmed")) { confirm =>
                                 @round.edit.toContestConfirm(confirm.name, "extrasToContest", state.toContest,
-                                    confirm.value.contains("true"), confirm.errors.headOption.map(e => Messages(e.message, e.args: _*)))
+                                    confirm.value.contains("true"), confirm.errors.headOption.map(e => Messages(e.message, e.args: _*)),
+                                    unless = Seq("listToContest", "categoryToContest"), list = Some("fileList"))
                             }
                         }
 

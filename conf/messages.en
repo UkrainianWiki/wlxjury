@@ -2666,4 +2666,6 @@ round.change.field.alsoToContest=Also add these files to the contest''s files
 round.change.field.toContestAdded=Files added to the contest''s files
 round.change.field.toContestOwnList=The contest''s file list
 round.change.to.contest = Round {0}: files added to the contest''s files by a search for its files started by {1}
+round.to.contest.state=Also add these files to the contest''s files: {0}
+round.to.contest.state.change=Change it with the source (Edit source and filters…)
 help.more.round-entries=More about the round''s files as CSV
