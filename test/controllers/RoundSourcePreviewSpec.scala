@@ -134,6 +134,28 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "say a kept list can't be replaced here, its box read only, and refuse lines typed into it (review F40, F41)" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
+        DB.localTx(implicit s => services.distribution.RoundSourceSnapshot.write(open.getId, contestId, admin.getId, "list",
+          Some(long)))
+        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val html = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(open.getId))))
+        val before = jobCount
+        val typed = post(app, Some("admin@example.com"), submit(open.getId),
+          (narrowed.map { case ("sourceMode", _) => "sourceMode" -> "list"; case p => p } ++
+            Seq("sourceFileList" -> "File:Typed.jpg", RoundController.SourceListKeptField -> "true")): _*)
+        val page = org.jsoup.Jsoup.parse(contentAsString(typed))
+        (html.select("#source-list-kept").text === messages("round.source.list.kept.here")) and
+          (html.select("textarea[name=sourceFileList][readonly]").size === 1) and
+          (status(typed) === BAD_REQUEST) and (page.text must contain(messages(RoundController.KeptTypedHereKey))) and
+          (jobCount === before) and
+          (services.distribution.RoundSourceSnapshot.inputOf(open.getId).map(_.split("\n").length) must beSome(40000))
+      }
+    }
+
     "be shown to the round's contest's admin and root, the File source and Filters, writing nothing" in {
       testDbApp { app =>
         val (open, _, _) = setUp()

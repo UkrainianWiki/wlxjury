@@ -247,17 +247,22 @@ class RoundSourcePreviewController @Inject() (
     val all = editRoundForm.bindFromRequest().data
     val asPosted = all.filter { case (k, _) => isFilterKey(k) }
     val noList = !asPosted.get("sourceFileList").exists(_.trim.nonEmpty)
+    val kept = asPosted.get(RoundController.SourceListKeptField).contains("true")
+    // lines typed into the kept list's box (read only there; this page has no file field to replace it, review
+    // F40, F41): refused, the saved list kept
+    val typedOverKept = kept && !noList
     // "Preview again" of a list preview ([[againPreviewOf]]: of this round in its contest only): its lines from that
     // preview's stored proposed version, never posted back (a list may be longer than the form may be)
     lazy val againList = again.flatMap(j => RoundSourceSnapshot.proposedOf(j.id)).map(RoundSourceSnapshot.versionInput)
-    // the kept saved list (R6a: too long for the form) with an empty box: the round's current version's, read here
-    val posted = if (asPosted.get(RoundController.SourceListKeptField).contains("true") && noList)
+    // the kept saved list (R6a: too long for the form): the round's current version's, read here
+    val posted = if (kept)
       RoundSourceSnapshot.inputOf(stored.getId).fold(asPosted)(saved => asPosted.updated("sourceFileList", saved))
     else if (asPosted.get("sourceMode").contains("list") && noList && all.contains(AgainPreviewField))
       againList.fold(asPosted - RoundController.SourceListKeptField)(lines =>
         (asPosted - RoundController.SourceListKeptField).updated("sourceFileList", lines))
     else asPosted - RoundController.SourceListKeptField
-    editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
+    val bound = editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
+    if (typedOverKept) bound.withError("sourceFileList", RoundController.KeptTypedHereKey) else bound
   }
 
   /** The preview's own source and filters as the form posts them (its proposed settings, its source mode), for

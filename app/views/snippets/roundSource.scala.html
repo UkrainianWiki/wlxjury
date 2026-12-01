@@ -8,7 +8,7 @@
         @if(source.pending > 0) {
             <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.list.pending")</a>
         } else {
-            <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.list", source.eligible, source.ineligible, source.notFound)</a>
+            <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.list", source.eligible, source.ineligible, source.notFound)@if(source.skipped > 0) {; @Messages("round.source.summary.skipped", source.skipped)}</a>
         }
     }
     case (Some("commons_category"), Some(id)) => {

@@ -50,7 +50,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 
   Step 2, the review page, links the list: each line with what was found for it, by status:
   **Eligible**, **Not eligible**, and **Not found** (a file Commons doesn't have, a line with no file
-  name, a title that leads to no file). A line with an old name of a renamed file counts as the file
+  name, a title that leads to no file); a list uploaded from a round's files CSV also has **Not taken (export
+  status)**: its files that were not in that round (disqualified or deleted there), which the list doesn't take. A line with an old name of a renamed file counts as the file
   it was renamed to; a line naming a file listed already is a **Duplicate**. A file the tool has
   marked deleted on Commons is listed under **Not eligible** as **Marked deleted on Commons**, and
   the round doesn't take it. With [upload dates](#a-upload-dates), a file uploaded outside them is
@@ -82,11 +83,17 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   quote that opens a cell (or a line, in a file without a header row) and is never closed is refused,
   naming the row where it opened. A cell that starts with `'` before `=`, `+`, `-`, `@` or another `'`
   loses that one `'`: it is the guard a spreadsheet export puts there, so a downloaded file uploads
-  unchanged. The file's rows replace the
-  box's lines, each numbered as its row in the file (the header is row 1), and go through the same
-  check as typed lines; the box shows them if the form comes back with an error, so the file need not
-  be chosen again, unless the list is too long to show there (then choose the file again). A saved list
-  too long to show stays as it is when the round's form is saved again, unless a new file replaces it. A file with a typed list beside it is refused: clear the box or remove the file.
+  unchanged. Leave the box empty when you upload a file: the file's rows become the list, each line
+  numbered as its row in the file (the header is row 1), and go through the same check as typed lines;
+  the box shows them if the form comes back with an error, so the file need not be chosen again, unless
+  the list is too long to show there (then choose the file again). A file with a typed list beside it is
+  refused: clear the box or remove the file. A file over 10 MB is refused with its own message: remove the
+  columns the list doesn't need, keeping filename and file_id (and, in a round's files CSV, status and added_how,
+  so that its files not in that round stay not taken).
+
+  A saved list too long to show stays as it is when the round's form is saved again. Its box can't be
+  typed into then, since typed lines would replace the whole list: upload a new file to change it. The
+  distributed round's source edit page can't replace such a list.
 
   A row's **file_id** is checked: if Commons gives the row's file name another page id (a file deleted
   and uploaded again under the same name, a wrong row), the line is listed under **Not found** as

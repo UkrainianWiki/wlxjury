@@ -207,7 +207,9 @@ running server, a server error and an unparsable request).
 
 **Rule.** Absolute URLs come from `wlxjury.host`, not the request. The request's host is used
 only where it is named exactly in `wlxjury.allowedHosts` (no suffix, no port). Production
-requires the allowed hosts (B5). A `returnTo` passes `Secured.safeLocalPath` (local paths only).
+requires the allowed hosts (B5). A `returnTo` passes `Secured.safeLocalPath` (local paths only). The round
+form's error pages link back to the form by `ErrorHandler.formBack`: a `Referer` of the request's own host and the
+exact path `/admin/rounds/edit`, as its path and query only, else no link (`ErrorHandlerSpec`).
 
 **Example.** `services.LinkHost` and `UserService.linkUrl` (mailed links: the request's host if
 allowed exactly, else `wlxjury.host`; scheme always `wlxjury.host`'s); the large view's keys
@@ -663,21 +665,29 @@ multipart (its CSV file, R6a), and `FormFileParser` bounds it before and while i
 - **signed in first:** a multipart body whose signed session names no account, or is past its
   lifetime (`Secured.signedInSession`, from the cookie, no database read), is refused at once with
   the sign-in redirect, its body not read: a signed-out request holds no file in memory;
-- **two at once:** at most `FormFileParser.MaxInFlight` (2) multipart bodies are read and converted at
-  a time; past them a 503 page (`round.form.busy`), the body not read; the permit is released
-  however the read ends. *Accepted (#258):* a signed-in session of any role can hold both permits by
-  sending two slow bodies until the server's idle timeout; then only uploads get the 503, nothing
-  else waits on them;
+- **two large ones at once:** at most `FormFileParser.MaxInFlight` (2) multipart bodies larger than the
+  form's 2 MB by their `Content-Length`, without a usable one, or with a `Transfer-Encoding` header, are read
+  and converted at a time; past them a 503 page (`round.form.busy`), the body not read; the permit is released
+  however the read ends. A body declared within 2 MB takes no permit, as a url-encoded form of that size takes
+  none, so a save with no file or a small one never waits on uploads (the workflow review's F43); it is read at
+  most 2 MB whatever it sends (a larger one, its length lied about, gets the 413), so the small path holds no more
+  than a url-encoded form. Every `ErrorHandler.onClientError` page of the round form's save
+  (`/admin/rounds/save`: its 400, 413 and 503; not a CSRF refusal or the sign-in redirect) links back to the form
+  it came from, only a same-host `/admin/rounds/edit` `Referer`'s path and query
+  (`ErrorHandler.formBack`, §7). *Accepted
+  (#258):* a signed-in session of any role can hold both permits by sending two slow large bodies until
+  the server's idle timeout; then only large uploads get the 503, nothing else waits on them;
 - **per request:** its fields at most 2 MB, its file at most `FormFileParser.MaxFileBytes` (10 MB,
-  bytes past that dropped as they stream in, then a 413 whose page says to upload a long list as
-  CSV), in memory, never to disk. The file is converted to the list's text inside the body parser, on
+  bytes past that dropped as they stream in, then a 413 whose page says the file is over 10 MB,
+  `round.form.file.too.large`, as it does for a body declared over the fields' limit that passes the whole cap
+  of about 12 MB; fields over their limit, that a long list goes in a CSV file), in memory, never to disk. The file is converted to the list's text inside the body parser, on
   the blocking pool (not a stream thread), and its bytes dropped: the action gets the text only, and
   a field named as a conversion's (`FormFileParser.ConvertedPrefix`, `upload:`) is dropped from any
   posted body, so only the parser writes those. The decoded text is read in place (no copy for its BOM
   or line endings), and a long list is parsed once per request (`RoundSourceSnapshot.withParseMemo`
   around the action, dropped when it ends), so a request peaks at about the file (10 MB), its
   decoded text (up to 20 MB) and the list's text and lines (up to about the same again), within the
-  two permits;
+  two permits for large bodies; a small-path body (up to 2 MB, its file too) is converted without a permit;
 
 an uploaded file is parsed by `RoundListCsv`, whose refusals are message keys, never a parser's text (FastCSV's
 messages may quote the input: never shown or logged). The bound is FastCSV 4.4.1's single-pass reader

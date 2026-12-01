@@ -6,7 +6,8 @@
     args: Seq[Any] = Seq.empty,
     reference: Option[String] = None,
     time: Option[String] = None,
-    signIn: Boolean = false
+    signIn: Boolean = false,
+    back: Option[String] = None
 )(implicit messages: Messages, request: RequestHeader)
 
 @* Any error but an authorization denial (accessDenied): a message from conf/messages,
@@ -20,6 +21,10 @@
         <p>@Messages(messageKey, args: _*)</p>
         @if(signIn) {
             <p><a class="btn btn-primary" href="@routes.LoginController.login()">@Messages("signin.signin")</a></p>
+        }
+        @* the form a refused round save came from (ErrorHandler.formBack: a same-host round form path) *@
+        @for(b <- back) {
+            <p><a class="btn btn-primary" href="@b">@Messages("error.back.form")</a></p>
         }
         <p><a href="/">@Messages("error.home")</a></p>
         @for(ref <- reference) {

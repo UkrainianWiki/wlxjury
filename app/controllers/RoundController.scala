@@ -1523,6 +1523,14 @@ object RoundController {
     */
   val SourceListKeptField = "sourceListKept"
 
+  /** Lines typed into the box of a kept saved list ([[SourceListKeptField]], review F40): they would replace the
+    * whole list, so they are refused; a CSV file replaces it on the round form.
+    */
+  val KeptTypedKey = "round.source.list.kept.typed"
+
+  /** [[KeptTypedKey]] on the source edit page, which has no file field (review F41). */
+  val KeptTypedHereKey = "round.source.list.kept.typed.here"
+
   /** The fields the round form's body parser makes of its CSV file ([[uploadedFields]]): the list's text, or
     * the refusal's key and arguments.
     */
@@ -1546,7 +1554,8 @@ object RoundController {
     * A file replaces a kept saved list ([[SourceListKeptField]] dropped: a refused form then asks for the file
     * again, never shows the saved list as kept). `savedList`: the saved list of a round the user administers
     * (another round's is never read). Without a file: a kept saved list and an empty box, the saved list (the
-    * flag kept); a typed list, the flag dropped; else the request as it is.
+    * flag kept); a typed list, refused ([[KeptTypedKey]]), the saved list and the flag kept; else the request as
+    * it is.
     */
   def withUploadedList(request: Request[AnyContent], savedList: Long => Option[String])
       : (Request[AnyContent], Option[RoundListCsv.Refused]) = {
@@ -1565,10 +1574,14 @@ object RoundController {
           case None => (withFields(fields.updated("sourceFileList", data(UploadedListKey).take(1))), None)
         }
       case Some(data) if data.get(SourceListKeptField).exists(_.contains("true")) =>
-        if (data.get("sourceFileList").exists(_.exists(_.trim.nonEmpty))) (withFields(data - SourceListKeptField), None)
+        val saved = data.get("id").flatMap(_.headOption).flatMap(_.trim.toLongOption).flatMap(savedList)
+        // lines typed into the kept list's box (read only there, review F40) would replace the whole list: refused,
+        // the saved list kept
+        if (data.get("sourceFileList").exists(_.exists(_.trim.nonEmpty)))
+          (withFields(saved.fold(data - "sourceFileList")(s => data.updated("sourceFileList", Seq(s)))),
+            Some(RoundListCsv.Refused(KeptTypedKey)))
         // the saved list kept, not shown (too long to post back), and nothing typed: the saved list
-        else data.get("id").flatMap(_.headOption).flatMap(_.trim.toLongOption).flatMap(savedList)
-          .fold((request, None: Option[RoundListCsv.Refused]))(saved =>
+        else saved.fold((request, None: Option[RoundListCsv.Refused]))(saved =>
             (withFields(data.updated("sourceFileList", Seq(saved))), None))
       case _ => (request, None)
     }
