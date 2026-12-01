@@ -2673,3 +2673,17 @@ round.change.to.contest = Tour {0} : fichiers ajoutés aux fichiers du concours 
 round.to.contest.state=Ajouter aussi ces fichiers aux fichiers du concours : {0}
 round.to.contest.state.change=Le changer avec la source (Modifier la source et les filtres…)
 help.more.round-entries=En savoir plus sur les fichiers du tour en CSV
+# Round info (round info plan, I2): a round's settings read only, grouped as the round form, with an Edit link per group
+round.info=Infos du tour
+round.info.title=Tour {0} ({1}) : ses paramètres
+round.info.title.unnamed=Tour {0} : ses paramètres
+round.info.intro=Les paramètres du tour, en lecture seule. Les administrateurs du concours les modifient.
+round.info.intro.edit=Les paramètres du tour, en lecture seule. Le lien de chaque groupe ouvre la page qui le modifie maintenant, ou dit pourquoi il ne peut pas changer.
+round.info.group.round=Tour
+round.info.group.about=À propos du tour
+round.info.group.files=Fichiers
+round.info.group.conflicts=Conflits d''intérêts
+round.info.group.rating=Notation
+round.info.group.jurors=Jurés
+help.more.round-info=En savoir plus sur la page d''infos d''un tour
+round.half.applied.score.rule.locked=Ce paramètre ne peut pas changer pour l''instant : une modification du tour {1}, qui prend les fichiers de ce tour, est à moitié appliquée.

@@ -53,6 +53,9 @@ row of rounds, which opens the round's form.
 <a id="o-statistics"></a>
 ## Statistics
 
+**Round info**, at the top, opens the round's [info page](rounds.md#o-round-info): all its
+settings, read only. Admins also have **Edit round N** there, the round form.
+
 Above the table, the round's own information, when it has any:
 
 - **Created from:** the rounds this round took its files from, and **Rounds created from it:** the

@@ -13,12 +13,13 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import services.RoundService
-import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundMembershipHandler, RoundRebalanceHandler}
+import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, NewJob}
 
-/** [[RoundEditState.load]] on the database: the facts it reads and the locks they give, and the rating type's three
-  * rules as they are today (RoundEditState.rates; not unified, so that a change of them is deliberate).
+/** [[RoundEditState.load]] on the database: the facts it reads and the locks they give, and the rating type's rules
+  * (RoundEditState.rates: the form's, also under the save's lock since I2, and the jurors form's), so that a change of
+  * them is deliberate.
   */
 class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
 
@@ -62,16 +63,16 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
           (state.rates must_== Locked(RoundEditState.RatesLockedHelpKey)) and
           (state.jurorsPerFile must_== Locked(RoundEditState.QuorumLockedKey)) and
           (state.hold.value.map(h => (h.job.id, h.open)) must beSome((holding, true))) and
-          (state.scoreRule must_== Locked(RoundJobGate.ScoreRuleKey, Seq("1", "2"))) and
+          (state.scoreRule must_== Locked(RoundEditState.ScoreRuleLockedKey, Seq("1", "2"))) and
           // the later round: its own change half applied, no round taking its files
           (RoundEditState.load(root, Round.findById(later.getId).get, Round.findByContest(c)).scoreRule must_== Editable)
       }
     }
   }
 
-  "the rating type of a list round whose creation's fill failed (three rules, as today)" should {
+  "the rating type of a list round whose creation's fill failed (the form's rule, also under the save's lock; I2)" should {
 
-    "be editable on the round form and taken by its re-apply, refused without `reapply`, not offered by the jurors form" in {
+    "be editable on the round form, taken by its re-apply and by a save without `reapply`, not offered by the jurors form" in {
       val commons = new FlakyCommons(Seq(FakeFile(Image(101L, "File:One.jpg", None, None, 1000, 800))))
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { implicit app =>
         val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
@@ -90,20 +91,23 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
         // not in review: no form there, so no rating type, the creation's state said instead
         val jurorsRates = jurorsPage.select("select#voteType, input#maxRate").size
         val jurorsSaid = jurorsPage.select("#round-jurors-state, #round-jurors-not-in-review").size
-        // the form posted without its `reapply` field (saveEdit): refused under the round's lock
+        // the form posted without its `reapply` field (saveEdit): taken under the round's lock by the same rule as the
+        // form's (RoundService.reapplyable), no longer refused there by a rule of its own
         val plain = postAs(app, admin, editFields(round, "5"))
         val plainStatus = status(plain)
         val plainText = Jsoup.parse(contentAsString(plain)).text
         val ratesAfterPlain = Round.findById(round.getId).get.rates.id
+        val stillSetUp = RoundService.failedListCreation(Round.findById(round.getId).get)
         // the form's own save, a re-apply: taken
-        val reapplied = status(postAs(app, admin, editFields(round, "5") :+ ("reapply" -> "true")))
+        val reapplied = status(postAs(app, admin, editFields(round, "1") :+ ("reapply" -> "true")))
         val refusedText = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))(RoundController.RatesLockedKey)
         (failedCreation must beTrue) and (state.reapply must beTrue) and
           (state.rates must_== Editable) and
           (form.select("select#voteType[disabled], input#maxRate[readonly]").size === 0) and (form.select("input[name=reapply]").size === 1) and
           (jurorsStatus === OK) and (jurorsRates === 0) and (jurorsSaid === 1) and
-          (plainStatus === BAD_REQUEST) and (plainText must contain(refusedText)) and (ratesAfterPlain === round.rates.id) and
-          (reapplied === SEE_OTHER) and (Round.findById(round.getId).get.rates.id === 5)
+          (plainStatus === SEE_OTHER) and (plainText must not(contain(refusedText))) and (ratesAfterPlain === 5) and
+          (stillSetUp must beTrue) and
+          (reapplied === SEE_OTHER) and (Round.findById(round.getId).get.rates.id === 1)
       }
     }
   }

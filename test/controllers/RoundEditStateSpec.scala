@@ -160,7 +160,7 @@ class RoundEditStateSpec extends Specification {
     "be locked by the save's refusal while a change to a round taking its files is half applied" in {
       val refusal = JobError(RoundJobGate.ScoreRuleKey, Seq("2", "3"))
       saved(rated).copy(scoreRuleRefusal = OnDemand.now(Some(refusal))).scoreRule must_==
-        Locked(RoundJobGate.ScoreRuleKey, Seq("2", "3"))
+        Locked(RoundEditState.ScoreRuleLockedKey, Seq("2", "3"))
     }
   }
 

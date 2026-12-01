@@ -40,6 +40,8 @@ class SeriesReachGuardSpec extends Specification {
       "the apply's POST (R4) a coarse gate (Secured.realAdminOf decides, by a real row or account reach), the page with " +
       "round review visibility"),
     "app/controllers/RoundConflictsController.scala" -> (3, "conflicts of interest"),
+    "app/controllers/RoundInfoController.scala" -> (1, "a round's info page (I2), with the statistics' visibility; its " +
+      "Edit links by Secured.administersRound"),
     "app/controllers/RoundImageCheckController.scala" -> (1, "a round's file check"),
     "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
     "app/controllers/CriteriaController.scala" -> (2, "criteria"),

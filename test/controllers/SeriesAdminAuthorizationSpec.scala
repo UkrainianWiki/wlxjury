@@ -186,6 +186,29 @@ class SeriesAdminAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "open Round info with its Edit links as Admin, without them as Organizer, not outside the series (I2) [A-40]" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val now = roundDao.create(Round(None, 1, Some("Now"), contestId = f.cNow.getId))
+        val old = roundDao.create(Round(None, 1, Some("Old"), contestId = f.cOld.getId))
+        val elsewhere = roundDao.create(Round(None, 1, Some("Elsewhere"), contestId = f.tNow.getId))
+        def info(r: Round, c: ContestJury) = {
+          val result = send(GET, s"/admin/rounds/${r.getId}/info", Some(f.sa), Some(c.getId))
+          (status(result), Jsoup.parse(contentAsString(result)))
+        }
+        val (nowStatus, nowPage) = info(now, f.cNow)
+        val (oldStatus, oldPage) = info(old, f.cOld)
+        // from the start year on: derived Admin, the Edit links and the round form's
+        (nowStatus === OK) and (nowPage.select("a.round-info-edit").size must be_>(0)) and
+          (Option(nowPage.selectFirst("a#round-info-form")).map(_.attr("href")) must
+            beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}")) and
+          // below it: derived Organizer, the values only
+          (oldStatus === OK) and (oldPage.select("a.round-info-edit, #round-info-form").size === 0) and
+          // another series' contest: refused
+          (info(elsewhere, f.tNow)._1 === FORBIDDEN)
+      }
+    }
+
     "be refused by a permission that doesn't opt in, and never reach an API token's or root's edit form's user" in {
       testDbApp { implicit app =>
         val f = fixture()

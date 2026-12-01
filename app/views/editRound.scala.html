@@ -74,6 +74,9 @@
 @* the Rounds page's filter, from its round number link (RoundsFilter): kept in the form's action,
    so that a save, a failed one's form again and Cancel come back to the same list *@
 @roundsFilter = @{ controllers.RoundsFilter.fromRequest(req) }
+@* the section a link of the Round info page opens (controllers.RoundInfo.formUrl): `files` the filters, `rating` the
+   criteria; its fragment scrolls to it *@
+@openSection = @{ req.getQueryString("section").filter(controllers.RoundInfo.Sections) }
 @draftKey = @{ contestId.flatMap(cid => controllers.RoundFormDraft.key(user.getId, cid,
     editRoundForm("id").value.flatMap(_.toLongOption), submitToken)) }
 @saveUrl = @{ roundsFilter.addTo(routes.RoundController.saveRound().url +
@@ -111,6 +114,10 @@
                 <h1 class="h3">@Messages("create.round") @snippets.helpLink("create-round")</h1>
             } else {
                 <h1 class="h3">@Messages("edit.round") @snippets.helpLink("create-round")</h1>
+                @* its info page, the settings read only (round info plan Q5) *@
+                @for(rid <- editRoundForm("id").value.flatMap(_.toLongOption)) {
+                    <p class="mb-2"><a id="round-form-info" href="@roundsFilter.addTo(routes.RoundInfoController.page(rid).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a></p>
+                }
                 @* the rounds it was created from and those created from it (RoundLineage.links), from the
                    contest's rounds the page already has *@
                 @for(rid <- editRoundForm("id").value.flatMap(_.toLongOption); round <- rounds.find(_.id.contains(rid))) {
@@ -252,7 +259,7 @@
                         @* locked, its reason: a distributed round's "Edit source and filters…", or, half applied or a
                            juror of the open round, the note beside the source says why *@
                         @round.edit.imageFiltering(editRoundForm, rounds, regions, user, !filtersLock.editable, specialNominations,
-                            state.cutPicker, routes.RoundController.cutList().url, withPrevious = !filtersLock.editable,
+                            state.cutPicker, routes.RoundController.cutList().url, withPrevious = !filtersLock.editable, open = openSection.contains("files"),
                             headingKey = if (filtersLock.editable) "round.filters" else "media.filtering",
                             lockedKey = filtersLock.reason.fold(controllers.RoundEditState.FiltersLockedKey)(_._1))
                     }
@@ -440,7 +447,7 @@
                         @* hidden and not sent for a yes/no or comments-only rating of a new round (round-form.js) *@
                         <div id="round-criteria">
                         @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria",
-                            open = chosen || editRoundForm.errors.exists(e => org.intracer.wmua.Criterion.ErrorKeys(e.message)) ||
+                            open = chosen || openSection.contains("rating") || editRoundForm.errors.exists(e => org.intracer.wmua.Criterion.ErrorKeys(e.message)) ||
                                 controllers.RoundFormErrors.inCriteria(editRoundForm), helpTopic = Some("criteria")) {
                             @criteriaErrors
                             <p class="form-text">@Messages("criteria.help", org.intracer.wmua.Criterion.MinPerRound, org.intracer.wmua.Criterion.MaxPerRound)

@@ -93,7 +93,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
   private def rowChips(doc: Document) = chips(doc, "tbody tr.round-row .wlx-round-named")
 
   private def rows(doc: Document): Seq[String] =
-    doc.select("tbody tr.round-row .round-stat-link").asScala.toSeq.map(_.text)
+    doc.select("tbody tr.round-row .round-info-link").asScala.toSeq.map(_.text)
 
   /** The Track menu's items: (text, count, href). */
   private def trackMenu(doc: Document): Seq[(String, String, String)] =
@@ -585,7 +585,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
         val quality = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=category%3AQuality")
         val unknown = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=label%3ANope")
         (rows(quality) === Seq("Q-00", "Q-01")) and
-          (quality.select("tbody .round-stat-link").first().attr("href") must contain("track=category%3AQuality")) and
+          (quality.select("tbody .round-info-link").first().attr("href") must contain("track=category%3AQuality")) and
           (quality.select("#rounds-track-menu .dropdown-item.active").text must contain("Quality")) and
           (rows(unknown) === Seq("Q-00", "Qn-00", "Q-01", "Q-02"))
       }

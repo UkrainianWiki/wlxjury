@@ -114,7 +114,7 @@ body.gallery {
    third line by the chip beside it); the name's width is the cell's less the icon slot's
    (2.15em + .4em, .wlx-round-icon) */
 .wlx-round-named { flex-wrap: wrap; }
-.wlx-round-named > .round-stat-link { max-width: calc(100% - 2.55em); }
+.wlx-round-named > .round-info-link { max-width: calc(100% - 2.55em); }
 /* a page's round tabs (snippets/roundTabs: the round statistics and the authors pages): wrapped,
    left-aligned; grouped by track, each group has its track chip before its tabs; ungrouped tabs
    have their own chips */
