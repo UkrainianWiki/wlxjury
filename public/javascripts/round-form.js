@@ -191,6 +191,9 @@
     if (previous && !max.readOnly) previous.addEventListener('change', function () {
       if (untouched) max.value = prefill();
     });
+    // the previous rounds as they are now: a draft (round-form-draft.js, which runs first) may have restored others
+    // than the page's, without drafting the box that follows them (CodeRabbit on #286); a typed or restored box stays
+    if (untouched && !max.readOnly && previous && prefill() !== '') max.value = prefill();
     if (!voteType.disabled) voteType.addEventListener('change', update);
     update();
   }

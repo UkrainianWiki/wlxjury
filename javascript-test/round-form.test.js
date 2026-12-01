@@ -380,6 +380,18 @@ describe("the vote type and the highest rate (2026-12-01)", () => {
         }
     });
 
+    test("prefill: after a draft restored other previous rounds, an untouched prefill follows them (CodeRabbit on #286)", () => {
+        // the server's prefill for no previous round (5); the draft restored round 1 (1-10) before this script ran
+        prefillPage({ voteType: "rated", value: "5", prefilled: true, prefill: "5", previous: ["1"] });
+        expect(max().value).toBe("10");
+        // a restored or typed box (not the page's prefill) is kept
+        prefillPage({ voteType: "rated", value: "8", prefilled: true, prefill: "5", previous: ["1"] });
+        expect(max().value).toBe("8");
+        // and so is a stored rating's (no data-prefilled)
+        prefillPage({ voteType: "rated", value: "12", prefilled: false, prefill: "5", previous: ["1"] });
+        expect(max().value).toBe("12");
+    });
+
     test("prefill: the jurors form (no previous rounds' select) keeps the page's own prefill", () => {
         prefillPage({ value: "", prefilled: false, prefill: "10", jurorsForm: true });
         choose("rated");
