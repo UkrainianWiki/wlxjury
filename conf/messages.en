@@ -1278,8 +1278,8 @@ round.juror.add.split={0} gets about {1,choice,1#1 file|1<{1,number,integer} fil
 round.juror.add.split.from=From others: {0}.
 round.juror.add.split.waiting={0} gets {1,choice,1#the 1 file|1<the {1,number,integer} files} waiting for a juror that they may take. Nothing comes from the others: no ticked juror has more unrated files than {0}.
 round.juror.add.waiting.left={0,choice,1#1 more file waiting for a juror keeps|1<{0,number,integer} more files waiting for a juror keep} waiting: “Distribute new files” with “Also give out the files waiting for a juror” gives them out.
-job.error.rebalance.invariants=Round {0}: {1,choice,1#1 file is|1<{1,number,integer} files are} out of step with their votes after the move (file {2} first). If a Retry fails again, Cancel the job; a change of the round''s files or of its jurors per file can''t be cancelled once saved: ask the tool''s administrators to abandon it.
-job.error.rebalance.invariants.count=Round {0}: {1,choice,1#1 more file is|1<{1,number,integer} more files are} out of step with their votes after the move than before it. If a Retry fails again, Cancel the job; a change of the round''s files or of its jurors per file can''t be cancelled once saved: ask the tool''s administrators to abandon it.
+job.error.rebalance.invariants=Round {0}: {1,choice,1#1 file is|1<{1,number,integer} files are} out of step with their votes after the move (file {2} first). Retry it, or Cancel the job; a saved change of the round''s files or of its jurors per file can''t be cancelled: ask the tool''s administrators to abandon it.
+job.error.rebalance.invariants.count=Round {0}: {1,choice,1#1 more file is|1<{1,number,integer} more files are} out of step with their votes after the move than before it. Retry it, or Cancel the job; a saved change of the round''s files or of its jurors per file can''t be cancelled: ask the tool''s administrators to abandon it.
 # P3: jurors chosen before Distribute; re-apply filters (P3-5)
 round.review.distribute.no.jurors = Round {0} has no jurors: choose them, then distribute.
 round.review.distribute.too.many.per.file = Each file can''t go to {0} jurors: only {1} jurors are chosen.

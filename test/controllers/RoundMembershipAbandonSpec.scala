@@ -270,6 +270,43 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "refuse a re-apply's and the review page's change of the score rule while a round taking its files is " +
+      "half applied, rolled back" in {
+      testDbApp { app =>
+        val f = setUp()
+        val juror = User.findByEmail("juror@example.com").head
+        val service = TestRoundServices.roundService()
+        // a rated round held in review, and a round whose previous round it is, with a half-applied change
+        val held = service.submit(Round(None, 0, Some("Held"), f.contest, active = true, rates = Round.ratesById(5)),
+          Seq(juror.getId), None, review = true).round
+        val taking = service.createNewRound(Round(None, 0, Some("Taking"), f.contest, active = true,
+          rates = Round.ratesById(5)), Seq(juror.getId))
+        DB.autoCommit(implicit s => sql"UPDATE round SET previous = ${held.getId.toString} WHERE id = ${taking.getId}".update())
+        job(f, round = taking.getId)
+        val stored = Round.findById(held.getId).get
+        val other = if (stored.averageRule == org.intracer.wmua.AverageRule.Sum) org.intracer.wmua.AverageRule.Rated
+          else org.intracer.wmua.AverageRule.Sum
+        def jobsOf(r: Long) = DB.readOnly(implicit s =>
+          sql"SELECT COUNT(*) FROM job WHERE subject_id = $r".map(_.long(1)).single().getOrElse(0L))
+        val jobsBefore = jobsOf(held.getId)
+        val before = changeCount
+        // the round form's "Re-apply filters": its writes (alsoWrite) refused, the re-apply rolled back
+        val reapplied = save(app, f, stored, "name" -> "Renamed", "reapply" -> "true", "averageRule" -> other.param)
+        val reappliedCode = status(reapplied)
+        val afterReapply = (Round.findById(held.getId).map(x => (x.name, x.averageRule)), jobsOf(held.getId), changeCount)
+        // the review page's Distribute with another score rule: refused, nothing written
+        val distributed = service.distributeReviewed(held.getId, Some(f.root.getId), jurors = Some(Seq(juror.getId)),
+          distribution = Some(1), averageRule = Some(other))
+        (reappliedCode === BAD_REQUEST) and
+          (contentAsString(reapplied) must contain(s"while a change to round ${taking.number}, which takes its files")) and
+          (afterReapply === ((Some((Some("Held"), stored.averageRule)), jobsBefore, before))) and
+          (distributed === services.RoundService.ReviewDistribution.Refused(
+            services.distribution.RoundJobGate.ScoreRuleKey, Seq(stored.number.toString, taking.number.toString))) and
+          (Round.findById(held.getId).map(x => (x.averageRule, x.inReview)) must beSome((stored.averageRule, true))) and
+          (jobsOf(held.getId) === jobsBefore) and (changeCount === before)
+      }
+    }
+
     "refuse as a whole a change of the score rule of a round whose files it takes, naming it; save the rest" in {
       testDbApp { app =>
         val f = setUp()
