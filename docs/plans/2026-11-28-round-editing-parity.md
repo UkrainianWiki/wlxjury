@@ -565,6 +565,22 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   log records `listToContest`. Reading the category again ("Distribute new files", "Find files again") keeps the
   choice: `RoundService.categoryToContest` takes it from the fill of the current version, so each reading's fill
   carries it on.
+- **As built (the workflow review's G9, V123, `feature/round-also-add-setting`; decisions Q7a, Q7b, Q9 of
+  docs/plans/2026-11-30-round-editing-workflow-review.md):** the choice for a list or Commons category source is the
+  round's stored setting `round.also_to_contest` (`Round.alsoToContest`), replacing `ListToContestParam` and
+  `RoundService.categoryToContest`: the round form fills it from the round (a new round, a re-apply with the source
+  choice save it; on only for `list` and `commons_category`, `RoundService.alsoToContest`), the source edit's apply form
+  has the box (`alsoToContest`, saved by the apply's commit; turned on, its verify queues the follow-up search even with
+  no file added), and every fill reads it: its new `link` step (`RoundDistributionHandler.link`, after the last adding
+  step) links every `in` file of the round outside the contest's category (`RoundImageJdbc.inOutsideCategory`), those
+  already in the round included (Q7b), and logs what it actually added (path `to_contest`: `toContestAdded`, and
+  `toContestOwnList` when the contest switched to its own list, with the category copied and the count; Q9). Turning
+  it on, or ticking an add's extra files' box while it is off, asks "Yes, add them" (`listToContestConfirmed`,
+  `categoryToContestConfirmed`, `extrasToContestConfirmed`, `alsoToContestConfirmed` on the apply form), whose text
+  says the switch to the contest's own list with the category and its file count (`ImageService.linkPlan`); not asked
+  for a shared category, which gets nothing (a note under the box). V123 sets the setting for the rounds whose fills
+  carried `listToContest` and whose source is still a list or a Commons category. The extra files' box stays a choice
+  per add (`ExtrasToContestParam`).
 - **"Distribute new files"** (decided below, user 2026-11-30): on a Commons category round it writes a new version of
   the same source under the round's lock in its queueing transaction (`RoundService.distributeNewFiles`), so the fill
   lists the category again and takes its new files; files that left the category stay in the round (Distribute new

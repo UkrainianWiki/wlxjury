@@ -429,12 +429,16 @@ how the next run knows whether to list the category (`DistributionSource.needsIn
 "listed completely" mark on the version. "Distribute new files" on such a round writes a new version of the same
 source in its queueing transaction, as a save does: `round` → `round_source`.
 "Also add these files to the contest's files" (R6a, `RoundDistributionHandler.alsoToContest`,
-`ImageService.linkToContest`): a fill's Distribute step (a list source) or List step (extra files)
-links the files it admits after their `images` rows and before the round's own rows: `job` → `round`
-→ `images` → `category` (the contest's own, added if missing; a concurrent add's duplicate key is read
-again) → `category_members` (a switching contest's previous files copied) → `contest_jury` (the
-contest's row, only when it switches to its own category) → `category_members` (the links) → `vote` →
-`round_image`. An import takes `images` → `category_members` too, and its queueing writes `category`
+`ImageService.linkToContest`): a fill's List step (an add's extra files, ticked) links the files it admits
+after their `images` rows and before the round's own rows: `job` → `round` → `images` → `category` (the
+contest's own, added if missing; a concurrent add's duplicate key is read again) → `category_members` (a
+switching contest's previous files copied) → `contest_jury` (the contest's row, only when it switches to its
+own category) → `category_members` (the links) → `vote` → `round_image`. The round's stored setting (V123,
+`round.also_to_contest`) is applied by the fill's `link` step after its last adding step: `job` → `round`
+(`RoundWrites`, for update) → the round's `in` files outside the contest's category, read plainly (no
+structural writer of the round runs under that lock) → `category` → `category_members` → `contest_jury` →
+`category_members` → `contest_change` (what it added, path `to_contest`); it writes no `vote` or
+`round_image` row. An import takes `images` → `category_members` too, and its queueing writes `category`
 and `contest_jury` with no round held, so neither waits on the other in the opposite order.
 A source preview (R2b, `round_source_preview`) has its own dedupe key, so it runs beside a fill of the
 round: "a save and a fill never run together" does not cover it, and its writes are only its job and

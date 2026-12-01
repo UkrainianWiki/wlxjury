@@ -98,19 +98,31 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   **Download the lines (CSV)**: each line's number, the
   name and file_id as entered, its outcome and status, and the title and page id found.
 
-  <a id="a-files-to-contest"></a>**Also add these files to the contest's files.** Under the list, under
-  **Commons category (all its files)**, and under **Add extra files**, a box, unticked by default, decides where files from outside the contest
-  end up. Unticked, the files the round takes stay the round's only, as before. Ticked, they also join
-  the contest's files once the round's search for files takes them, as an import adds files: the
-  contest files page and its counts show them, and other rounds that take all contest files, or a
-  category within them, can take them with **Distribute N new files** or a re-apply. Tick it for files
-  that belong to the contest and were missed by its import; leave it for files you want in this round
-  only (another contest's, an exception). The choice is kept with the round's search for files, so a
-  retry does the same, and the round's change log records it. A contest whose files come from a
-  category another contest uses too gets none added (the review page says so): import the contest's
-  files first, which gives it a list of its own. Files added this way aren't put in the contest's
-  countries (an import reads those from Commons): an international contest's country counts and filters
-  include them only once an import reads them from Commons.
+  <a id="a-files-to-contest"></a>**Also add these files to the contest's files.** Under the list and under
+  **Commons category (all its files)**, a box, unticked by default, decides where the round's files from outside
+  the contest end up. It is a setting of the round: the round form shows it ticked once it is on, and the apply
+  form of [**Edit source and filters…**](#a-edit-source) shows it and lets you change it with the
+  change. Unticked, the files the round takes stay the round's only, as before. Ticked, every search for the
+  round's files (saving the round, **Re-apply filters**, **Distribute N new files**, and the search after an
+  applied change of source) adds every file of the round from outside the contest to the contest's files,
+  those already in the round too, as an import adds files: the contest files page and its counts show them,
+  and other rounds that take all contest files, or a category within them, can take them with **Distribute N
+  new files** or a re-apply. Tick it for files that belong to the contest and were missed by its import;
+  leave it for files you want in this round only (another contest's, an exception). Files added can't be
+  taken out of the contest's files again, so ticking it asks you to tick **Yes, add them** under it before
+  the save. A contest whose files come from a category (not yet a list of its own) gets its own file list
+  first, that category's files copied into it: **Yes, add them** says which category and how many files, and
+  afterwards the review page and the round's change log say "The contest now uses its own file list (N files
+  copied from Category:…)". The review page says how many files the latest search added, and the change log
+  records the setting and, for each search, the number of files it actually added. A contest whose files come
+  from a category another contest uses too gets none added (the box and the review page say so): import the
+  contest's files first, which gives it a list of its own.
+
+  Under **Add extra files** the same box is a choice for that add only: ticked, the files of that list from
+  outside the contest join the contest's files, again after **Yes, add them** (not asked when the round's own
+  setting is on, which adds them anyway). Files added this way aren't put in the contest's countries (an
+  import reads those from Commons): an international contest's country counts and filters include them only
+  once an import reads them from Commons.
 
 The filters add up: a file must pass all applicable filters. Leave a filter at its default to not
 use it. Filters are optional with every source: a round for all contest files may use any of them
@@ -394,6 +406,11 @@ another admin, or root, changes the round's files).
      match stay or are disqualified, as you chose; nothing is deleted: a file that leaves is
      disqualified with the code "source", its votes and tasks kept aside;
    - files the change adds are given to the jurors by a **Distribute new files** that follows.
+   - with a file list or a Commons category as the new source, the form has [**Also add these files to the
+     contest's files**](#a-files-to-contest), ticked as the round has it: the change saves your choice, and
+     turning it on (after **Yes, add them**) makes the **Distribute new files** that follows add the round's
+     files from outside the contest to the contest's files, those already in the round too. Another source
+     turns it off.
 
    The preview page shows the job while it runs, then what it did: the files that left, the voted
    files disqualified or kept, the files kept because their upload time is not checked yet, and any

@@ -22,7 +22,8 @@ review page. The checked files the latest search for files left out (deleted on 
 eligible, or in a round this round leaves out) are listed here too. **Download the round's files (CSV)** downloads every file of the
 round with its page id, source, how it was added and its disqualification
 ([The round's files as CSV](results.md#o-round-entries)). With **Also add these files to the contest's
-files** ticked, the page says how many of the round's files its latest search added to the contest's files
+files** ticked, the page says how many of the round's files its latest search added to the contest's files,
+and, if the contest switched to a file list of its own for them, which category's files it copied and how many
 ([what that does](round-files.md#a-files-to-contest)).
 
 A round with [upload dates](round-files.md#a-upload-dates) shows them here: their first and last day
