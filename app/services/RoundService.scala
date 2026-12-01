@@ -516,6 +516,11 @@ class RoundService @Inject() (
                     if (worstMark.contains(true) && selectedWorst && (!rated || selectedCriteria.nonEmpty))
                       throw ReviewRefused(controllers.EditRound.WorstMarkRatedOnly, Nil)
                     if (changedRating) Round.updateRates(roundId, selected)(s)
+                    // its score rule, read by a round taking its files (decision Q2): refused while a change to that
+                    // round is half applied (a plain read: those rounds aren't in this distribution's locks)
+                    if (averageRule.exists(_ != current.averageRule))
+                      services.distribution.RoundJobGate.scoreRuleRefusal(current, Round.findByContestIn(current.contestId)(s))(s)
+                        .foreach(e => throw ReviewRefused(e.key, e.args))
                     if (averageRule.isDefined || selectedWorst != current.worstMark)
                       Round.updateRound(roundId, current.copy(averageRule = averageRule.getOrElse(current.averageRule),
                         worstMark = selectedWorst))(s)

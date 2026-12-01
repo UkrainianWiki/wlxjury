@@ -14,6 +14,7 @@ import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** Root's Abandon of a source edit failed after saving its change (R4, the maintainer's decision of 2026-11-30;
   * [[RoundMembershipJobController]]) through the router: root succeeds; refused to the round's contest's admin,
@@ -229,7 +230,7 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
           Secured.CurrentContestId -> f.contest.toString).withCSRFToken).get))
         val box = page.getElementById("excludeCoi")
         (coiCode === BAD_REQUEST) and (contentAsString(coi) must contain("Nothing was saved: ")) and
-          (contentAsString(coi) must contain("is half applied, since its Retry reads that setting")) and
+          (contentAsString(coi) must contain(s"change while a change to round ${r.number} is half applied")) and
           (reappliedCode === BAD_REQUEST) and (contentAsString(reapplied) must contain("is half applied")) and
           nothingSaved and (renamedCode === SEE_OTHER) and (nameSaved must beSome("Renamed")) and
           (flash(renamed).get("error") must beNone) and (afterRename === before + 1) and
@@ -237,7 +238,35 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
           (distributedPage must contain("is half applied")) and
           (Round.findById(r.getId).flatMap(_.name) must beSome("Renamed again")) and
           (box.hasAttr("disabled") must beTrue) and (box.hasAttr("checked") must beFalse) and
-          (page.text must contain("its Retry reads this setting"))
+          (page.text must contain("a change to this round is half applied"))
+      }
+    }
+
+    "after a refused change, hold the setting at its stored value, so that the form posted again saves; also when " +
+      "the round is stopped" in {
+      testDbApp { app =>
+        val f = setUp()
+        job(f)
+        val r = f.round
+        // stopped: the source edit's note isn't offered, the setting is held all the same (the save's own test)
+        Round.setActive(r.getId, active = false)
+        val refused = save(app, f, r, "excludeCoi" -> "true")
+        val refusedCode = status(refused)
+        val form = Jsoup.parse(contentAsString(refused)).select("form[action^=\"/admin/rounds/save\"]").first
+          .asInstanceOf[org.jsoup.nodes.FormElement]
+        val box = form.getElementById("excludeCoi")
+        // the form as the browser would post it again, only its name changed
+        val again = form.formData().asScala.map(kv => kv.key -> kv.value).toSeq
+          // its "Distribute new files" left out: refused apart while half applied, the first example's case
+          .filterNot(kv => Set("name", "csrfToken", "newImages")(kv._1)) :+ ("name" -> "Posted again")
+        val posted = route(app, FakeRequest(POST, "/admin/rounds/save").withFormUrlEncodedBody(again: _*)
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
+          .withCSRFToken).get
+        val postedCode = status(posted)
+        (refusedCode === BAD_REQUEST) and (box.hasAttr("disabled") must beTrue) and (box.hasAttr("checked") must beFalse) and
+          (again.exists(_._1 == "excludeCoi") must beFalse) and
+          (postedCode === SEE_OTHER) and
+          (Round.findById(r.getId).map(x => (x.name, x.excludeCoi)) must beSome((Some("Posted again"), false)))
       }
     }
 
@@ -262,7 +291,7 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
         // its rule as it is: saved
         val same = ruleSave(stored.averageRule.param, "Renamed")
         (refusedCode === BAD_REQUEST) and
-          (contentAsString(refused) must contain(s"round ${taking.number} takes round ${stored.number}")) and
+          (contentAsString(refused) must contain(s"while a change to round ${taking.number}, which takes its files")) and
           (kept must beSome((Some("Rated"), stored.averageRule.param))) and
           (status(same) === SEE_OTHER) and (Round.findById(first.getId).flatMap(_.name) must beSome("Renamed")) and
           (changeCount === before + 1)

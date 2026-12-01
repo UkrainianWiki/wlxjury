@@ -35,6 +35,29 @@ object RoundJobGate {
   def refusal(round: Round)(implicit session: DBSession = AutoSession): Option[JobError] =
     halfApplied(round.getId).map(j => JobError(keyOf(j), Seq(round.number.toString)))
 
+  /** A save changing "Leave out conflicts of interest" while a change to the round is half applied (decision Q2 of
+    * 2026-11-30): refused as a whole (a source edit's Retry reads it, in the round's settings hash).
+    */
+  val CoiKey = "round.half.applied.coi"
+
+  /** A save changing a round's score rule while a change to a round taking its files is half applied (decision Q2):
+    * refused as a whole, since that round's settings hash reads the rule ([[services.RoundService.distributionSettings]]).
+    */
+  val ScoreRuleKey = "round.half.applied.score.rule"
+
+  /** The rounds taking `round`'s files ([[services.RoundLineage.links]]' `next`): those whose settings hash reads its
+    * score rule. A caller that changes the rule locks them (with the round, in id order) before [[scoreRuleRefusal]].
+    */
+  def scoreRuleReaders(round: Round, rounds: Seq[Round]): Seq[Long] =
+    services.RoundLineage.links(round, rounds).next.flatMap(_.id).distinct.sorted
+
+  /** Why `round`'s score rule can't change now, if it can't: a change to a round taking its files is half applied
+    * ([[ScoreRuleKey]], the round's number and that round's). Plain reads, under the caller's locks.
+    */
+  def scoreRuleRefusal(round: Round, rounds: Seq[Round])(implicit session: DBSession): Option[JobError] =
+    scoreRuleReaders(round, rounds).find(halfApplied(_).isDefined).flatMap(id => rounds.find(_.id.contains(id)))
+      .map(taker => JobError(ScoreRuleKey, Seq(round.number.toString, taker.number.toString)))
+
   /** [[halfApplied]] as a distribution's refusal (the round form, the preview's POST and "Distribute new files" show
     * its key).
     */

@@ -276,10 +276,14 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
           VALUES (${services.distribution.RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
             ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""},
             '{"phase": "remove", "committed": true}')""".update())
+        // each awaited before the next is sent
         val more = post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "2")
+        val moreCode = status(more)
         val back = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
-        forall(Seq(more, back))(res => (status(res) === SEE_OTHER) and (redirectLocation(res) must beSome(page(r))) and
-          (flash(res).get("error") must beSome(contain("is half applied")))) and
+        val backCode = status(back)
+        (moreCode === SEE_OTHER) and (backCode === SEE_OTHER) and
+          forall(Seq(more, back))(res => (redirectLocation(res) must beSome(page(r))) and
+            (flash(res).get("error") must beSome(contain("is half applied")))) and
           (disqualified(round) === Seq(1L)) and (voted(round) === Set(2L, 3L))
       }
     }

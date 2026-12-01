@@ -241,7 +241,10 @@ class RoundController @Inject() (
         // a distributed round: its source, and "Edit source and filters…" for those who may (R2b, R4)
         source = stored.filter(services.distribution.SourcePreview.editable)
           .flatMap(s => services.distribution.RoundSourceSnapshot.summariesFor(Seq(s)).get(s.getId).map(s.getId -> _)),
-        sourceEdit = stored.flatMap(RoundSourcePreviewController.sourceEditState(user, _)))
+        sourceEdit = stored.flatMap(RoundSourcePreviewController.sourceEditState(user, _)),
+        // a change to it half applied: "Leave out conflicts of interest" held at its stored value, by the server's own
+        // test (saveEdit), whatever the viewer or the round's state
+        coiHeld = stored.filter(s => RoundJobGate.halfApplied(s.getId).isDefined).map(_.excludeCoi))
     )
   }
 
@@ -810,6 +813,15 @@ class RoundController @Inject() (
                     // #184: its rating type, checked again under the lock (the re-apply's checks: in
                     // review, no vote, no job)
                     writeRating(stored, edited)(s)
+                    // its score rule, read by a round taking its files (decision Q2): refused while a change to that
+                    // round is half applied. A plain read: those rounds aren't locked here (the re-apply's lock order
+                    // is RoundService's); a round being set up is seldom one another round takes files from
+                    if (edited.averageRule != stored.averageRule)
+                      RoundJobGate.scoreRuleRefusal(stored, Round.findByContestIn(stored.contestId)(s))(s).foreach { e =>
+                        throw RoundDistributionHandler.ExcludeRoundsRefused(
+                          RoundDistributionHandler.ExcludeRoundsRefusal(e.key, e.args),
+                          s"round $roundId: its score rule, while a round taking its files is half applied")
+                      }
                     Round.updateRound(roundId, edited)(s)
                     if (editForm.trackShown) Round.setTrack(roundId, round.track, trackMainNames)(s)
                     // the directions, the coordinator note and the deadline (V119); a client without them keeps them
@@ -862,8 +874,8 @@ class RoundController @Inject() (
                   // a changed score rule is read by the rounds taking this round's files (their settings hash,
                   // RoundService.distributionSettings): locked too, in id order, to read their half-applied changes
                   val ruleChanged = edited.averageRule != stored.averageRule
-                  val takers = if (!ruleChanged) Nil
-                    else services.RoundLineage.links(stored, Round.findByContest(stored.contestId)).next.flatMap(_.id)
+                  lazy val rounds = Round.findByContest(stored.contestId)
+                  val takers = if (!ruleChanged) Nil else RoundJobGate.scoreRuleReaders(stored, rounds)
                   Round.lock((roundId +: takers).distinct.sorted)
                   // while a change of files or jurors per file is half applied (R4, R5): only the settings its Retry
                   // reads are refused, so that it can finish it (decision Q2 of 2026-11-30), and the whole save with
@@ -872,13 +884,11 @@ class RoundController @Inject() (
                   // and deadline save normally (read under the rounds' locks)
                   if (Round.findById(roundId).exists(_.excludeCoi) != round.excludeCoi)
                     RoundJobGate.halfApplied(roundId).foreach(_ => throw RoundDistributionHandler.ExcludeRoundsRefused(
-                      RoundDistributionHandler.ExcludeRoundsRefusal(RoundController.HalfAppliedCoiKey,
+                      RoundDistributionHandler.ExcludeRoundsRefusal(RoundJobGate.CoiKey,
                         Seq(stored.number.toString)), s"round $roundId: its conflicts setting, while half applied"))
-                  takers.find(RoundJobGate.halfApplied(_).isDefined).flatMap(Round.findById(_)).foreach { taker =>
-                    throw RoundDistributionHandler.ExcludeRoundsRefused(
-                      RoundDistributionHandler.ExcludeRoundsRefusal(RoundController.HalfAppliedScoreRuleKey,
-                        Seq(stored.number.toString, taker.number.toString)),
-                      s"round $roundId: its score rule, while round ${taker.getId} taking its files is half applied")
+                  if (ruleChanged) RoundJobGate.scoreRuleRefusal(stored, rounds).foreach { e =>
+                    throw RoundDistributionHandler.ExcludeRoundsRefused(RoundDistributionHandler.ExcludeRoundsRefusal(e.key,
+                      e.args), s"round $roundId: its score rule, while a round taking its files is half applied")
                   }
                   RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit) {
                     criteriaToWrite(stored, edited).foreach(ids =>
@@ -1671,16 +1681,6 @@ object RoundController {
   /** A rating type change refused: the round left its setup meanwhile (#184). */
   val RatesLockedKey = "round.rates.locked"
 
-  /** A save changing "Leave out conflicts of interest" while a change of the round's files or jurors per file is half
-    * applied (decision Q2): refused as a whole, since its Retry reads that setting.
-    */
-  val HalfAppliedCoiKey = "round.half.applied.coi"
-
-  /** A save changing the score rule while a round taking the round's files has a half-applied change (decision Q2):
-    * refused as a whole, since that round's Retry reads the rule (its settings hash).
-    */
-  val HalfAppliedScoreRuleKey = "round.half.applied.score.rule"
-
   /** A round form's page: never stored by the browser, so Back asks the server again (the
     * new-round form's history entry then resolves its token, [[RoundController.editRound]]).
     */
@@ -1790,6 +1790,9 @@ object RoundController {
   * @param source         a distributed round's id and source, shown with "Edit source and filters…"
   * @param sourceEdit     beside that source: "Edit source and filters…", or why not
   *                       ([[RoundSourcePreviewController.sourceEditState]])
+  * @param coiHeld        a change to the round half applied ([[services.distribution.RoundJobGate.halfApplied]], the
+  *                       test the save refuses by): "Leave out conflicts of interest" shown locked at this, its stored
+  *                       value, whatever the form posted (decision Q2)
   */
 final case class RoundFormState(
     reapply: Boolean = false,
@@ -1811,7 +1814,8 @@ final case class RoundFormState(
     // of the round, told why not); None: the locked text only
     quorumChange: Option[Boolean] = None,
     source: Option[(Long, services.distribution.RoundSourceSnapshot.Summary)] = None,
-    sourceEdit: Option[SourceEditState] = None
+    sourceEdit: Option[SourceEditState] = None,
+    coiHeld: Option[Boolean] = None
 )
 
 /** The round form's conflict-of-interest counts: the contest's files that are conflicts of
