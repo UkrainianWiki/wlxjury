@@ -1,0 +1,32 @@
+@(round: db.scalikejdbc.Round, showNote: Boolean, accountId: Long, buttonClass: String)(implicit messages: Messages)
+@* The Directions button of a juror's gallery and by-rate gallery (in the navbar) and of the large
+   view (in its row of buttons), and the dialog it opens (the maintainer's decision of 2026-12-01,
+   round editing parity plan R2): the round's informational deadline, its directions for jurors and,
+   for those who see its organisation info (`showNote`: User.canViewOrgInfo of the round), its
+   coordinator note (snippets/roundDetails). Nothing when there is nothing to show the viewer
+   (views.RoundDirections.shown). `buttonClass`: the button's look where it is.
+
+   A native modal dialog: the browser makes the page inert, keeps the focus in it, closes it with
+   Esc (or a phone's back gesture) and its close button (a form of method "dialog"), and gives the
+   focus back to the button. The button opens it by its `command` (invoker commands); in a browser
+   without them, round-directions.js calls showModal. Without scripts, the page has the same
+   content in a closed disclosure (snippets/roundDirectionsNoScript). Its heading is an h2: the
+   page's one h1 is its title (docs/ui/practices.md §4.2).
+
+   The unread mark (a dot, and "(new)" in the button's name for screen readers) is hidden as
+   rendered; round-directions.js shows it until the viewer has opened this version of the dialog
+   in this browser (data-directions-version, views.RoundDirections.version, kept per account and
+   round in localStorage: `accountId`, the viewer's account id, data-directions-account), and
+   whenever storage fails. The texts are plain text, escaped by Twirl. *@
+@if(views.RoundDirections.shown(round, showNote)) {
+<button type="button" class="@buttonClass wlx-directions-button" id="round-directions-button" command="show-modal"
+    commandfor="round-directions-dialog" aria-haspopup="dialog" data-directions-account="@accountId" data-directions-round="@round.getId"
+    data-directions-version="@views.RoundDirections.version(round, showNote)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.directions.button")<span class="wlx-directions-unread" data-directions-unread hidden><span class="wlx-unread-dot" aria-hidden="true"></span><span class="visually-hidden"> @Messages("round.directions.unread")</span></span></button>
+<dialog class="wlx-directions-dialog" id="round-directions-dialog" aria-labelledby="round-directions-title">
+    <div class="wlx-directions-dialog-head">
+        <h2 class="h5 mb-0" id="round-directions-title">@Messages(if (round.directions.nonEmpty) "round.directions.heading" else "round.details.heading")</h2>
+        <form method="dialog"><button type="submit" class="btn-close" aria-label="@Messages("close")" autofocus></button></form>
+    </div>
+    @roundDetails(round, showNote, disclosure = false)
+</dialog>
+}
