@@ -19,7 +19,7 @@
         pagerNav(pager, list.pageUrl), rates = rates, filters = views.html.regionMenu(regionMenu), commented = commented,
         head = play.twirl.api.HtmlFormat.fill(List(snippets.galleryScripts(),
             snippets.tileVoteScripts(views.TileStars.round(user, list.asUserId, Some(list.round)).nonEmpty))), stickyBar = true,
-        directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), "nav-link")) {
+        directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), user.getId, "nav-link")) {
 
         @defining(list.roundId) { roundId =>
 

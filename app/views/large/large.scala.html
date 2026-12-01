@@ -69,7 +69,7 @@
                             votes.collectFirst { case (_, juror) if juror.id.contains(list.asUserId) => juror.fullname }).flatten
                             .filter(_.trim.nonEmpty),
                         comments = comments.size,
-                        directions = snippets.roundDirections(round, user.canViewOrgInfo(round), "btn btn-outline-secondary btn-sm"))
+                        directions = snippets.roundDirections(round, user.canViewOrgInfo(round), user.getId, "btn btn-outline-secondary btn-sm"))
                     @* under the stars, what they rate: the file's details, then the files after it *@
                     @sideSection("large-info", "large.file.info", open = true) {
                         @if(user.canViewOrgInfo(round)){

@@ -1,7 +1,8 @@
 package views
 
 import db.scalikejdbc.Round
-import play.api.libs.json.Json
+
+import scala.util.hashing.MurmurHash3
 
 /** The Directions button of a juror's gallery and large view (snippets/roundDirections, the
   * maintainer's decision of 2026-12-01, round editing parity plan R2): a round's informational
@@ -18,15 +19,16 @@ object RoundDirections {
   def shown(round: Round, showNote: Boolean): Boolean =
     round.deadline.nonEmpty || round.directions.nonEmpty || note(round, showNote).nonEmpty
 
-  /** The version of what the viewer is shown, for round-directions.js's unread mark: 16 hex digits
-    * of the SHA-256 of the deadline, the directions and the visible note as canonical JSON (each
-    * null when absent), by [[services.SettingsHash]], the one place that hashes such a fingerprint,
-    * so that a change to any of them brings the mark back. Not a secret: compared for equality only.
-    * A juror's version never depends on the note they don't see.
+  /** The version of what the viewer is shown, for round-directions.js's unread mark: 8 hex digits
+    * of a MurmurHash3 of the deadline, the directions and the visible note in a canonical text (each
+    * part marked present or absent, the parts apart by NUL), so that a change to any of them brings
+    * the mark back. Not a secret and not cryptographic: an unread mark compared for equality only,
+    * where a rare collision at worst hides the dot once. A juror's version never depends on the
+    * note they don't see.
     */
-  def version(round: Round, showNote: Boolean): String =
-    services.SettingsHash.of(Json.obj(
-      "deadline" -> round.deadline.map(_.toString),
-      "directions" -> round.directions,
-      "note" -> note(round, showNote))).take(16)
+  def version(round: Round, showNote: Boolean): String = {
+    val text = Seq(round.deadline.map(_.toString), round.directions, note(round, showNote))
+      .map(_.fold("0")("1" + _)).mkString(0.toChar.toString)
+    f"${MurmurHash3.stringHash(text) & 0xffffffffL}%08x"
+  }
 }

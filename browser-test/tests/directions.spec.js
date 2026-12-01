@@ -13,11 +13,15 @@ test.use({ role: 'juror' });
 const unread = (page) => page.getByRole('button', { name: 'Directions (new)', exact: true });
 const read = (page) => page.getByRole('button', { name: 'Directions', exact: true });
 const dialog = (page) => page.getByRole('dialog', { name: 'Directions for jurors' });
+/** Waits for round-directions.js to have set the button up: the dot is hidden as rendered, so a
+  * check of it before then would pass whatever the script does. */
+const ready = (page) => expect(page.locator('#round-directions-button[data-directions-ready]')).toHaveCount(1);
 
 test('a juror reads the directions from the gallery\'s top bar; the dot goes once they are read', { tag: '@J-39' },
   async ({ page, fixture }) => {
     const { juror } = fixture.accounts;
     await page.goto(galleryPath(fixture.roundRatingId, juror.id));
+    await ready(page);
     const button = unread(page);
     await expect(button).toBeVisible();
     await expect(page.locator('nav.navbar #nav-directions')).toContainText('Directions');
@@ -43,10 +47,14 @@ test('a juror reads the directions from the gallery\'s top bar; the dot goes onc
     await expect(read(page)).toBeFocused();
 
     await page.reload();
+    await ready(page);
     await expect(read(page)).toBeVisible();
-    // changed directions (another version) bring the dot back
-    await page.evaluate((round) => localStorage.setItem(`wlx.directions.${round}`, 'an older version'), fixture.roundRatingId);
+    await expect(page.locator('.wlx-unread-dot')).toBeHidden();
+    // changed directions (another version) bring the dot back; the key is the account's and the round's
+    await page.evaluate(([account, round]) => localStorage.setItem(`wlx.directions.${account}.${round}`, 'an older version'),
+      [juror.id, fixture.roundRatingId]);
     await page.reload();
+    await ready(page);
     await expect(unread(page)).toBeVisible();
     // its close button closes it too
     await unread(page).click();
@@ -60,6 +68,7 @@ test('in the large view: the row\'s last button; keys neither vote nor move whil
     const { juror } = fixture.accounts;
     const url = largePath(fixture.roundRatingId, juror.id, juror.ratedPageId);
     await page.goto(url);
+    await ready(page);
     await expect(page.locator('#large-round-details')).toHaveCount(0);
     const button = page.locator('.large-nav').getByRole('button', { name: /^Directions/ });
     await expect(button).toBeVisible();
@@ -69,9 +78,35 @@ test('in the large view: the row\'s last button; keys neither vote nor move whil
     await button.click();
     await expect(dialog(page)).toBeVisible();
     for (const key of ['4', 'ArrowDown', 'End', 'Delete']) await page.keyboard.press(key);
+    // still open: the keys were the dialog's
+    await expect(dialog(page)).toBeVisible();
     await page.keyboard.press('Escape');
     await expect(dialog(page)).toBeHidden();
     // Esc closed the dialog, not the large view: still the same file, nothing voted
+    expect(new URL(page.url()).pathname).toBe(url);
+    expect(posts).toEqual([]);
+  });
+
+test('in the large view, Space and Enter on the focused button open the dialog and vote nothing', { tag: '@J-39' },
+  async ({ page, fixture }) => {
+    // the fixture's directions are the rated round's, where Space gives no vote; the button keeps
+    // Space and Enter from the page's keys either way (round-directions.js keepKey)
+    const { juror } = fixture.accounts;
+    const url = largePath(fixture.roundRatingId, juror.id, juror.ratedPageId);
+    await page.goto(url);
+    await ready(page);
+    const button = page.locator('.large-nav').getByRole('button', { name: /^Directions/ });
+    const posts = [];
+    page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); });
+    for (const key of ['Space', 'Enter']) {
+      await button.focus();
+      await page.keyboard.press(key);
+      await expect(dialog(page), `${key} opens it`).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(dialog(page)).toBeHidden();
+      // opened by the keyboard, the focus comes back to the button
+      await expect(button).toBeFocused();
+    }
     expect(new URL(page.url()).pathname).toBe(url);
     expect(posts).toEqual([]);
   });
@@ -81,6 +116,7 @@ test('an organizer sees the coordinator note in the dialog', { tag: '@O-09' },
     const context = await contextAs('organizer');
     const page = await context.newPage();
     await page.goto(galleryPath(fixture.roundRatingId, 0));
+    await ready(page);
     await unread(page).click();
     const d = dialog(page);
     await expect(d.locator('#round-coordinator-note')).toContainText('national jury');
@@ -94,6 +130,7 @@ test('on a phone the button stays in the window, and the dialog fits it', { tag:
     const context = await contextAs('juror', { viewport: { width, height: 844 } });
     const page = await context.newPage();
     await page.goto(galleryPath(fixture.roundRatingId, fixture.accounts.juror.id));
+    await ready(page);
     const button = unread(page);
     await expect(button).toBeInViewport();
     await button.click();

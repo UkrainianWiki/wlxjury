@@ -153,10 +153,12 @@ modal `<dialog>` (`showModal`, by the button's invoker command or `round-directi
 commands are missing) with the same content: the deadline with its "for information" note, the
 directions, and the coordinator note for those allowed. The button carries a dot until the viewer
 has opened the current version: a hash of the deadline, the directions and the visible note
-(`views.RoundDirections.version`), kept per round in localStorage; without storage the dot shows,
+(`views.RoundDirections.version`, a MurmurHash3: not cryptographic, an equality check only), kept
+per account and round in localStorage; without storage the dot shows,
 and changed directions bring it back. The button's accessible name includes "(new)" while the dot
 shows. Without scripts the content is in a closed disclosure in the page (`<noscript>`). The large
-view's keys neither vote nor move while the dialog is open. The round's statistics and review pages
+view's keys neither vote nor move while the dialog is open. The large view's section kept-open-on-every-file mode
+(`sideSection` `remember = false`), which served only the directions' side section, is removed. The round's statistics and review pages
 keep the details in place (`snippets.roundDetails`), unchanged.
 
 **Accept when:** an organizer can update directions and the deadline while jurors continue voting. A file-change preview leaves membership and tasks untouched. An old preview cannot authorize the removal of a file that has since received a vote.

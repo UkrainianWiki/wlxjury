@@ -12,10 +12,10 @@
 const { PREFIX, init } = require("../public/javascripts/round-directions.js");
 
 /** The button and its dialog as the template renders them (the unread mark hidden). */
-function render(round = 7, version = "0123456789abcdef") {
+function render(round = 7, version = "0123456789abcdef", account = 42) {
     document.body.innerHTML =
         `<button type="button" class="nav-link wlx-directions-button" id="round-directions-button" command="show-modal"` +
-        ` commandfor="round-directions-dialog" aria-haspopup="dialog" data-directions-round="${round}"` +
+        ` commandfor="round-directions-dialog" aria-haspopup="dialog" data-directions-account="${account}" data-directions-round="${round}"` +
         ` data-directions-version="${version}"><i class="bi bi-info-circle" aria-hidden="true"></i> Directions` +
         `<span class="wlx-directions-unread" data-directions-unread hidden><span class="wlx-unread-dot" aria-hidden="true">` +
         `</span><span class="visually-hidden"> (new)</span></span></button>` +
@@ -66,7 +66,7 @@ describe("the unread dot", () => {
         expect(dialog.hasAttribute("open")).toBe(true);
         expect(dotShown(button)).toBe(false);
         expect(accessibleText(button)).toBe("Directions");
-        expect(localStorage.getItem(PREFIX + "7")).toBe("0123456789abcdef");
+        expect(localStorage.getItem(PREFIX + "42.7")).toBe("0123456789abcdef");
 
         ({ button } = render());
         init(document);
@@ -74,17 +74,27 @@ describe("the unread dot", () => {
     });
 
     test("comes back when the directions change (another version)", () => {
-        localStorage.setItem(PREFIX + "7", "0123456789abcdef");
+        localStorage.setItem(PREFIX + "42.7", "0123456789abcdef");
         const { button } = render(7, "fedcba9876543210");
         init(document);
         expect(dotShown(button)).toBe(true);
     });
 
     test("is kept per round: another round's opened version doesn't hide it", () => {
-        localStorage.setItem(PREFIX + "8", "0123456789abcdef");
+        localStorage.setItem(PREFIX + "42.8", "0123456789abcdef");
         const { button } = render(7);
         init(document);
         expect(dotShown(button)).toBe(true);
+    });
+
+    test("is kept per account: another account's opened version in this browser doesn't hide it", () => {
+        localStorage.setItem(PREFIX + "43.7", "0123456789abcdef");
+        const { button } = render(7, "0123456789abcdef", 42);
+        init(document);
+        expect(dotShown(button)).toBe(true);
+        button.click();
+        expect(localStorage.getItem(PREFIX + "42.7")).toBe("0123456789abcdef");
+        expect(localStorage.getItem(PREFIX + "43.7")).toBe("0123456789abcdef");
     });
 
     test("shows without storage, and goes on this page once the dialog is opened", () => {
@@ -117,7 +127,7 @@ describe("opening the dialog", () => {
         expect(dialog.showModal).not.toHaveBeenCalled();
         // still marked as read: the click opened it
         expect(dotShown(button)).toBe(false);
-        expect(localStorage.getItem(PREFIX + "7")).toBe("0123456789abcdef");
+        expect(localStorage.getItem(PREFIX + "42.7")).toBe("0123456789abcdef");
     });
 
     test("doesn't open it twice", () => {

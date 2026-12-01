@@ -1,4 +1,4 @@
-@(round: db.scalikejdbc.Round, showNote: Boolean, buttonClass: String)(implicit messages: Messages)
+@(round: db.scalikejdbc.Round, showNote: Boolean, accountId: Long, buttonClass: String)(implicit messages: Messages)
 @* The Directions button of a juror's gallery and by-rate gallery (in the navbar) and of the large
    view (in its row of buttons), and the dialog it opens (the maintainer's decision of 2026-12-01,
    round editing parity plan R2): the round's informational deadline, its directions for jurors and,
@@ -15,11 +15,12 @@
 
    The unread mark (a dot, and "(new)" in the button's name for screen readers) is hidden as
    rendered; round-directions.js shows it until the viewer has opened this version of the dialog
-   in this browser (data-directions-version, views.RoundDirections.version, kept per round in
-   localStorage), and whenever storage fails. The texts are plain text, escaped by Twirl. *@
+   in this browser (data-directions-version, views.RoundDirections.version, kept per account and
+   round in localStorage: `accountId`, the viewer's account id, data-directions-account), and
+   whenever storage fails. The texts are plain text, escaped by Twirl. *@
 @if(views.RoundDirections.shown(round, showNote)) {
 <button type="button" class="@buttonClass wlx-directions-button" id="round-directions-button" command="show-modal"
-    commandfor="round-directions-dialog" aria-haspopup="dialog" data-directions-round="@round.getId"
+    commandfor="round-directions-dialog" aria-haspopup="dialog" data-directions-account="@accountId" data-directions-round="@round.getId"
     data-directions-version="@views.RoundDirections.version(round, showNote)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.directions.button")<span class="wlx-directions-unread" data-directions-unread hidden><span class="wlx-unread-dot" aria-hidden="true"></span><span class="visually-hidden"> @Messages("round.directions.unread")</span></span></button>
 <dialog class="wlx-directions-dialog" id="round-directions-dialog" aria-labelledby="round-directions-title">
     <div class="wlx-directions-dialog-head">

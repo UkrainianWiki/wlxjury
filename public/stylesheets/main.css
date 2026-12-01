@@ -808,7 +808,10 @@ summary.wlx-disclosure::-webkit-details-marker { display: none; }
     border-radius: 50%; background-color: var(--bs-danger); vertical-align: middle;
 }
 .wlx-directions-dialog {
-    width: min(40rem, calc(100vw - 2rem)); max-height: calc(100vh - 4rem); overflow-y: auto;
+    width: min(40rem, calc(100vw - 2rem)); overflow-y: auto;
+    /* the dynamic viewport where known, so a phone's toolbars don't clip it; else the window */
+    max-height: calc(100vh - 4rem);
+    max-height: calc(100dvh - 4rem);
     padding: 1rem 1.25rem; border: var(--bs-border-width) solid var(--bs-border-color);
     border-radius: var(--bs-border-radius-lg); background-color: var(--bs-body-bg); color: var(--bs-body-color);
     font-size: 1rem; font-weight: 400; text-align: start; white-space: normal;

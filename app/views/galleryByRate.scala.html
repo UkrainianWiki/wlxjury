@@ -85,7 +85,7 @@
     @main("byrate", user, list.asUserId, Some(list.round), rounds, true, Some(list), pagerNav(pager, page => list.pageUrl(page) + cutNumber.fold("")(n => "&" + services.CutPicker.CutParam + "=" + n)), rates,
         filters = views.html.regionMenu(regionMenu), head = snippets.tileVoteScripts(starsRound.nonEmpty),
         commented = commented, stickyBar = true,
-        directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), "nav-link")) {
+        directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), user.getId, "nav-link")) {
 
         @defining(list.round) { round =>
 

@@ -3,8 +3,10 @@
 // - The unread mark: the button's dot (and "(new)" in its name for screen readers) shows until the
 //   viewer has opened this version of the dialog in this browser. The version
 //   (data-directions-version, views.RoundDirections.version) is a hash of the deadline, the
-//   directions and the note the viewer sees, kept per round (data-directions-round) in
-//   localStorage when the dialog opens: changed directions bring the dot back. Without storage
+//   directions and the note the viewer sees, kept per account and round
+//   (wlx.directions.<data-directions-account>.<data-directions-round>) in localStorage when the
+//   dialog opens: changed directions bring the dot back, and another account signed in in the
+//   same browser has its own. Without storage
 //   (blocked, a private window, full) the dot shows on every page, until the dialog is opened there.
 // - Opening: the button's `command="show-modal"` opens the dialog where the browser has invoker
 //   commands; elsewhere (Chrome before 135, Firefox before 144) this calls showModal. The browser
@@ -20,7 +22,7 @@
   var PREFIX = 'wlx.directions.';
 
   function key(button) {
-    return PREFIX + button.getAttribute('data-directions-round');
+    return PREFIX + button.getAttribute('data-directions-account') + '.' + button.getAttribute('data-directions-round');
   }
 
   /** The version the viewer last opened for the button's round, or null for none or no storage. */

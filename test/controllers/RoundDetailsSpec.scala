@@ -435,10 +435,13 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
             (doc.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only")) and
           directions(juror1) and (juror1.getElementById("round-coordinator-note") must beNull) and
           (organizer1.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only") and
-          (version(juror1) must beMatching("[0-9a-f]{16}")) and (version(juror2) === version(juror1)) and
+          (version(juror1) must beMatching("[0-9a-f]{8}")) and (version(juror2) === version(juror1)) and
           (version(organizer1) !== version(juror1)) and (version(organizer2) !== version(organizer1)) and
           (version(juror3) !== version(juror1)) and
-          (juror1.getElementById("round-directions-button").attr("data-directions-round") === f.binary.getId.toString)
+          (juror1.getElementById("round-directions-button").attr("data-directions-round") === f.binary.getId.toString) and
+          // the unread mark's storage per account: the viewer's own id
+          (juror1.getElementById("round-directions-button").attr("data-directions-account") === f.juror.getId.toString) and
+          (organizer1.getElementById("round-directions-button").attr("data-directions-account") === f.organizer.getId.toString)
       }
     }
 
