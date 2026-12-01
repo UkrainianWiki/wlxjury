@@ -143,7 +143,7 @@ group's heading, one Edit link (Q8 [user]) to the place that changes it now, or 
 |---|---|---|
 | Round | name, track (its label, or "Automatic: X") | **Edit** → the form |
 | About the round | directions, coordinator note, deadline (`snippets.roundDetails`, `disclosure = false`) | **Edit** → the form, at the field |
-| Files | source (`snippets.roundSource`), previous rounds (named, linked to their info pages), vote filters and the cut, the filters, leave out files in rounds, upload dates (`UploadDates.rule`), also add to the contest's files | setup: **Edit** → the form's filters (re-apply); distributed: **Edit source and filters…**; else the reason (half applied, juror of the open round) |
+| Files | source (`snippets.roundSource`), previous rounds (named, linked to their info pages), vote filters and the cut, the filters, leave out files in rounds, upload dates (`UploadDates.rule`), also add to the contest's files | setup: **Edit** → the form's filters (re-apply); distributed: **Edit source and filters…**; else the reason (half applied, juror of the open round). On a distributed round the upload-dates row also has its own lock reason (below) |
 | Conflicts of interest | **Leave out conflicts of interest** (yes or no), with the link to the round's conflicts page (`RoundConflictsController.page`, which organizers may open too) | in every state, setup and distributed: **Edit** → the form at the field (`editRound…#excludeCoi_field`); while a change to the round is half applied, the lock reason in its place (below) |
 | Rating | rating type, file score, worst mark, criteria (by name) | setup: **Edit** → the form or the jurors form; then the file score and the worst mark → the form; the type and criteria "locked: …" |
 | Jurors | the number of jurors (the names stay on the statistics, with their state, link "Statistics"), jurors per file | setup: the jurors form; distributed: **Add juror**, **Change…** (jurors per file) |
@@ -159,6 +159,22 @@ needed). The form locks the field only while a change to the round is half appli
 `round.half.applied.coi.locked`, exactly when `coiHeld` is defined (`RoundJobGate.halfApplied`); the
 info page shows that key's text in place of **Edit** then, and **Edit** otherwise. Saving it ticked
 still disqualifies the round's conflicts, asked first on the form; the info page only links there.
+
+**Upload dates on a distributed round: a row lock under a group link** (CodeRabbit on #281). The
+group's one link covers what it can change; a row it can't change says so itself. "Edit source and
+filters…" doesn't change the upload-date rule: the source edit page has no upload-date field
+(`round/sourceEdit.scala.html`), and its preview POST keeps the stored rule whatever is posted
+(`RoundSourcePreviewController.validated`: `edit.round.copy(uploadWindow = stored.uploadWindow)`).
+Changing it after distribution is R4 PR C (later, the workflow review's Q5). I1's
+`RoundEditState.uploadDates` is `Editable` for a new round and a re-apply, else
+`Locked(RoundEditState.UploadLockedKey)`, the key `round.upload.locked` ("Chosen when the round is
+created, and changed with "Re-apply filters" while it is held in review. It can't be changed once the
+round is distributed."). So on a distributed round the upload-dates row shows its rule and, under it,
+that key's text as the row's lock reason (the form's locked-reason look, `wlx-locked-reason` with
+the lock icon), while the Files group keeps **Edit source and filters…** (or its half-applied or
+juror reason) for the other settings. In setup the row has no reason: the group's **Edit** (the
+form's re-apply) changes it. Any other row the group's link can't change gets the same treatment:
+its `RoundEditState` lock's text under the row.
 
 A setting that doesn't apply (the worst mark of a yes/no round) is left out; one at its default
 reads "none" or the form's default label ("No filter"). Values use the form's labels (so the guide's
