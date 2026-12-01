@@ -41,7 +41,7 @@ Changes made available before version 26.11, by who notices them.
 - **Rounds are prepared in the background.** Creating a round, and **Distribute new files**,
   run as jobs with progress, **Cancel** and **Retry**. A round being created stays hidden from
   jurors until it is ready. See [The life of a round](rounds.md#a-stages) and
-  [Distributing new files](round-files.md#a-distribute-new-files).
+  [Distributing new files](round-files-running.md#a-distribute-new-files).
 - **Import files** and **Update monuments** also run in the background. See [Importing the
   contest's files](contest-files.md#a-import-files).
 - **A double submit no longer creates two rounds.**
