@@ -128,7 +128,7 @@ on a POST, ids-only log lines, formula-safe CSV and `noStore` on downloads.
   3. To stop the round meanwhile, the admin has no Stop.
   4. Pressing Start records `active_before_freeze` with no message, and the row still reads "No".
 - **Problem:** the state is shown wrong ("stopped" while it is paused for a few minutes), and the action offered is the wrong one.
-- **Fix:** for a frozen round, show "Paused – files being updated" and offer the action for its `active_before_freeze` state, with a flash saying it takes effect when the job ends.
+- **Fix:** for a frozen round, show "Paused – files being updated" and offer the action for its `active_before_freeze` state, with a flash saying it takes effect when the job ends. Decided, [Q13](#decisions): record the choice and apply it at release.
 
 **F12 (L) Jurors are told a pause takes "a few seconds".**
 - **Where:** master `conf/messages.en:1161`, `:1163` (`vote.error.paused`, `round.paused.text`).
@@ -608,6 +608,12 @@ All eleven questions of the review were answered; none is open. Qn is the review
     again in their transaction; the job's freeze (`FOR UPDATE` on the round row) waits for the
     votes in flight. The pause stays limited to the job's run. The jobs' own rechecks remain as a
     safety net. Built as G10 below.
+- **Q13. Start/Stop while a job holds the round (F11, G7 / PR #273)** (maintainer, 2026-12-01).
+  - *Options considered:* (a) record the choice and apply it when the job ends, as F11 proposed;
+    (b) refuse Start and Stop during the job, which the builder built first: simpler, but an admin
+    then can't stop a round for the length of an apply.
+  - *Chosen: (a).* The jurors stay paused meanwhile. Jobs that check "running" part-way (reassign,
+    add) finish their current change first, and the recorded state applies at release.
 
 ## Work order
 
@@ -640,7 +646,7 @@ review page's change line and the round form's source line where the text goes.
 | **G5** the leave-page warning: upload dates, the file field, "Also add" | #258 and #264 merged | F32 | none | none | S |
 | **G10** an airtight pause: votes and rating clears lock the round row and check "paused" again | #261 merged | none of the review's numbered findings: the class of findings in #261's and #262's reviews (#261's open CodeRabbit thread on rating clears; the cases #262's `changedSinceRecheck` catches) | Q12 | none | M |
 | **G6** a half-applied change: votes since the recheck, the narrower gate, Retry texts, the change log, the source edit's `lastResort` | #261, #262 and G10 merged | F15, F16, F17, F18; F14 (later) rides along, the same gate | Q1, Q2; the parity plan's R4 bullet and the membership plan corrected | none | M |
-| **G7** a round paused by a job on the Rounds page | #261 merged (it edits `rounds.scala.html` too) | F11 | none | none | S |
+| **G7** a round paused by a job on the Rounds page (PR #273) | #261 merged (it edits `rounds.scala.html` too) | F11 | Q13 | none | S |
 | **G8** English texts of the round form and its refusals | G6 merged | F01, F02, F03, F04, F06, F07; F12 (later) may ride along | Q5 (the text only) | none | S |
 | **G9** "Also add these files to the contest's files" as a round setting, with the switch confirmation | #258 and #263 merged | F44, F50 (the switch notice) | Q7a, Q7b, Q9 | **V123**: the round's stored setting | M |
 
