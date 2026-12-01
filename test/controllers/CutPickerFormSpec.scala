@@ -235,6 +235,19 @@ class CutPickerFormSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "list the cuts for Rating with the box empty and the worst mark or criteria ticked (CodeRabbit on #286)" in {
+      testDbApp { implicit app =>
+        val (contest, prev) = setUp()
+        forall(Seq(Seq("worstMarkShown" -> "true", "worstMark" -> "true"),
+            Seq("criteriaShown" -> "true", "criteria[0]" -> "1", "criteria[1]" -> "2"))) { options =>
+          val body = newRound(contest, prev).filterNot(_._1 == "rates") ++
+            Seq("voteType" -> "rated", "maxRate" -> "") ++ options
+          val result = preview(app, "admin@example.com", body: _*)
+          (status(result) === OK) and (cuts(doc(result)) === Valid)
+        }
+      }
+    }
+
     "list every valid cut as N and score, the candidates labelled, no top N chosen, and save nothing" in {
       testDbApp { implicit app =>
         val (contest, prev) = setUp()
