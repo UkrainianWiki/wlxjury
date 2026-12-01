@@ -18,13 +18,18 @@ On a narrow window the groups move to a new line as a whole, the pager first.
 <a id="j-round-directions"></a>
 ## The round's directions and deadline
 
-If the organisers wrote directions for the round, they are shown under the top bar, under
-**Directions for jurors**; the arrow before the heading hides them on this page. If the round has
-a deadline, its date is shown above them, for example **Deadline: 2026-12-15**. The deadline is for
-information: you can still vote after it, until the organisers stop the round. In the large view
-the same directions and deadline are in a section of the side column under the stars, **Directions
-for jurors** (or **About this round** when there are no directions), which always opens again on
-the next file.
+If the organisers wrote directions for the round, or gave it a deadline, the top bar has a
+**Directions** button, before the help icon. It opens a window with them, headed **Directions for
+jurors** (or **About this round** when the round has a deadline but no directions). The deadline is
+shown as a date, for example **Deadline: 2026-12-15**. It is for information: you can still vote
+after it, until the organisers stop the round. The × at the window's top right, or the Esc key,
+closes it.
+
+A dot on the button means there is something you haven't opened yet: it goes once you open the
+window, and comes back when the organisers change the directions or the deadline. The browser
+remembers what you opened; in a private window, or if the browser keeps no site data, the dot shows
+on every page until you open the window there. In the large view the same button is the last one in
+the row of buttons above the stars (see [The large view](juror-large-view.md)).
 
 <a id="j-votes-menu"></a>
 ## The votes menu

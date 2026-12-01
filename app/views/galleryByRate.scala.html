@@ -84,15 +84,17 @@
 
     @main("byrate", user, list.asUserId, Some(list.round), rounds, true, Some(list), pagerNav(pager, page => list.pageUrl(page) + cutNumber.fold("")(n => "&" + services.CutPicker.CutParam + "=" + n)), rates,
         filters = views.html.regionMenu(regionMenu), head = snippets.tileVoteScripts(starsRound.nonEmpty),
-        commented = commented, stickyBar = true) {
+        commented = commented, stickyBar = true,
+        directions = snippets.roundDirections(list.round, user.canViewOrgInfo(list.round), user.getId, "nav-link")) {
 
         @defining(list.round) { round =>
 
             @* the page's title, for screen readers: the navbar shows where it is *@
             <h1 class="visually-hidden">@Messages("byrate")</h1>
             @large.voteMoved(list)
-            @* the round's deadline and directions for jurors; its coordinator note for the organisers (V119) *@
-            @snippets.roundDetails(list.round, showNote = user.canViewOrgInfo(list.round))
+            @* the round's deadline and directions for jurors, its coordinator note for the organisers (V119):
+               behind the navbar's Directions button; here only for a browser without scripts *@
+            @snippets.roundDirectionsNoScript(list.round, showNote = user.canViewOrgInfo(list.round))
 
             @* a round of one criterion: rated as a rated round, its stars that criterion's, named
                once here (and above the large view's stars) *@

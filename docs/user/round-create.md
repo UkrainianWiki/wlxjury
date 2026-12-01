@@ -153,8 +153,9 @@ lines and spaces at its start and end are removed when it is saved, and a text o
 text. HTML and wiki or Markdown formatting are shown as typed, not formatted.
 
 <a id="a-round-directions"></a>
-**Directions for jurors** is shown to the round's jurors at the top of their gallery and in a
-section of the large view's side column, under the stars (see [The gallery](juror-gallery.md#j-round-directions)).
+**Directions for jurors** is shown to the round's jurors behind a **Directions** button in the top
+bar of their gallery and in the large view's row of buttons; a dot on the button tells them when the
+directions are new or changed (see [The gallery](juror-gallery.md#j-round-directions)).
 It is also shown to the contest's admins and organizers on the round's statistics and review
 pages. Use it for what the jurors should look at, for example "Rate the photo, not the monument's
 fame", or how many files to select.
@@ -162,15 +163,16 @@ fame", or how many files to select.
 <a id="a-coordinator-note"></a>
 **Coordinator note** is for the round's organisers: it is shown to root and the contest's admins and
 organizers, on the round's statistics and review pages, in the galleries and the large view when they
-view them, and on this form. It is never shown to jurors. Use it for notes such as how the round was set up or what
+view them (behind the same **Directions** button there, which they see even when the round has only
+a coordinator note), and on this form. It is never shown to jurors. Use it for notes such as how the round was set up or what
 is still to do.
 
 <a id="a-round-deadline"></a>
 **Deadline** is a date, with no time and no time zone, so everyone sees the same date. It is for
 information only: voting stays open after it, and the round is stopped only when you stop it
-([Starting and stopping a round](rounds.md#a-start-stop)). Jurors see it above the directions
-in their gallery and in the large view; the rounds list shows it under the round's name, and the
-statistics and review pages at the top. Leave it empty for none.
+([Starting and stopping a round](rounds.md#a-start-stop)). Jurors see it with the directions,
+behind the **Directions** button of their gallery and of the large view; the rounds list shows it
+under the round's name, and the statistics and review pages at the top. Leave it empty for none.
 
 <a id="a-image-check"></a>
 ## Checking a round's images
