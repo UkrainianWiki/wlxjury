@@ -2669,6 +2669,7 @@ help.more.round-entries=En savoir plus sur les fichiers du tour en CSV
 # Round info (round info plan, I2): a round's settings read only, grouped as the round form, with an Edit link per group
 round.info=Infos du tour
 round.info.title=Tour {0} ({1}) : ses paramètres
+round.info.title.unnamed=Tour {0} : ses paramètres
 round.info.intro=Les paramètres du tour, en lecture seule. Les administrateurs du concours les modifient.
 round.info.intro.edit=Les paramètres du tour, en lecture seule. Le lien de chaque groupe ouvre la page qui le modifie maintenant, ou dit pourquoi il ne peut pas changer.
 round.info.group.round=Tour

@@ -52,10 +52,6 @@ object RoundInfoRows {
   private val Filters: Set[String] = Set("category", "regions", "monuments", "minImageSize", "minMpx", "mediaType",
     "specialNomination")
 
-  /** The round's settings as the change log stores them, its criteria by name in the viewer's language. */
-  def snapshot(info: RoundInfo)(implicit messages: Messages): RoundChanges.Snapshot =
-    RoundChanges.values(info.round, info.criteria.map(_.name))
-
   private def stored(s: RoundChanges.Snapshot, field: String): JsValue = s.getOrElse(field, JsNull)
 
   /** Whether the row applies to the round: the previous rounds' vote filters only with previous rounds, the rejected

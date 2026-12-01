@@ -1,11 +1,14 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, Round, RoundCriterion, RoundUser, User}
+import db.scalikejdbc.{ContestJuryJdbc, Round, RoundChanges, RoundCriterion, RoundUser, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.Criterion
+import play.api.i18n.Messages
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
+import scalikejdbc.AutoSession
 import services.RoundService
 import services.distribution.{RoundRebalanceHandler, RoundSourceSnapshot}
+import services.jobs.JobError
 
 import javax.inject.Inject
 
@@ -50,9 +53,15 @@ class RoundInfoController @Inject() (
   * @param filter      the Rounds page's filter (Status, Type, Order, Track), kept by the tabs and the links
   * @param source      the round's file source in one line ([[RoundSourceSnapshot.Summary]])
   * @param criteria    a rated round's criteria, by name
-  * @param jurors      the number of the round's jurors (their names are on the statistics)
+  * @param jurors      the number of the round's jurors (their names are on the statistics): its `round_user` rows,
+  *                    else, for a round from before them, those with votes in it (as [[User.distributionJurors]])
   * @param setupStep   a round being set up: its state and next step ([[RoundNextStep]])
   * @param addJuror    "Add juror…" is offered ([[RoundRebalanceHandler.addOffered]]), for its admins
+  * @param addJurorRefusal for its admins, a round neither held for review nor offered "Add juror…": why
+  *                    ([[RoundRebalanceHandler.roundRefusal]], else a job holding it)
+  * @param visible     the contest's rounds the viewer may see (the tabs, the Status, Type and Order menus)
+  * @param snapshot    the round's settings as the change log stores them, its criteria by name in the viewer's
+  *                    language ([[views.RoundInfoRows.snapshot]])
   */
 final case class RoundInfo(
     round: Round,
@@ -65,8 +74,14 @@ final case class RoundInfo(
     criteria: Seq[Criterion],
     jurors: Int,
     setupStep: Option[RoundNextStep],
-    addJuror: Boolean
+    addJuror: Boolean,
+    addJurorRefusal: Option[JobError],
+    visible: Seq[Round],
+    snapshot: RoundChanges.Snapshot
 ) {
+
+  /** The round tabs' rounds: those the filter keeps, and this round, in the filter's order (as the statistics). */
+  lazy val listed: Seq[Round] = filter.sort(visible.filter(r => filter.matches(r) || r.id == round.id))
 
   /** The round form at `fragment` (a field's wrapper or a section's heading), its `section` opened
     * ([[RoundInfo.Sections]]), keeping the Rounds page's filter, as the Rounds page's pencil does.
@@ -90,12 +105,14 @@ object RoundInfo {
   /** `sessionUser`: the session's user, whose checks [[RoundEditState.load]] makes in the round's contest itself;
     * `user`: the same user in the round's contest.
     */
-  def load(sessionUser: User, user: User, round: Round)(implicit request: RequestHeader): RoundInfo = {
+  def load(sessionUser: User, user: User, round: Round)(implicit request: RequestHeader, messages: Messages): RoundInfo = {
     val rounds = Round.findByContest(round.contestId)
     val lineage = ContestJuryJdbc.findById(round.contestId).map(services.RoundLineage.of(rounds, _))
     val filter = lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
     val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
     val administers = Secured.administersRound(user, round)
+    val addJuror = administers && RoundRebalanceHandler.addOffered(round)
+    val roundUsers = RoundUser.byRoundId(round.getId).map(_.userId).distinct.size
     RoundInfo(
       round = round,
       rounds = rounds,
@@ -105,9 +122,15 @@ object RoundInfo {
       filter = filter,
       source = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId),
       criteria = criteria,
-      jurors = RoundUser.byRoundId(round.getId).map(_.userId).distinct.size,
+      jurors = if (roundUsers > 0) roundUsers else User.findByRoundSelection(round.getId).size,
       setupStep = if (!round.distributing) None else RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round)),
-      addJuror = administers && RoundRebalanceHandler.addOffered(round)
+      addJuror = addJuror,
+      addJurorRefusal = Option.when(administers && !round.inReview && !addJuror)(
+        RoundRebalanceHandler.roundRefusal(round, RoundRebalanceHandler.RoundRun(round.active, round.distributing,
+          round.freezeCount, activeBeforeFreeze = false), frozenByUs = false)(AutoSession)
+          .getOrElse(JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)))),
+      visible = rounds.filter(user.canViewOrgInfo),
+      snapshot = RoundChanges.values(round, criteria.map(_.name))
     )
   }
 }

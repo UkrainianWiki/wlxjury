@@ -2646,6 +2646,7 @@ help.more.round-entries=Подробнее о файлах тура в CSV
 # Round info (round info plan, I2): a round's settings read only, grouped as the round form, with an Edit link per group
 round.info=Информация о раунде
 round.info.title=Раунд {0} ({1}): его настройки
+round.info.title.unnamed=Раунд {0}: его настройки
 round.info.intro=Настройки раунда, только для чтения. Их меняют администраторы конкурса.
 round.info.intro.edit=Настройки раунда, только для чтения. Ссылка каждой группы открывает страницу, где её сейчас меняют, или говорит, почему её нельзя изменить.
 round.info.group.round=Раунд

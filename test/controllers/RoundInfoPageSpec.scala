@@ -29,11 +29,12 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
   private def member(email: String, role: String, contest: Long = contestId): User =
     User.create(User(email, email, None, Set(role), Some("hash"), Some(contest)))
 
-  private case class Fixture(running: Round, setUp: Round, other: Round, juror: User, adminJuror: User)
+  private case class Fixture(running: Round, setUp: Round, legacy: Round, other: Round, juror: User, adminJuror: User)
 
   /** Contest 10: a running rated round with its juror and an admin who is a juror of it too, a yes/no round held in
-    * review (being set up); its admin, organizer, juror and members without access (auditor, no role); contest 20
-    * with its admin, organizer and round; root.
+    * review (being set up), an unnamed stopped yes/no round from before round_user (no juror can be added); its admin,
+    * organizer, juror and members without access (auditor, no role); contest 20 with its admin, organizer and round;
+    * root.
     */
   private def setUp(): Fixture = {
     createContests(contestId, otherId)
@@ -52,10 +53,11 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
     val setUp = roundDao.create(Round(None, 2, Some("Next"), contestId, active = false,
       status = Some(Round.Status.Paused), distributing = true, rates = Round.binaryRound,
       previous = Some(running.getId.toString), prevSelectedBy = Some(2)))
+    val legacy = roundDao.create(Round(None, 3, None, contestId, active = false, status = Some(Round.Status.Paused)))
     val other = roundDao.create(Round(None, 1, Some("Elsewhere"), otherId, active = true, status = Some(Round.Status.Active)))
     running.addUsers(Seq(RoundUser(running.getId, juror.getId, "jury", active = true),
       RoundUser(running.getId, adminJuror.getId, "jury", active = true)))
-    Fixture(running, setUp, other, juror, adminJuror)
+    Fixture(running, setUp, legacy, other, juror, adminJuror)
   }
 
   private def get(app: Application, email: Option[String], path: String): Future[Result] = {
@@ -119,6 +121,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (href(admin, "#round-info-form") must beSome(form)) and
           (root.select("a.round-info-edit").size === admin.select("a.round-info-edit").size) and
           (organizer.select("a.round-info-edit, #round-info-form, .round-info-locked, .round-info-note").size === 0) and
+          // Change… beside the jurors per file, its figures only, as on the statistics
+          (href(organizer, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum")) and
           // the hub's links for every viewer (Q5), the conflicts page for both
           forall(Seq(admin, organizer)) { d =>
             (href(d, "#round-info-stat") must beSome(s"/roundstat/${f.running.getId}")) and
@@ -197,6 +201,81 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (doc.select("#round-info-source-half-applied").size === 1)
       }
     }
+    "open each Edit link's round form at an element its fragment names" in {
+      testDbApp { app =>
+        val f = setUp()
+        // the round form's ids change with it (the rating's fields, #286): each link checked against the form itself
+        val links = for {
+          r <- Seq(f.running, f.setUp)
+          a <- page(app, "admin@example.com", info(r)).select("a.round-info-edit[href^=/admin/rounds/edit]").asScala.toSeq
+        } yield a.attr("href")
+        (links.size must be_>=(8)) and forall(links) { href =>
+          val (url, fragment) = href.span(_ != '#')
+          (fragment must startWith("#")) and
+            (Option(page(app, "admin@example.com", url).getElementById(fragment.drop(1))) aka href must beSome)
+        }
+      }
+    }
+
+    "show each group's rows from RoundInfoRows, in its order" in {
+      testDbApp { app =>
+        val f = setUp()
+        val doc = page(app, "admin@example.com", info(f.running))
+        // the rows not of a logged setting: the file source, the number of jurors
+        val extra = Set("source", "jurors")
+        forall(views.RoundInfoRows.Groups) { case (id, fields) =>
+          val shown = doc.select(s"#round-info-$id dd[data-field]").asScala.map(_.attr("data-field")).toSeq.filterNot(extra)
+          (shown aka id must not(beEmpty)) and (shown === fields.filter(shown.contains)) and
+            // the groups whose rows always apply show them all
+            ((!Set("round", "about", "conflicts", "jurors")(id) || shown == fields) aka s"$id: all its rows" must beTrue)
+        }
+      }
+    }
+
+    "switch the session to the round's contest on a page GET, never on a script's request" in {
+      testDbApp { app =>
+        val f = setUp()
+        val both = member("both@example.com", "admin")
+        UserContestJdbc.createMembership(both.getId, otherId, "organizer")
+        def open(headers: (String, String)*) = route(app, FakeRequest(GET, info(f.other)).withHeaders(headers: _*)
+          .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get
+        val pageGet = open(ACCEPT_LANGUAGE -> "en")
+        val script = open(ACCEPT_LANGUAGE -> "en", "Sec-Fetch-Mode" -> "cors")
+        (status(pageGet) === OK) and (session(pageGet).get(Secured.CurrentContestId) must beSome(otherId.toString)) and
+          (status(script) === OK) and (session(script).get(Secured.CurrentContestId) must not(beSome(otherId.toString)))
+      }
+    }
+
+    "escape the round's texts" in {
+      testDbApp { app =>
+        val f = setUp()
+        Round.setDetails(f.running.getId, Some("<b>bold</b> & more"), Some("<script>x</script>"), None)
+        val result = get(app, Some("organizer@example.com"), info(f.running))
+        val doc = Jsoup.parse(contentAsString(result))
+        (contentAsString(result) must contain("&lt;b&gt;bold&lt;/b&gt;")) and
+          (doc.select("dd[data-field=directions] b, dd[data-field=coordinatorNote] script").size === 0) and
+          (text(doc, "directions") === "<b>bold</b> & more")
+      }
+    }
+
+    "name an unnamed round once, and give the file source without its \"Source:\"" in {
+      testDbApp { app =>
+        val f = setUp()
+        val doc = page(app, "admin@example.com", info(f.legacy))
+        (doc.select("h1").text must startWith(s"Round ${f.legacy.number}: its settings")) and
+          (text(doc, "source") must not(startWith("Source"))) and (text(doc, "source") must not(beEmpty))
+      }
+    }
+
+    "say why nothing in a group changes now: the rating of a stopped yes/no round, a juror that can't be added" in {
+      testDbApp { app =>
+        val f = setUp()
+        val doc = page(app, "admin@example.com", info(f.legacy))
+        (doc.select("#round-info-rating-edit, #round-info-jurors-add").size === 0) and
+          (doc.select("#round-info-rating-locked").text must not(beEmpty)) and
+          (doc.select("#round-info-jurors-locked").text must contain("no list of jurors"))
+      }
+    }
   }
 
   "the pages linking to a round's info [O-12] [A-40]" should {
@@ -209,7 +288,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val review = page(app, "organizer@example.com", s"/admin/rounds/${f.running.getId}/review")
         val form = page(app, "admin@example.com", s"/admin/rounds/edit?id=${f.running.getId}&contestId=$contestId")
         (rounds.select("a.round-info-link").asScala.map(_.attr("href")).toSet ===
-          Set(info(f.running), info(f.setUp))) and
+          Set(info(f.running), info(f.setUp), info(f.legacy))) and
           (href(stat, "#round-stat-info") must beSome(info(f.running))) and
           (stat.select("#round-stat-edit").size === 0) and
           (href(review, "#round-review-info") must beSome(info(f.running))) and
