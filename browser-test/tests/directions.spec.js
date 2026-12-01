@@ -9,6 +9,9 @@ import { test, expect } from '../lib/fixtures.js';
 import { galleryPath, largePath } from '../lib/actions.js';
 
 test.use({ role: 'juror' });
+// longer than the config's 60 s: open() may load a page again for up to 90 s while the rated round
+// is closing (below), and the test goes on after it
+test.describe.configure({ timeout: 150_000 });
 
 const unread = (page) => page.getByRole('button', { name: 'Directions (new)', exact: true });
 const read = (page) => page.getByRole('button', { name: 'Directions', exact: true });
