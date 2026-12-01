@@ -13,15 +13,26 @@ test.use({ role: 'juror' });
 const unread = (page) => page.getByRole('button', { name: 'Directions (new)', exact: true });
 const read = (page) => page.getByRole('button', { name: 'Directions', exact: true });
 const dialog = (page) => page.getByRole('dialog', { name: 'Directions for jurors' });
-/** Waits for round-directions.js to have set the button up: the dot is hidden as rendered, so a
-  * check of it before then would pass whatever the script does. */
-const ready = (page) => expect(page.locator('#round-directions-button[data-directions-ready]')).toHaveCount(1);
+/**
+ * Opens `path` (the rated round's gallery or large view) and waits for round-directions.js to have
+ * set the button up: the dot is hidden as rendered, so a check of it before then would pass
+ * whatever the script does. Loaded again while the page has no button: in Chromium,
+ * cut-picker.spec.js saves a round with the rated round as its previous round, and while that
+ * round's files are found the rated round is frozen, its juror pages saying "Round closing" for a
+ * few seconds (GalleryService.RoundState.Closing; CI run 46665549476 met it here).
+ */
+async function open(page, path) {
+  await expect(async () => {
+    await page.goto(path);
+    await expect(page.locator('#round-directions-button[data-directions-ready]')).toHaveCount(1, { timeout: 2_000 });
+  }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+}
 
 test('a juror reads the directions from the gallery\'s top bar; the dot goes once they are read', { tag: '@J-39' },
   async ({ page, fixture }) => {
     const { juror } = fixture.accounts;
-    await page.goto(galleryPath(fixture.roundRatingId, juror.id));
-    await ready(page);
+    const gallery = galleryPath(fixture.roundRatingId, juror.id);
+    await open(page, gallery);
     const button = unread(page);
     await expect(button).toBeVisible();
     await expect(page.locator('nav.navbar #nav-directions')).toContainText('Directions');
@@ -46,15 +57,13 @@ test('a juror reads the directions from the gallery\'s top bar; the dot goes onc
     await expect(page.locator('.wlx-unread-dot')).toBeHidden();
     await expect(read(page)).toBeFocused();
 
-    await page.reload();
-    await ready(page);
+    await open(page, gallery);
     await expect(read(page)).toBeVisible();
     await expect(page.locator('.wlx-unread-dot')).toBeHidden();
     // changed directions (another version) bring the dot back; the key is the account's and the round's
     await page.evaluate(([account, round]) => localStorage.setItem(`wlx.directions.${account}.${round}`, 'an older version'),
       [juror.id, fixture.roundRatingId]);
-    await page.reload();
-    await ready(page);
+    await open(page, gallery);
     await expect(unread(page)).toBeVisible();
     // its close button closes it too
     await unread(page).click();
@@ -67,8 +76,7 @@ test('in the large view: the row\'s last button; keys neither vote nor move whil
   async ({ page, fixture }) => {
     const { juror } = fixture.accounts;
     const url = largePath(fixture.roundRatingId, juror.id, juror.ratedPageId);
-    await page.goto(url);
-    await ready(page);
+    await open(page, url);
     await expect(page.locator('#large-round-details')).toHaveCount(0);
     const button = page.locator('.large-nav').getByRole('button', { name: /^Directions/ });
     await expect(button).toBeVisible();
@@ -93,8 +101,7 @@ test('in the large view, Space and Enter on the focused button open the dialog a
     // Space and Enter from the page's keys either way (round-directions.js keepKey)
     const { juror } = fixture.accounts;
     const url = largePath(fixture.roundRatingId, juror.id, juror.ratedPageId);
-    await page.goto(url);
-    await ready(page);
+    await open(page, url);
     const button = page.locator('.large-nav').getByRole('button', { name: /^Directions/ });
     const posts = [];
     page.on('request', (r) => { if (r.method() === 'POST') posts.push(r.url()); });
@@ -115,8 +122,7 @@ test('an organizer sees the coordinator note in the dialog', { tag: '@O-09' },
   async ({ contextAs, fixture }) => {
     const context = await contextAs('organizer');
     const page = await context.newPage();
-    await page.goto(galleryPath(fixture.roundRatingId, 0));
-    await ready(page);
+    await open(page, galleryPath(fixture.roundRatingId, 0));
     await unread(page).click();
     const d = dialog(page);
     await expect(d.locator('#round-coordinator-note')).toContainText('national jury');
@@ -129,8 +135,7 @@ test('on a phone the button stays in the window, and the dialog fits it', { tag:
     const width = 390;
     const context = await contextAs('juror', { viewport: { width, height: 844 } });
     const page = await context.newPage();
-    await page.goto(galleryPath(fixture.roundRatingId, fixture.accounts.juror.id));
-    await ready(page);
+    await open(page, galleryPath(fixture.roundRatingId, fixture.accounts.juror.id));
     const button = unread(page);
     await expect(button).toBeInViewport();
     await button.click();
