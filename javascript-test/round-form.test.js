@@ -291,7 +291,8 @@ describe("the vote type and the highest rate (2026-12-01)", () => {
 
     // the box as the server renders it with its prefill (round/edit/ratingChoice): on the round form with the previous
     // rounds' select and the contest's rated rounds' highest rates (1: a 1-10 round, 2: a 1-3 round; 3 is yes/no)
-    function prefillPage({ voteType = "binary", value = "5", prefilled = true, prefill = "5", previous = [], jurorsForm = false } = {}) {
+    function prefillPage({ voteType = "binary", value = "5", prefilled = true, prefill = "5", previous = [], jurorsForm = false,
+        refused = false } = {}) {
         const option = (v, text) => `<option value="${v}"${v === voteType ? " selected" : ""}>${text}</option>`;
         const prev = (id) => `<option value="${id}"${previous.includes(id) ? " selected" : ""}>Round ${id}</option>`;
         document.body.innerHTML = `
@@ -300,7 +301,7 @@ describe("the vote type and the highest rate (2026-12-01)", () => {
             <select id="voteType" name="voteType">${option("comments", "Comments only")}${option("binary", "Yes/No")}${option("rated", "Rating")}</select>
             <div class="row mb-3" id="maxRate_field">
               <input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1" value="${value}"
-                ${prefilled ? "data-prefilled" : ""} data-prefill="${prefill}" data-default-max="5"
+                ${prefilled ? "data-prefilled" : ""} ${refused ? 'aria-invalid="true"' : `data-prefill="${prefill}"`} data-default-max="5"
                 ${jurorsForm ? "" : `data-previous-max='{"1":10,"2":3}'`}>
             </div>
           </form>`;
@@ -358,6 +359,25 @@ describe("the vote type and the highest rate (2026-12-01)", () => {
         prefillPage({ voteType: "rated", value: "8", prefilled: true, prefill: "5" });
         choosePrevious(["1"]);
         expect(max().value).toBe("8");
+    });
+
+    // a refused save's box, as the server renders it: aria-invalid, no data-prefill (review, 2026-12-01)
+    test.each([
+        ["refused empty (no maximum posted)", ""],
+        ["refused invalid (\"abc\", which the browser blanks)", "abc"]
+    ])("prefill: never into a box refused %s, on the round form or the jurors form", (_, posted) => {
+        for (const jurorsForm of [false, true]) {
+            prefillPage({ voteType: "rated", value: posted, prefilled: false, refused: true, previous: ["1"], jurorsForm });
+            expect(max().value).toBe("");
+            choose("binary");
+            choose("rated");
+            expect(max().value).toBe("");
+            if (!jurorsForm) {
+                choosePrevious(["2"]);
+                expect(max().value).toBe("");
+            }
+            expect([row().hidden, sent().get("maxRate")]).toEqual([false, ""]);
+        }
     });
 
     test("prefill: the jurors form (no previous rounds' select) keeps the page's own prefill", () => {

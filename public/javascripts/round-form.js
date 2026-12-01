@@ -181,7 +181,8 @@
       var rated = isRated(voteType);
       row.hidden = !rated;
       if (!max.readOnly) max.disabled = !rated;
-      if (rated && !max.readOnly && max.value === '' && prefill() !== '') {
+      // not into a refused box (aria-invalid: empty, or a value the browser blanked), shown as posted
+      if (rated && !max.readOnly && max.value === '' && max.getAttribute('aria-invalid') !== 'true' && prefill() !== '') {
         max.value = prefill();
         untouched = true;
       }

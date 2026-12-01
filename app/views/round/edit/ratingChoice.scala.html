@@ -11,7 +11,8 @@
    rate of the chosen previous rounds that are ratings, shown when the rating isn't one yet (no value) and the box isn't
    locked, marked `data-prefilled`; `data-prefill` and `data-default-max` for round-form.js, which puts it in an empty box
    when Rating is chosen, and, from `data-previous-max` (the contest's rated rounds' highest rates, on the round form),
-   changes an untouched prefill as the previous rounds change. A typed value is never replaced. *@
+   changes an untouched prefill as the previous rounds change. A typed value is never replaced, nor a refused one (a
+   box with an error has no `data-prefill`, and the script leaves an `aria-invalid` box alone). *@
 @locked = @{ !lock.editable }
 @maxField = @{ form(controllers.RatingChoice.MaxRateField) }
 @* not over a refused value: a box with an error shows what was posted *@
@@ -30,7 +31,7 @@
     Symbol("class") -> "wlx-max-rate",
     Symbol("value") -> (if (prefilled) prefill.toString else None),
     Symbol("data-prefilled") -> prefilled,
-    Symbol("data-prefill") -> (if (locked) None else prefill.toString),
+    Symbol("data-prefill") -> (if (locked || maxField.errors.nonEmpty) None else prefill.toString),
     Symbol("data-default-max") -> controllers.RatingChoice.DefaultMax,
     Symbol("data-previous-max") -> previousJson.fold[Any](None)(identity),
     Symbol("readonly") -> locked, Symbol("_locked") -> locked)

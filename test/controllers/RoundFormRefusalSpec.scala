@@ -870,6 +870,8 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
             (page.select("#maxRate_error_0").text === error) and
             (max.attr("aria-describedby").split(" ").toSeq must contain("maxRate_help", "maxRate_error_0")) and
             (max.attr("aria-invalid") === "true") and
+            // no prefill for the script to put into the refused box, nor marked prefilled
+            (max.hasAttr("data-prefill") must beFalse) and (max.hasAttr("data-prefilled") must beFalse) and
             // the posted vote type and maximum shown again
             (page.select("select#voteType option[selected]").attr("value") === "rated") and
             (max.attr("value") === fields.collectFirst { case ("maxRate", v) => v }.getOrElse("")) and

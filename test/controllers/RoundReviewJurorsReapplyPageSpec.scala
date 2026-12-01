@@ -252,6 +252,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
             (page.select("#round-jurors-errors li").text must contain(error)) and
             (box.attr("aria-describedby").split(" ").toSeq must contain("maxRate_help", "maxRate_error_0")) and
             (box.attr("aria-invalid") === "true") and (box.attr("value") === max.headOption.fold("")(_._2)) and
+            (box.hasAttr("data-prefill") must beFalse) and (box.hasAttr("data-prefilled") must beFalse) and
             // the posted choices kept: the vote type, the juror picked, the score rule
             (page.select("select#voteType option[selected]").attr("value") === "rated") and
             (page.select("select#jurors option[selected]").asScala.map(_.attr("value")).toSeq === Seq(jurors.head.getId.toString)) and
@@ -325,9 +326,12 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
       }(Map("jobs.mode" -> "inline"))
     }
 
-    "refuse a bad rating to an organizer, a juror, another contest's admin and the signed out first (2026-12-01)" in {
+    "refuse a bad rating to an organizer, a juror, another contest's admin, an inactive member and the signed out first (2026-12-01)" in {
       testDbApp { app =>
         val (round, jurors) = setUp()
+        // an admin whose membership of the contest is deactivated (the edit form's "no role")
+        val former = member("former-admin@example.com", "admin")
+        UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
         val body = Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated",
           "maxRate" -> "21")
         val signedOut = route(app, FakeRequest(POST, distribute(round.getId))
@@ -335,6 +339,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         (status(post(app, "organizer@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
           (status(post(app, "juror1@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
           (status(post(app, "other-admin@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
+          (status(post(app, "former-admin@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
           (status(signedOut) === SEE_OTHER) and
           (redirectLocation(signedOut) must beSome(startWith(controllers.routes.LoginController.login(None).url))) and
           (Round.findById(round.getId).get.rates === round.rates) and (roundUsers(round.getId) must beEmpty)
