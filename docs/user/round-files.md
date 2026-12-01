@@ -146,7 +146,12 @@ its extra files follow the existing add-files rules rather than becoming the sou
   checked on its own, with its own jurors, votes and file score: a file is taken if it passes
   the filters in at least one of them.
 - **Selected by at least X jurors**: for earlier yes/no rounds. A file is taken when at least X
-  jurors selected it (X from 1 to 6). **No filter** takes all the files of the earlier round.
+  jurors selected it. The menu loads with the cut list when you choose a previous round: it offers
+  the numbers of selections the earlier rounds' files reached, from 1 up to the most any file got,
+  each with how many files it keeps with the other filters, for example **2 (340 kept)**; **No
+  filtering** takes all the files of the earlier rounds. Until it has loaded, the menu shows **No
+  filter (all files of the previous round)**. A saved number that the votes no longer reach stays
+  chosen, marked **(above available votes)**.
 - **Number of top files from the previous rounds** (the cut): take only the best files of the
   earlier rated or yes/no rounds. The cut list loads when you choose a previous round. See
   [The top files](#a-top-files).
@@ -237,7 +242,7 @@ files nobody voted for, and round Q-01 took its selected files. A round Q-00-1 f
 Q-00 (its rejected and unvoted files), of 4 Mpx and up, without the special nominations, with one
 of four jurors per file, yes/no:
 
-- **Previous rounds**: Q-00. **Selected by at least X jurors**: **No filter** (all of Q-00's files).
+- **Previous rounds**: Q-00. **Selected by at least X jurors**: **No filtering** (all of Q-00's files).
 - **Leave out files that are in round(s)**: Q-01.
 - **Minimum resolution (Mpx)**: 4.
 - **Regions**: **Select all** (the special nominations' files have no region of the list).
@@ -325,7 +330,8 @@ still counts worst marks already given if the earlier round turns the option off
 
 In **Rejected files**, choose what to do and how many rejections to require in one step.
 
-- Choose **No filter (keep rejected files)** to ignore rejections.
+- Choose **No filtering** to ignore rejections (before the menu's counts load, it reads **No filter
+  (keep rejected files)**).
 - Choose **Exclude files with 2 or more rejections** to leave out files that two or more jurors
   rejected. If a file appeared in several earlier rounds, it is left out only if it reached the
   rejection threshold in each of those rounds.

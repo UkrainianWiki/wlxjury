@@ -100,7 +100,9 @@ the button for that step: **Setting up – step 2 of 3: check files** with **Che
 review page), or **Setting up – step 3 of 3: choose jurors** with **Distribute to jurors** (the
 jurors form). A re-apply of its filters that failed or was cancelled shows that, with
 **Change the settings**. A round whose creation was cancelled or didn't finish says so, for
-example **Not started – its creation didn't finish**; one whose distribution failed shows **Not
+example **Not started – its creation didn't finish**, and one that had no jurors yet has **Find the
+matching files again** beside it (see [The distribution of files](round-create.md#a-distribution));
+one whose distribution failed shows **Not
 started – its distribution failed**, and its **Retry** is in the job's column.
 
 While a job changes a round's files (adding a juror, reassigning a juror's files, changing the
