@@ -20,7 +20,7 @@
 @pageUrl(tab: String, page: Int) = @{ routes.RoundSourcePreviewController.page(round.getId, v.job.id, tab, page).url }
 @* where a job's Retry and Cancel return: this page's own GET URL, also when it was rendered by a POST (a refused
    apply or Preview again), whose path is POST only *@
-@back = @{ if (req.method == "GET") req.uri else routes.RoundSourcePreviewController.page(round.getId, v.job.id).url }
+@back = @{ views.ReturnTo.here(routes.RoundSourcePreviewController.page(round.getId, v.job.id).url) }
 @mainAdmin("round.source.preview.title", user, contestId = Some(round.contestId),
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page))) {
     <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", round.number, round.description) @snippets.helpLink("edit-source")</h1>

@@ -1149,6 +1149,101 @@ class RoundRebalanceJobSpec extends Specification with TestDb with BeforeAll wit
     }
   }
 
+  // ── no juror gets their own file (quorum D2, extended by the workflow review's Q6) ──
+
+  /** The juror's wiki account set to `account` (as typed: `_` for a space), and these files authored by it as the
+    * import stores an author (normalized).
+    */
+  private def authoredBy(juror: User, account: String, pages: Seq[Long]): Unit = {
+    sql"UPDATE users SET wiki_account = $account WHERE id = ${juror.getId}".update()
+    if (pages.nonEmpty)
+      sql"UPDATE images SET author = ${CoiMembers.normalize(account)} WHERE page_id IN ($pages)".update()
+  }
+
+  "adding a juror, their own files (Q6)" should {
+
+    "with every file to every juror, give the new juror every file but those they authored" in {
+      val (_, round, _, y, admin) = setUp(6)
+      val r = round.getId
+      authoredBy(y, "Juror_Y", Seq(2L, 5L))
+      // another account's file with the same name in other case is not theirs
+      sql"UPDATE images SET author = 'JUROR Y' WHERE page_id = 3".update()
+      implicit val (service, _) = inline(new TestRebalance(chunkRows = 2))
+      val preview = service.preview(round, y.getId)
+      val job = queued(service.add(round, y.getId, admin, signature(round), Nil))
+      (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (preview.files === 4L) and
+        (rows(r, y.getId).map(_._1) === Seq(1L, 3L, 4L, 6L)) and (flags(r) === (true -> 0)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "keep with its donor a file whose author became the new juror between the move's read and its locks" in {
+      val (round, js, y, admin) = setUpN(10, 1, jurors = 2)
+      val r = round.getId
+      sql"UPDATE users SET wiki_account = 'Juror_Y' WHERE id = ${y.getId}".update()
+      val h = new MoveHooks(chunkRows = 100)
+      // after the candidates' plain read, before the step's locks: the first candidate's file is now y's own
+      // (committed on its own connection)
+      var raced: Option[(Long, Long)] = None
+      h.preLock = Some(ids => {
+        val (page, donor, _) = voteRow(ids.head).get
+        sql"UPDATE images SET author = 'Juror Y' WHERE page_id = $page".update()
+        raced = Some(page -> donor)
+      })
+      implicit val (service, _) = inline(h)
+      val job = queued(service.add(round, y.getId, admin, signature(round), js.map(_.getId)))
+      val (page, donor) = raced.get
+      (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (rows(r, y.getId) must not(beEmpty)) and
+        (rows(r, y.getId).map(_._1) must not(contain(page))) and (rows(r, donor).map(_._1) must contain(page)) and
+        (perPage(r).values.forall(_ == 1) must beTrue) and pairsUnique(r) and (flags(r) === (true -> 0)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "with N per file, take no waiting file and no donor's file the new juror authored" in {
+      val (round, js, y, admin) = setUpN(40, 1, jurors = 4)
+      val r = round.getId
+      val waitingPages = rows(r, js.head.getId).take(5).map(_._1)
+      makeWaiting(r, waitingPages)
+      // three of the waiting files and three of each donor's others are the new juror's own
+      val own = waitingPages.take(3) ++ js.flatMap(j => rows(r, j.getId).map(_._1).filterNot(waitingPages.contains).take(3))
+      authoredBy(y, "Juror_Y", own)
+      val donors = js.map(_.getId)
+      implicit val (service, _) = inline(new TestRebalance(chunkRows = 2))
+      val preview = service.preview(Round.findById(r).get, y.getId)
+      val job = queued(service.add(round, y.getId, admin, signature(round), donors))
+      val yPages = rows(r, y.getId).map(_._1)
+      (JobJdbc.findById(job.id).get.status === JobStatus.Done) and
+        (RoundReassign.waitingForCount(r, 1, y.getId) === 0L) and (preview.waiting === 2L) and
+        (yPages.filter(own.contains) must beEmpty) and (yPages must contain(allOf(waitingPages.drop(3): _*))) and
+        // the three own waiting files still wait: any other juror of the round could take them
+        (waitingNow(r) === 3L) and
+        (RoundReassign.waitingSplit(Round.findById(r).get) must beSome(RoundReassign.Waiting(3L, 0L))) and
+        pairsUnique(r) and (flags(r) === (true -> 0)) and (RoundImageInvariants.violations(r) must beEmpty)
+    }
+  }
+
+  "the files waiting for a juror (Q6)" should {
+
+    "count apart those only their author among the active jurors lacks" in {
+      val (round, js, _, _) = setUpN(6, 3, jurors = 3)
+      val r = round.getId
+      val Seq(_, b, _) = js
+      // b's rows of files 1 and 2 removed: both lack only b; b authored file 1
+      DB.localTx { implicit autoSession =>
+        RoundWrites.lock(Seq(r))
+        sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${b.getId} AND page_id IN (1, 2)".update()
+        RoundImageJdbc.syncPairs(Seq(r -> 1L, r -> 2L))
+      }
+      authoredBy(b, "Bee", Seq(1L))
+      val stored = Round.findById(r).get
+      val split = RoundReassign.waitingSplit(stored)
+      // b paused: no active juror lacks file 1 but its author, nor file 2 any more; both plain waiting
+      sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = ${b.getId}".update()
+      val paused = RoundReassign.waitingSplit(Round.findById(r).get)
+      (waitingNow(r) === 2L) and (split must beSome(RoundReassign.Waiting(1L, 1L))) and
+        (paused must beSome(RoundReassign.Waiting(2L, 0L)))
+    }
+  }
+
   // ── a stopped round (D3 revised 2026-11-25) ────────────────────────────────
 
   /** The round's active flag, freeze count, saved flag and status. */

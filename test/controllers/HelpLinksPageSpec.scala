@@ -94,8 +94,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.round.getId}")
+        // the tool's own pages the form opens in a new tab: the review page and the jurors per file change (F33)
         (topics(doc) must containAllOf(Seq("create-round", "distribute-new-files", "image-cache", "image-check"))) and
-          linksRight(doc, doc.select("#round-form #round-review-link").asScala.toSet)
+          (doc.select("#round-form #round-quorum-form-link").size === 1) and
+          linksRight(doc, doc.select("#round-form #round-review-link, #round-form #round-quorum-form-link").asScala.toSet)
       }
     }
   }

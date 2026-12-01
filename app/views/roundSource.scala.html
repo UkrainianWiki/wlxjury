@@ -19,7 +19,12 @@
 }
 @mainAdmin("round.source.checked", user, contestId = Some(round.contestId),
     pager = pagerNav(pager, page => routes.RoundSourceController.browse(sourceId, page, show).url)) {
-    <h1 class="h4">@Messages("round.source.page.title", round.number, round.description) @snippets.helpLink("file-list")</h1>
+    @* R6b: a Commons category's files are its lines *@
+    @if(summary.exists(_.mode.contains(RoundSourceSnapshot.CommonsCategory))) {
+        <h1 class="h4">@Messages("round.source.page.title.commons_category", round.number, round.description) @snippets.helpLink("commons-category")</h1>
+    } else {
+        <h1 class="h4">@Messages("round.source.page.title", round.number, round.description) @snippets.helpLink("file-list")</h1>
+    }
     @previewJob match {
         case Some(jobId) => {
             <p id="round-source-proposed">@Messages("round.source.proposed")</p>

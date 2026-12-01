@@ -244,6 +244,10 @@ class RoundService @Inject() (
     // refused here, before an insert whose duplicate key would lock the running job's row, which
     // its step holds before the round (break 11 of the write-path plan)
     JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).foreach(active => throw AlreadyDistributing(active))
+    // nor while a change of its files or tasks is half applied, read again under the round's lock: a source edit or a
+    // quorum change records its failure under that lock (its onFailed), so one failing after the caller's own check
+    // is seen here (review of #261)
+    services.distribution.RoundJobGate.requireNotHalfApplied(round)
     underLocks(session)
     // under those locks: no round it leaves out, nor one leaving it out, being distributed now
     // (refused, rolling back; the round form shows the message). The job checks again as it runs.
@@ -263,7 +267,8 @@ class RoundService @Inject() (
     // the previous rounds' rules and rating, read under their lock (RoundService.distributionSettings)
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
     val sourceVersion = if (listOnly || distribute) None else DistributionSource.currentSource(round.getId)
-    val sourceId = sourceVersion.collect { case (id, "list") => id }
+    // a list's version, or a Commons category's (R6b): the job looks its lines up
+    val sourceId = sourceVersion.collect { case (id, mode) if RoundSourceSnapshot.Checked(mode) => id }
     jobs.enqueue(
       NewJob(
         kind = RoundDistributionHandler.Kind,
@@ -321,7 +326,8 @@ class RoundService @Inject() (
     *
     * @param titles   a pasted list of files to add to the round, whatever its filters
     * @param newFiles also the images that qualify for the round; without, only the list
-    *                 (but for a round still being created, which its filters must fill)
+    *                 (but for a round still being created, which its filters must fill); a Commons category
+    *                 source's category is read again, as a new version (R6b)
     * @param topUpWaiting also give out the files waiting for a juror (round-editing plan §7): the
     *                 distribute's `topup` pass after its `assign`. Alone (no new files, no list), only a
     *                 distribute is queued, on a distributed round (`distribution` > 0): no fill. Ignored
@@ -338,7 +344,7 @@ class RoundService @Inject() (
   ): DistributionStart = {
     val round = dao.findById(roundId).getOrElse(throw new NoSuchElementException(s"Round $roundId not found"))
     // not while a change of its files is half applied (R4: its source edit failed after saving it): its Retry first
-    services.distribution.RoundMembershipHandler.requireNotHalfApplied(round)
+    services.distribution.RoundJobGate.requireNotHalfApplied(round)
     val latest = distributionJob(roundId)
     latest match {
       case Some(j) if j.isActive => AlreadyRunning(j)
@@ -358,6 +364,12 @@ class RoundService @Inject() (
             throw RoundDistributionHandler.ExcludeRoundsRefused(
               RoundDistributionHandler.ExcludeRoundsRefusal(refused.messageKey, refused.args),
               s"a previous round of round $roundId is having a juror added: distribute again when that has finished")
+          // a source edit or a quorum change failed after its commit since the check above (the job's onRetry reads
+          // it under the round's lock): its refusal, as the check's
+          case Left(refused) if services.distribution.RoundJobGate.HalfAppliedKeys(refused.messageKey) =>
+            throw RoundDistributionHandler.ExcludeRoundsRefused(
+              RoundDistributionHandler.ExcludeRoundsRefusal(refused.messageKey, refused.args),
+              s"round $roundId: a change of its files or tasks failed after saving it, retry it first")
           case Left(_)    => AlreadyRunning(distributionJob(roundId).getOrElse(j))
         }
       case _ =>
@@ -396,8 +408,17 @@ class RoundService @Inject() (
                 distributeAfter = distributeAfter, fromReview = round.inReview,
                 // the waiting files are topped up by the distribute after the fill: only a distributed round's
                 topUpWaiting = topUpWaiting && distributeAfter && !round.distributing && round.distribution > 0,
-                toContest = RoundService.ToContest(extras = extrasToContest),
-                underLocks = s => before = if (round.distributing) RoundChanges.snapshot(roundId)(s).map(_._2) else None)
+                // a Commons category read again keeps the round's "Also add these files to the contest's files"
+                toContest = RoundService.ToContest(list = newFiles && RoundService.categoryToContest(roundId),
+                  extras = extrasToContest),
+                underLocks = { s =>
+                  before = if (round.distributing) RoundChanges.snapshot(roundId)(s).map(_._2) else None
+                  // a Commons category source (R6b): its category read again, as a new version of the same source,
+                  // so that its files added on Commons since are found; the fill lists and looks it up first
+                  if (newFiles) for (by <- createdBy; (_, mode) <- DistributionSource.currentSource(roundId)(s)
+                       if mode == RoundSourceSnapshot.CommonsCategory)
+                    RoundSourceSnapshot.write(roundId, round.contestId, by, mode, None)(s)
+                })
               for (b <- before; (r, after) <- RoundChanges.snapshot(roundId))
                 RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), r, after, createdBy, RoundChanges.Path.Reinstate)
               // "Also add these files to the contest's files" (R6a), as the queued job's params have it: logged only
@@ -598,7 +619,7 @@ class RoundService @Inject() (
       case Some(stored) =>
         val roundId = stored.getId
         // not while a change of its files is half applied (R4): its settings must stay as that change saved them
-        services.distribution.RoundMembershipHandler.requireNotHalfApplied(stored)
+        services.distribution.RoundJobGate.requireNotHalfApplied(stored)
         // a list round whose creation's fill failed: not in review, but its list may be checked and
         // applied again (its creation completes as a re-apply's fill does, held in review)
         val failedCreation = !stored.inReview && RoundService.failedListCreation(stored)
@@ -633,10 +654,21 @@ class RoundService @Inject() (
                     if (!RoundService.validSource(Some(mode), sourceList, configured, createdBy)) throw RoundService.SourceRefused()
                     RoundSourceSnapshot.write(roundId, configured.contestId, createdBy.get, mode, sourceList)(s)
                   }
+                  // none posted on a Commons category round whose categories change (R6b, review of #263): its version
+                  // lists the old ones, so the new ones are read as a new version, as the source choice would; a rule
+                  // with no category to take refused, as that choice is
+                  if (explicitSource.isEmpty && DistributionSource.currentSource(roundId)(s).exists(_._2 == RoundSourceSnapshot.CommonsCategory) &&
+                      Round.findById(roundId)(s).exists(now =>
+                        RoundSourceSnapshot.intakeCategories(now) != RoundSourceSnapshot.intakeCategories(configured))) {
+                    if (!RoundService.validSource(Some(RoundSourceSnapshot.CommonsCategory), None, configured, createdBy))
+                      throw RoundService.SourceRefused()
+                    RoundSourceSnapshot.write(roundId, configured.contestId, createdBy.get, RoundSourceSnapshot.CommonsCategory,
+                      None)(s)
+                  }
                   // what the filters and the caller's writes change, in the round's settings log
                   // (RoundChanges), committed only with them and the job; "Also add" for the list as the job's
                   // params will have it: the round's source after the write above, a kept list source too
-                  val listSource = DistributionSource.currentSource(roundId)(s).exists(_._2 == "list")
+                  val listSource = DistributionSource.currentSource(roundId)(s).exists(c => RoundSourceSnapshot.Checked(c._2))
                   RoundChanges.logged(roundId, createdBy, ContestChangeJdbc.RoundFiltersReapplied,
                     RoundChanges.Path.Reapply, topImagesBasis,
                     actions = toContest.logged(list = listSource, extras = titles.nonEmpty)) {
@@ -779,6 +811,19 @@ object RoundService {
         (job.params \ RoundDistributionHandler.ExtrasToContestParam).asOpt[Boolean].contains(true))
         .logged(list = true, extras = true)
   }
+
+  /** A Commons category round's "Also add these files to the contest's files" (R6b): as the fill of its current
+    * version had it (the creation's, a re-apply's or the last reading's, each carrying it on), so that reading the
+    * category again ("Distribute new files", "Find the matching files again") keeps the round's choice. False for
+    * any other source.
+    */
+  def categoryToContest(roundId: Long)(implicit session: DBSession): Boolean =
+    DistributionSource.currentSource(roundId).exists { case (id, mode) =>
+      mode == RoundSourceSnapshot.CommonsCategory &&
+        JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
+          RoundDistributionHandler.Mode.Fill, sourceVersion = Some(id))
+          .exists(j => (j.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].contains(true))
+    }
 
   /** `stored` with the settings that choose a round's files taken from `edited` ([[Round.updateFilters]]'
     * columns), the rest kept: the merge of "Re-apply filters", of the source preview of a distributed
@@ -948,7 +993,7 @@ object RoundService {
 
   /** Whether the source chosen on the form fits the round: "all" and "list" without previous rounds, a
     * category with an including category rule and no previous rounds ("all" without one), "previous" with
-    * them; a list
+    * them; a Commons category (R6b) as a category; a list
     * with a line naming a file, within its limits. None: a form without the choice (legacy).
     */
   def validSource(mode: Option[String], list: Option[String], round: Round, by: Option[Long]): Boolean =
@@ -956,6 +1001,9 @@ object RoundService {
       case None             => true
       case Some("all")      => round.previousIds.isEmpty && !RoundSourceSnapshot.includesCategory(round)
       case Some("category") => round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
+      // R6b: the categories whose files the fill lists on Commons (`Round.withFixedCategories` names them as such)
+      case Some(RoundSourceSnapshot.CommonsCategory) =>
+        round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
       case Some("previous") => round.previousIds.nonEmpty
       case Some("list")     => round.previousIds.isEmpty &&
         list.exists(l => RoundSourceSnapshot.readable(l) && !RoundSourceSnapshot.tooLong(l))

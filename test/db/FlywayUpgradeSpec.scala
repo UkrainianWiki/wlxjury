@@ -1382,6 +1382,54 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V122's rollback SQL after reopen (the script's last comment): the Commons category versions read as
+    * `category`, the mode check put back.
+    */
+  private val v122Rollback = Seq(
+    "UPDATE round_source SET mode = 'category' WHERE mode = 'commons_category'",
+    "ALTER TABLE round_source DROP CONSTRAINT IF EXISTS round_source_mode_chk, " +
+      "ADD CONSTRAINT round_source_mode_chk CHECK (BINARY mode IN ('all', 'category', 'previous', 'list'))",
+    "DELETE FROM flyway_schema_history WHERE version = '122'")
+
+  "V122's Commons category source mode" should {
+    "run after the migration before it, keep the sources, take the new mode and refuse others, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "122").last
+      emptyDb("fw_v122_prev")
+      flyway("fw_v122_prev", production.copy(target = Some(before))).migrate()
+      emptyDb("fw_v122")
+      flyway("fw_v122", production.copy(target = Some(before))).migrate().success must beTrue
+      Using.resource(connect("fw_v122"))(c => run(c, Seq(
+        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
+        "INSERT INTO round (id, number, contest_id, name) VALUES (1, 1, 1, 'R1')",
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')")))
+      val refusedBefore = scala.util.Try(Using.resource(connect("fw_v122"))(c => run(c, Seq(
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')"))))
+      flyway("fw_v122", production.copy(target = Some("122"))).migrate().success must beTrue
+      val once = schema("fw_v122")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      def modes = Using.resource(connect("fw_v122"))(c => rows(c, "SELECT id, mode FROM round_source ORDER BY id")(rs =>
+        rs.getLong(1) -> rs.getString(2)))
+      Using.resource(connect("fw_v122"))(c => run(c, Seq(
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')")))
+      val stored = modes
+      val refusesOther = scala.util.Try(Using.resource(connect("fw_v122"))(c => run(c, Seq(
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (3, 1, 1, 7, 'Commons_category')"))))
+      (refusedBefore must beFailedTry) and (history("fw_v122").map(_.split(" \\| ")(1)) === upTo("122")) and
+        (stored === List(1L -> "list", 2L -> "commons_category")) and (refusesOther must beFailedTry) and
+        {
+          Using.resource(connect("fw_v122"))(c => run(c, statements("V122__Round_source_commons_category.sql")))
+          tablesOnly(schema("fw_v122")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v122"))(c => run(c, v122Rollback))
+          (history("fw_v122").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (modes === List(1L -> "list", 2L -> "category")) and
+            (tablesOnly(schema("fw_v122")) === tablesOnly(schema("fw_v122_prev"))) and
+            (flyway("fw_v122", production.copy(target = Some("122"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v122")) === tablesOnly(once))
+        }
+    }
+  }
+
   /** V96's rollback SQL after reopen (CHANGELOG, the account change log): the live unsent
     * invitations revoked first, since an older release would show one as mailed; the log dropped.
     */

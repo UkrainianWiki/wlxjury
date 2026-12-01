@@ -437,7 +437,8 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val group = page.select("fieldset#sourceMode_field")
         (group.attr("aria-invalid") === "") and (group.attr("aria-describedby") === "sourceMode-error-0") and
           (page.select("#sourceMode-error-0").size === 1) and
-          (page.select("input[name=sourceMode][aria-invalid=true]").size === 4)
+          // all, category, Commons category (R6b), previous, list
+          (page.select("input[name=sourceMode][aria-invalid=true]").size === 5)
       }
     }
 

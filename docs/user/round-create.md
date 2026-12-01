@@ -13,7 +13,9 @@ Press **Add round**. The page **Create round** has these parts, from the top:
 - **Track label (optional)**: usually left empty; see [Tracks](tracks.md#a-tracks).
 - **Directions for jurors**, **Coordinator note** and **Deadline**, all optional: see [Directions,
   coordinator note and deadline](#a-round-details).
-- **File source** and **Filters**: which files the round takes. [Choosing files](round-files.md#a-choose-files) describes them.
+- **File source** and **Filters**: which files the round takes: all contest files, a category within
+  them, a [Commons category with all its files](round-files.md#a-commons-category) (also files outside the
+  contest's), previous rounds or a file list. [Choosing files](round-files.md#a-choose-files) describes them.
 - **Upload dates**: no date rule, the contest's upload dates or a custom range of days; see
   [Upload dates](round-files.md#a-upload-dates).
 - **Leave out conflicts of interest**: see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts).
@@ -89,9 +91,10 @@ Open the round from the rounds list: its number is a link. On an existing round 
 - **Add extra files** and **Distribute N new files**.
 
 The rest of the form is shown but can't be changed here: the files' filters, the rating type and the
-file distribution. A distributed round's source and filters are changed with **Edit source and
+jurors per file. A distributed round's source and filters are changed with **Edit source and
 filters…** beside its source, which previews the change first, see [Changing the files of a running
-round](round-files.md#a-edit-source). To start over, create another round. The panel **Jurors** shows each
+round](round-files.md#a-edit-source); on a running or stopped round, the jurors per file's **Change…**
+opens [their own page](round-jurors.md#a-jurors-per-file). To start over, create another round. The panel **Jurors** shows each
 juror's counts, as the [statistics page](statistics.md#o-statistics) does.
 
 **Cancel** leaves without saving anything.

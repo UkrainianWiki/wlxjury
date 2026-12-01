@@ -205,27 +205,42 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * row, P6: also when the stop races the vote) and whether the round has criteria (a criteria
     * round's votes are per criterion, [[org.intracer.wmua.CriteriaRate.updateRate]]; a change
     * of its criteria locks the round's votes first, [[RoundCriterion.update]], so a vote waiting
-    * for it reads the committed criteria); then the rate. A juror's vote never locks the round:
-    * it is row-level, not a structural write ([[RoundWrites]]).
+    * for it reads the committed criteria); then the rate. A juror's vote never locks the round for update: it is
+    * row-level, not a structural write ([[RoundWrites]]). The gallery's and the large view's votes go through
+    * [[rateIfOpen]], which share-locks the round first (the airtight pause); this method alone checks no round.
     *
     * A vote row replaced while the juror waited for its lock (a restore moves a rated vote back
     * over the juror's unrated new one, [[ImageJdbc]]'s `moveVotesBack`: deleted, and the
     * restored row inserted with its own id) is found again by a second plain read, which at
     * READ COMMITTED sees the restore's commit, and that row is rated: by its id, as before.
     */
-  def rate(pageId: Long, juryId: Long, roundId: Long, rate: Int = 1)(implicit session: DBSession = AutoSession): Int = {
-    // the id read on the transaction's own connection, before the locks (a plain read)
-    def rateFound(s: DBSession): Int =
-      voteId(pageId, juryId, roundId)(s).fold(0) { id =>
-        rateIn(id, juryId, roundId, rate)(s).getOrElse {
-          voteId(pageId, juryId, roundId)(s).filter(_ != id).flatMap(rateIn(_, juryId, roundId, rate)(s)).getOrElse(0)
-        }
-      }
+  def rate(pageId: Long, juryId: Long, roundId: Long, rate: Int = 1)(implicit session: DBSession = AutoSession): Int =
     session match {
-      case _: AutoSession => WriteTx.write(tx => rateFound(tx))
-      case s              => rateFound(s) // the caller's transaction
+      case _: AutoSession => WriteTx.write(tx => rateFound(pageId, juryId, roundId, rate)(tx))
+      case s              => rateFound(pageId, juryId, roundId, rate)(s) // the caller's transaction
     }
-  }
+
+  /** A juror's vote from the gallery or the large view: [[rate]] in one transaction that first reads the round
+    * share-locked ([[Round.voteGate]], the airtight pause): written only while the round is open to its jurors as
+    * committed now, so that a job's freeze waits for it and it never lands in a frozen round. Left: not written,
+    * the round paused or closed. Lock order: `round` (shared) → `vote` → `round_user`, `round_criterion` (shared)
+    * → `round_image_dirty` (db practices §7.1). Retried on a deadlock ([[WriteTx]]).
+    */
+  def rateIfOpen(pageId: Long, juryId: Long, roundId: Long, rate: Int): Either[Round.VoteGate, Int] =
+    WriteTx.write { tx =>
+      Round.voteGate(roundId)(tx) match {
+        case Round.VoteGate.Open => Right(rateFound(pageId, juryId, roundId, rate)(tx))
+        case closed              => Left(closed)
+      }
+    }
+
+  /** The vote's id read on the transaction's own connection, before the locks (a plain read), then [[rateIn]]. */
+  private def rateFound(pageId: Long, juryId: Long, roundId: Long, rate: Int)(s: DBSession): Int =
+    voteId(pageId, juryId, roundId)(s).fold(0) { id =>
+      rateIn(id, juryId, roundId, rate)(s).getOrElse {
+        voteId(pageId, juryId, roundId)(s).filter(_ != id).flatMap(rateIn(_, juryId, roundId, rate)(s)).getOrElse(0)
+      }
+    }
 
   private def voteId(pageId: Long, juryId: Long, roundId: Long)(implicit session: DBSession): Option[Long] =
     sql"SELECT id FROM vote WHERE page_id = $pageId AND jury_id = $juryId AND round_id = $roundId".map(_.long(1)).single()
@@ -234,11 +249,11 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * `voted_at` to now, or clears it with the rate back to unrated ([[VoteSql.votedAt]]); the
     * same rate again keeps it. A rate that changes marks the
     * file's counts in the round dirty, last ([[RoundCounts.markFile]], P2a): no count delta and
-    * no lock on the round or its `round_image` row.
+    * no lock on its `round_image` row; the round itself only shared, by [[rateIfOpen]]'s gate.
     *
     * A ✗ (-1) is checked against the round's worst mark by the caller (`Round.acceptsRate`, on the
-    * round read before), not here: a vote doesn't lock the round row, so a ✗ racing the option's
-    * turn-off is taken, as a ✗ given just before it is (both stay, counted as 0; round images §18).
+    * round read before), not here: the rate isn't checked again under the gate's shared lock on the round row, so a ✗
+    * racing the option's turn-off is taken, as a ✗ given just before it is (both stay, counted as 0; round images §18).
     *
     * @return the number of votes rated (0 or 1), or None if the row `id` is gone
     */

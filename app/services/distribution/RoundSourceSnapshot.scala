@@ -1,7 +1,7 @@
 package services.distribution
 
 import db.scalikejdbc.Round
-import org.intracer.wmua.{CategoryOperation, Image}
+import org.intracer.wmua.{CategoryOperation, CategoryRule, Image}
 import play.api.libs.json.{Json, OFormat}
 import scalikejdbc._
 import services.imports.FileTitles
@@ -22,12 +22,27 @@ object RoundSourceSnapshot {
   final case class Summary(id: Option[Long], mode: Option[String], eligible: Int = 0, ineligible: Int = 0,
       notFound: Int = 0, pending: Int = 0, early: Int = 0, late: Int = 0, unknown: Int = 0, noTime: Int = 0,
       // an entries export's rows not `in` the round (Q8): not taken, counted apart from `notFound`
-      skipped: Int = 0) {
+      skipped: Int = 0,
+      // a Commons category version whose files are not listed yet (R6b, review F51, G3): its reading's state
+      // ([[Reading]]), so no count of 0 files is shown for it; `shownId`, the round's last version read, whose
+      // counts these are and whose lines the page links instead (the maintainer's decision of 2026-11-30)
+      reading: Option[Reading] = None, shownId: Option[Long] = None) {
     def recorded: Boolean = id.isDefined
+
+    /** A Commons category version not read yet ([[reading]]). */
+    def unread: Boolean = reading.isDefined
 
     /** A list's files its round's upload-date rule left out (V121): counted among `ineligible`. */
     def dated: Boolean = early + late + unknown + noTime > 0
   }
+
+  /** A Commons category taken directly (R6b, V122): "Commons category (all its files)", beside "Category within
+    * contest files" (`category`). Its version is a list's: the round's fill lists the files of the round's category
+    * rule's categories on Commons ([[intakeCategories]]) as the version's lines, then looks them up as a pasted
+    * list's ([[RoundDistributionHandler.intakeStep]]). Defined before [[Modes]] and [[Checked]], which read it: an
+    * object's vals are set in order, so one read before its definition is null.
+    */
+  val CommonsCategory = "commons_category"
 
   /** A source's modes (`round_source.mode`), a checked file's dispositions and a list line's outcomes,
     * as V117's CHECK constraints have them; the pages show each by its message key. `deleted`: a file
@@ -40,9 +55,39 @@ object RoundSourceSnapshot {
     * records it and the file's disposition by the rule (the one change a version's disposition gets);
     * `no_time`: Commons answered with no upload time, never asked again.
     */
-  val Modes: Seq[String] = Seq("all", "category", "previous", "list")
+  val Modes: Seq[String] = Seq("all", "category", "previous", "list", CommonsCategory)
   val Dispositions: Seq[String] = Seq("eligible", "ineligible", "deleted") ++ org.intracer.wmua.UploadWindow.Dispositions
   val Outcomes: Seq[String] = Seq("pending", "found", "renamed", "duplicate", "missing", "unreadable", "unresolved")
+
+  /** The modes whose version has lines and checked files (`round_source_input`, `round_source_file`): a pasted or
+    * uploaded list, and a Commons category's files listed by the fill.
+    */
+  val Checked: Set[String] = Set("list", CommonsCategory)
+
+  /** The categories whose files a Commons category source takes: its rule's first category, and its second
+    * too for "either category" (`or`); the rule's other operations (`and`, `minus`) filter those files as the
+    * rule does for any source ([[RoundDistributionHandler.Context.filter]]). A saved round's categories are
+    * named with their namespace (`Round.withFixedCategories`: `Foo` is `Category:Foo`).
+    */
+  def intakeCategories(round: Round): Seq[String] = {
+    val rule = round.categoryRule
+    (rule.first.toSeq ++ rule.second.filter(_ => rule.operation == CategoryOperation.Union)).distinct
+  }
+
+  /** The category rule that filters a version's files (R6b): a Commons category version's files are its
+    * categories' ([[intakeCategories]]), so being in them is given, not read from Commons again (a whole
+    * category's unpaged listing, which [[MaxLines]] doesn't bound): "in both categories" filters by the second
+    * category alone, "leave out" leaves out its files, "only" and "either" filter by no category. Any other mode
+    * (none: a round from before V117), the round's rule.
+    */
+  def filterRule(rule: CategoryRule, mode: Option[String]): CategoryRule =
+    if (!mode.contains(CommonsCategory)) rule
+    else rule.operation match {
+      case CategoryOperation.Include | CategoryOperation.Union => CategoryRule(CategoryOperation.Unrestricted, None, None)
+      case CategoryOperation.And   => CategoryRule(CategoryOperation.Include, rule.second, None)
+      case CategoryOperation.Minus => CategoryRule(CategoryOperation.Exclude, rule.second, None)
+      case _                       => rule
+    }
 
   /** The outcomes of a line that names no file. */
   val NotFound: Seq[String] = Seq("missing", "unresolved", "unreadable")
@@ -95,7 +140,7 @@ object RoundSourceSnapshot {
       val latest = sql"""SELECT s.round_id, s.id, s.mode FROM round_source s JOIN
               (SELECT round_id, MAX(id) latest FROM round_source WHERE round_id IN ($roundIds)
                  AND preview_job_id IS NULL GROUP BY round_id) x
-              ON x.latest = s.id""".map(rs => (rs.long(1), rs.long(2), rs.string(3))).list()
+              ON x.latest = s.id""".map(rs => (rs.long(1), rs.long(2), rs.string(3), Option.empty[Long])).list()
       withListCounts(latest).toMap
     }
 
@@ -164,15 +209,63 @@ object RoundSourceSnapshot {
     if (givenId(raw).contains(None) || skippedStatus(raw).isDefined) None else FileTitles.title(nameOf(raw).trim)
 
   /** The summary of one version, applied or proposed (a source preview's, V120), if it exists. */
-  def summaryOf(sourceId: Long): Option[Summary] = DB.readOnly { implicit session =>
-    val version = sql"SELECT round_id, id, mode FROM round_source WHERE id = $sourceId"
-      .map(rs => (rs.long(1), rs.long(2), rs.string(3))).single().toSeq
-    withListCounts(version).headOption.map(_._2)
+  def summaryOf(sourceId: Long, own: Boolean = false): Option[Summary] = DB.readOnly { implicit session =>
+    val version = sql"SELECT round_id, id, mode, preview_job_id FROM round_source WHERE id = $sourceId"
+      .map(rs => (rs.long(1), rs.long(2), rs.string(3), rs.longOpt(4))).single().toSeq
+    withListCounts(version, showLast = !own).headOption.map(_._2)
   }
 
-  /** The versions (round, id, mode), each with a list's counts of files (by disposition, V121) and lines. */
-  private def withListCounts(latest: Seq[(Long, Long, String)])(implicit session: DBSession): Seq[(Long, Summary)] = {
-    val lists = latest.collect { case (_, id, "list") => id }
+  /** A Commons category version's reading while it has no line (R6b, the review of G3): its job queued or running
+    * (`Underway`), failed (its reason and id), or neither (`NotRead`: none, or cancelled). The job: a proposed
+    * version's own source preview, else the round's latest fill of this version.
+    */
+  sealed trait Reading
+  object Reading {
+    case object Underway extends Reading
+    final case class Failed(error: services.jobs.JobError, jobId: Long) extends Reading
+    case object NotRead extends Reading
+  }
+
+  private def readingOf(roundId: Long, sourceId: Long, previewJobId: Option[Long])(implicit session: DBSession): Reading =
+    previewJobId.fold(services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
+      RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, Some(sourceId)))(
+      services.jobs.JobJdbc.findById(_)) match {
+      case Some(job) if job.isActive => Reading.Underway
+      case Some(job) if job.isFailed =>
+        Reading.Failed(job.failure.getOrElse(services.jobs.JobError(services.jobs.JobError.UnknownKey)), job.id)
+      case _ => Reading.NotRead
+    }
+
+  /** The reading the round shows while its current Commons category version `current` isn't read (the maintainer's
+    * decision of 2026-11-30): [[lastRead]], only when `current` is a reading of the same categories again ("Distribute
+    * new files", "Find the matching files again": its fill is no re-apply's). A version doesn't record its categories,
+    * and a re-apply (or a source edit) may change them, so after one the round shows the new reading's state alone,
+    * never another category's counts as its own (review of #263).
+    */
+  def shownReading(roundId: Long, current: Long)(implicit session: DBSession): Option[Long] =
+    services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+      roundId, RoundDistributionHandler.Mode.Fill, Some(current))
+      .filter(fill => !RoundDistributionHandler.reapplyMode(fill))
+      .flatMap(_ => lastRead(roundId)).filter(_ != current)
+
+  /** The round's newest applied Commons category version that has its lines (read), with no applied version of
+    * another mode after it (a source changed since: not the same category's reading), if any: what the round's page
+    * shows while a newer one is not read, and what [[retain]] keeps (the maintainer's decision of 2026-11-30).
+    */
+  def lastRead(roundId: Long)(implicit session: DBSession): Option[Long] =
+    sql"""SELECT s.id FROM round_source s WHERE s.round_id = $roundId AND s.preview_job_id IS NULL
+            AND s.mode = $CommonsCategory AND EXISTS (SELECT 1 FROM round_source_input i WHERE i.source_id = s.id)
+            AND NOT EXISTS (SELECT 1 FROM round_source n WHERE n.round_id = s.round_id AND n.preview_job_id IS NULL
+                              AND n.id > s.id AND n.mode <> $CommonsCategory)
+          ORDER BY s.id DESC LIMIT 1""".map(_.long(1)).single()
+
+  /** The versions (round, id, mode, a proposed one's preview job), each with a list's counts of files (by
+    * disposition, V121) and lines; a Commons category version not read yet with its reading's state, and an
+    * applied one with the counts of the round's last version read ([[lastRead]]), if any.
+    */
+  private def withListCounts(latest: Seq[(Long, Long, String, Option[Long])], showLast: Boolean = true)(implicit
+      session: DBSession): Seq[(Long, Summary)] = {
+    val lists = latest.collect { case (_, id, mode, _) if Checked(mode) => id }
     val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int, Int)] else
       sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
                    COUNT(CASE WHEN disposition <> 'eligible' THEN 1 END),
@@ -188,12 +281,46 @@ object RoundSourceSnapshot {
                    COUNT(CASE WHEN outcome = 'unreadable' AND LOCATE(BINARY $SkippedMarker, submitted) > 0 THEN 1 END)
             FROM round_source_input WHERE source_id IN ($lists) GROUP BY source_id"""
         .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4))).list().toMap
-    latest.map { case (roundId, id, mode) =>
+    latest.map { case (roundId, id, mode, previewJobId) =>
       val (eligible, ineligible, early, late, unknown, noTime) = files.getOrElse(id, (0, 0, 0, 0, 0, 0))
       val (notFound, pending, skipped) = lines.getOrElse(id, (0, 0, 0))
-      roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late, unknown, noTime,
-        skipped)
+      // a Commons category version with no line: its reading's state
+      val reading = Option.when(mode == CommonsCategory && !lines.contains(id))(readingOf(roundId, id, previewJobId))
+      // and, applied, the round's last version read, shown until a newer reading succeeds
+      val shown = if (reading.isEmpty || previewJobId.isDefined || !showLast) None else shownReading(roundId, id)
+      shown.flatMap(s => withListCounts(Seq((roundId, s, mode, None))).headOption.map(_._2)) match {
+        case Some(last) => roundId -> last.copy(id = Some(id), reading = reading, shownId = shown)
+        case None => roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late,
+          unknown, noTime, skipped = skipped, reading = reading)
+      }
     }
+  }
+
+  /** When the version `sourceId` read its category on Commons, if known: a version R4 applied was read by the source
+    * preview it promoted (its job's end: the apply reuses that listing, review of #263), any other by its first done
+    * fill (a later one, a re-apply's or "Distribute new files"' on another version, reads no category of this one).
+    */
+  private def readAt(roundId: Long, sourceId: Long)(implicit session: DBSession): Option[java.time.Instant] =
+    services.jobs.JobJdbc.latestOfSubjectWithStateVersion(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType,
+      roundId, sourceId) match {
+      case Some(edit) =>
+        (edit.params \ "previewJobId").asOpt[Long].flatMap(services.jobs.JobJdbc.findById(_)).filter(_.isDone)
+          .flatMap(_.finishedAt)
+      case None =>
+        services.jobs.JobJdbc.firstDoneOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+          roundId, RoundDistributionHandler.Mode.Fill, sourceId).flatMap(_.finishedAt)
+    }
+
+  /** What "Count new files" of a Commons category round counts from (R6b, review F52, G3), since Count doesn't read
+    * Commons: its current version read (`Right`), with when the fill that read it finished, if one did; or not read yet
+    * (`Left`, its reading's state). None for any other source.
+    */
+  def categoryCountBasis(roundId: Long): Option[Either[Reading, Option[java.time.Instant]]] = DB.readOnly {
+    implicit session =>
+      DistributionSource.currentSource(roundId).collect { case (id, CommonsCategory) => id }.map { id =>
+        if (DistributionSource.needsIntake(id)) Left(readingOf(roundId, id, None))
+        else Right(readAt(roundId, id))
+      }
   }
 
   /** A list's text with its line endings as LF: a browser posts a textarea's as CRLF. */
@@ -284,13 +411,28 @@ object RoundSourceSnapshot {
     id
   }
 
+  /** A Commons category version's files as its lines (R6b): each title a `pending` line, numbered from 1 in the
+    * order given (Commons' order), in JDBC batches of [[InsertBatch]]; in the intake step's transaction, the round
+    * locked. Lock order: round, then `round_source_input`.
+    */
+  def writeLines(sourceId: Long, titles: Seq[String])(implicit session: DBSession): Unit =
+    titles.zipWithIndex.map { case (title, i) => Seq(sourceId, i + 1, title, "pending") }.grouped(InsertBatch).foreach(batch =>
+      SQL("INSERT INTO round_source_input (source_id, line_number, submitted, outcome) VALUES (?, ?, ?, ?)")
+        .batch(batch: _*).apply())
+
   /** Deletes the round's applied versions before its last [[KeptVersions]] (a source preview's proposed version,
     * `preview_job_id` set, is never counted nor deleted here), with their lines and files (the round locked: no job
     * of it uses them). [[write]]'s, and R4's apply's at its end.
     */
   def retain(roundId: Long)(implicit session: DBSession): Int = {
+    // never the round's last Commons category version read while its current one isn't (the maintainer's decision
+    // of 2026-11-30): its page and counts are what the round shows until a newer reading succeeds
+    // (the version written now has no fill yet, so this keeps [[lastRead]] itself, also after a change of the
+    // categories, where the page shows it no more: [[shownReading]])
+    val shown = DistributionSource.currentSource(roundId).filter(_._2 == CommonsCategory)
+      .flatMap(_ => lastRead(roundId)).toSet
     val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL
-                           ORDER BY id DESC LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list()
+                           ORDER BY id DESC LIMIT 1000 OFFSET $KeptVersions""".map(_.long(1)).list().filterNot(shown)
     if (superseded.nonEmpty) sql"DELETE FROM round_source WHERE id IN ($superseded)".update() else 0
   }
 
@@ -352,10 +494,14 @@ object RoundSourceSnapshot {
 
   /** The proposed version's lookup undone, for a Retry that starts the preview again from the start: its files
     * deleted and each line's outcome as on saving ([[parse]]: unreadable, a duplicate title, else pending).
+    * A Commons category's version (R6b) has its lines deleted too: the next run lists the category again.
     * Under the round's lock (`job`, `round`, `round_source_file`, `round_source_input`).
     */
   def resetLookup(sourceId: Long)(implicit session: DBSession): Unit = {
     sql"DELETE FROM round_source_file WHERE source_id = $sourceId".update()
+    // a Commons category's (R6b): its files listed again too, by the next run's intake
+    if (sql"SELECT mode FROM round_source WHERE id = $sourceId".map(_.string(1)).single().contains(CommonsCategory))
+      sql"DELETE FROM round_source_input WHERE source_id = $sourceId".update()
     val lines = sql"SELECT line_number, submitted FROM round_source_input WHERE source_id = $sourceId ORDER BY line_number"
       .map(rs => rs.int(1) -> rs.string(2)).list()
     // as [[parse]] has them (a line giving a file_id, R6a, never a duplicate by its title), in JDBC batches
@@ -375,7 +521,8 @@ object RoundSourceSnapshot {
   }
 
   /** The round's list as saved (its non-empty lines), for the form. */
-  def inputOf(roundId: Long): Option[String] = DistributionSource.currentList(roundId).map(versionInput)
+  def inputOf(roundId: Long): Option[String] =
+    DistributionSource.currentSource(roundId)(AutoSession).collect { case (id, "list") => id }.map(versionInput)
 
   /** A list version's lines as submitted (a source preview's proposed version: its "Preview again" posts them). */
   def versionInput(sourceId: Long): String =
@@ -457,10 +604,10 @@ object RoundSourceSnapshot {
   }
 
   /** The list version's round and contest, and its preview job if it is a source preview's proposed version
-    * (V120); None if it is no list's.
+    * (V120); None if it is no list's (a pasted or uploaded list, or a Commons category's files, [[Checked]]).
     */
   def listRound(sourceId: Long): Option[(Long, Long, Option[Long])] = DB.readOnly { implicit s =>
-    sql"SELECT round_id, contest_id, preview_job_id FROM round_source WHERE id = $sourceId AND mode = 'list'"
+    sql"SELECT round_id, contest_id, preview_job_id FROM round_source WHERE id = $sourceId AND mode IN ($Checked)"
       .map(rs => (rs.long(1), rs.long(2), rs.longOpt(3))).single()
   }
 

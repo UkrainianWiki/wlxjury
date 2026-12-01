@@ -237,7 +237,8 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
     (Round.findById(roundId), JobJdbc.findById(previewIdOf(job))) match {
       case (Some(stored), Some(pv)) =>
         val listSource =
-          if (!SourcePreview.sourceModeOf(pv).contains("list")) None
+          // a list's version, or a Commons category's (R6b): the preview's proposed one, the same id once promoted
+          if (!SourcePreview.sourceModeOf(pv).exists(RoundSourceSnapshot.Checked)) None
           else if (st.committed) st.sourceVersion
           else RoundSourceSnapshot.proposedOf(pv.id)
         try Right(preview.prepare(stored, SourcePreview.proposedOf(pv, stored),
@@ -375,8 +376,9 @@ class RoundMembershipHandler @Inject() (distribution: RoundDistributionHandler, 
       extra = extra, comment = Some(reasonOf(job))) {
       Round.updateFilters(roundId, proposed)
       Round.writeExcludeCoi(roundId, proposed.excludeCoi)
-      // the source: a list's proposed version promoted, any other written; the old versions kept until Done
-      if (mode == "list") {
+      // the source: a list's proposed version promoted, a Commons category's too (R6b: its files as the preview
+      // listed them, never listed again), any other written; the old versions kept until Done
+      if (RoundSourceSnapshot.Checked(mode)) {
         val version = RoundSourceSnapshot.proposedOf(pv.id)
           .getOrElse(throw new IllegalStateException(s"Job ${job.id}: preview ${pv.id}'s list is gone"))
         RoundSourceSnapshot.promote(pv.id)
@@ -694,12 +696,13 @@ object RoundMembershipHandler {
     }
   }
 
-  /** The round's latest source edit if it failed after saving the change ("half applied"): until its Retry finishes
-    * it, a new preview, apply or "Distribute new files" of the round is refused ([[HalfAppliedKey]]).
+  /** The round's newest source edit that failed after saving the change ("half applied"), also when a newer job of
+    * its kind exists (one that failed or was cancelled before its commit must not hide it, as
+    * [[RoundJobGate.quorumHalfApplied]] reads quorum jobs; review of #261): until its Retry finishes it, a new
+    * preview, apply or "Distribute new files" of the round is refused ([[HalfAppliedKey]]).
     */
   def halfApplied(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
-    JobJdbc.latestBySubjects(Kind, RoundDistributionHandler.SubjectType, Seq(roundId)).get(roundId)
-      .filter(j => j.isFailed && stateOf(j).committed)
+    JobJdbc.failedOfSubject(Kind, RoundDistributionHandler.SubjectType, roundId).find(j => stateOf(j).committed)
 
   /** [[halfApplied]] as a distribution's refusal (the round form and the preview's POST show its key). */
   def requireNotHalfApplied(round: Round)(implicit session: DBSession = AutoSession): Unit =

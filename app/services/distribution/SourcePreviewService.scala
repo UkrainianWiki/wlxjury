@@ -56,7 +56,7 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
     JobJdbc.activeByDedupeKey(SourcePreview.dedupeKey(roundId)).foreach(j => throw Refused(Running(j)))
     // nor while its latest source edit is half applied (failed after saving its change): its Retry first; the
     // POST shows the refusal's key, as the rounds to leave out's
-    RoundMembershipHandler.requireNotHalfApplied(fresh)
+    RoundJobGate.requireNotHalfApplied(fresh)
     // the proposed filters on the round as it is now: its conflict-of-interest choice and the rest are its own
     val evaluated = RoundService.withFilters(fresh, proposed)
     def previous(r: Round) = if (r.previousIds.isEmpty) Nil else Round.findByIds(r.contestId, r.previousIds)
@@ -92,7 +92,8 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
       case Right(job) =>
         // after the job (round, job, round_source): the earlier proposed version gone, a list's written
         RoundSourceSnapshot.deleteProposed(roundId)
-        if (sourceMode == "list")
+        // a list's with its lines; a Commons category's (R6b) with none: the job lists the category's files
+        if (RoundSourceSnapshot.Checked(sourceMode))
           RoundSourceSnapshot.write(roundId, fresh.contestId, by.getOrElse(throw new IllegalArgumentException("no account")),
             sourceMode, list, previewJobId = Some(job.id))
         job

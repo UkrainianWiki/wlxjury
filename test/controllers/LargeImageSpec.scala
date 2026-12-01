@@ -19,7 +19,7 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
   private var user: User = _
   private val email = "email@1.com"
   private lazy val galleryService = new GalleryService
-  private def controller = new LargeViewController(Helpers.stubControllerComponents(), galleryService)
+  private def controller = new LargeViewController(Helpers.stubControllerComponents(), galleryService, TestBlocking.votes)
 
   private def contestImage(id: Long): Image =
     Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id"))
@@ -475,7 +475,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
-        val appController = new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService)
+        val appController = new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+          TestBlocking.votes)
 
         forall(Seq(0L, round.getId)) { roundId =>
           val result = call(appController.large(user.getId, mine.pageId, "all", roundId),
@@ -517,7 +518,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
         DB.autoCommit { implicit s => sql"DELETE FROM criteria_rate".update() }
-        val appController = new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService)
+        val appController = new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+          TestBlocking.votes)
 
         val result = call(appController.large(user.getId, mine.pageId, "all", 0L),
           viewRequest(0L, mine.pageId))
@@ -541,7 +543,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         }
         val vote = VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get
         CriteriaRate.updateRate(vote.getId, custom.id, 8) must beTrue
-        val appController = new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService)
+        val appController = new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+          TestBlocking.votes)
 
         def page(lang: String) = {
           val result = call(appController.large(user.getId, mine.pageId, "all", round.getId), viewRequest(round.getId, mine.pageId, lang))
@@ -670,7 +673,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
 
     // the app's components, for the pages' messages
     def appController(app: play.api.Application) =
-      new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService)
+      new LargeViewController(app.injector.instanceOf[play.api.mvc.ControllerComponents], galleryService,
+          TestBlocking.votes)
 
     "be refused to a juror of another contest, as a page and as JSON" in {
       testDbApp { app =>
@@ -813,7 +817,7 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         implicit val materializer: Materializer = app.materializer
         val (roundA, _, juror1, juror2, _, _, _, _, _, images) = setUpContests()
         val gallery = new GalleryController(galleryService, Helpers.stubControllerComponents(),
-          new modules.BlockingExecutionContext(app.actorSystem))
+          new modules.BlockingExecutionContext(app.actorSystem), TestBlocking.votes)
 
         val galleryStatus = status(call(gallery.list(juror1.getId, 1, "all", roundA.getId),
           FakeRequest(GET, s"/gallery/round/${roundA.getId}/user/${juror1.getId}/page/1")
@@ -1086,7 +1090,7 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
 
     def gallery(app: play.api.Application) =
       new GalleryController(galleryService, Helpers.stubControllerComponents(),
-        new modules.BlockingExecutionContext(app.actorSystem))
+        new modules.BlockingExecutionContext(app.actorSystem), TestBlocking.votes)
 
     def back(app: play.api.Application, pageId: Long, query: String = "") = {
       implicit val materializer: Materializer = app.materializer

@@ -12,7 +12,7 @@ import play.api.mvc.{AnyContent, AnyContentAsFormUrlEncoded, ControllerComponent
   Result}
 import play.twirl.api.Html
 import services.RoundService
-import services.distribution.{RoundDistributionHandler, RoundFreezes, RoundImageCheckHandler, RoundListCsv,
+import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundFreezes, RoundImageCheckHandler, RoundListCsv,
   RoundMembershipHandler, RoundRebalanceService, RoundSourceSnapshot}
 import services.imports.{FileTitles, ImportSource, WikiTitle}
 import services.distribution.RoundStartBlock
@@ -222,8 +222,12 @@ class RoundController @Inject() (
         // editable, unless the round is being set up): no criteria, no worst mark
         unratedRound = stored.exists(!_.isRated) && !ratesEditable,
         lockedCriteria = stored.flatMap(RoundController.lockedCriteria(_, storedCriteria)),
-        // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"
-        waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingCount(r)).filter(_ > 0),
+        // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
+        // their author among the active jurors lacks, which the top-up skips (the workflow review's Q6)
+        waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
+        // a distributed round's jurors per file: "Change…" beside the locked field, or why not (F33, F26)
+        quorumChange = stored.filter(r => services.distribution.RoundQuorum.offered(r))
+          .map(r => RoundQuorumController.mayPreview(user, r)),
         nextStep = stored.flatMap(s => RoundNextStep.of(s, job, RoundNextStep.inCount(s))),
         ratesEditable = ratesEditable,
         resolveUrl = resolveUrl,
@@ -488,11 +492,23 @@ class RoundController @Inject() (
             case Some(round) =>
               Future {
                 val found = roundsService.newFilesDetail(round.getId)
+                val m = messagesApi.preferred(request)
                 // candidates with no recorded upload time yet (V121): the fill looks them up first, so it may
-                // take some of them: said beside the count
-                Ok(Json.obj("count" -> found.count) ++ (if (found.unchecked > 0)
-                  Json.obj("note" -> messagesApi.preferred(request)(RoundController.UploadUncheckedCountKey, found.unchecked))
-                  else Json.obj()))
+                // take some of them; a Commons category's count is of its last reading, not of Commons now
+                // (R6b, review F52): each said beside the count
+                val notes = Seq(
+                  Option.when(found.unchecked > 0)(m(RoundController.UploadUncheckedCountKey, found.unchecked)),
+                  services.distribution.RoundSourceSnapshot.categoryCountBasis(round.getId).map {
+                    case Right(Some(at)) => m(RoundController.CategoryReadCountKey, RoundController.ReadAtFormat.format(at))
+                    case Right(None)     => m(RoundController.CategoryReadCountKey + ".untimed")
+                    case Left(services.distribution.RoundSourceSnapshot.Reading.Underway) =>
+                      m(RoundController.CategoryReadCountKey + ".reading")
+                    case Left(_: services.distribution.RoundSourceSnapshot.Reading.Failed) =>
+                      m(RoundController.CategoryReadCountKey + ".failed")
+                    case Left(_) => m(RoundController.CategoryReadCountKey + ".unread")
+                  }).flatten
+                Ok(Json.obj("count" -> found.count) ++
+                  (if (notes.isEmpty) Json.obj() else Json.obj("note" -> notes.mkString(" "))))
               }(RoundController.countContext)
                 .recover {
                   // Commons didn't give the category filter's files: said, in the page's language
@@ -511,7 +527,8 @@ class RoundController @Inject() (
   def roundStatTable(roundId: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
       withAdminRound(user, roundId, NotFound(""), request) { round =>
-        Ok(views.html.roundStatTable(user, round, roundsService.getRoundStat(roundId, round)))
+        Ok(views.html.roundStatTable(user, round, roundsService.getRoundStat(roundId, round),
+          Option.when(services.distribution.RoundQuorum.offered(round))(RoundQuorumController.mayPreview(user, round))))
       }
     }
 
@@ -845,7 +862,7 @@ class RoundController @Inject() (
                   Round.lock(Seq(roundId))
                   // not while a change of its files is half applied (R4): its settings stay as that change saved
                   // them, so that its Retry can finish it (read under the round's lock)
-                  RoundMembershipHandler.requireNotHalfApplied(stored)
+                  RoundJobGate.requireNotHalfApplied(stored)
                   RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit) {
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
@@ -1276,7 +1293,10 @@ class RoundController @Inject() (
 
               Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.roundStat(user, round, stat, comments, filter, noActiveJuror,
-                  roundChanges, lineage, setupStep, Secured.administersRound(user, round))))
+                  roundChanges, lineage, setupStep, Secured.administersRound(user, round),
+                  // "Change…" beside the jurors per file (R5), or an admin juror's reason: read here, not by the template
+                  Option.when(user.canViewOrgInfo(round) && services.distribution.RoundQuorum.offered(round))(
+                    RoundQuorumController.mayPreview(sessionUser, round)))))
             }
           }
           .getOrElse {
@@ -1651,6 +1671,16 @@ object RoundController {
   /** "Count new files": candidates with no recorded upload time yet, which the fill looks up first (V121). */
   val UploadUncheckedCountKey = "round.upload.count.unchecked"
 
+  /** "Count new files" of a Commons category round (R6b, review F52, G3): counted from the category's last
+    * reading, at the time its fill finished (`.untimed` without one); not read yet: `.reading`, `.failed` or
+    * `.unread` instead. "Distribute new files" reads it again.
+    */
+  val CategoryReadCountKey = "count.new.files.commons.category"
+
+  /** The time of a Commons category's last reading beside "Count new files", in UTC. */
+  val ReadAtFormat: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(java.time.ZoneOffset.UTC)
+
   /** A top N with a date rule refused while its ranked files include some with no recorded upload time (V121). */
   val UploadUncheckedTopNKey = "round.upload.topn.unchecked"
 
@@ -1760,6 +1790,10 @@ final case class RoundFormState(
     // the contest (its upload dates and timezone, V121) and the round's saved upload window
     contest: Option[org.intracer.wmua.ContestJury] = None,
     storedUpload: Option[org.intracer.wmua.UploadWindow] = None,
+    // a running or stopped round whose jurors per file can change (RoundQuorum.offered): whether the viewer sees the
+    // other jurors' votes in the round's own contest (RoundQuorumController.mayPreview; true: "Change…"; false: a juror
+    // of the round, told why not); None: the locked text only
+    quorumChange: Option[Boolean] = None,
     source: Option[(Long, services.distribution.RoundSourceSnapshot.Summary)] = None,
     sourceEdit: Option[SourceEditState] = None
 )

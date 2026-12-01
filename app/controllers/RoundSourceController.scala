@@ -64,10 +64,14 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         val last = math.max(1, (count + Pager.pageSize - 1) / Pager.pageSize)
         val pager = Pager(math.min(math.max(1, page), last), count)
         val lines = RoundSourceSnapshot.linesPage(id, filter, pager.pageSize, pager.offset)
-        // the round's current version, or the proposed one itself (never current)
+        // the round's current version, or the version it shows while a newer Commons category reading isn't done
+        // (R6b, decided 2026-11-30), or the proposed one itself (never current)
         val summary =
           if (previewJob.isDefined) RoundSourceSnapshot.summaryOf(id)
-          else RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId).filter(_.id.contains(id))
+          else RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId)
+            .filter(s => s.shownId.orElse(s.id).contains(id))
+            // a retained or older version: its own mode and counts (its Commons category title and help kept)
+            .orElse(RoundSourceSnapshot.summaryOf(id, own = true))
         Secured.switchingContest(sessionUser, user)(
           Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob)))
     }
@@ -115,9 +119,11 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
       case None => notFound(sessionUser)
       case Some((round, _)) =>
         val source = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
-        val version = source.flatMap(_.id)
+        // the version the round shows: its last one read while a newer Commons category reading isn't (R6b)
+        val version = source.flatMap(s => s.shownId.orElse(s.id))
         val mode = source.flatMap(_.mode).getOrElse("")
-        val listVersion = version.filter(_ => source.flatMap(_.mode).contains("list"))
+        // a list's version, or a Commons category's (R6b): its lines and dispositions
+        val listVersion = version.filter(_ => source.flatMap(_.mode).exists(RoundSourceSnapshot.Checked))
         val lineOf = listVersion.fold(Map.empty[Long, Int])(RoundSourceSnapshot.lineOfFiles)
         val rows = Source.unfoldAsync(Option(0L)) {
           case None => Future.successful(None)
