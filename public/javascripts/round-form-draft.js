@@ -59,7 +59,13 @@
       // a browser never lets a page choose a file: the draft keeps its name only
       if (el.type === 'file') return;
       if (el.type === 'radio' || el.type === 'checkbox') {
+        var was = el.checked;
         el.checked = values.includes(el.value);
+        // a restored box tells the page's other scripts, as a click would (the "Also add these files to the contest's
+        // files" confirmation, to-contest-confirm.js); the draft's own listener is added only after the restore
+        if (el.type === 'checkbox' && el.checked !== was) {
+          el.dispatchEvent(new el.ownerDocument.defaultView.Event('change', { bubbles: true }));
+        }
       } else if (el.multiple) {
         Array.from(el.options).forEach(function (opt) { opt.selected = values.includes(opt.value); });
       } else if (i < values.length) {

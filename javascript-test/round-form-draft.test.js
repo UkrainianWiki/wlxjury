@@ -231,6 +231,34 @@ test("R6a: the contest-files boxes are drafted, and a chosen CSV file marks the 
     expect(reopened.el('[name="sourceFile"]').value).toBe("");
 });
 
+test("a restored \"Also add\" box fires change, so its confirmation is shown and required (CodeRabbit on #275)", () => {
+    const initConfirm = require("../public/javascripts/to-contest-confirm");
+    const fields = '<input type="checkbox" id="listToContest" name="listToContest" value="true">' +
+        '<div id="listToContestConfirmed_field" data-to-contest-confirm="listToContest">' +
+        '<input type="checkbox" id="listToContestConfirmed" name="listToContestConfirmed" value="true"></div>';
+    const data = new Map();
+    const page = boot(form(fields), data);
+    page.el("#listToContest").checked = true;
+    page.event(page.el("#listToContest"), "change");
+    expect(data.get(slot)).toContain("listToContest");
+    const { window: win } = new JSDOM(form(fields), { url: "https://jury.example/admin/rounds/edit" });
+    Object.defineProperty(win, "sessionStorage", {
+        value: { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) }
+    });
+    // the confirmation's script first, as a page may run it before the draft's restore
+    initConfirm(win.document);
+    let changes = 0;
+    win.document.addEventListener("change", () => { changes += 1; });
+    init(win.document);
+    const el = id => win.document.getElementById(id);
+    expect(el("listToContest").checked).toBe(true);
+    // one event, for the restored box only; the confirmation never restored (asked again)
+    expect(changes).toBe(1);
+    expect(el("listToContestConfirmed").checked).toBe(false);
+    expect(el("listToContestConfirmed_field").hidden).toBe(false);
+    expect(el("listToContestConfirmed").required).toBe(true);
+});
+
 describe("F32: the CSV file's hint to choose it again", () => {
     const fields = '<input type="file" id="sourceFile" name="sourceFile" aria-describedby="sourceFile-help">' +
         '<div id="sourceFile-help"></div>' +
