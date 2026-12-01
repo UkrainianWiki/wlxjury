@@ -339,8 +339,12 @@ Tests run jobs inline (testing §1.3).
 
 **5.6 Blocking JDBC and the pool budget.** JDBC blocks its thread: actions with database work
 run on the blocking dispatcher (`Secured.withAuthOn(blocking)`, `blocking-dispatcher` 8
-threads; `sign-in-dispatcher` 4; job workers 2 + fetch workers 2), never on Play's default
-pool. Together they stay well under Hikari's 30 connections, so a thread waits for a lock, not
+threads; `vote-dispatcher` 4; `sign-in-dispatcher` 4; job workers 2 + fetch workers 2), never on
+Play's default pool. The votes have their own dispatcher since the airtight pause (§7.1): their
+gate may wait up to `Round.VoteGateWaitSeconds` for a structural writer of the round, and on the
+blocking dispatcher a few such waits would stall every gallery, form save and statistics page.
+The trade-off: at most 4 votes run at once, the others queue behind them (a busy round's waits
+delay the other rounds' votes, never the other pages). Together they stay well under Hikari's 30 connections, so a thread waits for a lock, not
 for a connection (`connectionTimeout = 30 seconds`, then an error). A new dispatcher or pool
 size is checked against that budget. *Today:* `ImageProxyController.scala:104` runs its lookup
 as `Future(blocking(…))` on the default execution context (§11, V9).
@@ -488,7 +492,13 @@ window shares the round too (`LOCK IN SHARE MODE NOWAIT`); only the full recount
 update. The rare deadlock stays possible where a writer locks a round out of order
 (`lockMissing`, a restore's `moveVotesBack` that finds a round the lookup missed) while a vote
 holds it shared and waits on a vote row the writer holds: one is rolled back and retried
-(`WriteTx` for the vote, the job step's transient retry for the writer).
+(`WriteTx` for the vote, the job step's transient retry for the writer). The same for a counts'
+file window, which shares the round and waits on `round_image` rows such a writer holds: rolled
+back, its entries kept for the next tick. A full recount needs a moment with no vote in progress
+on the round (`FOR UPDATE NOWAIT`); under steady voting it may find the round busy at several
+ticks and runs at a later one. It is needed only after a bulk write bumped the round's
+generation, and until then the lists read the votes (`RoundCounts.cleanGeneration`), so a late
+recount costs read time, never a wrong count.
 
 **7.3 Lock by primary key, sets in key order.** A single-row write finds its id with a plain
 read and locks `WHERE id = ?` (h4, `VoteJdbc.rateIn`): locking through the secondary unique

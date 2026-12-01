@@ -29,8 +29,8 @@ class StructuralWritesSpec extends Specification {
       "requireRounds (a re-apply's scan step locks the round first, checks it has no vote, P3-5)",
     "app/db/scalikejdbc/RoundImageJdbc.scala#setStatus" -> "its callers markVotelessDeleted / restoreVoteless requireRounds",
     "app/db/scalikejdbc/RoundCounts.scala#writeCounts" ->
-      ("requireRoundsShared (the recompute's window: the round first, shared for a file window, FOR UPDATE for a full " +
-        "recount, then its rows, then their dirty entries)"),
+      ("requireRoundsShared for a file window (the round shared first), requireRounds for a full recount (the round FOR " +
+        "UPDATE first); then its rows, then their dirty entries"),
     "app/db/scalikejdbc/RoundImageEventJdbc.scala#record" ->
       "requireRounds (its callers RoundImageJdbc.disqualify / requalifyRows, after the rows: last)",
     "app/db/scalikejdbc/AccountJoinJdbc.scala#moveRound" ->

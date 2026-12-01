@@ -14,7 +14,7 @@ import javax.inject.Inject
 class LargeViewController @Inject() (
     cc: ControllerComponents,
     galleryService: GalleryService,
-    blocking: modules.BlockingExecutionContext,
+    votes: modules.VoteExecutionContext,
     config: Configuration = Configuration.empty
 ) extends Secured(cc)
     with I18nSupport {
@@ -63,9 +63,10 @@ class LargeViewController @Inject() (
       criteria: Option[Long] = None
   ): EssentialAction =
     // only a juror of the round's contest votes (Secured.VotePermission), by the buttons, the
-    // keys or a criterion's rate: an organizer, admin or root without that role is a 403 page. On the blocking
-    // dispatcher: the vote's gate may wait (Round.VoteGateWaitSeconds at most) for a structural writer of the round
-    withAuthOn(blocking)(Secured.VotePermission(roundId)) { user => implicit request =>
+    // keys or a criterion's rate: an organizer, admin or root without that role is a 403 page. On the votes' own
+    // dispatcher (modules.VoteExecutionContext): the vote's gate may wait (Round.VoteGateWaitSeconds at most) for a
+    // structural writer of the round
+    withAuthOn(votes)(Secured.VotePermission(roundId)) { user => implicit request =>
     // a round open to its jurors, and the juror not stopped on it (P6): else as a stopped round,
     // to the first page of the juror's list the vote was cast in (its tab, order and monument
     // kept), whose page says the round is closed
@@ -106,7 +107,7 @@ class LargeViewController @Inject() (
         // held longer than the gate waits (Busy): the same file again, to vote once more; paused or closed meanwhile,
         // or the juror stopped on the round since the check above: the list's first page, whose page says so (as a
         // closed round above)
-        if (gated == Left(Round.VoteGate.Busy)) Redirect(list.largeUrl(pageId))
+        if (gated == Left(Round.VoteGate.Busy)) Redirect(list.largeUrl(pageId)).flashing(LargeViewController.VoteBusy -> "1")
         else if (gated.isLeft || (voted.isEmpty && RoundUser.isStopped(roundId, user.getId))) Redirect(list.pageUrl(1))
         else if (voted.isEmpty) NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))
         else {
@@ -281,6 +282,11 @@ class LargeViewController @Inject() (
 }
 
 object LargeViewController {
+
+  /** A vote not saved because its round was held longer than the gate waits ([[db.scalikejdbc.Round.VoteGate.Busy]]):
+    * the flash of the same file's large view, saying so ([[views.html.large.voteMoved]]), so that the juror votes again.
+    */
+  val VoteBusy = "voteBusy"
 
   /** Whether the large view names the round a comment from another round of the contest was
     * written in (its badge): only to those who see the round's organiser info (admins,

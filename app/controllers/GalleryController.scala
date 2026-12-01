@@ -22,6 +22,7 @@ class GalleryController @Inject() (
     galleryService: GalleryService,
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
+    votes: modules.VoteExecutionContext,
     config: Configuration = Configuration.empty
 ) extends Secured(cc)
     with I18nSupport {
@@ -486,9 +487,10 @@ class GalleryController @Inject() (
     // TileStars): a file not assigned to them, or a criterion the round hasn't, changes nothing
     // and is a 404. Only a
     // juror of the round's contest votes (Secured.VotePermission): an organizer, admin or root
-    // without that role is a 403. On the blocking dispatcher: the vote's gate may wait (a few seconds at most,
-    // Round.VoteGateWaitSeconds) for a structural writer of the round, never holding the default dispatcher's threads.
-    withAuthJsonOn(blocking)(Secured.VotePermission(roundId)) { user => implicit request =>
+    // without that role is a 403. On the votes' own dispatcher (modules.VoteExecutionContext): the vote's gate may wait
+    // (Round.VoteGateWaitSeconds at most) for a structural writer of the round, never holding the default
+    // dispatcher's threads nor the blocking one's (galleries, form saves).
+    withAuthJsonOn(votes)(Secured.VotePermission(roundId)) { user => implicit request =>
     val round = Round.findById(roundId)
     // Votes only in a round open to its jurors: not in a stopped round, a previous round
     // frozen while a distribution reads its votes, or a round still being distributed; and only
@@ -512,7 +514,7 @@ class GalleryController @Inject() (
             CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, select).map(_.isDefined))
       }
       voted match {
-        // paused, or held longer than the gate waits (Busy): "being updated", the script tries again
+        // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
         case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
         case Left(_)                                           => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
         // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as

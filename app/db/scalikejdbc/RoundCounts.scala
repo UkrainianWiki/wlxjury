@@ -247,14 +247,14 @@ object RoundCounts {
   private val countColumns = sqls"page_id, assigned, voted, approvals, rejections, rate_sum"
 
   /** Writes the counts of the round's rows that differ from `actual` (a file without votes: 0),
-    * by key, in one batch. The caller holds the round and the rows for update (checked: the
-    * round).
+    * by key, in one batch. The caller holds the rows for update and the round (checked): `shared`, the file window's
+    * shared lock ([[RoundWrites.requireRoundsShared]]); else the full recount's `FOR UPDATE` ([[RoundWrites.requireRounds]]).
     * @return the rows changed
     */
-  private def writeCounts(roundId: Long, rows: Seq[(Long, Counts)], actual: Map[Long, Counts])(implicit
+  private def writeCounts(roundId: Long, rows: Seq[(Long, Counts)], actual: Map[Long, Counts], shared: Boolean)(implicit
       session: DBSession
   ): Int = {
-    RoundWrites.requireRoundsShared(Seq(roundId))
+    if (shared) RoundWrites.requireRoundsShared(Seq(roundId)) else RoundWrites.requireRounds(Seq(roundId))
     val changed = rows.collect { case (pageId, was) if actual.getOrElse(pageId, Counts.Zero) != was =>
       pageId -> actual.getOrElse(pageId, Counts.Zero)
     }
@@ -302,7 +302,7 @@ object RoundCounts {
             .map(_.long(1)).list()
           val actual = if (rows.isEmpty) Map.empty[Long, Counts]
                        else votedCounts(roundId, sqls"v.page_id IN (${rows.map(_._1)})")
-          val changed = writeCounts(roundId, rows, actual)
+          val changed = writeCounts(roundId, rows, actual, shared = true)
           val cleared = clear(roundId, locked)
           Window(rows.size, changed, cleared, Option.when(candidates.size >= limit)(candidates.last))
         }
@@ -338,7 +338,7 @@ object RoundCounts {
                              ORDER BY page_id FOR UPDATE""".map(_.long(1)).list()
           val actual = if (rows.isEmpty) Map.empty[Long, Counts]
                        else votedCounts(roundId, sqls"v.page_id > $start AND v.page_id <= ${rows.last._1}")
-          val changed = writeCounts(roundId, rows, actual)
+          val changed = writeCounts(roundId, rows, actual, shared = false)
           val cleared = clear(roundId, locked)
           if (last)
             sql"""UPDATE round SET counts_gen_done = $from, created_at = created_at

@@ -216,12 +216,14 @@ class RoundCountsVoteSpec extends PlaySpecification with PlayTestDb {
           val (tileStatus, tileBody) = (status(tile), contentAsString(tile))
           val tileMs = (System.nanoTime() - t0) / 1000000L
           val view = large(app, f, j1, 2L, 1)
-          val (viewStatus, viewTo) = (status(view), redirectLocation(view))
+          val (viewStatus, viewTo, viewFlash) = (status(view), redirectLocation(view), flash(view).get(LargeViewController.VoteBusy))
           go.countDown()
           holder.get(30, java.util.concurrent.TimeUnit.SECONDS)
           (tileStatus === CONFLICT) and (tileBody must contain("round_paused")) and
             (tileMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 3000L)) and
-            (viewStatus === SEE_OTHER) and (viewTo.exists(_.contains("/large/")) must beTrue) and
+            // the same file's large view (page 2), saying the vote wasn't saved
+            (viewStatus === SEE_OTHER) and (viewTo.exists(_.contains("/pageid/2")) must beTrue) and
+            (viewTo.exists(_.startsWith("/large/")) must beTrue) and (viewFlash === Some("1")) and
             (rate(f, j1, 1L) === 0) and (rate(f, j1, 2L) === 0) and
             // the holder gone, the vote goes in
             (status(gallery(app, f, j1, 1L, 1)) === OK) and (rate(f, j1, 1L) === 1)

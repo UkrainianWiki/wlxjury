@@ -28,8 +28,9 @@ step's commit and finds the round paused. The pause window is unchanged: only wh
   - Under the share lock it reads only the round's own columns (active, not being created).
   - Its wait is bounded: `SET STATEMENT innodb_lock_wait_timeout = 3 FOR SELECT … LOCK IN SHARE MODE`
     (`Round.VoteGateWaitSeconds`). A round held for update longer than that (an import's step, say) is `Busy`: the
-    gallery answers `409 round_paused`, so the juror's script shows the "being updated" text and tries again; the
-    large view shows the same file again. Never a server error (review of #272).
+    gallery answers `409 round_paused`, so the juror's script alerts the "being updated, reload shortly" text (nothing
+    retries the vote by itself); the large view shows the same file again, saying the vote wasn't saved
+    (`vote.busy`). Never a server error (review of #272).
   - Whether a closed round is paused (`pausedCond`, a lookup of the job's dedupe key) is a plain read after it. A
     locking read of `job` there would take `job` after `round`, against a job step's order (`job` → `round`).
 - `VoteJdbc.rateIfOpen` and `CriteriaRate.rateCriterionIfOpen`: the gate, then the vote, in one transaction (retried
@@ -39,10 +40,14 @@ step's commit and finds the round paused. The pause window is unchanged: only wh
 - The gallery's tile vote answers `409 round_paused` or `round_closed`, as its earlier check does. The large view goes
   to the list's first page, as for a closed round. A juror stopped on the round between the check and the vote is
   answered as closed too, not "not found".
-- Both vote endpoints run on the blocking dispatcher (`withAuthJsonOn(blocking)`, `withAuthOn(blocking)`): a gate
-  that waits never holds Play's default dispatcher's few threads.
-- `security.JurorVoteWritesSpec`: in `app/`, only `VoteJdbc` and `CriteriaRate` themselves may call the ungated
-  `VoteJdbc.rate`, `CriteriaRate.updateRate` and `rateCriterion`; the controllers call the gated writers.
+- Both vote endpoints run on their own dispatcher (`vote-dispatcher`, 4 threads, `modules.VoteExecutionContext`;
+  final review of #272): a gate that waits holds neither Play's default dispatcher's few threads nor the blocking
+  dispatcher's 8, which every gallery, form save and statistics page needs. The pool budget stays under Hikari's 30
+  (blocking 8 + votes 4 + sign-in 4 + jobs 2 + fetch 2 = 20, db practices §5.6). The trade-off: at most 4 votes run
+  at once and the others queue (a busy round's waits delay other rounds' votes, never the other pages).
+- `security.JurorVoteWritesSpec`: in `app/`, only `VoteJdbc` and `CriteriaRate` themselves may name the ungated
+  writers (`rate`, `rateIn`, `updateRate`, `updateRateIn`, `rateCriterion`, `rateCriterionIn`; spaces around the dot
+  and an eta-expansion included) or import those objects' members; the controllers call the gated writers.
 - **Lock order** (db practices §7.1, §7.2, §7.4): `round` (shared) → `vote` → `round_user`, `round_criterion`
   (shared) → `criteria_rate` → `round_image_dirty`.
   - Structural writers already take the round `FOR UPDATE` first, so they serialize on it with the votes; no deadlock
