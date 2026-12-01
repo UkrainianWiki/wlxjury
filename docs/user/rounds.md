@@ -170,20 +170,23 @@ Admins see beside each group's heading the one place where it changes now:
 - **Edit** opens the round form at that group's fields: the name, the directions, **Leave out
   conflicts of interest**, the rating (the rating type while the round is being set up, else the file
   score and the worst mark);
+- the rating: when neither the rating type, the file score nor the worst mark can change now, the
+  reason in place of **Edit**;
 - the files: **Edit** opens the form's file source and filters while the round is being set up;
   once its files are given out, **Edit source and filters…** (see [Changing the files of a running
   round](round-files-running.md#a-edit-source)); the upload dates can't be changed then, as the
   line with a lock under them says;
-- the jurors: **Edit** opens the jurors form while the round is held for review; then **Add juror…**,
-  and **Change…** beside the jurors per file (see [A round's jurors](round-jurors.md#a-round-jurors)).
+- the jurors: **Edit** opens the jurors form while the round is held for review; then **Add juror…**
+  (or why a juror can't be added now), and **Change…** beside the jurors per file (see [A round's
+  jurors](round-jurors.md#a-round-jurors)).
 
 When a setting can't change now, a lock and the reason are shown instead, beside the group's heading
 or, for a setting its group's link doesn't change, under the setting; for example while a change
 to the round is half applied, or for an admin who is also a juror of the open round. A rating type
 or criteria that can no longer change say why under their value; the worst mark says when it
-applies (a rated round without criteria). Organizers see the values without the links; on the
-statistics they also have **Change…** beside the jurors per file, which shows the change's figures
-only.
+applies (a rated round without criteria). Organizers see the values without the Edit links and
+the reasons; beside the jurors per file they also have **Change…**, as on the statistics, which
+shows them the change's figures only.
 
 <a id="a-start-stop"></a>
 ## Starting and stopping a round
