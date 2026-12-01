@@ -566,6 +566,33 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
     }
   }
 
+  // ── a start or stop saved while the apply holds the round (F11) ───────────────
+
+  "a Start or Stop saved while the apply holds the round [F11]" should {
+
+    "be saved for the job's end, the apply going on to its end, the round ending as last set" in {
+      Seq(true, false).map { startedMeanwhile =>
+        SharedTestDb.truncateAll()
+        val s = new Setup(chunkRows = 3)
+        val (contest, jurors, admin) = contestOf()
+        val r = openRound(s, contest, jurors)
+        if (startedMeanwhile) stop(r)
+        val pv = previewOf(s, r, minSize, by = admin)
+        val outcomes = mutable.Buffer.empty[Round.StartStop]
+        // after "pause" committed, the round held by the job: the Rounds page's Start or Stop
+        s.membership.afterPhase = Some(RoundMembershipHandler.Phase.Pause -> (() =>
+          outcomes += Round.setActiveOutcome(r, active = startedMeanwhile, admin.id)))
+        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+        (job.status aka s"started=$startedMeanwhile" must_== JobStatus.Done) and
+          (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (round(r).minMpx must beSome(1)) and
+          (roundState(r) === (if (startedMeanwhile) OpenState else StoppedState)) and
+          (RoundImageInvariants.violations(r) must beEmpty) and
+          (changes(r).map(_._2) must contain(Some(if (startedMeanwhile) RoundChanges.Path.StartDuringJob
+            else RoundChanges.Path.StopDuringJob)))
+      }.reduce(_ and _)
+    }
+  }
+
   // ── a later round ──────────────────────────────────────────────────────────
 
   "a later round taking the round's files" should {

@@ -16,13 +16,13 @@ import services.jobs.{JobJdbc, NewJob}
 import scala.concurrent.Future
 
 /** A round held by a job of its own that moves its files (a juror's add or reassign, a change of its jurors per
-  * file, an apply of a change of its files; finding F11 of the round-editing workflow review): the Rounds page
-  * shows "Paused while …" for one that was open and "Stopped – …" for one that was stopped, naming the job, with
-  * no Start or Stop. A start or stop posted anyway is refused with a message and changes nothing (no flag, no
-  * status, no change log entry), also at the DAO under the round's lock; when the job ends, Start and Stop are
-  * back. A round frozen only as a previous round of a distribution keeps its Start. The POST stays its contest's
-  * admins': refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the
-  * signed out.
+  * file, an apply of a change of its files; finding F11 of the round-editing workflow review, the maintainer's
+  * decision of 2026-12-01): the Rounds page shows "Paused while ..." for one that opens again when the job ends and
+  * "Stopped - ..." for one that doesn't, naming the job, with the button for that state (Stop, or Start) and a line
+  * saying what happens when the job ends. A start or stop is saved for the job's end (`active_before_freeze`), said
+  * in a message, and logged as requested during the job; the job's release applies it. A round frozen only as a
+  * distribution's previous round isn't held: its stop is taken as before. The POST stays its contest's admins':
+  * refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out.
   */
 class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
 
@@ -111,36 +111,56 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
   private def held(html: String, r: Round): Option[(String, String)] =
     Option(row(html, r).selectFirst(".wlx-round-held")).map(e => e.attr("data-held") -> e.text())
 
-  private def hasStartStop(html: String, r: Round): Boolean =
-    !row(html, r).select(s"#set-active-form-${r.getId}").isEmpty
+  private def after(html: String, r: Round): String = row(html, r).select(".wlx-round-held-after").text()
+
+  /** The row's start/stop form, with the value it posts (`setActive`: true for Start). */
+  private def action(html: String, r: Round): Option[Boolean] =
+    Option(row(html, r).selectFirst(s"#set-active-form-${r.getId} input[name=setActive]")).map(_.attr("value").toBoolean)
+
+  /** The round's change log entries' paths and their "open when the job ends" change, from and to. */
+  private def logged(r: Round): Seq[(String, Option[(Boolean, Boolean)])] =
+    DB.readOnly { implicit s =>
+      sql"""SELECT detail FROM contest_change WHERE JSON_EXTRACT(detail, '$$.round') = ${r.getId} ORDER BY id"""
+        .map(rs => Json.parse(rs.string(1))).list().map { d =>
+          val change = d \ "changed" \ Round.ActiveWhenJobEndsField
+          ((d \ "path").asOpt[String].getOrElse(""), (change \ "from").asOpt[Boolean].zip((change \ "to").asOpt[Boolean]))
+        }
+    }
+
+  private val kinds: Seq[(String, (Fixture, Round) => Long, String)] = Seq(
+    ("add", addJob, "a juror is being added"),
+    ("reassign", reassignJob, "a juror's files are being reassigned"),
+    ("quorum", quorumJob, "the jurors per file are being changed"),
+    ("source", sourceJob, "a change of its files is being applied"))
 
   "the Rounds page [F11]" should {
 
-    "show a round held by its job as paused (open) or stopped, naming the job, with no Start or Stop" in {
+    "show a round held by each kind of job, open and stopped, naming the job, with the button for its state" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val adding = round(f, 1, open = true)
-        val reassigning = round(f, 2, open = true)
-        val quorum = round(f, 3, open = false)
-        val source = round(f, 4, open = true)
-        val plain = round(f, 5, open = true)
-        addJob(f, adding)
-        reassignJob(f, reassigning)
-        quorumJob(f, quorum)
-        sourceJob(f, source)
+        val rounds = kinds.zipWithIndex.flatMap { case ((kind, start, what), i) =>
+          Seq(true, false).zipWithIndex.map { case (open, j) =>
+            val r = round(f, 2 * i + j + 1, open)
+            start(f, r)
+            (kind, open, what, r)
+          }
+        }
+        val plain = round(f, 20, open = true)
         val html = roundsPage(app, f)
-        (held(html, adding) must beSome("paused" -> "Paused while a juror is being added")) and
-          (held(html, reassigning) must beSome("paused" -> "Paused while a juror's files are being reassigned")) and
-          (held(html, quorum) must beSome("stopped" -> "Stopped – the jurors per file are being changed")) and
-          (held(html, source) must beSome("paused" -> "Paused while a change of its files is being applied")) and
-          forall(Seq(adding, reassigning, quorum, source))(r => hasStartStop(html, r) must beFalse) and
-          // the state is text, not a "No" beside a Start
-          (row(html, adding).select(".wlx-start-stop-text").isEmpty must beTrue) and
-          (held(html, plain) must beNone) and (hasStartStop(html, plain) must beTrue)
+        val plainChecks = ((held(html, plain) must beNone) and (action(html, plain) must beSome(false)) and
+          (row(html, plain).select(".wlx-start-stop-text").text === "Yes")).toResult
+        plainChecks and foreach(rounds) { case (kind, open, what, r) =>
+          (held(html, r) aka s"$kind open=$open" must beSome(
+            if (open) "paused" -> s"Paused while $what" else "stopped" -> s"Stopped – $what")) and
+            // the button for its state: Stop if it opens again when the job ends, else Start
+            (action(html, r) aka s"$kind open=$open" must beSome(!open)) and
+            (after(html, r) === (if (open) "Will be open to its jurors when the job ends." else "Will be stopped when the job ends.")) and
+            (row(html, r).select(".wlx-start-stop-text").isEmpty must beTrue)
+        }
       }
     }
 
-    "give Start and Stop back when the job ends; a round frozen only by a distribution reading it keeps its Start" in {
+    "show Yes or No again when the job ends; a round frozen only by a distribution reading it isn't held" in {
       testDbApp { implicit app =>
         val f = fixture()
         val adding = round(f, 1, open = true)
@@ -150,11 +170,10 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
         DB.localTx { implicit s => Round.lock(Seq(previous.getId)); Round.freeze(Seq(previous.getId)) }
         val during = roundsPage(app, f)
         finish(adding, job)
-        val after = roundsPage(app, f)
-        (hasStartStop(during, adding) must beFalse) and
-          (held(during, previous) must beNone) and (hasStartStop(during, previous) must beTrue) and
-          (held(after, adding) must beNone) and (hasStartStop(after, adding) must beTrue) and
-          (row(after, adding).select(".wlx-start-stop-text").text === "Yes")
+        val ended = roundsPage(app, f)
+        (held(during, adding) must beSome) and (held(during, previous) must beNone) and
+          (row(during, previous).select(".wlx-start-stop-text").text === "No") and
+          (held(ended, adding) must beNone) and (row(ended, adding).select(".wlx-start-stop-text").text === "Yes")
       }
     }
 
@@ -173,39 +192,56 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
 
   "a start or stop of a held round [F11]" should {
 
-    "be refused with a message, nothing changed: no flag, no status, no change log entry" in {
+    "be saved for the job's end, said so, logged as requested during the job, and applied at its release" in {
       testDbApp { implicit app =>
         val f = fixture()
         val open = round(f, 1, open = true)
         val stopped = round(f, 2, open = false)
-        addJob(f, open)
-        sourceJob(f, stopped)
-        val before = (stored(open), stored(stopped), changes(f))
-        val results = Seq(open -> false, open -> true, stopped -> true, stopped -> false).map { case (r, active) =>
-          val result = setRound(app, Some(f.admin), f, r, active)
-          (status(result), redirectLocation(result), flash(result).get("error"))
-        }
+        val adding = addJob(f, open)
+        val applying = sourceJob(f, stopped)
+        // each POST done before the next read (a route's result is a Future)
+        val stop = setRound(app, Some(f.admin), f, open, active = false)
+        status(stop)
+        val start = setRound(app, Some(f.admin), f, stopped, active = true)
+        status(start)
         val back = Some(s"/admin/rounds?contestId=${f.contest.getId}")
-        (results.map(_._1) === Seq.fill(4)(SEE_OTHER)) and (results.map(_._2) === Seq.fill(4)(back)) and
-          (results.take(2).map(_._3) === Seq.fill(2)(Some("Round 1 (Round 1) can't be started or stopped while a juror is " +
-            "being added: nothing was changed. Try again when that job has finished; its progress is in the round's row."))) and
-          forall(results.drop(2))(_._3 must beSome(contain("while a change of its files is being applied"))) and
-          ((stored(open), stored(stopped), changes(f)) === before) and
-          (stored(open) === ((false, 1, Some(true), Some(Round.Status.Active)))) and
-          (stored(stopped) === ((false, 1, Some(false), Some(Round.Status.Paused))))
+        val (openSaved, stoppedSaved) = (stored(open), stored(stopped))
+        val html = roundsPage(app, f)
+        finish(open, adding)
+        finish(stopped, applying)
+        (status(stop) === SEE_OTHER) and (redirectLocation(stop) === back) and
+          (flash(stop).get("success") must beSome("Round 1 (Round 1) will be stopped when its job ends (a juror is being " +
+            "added). The job finishes its change first.")) and
+          (flash(start).get("success") must beSome("Round 2 (Round 2) will be started when its job ends (a change of its " +
+            "files is being applied). Its jurors can't vote until then.")) and
+          (flash(stop).get("error") must beNone) and
+          // saved for the job's end: still held, inactive
+          (openSaved === ((false, 1, Some(false), Some(Round.Status.Paused)))) and
+          (stoppedSaved === ((false, 1, Some(true), Some(Round.Status.Active)))) and
+          (logged(open) === Seq(RoundChanges.Path.StopDuringJob -> Some(true -> false))) and
+          (logged(stopped) === Seq(RoundChanges.Path.StartDuringJob -> Some(false -> true))) and
+          // the page shows the saved state, with the button to change it back
+          (held(html, open) must beSome("stopped" -> "Stopped – a juror is being added")) and (action(html, open) must beSome(true)) and
+          (after(html, open) === "Will be stopped when the job ends.") and
+          (held(html, stopped) must beSome("paused" -> "Paused while a change of its files is being applied")) and
+          (action(html, stopped) must beSome(false)) and
+          // applied at the release
+          (stored(open)._1 must beFalse) and (stored(stopped)._1 must beTrue)
       }
     }
 
-    "be refused under the round's lock too (the DAO), while a plain call still saves it for the job's end" in {
+    "take a stop of a round frozen only as a distribution's previous round, as before: saved for its release" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val open = round(f, 1, open = true)
-        addJob(f, open)
-        val refused = Round.setActiveGuarded(open.getId, active = false, f.admin.id, refuseWhileHeld = true)
-        val unchanged = stored(open)
-        val saved = Round.setActiveGuarded(open.getId, active = false, None)
-        (refused must beFalse) and (unchanged === ((false, 1, Some(true), Some(Round.Status.Active)))) and
-          (saved must beTrue) and (stored(open)._3 must beSome(false))
+        val previous = round(f, 1, open = true)
+        DB.localTx { implicit s => Round.lock(Seq(previous.getId)); Round.freeze(Seq(previous.getId)) }
+        val stop = setRound(app, Some(f.admin), f, previous, active = false)
+        status(stop)
+        val saved = stored(previous)
+        DB.localTx { implicit s => Round.lock(Seq(previous.getId)); Round.release(Seq(previous.getId), close = false) }
+        (status(stop) === SEE_OTHER) and (flash(stop).get("error") must beNone) and (flash(stop).get("success") must beNone) and
+          (saved === ((false, 1, Some(false), Some(Round.Status.Paused)))) and
+          (logged(previous) === Seq(RoundChanges.Path.Stop -> None)) and (stored(previous)._1 must beFalse)
       }
     }
 

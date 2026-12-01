@@ -50,6 +50,15 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
     @volatile var onVerify: Option[DBSession => Unit] = None
     override protected def beforeQuorumVerify(roundId: Long)(implicit session: DBSession): Unit =
       onVerify.foreach { f => onVerify = None; f(session) }
+    /** Code run once after the commit of the job's n-th step. */
+    @volatile var afterStepN: Option[(Int, () => Unit)] = None
+    private val stepsRun = new AtomicInteger()
+    override def step(job: Job, ctx: StepContext): StepResult = {
+      val n = stepsRun.incrementAndGet()
+      val result = super.step(job, ctx)
+      afterStepN.filter(_._1 == n).foreach { case (_, f) => afterStepN = None; ctx.afterCommit(f()) }
+      result
+    }
   }
 
   private def inline(h: RoundRebalanceHandler): (RoundRebalanceService, JobScheduler) = {
@@ -450,6 +459,26 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       (job.status === JobStatus.Failed) and (afterFail === (false -> 0)) and
         (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and (flags(r) === (false -> 0)) and
         (distribution(r) === 1) and (perPage(r).values.toSet === Set(1)) and clean(r)
+    }
+
+    "save a Start or Stop made while it holds the round for its end, going on to its end, the round ending as last set [F11]" in {
+      Seq(true, false).map { startedMeanwhile =>
+        SharedTestDb.truncateAll()
+        val (round, _, admin) = setUp(8, 2, jurors = 3)
+        val r = round.getId
+        if (startedMeanwhile) sql"UPDATE round SET active = FALSE, status = ${Round.Status.Paused} WHERE id = $r".update()
+        val h = new Hooks(chunkRows = 2)
+        val outcomes = mutable.Buffer.empty[Round.StartStop]
+        // after its "stop" step committed, the round held by the job: the Rounds page's Start or Stop
+        h.afterStepN = Some(1 -> (() => outcomes += Round.setActiveOutcome(r, active = startedMeanwhile, admin.id)))
+        val (service, _) = inline(h)
+        val job = queued(change(service, round, 1, admin))
+        (job.status aka s"started=$startedMeanwhile" must_== JobStatus.Done) and
+          (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and
+          (flags(r) === (startedMeanwhile -> 0)) and (distribution(r) === 1) and (perPage(r).values.toSet === Set(1)) and
+          clean(r) and (changes(r).map(_._2) must contain(Some(if (startedMeanwhile) RoundChanges.Path.StartDuringJob
+            else RoundChanges.Path.StopDuringJob)))
+      }.reduce(_ and _)
     }
 
     "change nothing when cancelled while queued" in {

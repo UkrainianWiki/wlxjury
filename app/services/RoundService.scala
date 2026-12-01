@@ -753,19 +753,24 @@ class RoundService @Inject() (
   /** Starts or stops a round (and stops `prevRoundIds`, logged for `by` like the round's own change, RoundJurorChanges). A frozen round takes the change
     * when its distribution ends; a round still being created can't be started.
     *
-    * @param refuseWhileHeld the round's start or stop is refused while a job of its own holds it
-    *                        ([[Round.setActiveGuarded]]): the Rounds page's
-    * @return false if the round can't be started: it is still being distributed; or with `refuseWhileHeld`, a job
-    *         of its own holds it
+    * @return false if the round can't be started: it is still being distributed
     */
-  def setCurrentRound(prevRoundIds: Seq[Long], round: Round, by: Option[Long] = None,
-      refuseWhileHeld: Boolean = false): Boolean = {
+  def setCurrentRound(prevRoundIds: Seq[Long], round: Round, by: Option[Long] = None): Boolean = {
     logger.info(
       s"Setting current round ${if (prevRoundIds.nonEmpty) s"from ${prevRoundIds.mkString(", ")}" else ""} to ${round.getId}"
     )
 
     prevRoundIds.foreach(rId => Round.setActiveGuarded(rId, active = false, by))
-    Round.setActiveGuarded(round.getId, active = round.active, by, refuseWhileHeld)
+    Round.setActiveGuarded(round.getId, active = round.active, by)
+  }
+
+  /** The Rounds page's Start or Stop of a round ([[Round.setActiveOutcome]]): done, saved for the end of the job of
+    * its own that holds it (F11), or refused (being created, its contest retired).
+    */
+  def startOrStop(roundId: Long, active: Boolean, by: Option[Long]): Round.StartStop = {
+    val outcome = Round.setActiveOutcome(roundId, active, by)
+    logger.info(s"Round $roundId ${if (active) "start" else "stop"}: $outcome")
+    outcome
   }
 }
 

@@ -159,6 +159,7 @@ class MessagesCompletenessSpec extends Specification {
       "round.still.distributing", "import.already.running"),        // flashed by RoundController, ImageController
     services.distribution.RoundStartBlock.All.flatMap(b => Seq(b.stateKey, b.refusedKey)), // rounds list, setRound
     services.distribution.RoundJobHold.Keys,                               // rounds list, setRound: a round held by its job
+    Seq("round.change.field." + db.scalikejdbc.Round.ActiveWhenJobEndsField), // RoundChangeText.label: a held round's start or stop
     Seq("round.setup.state.2", "round.setup.state.3"),                     // RoundNextStep.stateKey
     Seq("retired", "changed", "incomplete.no.jurors", "cancelled.no.jurors", "incomplete.no.jurors.new",
       "cancelled.no.jurors.new").map("round.start.refused." + _),                                      // RoundController.setRound

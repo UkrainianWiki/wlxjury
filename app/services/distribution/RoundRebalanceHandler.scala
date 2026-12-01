@@ -1450,7 +1450,9 @@ object RoundRebalanceHandler {
     /** Frozen by a job other than this one (a distribution reading it, or another rebalance). */
     def frozenByOther(frozenByUs: Boolean): Boolean = freezeCount > (if (frozenByUs) 1 else 0)
 
-    /** Open to its jurors (or held paused by this job): active, not being created. */
+    /** Open to its jurors (or held paused by this job, `activeBeforeFreeze`: the state it takes at the release, which a
+      * start or stop saved meanwhile sets, F11): active, not being created.
+      */
     def running(frozenByUs: Boolean): Boolean =
       !distributing && (if (frozenByUs) activeBeforeFreeze else active && freezeCount == 0)
   }
@@ -1539,7 +1541,8 @@ object RoundRebalanceHandler {
 
   /** Why reassigning `from`'s unrated files to `receivers` is refused now, if it is (§7, D3): checked on
     * the page, on the POST and by every step, each under the round's lock (but the page). In this
-    * order: frozen by another job; not running; no round_user rows (a legacy round); `from` not a
+    * order: frozen by another job; not running (until the job freezes it: a Stop saved while it holds the round
+    * applies at its release, F11); no round_user rows (a legacy round); `from` not a
     * juror of the round; a receiver not a juror of the round with an active jury membership of the
     * contest (an inactive or removed membership can't be started again); in a round where each file
     * goes to N > 0 jurors, fewer receivers than N ("add a juror first"). Receivers don't matter in a
@@ -1557,7 +1560,9 @@ object RoundRebalanceHandler {
     val n = round.number.toString
     val to = if (round.distribution > 0) receivers.filterNot(_ == from) else Nil
     if (run.frozenByOther(frozenByUs)) Some(JobError(FrozenKey, Seq(n)))
-    else if (!run.running(frozenByUs)) Some(JobError(ReassignNotRunningKey, Seq(n)))
+    // running when the job froze it: a Stop saved while the job holds it (F11) applies at its release, the job going
+    // on to its end (the maintainer's decision of 2026-12-01)
+    else if (!frozenByUs && !run.running(frozenByUs = false)) Some(JobError(ReassignNotRunningKey, Seq(n)))
     else if (!hasRoundUsers(round.getId)) Some(JobError(ReassignLegacyKey, Seq(n)))
     else if (!isRoundJuror(round.getId, from)) Some(JobError(FromKey, Seq(from.toString, n)))
     else if (fromName.exists(_ => RoundReassign.reassignableCount(round.getId, from) == 0))

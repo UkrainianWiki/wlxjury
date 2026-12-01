@@ -1,3 +1,3 @@
 section: Fixes
 
-- Rounds page: a round paused while a job changes its files says so; Start and Stop are refused until the job ends (#273).
+- Rounds page: a round paused while a job changes its files says so; a Start or Stop pressed meanwhile is recorded and applied when the job ends (#273).

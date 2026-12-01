@@ -103,13 +103,13 @@ jurors form). A re-apply of its filters that failed or was cancelled shows that,
 example **Not started – its creation didn't finish**; one whose distribution failed shows **Not
 started – its distribution failed**, and its **Retry** is in the job's column.
 
-While a job changes a running round's files (adding a juror, reassigning a juror's files, changing
-the jurors per file, or applying a change of its files), the round has no Start or Stop button. Its
-**Active** column says what the job does: **Paused while a juror is being added** for a round that
-was started (its jurors can't vote until the job ends), or **Stopped – a juror is being added** for
-one that was stopped. The job's progress is in its column. When the job ends, the round is started or
-stopped as it was before, and its button is back; see [Starting and stopping a
-round](#a-start-stop).
+While a job changes a round's files (adding a juror, reassigning a juror's files, changing the
+jurors per file, or applying a change of its files), its jurors can't vote. Its **Active** column says
+what the job does, for example **Paused while a juror is being added** for a round that will be
+open to its jurors when the job ends, or **Stopped – a juror is being added** for one that will be
+stopped. A line under it says which: **Will be open to its jurors when the job ends** or **Will be
+stopped when the job ends**. The job's progress is in its column. Its button stops or starts the
+round when the job ends; see [Starting and stopping a round](#a-start-stop).
 
 Before each name, an icon shows the round's type: a tick and a cross for **Yes/No**, a star for
 **Rated** (a criteria round is rated too; a comments-only round has no icon). The icons are in
@@ -147,9 +147,12 @@ conflicts page of a round has a **Stop the round** button too.
 A round whose files are still being distributed can't be started; it starts by itself when the
 distribution is done.
 
-A round can't be started or stopped while a job changes its files: the list then shows **Paused
-while …** or **Stopped – …** in place of the button, and a start or stop sent anyway is refused with
-a message, nothing changed. Start or stop it when the job has finished.
+While a job changes a round's files, the button is still there: **Stop the round** for a round that
+will be open when the job ends, **Start the round** for one that will be stopped. Your choice is
+recorded at once and applied when the job ends: a message says so, for example "Round 3 (Final)
+will be stopped when its job ends", and the line under the state changes to **Will be stopped when
+the job ends**. The job finishes its change first; its jurors can't vote until it ends. The round's
+change log records the choice as made during the job.
 
 <a id="a-what-jurors-see"></a>
 ## What jurors see

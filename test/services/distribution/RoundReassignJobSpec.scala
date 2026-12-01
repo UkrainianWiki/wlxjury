@@ -682,6 +682,29 @@ class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with
 
   private def waitingNow(r: Long): Long = RoundReassign.waitingCount(Round.findById(r).get).getOrElse(0L)
 
+  "a Stop saved while the reassign holds the round [F11]" should {
+
+    "be saved for the job's end: the reassign finishes, and the round ends stopped" in {
+      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      val xUnrated = unrated(r, Seq(x.getId)).getOrElse(x.getId, 0L)
+      val h = new Hooks(chunkRows = 2)
+      val outcomes = mutable.Buffer.empty[Round.StartStop]
+      // after the first move committed, the round held by the job: the Rounds page's Stop
+      h.afterStep = Some(RoundRebalanceHandler.Phase.Move -> (() => outcomes += Round.setActiveOutcome(r, active = false, admin.id)))
+      implicit val (service, _) = inline(h)
+      val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
+      val done = JobJdbc.findById(job.id).get
+      val st = RoundRebalanceHandler.reassignStateOf(done)
+      (done.status === JobStatus.Done) and (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and
+        (h.moves.get must be_>(1)) and (st.moved + st.waiting === xUnrated) and
+        (unrated(r, Seq(x.getId)).getOrElse(x.getId, 0L) === 0L) and (roundUser(r, x.getId) must beSome(false)) and
+        (flags(r) === (false -> 0)) and (Round.findById(r).flatMap(_.status) must beSome(Round.Status.Paused)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+  }
+
   "the round form's “Also give out the files waiting for a juror”" should {
 
     /** A round of 16 files, 2 jurors each of 4, two files waiting; a new file in the contest's category
