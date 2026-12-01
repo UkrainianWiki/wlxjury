@@ -33,7 +33,7 @@ The page has:
 <!-- Not offered yet: applying a change of a running round's files is not linked in the tool. When
 it is, add here: a file that a change of the round's files took out shows the reason **Left out by
 a change of the round's files**, under Disqualified files and in the History, with a link to the
-section "Changing the files of a running round" (round-files.md, a-edit-source). -->
+section "Changing the files of a running round" (round-files-running.md, a-edit-source). -->
 
 For a round that is still being set up (not distributed to its jurors yet), the page shows the
 round's setup step at the top, for example **Setting up – step 2 of 3: check files**, with
