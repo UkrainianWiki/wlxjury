@@ -161,8 +161,9 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
       val (contest, jurors) = setUp()
       val round = submit(categoryRound(contest), jurors, toContest = true)
       val job = fills(round.getId).head
-      (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and
-        (job.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].must(beSome(true)) and
+      // the round's stored setting (V123), which the fill reads: its job's params carry nothing
+      (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and (Round.findById(round.getId).map(_.alsoToContest) must beSome(true)) and
+        (job.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean].must(beNone) and
         (contestFiles(contest, Seq(100L, 101L, 102L)) === Set(100L, 101L))
     }
 
@@ -366,8 +367,8 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
       service.distributeNewFiles(unticked.getId, createdBy = Some(jurors.head.getId))
       val uncheckedLinks = contestFiles(contest, Seq(101L))
       service.distributeNewFiles(ticked.getId, createdBy = Some(jurors.head.getId))
-      def toContest(r: Round) = (fills(r.getId).head.params \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean]
-      (uncheckedLinks must beEmpty) and (toContest(unticked) must beNone) and
+      def toContest(r: Round) = Round.findById(r.getId).map(_.alsoToContest)
+      (uncheckedLinks must beEmpty) and (toContest(unticked) must beSome(false)) and
         (inRound(ticked.getId) === Set(1L, 2L, 100L, 101L)) and (toContest(ticked) must beSome(true)) and
         (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L))
     }

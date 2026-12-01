@@ -115,7 +115,7 @@
     }
 
     @for(p <- r.toContest) {
-        <p class="mb-1" id="round-review-to-contest">@if(p.toContestShared) {@Messages("round.review.to.contest.shared")} else {@Messages("round.review.to.contest", p.toContest)}</p>
+        <p class="mb-1" id="round-review-to-contest">@if(p.toContestShared) {@Messages("round.review.to.contest.shared")} else {@Messages("round.review.to.contest", p.toContest)}@for((from, copied) <- p.ownList) { <span id="round-review-own-list">@views.RoundChangeText.ownList(from, copied).</span>}</p>
     }
         @* R6a: its files as CSV (page ids, titles, a filename column to upload as a list, how added, source,
        disqualification); no votes *@

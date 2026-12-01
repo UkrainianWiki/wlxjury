@@ -74,7 +74,7 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
     "be saved with the one button, take the category's files from Commons and link the outside ones when ticked" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
-        val saved = postAs(app, Some(admin.email), fields(contest.getId) :+ ("categoryToContest" -> "true"))
+        val saved = postAs(app, Some(admin.email), fields(contest.getId) ++ Seq("categoryToContest" -> "true", "categoryToContestConfirmed" -> "true"))
         // the save (and its inline fill) done before the round is read
         status(saved) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head

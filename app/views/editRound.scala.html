@@ -237,7 +237,7 @@
                         @if(newRound || reapply) {
                             @* the File source (R1), shared with a distributed round's source edit page (R2b) *@
                             @round.edit.sourceChoice(editRoundForm, rounds, noEdit && !reapply, state.cutPicker, state.contestFileCount,
-                                fileUpload = true)
+                                fileUpload = true, toContest = state.toContest)
                         }
                         @* the filters every source's files pass; beside the File source "Filters", without the previous
                            rounds (the source has them) *@
@@ -273,7 +273,12 @@
                             @* R6a (the maintainer's decision of 2026-11-30): unticked, the files stay the round's only *@
                             @bs.checkbox(field = editRoundForm("extrasToContest"),
                                 Symbol("_label") -> Messages("round.to.contest"),
-                                Symbol("_help") -> Messages("round.to.contest.help"), Symbol("_helpTopic") -> "files-to-contest")
+                                Symbol("_help") -> Messages("round.to.contest.extras.help"), Symbol("_helpTopic") -> "files-to-contest")
+                            @* "Yes, add them" (V123, Q9): not asked when the round's setting is on (its files join anyway) *@
+                            @defining(editRoundForm("extrasToContestConfirmed")) { confirm =>
+                                @round.edit.toContestConfirm(confirm.name, "extrasToContest", state.toContest,
+                                    confirm.value.contains("true"), confirm.errors.headOption.map(e => Messages(e.message, e.args: _*)))
+                            }
                         }
 
                         @* a new round has no jurors here: they are chosen on its jurors form (the maintainer's

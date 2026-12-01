@@ -1080,4 +1080,91 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
   }
+
+  "the apply's \"Also add these files to the contest's files\" (V123, the workflow review's Q7a, Q7b and Q9)" should {
+
+    /** Commons for a list's lookup: the contest's files and file 7, outside the contest. */
+    def withOutside = new FakeCommonsSource(((1L to 7L).map(i =>
+      FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i"))))))
+
+    def outsideLinked: Boolean = DB.readOnly(implicit s =>
+      sql"""SELECT 1 FROM category_members cm JOIN contest_jury c ON c.category_id = cm.category_id
+            WHERE c.id = $contestId AND cm.page_id = 7""".map(_.int(1)).single().isDefined)
+
+    "be offered for a list preview, unticked as the round has it, with its confirmation; not for another source" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val all = previewed(app, r)
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val listPage = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        val allPage = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, all))))
+        (listPage.select("#round-source-apply-to-contest").size === 1) and
+          (listPage.select("#round-source-apply-to-contest").hasAttr("checked") must beFalse) and
+          (listPage.select("#alsoToContestConfirmed").size === 1) and
+          (allPage.select("#round-source-apply-to-contest").size === 0)
+      }
+    }
+
+    "be refused when ticked without “Yes, add them” (400, its message at the box); nothing written" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg
+File:Image7.jpg"): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val before = snapshot(r)
+        val response = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true")
+        val html = Jsoup.parse(contentAsString(response))
+        (status(response) === BAD_REQUEST) and (html.select("#alsoToContestConfirmed-error").size === 1) and
+          (html.select("#alsoToContestConfirmed").attr("aria-invalid") === "true") and
+          (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(false)) and (outsideLinked must beFalse)
+      }
+    }
+
+    "turned on and confirmed, be saved with the change, its search linking the round's file from outside the contest" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg
+File:Image7.jpg"): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%'
+          ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
+        (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
+          (Round.findById(r).map(_.alsoToContest) must beSome(true)) and (logged must beSome(contain("alsoToContest"))) and
+          (outsideLinked must beTrue)
+      }
+    }
+
+    "be kept as the round has it by an apply without the box, and turned off by a source that isn't a list" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
+        val pv = previewed(app, r)
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "All files", "alsoToContest" -> "true"))
+        (code === SEE_OTHER) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
+      }
+    }
+
+    "not be changed by an organizer or another contest's admin (403, 404); nothing written" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val before = snapshot(r)
+        def as(email: String) = status(post(app, Some(email), apply(r, pv), "reason" -> "No", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        (as("organizer@example.com") === FORBIDDEN) and (as("other-admin@example.com") === NOT_FOUND) and
+          (as("juror@example.com") === FORBIDDEN) and (as("inactive@example.com") === FORBIDDEN) and
+          (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
+      }
+    }
+  }
 }

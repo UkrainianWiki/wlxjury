@@ -150,8 +150,10 @@ class RoundController @Inject() (
       val sourceMode = withTopImages.id.flatMap(services.distribution.DistributionSource.currentSource).map(_._2)
         .orElse(withTopImages.id.flatMap(_ => services.distribution.RoundSourceSnapshot.legacyMode(withTopImages)))
       // a saved list too long to post back in the form (R6a, 100,000 lines): kept on the server, not shown
+      // its stored "Also add these files to the contest's files" (V123) shown ticked
       val filledRound = RoundController.withSavedList(editRoundForm.fill(EditRound(withTopImages, jurors.flatMap(_.id),
-        None, sourceMode = sourceMode, sourceFileList = sourceList)), sourceList)
+        None, sourceMode = sourceMode, sourceFileList = sourceList,
+        toContest = RoundService.ToContest(list = withTopImages.alsoToContest))), sourceList)
       RoundController.formPage(Ok(
         roundFormView(user, withTopImages, filledRound, Some(rounds), Some(jurors),
           submitToken = Option.when(withTopImages.id.isEmpty)(token),
@@ -241,7 +243,11 @@ class RoundController @Inject() (
         // a distributed round: its source, and "Edit source and filters…" for those who may (R2b, R4)
         source = stored.filter(services.distribution.SourcePreview.editable)
           .flatMap(s => services.distribution.RoundSourceSnapshot.summariesFor(Seq(s)).get(s.getId).map(s.getId -> _)),
-        sourceEdit = stored.flatMap(RoundSourcePreviewController.sourceEditState(user, _)))
+        sourceEdit = stored.flatMap(RoundSourcePreviewController.sourceEditState(user, _)),
+        // "Also add these files to the contest's files": what it would do to the contest's files (Q9), and whether the
+        // round has it on already (no confirmation asked then)
+        toContest = Some(RoundController.ToContestView(services.ImageService.linkPlan(contestId),
+          stored.exists(_.alsoToContest))))
     )
   }
 
@@ -736,6 +742,28 @@ class RoundController @Inject() (
                 .exists(services.distribution.RoundSourceSnapshot.sameLines(_, posted))
             }
 
+            // "Also add these files to the contest's files" (V123, the workflow review's Q9): turning the round's setting
+            // on (a new round, a re-apply with the source choice), or ticking it for extra files while the setting is off,
+            // asks "Yes, add them" first, unless the contest's files are a shared category (nothing is added then, as the
+            // box's note and the review page say). The field of the confirmation missing, if any
+            lazy val toContestPlan = services.ImageService.linkPlan(contestId)
+            def toContestUnconfirmed(stored: Option[Round], sourcePosted: Boolean): Option[String] = {
+              val settingOn =
+                if (sourcePosted) RoundService.alsoToContest(editForm.toContest, editForm.sourceMode)
+                else stored.exists(s => RoundDistributionHandler.alsoToContestOn(s)(scalikejdbc.AutoSession))
+              val turnedOn = sourcePosted && settingOn && !stored.exists(_.alsoToContest)
+              val extras = editForm.toContest.extras && titles.nonEmpty && !settingOn
+              if (!turnedOn && !extras) None
+              else if (toContestPlan == services.ImageService.LinkPlan.Shared) None
+              else if (turnedOn && !editForm.toContestConfirmed)
+                Some(if (editForm.commonsCategory) "categoryToContestConfirmed" else "listToContestConfirmed")
+              else if (extras && !editForm.extrasToContestConfirmed) Some("extrasToContestConfirmed")
+              else None
+            }
+            def toContestRefused(r: Round, field: String): Result =
+              refusedForm(user, r, refilled(r).withError(field, RoundController.ToContestConfirmKey),
+                Option.when(r.id.isEmpty)(RoundController.formToken(liveToken)).flatten)
+
             // "Add files": lines that name no file are shown, not dropped
             val unreadable = FileTitles.unreadable(editForm.fileList.getOrElse(""))
             def unreadableLines: Result =
@@ -957,6 +985,9 @@ class RoundController @Inject() (
                 reRender(round, EditRound.RejectedByNoSource)
               // the upload-date rule (V121): a custom range's days, or the contest's period, refused here
               case None if uploadResolved.isLeft => uploadRefused(round)
+              // "Also add these files to the contest's files" ticked without "Yes, add them" (Q9): nothing saved
+              case None if toContestUnconfirmed(None, sourcePosted = true).isDefined =>
+                toContestRefused(round, toContestUnconfirmed(None, sourcePosted = true).get)
               case None =>
                 try {
                   // a top N inside a tie (or above the candidates) refused, its picker shown (§10.4); the
@@ -1026,6 +1057,11 @@ class RoundController @Inject() (
                   // a pasted list with another source chosen is not dropped silently
                   case _ if RoundController.reapplyPosted(request) && listNotChosen =>
                     reRender(round, RoundController.ListNotChosenKey)
+                  // "Also add these files to the contest's files" ticked without "Yes, add them" (Q9): nothing saved
+                  case stored if toContestUnconfirmed(Some(stored),
+                      RoundController.reapplyPosted(request) && editForm.sourceControlsShown).isDefined =>
+                    toContestRefused(round, toContestUnconfirmed(Some(stored),
+                      RoundController.reapplyPosted(request) && editForm.sourceControlsShown).get)
                   case stored if RoundController.reapplyPosted(request) => reapplyFilters(stored)
                   // its criteria first, in the edit's transaction (saveEdit)
                   case stored => saveEdit(stored)
@@ -1512,6 +1548,29 @@ object RoundController {
   /** A file list pasted while another source is chosen: refused (the list would be ignored). */
   val ListNotChosenKey = "round.source.list.unused"
 
+  /** "Also add these files to the contest's files" ticked without "Yes, add them" (V123, the workflow review's Q9). */
+  val ToContestConfirmKey = "round.to.contest.confirm.required"
+
+  /** "Also add these files to the contest's files" as the round form and a source edit's apply page show it: what it
+    * would do to the contest's files ([[services.ImageService.linkPlan]]), and whether the round has it on already
+    * (then no confirmation is asked: the files join as each search takes them).
+    */
+  final case class ToContestView(plan: services.ImageService.LinkPlan, storedOn: Boolean) {
+
+    /** "Yes, add them" is asked: the setting off, and something would be added. */
+    def asks: Boolean = !storedOn && plan != services.ImageService.LinkPlan.Shared
+
+    /** The confirmation's text: the files join the contest's files for good, and the switch to its own file list. */
+    def confirmText(implicit messages: Messages): String = plan match {
+      case services.ImageService.LinkPlan.Switch(Some(from), files) => messages("round.to.contest.confirm.switch", files, from)
+      case services.ImageService.LinkPlan.Switch(None, _)           => messages("round.to.contest.confirm.new")
+      case _                                                         => messages("round.to.contest.confirm")
+    }
+
+    /** Nothing can be added (the contest's files are a category another contest uses too): said under the box. */
+    def shared: Boolean = plan == services.ImageService.LinkPlan.Shared
+  }
+
   /** The round form's CSV file field (R6a, File list). */
   val SourceFileField = "sourceFile"
 
@@ -1782,7 +1841,9 @@ final case class RoundFormState(
     // of the round, told why not); None: the locked text only
     quorumChange: Option[Boolean] = None,
     source: Option[(Long, services.distribution.RoundSourceSnapshot.Summary)] = None,
-    sourceEdit: Option[SourceEditState] = None
+    sourceEdit: Option[SourceEditState] = None,
+    // "Also add these files to the contest's files" (V123): its confirmation and note (Q9)
+    toContest: Option[RoundController.ToContestView] = None
 )
 
 /** The round form's conflict-of-interest counts: the contest's files that are conflicts of

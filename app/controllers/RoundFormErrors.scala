@@ -107,6 +107,8 @@ object RoundFormErrors {
     case "averageRule"       => Some("round.average.rule")
     case "worstMark"         => Some("round.worst.mark")
     case "criteria"          => Some("criteria")
+    // "Yes, add them" under "Also add these files to the contest's files" (V123, the workflow review's Q9)
+    case "listToContestConfirmed" | "categoryToContestConfirmed" | "extrasToContestConfirmed" => Some("round.to.contest")
     case _                   => None
   }
 

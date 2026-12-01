@@ -7,8 +7,11 @@
         cutPicker: Option[services.CutPicker],
         contestFileCount: Option[Long],
         // File list's CSV file and "Also add these files to the contest's files" (R6a): the round form's only
-        // (a multipart form, RoundController.saveRound); the source edit page (R2b) has neither yet
-        fileUpload: Boolean = false
+        // (a multipart form, RoundController.saveRound); the source edit page (R2b) has neither: a source edit's
+        // apply page has the box (V123)
+        fileUpload: Boolean = false,
+        // the box's "Yes, add them" and its note (V123, Q9: round/edit/toContestConfirm)
+        toContest: Option[controllers.RoundController.ToContestView] = None
 )(implicit messages: Messages)
 @* R1: File source first, no choice preselected; each choice's own fields in its panel under it
    (Previous round(s): the rounds, their vote filters and the cut; File list: the list). A
@@ -16,6 +19,13 @@
    round-source.js also disables their fields; a panel with an error stays shown. Shared by the round
    form (a new round, a re-apply) and a distributed round's source edit page (R2b, round/sourceEdit). *@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@* "Yes, add them" under the box `box` (V123, Q9), with its error if the save asked for it *@
+@confirmBox(box: String) = {
+    @defining(editRoundForm(box + "Confirmed")) { confirm =>
+        @views.html.round.edit.toContestConfirm(confirm.name, box, toContest, confirm.value.contains("true"),
+            confirm.errors.headOption.map(e => Messages(e.message, e.args: _*)))
+    }
+}
 <input type="hidden" name="sourceControlsShown" value="true">
 @defining(editRoundForm("sourceMode").errors) { modeErrors =>
 <fieldset id="sourceMode_field" class="mb-3 round-source"@if(modeErrors.nonEmpty) { aria-describedby="@modeErrors.indices.map(i => s"sourceMode-error-$i").mkString(" ")"}>
@@ -41,6 +51,7 @@
                         @bs.checkbox(field = editRoundForm("categoryToContest"),
                             Symbol("_label") -> Messages("round.to.contest"),
                             Symbol("_help") -> Messages("round.to.contest.help"), Symbol("_helpTopic") -> "files-to-contest")
+                        @confirmBox("categoryToContest")
                         }
                     </div>
                 }
@@ -87,6 +98,7 @@
                         @bs.checkbox(field = editRoundForm("listToContest"),
                             Symbol("_label") -> Messages("round.to.contest"),
                             Symbol("_help") -> Messages("round.to.contest.help"), Symbol("_helpTopic") -> "files-to-contest")
+                        @confirmBox("listToContest")
                         }
                     </div>
                 }

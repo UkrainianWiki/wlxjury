@@ -57,8 +57,13 @@ case class EditRound(
     upload: Option[EditRound.UploadChoice] = None,
     uploadShown: Boolean = false,
     uploadSaveAnyway: Boolean = false,
-    // "Also add these files to the contest's files" (R6a), for the list source and for "Add files"; unticked
-    toContest: services.RoundService.ToContest = services.RoundService.ToContest()
+    // "Also add these files to the contest's files": `list`, the round's stored setting (V123; File list or Commons
+    // category), filled from the round; `extras`, for "Add files" (R6a), unticked
+    toContest: services.RoundService.ToContest = services.RoundService.ToContest(),
+    // "Yes, add them" under the setting's box (the source's panel's) and under the extra files' box: the confirmation
+    // a save asks before files join the contest's files (the workflow review's Q9)
+    toContestConfirmed: Boolean = false,
+    extrasToContestConfirmed: Boolean = false
 ) {
   /** A Commons category is the chosen source (R6b). */
   def commonsCategory: Boolean = sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)
@@ -361,7 +366,11 @@ object EditRound {
         "listToContest" -> boolean,
         "extrasToContest" -> boolean,
         // and beside Commons category (R6b): the same choice for that source's files
-        "categoryToContest" -> boolean)
+        "categoryToContest" -> boolean,
+        // "Yes, add them" under each (V123, the workflow review's Q9): the box of the chosen source's panel counts
+        "listToContestConfirmed" -> boolean,
+        "categoryToContestConfirmed" -> boolean,
+        "extrasToContestConfirmed" -> boolean)
     )((edit, excludeCoi, selected, combine, topOrder, rejectedBy, criteria, criteriaShown, halfStar, averageRule, worstMark,
         worstMarkShown, rejectedMode, rejectionFilter, excludeRounds, topUpWaiting, track, trackShown, sourceMode,
         sourceFileList, sourceControlsShown, details) => {
@@ -402,7 +411,10 @@ object EditRound {
         uploadShown = details._8, uploadSaveAnyway = details._9,
         toContest = services.RoundService.ToContest(
           if (sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)) details._12 else details._10,
-          details._11))
+          details._11),
+        toContestConfirmed =
+          if (sourceMode.contains(services.distribution.RoundSourceSnapshot.CommonsCategory)) details._14 else details._13,
+        extrasToContestConfirmed = details._15)
     })(edit => Some((edit, edit.round.excludeCoi, Some(edit.round.categoryRule.operation.formValue), None,
       edit.round.topImages.filter(_ > 0).map(_ => edit.round.topOrderParam), edit.round.rejectedByFilter.map(_.toString),
       edit.round.criterionIds.map(_.toString), edit.criteriaShown, edit.round.halfStar,
@@ -414,7 +426,8 @@ object EditRound {
       (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown,
         Some(edit.uploadChoice.mode), edit.uploadChoice.firstDay, edit.uploadChoice.lastDay, edit.uploadShown,
         edit.uploadSaveAnyway, edit.toContest.list && !edit.commonsCategory, edit.toContest.extras,
-        edit.toContest.list && edit.commonsCategory))))
+        edit.toContest.list && edit.commonsCategory, edit.toContestConfirmed && !edit.commonsCategory,
+        edit.toContestConfirmed && edit.commonsCategory, edit.extrasToContestConfirmed))))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)
