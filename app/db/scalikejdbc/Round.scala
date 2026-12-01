@@ -599,8 +599,9 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * take out, or to stop leaving them out ([[RoundConflicts.disqualify]] sets it for
     * one with some).
     */
-  def setExcludeCoi(id: Long, excludeCoi: Boolean): Unit =
-    updateById(id).withAttributes("excludeCoi" -> excludeCoi): Unit
+  def setExcludeCoi(id: Long, excludeCoi: Boolean)(implicit session: DBSession = AutoSession): Unit =
+    // created_at set to itself: production's has ON UPDATE CURRENT_TIMESTAMP (V86)
+    sql"UPDATE round SET exclude_coi = $excludeCoi, created_at = created_at WHERE id = $id".update.apply(): Unit
 
   /** The round is paused for its jurors while a `round_rebalance` job moves its unrated files
     * (docs/plans/2026-11-16-round-editing.md, §5), or a `round_membership` job applies a change of its
@@ -921,10 +922,12 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     */
   def freeze(roundIds: Seq[Long])(implicit session: DBSession): Unit =
     roundIds.distinct.sorted.foreach { id =>
+      // created_at set to itself: production's has ON UPDATE CURRENT_TIMESTAMP (V86)
       sql"""UPDATE round
             SET active_before_freeze = IF(freeze_count = 0, COALESCE(active, 0), active_before_freeze),
                 active = 0,
-                freeze_count = freeze_count + 1
+                freeze_count = freeze_count + 1,
+                created_at = created_at
             WHERE id = $id""".update()
     }
 
