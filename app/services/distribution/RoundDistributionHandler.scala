@@ -1488,8 +1488,9 @@ class RoundDistributionHandler @Inject() (
     val emptyList = creating && DistributionSource.currentList(roundId).isDefined && RoundImageJdbc.countIn(roundId) == 0
     // a source edit's follow-up that added no file (one that only turned "Also add these files to the contest's files"
     // on, V123, to link the round's files) has nothing to give out: no distribute, which a round with no juror would
-    // refuse (CodeRabbit on #275)
-    val nothingToGive = sourceEditFollowUpOf(job) && st.imagesAdded == 0
+    // refuse (CodeRabbit on #275). Read from the round's rows it added (`added_by_job_id`), not `imagesAdded`: a Retry
+    // after a failed count check counts afresh and skips the files its first run added, which still wait for jurors
+    val nothingToGive = sourceEditFollowUpOf(job) && RoundImageJdbc.countAddedBy(roundId, job.id) == 0
     val queueDistribute = distributeAfter(job) && !emptyList && !nothingToGive
     val prevIds =
       if (queueDistribute && creating) Round.findById(roundId).map(_.previousIds).getOrElse(Nil) else Nil
