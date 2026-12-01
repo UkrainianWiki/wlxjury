@@ -173,11 +173,12 @@ Admins see beside each group's heading the one place where it changes now:
 - the files: **Edit** opens the form's file source and filters while the round is being set up;
   once its files are given out, **Edit source and filters…** (see [Changing the files of a running
   round](round-files-running.md#a-edit-source)); the upload dates can't be changed then, as the
-  line under them says;
+  line with a lock under them says;
 - the jurors: **Edit** opens the jurors form while the round is held for review; then **Add juror…**,
   and **Change…** beside the jurors per file (see [A round's jurors](round-jurors.md#a-round-jurors)).
 
-When a setting can't change now, a lock and the reason are shown instead, for example while a change
+When a setting can't change now, a lock and the reason are shown instead, beside the group's heading
+or, for a setting its group's link doesn't change, under the setting; for example while a change
 to the round is half applied, or for an admin who is also a juror of the open round. A rating type
 or criteria that can no longer change say why under their value; the worst mark says when it
 applies (a rated round without criteria). Organizers see the values without the links; on the

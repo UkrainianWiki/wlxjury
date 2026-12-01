@@ -154,8 +154,9 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val adminJuror = page(app, "admin-juror@example.com", info(f.running))
         (href(admin, "#round-info-files-source-edit") must beSome(s"/admin/rounds/${f.running.getId}/source/edit")) and
           (href(admin, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum")) and
-          // the upload dates: not changed by the source edit, said beside them
-          (admin.select("#round-info-uploadDates-note").size === 1) and
+          // the upload dates: not changed by the source edit, their own lock under them, in the form's locked look
+          (admin.select("#round-info-uploadDates-note.wlx-locked-reason").size === 1) and
+          (adminJuror.select("#round-info-uploadDates-note.wlx-locked-reason").size === 1) and
           (adminJuror.select("#round-info-files-source-edit, #round-info-quorum-link").size === 0) and
           (adminJuror.select("#round-info-source-juror").size === 1)
       }
@@ -172,6 +173,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (href(doc, "#round-info-jurors-edit") must beSome(s"/admin/rounds/${f.setUp.getId}/jurors")) and
           (prev.map(_.attr("href")) must beSome(info(f.running))) and
           (text(doc, "prevSelectedBy") === "2") and
+          // being set up: the group's Edit (the re-apply) changes the upload dates, so no reason under them
+          (doc.select("#round-info-uploadDates-note").size === 0) and
           // a yes/no round: no file score, worst mark or criteria
           (doc.select("dd[data-field=averageRule], dd[data-field=worstMark], dd[data-field=criteria]").size === 0)
       }

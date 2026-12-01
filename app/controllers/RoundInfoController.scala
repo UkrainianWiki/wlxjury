@@ -75,11 +75,6 @@ final case class RoundInfo(
     filter.addTo(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url +
       section.filter(RoundInfo.Sections).fold("")(s => s"&section=$s")) + "#" + fragment
 
-  /** The source and filters change by "Edit source and filters…" (a distributed round): the upload dates, which it
-    * doesn't change yet, then say why beside them.
-    */
-  def filtersElsewhere: Boolean = edit.filters.isInstanceOf[SettingLock.Elsewhere]
-
   /** The round's previous rounds (the source's and the vote filters'), in the order stored, those still there. */
   def previous: Seq[Round] = round.previousIds.flatMap(p => rounds.find(_.id.contains(p)))
 

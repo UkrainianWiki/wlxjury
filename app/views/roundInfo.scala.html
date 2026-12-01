@@ -40,8 +40,9 @@
 @editLink(id: String, url: String) = {<a class="round-info-edit" id="round-info-@id-edit" href="@url"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit")<span class="visually-hidden">: @Messages("round.info.group." + id)</span></a>}
 @* why a group can't change now (a lock: the form's own reason) *@
 @reason(id: String, lock: SettingLock) = {<span class="text-body-secondary round-info-locked" id="round-info-@id-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @lock.text</span>}
-@* under a row's value: why it doesn't change with its group's link, or when it applies *@
-@note(field: String, text: String, locked: Boolean) = {<div class="form-text mt-0 round-info-note" id="round-info-@field-note">@if(locked) {<i class="bi bi-lock-fill" aria-hidden="true"></i> }@text</div>}
+@* under a row's value: why the group's link can't change it (its own RoundEditState lock, in the form's locked-reason
+   look), or when it applies (the worst mark: not a lock) *@
+@note(field: String, text: String, locked: Boolean) = {<div class="form-text mt-0 round-info-note@if(locked) { wlx-locked-reason}" id="round-info-@field-note">@if(locked) {<i class="bi bi-lock-fill" aria-hidden="true"></i> }@text</div>}
 @roundList(rounds: Seq[db.scalikejdbc.Round]) = {@if(rounds.isEmpty) {@none} else {@for((r, i) <- rounds.zipWithIndex) {@if(i > 0) {, }<a href="@filter.addTo(routes.RoundInfoController.page(r.getId).url)" data-round="@r.getId">@Messages("round.links.round", r.number)@for(name <- r.name.map(_.trim).filter(_.nonEmpty)) { (@name)}</a>}}}
 @plainText(text: Option[String]) = {@text.map(_.trim).filter(_.nonEmpty) match {
     case Some(t) => {<div class="wlx-plain-text">@t</div>}
@@ -112,7 +113,7 @@
                 @f match {
                     case "previous" => { @setting(f) {@roundList(info.previous)} }
                     case "excludeRounds" => { @setting(f) {@roundList(info.excluded)} }
-                    case "uploadDates" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && info.filtersElsewhere && !edit.uploadDates.editable) {@note(f, edit.uploadDates.text, locked = true)}} }
+                    case "uploadDates" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.uploadDates.editable) {@note(f, edit.uploadDates.text, locked = true)}} }
                     case _ => { @setting(f) {@RoundInfoRows.text(f, info, snap)} }
                 }
             }
