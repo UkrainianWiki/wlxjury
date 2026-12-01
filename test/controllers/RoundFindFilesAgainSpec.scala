@@ -134,7 +134,7 @@ class RoundFindFilesAgainSpec extends PlaySpecification with PlayTestDb {
             (jobs(r) aka s"round ${r.number} jobs" must_== jobsBefore) and (files(r) === 0)
         }.reduce(_ and _)
         refusals and
-          (flash(start(app, withJuror)).get("error") must beSome(contain("tick “Distribute ? new files”"))) and
+          (flash(start(app, withJuror)).get("error") must beSome(contain("tick “Distribute new files”"))) and
           (flash(start(app, distributeAfter)).get("error") must beSome(contain("its setup was cancelled before it had jurors, " +
             "and it was meant to be distributed right after"))) and
           (flash(start(app, distributeAfter)).get("error") must beSome(contain("Set up a new round instead")))

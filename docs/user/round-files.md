@@ -30,9 +30,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   Commons, a filter, the upload dates) and **Not found** (a file the category lists but Commons no
   longer has). Under the choice, **Also add these files to the contest's files** decides whether the
   files from outside the contest join the contest's files ([what that does](#a-files-to-contest)).
-  **Distribute N new files** reads the category again, so files added to it on Commons since are
-  taken; files that left it stay in the round. **Count** counts only the files of the last read of
-  the category, so it may show fewer than **Distribute N new files** then takes.
+  **Distribute new files** reads the category again, so files added to it on Commons since are
+  taken; files that left it stay in the round. **Count new files** counts only the files of the last read of
+  the category, so it may show fewer than **Distribute new files** then takes.
 - **Previous round(s)** starts with the files of the earlier rounds you choose under it, with their
   vote filters and the cut (described below).
 - <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
@@ -111,11 +111,11 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   ticked once it is on; a running or stopped round's form shows it read only beside the round's source ("Also add
   these files to the contest's files: Yes" or "No"), and the apply form of
   [**Edit source and filters…**](#a-edit-source) shows the box and lets you change it with the change. Unticked, the files the round takes stay the round's only, as before. Ticked, every search for the
-  round's files (saving the round, **Re-apply filters**, **Distribute N new files**, and the search after an
+  round's files (saving the round, **Re-apply filters**, **Distribute new files**, and the search after an
   applied change of source) adds every file of the round from outside the contest to the contest's files,
   those already in the round too, as an import adds files: the contest files page and its counts show them,
-  and other rounds that take all contest files, or a category within them, can take them with **Distribute N
-  new files** or a re-apply. Tick it for files that belong to the contest and were missed by its import;
+  and other rounds that take all contest files, or a category within them, can take them with **Distribute new
+  files** or a re-apply. Tick it for files that belong to the contest and were missed by its import;
   leave it for files you want in this round only (another contest's, an exception). Files added can't be
   taken out of the contest's files again, so ticking it asks you to tick **Yes, add them** under it before
   the save. A contest whose files come from a category (not yet a list of its own) gets its own file list
@@ -215,7 +215,8 @@ many: the search for files looks them up first, so it may take more files than t
 cuts may change. A round with a top N and upload dates is refused on saving while files it ranks have
 no recorded upload time: the form names the first ten of them and how many there are. The search for
 files would ask Commons about them first and rank again, and files Commons can't answer stay out, so
-the cut it checked could change. Root's **Check first uploads** records them for the contest; or tick
+the cut it checked could change. Ask the tool's administrators to check first uploads (root's
+**Check first uploads** records them for the contest); or tick
 **Save anyway**, shown with the refusal: the round is saved and its search for files looks them up and
 ranks again (if the cut then falls inside a tie, the search stops and says so: choose the top N again);
 or save the round without a date rule.
@@ -339,8 +340,10 @@ cut. A file that appeared in two previous rounds counts once.
 ## Adding files by name
 
 In **Add extra files**, type or paste file names or Commons addresses, one per line, in **Files to
-add**. The tool adds these files to the round whatever its filters say. Files already in the
-round are skipped. If a line doesn't name a file, nothing is added and the page lists the lines.
+add**. The tool adds these files to the round whatever its filters say, except the [upload
+dates](#a-upload-dates) and, when the round [leaves them out](conflicts.md#a-leave-out-conflicts),
+conflicts of interest: such files are left out and reported. Files already in the round, or
+disqualified from it, are skipped. If a line doesn't name a file, nothing is added and the page lists the lines.
 You can add files this way both when you create a round and later.
 Tick **Also add these files to the contest's files** beside them to add them to the contest's files
 too ([what that does](#a-files-to-contest)).
@@ -349,16 +352,16 @@ too ([what that does](#a-files-to-contest)).
 ## Distributing new files
 
 When files are added to the contest after a round was created, or a file list is added to it,
-the round can take them. Open the round form: the box **Distribute N new files** is there, and
-**Count** shows how many files the round would take. Tick the box and press **Save** to start the
+the round can take them. Open the round form: the box **Distribute new files** is there, and
+**Count new files** shows how many files the round would take. Tick the box and press **Save** to start the
 distribution of these files to the round's jurors, by the same filters as before.
 
 A round whose source is a [Commons category](#a-commons-category) reads the category on Commons again
-each time: **Distribute N new files**, and **Find the matching files again** on the Rounds page, save
+each time: **Distribute new files**, and **Find the matching files again** on the Rounds page, save
 a new reading of the category and add its eligible files that the round doesn't have yet. Files that
 left the category since stay in the round. The round keeps its choice of **Also add these files to the
 contest's files**, as made when the round was saved or its filters last re-applied: if it was ticked,
-the new files from outside the contest join the contest's files too. **Count** doesn't ask Commons: once the
+the new files from outside the contest join the contest's files too. **Count new files** doesn't ask Commons: once the
 category is read, it counts the files of that reading and says when it was, so it may show fewer files than the
 distribution then takes; while a new reading is under way, or after it failed, it says so instead. Meanwhile the
 round's pages keep showing the last reading's files and lines, with the new reading's state; a failed one says why,

@@ -142,7 +142,7 @@ object RoundConflicts {
       excludeCoi: Boolean = false
   )(implicit session: DBSession): Outcome = {
     def setFlag(): Unit =
-      if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE WHERE id = $roundId".update(): Unit
+      if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE, created_at = created_at WHERE id = $roundId".update(): Unit
     gate(roundId, distributionKey) match {
       // no distribution of it is active: the flag, set under the round's lock, applies to
       // its later ones (review finding 4)
@@ -164,7 +164,7 @@ object RoundConflicts {
   def disqualifyLocked(roundId: Long, contestId: Long, by: User, only: Option[Set[Long]] = None,
       excludeCoi: Boolean = false)(implicit session: DBSession): Seq[(Long, String, CoiMembers.Member)] = {
     RoundWrites.lock(Seq(roundId)) // held already: recorded for the writes below
-    if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE WHERE id = $roundId".update()
+    if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE, created_at = created_at WHERE id = $roundId".update()
     val conflicts = CoiMembers.roundFiles(roundId, CoiMembers.forContest(contestId))
       .filter { case (pageId, _, _) => only.forall(_.contains(pageId)) }
     val pageIds = conflicts.map(_._1)

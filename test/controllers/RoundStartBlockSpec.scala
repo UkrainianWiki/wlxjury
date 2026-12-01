@@ -220,7 +220,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         endedJob(f, failed, "failed")
         val cancelledOne = cancelled(f, 4)
         endedJob(f, cancelledOne, "cancelled")
-        // with a juror, so the round form's "Distribute ? new files" isn't read only
+        // with a juror, so the round form's "Distribute new files" isn't read only
         val juror = userDao.create(User("Juror", "juror@example.com", None, Set("jury"), contestId = Some(f.contestId)))
         cancelledOne.addUsers(Seq(RoundUser(cancelledOne.getId, juror.getId, "jury", active = true)))
         val unfinished = draft(f, 5)
@@ -237,7 +237,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
           // no Retry for a cancelled job: the round form's "Distribute new files" reinstates it
           (error(cancelledOne) must beSome(
             "Round 4 (Round 4) can't be started: its creation was cancelled. To create it after all, edit the round, " +
-              "tick “Distribute ? new files” and save.")) and
+              "tick “Distribute new files” and save.")) and
           (error(cancelledOne) must beSome(not(contain("Retry")))) and
           // no jurors: the form's box is read only; meant to be distributed after its fill, nothing finishes
           // it (a new round instead); meant for review, "Find the matching files again" does (#194)
