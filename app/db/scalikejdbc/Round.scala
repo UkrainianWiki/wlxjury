@@ -92,7 +92,11 @@ case class Round(
     deadline: Option[java.time.LocalDate] = None,
     // its upload-date rule as applied (V121, round editing parity R3a): the window of first uploads it
     // takes, saved when the round was saved or re-applied; None: no date rule (every round before V121)
-    uploadWindow: Option[org.intracer.wmua.UploadWindow] = None
+    uploadWindow: Option[org.intracer.wmua.UploadWindow] = None,
+    // "Also add these files to the contest's files" (V123, the workflow review's Q7a): every search for its files
+    // (creation, re-apply, "Distribute new files", a source edit's follow-up) links every round file from outside the
+    // contest into the contest's files; only for a File list or a Commons category source
+    alsoToContest: Boolean = false
 ) extends HasId {
 
   /** The round's state ([[Round.Status]]): the stored one, or for a round without one (created by
@@ -448,7 +452,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       deadline = rs.localDateOpt(c.deadline),
       uploadWindow = org.intracer.wmua.UploadWindow.stored(rs.stringOpt(c.column("upload_rule")),
         rs.longOpt(c.column("upload_start_ms")), rs.longOpt(c.column("upload_end_ms")),
-        rs.stringOpt(c.column("upload_zone")))
+        rs.stringOpt(c.column("upload_zone"))),
+      alsoToContest = rs.booleanOpt(c.column("also_to_contest")).getOrElse(false)
     ).withFixedCategories
 
   def create(round: Round)(implicit session: DBSession = AutoSession): Round = {
@@ -505,7 +510,9 @@ object Round extends RoundRepo with CRUDMapper[Round] {
           column.column("upload_rule") -> round.uploadWindow.map(_.mode),
           column.column("upload_start_ms") -> round.uploadWindow.map(_.startMs),
           column.column("upload_end_ms") -> round.uploadWindow.map(_.endMs),
-          column.column("upload_zone") -> round.uploadWindow.map(_.zone.getId)
+          column.column("upload_zone") -> round.uploadWindow.map(_.zone.getId),
+          // "Also add these files to the contest's files" (V123), if the form ticked it
+          column.column("also_to_contest") -> round.alsoToContest
         )
     }.updateAndReturnGeneratedKey()
 
@@ -588,6 +595,13 @@ object Round extends RoundRepo with CRUDMapper[Round] {
             upload_end_ms = ${round.uploadWindow.map(_.endMs)}, upload_zone = ${round.uploadWindow.map(_.zone.getId)},
             created_at = created_at
           WHERE id = $id""".update(): Unit
+
+  /** "Also add these files to the contest's files" (V123, the workflow review's Q7a), written in the caller's
+    * transaction under the round's lock: a re-apply's, or a source edit's commit (R4). `created_at` set to itself, as
+    * every writer of the row does (production's has ON UPDATE CURRENT_TIMESTAMP, V86).
+    */
+  def setAlsoToContest(id: Long, alsoToContest: Boolean)(implicit session: DBSession): Unit =
+    sql"UPDATE round SET also_to_contest = $alsoToContest, created_at = created_at WHERE id = $id".update(): Unit
 
   /** "Leave out conflicts of interest" written in the caller's transaction (a re-apply's, P3-5: its
     * fill leaves them out as a filter).

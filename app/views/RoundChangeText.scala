@@ -47,8 +47,13 @@ object RoundChangeText {
     case _                  => code
   }
 
-  /** A stored value as text: none "—", yes/no, a code translated ([[code]]), a list comma-separated. */
+  /** A stored value as text: none "—", yes/no, a code translated ([[code]]), a list comma-separated; a
+    * [[RoundChanges.ToContestOwnList]] result as the sentence Q9 decided ("the contest now uses its own file list (N
+    * files copied from Category:…)").
+    */
   def value(field: String, v: JsValue)(implicit messages: Messages): String = v match {
+    case o: JsObject if field == RoundChanges.ToContestOwnList =>
+      ownList((o \ "from").asOpt[String], (o \ "copied").asOpt[Long].getOrElse(0L))
     case JsNull | JsString("") => "—"
     case JsBoolean(b)          => messages(if (b) "yes" else "no")
     case JsString(s)           => code(field, s)
@@ -58,6 +63,12 @@ object RoundChangeText {
   }
 
   private def short(text: String): String = RoundChanges.cut(text, Shown)
+
+  /** The contest's switch to its own file list (Q9): "the contest now uses its own file list (N files copied from
+    * Category:…)", or, for a contest that had none, "the contest now has its own file list".
+    */
+  def ownList(from: Option[String], copied: Long)(implicit messages: Messages): String =
+    from.fold(messages("round.to.contest.own.list.new"))(title => messages("round.to.contest.own.list", copied, title))
 
   /** How a top N was chosen, from the entry's `topImagesBasis` (the cut picker): its candidate cut's
     * reasons, or "chosen from the list". Only the picker's own message keys are read.
@@ -90,7 +101,8 @@ object RoundChangeText {
     val basisField = if (basisJson.exists(b => (b \ "threshold").toOption.isDefined)) "prevMinAvgRate" else "topImages"
     order.map { f =>
       val entry = changed \ f
-      val from = Option.when(!created)(value(f, (entry \ "from").getOrElse(JsNull)))
+      // a result (what a search added to the contest's files) has its value only
+      val from = Option.when(!created && !RoundChanges.ResultFields(f))(value(f, (entry \ "from").getOrElse(JsNull)))
       val to = value(f, (entry \ "to").getOrElse(JsNull))
       val item = Item(f, label(f), from.map(short), short(to), from, to, topBasis.filter(_ => f == basisField))
       // the same text shown for two different values (cut, or a list whose texts hold its commas): each
@@ -117,9 +129,12 @@ object RoundChangeText {
   /** The entry's line's message key (its round's number and who are its arguments): by its kind, but an apply that
     * ended out of date (R4) has its own, since it changed nothing.
     */
-  def headKey(c: ContestChange): String =
-    if ((c.detail \ "path").asOpt[String].contains(RoundChanges.Path.SourceEditOutOfDate)) "round.change.source.edit.out.of.date"
-    else "round.change." + c.kind
+  def headKey(c: ContestChange): String = (c.detail \ "path").asOpt[String] match {
+    case Some(RoundChanges.Path.SourceEditOutOfDate) => "round.change.source.edit.out.of.date"
+    // what a search for the round's files added to the contest's files (V123): no setting changed by the account
+    case Some(RoundChanges.Path.ToContest)           => "round.change.to.contest"
+    case _                                           => "round.change." + c.kind
+  }
 
   /** The reason given for the change, shown with its entry as plain text (escaped by the page), if it has one. */
   def reason(c: ContestChange): Option[String] =
