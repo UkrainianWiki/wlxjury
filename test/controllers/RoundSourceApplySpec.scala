@@ -1184,6 +1184,25 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "turned on for a round with no juror, end its follow-up search with no distribute to refuse (CodeRabbit on #275)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        DB.autoCommit(implicit s => sql"DELETE FROM round_user WHERE round_id = $r".update())
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv.id), "reason" -> "Link them", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        val fills = DB.readOnly(implicit s => sql"""SELECT status, JSON_VALUE(params, '$$.mode') FROM job
+          WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r AND id > ${pv.id} ORDER BY id"""
+          .map(rs => rs.string(1) -> rs.string(2)).list())
+        (SourcePreview.stateOf(pv).diff.count(SourcePreview.Category.Added) === 0) and (code === SEE_OTHER) and
+          (memberships(r).map(_._2) === Seq(JobStatus.Done)) and (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
+          // its follow-up fill only, done: no distribute queued after it
+          (fills === List(JobStatus.Done -> RoundDistributionHandler.Mode.Fill))
+      }
+    }
+
     "be kept on by a list's apply posted without the box (an older page)" in {
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
