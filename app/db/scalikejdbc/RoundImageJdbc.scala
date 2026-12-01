@@ -473,6 +473,16 @@ object RoundImageJdbc {
             AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.round_id = ri.round_id AND d.page_id = ri.page_id)
           ORDER BY ri.page_id LIMIT $limit""".map(_.long(1)).list()
 
+  /** The round's files `in` it with a vote row: those given out to its jurors, by every distribution of it (a
+    * distribute retried or run again after a failure counts only its own run in its job's state). The statistics
+    * page's notice after a distribute.
+    */
+  def givenOutCount(roundId: Long)(implicit session: DBSession = AutoSession): Long =
+    sql"""SELECT COUNT(*) FROM round_image ri
+          WHERE ri.round_id = $roundId AND ri.status = ${Status.In}
+            AND EXISTS (SELECT 1 FROM vote v WHERE v.round_id = ri.round_id AND v.page_id = ri.page_id)"""
+      .map(_.long(1)).single().getOrElse(0L)
+
   /** Whether the round has a vote, in `vote` or aside (`vote_aside`): a re-apply deletes no file
     * then (D16). Read under the round's lock by the writers that depend on it.
     */

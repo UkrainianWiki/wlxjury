@@ -30,7 +30,8 @@ places, the number in each country (region). Then:
 - **Worst mark** (a rated round without criteria only): lets jurors give a file the worst mark; see
   [The worst mark](scoring.md#a-worst-mark).
 - **Distribute to jurors** gives each juror their share and opens the round to them when it has
-  finished. You go to the review page, which shows the progress.
+  finished. You go to the review page, which shows the progress, and then to the round's
+  [statistics](statistics.md#o-statistics), which say how many files went to how many jurors.
 
 The rating settings start as the round was created: if the contest's latest round has criteria, with
 those criteria and its rating type, otherwise as **Yes/No**. **Criteria** and **Worst mark** show

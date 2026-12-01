@@ -70,6 +70,9 @@ asked again.
   cancelled or failed distribution (step 3) leaves the round at step 3, with **Distribute to
   jurors** again. See [The distribution of files](round-create.md#a-distribution).
 
+- Once the round is distributed, the review page says so: its heading reads "its files (given
+  out)", and a notice at the top has **Open the round's statistics**, where the voting is followed.
+  **Edit the round** is no longer on this page (the rounds list opens the round form).
 - Once the round is distributed, its source and filters can still change: **Edit source and
   filters…** beside the round's source previews the change and applies it, see [Changing the files of
   a running round](round-files-running.md#a-edit-source). The page then shows the round's latest change of

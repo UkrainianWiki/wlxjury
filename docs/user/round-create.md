@@ -73,7 +73,10 @@ The rounds list, and the top of the round form, show the job under **Distributio
 for example queued or running, and its progress as a number of files done out of the total.
 
 While a job runs the round is hidden from jurors, and you can't start it: the tool says that its
-files are still being found or distributed. You can leave the page and come back.
+files are still being found or distributed. You can leave the page and come back. When the
+distribution of step 3 has finished, the review page Distribute took you to goes on to the round's
+statistics, with a notice of how many files went to how many jurors; if it fails or is cancelled,
+the round stays at step 3 of its setup, and **Distribute to jurors** gives out the rest.
 
 - **Cancel** stops the job. It shows while the job runs and after it fails.
 - **Retry** runs a failed job again, from where it stopped. It shows only for a failed job.
