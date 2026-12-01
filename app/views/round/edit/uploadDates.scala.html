@@ -13,8 +13,8 @@
    unknown is not taken (reported apart). Three visible radio buttons; the custom days in the custom
    choice's panel, shown only while it is chosen or has an error (main.css, .round-source-panel; no
    script). The window is saved with the round (a new round, a re-apply): the contest's later changes
-   never change it. On any other edit the saved rule is shown read only (a distributed round's is
-   changed later with the source edit, R2b/R4) *@
+   never change it. On any other edit the saved rule is shown read only (a distributed round's can't be
+   changed: the source edit's upload-date field is R4 PR C) *@
 @modeErrors = @{ editRoundForm("uploadRule").errors }
 @dayErrors = @{ editRoundForm("uploadFirstDay").errors ++ editRoundForm("uploadLastDay").errors }
 @choice = @{ editRoundForm("uploadRule").value.getOrElse(UploadWindow.NoRule) }

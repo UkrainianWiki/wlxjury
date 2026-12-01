@@ -46,12 +46,12 @@ says that it was not saved. Below it are buttons for
 your open rounds of the contest, or a line saying that no other round is open to you now.
 
 <a id="j-round-paused"></a>**Round paused.** A whole round, for all its jurors, can also be
-paused for a few seconds while the contest's admins change how its files are shared out among the
-jurors, for example when they add a juror. This is not your own voting paused by an admin: the
+paused while the contest's admins change how its files are shared out among the jurors: a few
+seconds when they add a juror, a few minutes on a large round when they change which files it has. This is not your own voting paused by an admin: the
 round stays in your menu, but its gallery and large view show the page **Round paused** ("Files
-of round N are being updated; this takes a few seconds. Reload shortly.") with a **Reload**
-button. Wait a few seconds and press it. A vote you give meanwhile is refused with "Files are
-being updated in this round; this takes a few seconds. Reload the page shortly.": it is not
+of round N are being updated; this may take a few minutes. Reload shortly.") with a **Reload**
+button. Wait a little and press it. A vote you give meanwhile is refused with "Files are
+being updated in this round; this may take a few minutes. Reload the page shortly.": it is not
 saved, so give it again after the reload, if the file is still yours. Your earlier votes are kept. Afterwards some of your
 unrated files may have gone to another juror, or you may have new ones.
 

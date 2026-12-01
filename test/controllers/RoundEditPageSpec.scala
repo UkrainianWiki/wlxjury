@@ -178,7 +178,9 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val result = route(app, saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin)).get
         status(result) must_== BAD_REQUEST
         val html = contentAsString(result)
-        html must contain("Could not create the round. If it happens again, tell the organizers this reference:")
+        // the apostrophe of "tool's" is escaped in the page
+        html must contain("Could not create the round. If it happens again, send the tool")
+        html must contain("administrators this reference:")
         html must not(contain("Duplicate entry"))
       }
     }
