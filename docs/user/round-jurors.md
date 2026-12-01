@@ -26,7 +26,9 @@ places, the number in each country (region). Then:
 - **File score**: how a rated round scores a file in its results; see [The file
   score](scoring.md#a-score-rule).
 - **Criteria** (a rated round only): the criteria jurors rate one by one, from the **Criteria
-  catalogue**; see [Criteria](scoring.md#a-criteria).
+  catalogue**; see [Criteria](scoring.md#a-criteria). Turned off for new rounds for now: the form
+  has no criteria, and a round that has some lists them read only ([Criteria are turned
+  off](scoring.md#a-criteria-off)).
 - **Worst mark** (a rated round without criteria only): lets jurors give a file the worst mark; see
   [The worst mark](scoring.md#a-worst-mark).
 - **Distribute to jurors** gives each juror their share and opens the round to them when it has

@@ -388,9 +388,12 @@
 
                         @if(newRound) {
                             <input type="hidden" name="halfStar" value="@editRoundForm("halfStar").value.getOrElse("false")" />
+                            @* none while criteria are turned off (services.CriteriaSwitch) *@
+                            @if(!edit.criteriaHidden) {
                             <input type="hidden" name="criteriaShown" value="true" />
                             @for(i <- editRoundForm("criteria").indexes; value <- editRoundForm(s"criteria[$i]").value) {
                                 <input type="hidden" name="criteria[@i]" value="@value" />
+                            }
                             }
                             <input type="hidden" name="worstMarkShown" value="true" />
                             <input type="hidden" name="worstMark" value="@editRoundForm("worstMark").value.getOrElse("false")" />
@@ -413,11 +416,13 @@
                            selects left out (EditRound.criterionIdsOf); read only once the round is
                            started (`lockedCriteria`, RoundCriterion.update). Left out for an
                            existing yes/no or comments-only round (`unratedRound`), with `criteriaShown`:
-                           a save keeps its stored criteria (a legacy one's, V83) *@
+                           a save keeps its stored criteria (a legacy one's, V83). Criteria turned off
+                           (services.CriteriaSwitch): left out unless the round has some, which are listed
+                           read only (`lockedCriteria`) *@
                         @* half stars: not in the form, but a new round prefilled from a criteria
                            round takes its (RoundController.editRound) *@
                         <input type="hidden" name="halfStar" value="@editRoundForm("halfStar").value.getOrElse("false")" />
-                        @if(!unratedRound) {
+                        @if(!unratedRound && !edit.criteriaHidden) {
                         @lockedCriteria match {
                         case Some(stored) => {
                         @* started (running or voted): read only, no selects and no `criteriaShown`, so a

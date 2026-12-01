@@ -54,7 +54,7 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
           createdBy = root.id), owner = None)(AutoSession)
         DB.localTx { implicit s => Round.lock(Seq(first.getId)); Round.freeze(Seq(first.getId)) }
         val stored = Round.findById(first.getId).get
-        val state = RoundEditState.load(root, stored, Round.findByContest(c))
+        val state = RoundEditState.load(root, stored, Round.findByContest(c), criteriaEnabled = true)
         (state.isNew must beFalse) and (state.reapply must beFalse) and (state.takenFrom must beTrue) and
           (state.halfApplied.map(_.id) must beSome(ownChange)) and (state.coiHeld must beSome(true)) and
           (state.excludeCoi must_== Locked(RoundEditState.CoiLockedKey)) and
@@ -65,7 +65,7 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
           (state.hold.value.map(h => (h.job.id, h.open)) must beSome((holding, true))) and
           (state.scoreRule must_== Locked(RoundEditState.ScoreRuleLockedKey, Seq("1", "2"))) and
           // the later round: its own change half applied, no round taking its files
-          (RoundEditState.load(root, Round.findById(later.getId).get, Round.findByContest(c)).scoreRule must_== Editable)
+          (RoundEditState.load(root, Round.findById(later.getId).get, Round.findByContest(c), criteriaEnabled = true).scoreRule must_== Editable)
       }
     }
   }
@@ -83,7 +83,7 @@ class RoundEditStateLoadSpec extends PlaySpecification with PlayTestDb {
         commons.down = false
         val round = Round.findByContest(contest.getId).head
         val failedCreation = RoundService.failedListCreation(round)
-        val state = RoundEditState.load(admin, round, Round.findByContest(contest.getId))
+        val state = RoundEditState.load(admin, round, Round.findByContest(contest.getId), criteriaEnabled = true)
         val form = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}")))
         val jurors = getAs(app, admin, s"/admin/rounds/${round.getId}/jurors")
         val jurorsStatus = status(jurors)

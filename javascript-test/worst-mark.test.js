@@ -229,8 +229,14 @@ describe("the large view's stars with the worst mark", () => {
 });
 
 describe("the round form's worst mark", () => {
-    // `lockedX`: a read-only page's X select (disabled, its value in a hidden input)
-    function form(rates, locked = false) {
+    // `lockedX`: a read-only page's X select (disabled, its value in a hidden input); `criteria`: the
+    // section as rendered: its selects, the round's criteria listed read only, or none (turned off)
+    const CRITERIA = {
+        selects: '<div id="round-criteria"><select name="criteria[0]"><option value=""></option><option value="7">Aesthetics</option></select></div>',
+        listed: '<div id="round-criteria"><ol id="round-criteria-list"><li>Aesthetics</li></ol></div>',
+        none: "",
+    };
+    function form(rates, locked = false, criteria = "selects") {
         window.TomSelect = require("tom-select/dist/js/tom-select.complete.js");
         window.wlxMultiSelect = require("../public/javascripts/multi-select").multiSelect;
         const { init } = require("../public/javascripts/round-form");
@@ -254,7 +260,7 @@ describe("the round form's worst mark", () => {
             </div>
             <select id="rates" name="rates"><option value="1">Yes/No</option><option value="0">Comments only</option>
               <option value="5">1-5</option></select>
-            <div id="round-criteria"><select name="criteria[0]"><option value=""></option><option value="7">Aesthetics</option></select></div>
+            ${CRITERIA[criteria]}
             <div id="round-worst-mark"><input type="hidden" name="worstMarkShown" value="true">
               <input type="checkbox" id="worstMark" name="worstMark" value="true"></div>
             <select id="regions" name="regions[]" multiple></select>
@@ -287,6 +293,25 @@ describe("the round form's worst mark", () => {
         criterion.value = "";
         criterion.dispatchEvent(new Event("change"));
         expect(box().hidden).toBe(false);
+    });
+
+    test("depends on the rating alone without a criteria section (criteria turned off)", () => {
+        form("5", false, "none");
+        expect(box().hidden).toBe(false);
+        expect(Array.from(box().querySelectorAll("input")).map(i => i.disabled)).toEqual([false, false]);
+        const rates = document.getElementById("rates");
+        rates.value = "1";
+        rates.dispatchEvent(new Event("change"));
+        expect(box().hidden).toBe(true);
+        rates.value = "5";
+        rates.dispatchEvent(new Event("change"));
+        expect(box().hidden).toBe(false);
+    });
+
+    test("is hidden and not sent for a round whose criteria are listed read only", () => {
+        form("5", false, "listed");
+        expect(box().hidden).toBe(true);
+        expect(Array.from(box().querySelectorAll("input")).map(i => i.disabled)).toEqual([true, true]);
     });
 
     test("shows \"rejected by\" for a binary round and a rated one without criteria, not a criteria round", () => {

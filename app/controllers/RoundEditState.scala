@@ -74,6 +74,8 @@ object SettingLock {
   * @param hold           a job of its own holding the round, as the Rounds page shows it ([[RoundJobHold]]; on
   *                       demand). It locks nothing by itself: its job is active, so the round isn't being set up
   *                       ([[reapply]]), nor offered a change of its jurors per file
+  * @param criteriaOff    criteria turned off for new setups ([[services.CriteriaSwitch]]): no round's criteria are
+  *                       chosen or changed; a round that has some lists them read only
   */
 final case class RoundEditState(
     stored: Option[Round] = None,
@@ -86,7 +88,8 @@ final case class RoundEditState(
     halfApplied: Option[Job] = None,
     criterionIds: RoundEditState.OnDemand[Seq[Long]] = RoundEditState.OnDemand.now(Nil),
     scoreRuleRefusal: RoundEditState.OnDemand[Option[JobError]] = RoundEditState.OnDemand.now(None),
-    hold: RoundEditState.OnDemand[Option[RoundJobHold]] = RoundEditState.OnDemand.now(None)
+    hold: RoundEditState.OnDemand[Option[RoundJobHold]] = RoundEditState.OnDemand.now(None),
+    criteriaOff: Boolean = false
 ) {
   import RoundEditState._
   import SettingLock._
@@ -99,8 +102,11 @@ final case class RoundEditState(
     */
   def unratedRound: Boolean = stored.exists(!_.isRated) && !ratesEditable
 
-  /** A started rated round's stored criteria, listed read only. */
-  def lockedCriteria: Option[Seq[Long]] = startedCriteria
+  /** A rated round's stored criteria listed read only: a started round's, and with criteria turned off any round's. */
+  def lockedCriteria: Option[Seq[Long]] = if (criteriaOff && !isNew) Some(criterionIds.value) else startedCriteria
+
+  /** No criteria section on the form: criteria turned off, and the round has none (a new round has none). */
+  def criteriaHidden: Boolean = criteriaOff && (isNew || criterionIds.value.isEmpty)
 
   /** While a change to the round is half applied: "Leave out conflicts of interest" held at its stored value. */
   def coiHeld: Option[Boolean] = for (s <- stored; _ <- halfApplied) yield s.excludeCoi
@@ -143,8 +149,11 @@ final case class RoundEditState(
     */
   def rates: SettingLock = if (isNew || ratesEditable) Editable else Locked(RatesLockedHelpKey)
 
-  /** A rated round's criteria: locked once it is started. */
-  def criteria: SettingLock = if (startedCriteria.isDefined) Locked(CriteriaLockedKey) else Editable
+  /** A rated round's criteria: locked with criteria turned off, and once it is started. */
+  def criteria: SettingLock =
+    if (criteriaOff) Locked(CriteriaOffKey)
+    else if (startedCriteria.isDefined) Locked(CriteriaLockedKey)
+    else Editable
 
   /** The file score (V90): refused while a change to a round taking its files is half applied. Its reason is the save's
     * refusal ([[RoundJobGate.ScoreRuleKey]], "Nothing was saved: …") as a state: [[RoundEditState.ScoreRuleLockedKey]],
@@ -203,6 +212,7 @@ object RoundEditState {
   val UploadLockedKey = "round.upload.locked"
   val RatesLockedHelpKey = "round.rates.locked.help"
   val CriteriaLockedKey = "criteria.locked"
+  val CriteriaOffKey = "criteria.off"
   val WorstMarkKey: String = EditRound.WorstMarkRatedOnly
   val CoiLockedKey = "round.half.applied.coi.locked"
   val QuorumLockedKey = "round.distribution.locked"
@@ -215,7 +225,7 @@ object RoundEditState {
 
   /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, FiltersSourceEditKey, FiltersSourceNoteKey, UploadLockedKey,
-    RatesLockedHelpKey, CriteriaLockedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumChangeKey, OwnVotesKey,
+    RatesLockedHelpKey, CriteriaLockedKey, CriteriaOffKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumChangeKey, OwnVotesKey,
     ScoreRuleLockedKey)
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection
@@ -225,8 +235,10 @@ object RoundEditState {
     *
     * @param rounds         the round's contest's rounds (the later rounds taking its files)
     * @param storedCriteria the round's stored criteria, if already read
+    * @param criteriaEnabled criteria offered ([[services.CriteriaSwitch]]); off: [[criteriaOff]]
     */
-  def load(user: User, stored: Round, rounds: Seq[Round], storedCriteria: Option[Seq[Long]] = None): RoundEditState = {
+  def load(user: User, stored: Round, rounds: Seq[Round], storedCriteria: Option[Seq[Long]] = None,
+      criteriaEnabled: Boolean): RoundEditState = {
     implicit val session: DBSession = AutoSession
     val id = stored.getId
     val criterionIds = OnDemand(if (stored.isRated) storedCriteria.getOrElse(RoundCriterion.idsOf(id)) else Nil)
@@ -241,7 +253,8 @@ object RoundEditState {
       halfApplied = RoundJobGate.halfApplied(id),
       criterionIds = criterionIds,
       scoreRuleRefusal = OnDemand(RoundJobGate.scoreRuleRefusal(stored, rounds)),
-      hold = OnDemand(RoundJobHold.of(Seq(stored), Map.empty[Long, Job]).get(id))
+      hold = OnDemand(RoundJobHold.of(Seq(stored), Map.empty[Long, Job]).get(id)),
+      criteriaOff = !criteriaEnabled
     )
   }
 

@@ -895,6 +895,7 @@ criteria = Criteria
 criteria.help = For a rated round: {0} to {1} criteria from the catalogue, in their order, each rated on the round stars. A file is rated once all its criteria are, with their sum; with one criterion, the file''s rate is its stars on that criterion. None: a round without criteria. Criteria can''t be changed while the round is running or once it has votes.
 criteria.locked = The round''s criteria can''t be changed while it is running or once it has votes.
 criteria.locked.none = It has no criteria, and none can be added.
+criteria.off = Criteria are turned off for now: no round''s criteria can be chosen or changed. This round keeps its criteria.
 criteria.catalogue = Criteria catalogue
 criteria.catalogue.help = The criteria the round forms of every contest offer. A criterion added here is named by its text in every language until it is translated. Criteria are not changed or removed here.
 criteria.catalogue.added = Criterion added.

@@ -881,6 +881,7 @@ criteria = Critères
 criteria.help = Pour un tour noté : de {0} à {1} critères du catalogue, dans leur ordre, chacun noté avec les étoiles du tour. Un fichier est noté quand tous ses critères le sont, par leur somme ; avec un seul critère, la note du fichier est celle de ce critère. Aucun : un tour sans critères. Les critères ne peuvent pas être modifiés pendant que le tour est en cours ni une fois qu’il a des votes.
 criteria.locked = Les critères du tour ne peuvent pas être modifiés pendant qu’il est en cours ni une fois qu’il a des votes.
 criteria.locked.none = Il n’a pas de critères, et on ne peut plus en ajouter.
+criteria.off = Les critères sont désactivés pour le moment : aucun tour ne peut en choisir ni en modifier. Ce tour garde ses critères.
 criteria.catalogue = Catalogue des critères
 criteria.catalogue.help = Les critères proposés par les formulaires de tour de tous les concours. Un critère ajouté ici porte son texte dans toutes les langues tant qu’il n’est pas traduit. Les critères ne sont ni modifiés ni supprimés ici.
 criteria.catalogue.added = Critère ajouté.

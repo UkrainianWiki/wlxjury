@@ -129,7 +129,8 @@ Changes made available before version 26.11, by who notices them.
   previous round that didn't pass into round X. See [the
   example](round-files.md#a-leave-out-rounds).
 - **Criteria chosen from a shared catalogue** on the round form. See [Kinds of
-  rounds](rounds.md#a-round-kinds).
+  rounds](rounds.md#a-round-kinds). For now criteria are turned off for new rounds; rounds that
+  have criteria keep them ([Criteria are turned off](scoring.md#a-criteria-off)).
 - **The category filter is easier to find** on the round form: two boxes, **Only files in
   category** and **Leave out files in category**; combining two categories is under **More
   category options**. See [Choosing the round's files](round-files.md#a-choose-files).

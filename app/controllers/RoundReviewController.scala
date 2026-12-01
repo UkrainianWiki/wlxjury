@@ -47,7 +47,8 @@ import javax.inject.Inject
 class RoundReviewController @Inject() (
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
-    roundsService: RoundService
+    roundsService: RoundService,
+    criteriaSwitch: services.CriteriaSwitch
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport {
 
@@ -279,6 +280,7 @@ class RoundReviewController @Inject() (
         ratingSignature = Some(RoundService.ratingSignature(round, criterionIds)))),
       criteria = db.scalikejdbc.CriterionJdbc.all(),
       scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, Round.findByContest(round.contestId)),
+      criteriaEnabled = criteriaSwitch.enabled,
       // being set up: step 3's heading and the step bar
       nextStep = RoundNextStep.of(round, job, inCount),
       block = block
@@ -323,7 +325,8 @@ class RoundReviewController @Inject() (
             shownJury = choice.jury.filter(_ => choice.jurorsShown),
             rates = choice.rates.flatMap(Round.ratesById.get),
             averageRule = choice.averageRule.flatMap(org.intracer.wmua.AverageRule.parse),
-            criteria = Option.when(choice.criteriaShown)(EditRound.criterionIdsOf(choice.criteria)),
+            // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
+            criteria = Option.when(criteriaSwitch.enabled && choice.criteriaShown)(EditRound.criterionIdsOf(choice.criteria)),
             worstMark = Option.when(choice.worstMarkShown)(choice.worstMark),
             shownRating = choice.ratingSignature) match {
             case RoundService.ReviewDistribution.Started(job) =>
@@ -566,6 +569,8 @@ final case class JurorsFormView(
     jurorsEditable: Boolean,
     ratesEditable: Boolean,
     criteria: Seq[org.intracer.wmua.Criterion],
+    /** Criteria offered ([[services.CriteriaSwitch]]); off: a round's own listed read only, none chosen. */
+    criteriaEnabled: Boolean,
     scoreRuleWarning: Option[RoundController.ScoreRuleWarning],
     prevChanged: Boolean,
     reapplyUnfinished: Boolean,

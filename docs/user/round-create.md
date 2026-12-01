@@ -120,7 +120,9 @@ at their fields. On an existing round you can change:
   jurors vote, see [Directions, coordinator note and deadline](#a-round-details);
 - the [file score](scoring.md#a-score-rule) and, in a rated round, the [worst mark](scoring.md#a-worst-mark), at any time;
 - in a rated round, the criteria, only before the round is started (not running and no vote
-  yet; a yes/no or comments-only round's form has neither);
+  yet; a yes/no or comments-only round's form has neither). For now criteria are turned off: the
+  form lists a round's criteria read only and offers none to add ([Criteria are turned
+  off](scoring.md#a-criteria-off));
 - **Leave out conflicts of interest**, see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts);
 - **Add extra files** and **Distribute new files**.
 

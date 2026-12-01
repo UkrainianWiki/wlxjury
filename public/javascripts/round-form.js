@@ -216,14 +216,18 @@
   /** Shows the worst mark's checkbox for a rated rating without criteria only (a criteria round's
     * votes are per criterion, and the server refuses the option there); disabled inputs aren't
     * sent, so a yes/no, comments-only or criteria round gets none. An existing round's rating is
-    * fixed. */
+    * fixed. A round's criteria listed read only (#round-criteria-list: started, or criteria turned
+    * off) count as chosen; with no criteria section at all (criteria turned off, the round has none)
+    * the rating alone decides. */
   function initWorstMark(doc) {
     var rates = doc.getElementById('rates');
     var box = doc.getElementById('round-worst-mark');
     if (!rates || !box) return;
     var criteria = doc.querySelectorAll('#round-criteria select');
+    var listed = doc.querySelector('#round-criteria-list li') !== null;
     function update() {
-      var withCriteria = Array.prototype.some.call(criteria, function (s) { return !s.disabled && s.value !== ''; });
+      var withCriteria = listed ||
+        Array.prototype.some.call(criteria, function (s) { return !s.disabled && s.value !== ''; });
       var shown = Number(rates.value) > 1 && !withCriteria;
       box.hidden = !shown;
       Array.prototype.forEach.call(box.querySelectorAll('input'), function (i) { i.disabled = !shown; });

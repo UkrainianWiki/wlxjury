@@ -62,6 +62,14 @@ comments-only round and a round with criteria (and refuses it there if it is sen
 A rated round can ask its jurors for stars on several **criteria** instead of one rate per file,
 for example **Aesthetics**, **Technical quality** and **Usefulness for Wikipedia**.
 
+<a id="a-criteria-off"></a>
+**Criteria are turned off for new rounds for now.** The round form and the jurors form have no
+**Criteria** section and no link to the **Criteria catalogue**, and the catalogue's page is not
+found: a new round is rated with one rate per file. A round that already has criteria keeps them:
+its forms list them read only, with why, and its jurors vote, and its results show, as before. The
+tool's administrators can turn criteria back on; the rest of this section describes them as they
+work then.
+
 **The criteria catalogue.** The criteria come from one catalogue that the whole tool shares: the
 round forms of every contest offer the same criteria. It starts with criteria such as
 **Aesthetics**, **Technical quality**, **Usefulness**, **Usefulness for Wikipedia**, **Scientific

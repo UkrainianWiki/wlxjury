@@ -24,7 +24,8 @@ import javax.inject.Inject
   */
 class RoundInfoController @Inject() (
     cc: ControllerComponents,
-    blocking: BlockingExecutionContext
+    blocking: BlockingExecutionContext,
+    criteriaSwitch: services.CriteriaSwitch
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport {
 
@@ -38,7 +39,8 @@ class RoundInfoController @Inject() (
           if (!user.canViewOrgInfo(round))
             onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES ++ User.ORG_COM_ROLES))
           else
-            Secured.switchingContest(sessionUser, user)(Ok(views.html.roundInfo(user, RoundInfo.load(sessionUser, user, round))))
+            Secured.switchingContest(sessionUser, user)(Ok(views.html.roundInfo(user, RoundInfo.load(sessionUser, user, round,
+              criteriaSwitch.enabled))))
       }
     }
 }
@@ -105,7 +107,7 @@ object RoundInfo {
   /** `sessionUser`: the session's user, whose checks [[RoundEditState.load]] makes in the round's contest itself;
     * `user`: the same user in the round's contest.
     */
-  def load(sessionUser: User, user: User, round: Round)(implicit request: RequestHeader, messages: Messages): RoundInfo = {
+  def load(sessionUser: User, user: User, round: Round, criteriaEnabled: Boolean)(implicit request: RequestHeader, messages: Messages): RoundInfo = {
     val rounds = Round.findByContest(round.contestId)
     val lineage = ContestJuryJdbc.findById(round.contestId).map(services.RoundLineage.of(rounds, _))
     val filter = lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
@@ -116,7 +118,7 @@ object RoundInfo {
     RoundInfo(
       round = round,
       rounds = rounds,
-      edit = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id))),
+      edit = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled),
       administers = administers,
       lineage = lineage,
       filter = filter,

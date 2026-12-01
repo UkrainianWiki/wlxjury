@@ -1,5 +1,8 @@
 // Criteria controls on the Jurors step: rating-dependent visibility, keyboard interaction,
 // the catalogue link and the form without JavaScript. Each test creates a round held in review.
+// Criteria are turned off in production (rounds.criteria.enabled = false, services.CriteriaSwitch);
+// the server here runs the tests' configuration, which turns them on, so these test the feature
+// as it works once turned back on (the off state: controllers.CriteriaOffSpec).
 import { test, expect } from '../lib/fixtures.js';
 import { signIn } from '../lib/actions.js';
 
