@@ -162,6 +162,30 @@ class SeriesAdminAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "show the round statistics' Edit round button and open the round form as Admin, neither as Organizer [2026-12-01]" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val now = roundDao.create(Round(None, 1, Some("Now"), contestId = f.cNow.getId))
+        val old = roundDao.create(Round(None, 1, Some("Old"), contestId = f.cOld.getId))
+        def stat(r: Round, c: ContestJury) = {
+          val result = send(GET, s"/roundstat/${r.getId}", Some(f.sa), Some(c.getId))
+          (status(result), Jsoup.parse(contentAsString(result)))
+        }
+        def form(r: Round, c: ContestJury) =
+          status(send(GET, s"/admin/rounds/edit?id=${r.getId}&contestId=${c.getId}", Some(f.sa), Some(c.getId)))
+        val (nowStatus, nowPage) = stat(now, f.cNow)
+        val (oldStatus, oldPage) = stat(old, f.cOld)
+        // from the start year on: derived Admin, the button to the form, which opens
+        (nowStatus === OK) and
+          (Option(nowPage.selectFirst("a#round-stat-edit")).map(_.attr("href")) must
+            beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}")) and
+          (form(now, f.cNow) === OK) and
+          // below it: derived Organizer, the statistics read only, no button, the form refused
+          (oldStatus === OK) and (oldPage.select("#round-stat-edit").size === 0) and
+          (form(old, f.cOld) === FORBIDDEN)
+      }
+    }
+
     "be refused by a permission that doesn't opt in, and never reach an API token's or root's edit form's user" in {
       testDbApp { implicit app =>
         val f = fixture()

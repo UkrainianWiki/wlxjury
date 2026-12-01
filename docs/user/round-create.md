@@ -107,7 +107,8 @@ What a cancelled or stopped job leaves depends on the step:
 <a id="a-edit-round"></a>
 ## Changing a round
 
-Open the round from the rounds list: its number is a link. On an existing round you can change:
+Open the round from the rounds list (the pencil button beside its number) or with **Edit round**
+on its statistics. On an existing round you can change:
 
 - the round's name;
 - the track label, at any time, see [Tracks](tracks.md#a-tracks);

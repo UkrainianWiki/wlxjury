@@ -48,7 +48,7 @@ class RoundController @Inject() (
           contest <- ContestJuryJdbc.findById(contestId)
         ) yield {
           val rounds = Round.findByContest(contestId)
-          // the rounds' tracks (round lineage slice A): the Track chips, menu and hints
+          // the rounds' tracks (round lineage slice A): the Track chips and menu, a missing previous round's line
           val lineage = services.RoundLineage.of(rounds, contest)
           // the latest of each round's distribution and juror-add jobs (as a refused start reads them)
           val jobs = RoundStartBlock.latestJobs(rounds.flatMap(_.id))

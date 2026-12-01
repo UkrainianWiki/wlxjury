@@ -313,6 +313,7 @@ rating.yes.no = Oui/Non
 rating.comments.only = Commentaires seulement
 
 edit.round = Modifier le tour
+edit.round.n = Modifier le tour {0}
 create.round= Créer un tour
 round.name.optional=Nom du tour (optionel)
 previous.round = Tours précédents
@@ -1582,7 +1583,6 @@ round.track.help = Les tours de même étiquette partagent une piste. Saisissez 
 round.track.automatic = Automatique : {0}
 round.track.automatic.new = Automatique
 round.track.automatic.inherited = Automatique : {0}, d''après ses tours précédents
-round.track.main.hint = Le tour {0} réunit des tours de plusieurs pistes : il ouvre donc seul la piste principale. Pour y montrer les tours précédents du concours principal, donnez l''étiquette Principale à son premier tour, dans le formulaire de ce tour.
 round.track.previous.missing = Le tour précédent {0} n''existe plus : ce tour ouvre sa propre piste.
 round.track.previous.missing.some = Le tour précédent {0} n''existe plus : il est ignoré pour choisir la piste de ce tour.
 round.directions.label = Consignes aux jurés (facultatif)

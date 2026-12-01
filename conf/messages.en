@@ -326,6 +326,7 @@ rating.yes.no = Yes/No
 rating.comments.only = Comments only
 
 edit.round = Edit round
+edit.round.n = Edit round {0}
 create.round= Create round
 round.name.optional=Round name (optional)
 previous.round = Previous rounds
@@ -1598,7 +1599,6 @@ round.track.help = Rounds with the same label share a track. Type {0} on the mai
 round.track.automatic = Automatic: {0}
 round.track.automatic.new = Automatic
 round.track.automatic.inherited = Automatic: {0}, from its previous rounds
-round.track.main.hint = Round {0} joins rounds of several tracks, so it starts the Main track alone. To show the main competition''s earlier rounds on it, set the track label of its first round to Main on that round''s form.
 round.track.previous.missing = Previous round {0} no longer exists: this round starts a track of its own.
 round.track.previous.missing.some = Previous round {0} no longer exists: it is left out when this round''s track is chosen.
 round.directions.label = Directions for jurors (optional)

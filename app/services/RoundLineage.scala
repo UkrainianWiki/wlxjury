@@ -132,7 +132,6 @@ object RoundLineage {
     * @param spines          each track's spine: the chain from its first round to its deepest live
     *                        round (the latest by id on ties), through cancelled rounds, which it
     *                        skips
-    * @param merges          the rounds rule 6 placed in Main
     * @param missingPrevious a round's previous rounds that don't exist (a ghost, "missing round N"):
     *                        with none left the round is a root (rule 7), and the Rounds page warns
     * @param cycle           rounds on a cycle of previous rounds (none today: §1.1), placed as if
@@ -143,7 +142,6 @@ object RoundLineage {
       trackOf: Map[Long, Track],
       tracks: Seq[Track],
       spines: Map[Track, Seq[Long]],
-      merges: Set[Long],
       missingPrevious: Map[Long, Seq[Long]],
       cycle: Seq[Long],
       context: Context = Context()
@@ -237,16 +235,6 @@ object RoundLineage {
 
     /** Whether the contest's rounds show their Track chips ([[showsTracks]] of all its rounds). */
     lazy val chipsShown: Boolean = showsTracks()
-
-    /** The merge round alone on the Main track, if so (no other live round on it): its earlier
-      * rounds are on their own tracks until an admin labels them "Main" (§8.1: the Rounds page's
-      * hint).
-      */
-    def loneMerge: Option[Round] =
-      trackOf.collect { case (id, t) if t.isMain && !cancelled(rounds(id)) => id }.toSeq match {
-        case Seq(id) if merges.contains(id) => rounds.get(id)
-        case _                              => None
-      }
   }
 
   /** The Track chips' colours other than Main's (views.TrackChip: `--wlx-track-1` … `-6`). */
@@ -522,7 +510,7 @@ object RoundLineage {
       r.category.flatMap(categoryOf).filter(c => !contestCategory.exists(_.equalsIgnoreCase(c)))
 
     // the roots' categories' names, the part that tells them apart: from all the roots' categories,
-    // so that labelling a root (as the Main hint asks), or giving it a nomination or regions,
+    // so that labelling a root (as Main, say), or giving it a nomination or regions,
     // doesn't rename another root's category track (nor change its key and colour)
     val roots = rounds.filter(r => previous(r.getId).isEmpty)
     val scopes = scopeNames(roots.flatMap(rootCategory), context.boilerplate)
@@ -548,7 +536,6 @@ object RoundLineage {
         .getOrElse(Track(Kind.Name, names.getOrElse(r.description.trim, r.description.trim)))
 
     val trackOf = mutable.LinkedHashMap.empty[Long, Track]
-    val merges = mutable.Set.empty[Long]
     sequence.foreach { id =>
       val r = byId(id)
       val from = previous(id).flatMap(trackOf.get).distinct
@@ -562,9 +549,7 @@ object RoundLineage {
         .orElse(from match {
           case Seq(t) => Some(t) // rule 5
           case Seq()  => None
-          case _ => // rule 6
-            merges += id
-            Some(Track.Main)
+          case _      => Some(Track.Main) // rule 6
         })
         .getOrElse(rootScope(r))
       trackOf(id) = track
@@ -605,7 +590,7 @@ object RoundLineage {
       }
     }.toMap
 
-    Lineage(byId, trackOf.toMap, tracks, spines, merges.toSet, missing, cycle, context)
+    Lineage(byId, trackOf.toMap, tracks, spines, missing, cycle, context)
   }
 
 }
