@@ -288,16 +288,25 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val abc = member("abc@example.com", "jury", a)
         UserContestJdbc.createMembership(abc.getId, contestId, "organizer")
         UserContestJdbc.createMembership(abc.getId, otherId, "organizer")
-        def contestAfter(path: String) = {
-          val result = route(app, FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en")
+        def contestAfter(path: String, headers: (String, String)*) = {
+          val result = route(app, FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en").withHeaders(headers: _*)
             .withSession(Secured.UserName -> abc.email, Secured.CurrentContestId -> a.toString).withCSRFToken).get
           (status(result), session(result).get(Secured.CurrentContestId))
         }
+        val script = "Sec-Fetch-Mode" -> "cors"
         // both orders, whichever of B and C the coarse check finds first; the statistics as Round info
         (contestAfter(info(f.running)) === ((OK, Some(contestId.toString)))) and
           (contestAfter(info(f.other)) === ((OK, Some(otherId.toString)))) and
           (contestAfter(s"/roundstat/${f.running.getId}") === ((OK, Some(contestId.toString)))) and
           (contestAfter(s"/roundstat/${f.other.getId}") === ((OK, Some(otherId.toString)))) and
+          // the review page switches the same way
+          (contestAfter(s"/admin/rounds/${f.running.getId}/review") === ((OK, Some(contestId.toString)))) and
+          (contestAfter(s"/admin/rounds/${f.other.getId}/review") === ((OK, Some(otherId.toString)))) and
+          // a script's request switches nothing, the action's nor the builder's
+          forall(Seq(info(f.running), info(f.other), s"/roundstat/${f.running.getId}", s"/roundstat/${f.other.getId}")) { p =>
+            // no session written (None), or the request's own contest kept as it was
+            contestAfter(p, script)._2.forall(_ == a.toString) aka p must beTrue
+          } and
           (contestAfter(s"/admin/rounds/${f.other.getId + 1000}/info")._1 === NOT_FOUND)
       }
     }
