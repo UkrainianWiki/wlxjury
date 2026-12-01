@@ -255,8 +255,9 @@ object RoundListCsv {
     var refused: Option[Refused] = None
     while (refused.isEmpty && all.hasNext)
       line(all.next(), out.rows + 1) match {
-        // never an entries export's marker (Q8): only its status column writes one (a tab in a cell is text)
-        case Right(text) => if (!out.add(text.replace(RoundSourceSnapshot.SkippedMarker, " round_status="))) refused = Some(tooLong)
+        // never an entries export's marker (Q8): only its status column writes one. The tab is kept (a name is read
+        // up to it, `FileTitles.title`); a space after it stops the marker matching
+        case Right(text) => if (!out.add(text.replace(RoundSourceSnapshot.SkippedMarker, "\t round_status="))) refused = Some(tooLong)
         case Left(r)     => refused = Some(r)
       }
     refused.toLeft(out.result)

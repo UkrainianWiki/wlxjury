@@ -153,13 +153,16 @@ class RoundListCsvSpec extends Specification {
         beSome) and (upper.shownOutcome === "pending")
     }
 
-    "show a hand-typed status marker as other, and keep a tab in an ordinary file's cell as a space (#269)" in {
+    "show a hand-typed status marker as other; a file that is no export never carries the marker (#269)" in {
       val forged = RoundSourceSnapshot.Line(1, "A.jpg" + RoundSourceSnapshot.SkippedMarker + "xyz", "unreadable", None)
-      // a quoted cell of a file that is no export, holding the marker's text with a tab: a space, an ordinary line
-      val list = RoundListCsv.toList(utf8("filename\n\"A.jpg\tround_status=dq\"\n")).toOption.get
+      // a quoted cell of a file that is no export, holding the marker's text with a tab: an ordinary line, named A.jpg
+      val quoted = RoundListCsv.toList(utf8("filename\n\"A.jpg\tround_status=dq\"\n")).toOption.get.split("\n").last
+      // a headerless line with it: its tab kept, so its name is still the text before it (review of #269)
+      val headerless = RoundListCsv.toList(utf8("A.jpg\tround_status=dq\n")).toOption.get.split("\n").last
       (forged.shownOutcome === "skipped_other") and (forged.statusKey === "round.source.outcome.skipped_other") and
-        (RoundSourceSnapshot.skippedStatus(list.split("\n").last) must beNone) and
-        (RoundSourceSnapshot.parse(list).map(_._3) === Seq("pending"))
+        (Seq(quoted, headerless).map(RoundSourceSnapshot.skippedStatus) === Seq(None, None)) and
+        (Seq(quoted, headerless).map(RoundSourceSnapshot.titleOf) === Seq(Some("File:A.jpg"), Some("File:A.jpg"))) and
+        (RoundSourceSnapshot.parse(headerless).map(_._3) === Seq("pending"))
     }
 
     "not make a later line naming the same file a duplicate when an earlier one gives a file_id (#258)" in {

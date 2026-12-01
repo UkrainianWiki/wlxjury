@@ -87,8 +87,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   numbered as its row in the file (the header is row 1), and go through the same check as typed lines;
   the box shows them if the form comes back with an error, so the file need not be chosen again, unless
   the list is too long to show there (then choose the file again). A file with a typed list beside it is
-  refused: clear the box or remove the file. A file over 10 MB is refused with its own message: keep only
-  its filename and file_id columns.
+  refused: clear the box or remove the file. A file over 10 MB is refused with its own message: remove the
+  columns the list doesn't need, keeping filename and file_id (and, in a round's files CSV, status and added_how,
+  so that its files not in that round stay not taken).
 
   A saved list too long to show stays as it is when the round's form is saved again. Its box can't be
   typed into then, since typed lines would replace the whole list: upload a new file to change it. The
