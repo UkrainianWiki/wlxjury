@@ -88,7 +88,7 @@ Open the round from the rounds list: its number is a link. On an existing round 
 - in a rated round, the criteria, only before the round is started (not running and no vote
   yet; a yes/no or comments-only round's form has neither);
 - **Leave out conflicts of interest**, see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts);
-- **Add extra files** and **Distribute N new files**.
+- **Add extra files** and **Distribute new files**.
 
 The rest of the form is shown but can't be changed here: the files' filters, the rating type and the
 jurors per file. A distributed round's source and filters are changed with **Edit source and

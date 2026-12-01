@@ -38,7 +38,7 @@ function page({ coiFiles = 0, texts = TEXTS } = {}) {
         <select id="distribution" name="distribution" disabled><option value="0">Each file to all jurors</option></select>
         <input type="checkbox" id="excludeCoi" name="excludeCoi" data-coi-round-files="${coiFiles}" data-coi-confirm="Take 2 out?">
         <div id="collapseJurors"><div id="round-stat-table" data-src="/roundstat/5/table" data-error="Failed">…</div></div>
-        <button type="button" id="count-new-files" data-src="/admin/rounds/5/new-files-count">Count</button>
+        <button type="button" id="count-new-files" data-src="/admin/rounds/5/new-files-count">Count new files</button>
         <span id="new-files-count"></span>
       </form>`;
     init(document);
