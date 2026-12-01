@@ -324,7 +324,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "have the help link right after the heading's text and Add round on its own row under it, not in a flex row [2026-12-01]" in {
+    "have the help link right after the heading's text and Add round on its own row under it: no d-flex, full-width items [2026-12-01]" in {
       testDbApp { app =>
         val f = fixture()
         def checkHeader(doc: Document, contest: ContestJury) = {
@@ -337,10 +337,10 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
           help.select("i.bi-question-circle[aria-hidden=true]").size === 1
           help.selectFirst(".visually-hidden").text must startWith("More about the rounds list")
           h1.select("#add-round").size === 0
-          // not in a flex row: the heading's parent is the page's row, as on the other pages
+          // no d-flex: the heading is a full-width item of the page's row, as on the other pages
           h1.parent.hasClass("d-flex") must beFalse
           h1.parent.hasClass("row") must beTrue
-          // Add round: the block right after the heading, alone in it and in no flex row, a primary
+          // Add round: alone in the full-width block right after the heading, no d-flex around it, a primary
           // button with a decorative plus icon, named by its text
           val add = doc.selectFirst("#add-round")
           val wrapper = add.parent

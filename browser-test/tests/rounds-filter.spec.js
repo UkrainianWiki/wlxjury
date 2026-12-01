@@ -854,7 +854,8 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       // nothing at the far end: Add round in the line's first half
       const widths = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth }));
       expect(button.x + button.width, 'Add round not at the far end').toBeLessThan(widths.window / 2 + 60);
-      expect(widths.page, 'no sideways scroll of the page').toBeLessThanOrEqual(widths.window);
+      // a pixel of slack: a sub-pixel overflow elsewhere on the page rounds up in some engines
+      expect(widths.page, 'no sideways scroll of the page').toBeLessThanOrEqual(widths.window + 1);
       await context.close();
     });
 }
