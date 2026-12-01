@@ -748,13 +748,17 @@ class RoundController @Inject() (
             // on (a new round, a re-apply with the source choice), or ticking it for extra files while the setting is off,
             // asks "Yes, add them" first, unless the contest's files are a shared category (nothing is added then, as the
             // box's note and the review page say). The field of the confirmation missing, if any
+            // `sourcePosted`: the save writes the posted source and with it the setting, exactly when the service does
+            // (a new round; a re-apply with a source mode posted, RoundService.reapplyFilters' `explicitSource`)
             lazy val toContestPlan = services.ImageService.linkPlan(contestId)
             def toContestUnconfirmed(stored: Option[Round], sourcePosted: Boolean): Option[String] = {
               val settingOn =
                 if (sourcePosted) RoundService.alsoToContest(editForm.toContest, editForm.sourceMode)
                 else stored.exists(s => RoundDistributionHandler.alsoToContestOn(s)(scalikejdbc.AutoSession))
               val turnedOn = sourcePosted && settingOn && !stored.exists(_.alsoToContest)
-              val extras = editForm.toContest.extras && titles.nonEmpty && !settingOn
+              // the extra files' confirmation as the form shows it (ToContestView.asks): not for a round whose setting
+              // is on as stored (its box asks nothing), nor when the setting is on after this save
+              val extras = editForm.toContest.extras && titles.nonEmpty && !settingOn && !stored.exists(_.alsoToContest)
               if (!turnedOn && !extras) None
               else if (toContestPlan == services.ImageService.LinkPlan.Shared) None
               else if (turnedOn && !editForm.toContestConfirmed)
@@ -1087,9 +1091,9 @@ class RoundController @Inject() (
                     reRender(round, RoundController.ListNotChosenKey)
                   // "Also add these files to the contest's files" ticked without "Yes, add them" (Q9): nothing saved
                   case stored if toContestUnconfirmed(Some(stored),
-                      RoundController.reapplyPosted(request) && editForm.sourceControlsShown).isDefined =>
+                      RoundController.reapplyPosted(request) && editForm.sourceMode.isDefined).isDefined =>
                     toContestRefused(round, toContestUnconfirmed(Some(stored),
-                      RoundController.reapplyPosted(request) && editForm.sourceControlsShown).get)
+                      RoundController.reapplyPosted(request) && editForm.sourceMode.isDefined).get)
                   case stored if RoundController.reapplyPosted(request) => reapplyFilters(stored)
                   // its criteria first, in the edit's transaction (saveEdit)
                   case stored => saveEdit(stored)

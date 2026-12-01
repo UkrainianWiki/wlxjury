@@ -425,9 +425,9 @@ object EditRound {
       edit.sourceFileList, edit.sourceControlsShown,
       (edit.round.directions, edit.round.coordinatorNote, edit.round.deadline.map(_.toString), edit.detailsShown,
         Some(edit.uploadChoice.mode), edit.uploadChoice.firstDay, edit.uploadChoice.lastDay, edit.uploadShown,
-        edit.uploadSaveAnyway, edit.toContest.list && !edit.commonsCategory, edit.toContest.extras,
-        edit.toContest.list && edit.commonsCategory, edit.toContestConfirmed && !edit.commonsCategory,
-        edit.toContestConfirmed && edit.commonsCategory, edit.extrasToContestConfirmed))))
+        // the setting's box ticked in both panels (File list, Commons category): switching the source carries it
+        edit.uploadSaveAnyway, edit.toContest.list, edit.toContest.extras, edit.toContest.list,
+        edit.toContestConfirmed, edit.toContestConfirmed, edit.extrasToContestConfirmed))))
       .verifying(validCategories)
       .verifying(validCriteria)
       .verifying(validRejectedBy)

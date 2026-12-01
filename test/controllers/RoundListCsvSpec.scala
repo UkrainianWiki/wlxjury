@@ -596,6 +596,44 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "refuse a forged re-apply turning it on without the source controls' flag or Yes, add them; nothing written (review of #275)" in {
+      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(outside))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        def jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE subject_id = ${round.getId}".map(_.int(1)).single().get)
+        val before = jobs
+        val forged = listFields(contest.getId, "File:Outside.jpg").filterNot(_._1 == "sourceControlsShown").map {
+          case ("number", _) => "number" -> round.number.toString
+          case p => p
+        } ++ Seq("id" -> round.getId.toString, "reapply" -> "true", "listToContest" -> "true")
+        val response = postAs(app, admin, forged)
+        (status(response) === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(response)).select("#listToContestConfirmed-error").size === 1) and
+          (Round.findById(round.getId).map(_.alsoToContest) must beSome(false)) and (jobs === before)
+      }
+    }
+
+    "on as stored, ask nothing for a re-apply that unticks it and ticks the extra files, as the form shows (review of #275)" in {
+      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val extra = Image(102L, "File:Extra.jpg", None, None, 1000, 800)
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside, extra).map(FakeFile(_))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Seq(inContest))
+        status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        val reapply = listFields(contest.getId, "File:Outside.jpg").map {
+          case ("number", _) => "number" -> round.number.toString
+          case p => p
+        } ++ Seq("id" -> round.getId.toString, "reapply" -> "true", "fileList" -> "File:Extra.jpg", "extrasToContest" -> "true")
+        val response = postAs(app, admin, reapply)
+        (form.select("#extrasToContestConfirmed").isEmpty must beTrue) and (status(response) === SEE_OTHER) and
+          (Round.findById(round.getId).map(_.alsoToContest) must beSome(false))
+      }
+    }
+
     "count only the links it adds, as its inserts count them (#258)" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
@@ -652,13 +690,17 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         }
         Seq(contest.getId, other.getId).foreach(db.scalikejdbc.ContestJuryJdbc.setCategory(_, shared))
         val category = contestDao.findById(contest.getId).get.categoryId
+        // the box says nothing would be added, and asks no confirmation
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}")))
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/review")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         (inRound(round.getId) === Set(101L)) and (contestDao.findById(contest.getId).get.categoryId === category) and
           (DB.readOnly(implicit s => linkedIn(category.get, Seq(101L))) must beEmpty) and
-          (review.select("#round-review-to-contest").text === messages("round.review.to.contest.shared"))
+          (review.select("#round-review-to-contest").text === messages("round.review.to.contest.shared")) and
+          (form.select("#listToContest-shared").text === messages("round.to.contest.shared.note")) and
+          (form.select("#listToContestConfirmed").isEmpty must beTrue)
       }
     }
 
