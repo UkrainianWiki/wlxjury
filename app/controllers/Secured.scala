@@ -908,7 +908,10 @@ object Secured {
   def seriesContestIds(user: User): Seq[Long] = user.seriesContests.map(_.contestId)
 
   /** `result`, with `switchedTo`'s contest as the session's current one if it is not
-    * `sessionUser`'s and the request is a page the browser opened ([[isPageRequest]]).
+    * `sessionUser`'s and the request is a page the browser opened ([[isPageRequest]]). A contest the result
+    * already sets is kept: the builders ([[withAuth]], [[withAuthOn]]) switch to the contest where the coarse
+    * permission let the user in, around the action, which may have switched to its resource's own contest
+    * (a round's, by [[inContest]]); the action's, the more precise, wins.
     */
   def switchingContest(sessionUser: User, switchedTo: User)(result: => Result)(implicit
       request: RequestHeader
@@ -916,7 +919,11 @@ object Secured {
     switchedTo.contestId
       .filterNot(id => sessionUser.contestId.contains(id))
       .filter(_ => isPageRequest(request))
-      .fold(result)(id => result.addingToSession(CurrentContestId -> id.toString))
+      .fold(result) { id =>
+        val r = result
+        if (r.newSession.exists(_.get(CurrentContestId).isDefined)) r
+        else r.addingToSession(CurrentContestId -> id.toString)
+      }
 
   /** A full page opened in the browser, which may switch the session's contest: a GET that
     * is not a JSON poll, a fragment loaded by script ([[isScriptRequest]]) or a prefetch

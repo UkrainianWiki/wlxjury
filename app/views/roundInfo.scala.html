@@ -78,7 +78,10 @@
         } @snippets.helpLink("round-info")</h1>
 
         @* its type, its state (open or not, held by a job's change) and its track; a round being set up: its step *@
-        <p class="mb-2" id="round-info-state">@snippets.roundIcon(round)@if(info.setupStep.isEmpty) { <span id="round-info-status">@Messages(edit.hold.value.fold(if (round.active) "round.badge.active" else "round.badge.inactive")(_.stateKey))</span>} @snippets.trackChip(round, info.lineage)</p>
+        <p class="mb-2" id="round-info-state">@snippets.roundIcon(round)@if(info.setupStep.isEmpty) { <span id="round-info-status">@edit.hold.value match {
+            case Some(hold) => {@Messages(hold.stateKey, Messages(hold.whatKey))}
+            case None => {@Messages(if (round.active) "round.badge.active" else "round.badge.inactive")}
+        }</span>} @snippets.trackChip(round, info.lineage)</p>
         @for(step <- info.setupStep) {
             @views.html.round.setupState(step, mayAct = info.administers, mayView = true)
         }

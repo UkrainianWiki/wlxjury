@@ -8,7 +8,9 @@ import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
-import services.distribution.RoundMembershipHandler
+import play.api.libs.json.Json
+import services.distribution.{RoundDistributionHandler, RoundMembershipHandler, RoundRebalanceHandler}
+import services.jobs.{JobJdbc, NewJob}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -274,6 +276,44 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         (doc.select("#round-info-rating-edit, #round-info-jurors-add").size === 0) and
           (doc.select("#round-info-rating-locked").text must not(beEmpty)) and
           (doc.select("#round-info-jurors-locked").text must contain("no list of jurors"))
+      }
+    }
+    "leave the session on the round's contest when the user came in through another (CodeRabbit on #287)" in {
+      testDbApp { app =>
+        val f = setUp()
+        val a = 30L
+        createContests(a)
+        // a juror of A, the session's contest, and an organizer of B and C: the builder's coarse permission lets them
+        // in through one of B and C; the round's own contest must be the session's after the page
+        val abc = member("abc@example.com", "jury", a)
+        UserContestJdbc.createMembership(abc.getId, contestId, "organizer")
+        UserContestJdbc.createMembership(abc.getId, otherId, "organizer")
+        def contestAfter(path: String) = {
+          val result = route(app, FakeRequest(GET, path).withHeaders(ACCEPT_LANGUAGE -> "en")
+            .withSession(Secured.UserName -> abc.email, Secured.CurrentContestId -> a.toString).withCSRFToken).get
+          (status(result), session(result).get(Secured.CurrentContestId))
+        }
+        // both orders, whichever of B and C the coarse check finds first; the statistics as Round info
+        (contestAfter(info(f.running)) === ((OK, Some(contestId.toString)))) and
+          (contestAfter(info(f.other)) === ((OK, Some(otherId.toString)))) and
+          (contestAfter(s"/roundstat/${f.running.getId}") === ((OK, Some(contestId.toString)))) and
+          (contestAfter(s"/roundstat/${f.other.getId}") === ((OK, Some(otherId.toString)))) and
+          (contestAfter(s"/admin/rounds/${f.other.getId + 1000}/info")._1 === NOT_FOUND)
+      }
+    }
+
+    "name the job holding the round in its state" in {
+      testDbApp { app =>
+        val f = setUp()
+        val root = User.findByEmail("root@example.com").head
+        JobJdbc.insert(NewJob(RoundRebalanceHandler.Kind, contestId = Some(contestId),
+          subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = f.running.id,
+          dedupeKey = Some(RoundDistributionHandler.dedupeKey(f.running.getId)), params = Json.obj("add" -> 0),
+          createdBy = root.id), owner = None)(AutoSession)
+        DB.localTx { implicit s => Round.lock(Seq(f.running.getId)); Round.freeze(Seq(f.running.getId)) }
+        val doc = page(app, "organizer@example.com", info(f.running))
+        (doc.select("#round-info-status").text must contain("a juror is being added")) and
+          (doc.select("#round-info-status").text must not(contain("{0}")))
       }
     }
   }

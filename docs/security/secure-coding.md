@@ -271,7 +271,9 @@ sends it in the `Csrf-Token` header). A resource (round, job, comment, file) is 
 user's membership there (`Secured.inContest`, active memberships only; root needs no
 membership), never by switching the session's contest on a POST or poll. Only a page GET switches the session's contest (`Secured.isPageRequest`: not a
 script request, `Sec-Fetch-Mode` included, nor a prefetch); a background poll or fragment must
-not move the user to another contest. A request-supplied id is looked up with `fold`/`getOrElse` to a 404, never `.get`.
+not move the user to another contest. An action's own switch (to its resource's contest) wins over
+the builder's (to the contest where the coarse permission let the user in): `Secured.switchingContest`
+keeps a contest the result already sets. A request-supplied id is looked up with `fold`/`getOrElse` to a 404, never `.get`.
 Editing another account checks the editor's admin or root role in that account's contest
 (`UserController.saveUser` through `editableUser`: an admin only for members of their
 current contest; root any account).
