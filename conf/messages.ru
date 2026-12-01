@@ -2643,3 +2643,17 @@ round.change.to.contest = Раунд {0}: файлы добавлены в фа�
 round.to.contest.state=Также добавить эти файлы в файлы конкурса: {0}
 round.to.contest.state.change=Изменить вместе с источником («Изменить источник и фильтры…»)
 help.more.round-entries=Подробнее о файлах тура в CSV
+# Round info (round info plan, I2): a round's settings read only, grouped as the round form, with an Edit link per group
+round.info=Информация о раунде
+round.info.title=Раунд {0} ({1}): его настройки
+round.info.title.unnamed=Раунд {0}: его настройки
+round.info.intro=Настройки раунда, только для чтения. Их меняют администраторы конкурса.
+round.info.intro.edit=Настройки раунда, только для чтения. Ссылка каждой группы открывает страницу, где её сейчас меняют, или говорит, почему её нельзя изменить.
+round.info.group.round=Раунд
+round.info.group.about=О раунде
+round.info.group.files=Файлы
+round.info.group.conflicts=Конфликты интересов
+round.info.group.rating=Оценивание
+round.info.group.jurors=Члены жюри
+help.more.round-info=Подробнее о странице информации о раунде
+round.half.applied.score.rule.locked=Сейчас это нельзя изменить: изменение раунда {1}, который берёт файлы этого раунда, применено наполовину.

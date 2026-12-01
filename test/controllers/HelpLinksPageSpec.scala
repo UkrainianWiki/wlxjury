@@ -115,6 +115,24 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "a round's info page" should {
+    "link its heading to the guide's Round info and each row to its form field's topic, for organizers and admins" in {
+      testDbApp { app =>
+        val f = fixture()
+        val org = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/info")
+        val admin = page(app, f.admin, s"/admin/rounds/${f.round.getId}/info")
+        (org.select("h1 a.help-link").attr("data-help-topic") === "round-info") and
+          (topics(org) must containAllOf(Seq("round-info", "tracks", "round-directions", "coordinator-note", "round-deadline",
+            "file-source", "categories", "leave-out-rounds", "upload-dates", "leave-out-conflicts", "score-rule",
+            "worst-mark", "criteria", "jurors-per-file"))) and
+          // the name has none (D3's exception)
+          (org.select("dt[data-field=name] a.help-link").size === 0) and
+          (admin.select("dt[data-field=excludeCoi] a.help-link").attr("data-help-topic") === "leave-out-conflicts") and
+          linksRight(org) and linksRight(admin)
+      }
+    }
+  }
+
   "a round's gallery" should {
     "give a juror the jurors' Help and no organizer's link" in {
       testDbApp { app =>

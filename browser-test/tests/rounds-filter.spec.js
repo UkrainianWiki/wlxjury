@@ -141,7 +141,7 @@ async function checkLook(page, mode, { active, inactive, backgrounds, link }) {
   expect(await inactive.evaluate((el) => getComputedStyle(el).textDecorationLine), 'no strikethrough').not.toContain('line-through');
   if (link) {
     const linkColour = await colour(page, 'var(--bs-link-color)');
-    const a = inactive.locator('a.round-stat-link');
+    const a = inactive.locator('a.round-info-link');
     expect(await a.evaluate((el) => getComputedStyle(el).color), `${mode}: an inactive row's link keeps the link colour`).toBe(linkColour);
     for (const bg of backgrounds) {
       expect(contrast(linkColour, bg), `${mode}: the link on ${bg}`).toBeGreaterThanOrEqual(4.5);
@@ -230,7 +230,7 @@ for (const mode of ['light', 'dark']) {
           icons: ['wlx-round-yes', 'wlx-round-no'], title: 'Yes/No, Active' });
         expect(await slotOf(other)).toEqual({ type: 'rated', inactive: false, hidden: 'true',
           icons: ['wlx-round-star'], title: 'Rated, Active' });
-        await expect(row.locator('a.round-stat-link')).toHaveAccessibleName(BINARY);
+        await expect(row.locator('a.round-info-link')).toHaveAccessibleName(BINARY);
         await other.evaluate((tr) => tr.classList.add('wlx-round-inactive'));
         const pageBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
         const stripe = await colour(page, 'var(--background-color-neutral-subtle)'); // the stripes (codex-theme.css)
@@ -254,7 +254,7 @@ for (const mode of ['light', 'dark']) {
         await expect(legend.nth(1)).toHaveAccessibleName(/^Yes\/No\s*\d+$/);
         await page.keyboard.press('Escape');
 
-        // a choice opens the page with it; the statistics link carries it
+        // a choice opens the page with it; the round name's link (Round info) carries it
         await status.locator('> button').click();
         await expect(status.locator('.dropdown-menu')).toBeVisible();
         await expect(status.locator('.dropdown-item.active')).toContainText('All');
@@ -262,7 +262,7 @@ for (const mode of ['light', 'dark']) {
         await Promise.all([page.waitForURL(/status=active/), status.getByRole('link', { name: /^Active/ }).click()]);
         await expect(status.locator('> button')).toHaveAccessibleName('Status: Active');
         await expect(page.locator('tr.round-row.wlx-round-inactive')).toHaveCount(0);
-        await Promise.all([page.waitForURL(/\/roundstat\/.*status=active/),
+        await Promise.all([page.waitForURL(/\/admin\/rounds\/\d+\/info\?.*status=active/),
           row.getByRole('link', { name: BINARY, exact: true }).click()]);
         await expect(page.locator('#rounds-status-menu > button')).toHaveAccessibleName('Status: Active');
         // and back
@@ -693,7 +693,7 @@ test('the Rounds table gives the names the width at 1280 px', { tag: '@A-28' }, 
     const cells = [...tr.children];
     const lines = (el) => { const s = getComputedStyle(el); return Math.round((el.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)) / parseFloat(s.lineHeight)); };
     return { number: cells[0].getBoundingClientRect().width, name: cells[1].getBoundingClientRect().width,
-      nameLines: lines(cells[1].querySelector('a.round-stat-link')),
+      nameLines: lines(cells[1].querySelector('a.round-info-link')),
       oneLine: [0, 2, 3, 5].map((i) => getComputedStyle(cells[i]).whiteSpace), active: cells[4].getBoundingClientRect().height };
   }));
   expect(rows.length).toBe(30);
@@ -708,7 +708,7 @@ test('the Rounds table gives the names the width at 1280 px', { tag: '@A-28' }, 
   expect(widths.page, "no horizontal scroll of the page at a phone's width").toBeLessThanOrEqual(widths.window);
   // on a phone the names read by lines (14rem), not a word or two to a line: the longest (85
   // characters) in four lines at most
-  const phoneLines = await page.locator('tbody tr.round-row a.round-stat-link').evaluateAll((as) => as.map((a) => {
+  const phoneLines = await page.locator('tbody tr.round-row a.round-info-link').evaluateAll((as) => as.map((a) => {
     const s = getComputedStyle(a);
     return Math.round(a.getBoundingClientRect().height / parseFloat(s.lineHeight));
   }));

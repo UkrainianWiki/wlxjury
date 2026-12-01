@@ -75,6 +75,7 @@ object HelpLinks {
     // organizers (and admins)
     "statistics"           -> HelpTopic("statistics.md", "o-statistics"),
     "round-changes"        -> HelpTopic("statistics.md", "o-round-changes"),
+    "round-info"           -> HelpTopic("rounds.md", "o-round-info"),
     "results"              -> HelpTopic("results.md", "o-results"),
     "round-entries"        -> HelpTopic("results.md", "o-round-entries"),
     "comments-report"      -> HelpTopic("comments.md", "o-comments-report"),

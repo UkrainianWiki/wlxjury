@@ -58,8 +58,10 @@
            contest's admins, a series admin whose grant gives the Admin role there (this action opts
            in to derived roles), root; organizers read only), keeping the filter as the Rounds page's
            pencil buttons do (the maintainer, 2026-12-01) *@
-        @if(administers) {
-            <p class="mb-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@filter.addTo(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a></p>
+        @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page *@
+        @if(user.canViewOrgInfo(round)) {
+            <p class="mb-2 d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-info" href="@filter.addTo(routes.RoundInfoController.page(round.getId).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a>@if(administers) {
+                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@filter.addTo(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>}</p>
         }
 
         @* landed here as the round's distribute ended (its review page's job status, or Distribute; the

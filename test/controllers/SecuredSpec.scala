@@ -37,6 +37,36 @@ class SecuredSpec extends PlaySpecification with Mockito with PlayTestDb
     }
   }
 
+  "the session's contest switch around an action (CodeRabbit and the security review on #287)" should {
+    import play.api.mvc.Results.{NotFound, Ok}
+    def in(contest: Long) = User("A", "a@example.org", None, Set("organizer"), contestId = Some(contest))
+    val page = FakeRequest("GET", "/").withSession(Secured.CurrentContestId -> "1")
+    def contestOf(r: play.api.mvc.Result) = r.newSession.flatMap(_.get(Secured.CurrentContestId))
+
+    "keep an action's own switch, marked, over the builder's" in {
+      val own = Secured.switchingContest(in(2), in(3))(Ok)(page)
+      val around = Secured.switchingContestAround(in(1), in(2))(own)(page)
+      (own.attrs.get(Secured.OwnContestSwitch) must beSome(3L)) and (contestOf(around) must beSome("3"))
+    }
+
+    "switch to the builder's contest when the action only copied the session to add another key" in {
+      val copied = Ok.addingToSession("other" -> "x")(page)
+      val around = Secured.switchingContestAround(in(1), in(2))(copied)(page)
+      (contestOf(copied) must beSome("1")) and (contestOf(around) must beSome("2")) and
+        (around.newSession.flatMap(_.get("other")) must beSome("x"))
+    }
+
+    "switch nothing for a script's request, nor on an action's error" in {
+      val script = FakeRequest("GET", "/").withSession(Secured.CurrentContestId -> "1").withHeaders("Sec-Fetch-Mode" -> "cors")
+      val own = Secured.switchingContest(in(2), in(3))(Ok)(script)
+      val around = Secured.switchingContestAround(in(1), in(2))(own)(script)
+      val error = Secured.switchingContest(in(2), in(3))(NotFound)(page)
+      (contestOf(around) must beNone) and (own.attrs.get(Secured.OwnContestSwitch) must beNone) and
+        (contestOf(error) must beNone) and (error.attrs.get(Secured.OwnContestSwitch) must beNone) and
+        (contestOf(Secured.switchingContestAround(in(1), in(2))(error)(page)) must beSome("2"))
+    }
+  }
+
   "onUnAuthenticated [J-07]" should {
     val secured = new SecuredWithCc
 

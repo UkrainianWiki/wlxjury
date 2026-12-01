@@ -78,7 +78,8 @@ distributed, the round is hidden from jurors.
 ## The rounds list
 
 Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number**, with a pencil
-button beside it that opens the round form (**Edit round**), its **Name** (a link to the round's statistics), the **Jurors per file**, the **Rating type**, whether it is
+button beside it that opens the round form (**Edit round**), its **Name** (a link to the round's
+[info page](#o-round-info)), the **Jurors per file**, the **Rating type**, whether it is
 **Active** (started), the number of **Images** and the state of its distribution.
 
 Under a round's name:
@@ -128,14 +129,64 @@ With many rounds, the menus in the top bar narrow and order the list:
   A coloured chip after a round's name names its track. See [Tracks](tracks.md#a-tracks).
 
 Each item shows in grey how many rounds it would list. The choices stay in the page's address, so
-a reload or a link keeps them, and the round's statistics (the round's name, **Statistics** in the
-pages menu) open with the same choices, which narrow the row of rounds there; **Rounds** from there
+a reload or a link keeps them, and the round's info page (the round's name) and its statistics
+(**Statistics** in the pages menu) open with the same choices, which narrow the row of rounds there; **Rounds** from there
 comes back to the same list. Starting or stopping a round, and the round form's **Save** and
 **Cancel**, come back to it too. With no choice made the list is all rounds, oldest first.
 
 **Add round**, next to the contest's name above the list, creates a new round.
 
 <img src="images/admin-rounds-list.png" alt="The rounds list, with the Status, Type and Order menus in the top bar, each round's type icon before its name and the Active column" width="1280">
+
+<a id="o-round-info"></a>
+## A round's info page
+
+A round's info page shows all of its settings at once, read only, so that you can see what the
+round does without opening its form. Admins open it with the round's name in the rounds list;
+admins and organizers with **Round info** on the round's statistics or review page; admins also
+from the round form. The contest's admins and organizers, and root, see it; jurors don't.
+
+At the top: the round's number and name, its type, whether it is **Active**, its track, and for a
+round being set up its step. **Statistics** and **Review images** open the round's other pages;
+admins also have **Edit round N** (the round form).
+
+The settings are in groups, in the order of the round form:
+
+- **Round:** its **Name** and **Track label** (or **Automatic** and the track's name).
+- **About the round:** the **Directions for jurors**, the **Coordinator note** and the **Deadline**.
+- **Files:** the **File source**, the previous rounds and their vote filters (only for a round
+  made from earlier rounds), the filters (**No filtering** when there is none), **Leave out files in
+  rounds**, the **Upload dates** and, for a file list or a Commons category, **Also add these files to
+  the contest's files**.
+- **Conflicts of interest:** **Leave out conflicts of interest**, with a link to the round's
+  conflicts page.
+- **Rating:** the **Rating type** and, for a rated round, the **File score**, the **Worst mark** and
+  the **Criteria**.
+- **Jurors:** how many jurors the round has (their names are on the statistics) and the **Jurors per
+  file**.
+
+Admins see beside each group's heading the one place where it changes now:
+
+- **Edit** opens the round form at that group's fields: the name, the directions, **Leave out
+  conflicts of interest**, the rating (the rating type while the round is being set up, else the file
+  score and the worst mark);
+- the rating: when neither the rating type, the file score nor the worst mark can change now, the
+  reason in place of **Edit**;
+- the files: **Edit** opens the form's file source and filters while the round is being set up;
+  once its files are given out, **Edit source and filters…** (see [Changing the files of a running
+  round](round-files-running.md#a-edit-source)); the upload dates can't be changed then, as the
+  line with a lock under them says;
+- the jurors: **Edit** opens the jurors form while the round is held for review; then **Add juror…**
+  (or why a juror can't be added now), and **Change…** beside the jurors per file (see [A round's
+  jurors](round-jurors.md#a-round-jurors)).
+
+When a setting can't change now, a lock and the reason are shown instead, beside the group's heading
+or, for a setting its group's link doesn't change, under the setting; for example while a change
+to the round is half applied, or for an admin who is also a juror of the open round. A rating type
+or criteria that can no longer change say why under their value; the worst mark says when it
+applies (a rated round without criteria). Organizers see the values without the Edit links and
+the reasons; beside the jurors per file they also have **Change…**, as on the statistics, which
+shows them the change's figures only.
 
 <a id="a-start-stop"></a>
 ## Starting and stopping a round

@@ -133,27 +133,26 @@ final case class RoundEditState(
   /** The rating type: a new round's, and a round being set up's with no later round taking its files (#184); else
     * locked.
     *
-    * Three rules decide it today, older than this state and not unified here (that would change behaviour):
-    *  - this form, and the save's check before its transaction ([[RoundEditState.ratesEditable]]): being set up
-    *    ([[services.RoundService.reapplyable]], which counts a list round whose creation's fill failed) and no later
-    *    round taking its files;
-    *  - the save of a form posted without `reapply` (`saveEdit`, under the round's lock): in review, no vote, no job;
+    * Two rules decide it:
+    *  - this form, the save's check before its transaction ([[RoundEditState.ratesEditable]]) and its check under the
+    *    round's lock (`saveEdit`, since I2): being set up ([[services.RoundService.reapplyable]], which counts a list
+    *    round whose creation's fill failed) and no later round taking its files;
     *  - the jurors form (`RoundReviewController.jurors`): in review with no active job, no vote, no later round taking
-    *    its files.
-    * So a list round whose creation's fill failed shows the rating type editable here, and the form's own save (a
-    * re-apply) takes a change of it; the same change posted without `reapply` is refused
-    * ([[RoundController.RatesLockedKey]]), and its jurors form, not in review, shows no form (its creation's state
-    * instead), so no rating type. RoundEditStateLoadSpec pins this.
+    *    its files. A list round whose creation's fill failed is not in review: its jurors form shows no form (its
+    *    creation's state instead), so no rating type. RoundEditStateLoadSpec pins this.
     */
   def rates: SettingLock = if (isNew || ratesEditable) Editable else Locked(RatesLockedHelpKey)
 
   /** A rated round's criteria: locked once it is started. */
   def criteria: SettingLock = if (startedCriteria.isDefined) Locked(CriteriaLockedKey) else Editable
 
-  /** The file score (V90): refused while a change to a round taking its files is half applied (the save's refusal,
-    * whose text says "Nothing was saved"; the form shows no lock for it).
+  /** The file score (V90): refused while a change to a round taking its files is half applied. Its reason is the save's
+    * refusal ([[RoundJobGate.ScoreRuleKey]], "Nothing was saved: …") as a state: [[RoundEditState.ScoreRuleLockedKey]],
+    * with the same arguments (the round's number, the taking round's), for the Round info page; the form shows no lock
+    * for it.
     */
-  def scoreRule: SettingLock = scoreRuleRefusal.value.fold[SettingLock](Editable)(e => Locked(e.key, e.args))
+  def scoreRule: SettingLock = scoreRuleRefusal.value.fold[SettingLock](Editable)(e =>
+    Locked(if (e.key == RoundJobGate.ScoreRuleKey) ScoreRuleLockedKey else e.key, e.args))
 
   /** The worst mark (V92): only for a rated round without criteria, as the save checks
     * ([[EditRound.WorstMarkRatedOnly]]); a new round's chosen with its rating. By the stored rating and criteria: a
@@ -209,10 +208,15 @@ object RoundEditState {
   val QuorumLockedKey = "round.distribution.locked"
   val QuorumChangeKey = "round.distribution.change"
   val OwnVotesKey = "round.own.votes.changes"
+  /** The file score's reason as a state, not the save's refusal (its arguments: the round's number, the taking
+    * round's), as "Leave out conflicts of interest" has [[CoiLockedKey]] beside the save's [[RoundJobGate.CoiKey]].
+    */
+  val ScoreRuleLockedKey: String = RoundJobGate.ScoreRuleKey + ".locked"
 
-  /** Every reason's key but the score rule's ([[RoundJobGate.ScoreRuleKey]]). */
+  /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, FiltersSourceEditKey, FiltersSourceNoteKey, UploadLockedKey,
-    RatesLockedHelpKey, CriteriaLockedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumChangeKey, OwnVotesKey)
+    RatesLockedHelpKey, CriteriaLockedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumChangeKey, OwnVotesKey,
+    ScoreRuleLockedKey)
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection
     * ([[scalikejdbc.AutoSession]]; the viewer's checks, [[RoundSourcePreviewController.sourceEditState]] and

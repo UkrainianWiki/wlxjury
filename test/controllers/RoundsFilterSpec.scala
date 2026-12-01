@@ -78,7 +78,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
 
   /** The Rounds table's rounds, by name, in order. */
   private def rows(doc: Document): Seq[String] =
-    doc.select("tbody tr.round-row .round-stat-link").asScala.toSeq.map(_.text)
+    doc.select("tbody tr.round-row .round-info-link").asScala.toSeq.map(_.text)
 
   /** The statistics page's round menu, by name, in order. */
   private def statMenu(doc: Document): Seq[String] =
@@ -134,8 +134,8 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // no params in any link at the default
         doc.select("#menu-statistics").attr("href") must not(contain("status="))
         doc.select("#menu-rounds").attr("href") === s"/admin/rounds?contestId=${f.a.getId}"
-        doc.select("a.round-stat-link").asScala.map(_.attr("href")).toList ===
-          List(f.pre, f.stars, f.criteria, f.comments, f.fin).map(r => s"/roundstat/${r.getId}")
+        doc.select("a.round-info-link").asScala.map(_.attr("href")).toList ===
+          List(f.pre, f.stars, f.criteria, f.comments, f.fin).map(r => s"/admin/rounds/${r.getId}/info")
         doc.select("form[id^=set-active-form-] input[name=status]").size === 0
         // the Start/Stop buttons as they were
         doc.select("form[id^=set-active-form-] button.btn-outline-secondary").size === 5
@@ -156,7 +156,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         spoken(row(f.pre)) === ", Yes/No"
         spoken(row(f.comments)) === ", Active"
         // the slot before the name, the name its statistics link; no "Active" badge any more
-        row(f.fin).selectFirst(".wlx-round-named > .wlx-round-icon + a.round-stat-link") must not(beNull)
+        row(f.fin).selectFirst(".wlx-round-named > .wlx-round-icon + a.round-info-link") must not(beNull)
         doc.select("tbody .badge:not(.wlx-track)").size === 0
         Seq(f.pre, f.criteria).forall(r => row(r).hasClass("wlx-round-inactive")) must beTrue
         Seq(f.stars, f.comments, f.fin).exists(r => row(r).hasClass("wlx-round-inactive")) must beFalse
@@ -180,7 +180,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // every link to the statistics and back keeps it
         active.select("#menu-statistics").attr("href") must endWith("status=active")
         active.select("#menu-rounds").attr("href") === s"/admin/rounds?contestId=${f.a.getId}&status=active"
-        active.select("a.round-stat-link").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
+        active.select("a.round-info-link").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
         active.select("a.round-edit-link").asScala.forall(_.attr("href").endsWith("&status=active")) must beTrue
         active.select("form[id^=set-active-form-] input[name=status]").asScala.map(_.attr("value")).toSet === Set("active")
         // a menu's choice keeps the other menus'
@@ -216,7 +216,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         current(doc, "rounds-status-menu") === "All"
         current(doc, "rounds-type-menu") === "All"
         current(doc, "rounds-order-menu") === "Oldest first"
-        doc.select("a.round-stat-link").asScala.exists(_.attr("href").contains("?")) must beFalse
+        doc.select("a.round-info-link").asScala.exists(_.attr("href").contains("?")) must beFalse
         doc.select("#rounds-status-menu a, #menu-statistics, #menu-rounds").asScala.exists(_.attr("href").contains("bogus")) must beFalse
       }
     }
@@ -316,10 +316,10 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
           edit.attr("href") === s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}"
           edit.select("i.bi.bi-pencil[aria-hidden=true]").size === 1
           edit.text === ""
-          // the name opens the round's statistics
-          val name = row.selectFirst("a.round-stat-link")
+          // the name opens the round's info (round info plan Q5)
+          val name = row.selectFirst("a.round-info-link")
           name.text === r.description
-          name.attr("href") === s"/roundstat/${r.getId}"
+          name.attr("href") === s"/admin/rounds/${r.getId}/info"
         }
       }
     }

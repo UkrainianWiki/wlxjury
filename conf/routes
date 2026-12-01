@@ -165,6 +165,8 @@ POST        /admin/round-images/check                                           
 # author_normalize job (stored wikitext authors to their accounts): root only
 POST        /admin/authors/normalize                                                @controllers.AuthorNormalizeController.start()
 POST        /admin/uploads/backfill                                                 @controllers.FirstUploadBackfillController.start()
+# a round's info, read only (round info plan, I2): its contest's admins, organizers and root; the Edit links for its admins and root
+GET         /admin/rounds/:id/info                                                  @controllers.RoundInfoController.page(id: Long)
 # a round's conflicts of interest (P1b): the page for its admins and organizers; disqualify and requalify for its admins
 GET         /admin/rounds/:id/conflicts                                             @controllers.RoundConflictsController.page(id: Long)
 POST        /admin/rounds/:id/conflicts/disqualify                                  @controllers.RoundConflictsController.disqualify(id: Long)

@@ -17,7 +17,9 @@
         // the section's heading: "Filters" beside the File source, "Media filtering" on other rounds
         headingKey: String = "media.filtering",
         // the locked fields' reason: a distributed round whose source the viewer may edit points to its link (F25)
-        lockedKey: String = "round.filters.locked"
+        lockedKey: String = "round.filters.locked",
+        // opened by a link of the Round info page (`?section=files`)
+        open: Boolean = false
 )(implicit messages: Messages)
 @implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
 @* the category boxes as shown (a round's rule, or a refused form's boxes): the section opens by
@@ -31,7 +33,7 @@
    RoundFormErrors: shown closed, the 2026-11-25 saves came back with their error out of sight), and when
    the page comes with the cut control (a save that refused its cut; round/edit/topN) *@
 @snippets.collapsible(headingKey, "headingImageFiltering", "collapseImageFiltering",
-    open = categoryView.hasCategory || controllers.RoundFormErrors.inMediaFiltering(editRoundForm) || (withPrevious && cutPicker.isDefined), helpTopic = Some("choose-files")) {
+    open = open || categoryView.hasCategory || controllers.RoundFormErrors.inMediaFiltering(editRoundForm) || (withPrevious && cutPicker.isDefined), helpTopic = Some("choose-files")) {
     @if(noEdit) {
         <p class="form-text wlx-locked-reason" id="round-filters-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages(lockedKey)</p>
     }
