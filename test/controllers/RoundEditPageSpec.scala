@@ -100,7 +100,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "name the rating types Comments only, Yes/No and 1-N rating, on the form and on the rounds list" in {
+    "name the vote types Comments only, Yes/No and Rating on the form, a rating's maximum in its box, and 1-N rating on the rounds list" in {
       testDbApp { implicit app =>
         import scala.jdk.CollectionConverters._
         val (contest, admin, round) = fixture()
@@ -110,19 +110,28 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         def page(url: String, lang: String = "en") = org.jsoup.Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, url).withSession(Secured.UserName -> admin.email)
             .withHeaders("Accept-Language" -> lang).withCSRFToken).get))
-        def options(form: org.jsoup.nodes.Document) = Seq(0, 1, 5).map(value =>
-          form.select(s"select#rates option[value=$value]").asScala.map(_.text).mkString)
+        def options(form: org.jsoup.nodes.Document) = Seq("comments", "binary", "rated").map(value =>
+          form.select(s"select#voteType option[value=$value]").asScala.map(_.text).mkString)
+        // the vote type selected and the box's value, as each round's form shows its stored rating
+        def shown(r: Round) = {
+          val form = page(s"/admin/rounds/edit?id=${r.getId}&contestId=${contest.getId}")
+          (form.select("select#voteType option[selected]").attr("value"), form.select("input#maxRate").attr("value"))
+        }
         def cells(list: org.jsoup.nodes.Document) = list.select("td").asScala.map(_.text)
         val formUrl = s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"
         val listUrl = s"/admin/rounds?contestId=${contest.getId}"
         val (form, list) = (page(formUrl), page(listUrl))
+        options(form) must_== Seq("Comments only", "Yes/No", "Rating")
         val labels = Seq("Comments only", "Yes/No", "1-5 rating")
-        options(form) must_== labels
         forall(labels)(label => cells(list) must contain(label))
+        val byNumber = Round.findByContest(contest.getId).map(r => r.number -> r).toMap
+        Seq(1L, 2L, 3L).map(n => shown(byNumber(n))) must_== Seq(("binary", ""), ("comments", ""), ("rated", "5"))
+        form.select("input#maxRate[type=number][min=3][max=20][step=1]").size must_== 1
+        form.select("label[for=maxRate]").text must_== "Rate from 1 to"
         forall(Seq(form, list))(_.text must not(contain("+/-")).and(not(contain("1-0 rating"))))
         // the labels are the message keys', in the page's language
+        options(page(formUrl, "uk")) must_== Seq("Лише коментарі", "Так/Ні", "Оцінка")
         val ukLabels = Seq("Лише коментарі", "Так/Ні", "Оцінка: 1-5")
-        options(page(formUrl, "uk")) must_== ukLabels
         forall(ukLabels)(label => cells(page(listUrl, "uk")) must contain(label))
       }
     }
@@ -188,7 +197,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val (contest, admin, round) = fixture()
         val jurors = User.findRoundJurors(round.getId).map(_.getId)
         val result = route(app, saveNewRound(contest.getId, jurors, java.util.UUID.randomUUID().toString, admin,
-          Seq("rates" -> "5", "averageRule" -> "sum", "worstMarkShown" -> "true", "worstMark" -> "true",
+          Seq("voteType" -> "rated", "maxRate" -> "5", "averageRule" -> "sum", "worstMarkShown" -> "true", "worstMark" -> "true",
             "previousRound[0]" -> round.getId.toString, "topImages" -> "0"))).get
         val doc = org.jsoup.Jsoup.parse(contentAsString(result))
         (status(result) === BAD_REQUEST) and (doc.select("input[name=averageRule]").attr("value") === "sum") and
@@ -519,8 +528,10 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         // no Tom Select for them: only the hidden jurors' select is a visible-to-script multiple one
         doc.select("select[multiple]:not([data-wlx-locked])").asScala.map(_.id).toSeq === Seq("jurors")
 
-        (doc.getElementById("rates").hasClass("wlx-locked") must beTrue) and
-          (doc.select("#rates_help").text must startWith("The rating type can be changed only while")) and
+        (doc.getElementById("voteType").hasClass("wlx-locked") must beTrue) and
+          (doc.select("#voteType_help").text must startWith("The rating type can be changed only while")) and
+          (doc.getElementById("maxRate").hasClass("wlx-locked") must beTrue) and
+          (doc.getElementById("maxRate").hasAttr("readonly") must beTrue) and
           (doc.getElementById("distribution").hasClass("wlx-locked") must beTrue) and
           (doc.select("#distribution_help").text must contain("jurors page"))
         // a round without jurors: "Distribute new files" locked, with its reason
@@ -540,10 +551,11 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         round.inReview must beTrue
         val doc = editPage(app, contest, admin, round)
         doc.select("#round-reapply-help").size === 1
-        doc.select("#round-filters-locked, #rates_help, [data-wlx-locked], [id$=_locked]").size === 0
+        doc.select("#round-filters-locked, #voteType_help, [data-wlx-locked], [id$=_locked]").size === 0
         lockedIn(doc, "#collapseImageFiltering") must beEmpty
         doc.getElementById("previousRound").hasAttr("disabled") must beFalse
-        doc.getElementById("rates").hasAttr("disabled") must beFalse
+        (doc.getElementById("voteType").hasAttr("disabled") must beFalse) and
+          (doc.getElementById("maxRate").hasAttr("readonly") must beFalse)
       }
     }
 
@@ -613,7 +625,8 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val savedLegacy = saveSent(legacyPage, admin, "Legacy, renamed", voted)
         (sections(votedPage) === none) and (sections(legacyPage) === none) and
           // the rest of the form as before: the rating shown, fixed
-          (votedPage.select("select#rates[disabled] option[selected]").attr("value") === "1") and
+          (votedPage.select("select#voteType[disabled] option[selected]").attr("value") === "binary") and
+          (votedPage.select("input[type=hidden][name=voteType]").attr("value") === "binary") and
           (status(savedVoted) === SEE_OTHER) and (flash(savedVoted).get("error") must beNone) and
           (status(savedLegacy) === SEE_OTHER) and (flash(savedLegacy).get("error") must beNone) and
           (roundDao.findById(voted.getId).map(r => (r.name, r.worstMark)) must beSome((Some("Voted, renamed"), false))) and

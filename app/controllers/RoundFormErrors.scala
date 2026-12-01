@@ -103,7 +103,9 @@ object RoundFormErrors {
     case "sourceMode"        => Some("round.source.heading")
     case "sourceFileList"    => Some("round.source.list.input")
     case "distribution"      => Some("file.distribution")
-    case "rates"             => Some("rating.type")
+    // the vote type and a rating's highest rate (RatingChoice); an older client's `rates`, at the vote type
+    case "voteType" | "rates" => Some("round.vote.type")
+    case "maxRate"           => Some("round.max.rate")
     case "averageRule"       => Some("round.average.rule")
     case "worstMark"         => Some("round.worst.mark")
     case "criteria"          => Some("criteria")
@@ -121,6 +123,7 @@ object RoundFormErrors {
     case "worstMark"                          => Some("round-worst-mark")
     // the threshold has no field of its own: it is the cut control's (round/edit/topN)
     case "minAvgRate"                         => Some("topImages_field")
+    case "rates"                              => Some("voteType_field")
     case f if labelKeyKnown(f)                => Some(f + "_field")
     case _                                    => None
   }

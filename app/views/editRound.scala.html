@@ -338,18 +338,15 @@
                         }
 
                         @if(newRound) {
-                            <input type="hidden" id="rates" name="rates" value="@editRoundForm("rates").value.getOrElse("1")" />
+                            @* the rating is chosen on the jurors form (yes/no until then, or a prefilled round's) *@
+                            <input type="hidden" id="voteType" name="voteType" value="@editRoundForm("voteType").value.getOrElse(controllers.RatingChoice.YesNo)" />
+                            @for(max <- editRoundForm("maxRate").value) {
+                                <input type="hidden" id="maxRate" name="maxRate" value="@max" />
+                            }
                             <input type="hidden" name="averageRule" value="@editRoundForm("averageRule").value.getOrElse(org.intracer.wmua.AverageRule.Default.param)" />
                         } else {
                         @* locked unless the round is being set up (#184), with its reason *@
-                        @defining(noEdit && !ratesEditable) { ratesLocked =>
-                        @bs.select(
-                            editRoundForm("rates"),
-                            Round.rates.map(x => (x.id.toString, views.RatingType.label(x))),
-                            Symbol("_label") -> Messages("rating.type"),
-                            Symbol("_help") -> (if (ratesLocked) Messages("round.rates.locked.help") else ""),
-                            Symbol("readonly") -> ratesLocked, Symbol("_locked") -> ratesLocked)
-                        }
+                        @round.edit.ratingChoice(editRoundForm, locked = noEdit && !ratesEditable)
 
                         @* how a rated round scores its files (V90, AverageRule): editable on an existing
                            round too, as it changes only how results are shown; a next round's distribution

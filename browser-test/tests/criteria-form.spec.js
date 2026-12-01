@@ -1,5 +1,5 @@
 // Criteria controls on the Jurors step: rating-dependent visibility, keyboard interaction,
-// the catalogue link and the form without JavaScript. Each test creates a round held in review.
+// the catalogue link and the form without JavaScript; the vote type and the highest rate's box (2026-12-01). Each test creates a round held in review.
 import { test, expect } from '../lib/fixtures.js';
 import { signIn } from '../lib/actions.js';
 
@@ -19,13 +19,14 @@ test.describe(() => {
     const roundId = new URL(page.url()).pathname.split('/')[3];
     await expect(async () => {
       await page.goto(`/admin/rounds/${roundId}/jurors`);
-      await expect(page.locator('select#rates')).toBeVisible({ timeout: 1_000 });
+      await expect(page.locator('select#voteType')).toBeVisible({ timeout: 1_000 });
     }).toPass({ timeout: 90_000, intervals: [500, 1000, 2000] });
   }
 
   async function openCriteria(page, fixture) {
     await openJurors(page, fixture);
-    await page.locator('#rates').selectOption('10');
+    await page.getByLabel('Vote type').selectOption('rated');
+    await page.getByLabel('Rate from 1 to').fill('10');
     const heading = page.locator('#headingCriteria a.wlx-card-toggle');
     if ((await heading.getAttribute('aria-expanded')) !== 'true') await heading.click();
     await expect(page.locator('#collapseCriteria')).toHaveClass(/\bshow\b/);
@@ -45,7 +46,8 @@ test.describe(() => {
     await catalogue.close();
     await expect(page).toHaveURL((url) => /\/jurors$/.test(url.pathname));
     await expect(page.locator('#criteria_0')).toHaveValue(criterion);
-    await expect(page.locator('#rates')).toHaveValue('10');
+    await expect(page.locator('#voteType')).toHaveValue('rated');
+    await expect(page.locator('#maxRate')).toHaveValue('10');
   });
 
   test('start with "Add criteria" only; add, choose and remove criteria, the focus following', { tag: '@A-01' }, async ({ page, fixture }) => {
@@ -103,8 +105,57 @@ test.describe(() => {
     await expect(page.locator('#criteria-add-row')).toBeHidden();
   });
 
+  test('the highest rate shows for Rating only, with the criteria and the worst mark, and is saved', { tag: '@A-01' }, async ({ page, fixture }) => {
+    await openJurors(page, fixture);
+    const voteType = page.getByLabel('Vote type');
+    const max = page.getByRole('spinbutton', { name: 'Rate from 1 to' });
+    // a new round is yes/no: no box, no criteria, no worst mark
+    await expect(voteType).toHaveValue('binary');
+    await expect(max).toBeHidden();
+    await expect(page.locator('#round-criteria')).toBeHidden();
+    await expect(page.locator('#round-worst-mark')).toBeHidden();
+    await voteType.selectOption('rated');
+    await expect(max).toBeVisible();
+    await expect(max).toHaveAttribute('min', '3');
+    await expect(max).toHaveAttribute('max', '20');
+    await expect(max).toHaveAccessibleDescription(/A number from 3 to 20/);
+    await expect(page.locator('#round-criteria')).toBeVisible();
+    await expect(page.locator('#round-worst-mark')).toBeVisible();
+    // the browser's stepper: from empty to the minimum, then up
+    await max.focus();
+    await page.keyboard.press('ArrowUp');
+    await expect(max).toHaveValue('3');
+    await page.keyboard.press('ArrowUp');
+    await expect(max).toHaveValue('4');
+    await voteType.selectOption('comments');
+    await expect(max).toBeHidden();
+    await expect(page.locator('#round-criteria')).toBeHidden();
+    await voteType.selectOption('rated');
+    // outside 3 to 20: the browser's own check (the server refuses it too, RatingChoice)
+    await max.fill('21');
+    expect(await max.evaluate((el) => el.validity.rangeOverflow)).toBe(true);
+    await max.fill('12');
+    expect(await max.evaluate((el) => el.validity.valid)).toBe(true);
+    // what Distribute posts (not sent here: it would give the shared fixture's jurors a round)
+    const sent = () => page.locator('#round-jurors-form').evaluate((form) => {
+      const data = new FormData(form);
+      return [data.getAll('voteType'), data.getAll('maxRate')];
+    });
+    expect(await sent()).toEqual([['rated'], ['12']]);
+    await voteType.selectOption('binary');
+    expect(await sent()).toEqual([['binary'], []]);
+  });
+
   test.describe('without script', () => {
     test.use({ javaScriptEnabled: false });
+
+    test('show the highest rate's box for every vote type, saying it is for Rating', { tag: '@A-01' }, async ({ page, fixture }) => {
+      await openJurors(page, fixture);
+      await expect(page.getByLabel('Vote type')).toHaveValue('binary');
+      const max = page.getByRole('spinbutton', { name: 'Rate from 1 to' });
+      await expect(max).toBeVisible();
+      await expect(max).toHaveAccessibleDescription('A number from 3 to 20, for the vote type Rating only.');
+    });
 
     test('show all ten selects and no add button', { tag: '@A-01' }, async ({ page, fixture }) => {
       await openJurors(page, fixture);

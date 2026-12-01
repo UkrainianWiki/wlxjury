@@ -193,8 +193,8 @@ describe("a new round's criteria", () => {
     function criteriaPage(ratesDisabled = false) {
         document.body.innerHTML = `
           <form id="round-form">
-            <select id="rates" name="rates"${ratesDisabled ? " disabled" : ""}>
-              <option value="0">Comments only</option><option value="1">Yes/No</option><option value="10">1-10</option>
+            <select id="voteType" name="voteType"${ratesDisabled ? " disabled" : ""}>
+              <option value="comments">Comments only</option><option value="binary">Yes/No</option><option value="rated">Rating</option>
             </select>
             <div id="round-criteria">
               <select name="criteria[0]"><option value=""></option><option value="6" selected>Technical quality</option></select>
@@ -205,29 +205,101 @@ describe("a new round's criteria", () => {
     const box = () => document.getElementById("round-criteria");
     const disabled = () => Array.from(box().querySelectorAll("select"), s => s.disabled);
     const choose = value => {
-        const rates = document.getElementById("rates");
-        rates.value = value;
-        rates.dispatchEvent(new Event("change"));
+        const voteType = document.getElementById("voteType");
+        voteType.value = value;
+        voteType.dispatchEvent(new Event("change"));
     };
 
     test("are shown and sent for a rated rating only", () => {
         criteriaPage();
-        document.getElementById("rates").value = "1";
+        document.getElementById("voteType").value = "binary";
         init(document);
         expect([box().hidden, disabled()]).toEqual([true, [true, true]]);
-        choose("10");
+        choose("rated");
         expect([box().hidden, disabled()]).toEqual([false, [false, false]]);
         expect(new FormData(document.getElementById("round-form")).getAll("criteria[0]")).toEqual(["6"]);
-        choose("0");
+        choose("comments");
         expect([box().hidden, disabled()]).toEqual([true, [true, true]]);
         expect(new FormData(document.getElementById("round-form")).has("criteria[0]")).toBe(false);
     });
 
     test("stay as they are in an existing round, whose rating is fixed", () => {
         criteriaPage(true);
-        document.getElementById("rates").value = "1";
+        document.getElementById("voteType").value = "binary";
         init(document);
         expect([box().hidden, disabled()]).toEqual([false, [false, false]]);
+    });
+});
+
+describe("the vote type and the highest rate (2026-12-01)", () => {
+    // as round/edit/ratingChoice renders them (bs.select, bs.inputType): the box's row is #maxRate_field
+    function ratingPage({ voteType = "binary", max = "", locked = false, criteria = true } = {}) {
+        const option = (value, text) => `<option value="${value}"${value === voteType ? " selected" : ""}>${text}</option>`;
+        document.body.innerHTML = `
+          <form id="round-form">
+            <div class="row mb-3" id="voteType_field">
+              <select id="voteType" name="voteType"${locked ? " disabled" : ""}>
+                ${option("comments", "Comments only")}${option("binary", "Yes/No")}${option("rated", "Rating")}
+              </select>
+              ${locked ? `<input type="hidden" name="voteType" value="${voteType}">` : ""}
+            </div>
+            <div class="row mb-3" id="maxRate_field">
+              <input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1" value="${max}"${locked ? " readonly" : ""}
+                aria-describedby="maxRate_help">
+              <div class="form-text" id="maxRate_help">A number from 3 to 20, for the vote type Rating only.</div>
+            </div>
+            ${criteria ? `<div id="round-criteria"><select name="criteria[0]"><option value=""></option><option value="6">Technical quality</option></select></div>
+            <div id="round-worst-mark"><input type="hidden" name="worstMarkShown" value="true">
+              <input type="checkbox" id="worstMark" name="worstMark" value="true"></div>` : ""}
+          </form>`;
+        init(document);
+    }
+    const row = () => document.getElementById("maxRate_field");
+    const max = () => document.getElementById("maxRate");
+    const sent = () => new FormData(document.getElementById("round-form"));
+    const choose = value => {
+        const voteType = document.getElementById("voteType");
+        voteType.value = value;
+        voteType.dispatchEvent(new Event("change"));
+    };
+    const hiddenParts = () => ["round-criteria", "round-worst-mark"].map(id => document.getElementById(id).hidden);
+
+    test.each([["comments"], ["binary"]])("the box is hidden and not sent for %s, with the criteria and the worst mark", voteType => {
+        ratingPage({ voteType, max: "7" });
+        expect([row().hidden, max().disabled, sent().has("maxRate")]).toEqual([true, true, false]);
+        expect(hiddenParts()).toEqual([true, true]);
+    });
+
+    test("the box is shown and sent for Rating, with the criteria and the worst mark", () => {
+        ratingPage({ voteType: "rated", max: "7" });
+        expect([row().hidden, max().disabled, sent().get("maxRate"), sent().get("voteType")]).toEqual([false, false, "7", "rated"]);
+        expect(hiddenParts()).toEqual([false, false]);
+    });
+
+    test("follows the vote type as it changes, keeping the typed maximum", () => {
+        ratingPage();
+        choose("rated");
+        max().value = "12";
+        expect([row().hidden, sent().get("maxRate")]).toEqual([false, "12"]);
+        expect(hiddenParts()).toEqual([false, false]);
+        choose("comments");
+        expect([row().hidden, sent().has("maxRate"), max().value]).toEqual([true, false, "12"]);
+        expect(hiddenParts()).toEqual([true, true]);
+        choose("rated");
+        expect([row().hidden, sent().get("maxRate")]).toEqual([false, "12"]);
+    });
+
+    test("a locked rating posts its stored values; its box is hidden for another vote type, never disabled", () => {
+        ratingPage({ voteType: "rated", max: "5", locked: true });
+        expect([row().hidden, sent().getAll("voteType"), sent().get("maxRate")]).toEqual([false, ["rated"], "5"]);
+        ratingPage({ voteType: "binary", locked: true, criteria: false });
+        expect([row().hidden, max().disabled, sent().getAll("voteType")]).toEqual([true, false, ["binary"]]);
+    });
+
+    test("a new round's hidden vote type (no box on the page) leaves the page alone", () => {
+        document.body.innerHTML = `<form id="round-form"><input type="hidden" id="voteType" name="voteType" value="binary"></form>`;
+        expect(() => init(document)).not.toThrow();
+        expect(new FormData(document.getElementById("round-form")).get("voteType")).toBe("binary");
     });
 });
 
@@ -290,7 +362,7 @@ describe("the criteria selects", () => {
               </div>`).join("");
         document.body.innerHTML = `
           <form id="round-form">
-            <select id="rates" name="rates"><option value="1">Yes/No</option><option value="10" selected>1-10</option></select>
+            <select id="voteType" name="voteType"><option value="binary">Yes/No</option><option value="rated" selected>Rating</option></select>
             <div id="round-worst-mark"><input type="checkbox" id="worstMark" name="worstMark" value="true"></div>
             <div id="round-criteria">
               <div id="round-criteria-selects" data-remove-label="Remove criterion $X">${selects}</div>
@@ -395,9 +467,9 @@ describe("the criteria selects", () => {
 
     test("a yes/no rating still hides and disables the whole section", () => {
         slotsPage(["6"]);
-        const rates = document.getElementById("rates");
-        rates.value = "1";
-        rates.dispatchEvent(new Event("change"));
+        const voteType = document.getElementById("voteType");
+        voteType.value = "binary";
+        voteType.dispatchEvent(new Event("change"));
         expect(document.getElementById("round-criteria").hidden).toBe(true);
         expect(sent().has("criteria[0]")).toBe(false);
     });

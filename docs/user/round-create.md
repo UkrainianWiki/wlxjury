@@ -21,7 +21,7 @@ Press **Add round**. The page **Create round** has these parts, from the top:
 - **Leave out conflicts of interest**: see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts).
 - **Add extra files**: a list of files to add, see [Adding files by name](round-files.md#a-add-files).
 
-The round's **Rating type**, **File score**, **Criteria** and **Worst mark** are not on this form:
+The round's rating type (**Vote type** and **Rate from 1 to**), **File score**, **Criteria** and **Worst mark** are not on this form:
 they are chosen with the jurors, on the round's jurors form (step 3, [Choosing the
 jurors](round-jurors.md#a-round-jurors)).
 

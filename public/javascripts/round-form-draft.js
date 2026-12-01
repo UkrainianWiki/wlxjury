@@ -8,7 +8,7 @@
     'name', 'trackLabel', 'directions', 'coordinatorNote', 'deadline', 'sourceMode', 'sourceFileList', 'previousRound', 'excludeRounds', 'minJurors', 'rejectionFilter',
     'topBinaryOrder', 'mediaType', 'categoryCombine', 'source', 'excludeCategory', 'regions',
     'monumentIds', 'minMpx', 'minSize', 'specialNomination', 'excludeCoi', 'fileList', 'jurors',
-    'distribution', 'rates', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting',
+    'distribution', 'voteType', 'maxRate', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting',
     // R6a: "Also add these files to the contest's files" beside File list and Add extra files, and the CSV
     // file: choosing one marks the form changed, but a file can't be restored (only its name is kept, and
     // the restored form shows its data-round-draft-file-again hint: choose the file again)

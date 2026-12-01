@@ -11,6 +11,7 @@ import scalikejdbc._
 import services.TestRoundServices
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** A round held in review without jurors (P3) and its filters re-applied (P3-5), through the pages:
   * the round form creates one (an older page's "Distribute as soon as the images are ready" ignored);
@@ -110,11 +111,17 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         val edit = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId")))
         val page = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
-          "jurors[0]" -> jurors.head.getId.toString, "distribution" -> "0", "rates" -> "5", "averageRule" -> "sum")
+          "jurors[0]" -> jurors.head.getId.toString, "distribution" -> "0", "voteType" -> "rated", "maxRate" -> "5",
+          "averageRule" -> "sum")
         val resultStatus = status(result)
         val saved = Round.findById(round.getId).get
-        (edit.select("select#rates, select#averageRule").size === 0) and
-          (page.select("#round-jurors-form select#rates, #round-jurors-form select#averageRule").size === 2) and
+        (edit.select("select#voteType, input#maxRate[type=number], select#averageRule").size === 0) and
+          (page.select("#round-jurors-form select#voteType, #round-jurors-form input#maxRate[type=number], " +
+            "#round-jurors-form select#averageRule").size === 3) and
+          // the round's yes/no rating as the form shows it: the vote type, an empty box
+          (page.select("select#voteType option[selected]").attr("value") === "binary") and
+          (page.select("input#maxRate").attr("value") === "") and
+          (page.select("label[for=maxRate]").text === "Rate from 1 to") and
           (resultStatus === SEE_OTHER) and (flash(result).get("success") must beSome) and
           (saved.rates.id === 5) and (saved.averageRule.param === "sum")
       }(Map("jobs.mode" -> "inline"))
@@ -225,6 +232,60 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         (status(result) === SEE_OTHER) and (flash(result).get("error") must beSome) and
           (Round.findById(round.getId).get.rates.id === 5) and (roundUsers(round.getId) must beEmpty)
       }(Map("jobs.mode" -> "inline"))
+    }
+
+    "refuse a rating without a maximum or outside 3 to 20: the form again, said at the box, the round unchanged (2026-12-01)" in {
+      testDbAppWith() { app =>
+        val (round, jurors) = setUp()
+        forall(Seq(Seq.empty[(String, String)], Seq("maxRate" -> "21"), Seq("maxRate" -> "2"))) { max =>
+          val result = post(app, "admin@example.com", distribute(round.getId), (Seq("jurorsShown" -> "true",
+            "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated", "averageRule" -> "sum") ++ max): _*)
+          val page = org.jsoup.Jsoup.parse(contentAsString(result))
+          val box = page.select("#round-jurors-form input#maxRate")
+          val error = if (max.isEmpty) "Enter the highest rate of the rating, a number from 3 to 20."
+            else "The highest rate must be a whole number from 3 to 20."
+          val saved = Round.findById(round.getId).get
+          (status(result) === BAD_REQUEST) and (page.select("#maxRate_error_0").text === error) and
+            (box.attr("aria-describedby").split(" ").toSeq must contain("maxRate_help", "maxRate_error_0")) and
+            (box.attr("aria-invalid") === "true") and (box.attr("value") === max.headOption.fold("")(_._2)) and
+            // the posted choices kept: the vote type, the juror picked, the score rule
+            (page.select("select#voteType option[selected]").attr("value") === "rated") and
+            (page.select("select#jurors option[selected]").asScala.map(_.attr("value")).toSeq === Seq(jurors.head.getId.toString)) and
+            (page.select("select#averageRule option[selected]").attr("value") === "sum") and
+            (saved.rates === round.rates) and (saved.averageRule === round.averageRule) and
+            (roundUsers(round.getId) must beEmpty) and (saved.inReview must beTrue)
+        }
+      }(Map("jobs.mode" -> "inline"))
+    }
+
+    "save each vote type and maximum on the jurors form (2026-12-01)" in {
+      testDbAppWith() { app =>
+        forall(Seq(Seq("voteType" -> "comments") -> 0, Seq("voteType" -> "binary", "maxRate" -> "9") -> 1,
+            Seq("voteType" -> "rated", "maxRate" -> "3") -> 3, Seq("voteType" -> "rated", "maxRate" -> "20") -> 20)) {
+          case (fields, rates) =>
+            SharedTestDb.truncateAll()
+            val (round, jurors) = setUp()
+            val result = post(app, "admin@example.com", distribute(round.getId),
+              (Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString) ++ fields): _*)
+            (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome) and
+              (Round.findById(round.getId).get.rates.id === rates)
+        }
+      }(Map("jobs.mode" -> "inline"))
+    }
+
+    "show a locked rating read only on the jurors form, its stored values posted (2026-12-01)" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        DB.localTx { implicit session => Round.updateRates(round.getId, Round.ratesById(7)) }
+        roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
+        val page = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+        val box = page.select("#round-jurors-form input#maxRate")
+        (page.select("#round-jurors-form select#voteType[disabled] option[selected]").attr("value") === "rated") and
+          (page.select("#round-jurors-form input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
+          (box.attr("value") === "7") and (box.hasAttr("readonly") must beTrue) and (box.hasAttr("disabled") must beFalse) and
+          (box.hasClass("wlx-locked") must beTrue) and
+          (page.select("#voteType_help").text must startWith("The rating type can be changed only while"))
+      }
     }
 
     "reject invalid rating settings and leave the round unchanged" in {

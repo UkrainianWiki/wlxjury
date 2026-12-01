@@ -1,0 +1,18 @@
+@(form: Form[_], locked: Boolean)(implicit layout: views.html.bs.Layout, messages: Messages)
+@* A round's rating as the round form and the jurors form choose it (controllers.RatingChoice, the maintainer's decision of
+   2026-12-01): the vote type (Comments only, Yes/No, Rating) and, for a rating, its highest rate in a number box, "Rate
+   from 1 to N". The server maps the two to the stored rating and back. round-form.js shows the box for Rating only;
+   without scripts it is always shown, its help saying it is for a rating. `locked`: the rating can't change (votes, a
+   job, a later round taking the files): the select read only, posting its value in a hidden input (bs.select), the box
+   read only, which posts its own; the server keeps the stored rating then anyway. *@
+@bs.select(form(controllers.RatingChoice.VoteTypeField),
+    controllers.RatingChoice.VoteTypes.map { case (value, key) => (value, messages(key)) },
+    Symbol("_label") -> messages("round.vote.type"),
+    Symbol("_help") -> (if (locked) messages("round.rates.locked.help") else ""),
+    Symbol("readonly") -> locked, Symbol("_locked") -> locked)
+@bs.inputType("number", form(controllers.RatingChoice.MaxRateField),
+    Symbol("_label") -> messages("round.max.rate"),
+    Symbol("_help") -> messages("round.max.rate.help", controllers.RatingChoice.MinMax, controllers.RatingChoice.MaxMax),
+    Symbol("min") -> controllers.RatingChoice.MinMax, Symbol("max") -> controllers.RatingChoice.MaxMax, Symbol("step") -> 1,
+    Symbol("class") -> "wlx-max-rate",
+    Symbol("readonly") -> locked, Symbol("_locked") -> locked)

@@ -4,7 +4,7 @@ import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, MonumentJdbc, Round, RoundIma
 import modules.BlockingExecutionContext
 import org.intracer.wmua.{CommentJdbc, ContestJury}
 import play.api.data.Form
-import play.api.data.Forms.{boolean, mapping, number, optional, seq, text}
+import play.api.data.Forms.{boolean, mapping, number, of, optional, seq, text}
 import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
@@ -288,12 +288,20 @@ class RoundReviewController @Inject() (
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
           // the jurors as picked (the picker shown: none picked is refused as no jurors), else the round's
-          val bound = distributeForm.bindFromRequest().fold(_ => None, Some(_))
+          val posted = distributeForm.bindFromRequest()
+          val bound = posted.fold(_ => None, Some(_))
           val choice = bound.getOrElse(DistributeChoice())
           val toReview = Redirect(routes.RoundReviewController.review(round.getId))
           // a refusal: always the jurors form, which says why (with or without the picker)
           val back = Redirect(routes.RoundReviewController.jurors(round.getId, 0))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+          // the vote type or the highest rate refused (RatingChoice), while they can be chosen: the form again, as
+          // posted, each error at its field
+          else if (bound.isEmpty && posted.errors.exists(RatingChoice.isRatingError))
+            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round)(messages))
+              .filter(v => v.ready && v.ratesEditable)
+              .fold(back.flashing("error" -> messages("error.invalid")))(v =>
+                BadRequest(views.html.round.jurorsForm(user, v.copy(form = posted))))
           else if (bound.isEmpty) back.flashing("error" -> messages("error.invalid"))
           // no file matched: nothing to give out (the pages show Distribute disabled, RoundNextStep)
           else if (RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round))
@@ -387,7 +395,9 @@ object RoundReviewController {
     "confirmPrevChanged" -> boolean,
     // the round's jurors as the page showed them (RoundService.jurySignature)
     "jury" -> optional(text(maxLength = 20000)),
-    "rates" -> optional(number).verifying("error.invalid", _.forall(Round.ratesById.contains)),
+    // the vote type and a rating's highest rate (`voteType`, `maxRate`), or an older client's `rates`: the rates id;
+    // none keeps the round's
+    "" -> of(RatingChoice.optional),
     "averageRule" -> optional(text).verifying("error.invalid", _.forall(org.intracer.wmua.AverageRule.parse(_).isDefined)),
     "criteria" -> seq(text).verifying("error.invalid", _.size <= org.intracer.wmua.Criterion.MaxEntries),
     "criteriaShown" -> boolean,

@@ -514,7 +514,8 @@ object EditRound {
       // absent when no juror is chosen (round-form.js disables the select, which then sends nothing):
       // each file to all jurors, the only choice then
       "distribution" -> default(number, 0),
-      "rates" -> number,
+      // the vote type and a rating's highest rate (`voteType`, `maxRate`), or an older client's `rates`: the rates id
+      "" -> of(RatingChoice.required),
       "fileList" -> optional(text),
       "minMpx" -> text,
       "previousRound" -> seq(text),

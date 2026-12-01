@@ -1128,6 +1128,9 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
 /* the round and user forms' Save and Cancel (snippets/submit, snippets/button) */
 .form-action-wide { width: 25%; }
 
+/* a rating's highest rate (round/edit/ratingChoice): a two-digit number box with its steppers, not the column's width */
+.wlx-max-rate { max-inline-size: 7rem; }
+
 /* a table directly in a .row (admin pages, round statistics): in line with the headings above
    it. Bootstrap's gutter padding for a row's children doesn't apply to a table with collapsed
    borders, so the row's negative margin took it to the page's edge */

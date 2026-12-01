@@ -105,11 +105,7 @@
                         } else { @v.roundJurors.map(_.fullname).mkString(", ") }</p>
                     }
                     @for(signature <- v.form("ratingSignature").value) { <input type="hidden" name="ratingSignature" value="@signature" /> }
-                    @bs.select(v.form("rates"),
-                        db.scalikejdbc.Round.rates.map(x => (x.id.toString, views.RatingType.label(x))),
-                        Symbol("_label") -> Messages("rating.type"),
-                        Symbol("_help") -> (if (v.ratesEditable) "" else Messages("round.rates.locked.help")),
-                        Symbol("readonly") -> !v.ratesEditable, Symbol("_locked") -> !v.ratesEditable)
+                    @views.html.round.edit.ratingChoice(v.form, locked = !v.ratesEditable)
                     @bs.select(v.form("averageRule"),
                         org.intracer.wmua.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),
                         Symbol("_label") -> Messages("round.average.rule"),
