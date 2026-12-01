@@ -328,8 +328,9 @@ cut. A file that appeared in two previous rounds counts once.
 
 In **Add extra files**, type or paste file names or Commons addresses, one per line, in **Files to
 add**. The tool adds these files to the round whatever its filters say, except the [upload
-dates](#a-upload-dates): a file outside them is left out and reported. Files already in the
-round are skipped. If a line doesn't name a file, nothing is added and the page lists the lines.
+dates](#a-upload-dates) and, when the round [leaves them out](conflicts.md#a-leave-out-conflicts),
+conflicts of interest: such files are left out and reported. Files already in the round, or
+disqualified from it, are skipped. If a line doesn't name a file, nothing is added and the page lists the lines.
 You can add files this way both when you create a round and later.
 Tick **Also add these files to the contest's files** beside them to add them to the contest's files
 too ([what that does](#a-files-to-contest)).

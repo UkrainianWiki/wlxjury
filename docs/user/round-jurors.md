@@ -90,7 +90,7 @@ more files, **Stop** them, then use **Start and give a fair share…**.
   of the others' unrated files (their own unrated files counted). They can then change their
   earlier votes in the round, as after a plain Start.
 - A running round pauses for a few seconds while the files are given: its jurors see a page saying
-  so ("Reload shortly") and their votes are refused meanwhile; then the round is open again.
+  so ("Reload the page in a minute or two") and their votes are refused meanwhile; then the round is open again.
 - A stopped round stays stopped: its jurors can't vote in it, as before. When it is started again,
   every juror has their share, the new juror too.
 - If the job fails, the round is open or stopped as last set (a Start or Stop pressed meanwhile
