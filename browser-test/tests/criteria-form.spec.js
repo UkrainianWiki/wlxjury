@@ -105,7 +105,7 @@ test.describe(() => {
     await expect(page.locator('#criteria-add-row')).toBeHidden();
   });
 
-  test('the highest rate shows for Rating only, with the criteria and the worst mark, and is saved', { tag: '@A-01' }, async ({ page, fixture }) => {
+  test('the highest rate shows for Rating only, with the criteria and the worst mark, and is sent', { tag: '@A-01' }, async ({ page, fixture }) => {
     await openJurors(page, fixture);
     const voteType = page.getByLabel('Vote type');
     const max = page.getByRole('spinbutton', { name: 'Rate from 1 to' });
@@ -149,7 +149,7 @@ test.describe(() => {
   test.describe('without script', () => {
     test.use({ javaScriptEnabled: false });
 
-    test('show the highest rate's box for every vote type, saying it is for Rating', { tag: '@A-01' }, async ({ page, fixture }) => {
+    test("show the highest rate's box for every vote type, saying it is for Rating", { tag: '@A-01' }, async ({ page, fixture }) => {
       await openJurors(page, fixture);
       await expect(page.getByLabel('Vote type')).toHaveValue('binary');
       const max = page.getByRole('spinbutton', { name: 'Rate from 1 to' });
