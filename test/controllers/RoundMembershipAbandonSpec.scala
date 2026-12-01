@@ -19,8 +19,10 @@ import scala.concurrent.Future
   * another contest's admin, an organizer, a juror, an inactive membership and a series-derived admin (403), signed
   * out sent to sign in, without its CSRF token 403; a job of another kind 404, a running job, one failed before its
   * change was saved and an empty or too long reason refused, nothing written. The Rounds page offers it to root only,
-  * beside such a job only. And a half-applied round's form: its save and its re-apply refused with the key, nothing
-  * saved.
+  * beside such a job only; the entry reads "change of files abandoned" on the round's statistics and in the contest's
+  * change log (review F18). And a half-applied round's form (decision Q2): a change of what its Retry reads (leaving
+  * out conflicts of interest, a re-apply) refused with the key, nothing saved; its name saved, its "Distribute new
+  * files" refused with the key after the save.
   */
 class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
 
@@ -95,10 +97,17 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
         val code = status(result)
         val entry = DB.readOnly(implicit s => sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')), comment, actor_id
           FROM contest_change ORDER BY id DESC LIMIT 1""".map(rs => (rs.stringOpt(1), rs.stringOpt(2), rs.long(3))).single())
+        def page(url: String) = contentAsString(route(app, FakeRequest(GET, url).withSession(Secured.UserName -> "root@example.com",
+          Secured.CurrentContestId -> f.contest.toString).withCSRFToken).get)
+        val stats = page(s"/roundstat/${f.round.getId}")
+        val log = page(s"/admin/contests/${f.contest}/series")
         (half must beSome(id)) and (code === SEE_OTHER) and (jobStatus(id) === JobStatus.Cancelled) and
           (RoundMembershipHandler.stateOf(JobJdbc.findById(id).get).abandonedBy === f.root.id) and
           (RoundMembershipHandler.halfApplied(f.round.getId) must beNone) and
-          (entry must beSome((Some("source_edit_abandoned"), Some("Settings changed by hand"), f.root.getId)))
+          (entry must beSome((Some("source_edit_abandoned"), Some("Settings changed by hand"), f.root.getId))) and
+          (stats must contain(s"Round ${f.round.number}: change of files abandoned by")) and
+          (stats must not(contain("filters re-applied"))) and
+          (log must contain("Round change of files abandoned")) and (log must contain("Settings changed by hand"))
       }
     }
 
@@ -183,25 +192,37 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
 
   "a half-applied round's form" should {
 
-    "refuse its save and its re-apply with the key, saving nothing" in {
+    "refuse a change of what its Retry reads and a re-apply, saving nothing; save its name, refusing its new files" in {
       testDbApp { app =>
         val f = setUp()
         job(f)
         val r = f.round
+        // the form's fields, `extra` replacing those it names
         def save(extra: (String, String)*) = route(app, FakeRequest(POST, "/admin/rounds/save")
           .withFormUrlEncodedBody((Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> "Renamed",
             "contest" -> f.contest.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> r.rates.id.toString,
-            "minMpx" -> "", "minSize" -> "", "mediaType" -> "all") ++ extra): _*)
+            "minMpx" -> "", "minSize" -> "", "mediaType" -> "all").filterNot(b => extra.exists(_._1 == b._1)) ++ extra): _*)
           .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
           .withCSRFToken).get
         val before = changeCount
-        val saved = save()
-        val savedCode = status(saved)
+        val coi = save("excludeCoi" -> "true")
+        val coiCode = status(coi)
         val reapplied = save("reapply" -> "true")
         val reappliedCode = status(reapplied)
-        (savedCode === BAD_REQUEST) and (contentAsString(saved) must contain("is half applied")) and
+        val nothingSaved = (Round.findById(r.getId).map(x => (x.name, x.excludeCoi)) must beSome((Some("Open"), false))) and
+          (changeCount === before)
+        // the name alone: saved, as the directions, note and deadline would be
+        val renamed = save()
+        val renamedCode = status(renamed)
+        val nameSaved = Round.findById(r.getId).flatMap(_.name)
+        // with "Distribute new files": the edit saved, the distribution refused with the key
+        val distributed = save("name" -> "Renamed again", "newImages" -> "true")
+        (coiCode === BAD_REQUEST) and (contentAsString(coi) must contain("is half applied")) and
           (reappliedCode === BAD_REQUEST) and (contentAsString(reapplied) must contain("is half applied")) and
-          (Round.findById(r.getId).flatMap(_.name) must beSome("Open")) and (changeCount === before)
+          nothingSaved and (renamedCode === SEE_OTHER) and (nameSaved must beSome("Renamed")) and
+          (flash(renamed).get("error") must beNone) and (changeCount === before + 1) and
+          (status(distributed) === SEE_OTHER) and (flash(distributed).get("error") must beSome(contain("is half applied"))) and
+          (Round.findById(r.getId).flatMap(_.name) must beSome("Renamed again"))
       }
     }
   }

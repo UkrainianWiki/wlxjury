@@ -848,9 +848,12 @@ class RoundController @Inject() (
               val saved =
                 try Right(WriteTx.write { implicit s =>
                   Round.lock(Seq(roundId))
-                  // not while a change of its files is half applied (R4): its settings stay as that change saved
-                  // them, so that its Retry can finish it (read under the round's lock)
-                  RoundJobGate.requireNotHalfApplied(stored)
+                  // while a change of its files or jurors per file is half applied (R4, R5): only the settings its
+                  // Retry reads are refused, so that it can finish it (decision Q2 of 2026-11-30). Of this save's,
+                  // "Leave out conflicts of interest" (in the settings hash); the name, rating, track, directions,
+                  // note and deadline save normally (read under the round's lock)
+                  if (Round.findById(roundId).exists(_.excludeCoi) != round.excludeCoi)
+                    RoundJobGate.requireNotHalfApplied(stored)
                   RoundChanges.logged(roundId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Edit) {
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
@@ -920,6 +923,11 @@ class RoundController @Inject() (
                     case _ => flashing()
                   }
                 } catch {
+                  // a change of its files or jurors per file half applied (decision Q2): the edit is saved, its
+                  // new files and pasted list are refused with the key
+                  case refused: RoundDistributionHandler.ExcludeRoundsRefused
+                      if RoundJobGate.HalfAppliedKeys(refused.refusal.key) =>
+                    flashing("error" -> messagesApi.preferred(request)(refused.refusal.key, refused.refusal.args: _*))
                   case NonFatal(e) =>
                     failed(Round.findById(roundId).getOrElse(round), "round.distribute.failed",
                       "round.distribute.failed.reference", e, s"Round $roundId: could not start distributing new files",

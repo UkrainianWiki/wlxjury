@@ -481,7 +481,13 @@ class RoundSourcePreviewController @Inject() (
       files = { val found = ImageJdbc.findByPageIds(ids); ids.flatMap(found.get) },
       // every juror's tasks and votes of a file: the page is only for a viewer who sees other jurors' votes (page)
       tasks = if (removals) VoteJdbc.taskCounts(round.getId, ids) else Map.empty,
-      addedHow = if (removals) RoundImageJdbc.addedHowOf(round.getId, ids) else Map.empty
+      addedHow = if (removals) RoundImageJdbc.addedHowOf(round.getId, ids) else Map.empty,
+      // the done apply's files first voted after its check, kept (decision Q1): their titles, the first few
+      votedAfter = applyJob.filter(_.isDone).map { a =>
+        val kept = RoundMembershipHandler.stateOf(a).votedAfter.ids.take(RoundSourcePreviewController.VotedAfterShown)
+        val found = ImageJdbc.findByPageIds(kept)
+        kept.flatMap(found.get)
+      }.getOrElse(Nil)
     )
   }
 }
@@ -490,6 +496,9 @@ object RoundSourcePreviewController {
 
   /** The form's id in `form_refused` lines. */
   val FormId = "round_source"
+
+  /** How many of a done apply's files first voted after its check its result lists (all are counted). */
+  val VotedAfterShown = 50
 
   /** The round form's fields of the File source and the filters: the only ones the POST takes from the request. */
   val FilterKeys: Set[String] = Set("previousRound", "minJurors", "minAvgRate", "source", "excludeCategory",
@@ -691,6 +700,8 @@ object ApplyForm {
   * @param addedHow  a removal tab's files: how each was added (older rows marked)
   * @param againRefused the page shows a refused "Preview again" (of a list preview): its refusal with "Edit source and
   *                  filters…" beside it
+  * @param votedAfter the done apply's files first voted after its check, kept whatever the voted choice (decision Q1):
+  *                  the first [[RoundSourcePreviewController.VotedAfterShown]]
   */
 final case class PreviewView(
     round: Round,
@@ -720,5 +731,6 @@ final case class PreviewView(
     files: Seq[org.intracer.wmua.Image],
     tasks: Map[Long, (Int, Int)],
     addedHow: Map[Long, String],
-    againRefused: Boolean = false
+    againRefused: Boolean = false,
+    votedAfter: Seq[org.intracer.wmua.Image] = Nil
 )
