@@ -214,7 +214,7 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
         finish(stopped, applying)
         (status(stop) === SEE_OTHER) and (redirectLocation(stop) === back) and
           (flash(stop).get("success") must beSome("Round 1 (Round 1) will be stopped when its job ends (a juror is being " +
-            "added). The job finishes its change first.")) and
+            "added). Its jurors see it stopped at once. The job finishes its change first.")) and
           (flash(start).get("success") must beSome("Round 2 (Round 2) will be started when its job ends (a change of its " +
             "files is being applied). Its jurors can't vote until then.")) and
           (flash(stop).get("error") must beNone) and
@@ -275,7 +275,7 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "stop a round at once while a job of its own is queued, not yet holding it, and warn that the job may be refused" in {
+    "stop a round at once while a reassign of it is queued, not yet holding it, and warn that the job may be refused" in {
       testDbApp { implicit app =>
         val f = fixture()
         val open = round(f, 1, open = true)
@@ -294,6 +294,64 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
           (logged(open) === Seq(RoundChanges.Path.Stop -> None, RoundChanges.Path.Start -> None)) and
           // a start says nothing of it
           (flash(start).get(RoundController.WarningFlash) must beNone) and (stored(open)._1 must beTrue)
+      }
+    }
+
+    "say nothing of a queued add, a quorum change or a source apply, which take a stopped round" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val queued = Seq(
+          Json.obj("add" -> f.juror.getId) -> RoundRebalanceHandler.Kind,
+          Json.obj("action" -> RoundRebalanceHandler.Action.Quorum, "from" -> 0, "to" -> 1) -> RoundRebalanceHandler.Kind,
+          Json.obj() -> RoundMembershipHandler.Kind)
+        foreach(queued.zipWithIndex) { case ((params, kind), i) =>
+          val r = round(f, i + 1, open = true)
+          JobJdbc.insert(NewJob(kind, contestId = f.contest.id, subjectType = Some(RoundDistributionHandler.SubjectType),
+            subjectId = r.id, dedupeKey = Some(RoundDistributionHandler.dedupeKey(r.getId)),
+            params = params ++ Json.obj("roundId" -> r.getId)), owner = None)(AutoSession)
+          val stop = setRound(app, Some(f.admin), f, r, active = false)
+          (status(stop) === SEE_OTHER) and (flash(stop).get(RoundController.WarningFlash) aka kind must beNone) and
+            (stored(r)._1 must beFalse)
+        }
+      }
+    }
+
+    "log nothing for a stop of a held round that stays stopped, and keep saying it stays stopped" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val stopped = round(f, 1, open = false)
+        sourceJob(f, stopped)
+        val before = stored(stopped)
+        status(setRound(app, Some(f.admin), f, stopped, active = false))
+        val html = roundsPage(app, f)
+        (logged(stopped) must beEmpty) and (stored(stopped) === before) and
+          (after(html, stopped) === "Will stay stopped when the job ends.")
+      }
+    }
+
+    "read a stop saved during the job only from the contest's newest entries since the job was created" in {
+      testDbApp { implicit app =>
+        val f = fixture()
+        val stopped = round(f, 1, open = false)
+        val paths = Seq(RoundChanges.Path.StartDuringJob, RoundChanges.Path.StopDuringJob)
+        def entry(path: String) = DB.localTx { implicit s =>
+          ContestChangeJdbc.create(f.contest.id, None, f.admin.getId, ContestChangeJdbc.RoundChanged,
+            detail = Json.obj("round" -> stopped.getId, "number" -> 1, "path" -> path))
+        }
+        // before the job: not read
+        entry(RoundChanges.Path.StopDuringJob)
+        Thread.sleep(20) // the job created after it, in another millisecond
+        val job = sourceJob(f, stopped)
+        def latest = ContestChangeJdbc.latestRoundPathSinceJob(f.contest.getId, stopped.getId, paths, job)
+        val none = latest
+        entry(RoundChanges.Path.StopDuringJob)
+        val found = latest
+        // then more of the contest's entries than it reads: its stop beyond them
+        DB.localTx { implicit s =>
+          (1 to ContestChangeJdbc.RecentEntries).foreach(_ => ContestChangeJdbc.create(f.contest.id, None, f.admin.getId,
+            ContestChangeJdbc.RoundChanged, detail = Json.obj("round" -> 99, "number" -> 9, "path" -> RoundChanges.Path.Edit)))
+        }
+        (none must beNone) and (found must beSome(RoundChanges.Path.StopDuringJob)) and (latest must beNone)
       }
     }
 

@@ -38,8 +38,8 @@ object RoundJobHold {
   val AfterStoppedKey = "round.held.after.stopped"
   val AfterStaysStoppedKey = "round.held.after.stays.stopped"
 
-  /** Another job of the round's own queued, not yet holding it, when the round is stopped (the flash's warning): the
-    * round's number and what the job does ([[whatKey]]).
+  /** A reassign of the round queued, not yet holding it, when the round is stopped (the flash's warning,
+    * [[queuedNeedingRunning]]): the round's number and what the job does ([[whatKey]]).
     */
   val QueuedKey = "round.held.queued"
 
@@ -94,12 +94,14 @@ object RoundJobHold {
     }
   }
 
-  /** A job of the round's own queued or running that doesn't hold it yet (not frozen): a Stop applies at once, and the
-    * job, if it needs a running round (a reassign), is refused when it runs, and can be retried (F11).
+  /** A job of the round's own queued or running that doesn't hold it yet (not frozen) and needs a running round: a
+    * reassign ([[RoundRebalanceHandler.reassignRefusal]]; an add, a change of the jurors per file and a source apply
+    * take a stopped round). A Stop applies at once, and such a job is refused when it runs, and can be retried (F11).
     */
-  def queued(round: Round)(implicit session: DBSession = AutoSession): Option[Job] =
+  def queuedNeedingRunning(round: Round)(implicit session: DBSession = AutoSession): Option[Job] =
     round.id.filterNot(Round.isHeldByJob(_)).flatMap(id => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)))
-      .filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind))
+      .filter(j => j.kind == RoundRebalanceHandler.Kind &&
+        RoundRebalanceHandler.actionOf(j) == RoundRebalanceHandler.Action.Reassign)
 
   /** [[of]] for one round, read now. */
   def of(round: Round): Option[RoundJobHold] =

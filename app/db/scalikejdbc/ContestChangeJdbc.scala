@@ -134,18 +134,27 @@ object ContestChangeJdbc {
         .map(extract).list.apply()
     }
 
-  /** The latest round settings entry of round `roundId` with one of `paths`, written since job `jobId` was created:
-    * its path (a start or stop saved while that job holds the round, F11). One read.
+  /** How many of a contest's newest entries [[latestRoundPathSinceJob]] reads: a job holds a round for minutes, and
+    * a start or stop saved meanwhile is among the contest's newest entries; one further back only changes a hint
+    * ("will stay stopped" for "will be stopped").
+    */
+  val RecentEntries = 200
+
+  /** The latest round settings entry of round `roundId` with one of `paths`, written since job `jobId` was created,
+    * among the contest's [[RecentEntries]] newest: its path (a start or stop saved while that job holds the round,
+    * F11). One read, bounded by the `(contest_id, id)` index (the Rounds page reads it for each held, stopped round).
     */
   def latestRoundPathSinceJob(contestId: Long, roundId: Long, paths: Seq[String], jobId: Long)(implicit
       session: DBSession = AutoSession): Option[String] =
     if (paths.isEmpty) None
     else
-      sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) FROM contest_change
-            WHERE contest_id = $contestId AND kind = $RoundChanged AND JSON_EXTRACT(detail, '$$.round') = $roundId
-              AND JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) IN ($paths)
-              AND created_at >= (SELECT created_at FROM job WHERE id = $jobId)
-            ORDER BY id DESC LIMIT 1""".map(_.string(1)).single.apply()
+      sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.path')) FROM
+              (SELECT id, kind, detail, created_at FROM contest_change WHERE contest_id = $contestId
+               ORDER BY id DESC LIMIT $RecentEntries) recent
+            WHERE recent.kind = $RoundChanged AND JSON_EXTRACT(recent.detail, '$$.round') = $roundId
+              AND JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.path')) IN ($paths)
+              AND recent.created_at >= (SELECT created_at FROM job WHERE id = $jobId)
+            ORDER BY recent.id DESC LIMIT 1""".map(_.string(1)).single.apply()
 
   def findBySeries(seriesId: Long, limit: Int)(implicit session: DBSession = AutoSession): Seq[ContestChange] =
     sql"SELECT $columns FROM contest_change WHERE series_id = $seriesId ORDER BY id DESC LIMIT $limit"

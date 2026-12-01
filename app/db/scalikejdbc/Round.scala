@@ -930,7 +930,10 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     }
     val whenJobEnds = for (was <- heldOpen; now <- heldByJob(Seq(id)).get(id) if now != was)
       yield (ActiveWhenJobEndsField, play.api.libs.json.JsBoolean(was), play.api.libs.json.JsBoolean(now))
-    if (jurorChanges.isEmpty || heldOpen.isDefined)
+    // a held round's start or stop that changes nothing it takes when the job ends (a Stop of one that stays stopped)
+    // writes no entry: the Rounds page reads a saved Stop from these entries (RoundJobHold)
+    val logged = if (heldOpen.isDefined) whenJobEnds.isDefined else jurorChanges.isEmpty
+    if (logged)
       for ((_, b) <- before; (round, after) <- RoundChanges.snapshot(id))
         RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), round, after, by, path, actions = whenJobEnds.toSeq)
     // After the update, and read as of then: see ImageJdbc.lockOpenRoundsOf

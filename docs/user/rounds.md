@@ -152,8 +152,9 @@ While a job changes a round's files, the button is still there: **Stop the round
 will be open when the job ends, **Start the round** for one that will be stopped. Your choice is
 recorded at once and applied when the job ends: a message says so, for example "Round 3 (Final)
 will be stopped when its job ends", and the line under the state changes to **Will be stopped when
-the job ends**. The job finishes its change first; its jurors can't vote until it ends. The round's
-change log records the choice as made during the job.
+the job ends**. The job finishes its change first; its jurors can't vote until it ends, and after a
+**Stop the round** they see the round stopped at once. The round's change log records the choice as
+made during the job.
 
 A job that is still waiting to run doesn't hold the round yet: **Stop the round** stops it at once.
 The message then warns that the waiting job, if it needs a started round (reassigning a juror's

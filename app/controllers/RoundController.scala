@@ -1087,9 +1087,9 @@ class RoundController @Inject() (
                       import services.distribution.RoundJobHold
                       val done = Option.when(toConflicts)("success" ->
                         messages(if (selectRound.active) "coi.round.started" else "coi.round.stopped", round.number))
-                      // stopped while a job of its own is queued, not yet holding it: stopped now, and the job, if it
-                      // needs a running round (a reassign), is refused when it runs; said so (F11)
-                      val queued = Option.when(!selectRound.active)(RoundJobHold.queued(round)).flatten.map(j =>
+                      // stopped while a reassign of it is queued, not yet holding it: stopped now, and the reassign,
+                      // which needs a running round, is refused when it runs; said so (F11)
+                      val queued = Option.when(!selectRound.active)(RoundJobHold.queuedNeedingRunning(round)).flatten.map(j =>
                         RoundController.WarningFlash -> messages(RoundJobHold.QueuedKey, round.number, messages(RoundJobHold.whatKey(j))))
                       val flashed = done.toSeq ++ noJuror(round) ++ queued
                       if (flashed.isEmpty) back else back.flashing(flashed: _*)

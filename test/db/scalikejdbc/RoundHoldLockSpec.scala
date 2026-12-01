@@ -60,12 +60,12 @@ class RoundHoldLockSpec extends Specification with TestDb with BeforeAll with Be
         ready.await(30, TimeUnit.SECONDS) must beTrue
         // the Rounds page's Stop of an open round, or Start of a stopped one
         val changing = Future(Round.setActiveOutcome(r, active = !open, None))
-        (LockWaits.lockWait(changing) aka s"open=$open" must_== "LOCK WAIT") and {
-          go.countDown()
-          Await.result(freezing, 30.seconds)
+        // the freeze committed whatever the wait found, so that a failure is reported at once, not after its 30 s
+        val waited = try LockWaits.lockWait(changing) finally go.countDown()
+        Await.result(freezing, 30.seconds)
+        (waited aka s"open=$open" must_== "LOCK WAIT") and
           (Await.result(changing, 30.seconds) aka s"open=$open" must_== Round.StartStop.SavedForJob) and
-            (state(r) === ((false, 1, Some(!open)))) and (Round.isHeldByJob(r) must beTrue)
-        }
+          (state(r) === ((false, 1, Some(!open)))) and (Round.isHeldByJob(r) must beTrue)
       }.reduce(_ and _)
     }
   }
