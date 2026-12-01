@@ -170,6 +170,10 @@
                 <ul class="mb-0">
                     <li><a id="round-source-preview-list-notfound" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.NotFoundLines)">@Messages("round.source.show.notfound")@snippets.count(list.notFound)</a></li>
                     <li><a id="round-source-preview-list-ineligible" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.Ineligible)">@Messages("round.source.show.ineligible")@snippets.count(list.ineligible)</a></li>
+                    @* an entries export's rows not taken (Q8), where there are some *@
+                    @if(list.skipped > 0) {
+                    <li><a id="round-source-preview-list-skipped" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.SkippedLines)">@Messages("round.source.show.skipped")@snippets.count(list.skipped)</a></li>
+                    }
                     <li><a id="round-source-preview-list-all" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.All)">@Messages("round.source.show.all")</a></li>
                 </ul>
             </section>

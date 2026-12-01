@@ -115,15 +115,27 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           multipart(listFields(contest.getId, ""), Some(Array.fill[Byte](FormFileParser.MaxFileBytes.toInt + 10)('a'.toByte)))).get
         val parser = app.injector.instanceOf[FormFileParser]
         val csv = Some("filename\nOne.jpg\n".getBytes(StandardCharsets.UTF_8))
+        val form = s"/admin/rounds/edit?contestId=${contest.getId}"
         parser.inFlight.acquire(FormFileParser.MaxInFlight)
-        val busy = try postMultipart(app, admin, listFields(contest.getId, ""), csv) finally ()
+        // a large body (over the form's 2 MB by its Content-Length) waits for a permit: the 503, with a link back to
+        // the form it came from (a same-host round form only); a small one (within the 2 MB) takes none (review F43)
+        val large = CONTENT_LENGTH -> (RoundSourceController.MaxFormBytes + 1).toString
+        val busy = postMultipart(app, admin, listFields(contest.getId, ""), csv, REFERER -> s"http://localhost$form", large)
         val busyStatus = status(busy)
-        val busyText = Jsoup.parse(contentAsString(busy)).text
+        val busyPage = Jsoup.parse(contentAsString(busy))
+        val elsewhere = Jsoup.parse(contentAsString(postMultipart(app, admin, listFields(contest.getId, ""), csv,
+          REFERER -> s"http://elsewhere.example$form", large)))
+        val body = multipart(listFields(contest.getId, ""), csv)
+        val small = status(postMultipart(app, admin, listFields(contest.getId, ""), csv,
+          CONTENT_LENGTH -> body.length.toString))
         parser.inFlight.release(FormFileParser.MaxInFlight)
         val saved = status(postMultipart(app, admin, listFields(contest.getId, ""), csv))
         (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
-          (busyStatus === SERVICE_UNAVAILABLE) and (busyText must contain(messages("round.form.busy"))) and
-          (saved === SEE_OTHER) and (parser.inFlight.availablePermits() === FormFileParser.MaxInFlight)
+          (busyStatus === SERVICE_UNAVAILABLE) and (busyPage.text must contain(messages("round.form.busy"))) and
+          (busyPage.select(s"a[href='$form']").text === messages("error.back.form")) and
+          (elsewhere.text must not(contain(messages("error.back.form")))) and
+          (small === SEE_OTHER) and (saved === SEE_OTHER) and
+          (parser.inFlight.availablePermits() === FormFileParser.MaxInFlight)
       }
     }
 
@@ -211,6 +223,83 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "refuse lines typed into a kept saved list's box, the list kept, its box read only (review F40)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+          None, 1000, 800)))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
+        DB.localTx(implicit s => services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
+          "list", Some(long)))
+        val reapply = listFields(round.contestId, "File:Typed.jpg").filterNot(_._1 == "number") ++ Seq(
+          "id" -> round.getId.toString, "number" -> round.number.toString, "reapply" -> "true",
+          RoundController.SourceListKeptField -> "true")
+        val refused = postAs(app, admin, reapply)
+        val page = Jsoup.parse(contentAsString(refused))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        (status(refused) === BAD_REQUEST) and (page.text must contain(messages(RoundController.KeptTypedKey))) and
+          (page.select("textarea[name=sourceFileList][readonly]").size === 1) and
+          (page.select("textarea[name=sourceFileList]").text must beEmpty) and
+          (page.select(s"input[name=${RoundController.SourceListKeptField}]").size === 1) and
+          (RoundSourceSnapshot.inputOf(round.getId).map(_.split("\n").length) must beSome(40000))
+      }
+    }
+
+    "take a permit for a body with no usable length or a Transfer-Encoding; refuse one larger than declared (#269)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+          None, 1000, 800)))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val max = RoundSourceController.MaxFormBytes
+        def large(headers: (String, String)*) = FormFileParser.large(FakeRequest(POST, "/").withHeaders(headers: _*), max)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        // a body of about 3 MB that declares 100 bytes: read at most the form's 2 MB on the small path, a 413
+        val lying = postMultipart(app, admin, listFields(contest.getId, ""),
+          Some(("filename\n" + "One.jpg\n" * 400000).getBytes(StandardCharsets.UTF_8)), CONTENT_LENGTH -> "100")
+        def overCap(headers: (String, String)*) = FormFileParser.overCap(FakeRequest(POST, "/").withHeaders(headers: _*), max)
+        (large() must beTrue) and (large(CONTENT_LENGTH -> "abc") must beTrue) and
+          // over the whole cap: a file too large only by a declared length over the fields' limit
+          (overCap() === "") and (overCap(CONTENT_LENGTH -> "abc") === "") and
+          (overCap(CONTENT_LENGTH -> (max + 1).toString) === "") and
+          (overCap(CONTENT_LENGTH -> (13L * 1024 * 1024).toString) === FormFileParser.FileTooLarge) and
+          (large(CONTENT_LENGTH -> "-1") must beTrue) and (large(CONTENT_LENGTH -> (max + 1).toString) must beTrue) and
+          (large(CONTENT_LENGTH -> "100", TRANSFER_ENCODING -> "chunked") must beTrue) and
+          (large(CONTENT_LENGTH -> "100") must beFalse) and (large(CONTENT_LENGTH -> max.toString) must beFalse) and
+          (status(lying) === REQUEST_ENTITY_TOO_LARGE) and (Round.findByContest(contest.getId) must beEmpty) and
+          (Jsoup.parse(contentAsString(lying)).text must contain(messages("round.form.too.large")))
+      }
+    }
+
+    "count a line whose marker is in another case as an ordinary one, in the summary and the filters (#269)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        // a hand-typed line with the marker in upper case, which names no file Commons has: not found, not "not taken"
+        val version = DB.localTx { implicit s =>
+          db.scalikejdbc.RoundWrites.lock(Seq(round.getId))
+          RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list", Some("File:Nope.jpg\tROUND_STATUS=dq"))
+        }
+        DB.autoCommit(implicit s => sql"UPDATE round_source_input SET outcome = 'missing' WHERE source_id = $version".update())
+        val summary = RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId)
+        (summary.map(s => s.notFound -> s.skipped) === Some(1 -> 0)) and
+          (RoundSourceSnapshot.lineCount(version, RoundSourceSnapshot.Show.NotFoundLines) === 1) and
+          (RoundSourceSnapshot.lineCount(version, RoundSourceSnapshot.Show.SkippedLines) === 0)
+      }
+    }
+
+    "say a body over about 12 MB is a file too large, not a typed list (review of #269)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val huge = postMultipart(app, admin, listFields(contest.getId, ""),
+          Some(Array.fill[Byte](13 * 1024 * 1024)('a'.toByte)))
+        (status(huge) === REQUEST_ENTITY_TOO_LARGE) and
+          (Jsoup.parse(contentAsString(huge)).text must contain(messages("round.form.file.too.large"))) and
+          (Round.findByContest(contest.getId) must beEmpty)
+      }
+    }
+
     "show its rows in the list box when another field refuses the form" in {
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
@@ -240,7 +329,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         (refused === FORBIDDEN) and (none must beEmpty) and (status(tooLarge) === REQUEST_ENTITY_TOO_LARGE) and
           (status(pasted) === REQUEST_ENTITY_TOO_LARGE) and
           (Jsoup.parse(contentAsString(pasted)).text must contain(messages("round.form.too.large"))) and
-          (Jsoup.parse(contentAsString(tooLarge)).text must contain(messages("round.form.too.large"))) and
+          (Jsoup.parse(contentAsString(tooLarge)).text must contain(messages("round.form.file.too.large"))) and
           (saved === SEE_OTHER) and (round.map(r => inRound(r.getId)) === Some(Set(101L)))
       }
     }
@@ -309,13 +398,29 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         // the export uploaded as a new round's list: the same files
         status(postMultipart(app, admin, listFields(contest.getId, ""), Some(body.getBytes(StandardCharsets.UTF_8)))) must_== SEE_OTHER
         val again = Round.findByContest(contest.getId).filterNot(_.id == round.id).head
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val againReview = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${again.getId}/review")))
+        val againLines = Jsoup.parse(contentAsString(getAs(app, Some(admin),
+          s"/admin/rounds/source/${DistributionSource.currentList(again.getId).get}")))
         (status(exported) === OK) and (rows.head === RoundSourceController.EntriesHeader.mkString(",")) and
           (rows(1) must startWith(s"'-minus.jpg,1,File:-minus.jpg,in,fill,")) and
           (rows(1) must contain(s",$sourceId,list,1,eligible,,")) and
           (rows(3) must contain(s",$sourceId,list,3,eligible,manual,")) and
           (review.select(s"a[href='$path']").size === 1) and
-          (inRound(again.getId) === Set(1L, 2L, 3L)) and
-          (RoundSourceSnapshot.allLines(DistributionSource.currentList(again.getId).get).map(_.shownOutcome).distinct === Seq("found")) and
+          // only its files `in` the round (Q8): the disqualified one listed as not taken, and why
+          (inRound(again.getId) === Set(1L, 2L)) and
+          (RoundSourceSnapshot.allLines(DistributionSource.currentList(again.getId).get).map(_.shownOutcome) ===
+            Seq("found", "found", "skipped_dq")) and
+          // counted apart from "not found", with its own filter on the lines page
+          (RoundSourceSnapshot.summaries(Seq(again.getId)).get(again.getId).map(s => s.notFound -> s.skipped) ===
+            Some(0 -> 1)) and
+          (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
+            RoundSourceSnapshot.Show.SkippedLines) === 1) and
+          (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
+            RoundSourceSnapshot.Show.NotFoundLines) === 0) and
+          // rendered: the review page's summary and the lines page's tab
+          (againReview.select("#round-review-source").text must contain(messages("round.source.summary.skipped", 1))) and
+          (againLines.select("#round-source-tab-skipped").text === messages("round.source.show.skipped") + " 1") and
           (status(getAs(app, Some(admin), path)) === OK) and
           (status(getAs(app, Some(juror), path)) === NOT_FOUND) and
           (status(getAs(app, Some(outsider), path, other.getId)) === NOT_FOUND) and
@@ -637,9 +742,10 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
     parts.foldLeft(ByteString.empty)(_ ++ _) ++ ByteString(s"--$Boundary--\r\n")
   }
 
-  private def postMultipart(app: Application, user: User, fields: Seq[(String, String)], file: Option[Array[Byte]]) =
+  private def postMultipart(app: Application, user: User, fields: Seq[(String, String)], file: Option[Array[Byte]],
+      headers: (String, String)*) =
     route(app, FakeRequest(POST, "/admin/rounds/save")
-      .withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary")
+      .withHeaders((CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary") +: headers: _*)
       .withSession(Secured.UserName -> user.email).withCSRFToken, multipart(fields, file)).get
 
   /** A browser's url-encoded form post through the release's filters, with the session's CSRF token. */

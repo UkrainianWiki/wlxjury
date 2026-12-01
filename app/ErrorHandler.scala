@@ -45,20 +45,24 @@ class ErrorHandler @Inject() (
     val line = s"client_error method=${request.method} path=${Secured.logPath(request.path)} status=$statusCode " +
       s"message=${Secured.logValue(message)}"
     if (statusCode == NOT_FOUND) logger.debug(line) else logger.warn(line)
+    val roundForm = request.path == controllers.routes.RoundController.saveRound().path
     val messageKey = statusCode match {
       case NOT_FOUND   => "error.not.found"
       case BAD_REQUEST => "error.bad.request"
+      // the round form's CSV file over its 10 MB (review F42)
+      case REQUEST_ENTITY_TOO_LARGE if roundForm && message == controllers.FormFileParser.FileTooLarge =>
+        ErrorHandler.RoundFileTooLargeKey
       // the round form over its limits (R6a): a long list belongs in a CSV file, not the list box
-      case REQUEST_ENTITY_TOO_LARGE if request.path == controllers.routes.RoundController.saveRound().path =>
-        ErrorHandler.RoundFormTooLargeKey
+      case REQUEST_ENTITY_TOO_LARGE if roundForm => ErrorHandler.RoundFormTooLargeKey
       // its CSV file refused while others are read (controllers.FormFileParser.MaxInFlight): try again
-      case SERVICE_UNAVAILABLE if request.path == controllers.routes.RoundController.saveRound().path =>
-        ErrorHandler.RoundFormBusyKey
+      case SERVICE_UNAVAILABLE if roundForm => ErrorHandler.RoundFormBusyKey
       case _           => "error.client"
     }
     Future.successful(securityHeaders(request,
       if (ApiFailure.isApiRequest(request)) Status(statusCode)(Json.obj("error" -> ApiFailure.clientErrorBody(statusCode).error))
-      else Status(statusCode)(views.html.errorPage(sessionUser(request), "error.title", messageKey, Seq(statusCode)))
+      else Status(statusCode)(views.html.errorPage(sessionUser(request), "error.title", messageKey, Seq(statusCode),
+        // the round form's own refusals: a link back to the form it came from (review F43)
+        back = if (roundForm) ErrorHandler.formBack(request) else None))
     ))
   }
 
@@ -96,6 +100,19 @@ object ErrorHandler {
 
   /** The round form's CSV file refused while others are read (controllers.FormFileParser): try again. */
   val RoundFormBusyKey = "round.form.busy"
+
+  /** The round form's CSV file over its 10 MB (controllers.FormFileParser.MaxFileBytes, review F42). */
+  val RoundFileTooLargeKey = "round.form.file.too.large"
+
+  /** The round form a refused save came from, by its `Referer`: only a same-host `/admin/rounds/edit` page, as a
+    * path and query (no host, no other path), for the error page's link back (review F43).
+    */
+  def formBack(request: RequestHeader): Option[String] =
+    request.headers.get(play.api.http.HeaderNames.REFERER)
+      .flatMap(r => scala.util.Try(new java.net.URI(r)).toOption)
+      .filter(u => Option(u.getHost).exists(_.equalsIgnoreCase(request.domain)))
+      .filter(u => Option(u.getRawPath).contains(controllers.routes.RoundController.editRound(None, 0L).url.takeWhile(_ != '?')))
+      .map(u => u.getRawPath + Option(u.getRawQuery).fold("")("?" + _))
 
 
   /** `request`, with no cookies, session or flash where Play's server has none to give: a request
