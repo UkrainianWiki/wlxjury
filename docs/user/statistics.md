@@ -47,7 +47,8 @@ configured yet**.
 
 There is no **Rounds** or **Users** menu for you: those are the admins'. The admins create the
 rounds, give their files to the jurors, start them and stop them; a round being prepared is
-hidden from the jurors until all its files are given.
+hidden from the jurors until all its files are given. Admins also have **Edit round** under the
+row of rounds, which opens the round's form.
 
 <a id="o-statistics"></a>
 ## Statistics
@@ -143,7 +144,7 @@ first, each with the time in UTC. A list shows only when it has entries, and eac
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);
 - **Round 3: source and filters changed by** a name: a change applied with [Edit source and
-  filters](round-files.md#a-edit-source) on a running round, with the reason given for it, as
+  filters](round-files-running.md#a-edit-source) on a running round, with the reason given for it, as
   "Reason: …"; **Round 3: change of files abandoned by** a name: root's **Abandon** of such a
   change, with root's reason; **Round 3: a change of files by** a name **was not applied**: the
   round had changed since its preview;

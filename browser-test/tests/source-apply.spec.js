@@ -1,4 +1,4 @@
-// A running round's source and filters changed (R2b's preview, R4's apply; docs/user/round-files.md, "Changing
+// A running round's source and filters changed (R2b's preview, R4's apply; docs/user/round-files-running.md, "Changing
 // the files of a running round"), as the contest's admin: a round of two monuments set up and distributed to
 // two jurors no other test signs in as; on its review page "Edit source and filters…" opens the source edit
 // form, one monument kept, "Preview the change" lands on the preview page; once the preview's job ends, the

@@ -76,14 +76,14 @@ previous rounds once it is saved). Leave it empty to keep the automatic track.
 - Each label change is recorded and shown under **Changes to this round's settings** on the
   round's statistics.
 
-**"Round … joins rounds of several tracks, so it starts the Main track alone."** The Rounds page
-shows this when the only round on Main is the one where two tracks meet. In the example above,
+**A round where two tracks meet, alone on Main.** When the only round on Main is the one where
+two tracks meet, the main competition's earlier rounds are on other tracks. In the example above,
 Q-00 and Q-01 are the main competition's earlier rounds, but they show as **Quality**. To put them
 on Main, open the first round of the main competition (Q-00) and set its track label to **Main**:
 the rounds created from it follow. All of them follow, side branches included: if Q-00-1, a second
 look at Q-00's files, was also created from Q-00, it joins Main too. To keep such a branch apart,
 give its first round a label of its own (for example "Second look"); the rounds created from it
-follow that label. The notice is only advice: nothing else changes if you leave it.
+follow that label. The label is optional: the Rounds page doesn't ask for it.
 
 **A deleted previous round.** If a round was created from a round that has since been deleted,
 the Rounds page says so under it. The deleted round is not counted when the track is picked; a

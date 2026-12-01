@@ -40,7 +40,7 @@ neither. The rating type and the criteria can change here until the round is dis
 later round already takes its files; then the vote type and the highest rate are shown locked, with the reason under them,
 and the criteria and worst mark are not shown. The file score can change at any time, here and on
 the round form, except while a change of the files, or of the jurors per file, of a round that
-takes this round's files is half applied (see [Changing the files of a running round](round-files.md#a-edit-source)).
+takes this round's files is half applied (see [Changing the files of a running round](round-files-running.md#a-edit-source)).
 
 Nothing is distributed before you press the button. The tool refuses, and says why on the form,
 when no juror is chosen, when a file would go to more jurors than are chosen, when the round's

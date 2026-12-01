@@ -72,7 +72,7 @@ asked again.
 
 - Once the round is distributed, its source and filters can still change: **Edit source and
   filters…** beside the round's source previews the change and applies it, see [Changing the files of
-  a running round](round-files.md#a-edit-source). The page then shows the round's latest change of
+  a running round](round-files-running.md#a-edit-source). The page then shows the round's latest change of
   source and filters (previewed, being applied, applied, failed, cancelled, not applied because the
   round had changed since its preview, or left partly applied and abandoned by root), with **View
   the preview**; a change previewed after it and not applied has a line and a link of its own.

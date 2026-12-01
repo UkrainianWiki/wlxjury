@@ -105,7 +105,10 @@
                         } else { @v.roundJurors.map(_.fullname).mkString(", ") }</p>
                     }
                     @for(signature <- v.form("ratingSignature").value) { <input type="hidden" name="ratingSignature" value="@signature" /> }
-                    @views.html.round.edit.ratingChoice(v.form, locked = !v.ratesEditable)
+                    @* the jurors form's own rule (RoundEditState.rates's comment): its text the round form's *@
+                    @views.html.round.edit.ratingChoice(v.form,
+                        if (v.ratesEditable) controllers.SettingLock.Editable
+                        else controllers.SettingLock.Locked(controllers.RoundEditState.RatesLockedHelpKey))
                     @bs.select(v.form("averageRule"),
                         org.intracer.wmua.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),
                         Symbol("_label") -> Messages("round.average.rule"),

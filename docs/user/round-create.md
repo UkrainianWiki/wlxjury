@@ -107,7 +107,8 @@ What a cancelled or stopped job leaves depends on the step:
 <a id="a-edit-round"></a>
 ## Changing a round
 
-Open the round from the rounds list: its number is a link. On an existing round you can change:
+Open the round from the rounds list (the pencil button beside its number) or with **Edit round**
+on its statistics. On an existing round you can change:
 
 - the round's name;
 - the track label, at any time, see [Tracks](tracks.md#a-tracks);
@@ -125,7 +126,7 @@ its form still changes its source and filters, with **Re-apply filters** ([Revie
 images](round-review.md#a-review)), its rating type, unless a later round already takes its files,
 and its criteria, which lock only once the round is started or has votes. A distributed round's source and filters are changed with **Edit source and
 filters…** beside its source, which previews the change first, see [Changing the files of a running
-round](round-files.md#a-edit-source); on a running or stopped round, the jurors per file's **Change…**
+round](round-files-running.md#a-edit-source); on a running or stopped round, the jurors per file's **Change…**
 opens [their own page](round-jurors.md#a-jurors-per-file). To start over, create another round. The panel **Jurors** shows each
 juror's counts, as the [statistics page](statistics.md#o-statistics) does.
 
