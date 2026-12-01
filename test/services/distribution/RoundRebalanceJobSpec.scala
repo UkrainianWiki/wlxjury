@@ -1423,6 +1423,29 @@ class RoundRebalanceJobSpec extends Specification with TestDb with BeforeAll wit
         (after.values.max - after.values.min must be_<=(1L)) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
+    "save a Stop pressed while it holds the round for its end, run to its end or cancelled meanwhile; logged as during the job [F11]" in {
+      Seq(false, true).map { cancelled =>
+        SharedTestDb.truncateAll()
+        val (_, round0, _, y, admin) = setUp(6)
+        val r = round0.getId
+        val outcomes = mutable.Buffer.empty[Round.StartStop]
+        val h = new TestRebalance(chunkRows = 2)
+        val (service, scheduler) = inline(h)
+        h.afterGive = Some(1 -> (() => {
+          outcomes += Round.setActiveOutcome(r, active = false, admin.id)
+          if (cancelled) scheduler.cancel(sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().get)
+        }))
+        val job = queued(service.add(round0, y.getId, admin, signature(round0)(service)))
+        val paths = sql"""SELECT JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) FROM contest_change
+                          WHERE JSON_EXTRACT(detail, '$$.round') = $r ORDER BY id""".map(_.stringOpt(1)).list()
+        (JobJdbc.findById(job.id).map(_.status) aka s"cancelled=$cancelled" must
+          beSome(if (cancelled) JobStatus.Cancelled else JobStatus.Done)) and
+          (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (roundState(r) aka s"cancelled=$cancelled" must_== StoppedState) and
+          (paths must contain(Some(RoundChanges.Path.StopDuringJob))) and
+          ((cancelled || rows(r, y.getId).size == 6) must beTrue) and (RoundImageInvariants.violations(r) must beEmpty)
+      }.reduce(_ and _)
+    }
+
     "follow a Start or a Stop made while it runs: the round ends as last set, paused for its jurors only if started" in {
       Seq(true, false).map { startedMeanwhile =>
         SharedTestDb.truncateAll()

@@ -785,6 +785,15 @@ class RoundService @Inject() (
     prevRoundIds.foreach(rId => Round.setActiveGuarded(rId, active = false, by))
     Round.setActiveGuarded(round.getId, active = round.active, by)
   }
+
+  /** The Rounds page's Start or Stop of a round ([[Round.setActiveOutcome]]): done, saved for the end of the job of
+    * its own that holds it (F11), or refused (being created, its contest retired).
+    */
+  def startOrStop(roundId: Long, active: Boolean, by: Option[Long]): Round.StartStop = {
+    val outcome = Round.setActiveOutcome(roundId, active, by)
+    logger.info(s"Round $roundId ${if (active) "start" else "stop"}: $outcome")
+    outcome
+  }
 }
 
 object RoundService {

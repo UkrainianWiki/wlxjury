@@ -908,8 +908,11 @@ Deferred by the maintainer (2026-11-16), not rejected. The design kept for then:
   **Revised 2026-11-25 [user]** for adding a juror only (2026-11-25-ui-path-testing.md §5 Q5): "Add
   juror…" and "Start and give a fair share…" are allowed on stopped rounds too. The job freezes and
   releases the stopped round as a running one (`active_before_freeze = 0`), so it stays stopped in
-  every path (done, failed, Cancel, Retry, a restart's takeover) and its jurors keep `round_closed`;
-  the juror added ends active. Both are offered exactly when allowed
+  every path (done, failed, Cancel, Retry, a restart's takeover) and its jurors keep `round_closed`,
+  unless an admin starts it while the job holds it: since the maintainer's decision of 2026-12-01
+  (review finding F11) a Start or Stop pressed while a job of the round holds it is saved in
+  `active_before_freeze` and applied at the job's release, the job going on to its end (a reassign
+  checks "running" only until its own freeze); the juror added ends active. Both are offered exactly when allowed
   (`RoundRebalanceHandler.addOffered` = no `roundRefusal` and no job on the round's key): not on a
   round being set up (`distributing`; the held-in-review exception below stays on its page), frozen
   by another job, legacy, or of a retired contest (which retiring now refuses while a job holds a

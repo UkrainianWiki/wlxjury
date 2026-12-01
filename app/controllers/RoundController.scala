@@ -61,9 +61,6 @@ class RoundController @Inject() (
               rounds,
               RoundImageCounts.get(rounds.flatMap(_.id))(ImageJdbc.imageCountByRounds),
               jobs,
-              editRoundForm,
-              imagesForm.fill(contest.images),
-              selectRoundForm,
               contest,
               // root's all-rounds check: not shown to a contest's admins
               Option.when(user.isRoot)(JobJdbc.latestByDedupeKey(RoundImageCheckHandler.AllDedupeKey)).flatten,
@@ -84,7 +81,9 @@ class RoundController @Inject() (
               // each job's title: its status's label (snippets/jobStatus)
               jobs.values.map(j => j.id -> roundsService.jobTitle(j)).toMap,
               services.distribution.RoundSourceSnapshot.summariesFor(rounds),
-              Option.when(user.isRoot)(JobJdbc.latestByDedupeKey(services.imports.FirstUploadBackfillHandler.Kind)).flatten
+              Option.when(user.isRoot)(JobJdbc.latestByDedupeKey(services.imports.FirstUploadBackfillHandler.Kind)).flatten,
+              // rounds held by a job of their own (F11): their state in place of Start and Stop
+              services.distribution.RoundJobHold.of(rounds, jobs)
             )
           )
         }
@@ -1036,7 +1035,8 @@ class RoundController @Inject() (
 
   /** Starts or stops a round of a contest the user administers: back to the rounds list, or,
     * with `returnTo=conflicts` (the round's conflicts page's "Stop the round"), to that page
-    * with a message. `returnTo` is a fixed word, never a path.
+    * with a message. `returnTo` is a fixed word, never a path. While a job of the round's own holds it, the start or
+    * stop is saved for the job's end, with a message saying so ([[services.distribution.RoundJobHold]], F11).
     */
   def setRound(): EssentialAction = withAuth(rolePermission(User.ADMIN_ROLES, derived = true)) {
     user => implicit request =>
@@ -1056,27 +1056,44 @@ class RoundController @Inject() (
                 def blockedKey(r: Round, block: RoundStartBlock) =
                   RoundStartBlock.refusedKey(block, User.findRoundJurors(r.getId).nonEmpty,
                     RoundStartBlock.reviewFirst(roundsService.distributionJob(r.getId)))
-                // a round not yet distributed isn't started: its own reason, before any change (a crafted
-                // POST too; the Rounds page shows no Start for it)
                 def refusal(r: Round) =
                   if (ContestJuryJdbc.findById(r.contestId).exists(_.retired))
                     messages("round.start.refused.retired", r.number, r.description)
                   else
                     messages(RoundStartBlock.of(r).fold("round.start.refused.changed")(blockedKey(r, _)), r.number, r.description)
+                // started with no active juror (DG10: warned, never refused): nobody can vote in it, now or, saved for
+                // a job's end, then
+                def noJuror(r: Round) = Option.when(selectRound.active && RoundUser.openWithoutActiveJuror(Seq(r)).nonEmpty)(
+                  RoundController.WarningFlash -> messages("round.warning.nojurors.act", r.number))
+                // a round not yet distributed isn't started: its own reason, before any change (a crafted
+                // POST too; the Rounds page shows no Start for it)
                 val blocked = Option.when(selectRound.active)(RoundStartBlock.of(round)).flatten
                 if (blocked.isDefined)
                   back.flashing("error" -> messages(blockedKey(round, blocked.get), round.number, round.description))
-                else if (roundsService.setCurrentRound(Nil, round.copy(active = selectRound.active), user.id)) {
-                  val done = Option.when(toConflicts)("success" ->
-                    messages(if (selectRound.active) "coi.round.started" else "coi.round.stopped", round.number))
-                  // started with no active juror (DG10: warned, never refused): nobody can vote in it
-                  val noJuror = Option.when(selectRound.active && RoundUser.openWithoutActiveJuror(Seq(round)).nonEmpty)(
-                    RoundController.WarningFlash -> messages("round.warning.nojurors.act", round.number))
-                  val flashed = done.toSeq ++ noJuror
-                  if (flashed.isEmpty) back else back.flashing(flashed: _*)
-                } else // refused under the round's lock: its contest retired, or not distributed (meanwhile);
-                  // neither any more (a race): to try again
-                  back.flashing("error" -> refusal(Round.findById(round.getId).getOrElse(round)))
+                else
+                  roundsService.startOrStop(round.getId, selectRound.active, user.id) match {
+                    // refused under the round's lock: its contest retired, or not distributed (meanwhile); neither
+                    // any more (a race): to try again
+                    case Round.StartStop.Refused =>
+                      back.flashing("error" -> refusal(Round.findById(round.getId).getOrElse(round)))
+                    // held by a job of its own (F11): saved for the job's end, said so, with what the job does (its
+                    // job read again: in general if it has ended since)
+                    case Round.StartStop.SavedForJob =>
+                      import services.distribution.RoundJobHold
+                      val what = RoundJobHold.of(round).fold(RoundJobHold.OtherKey)(_.whatKey)
+                      back.flashing(("success" -> messages(RoundJobHold.savedKey(selectRound.active), round.number,
+                        round.description, messages(what))) +: noJuror(round).toSeq: _*)
+                    case Round.StartStop.Done =>
+                      import services.distribution.RoundJobHold
+                      val done = Option.when(toConflicts)("success" ->
+                        messages(if (selectRound.active) "coi.round.started" else "coi.round.stopped", round.number))
+                      // stopped while a reassign of it is queued, not yet holding it: stopped now, and the reassign,
+                      // which needs a running round, is refused when it runs; said so (F11)
+                      val queued = Option.when(!selectRound.active)(RoundJobHold.queuedNeedingRunning(round)).flatten.map(j =>
+                        RoundController.WarningFlash -> messages(RoundJobHold.QueuedKey, round.number, messages(RoundJobHold.whatKey(j))))
+                      val flashed = done.toSeq ++ noJuror(round) ++ queued
+                      if (flashed.isEmpty) back else back.flashing(flashed: _*)
+                  }
               }
             }
         )
