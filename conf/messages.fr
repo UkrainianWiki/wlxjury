@@ -1144,6 +1144,7 @@ job.error.rebalance.busy=Le tour {0} a une tâche en cours (une distribution, ou
 job.error.rebalance.verify=Tour {0} : le nouveau juré a {1} fichiers au lieu de {2}. Réessayer vérifie à nouveau.
 error.previous.round.rebalancing=Des fichiers sont en cours de déplacement ou de modification dans le tour précédent {0} (un juré ajouté, les fichiers d''un juré réattribués, ou ses fichiers modifiés) : créez ou distribuez ce tour à nouveau quand ce sera terminé.
 vote.error.paused=Les fichiers de ce tour sont en cours de mise à jour ; cela prend quelques secondes. Rechargez la page dans un instant.
+vote.busy=Votre vote n''a pas été enregistré : le tour est en cours de mise à jour pour quelques secondes. Votez de nouveau.
 round.paused.title=Tour en pause
 round.paused.text=Les fichiers du tour {0} sont en cours de mise à jour ; cela prend quelques secondes. Rechargez dans un instant.
 round.paused.reload=Recharger

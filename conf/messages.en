@@ -1160,6 +1160,7 @@ job.error.rebalance.busy=Round {0} has a job running (a distribution, or jurors'
 job.error.rebalance.verify=Round {0}: the new juror has {1} files instead of {2}. Retry checks again.
 error.previous.round.rebalancing=Jurors'' files are being moved, or its files changed, in previous round {0} (a juror added, a juror''s files reassigned, or a change of its files): create or distribute this round again when that has finished.
 vote.error.paused=Files are being updated in this round; this takes a few seconds. Reload the page shortly.
+vote.busy=Your vote wasn''t saved: the round is being updated for a few seconds. Vote again.
 round.paused.title=Round paused
 round.paused.text=Files of round {0} are being updated; this takes a few seconds. Reload shortly.
 round.paused.reload=Reload

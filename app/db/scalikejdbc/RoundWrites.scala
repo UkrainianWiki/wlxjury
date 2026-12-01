@@ -12,7 +12,8 @@ import scala.collection.mutable
   * The round row is then a per-round mutex between structural writers, so the order of their
   * locks below it no longer decides anything between two of them. Juror votes
   * ([[VoteJdbc.rate]], [[org.intracer.wmua.CriteriaRate.updateRate]]) stay row-level: they never
-  * lock the round.
+  * lock the round for update. The gallery's and the large view's votes share-lock it first
+  * ([[Round.voteGate]], the airtight pause), so this lock waits for the votes in progress.
   *
   * Writers that start from files (a Commons import's changed or restored files, the file check,
   * the list phase's stored files, a monument id change) lock the rounds the files are in
@@ -32,6 +33,8 @@ object RoundWrites {
     */
   private final class Held {
     val rounds: mutable.Set[Long] = mutable.Set.empty
+    /** Rounds share-locked ([[recordSharedRounds]]): enough for [[requireRoundsShared]], never for a structural write. */
+    val sharedRounds: mutable.Set[Long] = mutable.Set.empty
     val files: mutable.Set[Long] = mutable.Set.empty
   }
 
@@ -138,6 +141,24 @@ object RoundWrites {
       case None => refuse(s"of rounds ${roundIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
       case Some(h) =>
         val missing = roundIds.filterNot(h.rounds.contains).toSeq.distinct.sorted
+        if (missing.nonEmpty) refuse(s"of rounds ${missing.mkString(", ")}")
+    }
+
+  /** Records rounds the caller has share-locked in its transaction (`LOCK IN SHARE MODE`): the counts' file window
+    * ([[RoundCounts.fileWindow]]), which writes only `round_image`'s counts and must exclude structural writers (their
+    * `FOR UPDATE`), not the votes (the airtight pause's share locks, [[Round.voteGate]]).
+    */
+  def recordSharedRounds(roundIds: Iterable[Long])(implicit session: DBSession): Unit =
+    heldOf(session).foreach(_.sharedRounds ++= roundIds)
+
+  /** Refuses a write of these rounds' counts unless this transaction locked them, for update or shared: no structural
+    * writer of them runs meanwhile.
+    */
+  def requireRoundsShared(roundIds: Iterable[Long])(implicit session: DBSession): Unit =
+    if (roundIds.nonEmpty) heldOf(session) match {
+      case None => refuse(s"of rounds ${roundIds.toSeq.distinct.sorted.mkString(", ")} outside a transaction")
+      case Some(h) =>
+        val missing = roundIds.filterNot(r => h.rounds.contains(r) || h.sharedRounds.contains(r)).toSeq.distinct.sorted
         if (missing.nonEmpty) refuse(s"of rounds ${missing.mkString(", ")}")
     }
 

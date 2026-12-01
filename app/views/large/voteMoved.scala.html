@@ -11,6 +11,13 @@
     else "\u2605 " + (if (round.rates.id > 5 && round.halfStar) BigDecimal(rate) / 2 else BigDecimal(rate)).toString
 }
 
+@* a vote not saved: its round held longer than the vote's gate waits (Round.VoteGate.Busy), so vote again *@
+@if(flash.get(controllers.LargeViewController.VoteBusy).isDefined) {
+<div class="alert alert-warning alert-dismissible me-1" role="status" id="vote-busy">
+    <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="@Messages("close")"></button>
+    @Messages("vote.busy")
+</div>
+}
 @for(moved <- MovedVote.of(flash)) {
 <div class="alert alert-info alert-dismissible me-1" role="status" id="vote-moved">
     <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="@Messages("close")"></button>
