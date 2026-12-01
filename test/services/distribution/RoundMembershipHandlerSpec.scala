@@ -437,7 +437,7 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (roundState(r) === OpenState) and (changes(r).last._2 must beSome(RoundChanges.Path.SourceEditOutOfDate))
     }
 
-    "never lose a vote that lands between a window's read and its lock: kept with `keep`, set aside with `disqualify`" in {
+    "never lose a vote that lands between a window's read and its lock: kept whatever the voted choice, listed (Q1)" in {
       Seq("keep", "disqualify").map { voted =>
         SharedTestDb.truncateAll()
         val s = new Setup()
@@ -450,9 +450,13 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some(voted), "Why"))
         val st = RoundMembershipHandler.stateOf(job)
         val kept = voted == "keep"
-        (job.status === JobStatus.Done) and (st.counts.votedAfterCheck === 1L) and
-          (rows(r).find(_._1 == 3L).map(_._2) must beSome(if (kept) RoundImageJdbc.Status.In else RoundImageJdbc.Status.Dq)) and
-          ((votes(r) ++ aside(r)).exists(v => v._2 == 3L && v._3 == jurors(2).getId && v._4 == 1) must beTrue) and
+        (job.status aka voted must_== JobStatus.Done) and (st.counts.votedAfterCheck === 1L) and
+          (st.votedAfter.ids === Seq(3L)) and
+          // file 2, voted at the check, as chosen; file 3 stays either way, its vote in the round
+          (st.counts.keptVoted === (if (kept) 1L else 0L)) and (st.counts.voted === (if (kept) 0L else 1L)) and
+          (rows(r).find(_._1 == 3L).map(_._2) must beSome(RoundImageJdbc.Status.In)) and
+          (votes(r).exists(v => v._2 == 3L && v._3 == jurors(2).getId && v._4 == 1) must beTrue) and
+          (sourceDq(r) === (if (kept) Seq(1L, 4L) else Seq(1L, 2L, 4L))) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }.reduce(_ and _)
     }
@@ -737,6 +741,19 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       val previewRefused = refusedKey(s.previews.start(proposed(round(r), minSize), "all", admin.id))
       val distributeRefused = refusedKey(s.rounds.distributeNewFiles(r))
       val applyRefused = s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")
+      // a juror's add and a reassign, their pages too (review F14): the files about to leave are not handed out
+      val rebalance = new RoundRebalanceService(s.scheduler)
+      val fresh = round(r)
+      val jury = RoundRebalanceService.signature(rebalance.jury(fresh).jurors)
+      def rebalanceKey(o: RoundRebalanceService.Outcome) = o match {
+        case RoundRebalanceService.Refused(e) => Some(e.key)
+        case _                                => None
+      }
+      val outsider = { implicit val c: ContestJury = contest; createUsers("jury", 9).head }
+      val addRefused = rebalanceKey(rebalance.add(fresh, outsider.getId, admin, jury))
+      val reassignRefused = rebalanceKey(rebalance.reassign(fresh, jurors.head.getId, admin, jury, jurors.tail.map(_.getId)))
+      val addPage = rebalance.preview(fresh, outsider.getId).refusal.map(_.key)
+      val reassignPage = rebalance.reassignPreview(fresh, jurors.head.getId).refusal.map(_.key)
       // its settings changed meanwhile (by hand): the Retry refused, the job still failed
       DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(minMpx = Some(2))))
       val retryChanged = s.scheduler.retry(failed.id)
@@ -746,9 +763,33 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (previewRefused must beSome(RoundMembershipHandler.HalfAppliedKey)) and
         (distributeRefused must beSome(RoundMembershipHandler.HalfAppliedKey)) and
         (applyRefused === RoundMembershipService.Refused(RoundMembershipHandler.HalfAppliedKey, Seq(round(r).number.toString))) and
+        (Seq(addRefused, reassignRefused, addPage, reassignPage) === Seq.fill(4)(Some(RoundMembershipHandler.HalfAppliedKey))) and
         (retryChanged.left.map(_.messageKey) must beLeft(RoundMembershipHandler.ChangedKey)) and
         (retried.map(_.status) must beRight(JobStatus.Done)) and (RoundMembershipHandler.halfApplied(r) must beNone) and
         (sourceDq(r) === Seq(1L, 2L, 3L, 4L))
+    }
+
+    "keep a file first voted while the round was open again after a failure, with `disqualify`; list it (Q1)" in {
+      val s = new Setup(chunkRows = 3)
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      // file 2 voted at the check: disqualified as chosen; 1, 3 and 4 without votes
+      VoteJdbc.rate(2, jurors.head.getId, r, 1)
+      val pv = previewOf(s, r, minSize, by = admin)
+      s.membership.failAtRemove = Some(2)
+      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
+      // the round is open again: a juror rates file 4, which the change was to remove as unvoted
+      val reopened = roundState(r)
+      cast(r, 4, jurors(1))
+      val retried = s.scheduler.retry(failed.id).toOption.get
+      val st = RoundMembershipHandler.stateOf(retried)
+      (failed.status === JobStatus.Failed) and (reopened === OpenState) and
+        (SourcePreview.stateOf(pv).diff.ids(Category.Unvoted) === Seq(1L, 3L, 4L)) and
+        (retried.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L)) and (ins(r) must contain(4L)) and
+        (votes(r).exists(v => v._2 == 4L && v._3 == jurors(1).getId && v._4 == 1) must beTrue) and
+        (st.counts === MembershipCounts(unvoted = 2, voted = 1, votedAfterCheck = 1, votesAside = 9)) and
+        (st.votedAfter.ids === Seq(4L)) and (RoundImageInvariants.violations(r) must beEmpty) and
+        (RoundMembershipHandler.halfApplied(r) must beNone)
     }
 
     "remove only the recheck's removals after a Retry, whatever the previous round's votes say then" in {
@@ -900,6 +941,10 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (noReason === RoundMembershipService.Refused(RoundMembershipHandler.ReasonKey)) and
         (abandoned must beAnInstanceOf[RoundMembershipService.Started]) and (job.status === JobStatus.Cancelled) and
         (RoundMembershipHandler.stateOf(job).abandonedBy === root.id) and
+        // its lists trimmed to their counts, as at Done
+        (RoundMembershipHandler.stateOf(job).removals.ids must beEmpty) and
+        (RoundMembershipHandler.stateOf(job).removals.count === 4L) and
+        (RoundMembershipHandler.stateOf(job).unvotedAtCommit.ids must beEmpty) and
         (RoundMembershipHandler.halfApplied(r) must beNone) and (sourceDq(r) === leftBefore) and (leftBefore must not(beEmpty)) and
         (changes(r).last === ((ContestChangeJdbc.RoundFiltersReapplied, Some(RoundChanges.Path.SourceEditAbandoned),
           Some("Settings changed")))) and
@@ -945,6 +990,24 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
           (JobJdbc.findById(failed.id).map(_.status) must beSome(JobStatus.Cancelled)) and
           (RoundMembershipHandler.halfApplied(r) must beNone) and (roundState(r) === OpenState)
       }.reduce(_ and _)
+    }
+
+    "count as a last resort by the failure's key, not the phase it stopped in" in {
+      val (contest, _, _) = contestOf()
+      def failedWith(phase: String, error: services.jobs.JobError, retries: Int = 0): Job = {
+        val state = s"""{"phase": "$phase", "committed": true, "retriesAfterCommit": $retries}"""
+        val id = DB.localTx(implicit autoSession => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id,
+          status, params, state, error) VALUES (${RoundMembershipHandler.Kind}, ${contest.getId}, 'round', 1,
+          ${JobStatus.Failed}, '{"roundId": 1, "previewJobId": 0}', $state, ${error.encode})""".updateAndReturnGeneratedKey())
+        JobJdbc.findById(id).get
+      }
+      val crash = services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil)
+      val verify = services.jobs.JobError(RoundMembershipHandler.VerifyKey, Seq("1", "2", "3"))
+      // a first crash in "verify" is a crash: Retry first
+      (RoundMembershipHandler.lastResort(failedWith(RoundMembershipHandler.Phase.Verify, crash)) must beFalse) and
+        (RoundMembershipHandler.lastResort(failedWith(RoundMembershipHandler.Phase.Verify, crash, retries = 1)) must beTrue) and
+        (RoundMembershipHandler.lastResort(failedWith(RoundMembershipHandler.Phase.Verify, verify)) must beTrue) and
+        (RoundMembershipHandler.lastResort(failedWith(RoundMembershipHandler.Phase.Remove, crash)) must beFalse)
     }
 
     "be refused for a job failed before saving its change, which Cancel ends" in {

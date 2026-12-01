@@ -200,6 +200,35 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "read a source edit, a change of the jurors per file and their Abandon by their path, not their kind (F18)" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val paths = Seq(
+          (RoundChanges.Path.Reapply, ContestChangeJdbc.RoundFiltersReapplied, "filters re-applied by"),
+          (RoundChanges.Path.SourceEdit, ContestChangeJdbc.RoundFiltersReapplied, "source and filters changed by"),
+          (RoundChanges.Path.SourceEditAbandoned, ContestChangeJdbc.RoundFiltersReapplied, "change of files abandoned by"),
+          (RoundChanges.Path.Quorum, ContestChangeJdbc.RoundChanged, "jurors per file changed by"),
+          (RoundChanges.Path.QuorumAbandoned, ContestChangeJdbc.RoundChanged, "change of jurors per file abandoned by"))
+        scalikejdbc.DB.localTx { implicit s =>
+          paths.foreach { case (path, kind, _) =>
+            ContestChangeJdbc.create(Some(contestId), None, admin.getId, kind,
+              detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> path),
+              comment = Some(s"Why $path"))
+          }
+        }
+        val lines = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
+          .select("#round-setting-changes li.round-setting-change").asScala.map(l => l.attr("data-path") -> l.text).toMap
+        forall(paths) { case (path, _, text) =>
+          (lines.get(path) aka path must beSome(contain(s"Round 1: $text admin@example.com"))) and
+            // root's reason with an Abandon, the admin's with a source edit; none with a re-apply or a quorum change
+            (lines(path).contains(s"Reason: Why $path") aka s"$path reason" must_==
+              Set(RoundChanges.Path.SourceEdit, RoundChanges.Path.SourceEditAbandoned, RoundChanges.Path.QuorumAbandoned)
+                .contains(path))
+        }
+      }
+    }
+
     "keep a juror's entry on its statistics however many settings entries follow it (a limit each)" in {
       testDbApp { app =>
         val round = setUp()

@@ -217,7 +217,10 @@ The details:
 - **Cancel** works only until the new number is saved (at once, when the job starts). After that
   the job can only finish: if it fails, **Retry** resumes it. While such a job is failed, the
   round's other changes (adding or reassigning a juror, another change of the number, a change of
-  its files, **Distribute new files**) are refused until it is retried. If it can't be retried (the
+  its files, **Distribute new files**, **Disqualify** and **Requalify** on the conflicts page) are
+  refused until it is retried. A round form save that changes **Leave out conflicts of interest**,
+  or the file score of a round whose files this round takes, is refused as a whole; other saves
+  (the name, the directions, the coordinator note, the deadline and the other details) go through. If it can't be retried (the
   round was finished meanwhile), root can **Abandon** it: the new number stays, with the tasks as
   the job left them.
 - Organizers see the page and its figures, without the button.

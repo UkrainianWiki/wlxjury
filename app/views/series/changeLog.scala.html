@@ -1,6 +1,8 @@
 @(changes: Seq[db.scalikejdbc.ContestChange], names: Map[Long, String], id: String)(implicit messages: Messages)
 @* A contest's or a series' change log (contest_change, V109; CA8): newest first, what changed,
-   who and when; details as stored (names and years root typed, escaped by Twirl) *@
+   who and when; details as stored (names and years root typed, escaped by Twirl). A round's source edit, a change
+   of its jurors per file and their Abandon are named by their path, not by the kind they are stored as
+   (RoundChangeText.logKey, as the round's statistics read them by RoundChangeText.headKey) *@
 @if(changes.isEmpty) {
     <p class="text-body-secondary" id="@id-none">@Messages("series.changes.none")</p>
 } else {
@@ -20,12 +22,12 @@
             @for(c <- changes) {
                 <tr class="contest-change" data-kind="@c.kind">
                     <td class="text-nowrap">@views.LinkTimes.utc(c.createdAt)</td>
-                    <td>@Messages((if (c.contestId.isEmpty) "series.change.series." else "series.change.") + c.kind)@for(b <- c.batchId) { <span class="text-body-secondary">(@Messages("series.batch") #@b)</span>}</td>
+                    <td>@Messages(if (c.contestId.isEmpty) "series.change.series." + c.kind else views.RoundChangeText.logKey(c))@for(b <- c.batchId) { <span class="text-body-secondary">(@Messages("series.batch") #@b)</span>}</td>
                     <td>@for(contest <- c.contestId) {<a href="@routes.SeriesController.contestPage(contest)">#@contest</a>}</td>
                     <td>@names.getOrElse(c.actorId, s"#${c.actorId}")</td>
                     @* a round's settings entry (RoundChanges): its round and what changed, as on the round's statistics *@
                     @if(db.scalikejdbc.ContestChangeJdbc.RoundSettingKinds.contains(c.kind)) {
-                        <td class="small text-break">@Messages("round.change.log.round", views.RoundChangeText.number(c))@if(views.RoundChangeText.items(c).nonEmpty) {: @views.html.roundChangeItems(c)}</td>
+                        <td class="small text-break">@Messages("round.change.log.round", views.RoundChangeText.number(c))@if(views.RoundChangeText.items(c).nonEmpty) {: @views.html.roundChangeItems(c)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</td>
                     } else {
                         <td class="small text-break">@play.api.libs.json.Json.stringify(c.detail - "how")@for(text <- c.comment) { — @text}</td>
                     }

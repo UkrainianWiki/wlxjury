@@ -256,12 +256,19 @@
                             stored = editRoundForm("id").value.filter(_.nonEmpty).flatMap(_ => state.storedUpload))
 
                         @* for an existing round, saving it ticked disqualifies its conflicts of interest,
-                           their votes kept (RoundController.leaveOutConflicts): asked first when it has some *@
-                        @bs.checkbox(field = editRoundForm("excludeCoi"),
+                           their votes kept (RoundController.leaveOutConflicts): asked first when it has some.
+                           While a change to it is half applied (state.coiHeld, the save's own test), read only
+                           at its stored value, whatever a refused save posted (decision Q2), and said why *@
+                        @defining(state.coiHeld.isDefined) { coiHeld =>
+                        @bs.checkbox(field = editRoundForm("excludeCoi"), (Seq(
                             Symbol("_label") -> Messages("coi.exclude"),
-                            Symbol("_help") -> coi.fold("")(c => c.describe), Symbol("_helpTopic") -> "leave-out-conflicts",
+                            Symbol("readonly") -> coiHeld, Symbol("_locked") -> coiHeld,
+                            Symbol("_help") -> (if (coiHeld) Messages("round.half.applied.coi.locked") else coi.fold("")(c => c.describe)),
+                            Symbol("_helpTopic") -> "leave-out-conflicts",
                             Symbol("data-coi-round-files") -> coi.fold(0)(_.toConfirm),
-                            Symbol("data-coi-confirm") -> Messages("coi.exclude.confirm", coi.flatMap(_.inRound).getOrElse(0)))
+                            Symbol("data-coi-confirm") -> Messages("coi.exclude.confirm", coi.flatMap(_.inRound).getOrElse(0))) ++
+                            state.coiHeld.map(stored => Symbol("checked") -> stored)): _*)
+                        }
 
                         @* open when the form comes back with a list in it *@
                         @snippets.collapsible("round.extra.files", "headingAddFiles", "collapseAddFiles",
