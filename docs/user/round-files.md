@@ -359,9 +359,10 @@ distribution of these files to the round's jurors, by the same filters as before
 A round whose source is a [Commons category](#a-commons-category) reads the category on Commons again
 each time: **Distribute new files**, and **Find the matching files again** on the Rounds page, save
 a new reading of the category and add its eligible files that the round doesn't have yet. Files that
-left the category since stay in the round. The round keeps its choice of **Also add these files to the
-contest's files**, as made when the round was saved or its filters last re-applied: if it was ticked,
-the new files from outside the contest join the contest's files too. **Count new files** doesn't ask Commons: once the
+left the category since stay in the round. With the round's setting [**Also add these files to the
+contest's files**](#a-files-to-contest) on, each such reading adds every file of the round from outside the contest
+to the contest's files, not only the new ones; the setting is changed on a new round's form, by a re-apply, or on the
+apply page of **Edit source and filters…**. **Count new files** doesn't ask Commons: once the
 category is read, it counts the files of that reading and says when it was, so it may show fewer files than the
 distribution then takes; while a new reading is under way, or after it failed, it says so instead. Meanwhile the
 round's pages keep showing the last reading's files and lines, with the new reading's state; a failed one says why,
