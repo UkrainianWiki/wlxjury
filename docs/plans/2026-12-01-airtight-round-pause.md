@@ -103,14 +103,39 @@ merge, then A, B after it. B is master, A is this branch.
 | 5 | A (merged) | 24 / 135 / 251 | 23.1 / 107.2 / 218.6 |
 | 6 | B (master) | 21 / 163 / 290 | 20.1 / 124.4 / 226.9 |
 
-No vote failed in any run. The first run is faster than every later one, B included: the machine drifted over the
-session. The adjacent pairs show no consistent difference:
+No vote failed in any run. The first run is faster than every later one, B included (runs 1 and 2: p50 14.9 vs 20.4):
+the machine drifted over the session. The adjacent pairs show no consistent difference:
 - runs 3 and 4: p50 20.2 vs 20.5;
 - runs 5 and 6: p50 23.1 vs 20.1, but p95 107 vs 124.
 
-The effect is below the run-to-run noise. That is expected: votes' share locks are compatible with each other, and
-they contend only with the short `FOR UPDATE` transactions above.
+**After the review of #272** (A at `3efbbea7`: the file window shared, the bounded gate, the blocking dispatcher; B at
+`85c4440a`, master), with the counts' recompute running as in production (`-DroundCounts.mode=background`; the test
+configuration's `manual` left it off in the runs above): a warm-up run, discarded, then A, B, A, B.
 
-Limitations: one simulation, three runs per variant on a laptop's Docker VM. The counts' recompute isn't measured
-apart (its `NOWAIT` retries). Results are in `target/gatling/votingsimulation-*` and `target/gatling/timing-*.jsonl`
-of the branch's worktree.
+| Run | Code | Gatling p50 / p95 / p99 (ms) | Server p50 / p95 / p99 (ms) |
+|---|---|---|---|
+| warm-up | A | 20 / 121 / 199 | 19.0 / 101.3 / 178.2 |
+| 7 | A | 21 / 96 / 188 | 19.7 / 75.7 / 161.0 |
+| 8 | B | 20 / 98 / 172 | 19.2 / 84.4 / 154.4 |
+| 9 | A | 20 / 103 / 181 | 19.1 / 87.0 / 165.2 |
+| 10 | B | 20 / 100 / 185 | 19.3 / 84.8 / 163.0 |
+
+**Conclusion: no large vote-against-vote regression detected; the contention cases are unmeasured.** A and B differ
+by under 1 ms at the server's p50 and within the noise at p95 and p99. The simulation's votes meet no structural
+writer: a vote waiting for an import's step, a job's freeze or a full recount is not in it (the lock specs cover
+those for correctness, not for time).
+
+**The counts' recompute** in one more pair with its log on (`round.counts` at INFO, the same settings):
+
+| Run | Code | Ticks | Windows | Files counted | Busy skips |
+|---|---|---|---|---|---|
+| 11 | B (file window `FOR UPDATE NOWAIT`) | 13 | 26 | 1,380 | 0 |
+| 12 | A (file window shared) | 14 | 28 | 1,441 | 0 |
+
+At this load (20 jurors, a tick each 5 s) the exclusive lock found no vote in progress at any tick either, so the
+starvation the review describes doesn't show here; `RoundCountsLockSpec`'s 20-juror stress (votes back to back)
+reports the recompute's windows and busy rounds instead. The dirty backlog at the end of a run isn't measured: the
+test server stops with the simulation (at most one tick's votes, about 100 files, are left for the next tick).
+
+Limitations: one simulation on a laptop's Docker VM; three or two runs per variant per block. Results are in
+`target/gatling/votingsimulation-*`, `target/gatling/timing-*.jsonl` and `target/checks/` of the branch's worktree.
