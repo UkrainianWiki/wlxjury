@@ -9,6 +9,7 @@ import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
 import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 
@@ -144,6 +145,70 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
           (redirectLocation(review(jobId)) must beSome(s"/roundstat/$r?distributed=$jobId")) and
           // another round's job in the flash: the review page itself
           (status(review(otherJob)) === OK)
+      }
+    }
+
+    "leave the review page as it is for a flashed job still running, its job status going on" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest, "Final")
+        val r = round.getId
+        val running = job(contest, round, "queued", DistributeParams: _*)
+        val res = route(app, FakeRequest(GET, s"/admin/rounds/$r/review").withSession(Secured.UserName -> "admin@example.com")
+          .withFlash(RoundReviewController.DistributeFlash -> running.toString).withCSRFToken).get
+        val review = Jsoup.parse(contentAsString(res))
+        (status(res) === OK) and
+          (review.select(".job-status").attr("data-done-url") === s"/roundstat/$r?distributed=$running") and
+          (review.select("#round-review-distributed").size === 0)
+      }
+    }
+
+    "say the round's files given out by all its distributions, after one that failed and Distribute again" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest, "Final")
+        val r = round.getId
+        // a distribute that failed after giving 3 of the 8 files to both jurors: the round's jurors fixed
+        DB.localTx { implicit s =>
+          RoundWrites.lock(Seq(r))
+          for (p <- 1L to 3L; j <- jurorIds) VoteJdbc.create(p, 0, j, r)
+          jurorIds.foreach(j => sql"INSERT INTO round_user (user_id, round_id, role, active) VALUES ($j, $r, 'jury', TRUE)".update())
+        }
+        job(contest, round, "failed", DistributeParams: _*)
+        // Distribute again, to the round's jurors: its job gives out the other 5
+        val res = route(app, request(POST, "admin@example.com", s"/admin/rounds/$r/distribute")).get
+        val location = redirectLocation(res).getOrElse("")
+        val jobId = location.split("=").last.toLongOption
+        val stat = page(app, "admin@example.com", location)
+        (location must beMatching(s"/roundstat/$r[?]distributed=[0-9]+")) and
+          (jobId.flatMap(services.jobs.JobJdbc.findById(_)).map(RoundDistributionHandler.imagesAdded) must beSome(5L)) and
+          (text(stat.selectFirst("#round-distributed-notice")) === "Round 1: 8 files given out to 2 jurors.")
+      }
+    }
+  }
+
+  "the statistics' notice" should {
+
+    "be only for a done distribute of the round from its review: not a failed one, a top-up or another contest's" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest, "Open")
+        TestRoundServices.roundService().distributeReviewed(round.getId, admin.id, jurors = Some(jurorIds))
+        val r = round.getId
+        val open = Round.findById(r).get
+        val done = job(contest, open, "done", DistributeParams: _*)
+        val failed = job(contest, open, "failed", DistributeParams: _*)
+        val topUp = job(contest, open, "done", "mode" -> RoundDistributionHandler.Mode.Distribute, "topUpWaiting" -> true)
+        // a round of another contest, distributed, its done distribute
+        val elsewhere = contestDao.create(None, "WLM", 2025, "Armenia")
+        val otherRound = roundDao.create(Round(None, 0, Some("Elsewhere"), elsewhere.getId, active = true))
+        val otherJob = job(elsewhere, otherRound, "done", DistributeParams: _*)
+        def notices(jobId: Long) =
+          page(app, "admin@example.com", s"/roundstat/$r?distributed=$jobId").select("#round-distributed-notice").size
+        (open.openToJurors must beTrue) and
+          (notices(done) === 1) and (notices(failed) === 0) and (notices(topUp) === 0) and (notices(otherJob) === 0) and
+          // the other contest's round itself stays refused to this contest's admin
+          (status(get(app, "admin@example.com", s"/roundstat/${otherRound.getId}?distributed=$otherJob")) === FORBIDDEN)
       }
     }
   }

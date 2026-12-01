@@ -63,7 +63,13 @@ class RoundReviewController @Inject() (
     */
   def review(id: Long, status: String, page: Int, region: String, country: Option[String]): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
-      withRound(sessionUser, id) { (user, round) =>
+      withRound(sessionUser, id) { (user, found) =>
+        // its latest distribution job, then the round read again: a distribute that ends between the two reads shows
+        // the round as it left it, never its step 3 again beside the job done (a distribute writes the round and its
+        // job in one transaction; one that ends after both reads is shown running, and its job status goes on)
+        val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+          Seq(found.getId)).get(found.getId)
+        val round = Round.findById(found.getId).getOrElse(found)
         // just sent here by Distribute, whose job has ended meanwhile (a small round): on to the round's statistics,
         // as its job status would have gone (the maintainer's decision of 2026-12-01); a GET that changes nothing
         request.flash.get(DistributeFlash).flatMap(_.toLongOption).flatMap(distributedJob(round, _))
@@ -82,8 +88,6 @@ class RoundReviewController @Inject() (
               }
               val pager = Pager(math.max(page, 1), listCount)
               val files = ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
-              val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-                Seq(round.getId)).get(round.getId)
               val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
               // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
               // (its first page of the round's files in all places), not on every page or place of the list
@@ -394,12 +398,13 @@ object RoundReviewController {
       j.isDone
     }
 
-  /** The statistics page's notice of the files `jobId` gave out ([[distributedJob]]): its files, and the round's
-    * jurors now.
+  /** The statistics page's notice after the distribute `jobId` ([[distributedJob]]): the round's files given out, by
+    * all its distributions (not the job's own count, which a distribute run again after a failure, or retried, keeps
+    * for its own run only), and its jurors now; both read when the notice is shown.
     */
   def distributedNotice(round: Round, jobId: Long): Option[DistributedNotice] =
-    distributedJob(round, jobId).map(j =>
-      DistributedNotice(round.number, RoundDistributionHandler.imagesAdded(j), User.distributionJurors(round.getId).size))
+    distributedJob(round, jobId).map(_ =>
+      DistributedNotice(round.number, RoundImageJdbc.givenOutCount(round.getId), User.distributionJurors(round.getId).size))
 
   /** Where the review page's job status goes when the round's distribute ends: the round's statistics with its
     * notice; None for any other job (a fill, a re-apply, a distributed round's top-up: the page reloads).

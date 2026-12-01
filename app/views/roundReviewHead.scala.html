@@ -103,15 +103,15 @@
     } else if(!r.distributed) {
     @* its state from its RoundStartBlock, as the Rounds page says it: its files being selected, being
        distributed (also a creation's fill that opens it when done), its creation failed, cancelled or
-       not finished (distributed: the notice at the top) *@
+       not finished. Here the round is `distributing`, so it always has a block; a distributed one (no block) has
+       the notice at the top instead *@
     <p id="round-review-state">@{
-        services.distribution.RoundStartBlock.of(r.round, r.job) match {
-            case None => Messages("round.review.distributed")
-            case Some(services.distribution.RoundStartBlock.Selecting) => Messages("round.review.filling")
-            case Some(services.distribution.RoundStartBlock.Distributing) => Messages("round.review.distributing")
-            case Some(services.distribution.RoundStartBlock.NotDistributed | services.distribution.RoundStartBlock.ReapplyFailed |
-                services.distribution.RoundStartBlock.ReapplyCancelled) => Messages("round.review.ready", r.count(RoundImageJdbc.Status.In))
-            case Some(block) => Messages(block.stateKey)
+        services.distribution.RoundStartBlock.of(r.round, r.job).fold("") {
+            case services.distribution.RoundStartBlock.Selecting => Messages("round.review.filling")
+            case services.distribution.RoundStartBlock.Distributing => Messages("round.review.distributing")
+            case services.distribution.RoundStartBlock.NotDistributed | services.distribution.RoundStartBlock.ReapplyFailed |
+                services.distribution.RoundStartBlock.ReapplyCancelled => Messages("round.review.ready", r.count(RoundImageJdbc.Status.In))
+            case block => Messages(block.stateKey)
         }
     }</p>
     }
