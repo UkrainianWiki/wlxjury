@@ -64,12 +64,11 @@ asked again.
   jurors form warn you. Re-apply the filters to select by the current votes, or tick **Distribute
   anyway** on the jurors form to give out the files as they are.
 - A file deleted on Commons while the round waits is never given to a juror.
-- If you cancel the job that finds a new round's files, the round's setup is cancelled: the rounds
-  list shows **Not started – its creation was cancelled**. **Find the matching files again** in its
-  row on the rounds list finds its files again, and it waits on this page again; the same button
-  finishes a setup that didn't finish. The tool records who did it. See [The distribution of
-  files](round-create.md#a-distribution) for a round whose setup stopped after its jurors were
-  chosen.
+- If you cancel the job that finds a new round's files (step 1), the round's setup is cancelled: the
+  rounds list shows **Not started – its creation was cancelled**, with **Find the matching files
+  again** in its row, which finds its files again; the round then waits on this page again. A
+  cancelled or failed distribution (step 3) leaves the round at step 3, with **Distribute to
+  jurors** again. See [The distribution of files](round-create.md#a-distribution).
 
 - Once the round is distributed, its source and filters can still change: **Edit source and
   filters…** beside the round's source previews the change and applies it, see [Changing the files of

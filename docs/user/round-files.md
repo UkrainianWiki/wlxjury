@@ -148,8 +148,9 @@ its extra files follow the existing add-files rules rather than becoming the sou
 - **Selected by at least X jurors**: for earlier yes/no rounds. A file is taken when at least X
   jurors selected it. The menu loads with the cut list when you choose a previous round: it offers
   the numbers of selections the earlier rounds' files reached, from 1 up to the most any file got,
-  each with how many files it keeps with the other filters, for example **2 (340 kept)**; **No
-  filtering** takes all the files of the earlier rounds. Until it has loaded, the menu shows **No
+  each with how many files it keeps with the other filters, for example **2 (340 files kept)**; **No
+  filtering** (for example **No filtering (1,200 files kept)**) takes all the files of the earlier
+  rounds. Until it has loaded, the menu shows **No
   filter (all files of the previous round)**. A saved number that the votes no longer reach stays
   chosen, marked **(above available votes)**.
 - **Number of top files from the previous rounds** (the cut): take only the best files of the

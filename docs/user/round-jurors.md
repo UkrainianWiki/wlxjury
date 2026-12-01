@@ -37,8 +37,9 @@ those criteria and its rating type, otherwise as **Yes/No**. **Criteria** and **
 only for a rated round: choosing **Yes/No** or **Comments only** hides them, and the round gets
 neither. The rating type and the criteria can change here until the round is distributed, unless a
 later round already takes its files; then the rating type is shown locked, with the reason under it,
-and the criteria and worst mark are not shown. The file score can always change, here and on the
-round form.
+and the criteria and worst mark are not shown. The file score can change at any time, here and on
+the round form, except while a change of the files, or of the jurors per file, of a round that
+takes this round's files is half applied (see [Changing the files of a running round](round-files.md#a-edit-source)).
 
 Nothing is distributed before you press the button. The tool refuses, and says why on the form,
 when no juror is chosen, when a file would go to more jurors than are chosen, when the round's

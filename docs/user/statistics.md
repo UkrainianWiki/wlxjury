@@ -103,8 +103,8 @@ Under the table:
 - for a round still being set up, its step, for example **Setting up – step 2 of 3: check files**,
   with a link to that step: **Check the files** (its [review page](round-review.md#a-review)), or for
   admins **Distribute to jurors** once its files are found (**Change the settings** after a re-apply
-  of its filters failed or was cancelled); for an older round held for review, the
-  link **Review images**. The review page shows the round's files as they will go to the jurors, by
+  of its filters failed or was cancelled); while a reviewed round's files are being given out to its
+  jurors, the link **Review images**. The review page shows the round's files as they will go to the jurors, by
   status (in the round, deleted on Commons, disqualified), read only to organizers; an admin
   distributes them;
 - the link **Conflicts of interest of this round**, see [The conflicts page](conflicts.md#o-conflicts-page),
@@ -137,8 +137,9 @@ first, each with the time in UTC. A list shows only when it has entries, and eac
 - **Round 3 created by** a name: the settings the round was created with, those not left at their
   defaults (the rating type always);
 - **Round 3 changed by** a name: a save of the round form, a start or stop on the rounds list
-  (also one pressed while a job holds the round, applied when the job ends), or the jurors per file
-  and the rating settings on the round's jurors form;
+  (also one pressed while a job holds the round, applied when the job ends), the jurors per file
+  and the rating settings on the round's jurors form, or a setup's **Cancel** and its start again
+  with **Find the matching files again** (its state);
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);
 - **Round 3: source and filters changed by** a name: a change applied with [Edit source and
@@ -153,8 +154,9 @@ first, each with the time in UTC. A list shows only when it has entries, and eac
 - **Round 3: files added to the contest's files by a search for its files started by** a name: a
   search for the round's files that added files from outside the contest to the contest's files,
   with **Files added to the contest's files** and their number, and, when the contest switched to a
-  file list of its own for them, **The contest's file list**: "the contest now uses its own file
-  list (N files copied from Category:…)" (see [Also add these files to the contest's
+  file list of its own for them, **The contest's file list**: "The contest now uses its own file
+  list (N files copied from Category:…)", or "The contest now has its own file list" when it had
+  no category to copy from (see [Also add these files to the contest's
   files](round-files.md#a-files-to-contest)).
 
 Each entry lists the settings that changed, as "setting: old → new", for example "File score:
@@ -167,10 +169,10 @@ nomination, the rounds to leave out, leaving out conflicts of interest, the juro
 whether the round is open to jurors (and, for a start or stop pressed during a job, whether it is
 open when the job ends), its state, the track label, the directions for jurors, the coordinator
 note, the deadline, the **Upload dates** (the rule, its days and the timezone), and **Also add these
-files to the contest's files**. A save of **Add extra files** with its own **Also add these files to
-the contest's files** box ticked lists **Extra files also added to the contest's files** (from —
-to Yes); entries made before the round kept that setting show a file list's choice the same way, as
-**File list also added to the contest's files**. A save that changes nothing adds no entry. The top files say how the cut was chosen, for example "(chosen from the candidate
+files to the contest's files**. When **Add extra files** adds its files to the contest's files too,
+the entry lists **Extra files also added to the contest's files**. Older entries may list **File
+list also added to the contest's files** instead of the round's setting. A save that changes
+nothing adds no entry. The top files say how the cut was chosen, for example "(chosen from the candidate
 cuts: scores drop 8.2 → 7.1)" or "(chosen from the list)", see [The top
 files](round-files.md#a-top-files). A long value is shortened, ending in "…": point at it to read it
 whole. Lists of files are never shown.
