@@ -3,8 +3,8 @@
 // view's row of buttons, never a box above the files or a section of the side column. The fixture's
 // rated round has a deadline, directions and a coordinator note (gatling.setup.UiShotsServer, V119).
 // The button's name says "(new)" until the dialog was opened in this browser; the dialog is a native
-// modal: the focus goes into it, Esc closes it and the focus comes back; the large view's keys
-// neither vote nor move while it is open. On a phone the button stays in the window.
+// modal: the focus goes into it, Esc closes it and the focus comes back to the button; the large
+// view's keys neither vote nor move while it is open. On a phone the button stays in the window.
 import { test, expect } from '../lib/fixtures.js';
 import { galleryPath, largePath } from '../lib/actions.js';
 
@@ -25,7 +25,9 @@ test('a juror reads the directions from the gallery\'s top bar; the dot goes onc
     // nothing above the files: the details only in the closed dialog
     await expect(page.locator('#round-details')).toBeHidden();
 
-    await button.click();
+    // by the keyboard: Enter on the focused button
+    await button.focus();
+    await page.keyboard.press('Enter');
     const d = dialog(page);
     await expect(d).toBeVisible();
     await expect(d.locator('#round-deadline time')).toHaveAttribute('datetime', '2026-12-15');

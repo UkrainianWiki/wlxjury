@@ -10,8 +10,9 @@
 //   commands; elsewhere (Chrome before 135, Firefox before 144) this calls showModal. The browser
 //   closes it (Esc, its close button) and gives the focus back to the button.
 // - Keys: Space and Enter on the focused button press it, and don't reach the large view's keys
-//   (large-keys.js, where Space votes); opened with the mouse, the button gives up its focus when
-//   the dialog closes, so that Space votes again, as the side sections' toggles do.
+//   (large-keys.js, where Space votes). In the large view (#large-keys), opened with the mouse,
+//   the button gives up the focus the browser gives back when the dialog closes, so that Space
+//   votes again, as the side sections' toggles do; elsewhere the focus stays on the button.
 // Text only from the page: nothing here writes HTML.
 (function () {
   'use strict';
@@ -75,6 +76,7 @@
     button.setAttribute('data-directions-ready', '');
     var dialog = doc.getElementById(button.getAttribute('commandfor'));
     var byMouse = false;
+    var votesBySpace = !!doc.getElementById('large-keys');
     mark(button, isUnread(button));
     button.addEventListener('keydown', keepKey);
     button.addEventListener('click', function (e) {
@@ -85,7 +87,7 @@
     });
     if (dialog) {
       dialog.addEventListener('close', function () {
-        if (byMouse) button.blur();
+        if (byMouse && votesBySpace) button.blur();
         byMouse = false;
       });
     }

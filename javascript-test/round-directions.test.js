@@ -141,8 +141,9 @@ describe("the button's keys", () => {
         expect(reached).toEqual(["ArrowDown", "Delete"]);
     });
 
-    test("opened with the mouse, it gives up its focus when the dialog closes, so that Space votes again", () => {
+    test("in the large view, opened with the mouse, it gives up its focus when the dialog closes, so that Space votes again", () => {
         const { button, dialog } = render();
+        document.body.insertAdjacentHTML("beforeend", '<div id="large-keys" hidden></div>');
         init(document);
         button.focus();
         button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
@@ -153,9 +154,20 @@ describe("the button's keys", () => {
 
     test("opened by the keyboard, it keeps the focus the browser gives back", () => {
         const { button, dialog } = render();
+        document.body.insertAdjacentHTML("beforeend", '<div id="large-keys" hidden></div>');
         init(document);
         button.focus();
         button.click(); // detail 0: a key press
+        button.focus();
+        dialog.close();
+        expect(document.activeElement).toBe(button);
+    });
+
+    test("in a gallery (no large view's keys), opened with the mouse, it keeps the focus the browser gives back", () => {
+        const { button, dialog } = render();
+        init(document);
+        button.focus();
+        button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
         button.focus();
         dialog.close();
         expect(document.activeElement).toBe(button);
