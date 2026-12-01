@@ -8,10 +8,10 @@ files to the others, or changing how many jurors each file gets.
 
 A round's **jurors form** is where its jurors are chosen and its files given out: step 3 of the
 round's setup ("Round 4 – step 3 of 3: jurors"). It opens from **Distribute to jurors** on the
-review page, the round form, the round's statistics or the rounds list, and from the step bar. While the round's images are being selected it shows the progress, and the
+review page, the round form, the round's statistics or the rounds list, and from the step bar. While the round's files are being found it shows the progress, and the
 form when that is done.
 
-The form shows the number of images that passed the round's filters and, for a contest with
+The form shows the number of files that passed the round's filters and, for a contest with
 places, the number in each country (region). Then:
 
 - **Jurors**: the people who vote in this round. They show the round's jurors, or, for a round
@@ -21,14 +21,34 @@ places, the number in each country (region). Then:
   with so many files that each juror takes a part. The files are shared out so that each file goes
   to the number of jurors you chose. Once the files are given out, the round form shows the number
   locked, with **Change…** while it can change (see [Changing the jurors per file](#a-jurors-per-file)).
+- **Rating type**: **Yes/No**, a **1-N rating** (for example **1-5 rating**) or **Comments only**;
+  see [Kinds of rounds](rounds.md#a-round-kinds).
+- **File score**: how a rated round scores a file in its results; see [The file
+  score](scoring.md#a-score-rule).
+- **Criteria** (a rated round only): the criteria jurors rate one by one, from the **Criteria
+  catalogue**; see [Criteria](scoring.md#a-criteria).
+- **Worst mark** (a rated round without criteria only): lets jurors give a file the worst mark; see
+  [The worst mark](scoring.md#a-worst-mark).
 - **Distribute to jurors** gives each juror their share and opens the round to them when it has
   finished. You go to the review page, which shows the progress.
 
+The rating settings start as the round was created: if the contest's latest round has criteria, with
+those criteria and its rating type, otherwise as **Yes/No**. **Criteria** and **Worst mark** show
+only for a rated round: choosing **Yes/No** or **Comments only** hides them, and the round gets
+neither. The rating type and the criteria can change here until the round is distributed, unless a
+later round already takes its files; then the rating type is shown locked, with the reason under it,
+and the criteria and worst mark are not shown. The file score can change at any time, here and on
+the round form, except while a change of the files, or of the jurors per file, of a round that
+takes this round's files is half applied (see [Changing the files of a running round](round-files.md#a-edit-source)).
+
 Nothing is distributed before you press the button. The tool refuses, and says why on the form,
 when no juror is chosen, when a file would go to more jurors than are chosen, when the round's
-jurors changed since you opened the form (open it again), when the last re-apply of its filters
-didn't finish, or, without **Distribute anyway**, when the previous rounds' votes changed. Once a
-distribution has started (the round has votes), its jurors can't change any more.
+jurors or its rating settings changed since you opened the form (open it again and check them),
+when the last re-apply of its filters didn't finish, when a worst mark is chosen with criteria, or,
+without **Distribute anyway**, when the previous rounds' votes changed. Once a distribution has
+started (the round has votes), its jurors, rating type and criteria can't change any more, and this
+form no longer shows the criteria and worst mark; the file score can still change, and the worst
+mark too, on the round form.
 
 <a id="a-pause-juror"></a>
 ## Pausing a juror
