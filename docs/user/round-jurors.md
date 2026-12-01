@@ -22,8 +22,9 @@ places, the number in each country (region). Then:
   to the number of jurors you chose. Once the files are given out, the round form shows the number
   locked, with **Change…** while it can change (see [Changing the jurors per file](#a-jurors-per-file)).
 - **Vote type**: **Comments only**, **Yes/No** or **Rating**; for **Rating**, **Rate from 1 to**
-  takes the highest rate, a number from 3 to 20 (5 makes a 1-5 rating). The two together are the
-  round's rating type; see [Kinds of rounds](rounds.md#a-round-kinds).
+  takes the highest rate, a number from 3 to 20 (5 makes a 1-5 rating). It starts at 5, or at the
+  highest rate of a rated previous round if that is more. The two together are the round's rating
+  type; see [Kinds of rounds](rounds.md#a-round-kinds).
 - **File score**: how a rated round scores a file in its results; see [The file
   score](scoring.md#a-score-rule).
 - **Criteria** (a rated round only): the criteria jurors rate one by one, from the **Criteria
@@ -38,8 +39,8 @@ The rating settings start as the round was created: if the contest's latest roun
 those criteria and its rating type, otherwise as **Yes/No**. **Criteria** and **Worst mark** show
 only for a rated round: choosing **Yes/No** or **Comments only** hides them, and the round gets
 neither. The rating type and the criteria can change here until the round is distributed, unless a
-later round already takes its files; then the vote type and the highest rate are shown locked, with the reason under them,
-and the criteria and worst mark are not shown. The file score can change at any time, here and on
+later round already takes its files; then the vote type and the highest rate are shown locked, the
+reason under the vote type, and the criteria and worst mark are not shown. The file score can change at any time, here and on
 the round form, except while a change of the files, or of the jurors per file, of a round that
 takes this round's files is half applied (see [Changing the files of a running round](round-files-running.md#a-edit-source)).
 

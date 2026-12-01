@@ -289,6 +289,83 @@ describe("the vote type and the highest rate (2026-12-01)", () => {
         expect([row().hidden, sent().get("maxRate")]).toEqual([false, "12"]);
     });
 
+    // the box as the server renders it with its prefill (round/edit/ratingChoice): on the round form with the previous
+    // rounds' select and the contest's rated rounds' highest rates (1: a 1-10 round, 2: a 1-3 round; 3 is yes/no)
+    function prefillPage({ voteType = "binary", value = "5", prefilled = true, prefill = "5", previous = [], jurorsForm = false } = {}) {
+        const option = (v, text) => `<option value="${v}"${v === voteType ? " selected" : ""}>${text}</option>`;
+        const prev = (id) => `<option value="${id}"${previous.includes(id) ? " selected" : ""}>Round ${id}</option>`;
+        document.body.innerHTML = `
+          <form id="round-form">
+            ${jurorsForm ? "" : `<select id="previousRound" name="previousRound[]" multiple>${prev("1")}${prev("2")}${prev("3")}</select>`}
+            <select id="voteType" name="voteType">${option("comments", "Comments only")}${option("binary", "Yes/No")}${option("rated", "Rating")}</select>
+            <div class="row mb-3" id="maxRate_field">
+              <input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1" value="${value}"
+                ${prefilled ? "data-prefilled" : ""} data-prefill="${prefill}" data-default-max="5"
+                ${jurorsForm ? "" : `data-previous-max='{"1":10,"2":3}'`}>
+            </div>
+          </form>`;
+        init(document);
+    }
+    const choosePrevious = (ids) => {
+        const select = document.getElementById("previousRound");
+        Array.from(select.options).forEach(o => { o.selected = ids.includes(o.value); });
+        select.dispatchEvent(new Event("change"));
+    };
+    const type = (value) => {
+        max().value = value;
+        max().dispatchEvent(new Event("input", { bubbles: true }));
+    };
+
+    test("prefill: an untouched prefill follows the previous rounds: a 1-10 one gives 10, a 1-3 or yes/no one 5", () => {
+        prefillPage();
+        choose("rated");
+        expect(max().value).toBe("5");
+        choosePrevious(["1"]);
+        expect(max().value).toBe("10");
+        choosePrevious(["2"]);
+        expect(max().value).toBe("5");
+        choosePrevious(["3"]);
+        expect(max().value).toBe("5");
+        choosePrevious(["2", "3", "1"]);
+        expect(max().value).toBe("10");
+        choosePrevious([]);
+        expect(max().value).toBe("5");
+        // also while another vote type hides the box: shown again with the current prefill
+        choose("binary");
+        choosePrevious(["1"]);
+        choose("rated");
+        expect([row().hidden, max().value, sent().get("maxRate")]).toEqual([false, "10", "10"]);
+    });
+
+    test("prefill: a typed value is never replaced, by the previous rounds or by choosing Rating again", () => {
+        prefillPage({ voteType: "rated" });
+        type("7");
+        choosePrevious(["1"]);
+        expect(max().value).toBe("7");
+        choose("binary");
+        choose("rated");
+        expect(max().value).toBe("7");
+    });
+
+    test("prefill: an empty box gets it when Rating is chosen; a stored or restored value is no prefill", () => {
+        prefillPage({ value: "", prefilled: false, prefill: "10", previous: ["1"] });
+        choose("rated");
+        expect(max().value).toBe("10");
+        // a rated round's own maximum (no data-prefilled), or a value a draft restored: kept
+        prefillPage({ voteType: "rated", value: "12", prefilled: false });
+        choosePrevious(["1"]);
+        expect(max().value).toBe("12");
+        prefillPage({ voteType: "rated", value: "8", prefilled: true, prefill: "5" });
+        choosePrevious(["1"]);
+        expect(max().value).toBe("8");
+    });
+
+    test("prefill: the jurors form (no previous rounds' select) keeps the page's own prefill", () => {
+        prefillPage({ value: "", prefilled: false, prefill: "10", jurorsForm: true });
+        choose("rated");
+        expect(max().value).toBe("10");
+    });
+
     test("a locked rating posts its stored values; its box is hidden for another vote type, never disabled", () => {
         ratingPage({ voteType: "rated", max: "5", locked: true });
         expect([row().hidden, sent().getAll("voteType"), sent().get("maxRate")]).toEqual([false, ["rated"], "5"]);

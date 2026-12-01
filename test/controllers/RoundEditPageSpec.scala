@@ -529,7 +529,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         doc.select("select[multiple]:not([data-wlx-locked])").asScala.map(_.id).toSeq === Seq("jurors")
 
         (doc.getElementById("voteType").hasClass("wlx-locked") must beTrue) and
-          (doc.select("#voteType_help").text must startWith("The rating type can be changed only while")) and
+          (doc.select("#voteType_help").text must startWith("The vote type and the highest rate can be changed only while")) and
           (doc.getElementById("maxRate").hasClass("wlx-locked") must beTrue) and
           (doc.getElementById("maxRate").hasAttr("readonly") must beTrue) and
           (doc.getElementById("distribution").hasClass("wlx-locked") must beTrue) and

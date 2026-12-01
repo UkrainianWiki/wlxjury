@@ -274,7 +274,10 @@ class RoundController @Inject() (
         case (None, _) => BadRequest(Json.obj("error" -> "invalid"))
         case (Some(cid), None) =>
           val number = bound.data.get("number").flatMap(_.toLongOption).getOrElse(0L)
-          cutBox(user, new Round(id = None, contestId = cid, number = number), bound, skipDqOf = None)
+          // the cut ranks the previous rounds' files whatever this round's rating: one the form would refuse (Rating
+          // with the box empty or out of range) taken as yes/no, so the picker stays
+          cutBox(user, new Round(id = None, contestId = cid, number = number),
+            EditRound.withRating(bound, Round.binaryRound.id), skipDqOf = None)
         case (Some(cid), Some(id)) =>
           Round.findById(id) match {
             case None => NotFound(Json.obj("error" -> "round_not_found"))
@@ -292,7 +295,8 @@ class RoundController @Inject() (
               Conflict(Json.obj("error" -> "not_editable",
                 "message" -> messagesApi.preferred(request)("top.n.not.editable", stored.number)))
             // a re-apply's ranking skips the round's disqualified files, as its fill does (D17)
-            case Some(stored) => cutBox(user, stored, bound, skipDqOf = Some(id))
+            // (a rating the form would refuse taken as the stored one, as for a new round)
+            case Some(stored) => cutBox(user, stored, EditRound.withRating(bound, stored.rates.id), skipDqOf = Some(id))
           }
       }
     }

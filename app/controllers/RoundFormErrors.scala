@@ -53,12 +53,16 @@ object RoundFormErrors {
   }
 
   /** Place errors on the visible fields, including submissions of the old rejection fields. */
-  def placed[T](form: Form[T]): Form[T] =
-    form.copy(errors = form.errors.map(e => fieldOf(e).fold(e)(field => e.copy(key = field))))
+  def placed[T](form: Form[T]): Form[T] = {
+    // an older client's `rates` shown in the vote type and the box (RatingChoice), its errors at the vote type
+    val shown = RatingChoice.withLegacyFields(form)
+    shown.copy(errors = shown.errors.map(e => fieldOf(e).fold(e)(field => e.copy(key = field))))
+  }
 
   private def fieldOf(error: FormError): Option[String] = error.key match {
     case ""                            => fieldOfKey(FormRefusal.messageKey(error))
     case "rejectedMode" | "rejectedBy"  => Some("rejectionFilter")
+    case RatingChoice.LegacyField      => Some(RatingChoice.VoteTypeField)
     case key                           => Some(key)
   }
 

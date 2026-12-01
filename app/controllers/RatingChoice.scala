@@ -97,6 +97,35 @@ object RatingChoice {
     def unbind(prefix: String, value: Option[Int]): Map[String, String] = value.fold(Map.empty[String, String])(fields(_, prefix))
   }
 
+  /** The highest rate the box starts with when the rating isn't chosen yet (the maintainer's decision of 2026-12-01). */
+  val DefaultMax = 5
+
+  /** The box's prefill: [[DefaultMax]], or the largest highest rate among the chosen previous rounds that are ratings,
+    * if larger (the maintainer's decision of 2026-12-01: a 1-10 previous round prefills 10, a 1-3 or a yes/no one 5).
+    */
+  def prefill(previous: Seq[Round]): Int = (DefaultMax +: previous.flatMap(r => maxRateOf(r.rates))).max
+
+  /** The highest rate of each of `rounds` that is a rating, by id: what round-form.js reads to prefill again when the
+    * previous rounds change.
+    */
+  def ratedMaxes(rounds: Seq[Round]): Map[Long, Int] =
+    rounds.flatMap(r => for (id <- r.id; max <- maxRateOf(r.rates)) yield id -> max).toMap
+
+  /** An older client's posted form (a valid `rates`, no `voteType`) with the two controls' fields added, so a refused
+    * save shows its rating in them.
+    */
+  def withLegacyFields[T](form: play.api.data.Form[T]): play.api.data.Form[T] =
+    if (form.data.contains(VoteTypeField)) form
+    else form.data.get(LegacyField).flatMap(_.trim.toIntOption).filter(Round.ratesById.contains)
+      .fold(form)(id => form.copy(data = form.data ++ fields(id)))
+
+  /** `data` with its rating replaced by the rating `ratesId` (its controls' fields; an older client's `rates` dropped). */
+  def replaced(data: Map[String, String], ratesId: Int): Map[String, String] =
+    data -- Seq(VoteTypeField, MaxRateField, LegacyField) ++ fields(ratesId)
+
+  /** Whether `error` is the rating's: at the vote type, the box, or an older client's `rates`. */
+  def isAnyRatingError(error: FormError): Boolean = isRatingError(error) || error.key == LegacyField
+
   /** The fields whose errors are the rating's (the forms show them at those fields). */
   def isRatingError(error: FormError): Boolean = {
     val field = error.key.split('.').last

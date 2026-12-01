@@ -118,9 +118,9 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         (edit.select("select#voteType, input#maxRate[type=number], select#averageRule").size === 0) and
           (page.select("#round-jurors-form select#voteType, #round-jurors-form input#maxRate[type=number], " +
             "#round-jurors-form select#averageRule").size === 3) and
-          // the round's yes/no rating as the form shows it: the vote type, an empty box
+          // the round's yes/no rating as the form shows it: the vote type, the box's prefill (2026-12-01)
           (page.select("select#voteType option[selected]").attr("value") === "binary") and
-          (page.select("input#maxRate").attr("value") === "") and
+          (page.select("input#maxRate").attr("value") === "5") and (page.select("input#maxRate[data-prefilled]").size === 1) and
           (page.select("label[for=maxRate]").text === "Rate from 1 to") and
           (resultStatus === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (saved.rates.id === 5) and (saved.averageRule.param === "sum")
@@ -246,6 +246,10 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
             else "The highest rate must be a whole number from 3 to 20."
           val saved = Round.findById(round.getId).get
           (status(result) === BAD_REQUEST) and (page.select("#maxRate_error_0").text === error) and
+            (page.select("#round-jurors-errors[role=alert] h2").text ===
+              "Nothing was distributed. Correct the following, then distribute again:") and
+            (page.select("#round-jurors-errors li a[href=#maxRate_field]").text === "Rate from 1 to") and
+            (page.select("#round-jurors-errors li").text must contain(error)) and
             (box.attr("aria-describedby").split(" ").toSeq must contain("maxRate_help", "maxRate_error_0")) and
             (box.attr("aria-invalid") === "true") and (box.attr("value") === max.headOption.fold("")(_._2)) and
             // the posted choices kept: the vote type, the juror picked, the score rule
@@ -284,7 +288,56 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
           (page.select("#round-jurors-form input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
           (box.attr("value") === "7") and (box.hasAttr("readonly") must beTrue) and (box.hasAttr("disabled") must beFalse) and
           (box.hasClass("wlx-locked") must beTrue) and
-          (page.select("#voteType_help").text must startWith("The rating type can be changed only while"))
+          (page.select("#voteType_help").text must startWith("The vote type and the highest rate can be changed only while"))
+      }
+    }
+
+    "prefill the box with 5, or the highest rate of a rated previous round if larger (2026-12-01)" in {
+      testDbApp { app =>
+        forall(Seq(Some(Round.ratesById(10)) -> "10", Some(Round.ratesById(3)) -> "5", Some(Round.binaryRound) -> "5",
+            None -> "5")) { case (previous, expected) =>
+          SharedTestDb.truncateAll()
+          val (round, _) = setUp()
+          for (rates <- previous) {
+            val prev = roundDao.create(Round(None, 7, Some("Previous"), contestId, rates = rates))
+            DB.localTx { implicit session =>
+              Round.updateFilters(round.getId, Round.findById(round.getId).get.copy(previous = Some(prev.getId.toString)))
+            }
+          }
+          val box = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors")))
+            .select("#round-jurors-form input#maxRate")
+          (box.attr("value") === expected) and (box.attr("data-prefill") === expected) and
+            (box.hasAttr("data-prefilled") must beTrue)
+        }
+      }
+    }
+
+    "refuse a bad rating with a flash, not the form again, once the rating is locked (2026-12-01)" in {
+      testDbAppWith() { app =>
+        val (round, jurors) = setUp()
+        roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
+        val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
+          "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated", "maxRate" -> "21")
+        (status(result) === SEE_OTHER) and
+          (redirectLocation(result) must beSome(startWith(s"/admin/rounds/${round.getId}/jurors"))) and
+          (flash(result).get("error") must beSome) and (Round.findById(round.getId).get.rates === round.rates) and
+          (roundUsers(round.getId) must beEmpty)
+      }(Map("jobs.mode" -> "inline"))
+    }
+
+    "refuse a bad rating to an organizer, a juror, another contest's admin and the signed out first (2026-12-01)" in {
+      testDbApp { app =>
+        val (round, jurors) = setUp()
+        val body = Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString, "voteType" -> "rated",
+          "maxRate" -> "21")
+        val signedOut = route(app, FakeRequest(POST, distribute(round.getId))
+          .withFormUrlEncodedBody(body: _*).withCSRFToken).get
+        (status(post(app, "organizer@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
+          (status(post(app, "juror1@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
+          (status(post(app, "other-admin@example.com", distribute(round.getId), body: _*)) === FORBIDDEN) and
+          (status(signedOut) === SEE_OTHER) and
+          (redirectLocation(signedOut) must beSome(startWith(controllers.routes.LoginController.login(None).url))) and
+          (Round.findById(round.getId).get.rates === round.rates) and (roundUsers(round.getId) must beEmpty)
       }
     }
 

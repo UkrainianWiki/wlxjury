@@ -121,11 +121,13 @@ test.describe(() => {
     await expect(max).toHaveAccessibleDescription(/A number from 3 to 20/);
     await expect(page.locator('#round-criteria')).toBeVisible();
     await expect(page.locator('#round-worst-mark')).toBeVisible();
-    // the browser's stepper: from empty to the minimum, then up
+    // prefilled with 5 (no rated previous round; the maintainer's decision of 2026-12-01); the browser's stepper
+    await expect(max).toHaveValue('5');
     await max.focus();
     await page.keyboard.press('ArrowUp');
-    await expect(max).toHaveValue('3');
-    await page.keyboard.press('ArrowUp');
+    await expect(max).toHaveValue('6');
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
     await expect(max).toHaveValue('4');
     await voteType.selectOption('comments');
     await expect(max).toBeHidden();

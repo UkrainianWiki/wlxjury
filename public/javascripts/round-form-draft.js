@@ -21,6 +21,9 @@
     // page, which echoes it itself, and a later page must not carry the override over unasked
     'uploadRule', 'uploadFirstDay', 'uploadLastDay', 'uploadSaveAnyway'
   ];
+  // Fields not sent while disabled (round-form.js disables the highest rate for a vote type other than
+  // Rating): no change of theirs counts then, so going back from Rating drops a value typed there.
+  var ignoredWhileDisabled = ['maxRate'];
   var neverRestored = ['uploadSaveAnyway', 'listToContestConfirmed', 'categoryToContestConfirmed', 'extrasToContestConfirmed'];
   var cutFields = ['topImages', 'minAvgRate', 'cutKeep', 'cutHeldRate'];
 
@@ -158,6 +161,10 @@
     if (cutBox) original.cut = cutValues(form);
 
     function collect(name) {
+      if (ignoredWhileDisabled.includes(name) && groups[name].every(function (el) { return el.disabled; })) {
+        delete changes[name];
+        return;
+      }
       var before = original[name];
       var after = name === 'cut' ? cutValues(form) : valuesOf(groups[name]);
       // A file the draft had stays in it, with its hint, until one is chosen again (or Reset or Cancel).
@@ -253,6 +260,8 @@
       if (isFile(name) && valuesOf(groups[name]).length) fileAgain(name, false);
       // Changing the jurors can change the distribution select at the same time.
       if (name === 'jurors' && original.distribution) collect('distribution');
+      // Changing the vote type can disable or enable the highest rate.
+      if (name === 'voteType' && original.maxRate) collect('maxRate');
       persist();
     }
     form.addEventListener('input', changed);

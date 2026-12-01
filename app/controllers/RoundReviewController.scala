@@ -281,6 +281,8 @@ class RoundReviewController @Inject() (
       scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, Round.findByContest(round.contestId)),
       // being set up: step 3's heading and the step bar
       nextStep = RoundNextStep.of(round, job, inCount),
+      // the highest rate's prefill: 5, or its previous rounds' largest rated one
+      ratePrefill = RatingChoice.prefill(if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)),
       block = block
     )
   }
@@ -313,12 +315,13 @@ class RoundReviewController @Inject() (
           val back = Redirect(routes.RoundReviewController.jurors(round.getId, 0))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           // the vote type or the highest rate refused (RatingChoice), while they can be chosen: the form again, as
-          // posted, each error at its field
+          // posted, its errors at the top and at their fields; logged as a refused form
           else if (bound.isEmpty && posted.errors.exists(RatingChoice.isRatingError))
             ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round)(messages))
               .filter(v => v.ready && v.ratesEditable)
               .fold(back.flashing("error" -> messages("error.invalid")))(v =>
-                BadRequest(views.html.round.jurorsForm(user, v.copy(form = posted))))
+                FormRefusal.badRequest(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id, posted)(
+                  views.html.round.jurorsForm(user, v.copy(form = posted))))
           else if (bound.isEmpty) back.flashing("error" -> messages("error.invalid"))
           // no file matched: nothing to give out (the pages show Distribute disabled, RoundNextStep)
           else if (RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round))
@@ -386,6 +389,9 @@ class RoundReviewController @Inject() (
 }
 
 object RoundReviewController {
+
+  /** The jurors form's id in a `form_refused` line ([[FormRefusal]]). */
+  val JurorsFormId = "round_jurors"
 
   /** Who may open the review pages, in the round's contest (D20): its admins and organizers. */
   val ViewRoles: Set[String] = User.ADMIN_ROLES ++ User.ORG_COM_ROLES
@@ -583,5 +589,7 @@ final case class JurorsFormView(
     /** Being set up: its setup step (the step bar, step 3's heading). */
     nextStep: Option[RoundNextStep] = None,
     /** Its state as the Rounds page says it (None: open or stopped). */
-    block: Option[services.distribution.RoundStartBlock] = None
+    block: Option[services.distribution.RoundStartBlock] = None,
+    /** The highest rate's prefill ([[RatingChoice.prefill]] of its previous rounds). */
+    ratePrefill: Int = RatingChoice.DefaultMax
 )

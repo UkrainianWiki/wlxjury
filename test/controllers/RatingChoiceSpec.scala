@@ -82,6 +82,41 @@ class RatingChoiceSpec extends Specification {
     }
   }
 
+  "the box's prefill (2026-12-01)" should {
+    def round(id: Long, rates: db.scalikejdbc.Rates) = Round(Some(id), id, None, contestId = 1, rates = rates)
+
+    "be 5, or the largest highest rate of the previous rounds that are ratings, if larger" in {
+      (RatingChoice.prefill(Nil) === 5) and
+        (RatingChoice.prefill(Seq(round(1, Round.ratesById(10)))) === 10) and
+        (RatingChoice.prefill(Seq(round(1, Round.ratesById(3)))) === 5) and
+        (RatingChoice.prefill(Seq(round(1, Round.binaryRound))) === 5) and
+        (RatingChoice.prefill(Seq(round(1, Round.commentsOnlyRound))) === 5) and
+        (RatingChoice.prefill(Seq(round(1, Round.ratesById(7)), round(2, Round.ratesById(12)), round(3, Round.binaryRound))) === 12)
+    }
+
+    "list the rated rounds' highest rates by id, for the script" in {
+      RatingChoice.ratedMaxes(Seq(round(1, Round.ratesById(10)), round(2, Round.binaryRound), round(3, Round.ratesById(3)),
+        round(4, Round.commentsOnlyRound))) === Map(1L -> 10, 3L -> 3)
+    }
+  }
+
+  "an older client's rates" should {
+    "fill the two controls of a refused form that has no vote type, and nothing else" in {
+      val legacy = required.bind(Map("rates" -> "7")).withError("other", "error.invalid")
+      (RatingChoice.withLegacyFields(legacy).data === Map("rates" -> "7", "voteType" -> "rated", "maxRate" -> "7")) and
+        (RatingChoice.withLegacyFields(required.bind(Map("rates" -> "1"))).data ===
+          Map("rates" -> "1", "voteType" -> "binary")) and
+        (RatingChoice.withLegacyFields(required.bind(Map("rates" -> "2"))).data === Map("rates" -> "2")) and
+        (RatingChoice.withLegacyFields(required.bind(Map("voteType" -> "rated", "rates" -> "7"))).data ===
+          Map("voteType" -> "rated", "rates" -> "7"))
+    }
+
+    "be replaced, with the controls, by another rating" in {
+      RatingChoice.replaced(Map("rates" -> "2", "voteType" -> "rated", "maxRate" -> "", "name" -> "R"), 1) ===
+        Map("name" -> "R", "voteType" -> "binary")
+    }
+  }
+
   "the jurors form's binding" should {
     "bind each combination, and none (the round's rating kept) without the fields" in {
       (distribute("voteType" -> "comments") === Right(Some(0))) and

@@ -1,20 +1,35 @@
-@(form: Form[_], lock: controllers.SettingLock)(implicit layout: views.html.bs.Layout, messages: Messages)
+@(form: Form[_], lock: controllers.SettingLock, prefill: Int = controllers.RatingChoice.DefaultMax,
+    previousMaxes: Map[Long, Int] = Map.empty)(implicit layout: views.html.bs.Layout, messages: Messages)
 @* A round's rating as the round form and the jurors form choose it (controllers.RatingChoice, the maintainer's decision of
    2026-12-01): the vote type (Comments only, Yes/No, Rating) and, for a rating, its highest rate in a number box, "Rate
    from 1 to N". The server maps the two to the stored rating and back. round-form.js shows the box for Rating only;
    without scripts it is always shown, its help saying it is for a rating. Locked: the rating can't change (votes, a
    job, a later round taking the files; `lock`, RoundEditState.rates on the round form): the select read only, posting its
    value in a hidden input (bs.select), the box read only, which posts its own, the lock's reason under the select; the
-   server keeps the stored rating then anyway. *@
+   server keeps the stored rating then anyway.
+   The box's prefill (the maintainer's decisions of 2026-12-01, RatingChoice.prefill): `prefill`, 5 or the largest highest
+   rate of the chosen previous rounds that are ratings, shown when the rating isn't one yet (no value) and the box isn't
+   locked, marked `data-prefilled`; `data-prefill` and `data-default-max` for round-form.js, which puts it in an empty box
+   when Rating is chosen, and, from `data-previous-max` (the contest's rated rounds' highest rates, on the round form),
+   changes an untouched prefill as the previous rounds change. A typed value is never replaced. *@
 @locked = @{ !lock.editable }
+@maxField = @{ form(controllers.RatingChoice.MaxRateField) }
+@prefilled = @{ !locked && maxField.value.isEmpty }
+@previousJson = @{ Option.when(!locked && previousMaxes.nonEmpty)(
+    play.api.libs.json.Json.stringify(play.api.libs.json.Json.toJson(previousMaxes.map { case (id, max) => id.toString -> max }))) }
 @bs.select(form(controllers.RatingChoice.VoteTypeField),
     controllers.RatingChoice.VoteTypes.map { case (value, key) => (value, messages(key)) },
     Symbol("_label") -> messages("round.vote.type"),
     Symbol("_help") -> lock.text,
     Symbol("readonly") -> locked, Symbol("_locked") -> locked)
-@bs.inputType("number", form(controllers.RatingChoice.MaxRateField),
+@bs.inputType("number", maxField,
     Symbol("_label") -> messages("round.max.rate"),
     Symbol("_help") -> messages("round.max.rate.help", controllers.RatingChoice.MinMax, controllers.RatingChoice.MaxMax),
     Symbol("min") -> controllers.RatingChoice.MinMax, Symbol("max") -> controllers.RatingChoice.MaxMax, Symbol("step") -> 1,
     Symbol("class") -> "wlx-max-rate",
+    Symbol("value") -> (if (prefilled) prefill.toString else None),
+    Symbol("data-prefilled") -> prefilled,
+    Symbol("data-prefill") -> (if (locked) None else prefill.toString),
+    Symbol("data-default-max") -> controllers.RatingChoice.DefaultMax,
+    Symbol("data-previous-max") -> previousJson.fold[Any](None)(identity),
     Symbol("readonly") -> locked, Symbol("_locked") -> locked)

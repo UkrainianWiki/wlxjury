@@ -466,6 +466,14 @@ object EditRound {
       })
   )
 
+  /** `form` as the cut list ranks it (RoundController.cutList): a rating the form refuses (Rating with the box empty or
+    * out of range, an unknown vote type, an older client's `rates` that is no rating) replaced by `ratesId`, the form
+    * bound again; else `form`. The cut ranks the previous rounds' files, whatever this round's rating.
+    */
+  def withRating(form: Form[EditRound], ratesId: Int): Form[EditRound] =
+    if (!form.errors.exists(RatingChoice.isAnyRatingError)) form
+    else editRoundForm.bind(RatingChoice.replaced(form.data, ratesId))
+
   /** The category boxes as the form shows them: `form` with the boxes' values in `source` and
     * `excludeCategory`, its errors kept, and the choice under "More category options".
     */

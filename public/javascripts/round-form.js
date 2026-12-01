@@ -10,7 +10,10 @@
 //   take files out of it (data-coi-round-files, data-coi-confirm);
 // - the rating's highest rate (#maxRate, its row #maxRate_field), shown and sent for the vote type
 //   Rating only (#voteType "rated"); without scripts it is always shown, its help saying so; a
-//   locked one (read only) is left to post its value, its row hidden for another vote type;
+//   locked one (read only) is left to post its value, its row hidden for another vote type; its
+//   prefill (data-prefill, 5 or the chosen previous rounds' largest rated highest rate) put in an
+//   empty box when Rating is chosen, and an untouched prefill (data-prefilled, never a typed value)
+//   following the previous rounds chosen (data-previous-max: the contest's rated rounds' highest rates);
 // - a new round's criteria (#round-criteria), hidden and disabled (so not sent) for a yes/no
 //   or comments-only vote type (#voteType "binary" or "comments"); an existing round's rating is
 //   fixed (its select disabled), and its criteria stay as they are; an existing yes/no or comments-only round's
@@ -136,18 +139,57 @@
     return voteType.value === 'rated';
   }
 
+  /** The previous rounds' highest rates (data-previous-max: a JSON object, round id to its highest
+    * rate, for the contest's rated rounds), or none. */
+  function previousMaxes(max) {
+    try {
+      var map = JSON.parse(max.getAttribute('data-previous-max') || '{}');
+      return map && typeof map === 'object' ? map : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
   /** Shows the highest rate for the vote type Rating only; hidden, it is disabled (not sent), unless
-    * read only (a locked rating, whose value is posted as it is). */
+    * read only (a locked rating, whose value is posted as it is). Its prefill (the maintainer's
+    * decisions of 2026-12-01): an empty box gets it when Rating is chosen; a prefill not touched since
+    * (no input in the box) follows the previous rounds chosen: the default (data-default-max, 5) or
+    * their largest rated highest rate. Without the previous rounds' select (the jurors form) the
+    * page's own prefill (data-prefill) stays. */
   function initMaxRate(doc) {
     var voteType = doc.getElementById('voteType');
     var max = doc.getElementById('maxRate');
     var row = doc.getElementById('maxRate_field');
     if (!voteType || !max || !row) return;
+    var previous = doc.getElementById('previousRound');
+    var maxes = previousMaxes(max);
+    var fallback = max.getAttribute('data-prefill') || '';
+    // the box holds the page's prefill, untouched (not a value typed, nor one a draft restored)
+    var untouched = max.hasAttribute('data-prefilled') && fallback !== '' && max.value === fallback;
+
+    function prefill() {
+      if (!previous || !max.hasAttribute('data-previous-max')) return fallback;
+      var value = Number(max.getAttribute('data-default-max')) || 5;
+      Array.prototype.forEach.call(previous.selectedOptions || [], function (option) {
+        var m = Number(maxes[option.value]);
+        if (m > value) value = m;
+      });
+      return String(value);
+    }
+
     function update() {
       var rated = isRated(voteType);
       row.hidden = !rated;
       if (!max.readOnly) max.disabled = !rated;
+      if (rated && !max.readOnly && max.value === '' && prefill() !== '') {
+        max.value = prefill();
+        untouched = true;
+      }
     }
+    max.addEventListener('input', function () { untouched = false; });
+    if (previous && !max.readOnly) previous.addEventListener('change', function () {
+      if (untouched) max.value = prefill();
+    });
     if (!voteType.disabled) voteType.addEventListener('change', update);
     update();
   }
