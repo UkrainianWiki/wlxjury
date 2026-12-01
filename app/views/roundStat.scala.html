@@ -8,7 +8,8 @@
   roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,
   lineage: Option[services.RoundLineage.Lineage] = None,
   setupStep: Option[controllers.RoundNextStep] = None, administers: Boolean = false,
-  quorumChange: Option[Boolean] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+  quorumChange: Option[Boolean] = None,
+  distributed: Option[controllers.DistributedNotice] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
 @template(key: String) = @{ Messages(key, "{0}") }
@@ -54,6 +55,11 @@
             }
         }
 
+        @* landed here as the round's distribute ended (its review page's job status, or Distribute; the
+           maintainer's decision of 2026-12-01): its files given out, to how many jurors *@
+        @for(notice <- distributed) {
+            <div class="alert alert-success" role="status" id="round-distributed-notice">@notice.text</div>
+        }
         @for(text <- flash.get("error")) {
             <div class="alert alert-danger" role="alert" id="flash-error">@text</div>
         }

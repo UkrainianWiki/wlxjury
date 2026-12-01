@@ -63,7 +63,10 @@ for example queued or running, and its progress as a number of files done out of
 
 While the job runs the round is hidden from jurors, and you can't start it: the tool says
 that its images are still being distributed. The round starts by itself when the distribution
-has finished. You can leave the page and come back.
+has finished. You can leave the page and come back. When you distribute a round from its jurors
+form, the page then goes on to the round's statistics, with a notice of how many files went to
+how many jurors; if that distribution fails or is cancelled, the round stays at step 3 of its
+setup, and **Distribute to jurors** gives its files out again.
 
 - **Cancel** stops the job. It shows while the job runs and after it fails.
 - **Retry** runs a failed job again, from where it stopped. It shows only for a failed job.

@@ -351,7 +351,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           val refused = post(failedReapply)
           val again = post(failedDistribute)
           (flash(refused).get("error") must beSome(contain("re-apply"))) and
-            (redirectLocation(again) must beSome(s"/admin/rounds/${failedDistribute.getId}/review")) and
+            // distributed again (its job runs inline): on to its statistics (the maintainer's decision of 2026-12-01)
+            (redirectLocation(again) must beSome(beMatching(s"/roundstat/${failedDistribute.getId}[?]distributed=[0-9]+"))) and
             (flash(again).get("error") must beNone)
         }
       }
@@ -428,7 +429,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (edit.select("#round-setup-steps, #round-setup-state, #round-next-step").size === 0) and
           (stat.select("#round-setup-state").size === 0) and
           (review.select("#round-setup-steps").size === 0) and
-          (review.selectFirst("#round-review-title").ownText === "Round 1 (Open): its images before distribution") and
+          (review.selectFirst("#round-review-title").ownText === "Round 1 (Open): its files (given out)") and
           (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
           (status(saved) === SEE_OTHER) and
           (text(list.selectFirst("#flash-success")) === "Round 1 (Renamed) is saved.") and

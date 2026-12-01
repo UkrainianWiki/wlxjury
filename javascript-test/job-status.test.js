@@ -1,6 +1,6 @@
 "use strict";
 
-const { formatJobStatus, formatJobProgress, pollJobStatus, reloadTarget } = require("../public/javascripts/job-status");
+const { formatJobStatus, formatJobProgress, pollJobStatus, reloadTarget, doneTarget } = require("../public/javascripts/job-status");
 
 // ---------------------------------------------------------------------------
 // formatJobStatus – pure logic, no DOM needed
@@ -243,6 +243,40 @@ describe("pollJobStatus", () => {
         }
     });
 
+    test("goes to the page's data-done-url when the job is done (a round's distribute: its statistics)", async () => {
+        respond({ status: "running", title: "Distributing" }, { status: "done" });
+        const location = { reload: jest.fn(), replace: jest.fn() };
+        global.window = { location: location };
+        try {
+            const review = fakeElement("running", { "data-done-url": "/roundstat/5?distributed=9" });
+            await pollJobStatus(review, { interval: 1000 });
+            await jest.advanceTimersByTimeAsync(1000);
+            for (let i = 0; i < 10; i++) await Promise.resolve();
+            expect(location.replace).toHaveBeenCalledWith("/roundstat/5?distributed=9");
+            expect(location.reload).not.toHaveBeenCalled();
+        } finally {
+            delete global.window;
+        }
+    });
+
+    test("stays on a page with a data-done-url when the job fails or is cancelled", async () => {
+        for (const ended of [{ status: "failed", error: "boom" }, { status: "cancelled" }]) {
+            respond({ status: "running", title: "Distributing" }, ended);
+            const location = { reload: jest.fn(), replace: jest.fn() };
+            global.window = { location: location };
+            try {
+                const review = fakeElement("running", { "data-done-url": "/roundstat/5?distributed=9" });
+                await pollJobStatus(review, { interval: 1000 });
+                await jest.advanceTimersByTimeAsync(1000);
+                for (let i = 0; i < 10; i++) await Promise.resolve();
+                expect(location.replace).not.toHaveBeenCalled();
+                expect(location.reload).not.toHaveBeenCalled();
+            } finally {
+                delete global.window;
+            }
+        }
+    });
+
     test("doesn't reload a page that showed an already finished job", async () => {
         respond({ status: "done" });
         const reload = jest.fn();
@@ -285,6 +319,26 @@ describe("reloadTarget", () => {
     test("gives none for anything else: no attribute, another host, a relative path", () => {
         for (const url of [undefined, null, "", "//other.example/x", "/\\other.example/x", "https://other.example/x", "contest/7"]) {
             expect(reloadTarget(el(url))).toBeNull();
+        }
+    });
+});
+
+// ---------------------------------------------------------------------------
+// doneTarget – pure: data-done-url if a path of this site, else reloadTarget
+// ---------------------------------------------------------------------------
+
+describe("doneTarget", () => {
+    const el = (attrs) => ({ getAttribute: (k) => attrs[k] });
+
+    test("gives the done URL if it is a path of this site", () => {
+        expect(doneTarget(el({ "data-done-url": "/roundstat/5?distributed=9", "data-reload-url": "/x" })))
+            .toBe("/roundstat/5?distributed=9");
+    });
+
+    test("falls back to the reload URL, or none, for anything else", () => {
+        for (const url of [undefined, null, "", "//other.example/x", "/\\other.example/x", "https://other.example/x", "roundstat/5"]) {
+            expect(doneTarget(el({ "data-done-url": url, "data-reload-url": "/contest/7/images" }))).toBe("/contest/7/images");
+            expect(doneTarget(el({ "data-done-url": url }))).toBeNull();
         }
     });
 });

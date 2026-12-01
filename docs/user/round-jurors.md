@@ -22,7 +22,8 @@ places, the number in each country (region). Then:
   to the number of jurors you chose. Once the files are given out, the round form shows the number
   locked, with **Change…** while it can change (see [Changing the jurors per file](#a-jurors-per-file)).
 - **Distribute to jurors** gives each juror their share and opens the round to them when it has
-  finished. You go to the review page, which shows the progress.
+  finished. You go to the review page, which shows the progress, and then to the round's
+  [statistics](statistics.md#o-statistics), which say how many files went to how many jurors.
 
 Nothing is distributed before you press the button. The tool refuses, and says why on the form,
 when no juror is chosen, when a file would go to more jurors than are chosen, when the round's

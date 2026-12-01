@@ -181,8 +181,8 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
         val done = post(app, Some("admin@example.com"), distribute(r))
         val doneStatus = status(done)
         val again = post(app, Some("admin@example.com"), distribute(r))
-        (doneStatus === SEE_OTHER) and (redirectLocation(done) === Some(review(r))) and
-          (flash(done).get("success") must beSome) and
+        // its job ran inline: on to the round's statistics, with the notice (the maintainer's decision of 2026-12-01)
+        (doneStatus === SEE_OTHER) and (redirectLocation(done) must beSome(beMatching(s"/roundstat/$r[?]distributed=[0-9]+"))) and
           (Round.findById(r).get.openToJurors must beTrue) and (votes(r) === 4) and
           (status(again) === SEE_OTHER) and (flash(again).get("error") must beSome)
       }
