@@ -23,7 +23,7 @@ UPDATE round r SET r.also_to_contest = 1, r.created_at = r.created_at
 WHERE r.also_to_contest = 0
   AND EXISTS (SELECT 1 FROM job j
               WHERE j.kind = 'round_distribution' AND j.subject_type = 'round' AND j.subject_id = r.id
-                AND JSON_VALUE(j.params, '$.listToContest') = 'true')
+                AND JSON_CONTAINS(j.params, 'true', '$.listToContest'))
   AND (SELECT s.mode FROM round_source s
        WHERE s.round_id = r.id AND s.preview_job_id IS NULL ORDER BY s.id DESC LIMIT 1)
       IN ('list', 'commons_category');

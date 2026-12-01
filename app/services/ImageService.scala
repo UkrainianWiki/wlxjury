@@ -154,7 +154,7 @@ object ImageService {
       * files copied into it (the workflow review's Q9: "the contest now uses its own file list").
       */
     final case class Linked(categoryId: Long, linked: Int, switched: Boolean, copiedFrom: Option[String] = None,
-        copied: Int = 0) extends ContestLink
+        copied: Long = 0L) extends ContestLink
 
     /** Not linked: the contest's files are a category it may not make its own (blank-titled or another
       * contest's too, [[CategoryLinkJdbc.mayCopyFrom]]): switching would drop its other files.
@@ -185,12 +185,13 @@ object ImageService {
       else {
         val own = if (isOwn) current.get else ownCategoryId(contestId)
         val switch = !current.contains(own)
-        val copied = current.filter(_ => switch).map(from =>
-          CategoryJdbc.titleOf(from) -> CategoryLinkJdbc.copyCounted(from, own, contestId).getOrElse(0))
+        // the files of its previous category (all now in its own, whether linked there before or not)
+        val copied = current.filter(_ => switch).map(from => CategoryJdbc.titleOf(from) ->
+          (if (CategoryLinkJdbc.copyIgnore(from, own, contestId)) CategoryLinkJdbc.memberCount(from) else 0L))
         if (switch) setOwnCategory(contestId, own)
         // the links this transaction added, as its inserts count them (another fill's concurrent links not)
         ContestLink.Linked(own, CategoryLinkJdbc.linkCounted(own, pageIds), switch, copied.flatMap(_._1),
-          copied.fold(0)(_._2))
+          copied.fold(0L)(_._2))
       }
     }
 

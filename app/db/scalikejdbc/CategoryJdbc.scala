@@ -104,13 +104,11 @@ object CategoryLinkJdbc extends SQLSyntaxSupport[CategoryLink] {
     * @return whether it copied
     */
   def copyIgnore(from: Long, to: Long, contestId: Long)(implicit session: DBSession): Boolean =
-    copyCounted(from, to, contestId).isDefined
-
-  /** [[copyIgnore]], with the links it added: None if `from` may not be copied. */
-  def copyCounted(from: Long, to: Long, contestId: Long)(implicit session: DBSession): Option[Int] =
-    Option.when(mayCopyFrom(from, contestId))(
+    mayCopyFrom(from, contestId) && {
       sql"""INSERT IGNORE INTO category_members (category_id, page_id)
-            SELECT $to, page_id FROM category_members WHERE category_id = $from""".update.apply())
+            SELECT $to, page_id FROM category_members WHERE category_id = $from""".update.apply()
+      true
+    }
 
   /** The number of files in category `id` (a contest's list: what switching it to its own would copy). */
   def memberCount(id: Long)(implicit session: DBSession): Long =
