@@ -336,6 +336,43 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       }.reduce(_ and _)
     }
 
+    "hold its pause back while a vote is in progress, which commits first; refuse a vote once the round is paused " +
+      "(the airtight pause, the maintainer's decision of 2026-12-01)" in {
+      val s = new Setup()
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, minSize, by = admin)
+      val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+      implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+      try {
+        // after the pause's commit, the round frozen: a vote on file 8 (it stays) is refused, paused
+        @volatile var afterPause: Option[Either[Round.VoteGate, Int]] = None
+        s.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
+          afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1))
+        // a vote on file 7 (it stays), past its gate (the round share-locked) when the apply is confirmed
+        val ready = new java.util.concurrent.CountDownLatch(1)
+        val go = new java.util.concurrent.CountDownLatch(1)
+        val voting = scala.concurrent.Future(DB.localTx { tx =>
+          Round.voteGate(r)(tx) must_=== Round.VoteGate.Open
+          ready.countDown()
+          go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          VoteJdbc.rate(7, jurors.head.getId, r, 1)(tx)
+        })
+        ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+        val applying = scala.concurrent.Future(started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")))
+        (LockWaits.lockWait(applying) === "LOCK WAIT") and {
+          go.countDown()
+          val voted = scala.concurrent.Await.result(voting, 30.seconds)
+          val job = scala.concurrent.Await.result(applying, 60.seconds)
+          (voted === 1) and (job.status === JobStatus.Done) and
+            (afterPause must beSome(Left(Round.VoteGate.Paused))) and
+            (votes(r).collect { case (_, 7L, j, rate) if j == jurors.head.getId => rate } === Seq(1)) and
+            (votes(r).collect { case (_, 8L, j, rate) if j == jurors(1).getId => rate } === Seq(0)) and
+            (roundState(r) === OpenState)
+        }
+      } finally pool.shutdownNow(): Unit
+    }
+
     "end out of date at its commit on the recheck's own reading of its removals' work: a vote after the recheck " +
       "(votes), a voted removal's vote cleared (the files), the preview's kept ids not involved" in {
       // the preview's kept "no votes" ids cleared (its digests kept): only the commit's read of the recheck's
@@ -1068,6 +1105,44 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (DistributionSource.currentSource(r) === Some(version -> "list")) and
         ((fill.params \ "sourceId").asOpt[Long] === Some(version)) and
         (ins(r).toSet === Set(5L, 6L, 13L)) and (RoundImageInvariants.violations(r) must beEmpty)
+    }
+  }
+
+  "a Commons category's change (R6b)" should {
+    "promote the preview's listed version, fill from it, and never list the category again" in {
+      val listings = new AtomicInteger()
+      val changed = new java.util.concurrent.atomic.AtomicBoolean(false)
+      // Commons: the contest's files 1-12 and 13 outside it; the category's 5, 6, 8 and 13
+      val commons = new services.imports.FakeCommonsSource((1L to 13L).map(i => services.imports.FakeFile(images(Seq(i)).head)),
+          members = Map("Category:Cat" -> Seq(5L, 6L, 8L, 13L))) {
+        override def listFileTitles(source: services.imports.ImportSource, cursor: play.api.libs.json.JsObject,
+            limit: Int): services.imports.FileTitlePage = {
+          listings.incrementAndGet()
+          // the category on Commons after the preview: a re-listing would take 9, not 8
+          val page = super.listFileTitles(source, cursor, limit)
+          if (changed.get) page.copy(files = page.files.map { case (id, t) => if (id == 8L) 9L -> t.replace("8", "9") else id -> t })
+          else page
+        }
+      }
+      val s = new Setup(commons = commons)
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, _.copy(category = Some("Cat")), mode = RoundSourceSnapshot.CommonsCategory, by = admin)
+      val version = RoundSourceSnapshot.proposedOf(pv.id)
+      val listedByPreview = listings.get
+      changed.set(true)
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Category files"))
+      val fill = fills(r).last
+      (pv.status === JobStatus.Done) and (listedByPreview === 1) and (version must beSome) and
+        (SourcePreview.stateOf(pv).diff.ids(Category.Added) === Seq(13L)) and (job.status === JobStatus.Done) and
+        (DistributionSource.currentSource(r) === version.map(_ -> RoundSourceSnapshot.CommonsCategory)) and
+        ((fill.params \ "sourceId").asOpt[Long] === version) and (fill.status === JobStatus.Done) and
+        // the version as the preview listed it: never listed again
+        (listings.get === listedByPreview) and (ins(r).toSet === Set(5L, 6L, 8L, 13L)) and
+        (RoundImageInvariants.violations(r) must beEmpty) and
+        // Count's time: when the preview read the category, which the apply reused (review of #263)
+        (RoundSourceSnapshot.categoryCountBasis(r) === Some(Right(JobJdbc.findById(pv.id).get.finishedAt))) and
+        (JobJdbc.findById(pv.id).get.finishedAt must beSome)
     }
   }
 }

@@ -92,7 +92,8 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
       case Right(job) =>
         // after the job (round, job, round_source): the earlier proposed version gone, a list's written
         RoundSourceSnapshot.deleteProposed(roundId)
-        if (sourceMode == "list")
+        // a list's with its lines; a Commons category's (R6b) with none: the job lists the category's files
+        if (RoundSourceSnapshot.Checked(sourceMode))
           RoundSourceSnapshot.write(roundId, fresh.contestId, by.getOrElse(throw new IllegalArgumentException("no account")),
             sourceMode, list, previewJobId = Some(job.id))
         job

@@ -110,13 +110,15 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val contest = setUp()
         val page = doc(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=${contest.getId}"))
         val modes = page.select("input[name=sourceMode]")
-        (modes.asScala.map(_.attr("value")).toSet === Set("all", "category", "previous", "list")) and
+        // R6b: "Commons category (all its files)" offered beside "Category within contest files"
+        (modes.asScala.map(_.attr("value")).toSet === Set("all", "category", "commons_category", "previous", "list")) and
           (page.select("input[name=sourceMode][checked]").size === 0) and
           (page.select("input[name=sourceControlsShown][value=true]").size === 1) and
           (page.select("textarea[name=sourceFileList]").size === 1) and
           (page.select("button[name=sourceCheckUi]").size === 0) and
           // each choice's label its text alone (no template text around it)
           (page.select("label[for=source-mode-category]").text === "Category within contest files") and
+          (page.select("label[for=source-mode-commons_category]").text === "Commons category (all its files)") and
           (page.select("label[for=source-mode-previous]").text === "Previous round(s)") and
           (page.select("label[for=source-mode-list]").text === "File list") and
           (page.select("label[for=source-mode-all]").text must beMatching("""All contest files \([\d,]+ files?\)"""))

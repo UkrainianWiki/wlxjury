@@ -491,11 +491,23 @@ class RoundController @Inject() (
             case Some(round) =>
               Future {
                 val found = roundsService.newFilesDetail(round.getId)
+                val m = messagesApi.preferred(request)
                 // candidates with no recorded upload time yet (V121): the fill looks them up first, so it may
-                // take some of them: said beside the count
-                Ok(Json.obj("count" -> found.count) ++ (if (found.unchecked > 0)
-                  Json.obj("note" -> messagesApi.preferred(request)(RoundController.UploadUncheckedCountKey, found.unchecked))
-                  else Json.obj()))
+                // take some of them; a Commons category's count is of its last reading, not of Commons now
+                // (R6b, review F52): each said beside the count
+                val notes = Seq(
+                  Option.when(found.unchecked > 0)(m(RoundController.UploadUncheckedCountKey, found.unchecked)),
+                  services.distribution.RoundSourceSnapshot.categoryCountBasis(round.getId).map {
+                    case Right(Some(at)) => m(RoundController.CategoryReadCountKey, RoundController.ReadAtFormat.format(at))
+                    case Right(None)     => m(RoundController.CategoryReadCountKey + ".untimed")
+                    case Left(services.distribution.RoundSourceSnapshot.Reading.Underway) =>
+                      m(RoundController.CategoryReadCountKey + ".reading")
+                    case Left(_: services.distribution.RoundSourceSnapshot.Reading.Failed) =>
+                      m(RoundController.CategoryReadCountKey + ".failed")
+                    case Left(_) => m(RoundController.CategoryReadCountKey + ".unread")
+                  }).flatten
+                Ok(Json.obj("count" -> found.count) ++
+                  (if (notes.isEmpty) Json.obj() else Json.obj("note" -> notes.mkString(" "))))
               }(RoundController.countContext)
                 .recover {
                   // Commons didn't give the category filter's files: said, in the page's language
@@ -1662,6 +1674,16 @@ object RoundController {
     */
   /** "Count new files": candidates with no recorded upload time yet, which the fill looks up first (V121). */
   val UploadUncheckedCountKey = "round.upload.count.unchecked"
+
+  /** "Count new files" of a Commons category round (R6b, review F52, G3): counted from the category's last
+    * reading, at the time its fill finished (`.untimed` without one); not read yet: `.reading`, `.failed` or
+    * `.unread` instead. "Distribute new files" reads it again.
+    */
+  val CategoryReadCountKey = "count.new.files.commons.category"
+
+  /** The time of a Commons category's last reading beside "Count new files", in UTC. */
+  val ReadAtFormat: java.time.format.DateTimeFormatter =
+    java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm 'UTC'").withZone(java.time.ZoneOffset.UTC)
 
   /** A top N with a date rule refused while its ranked files include some with no recorded upload time (V121). */
   val UploadUncheckedTopNKey = "round.upload.topn.unchecked"

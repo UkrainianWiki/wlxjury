@@ -312,3 +312,8 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
   and signed out); `StructuralWritesSpec` lists `quorumTrim`, `SeriesReachGuardSpec` the controller's opt-ins and
   its `othersVotesVisible`. Q6: `RoundRebalanceJobSpec` (the add's own files with N = 0 and N > 0, the waiting
   split) and `RoundReassignJobSpec` (no receiver gets their own file; with none other it waits).
+- **After the airtight pause** (`fix/airtight-round-pause`, the maintainer's decision of 2026-12-01: votes and rating
+  clears share-lock the round row and recheck it in their transaction, so a job's freeze waits for the votes in
+  progress and none lands while the round is frozen; `docs/plans/2026-12-01-airtight-round-pause.md`): the job's own
+  rechecks (the outcome check at "stop", `ratedBefore` in "verify") stay as a safety net; they no longer
+  race a vote that passed the pause check before the freeze.

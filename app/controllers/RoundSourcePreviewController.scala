@@ -443,7 +443,7 @@ class RoundSourcePreviewController @Inject() (
     val base = SourcePreview.baseOf(job)
     val current = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
     // a list's proposed version (V120), while it is kept: its counts and a link to its lines
-    val proposedList = RoundSourceSnapshot.proposedOf(job.id).flatMap(RoundSourceSnapshot.summaryOf)
+    val proposedList = RoundSourceSnapshot.proposedOf(job.id).flatMap(RoundSourceSnapshot.summaryOf(_))
     PreviewView(
       round = round,
       job = job,
