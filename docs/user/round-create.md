@@ -91,12 +91,12 @@ What a cancelled or stopped job leaves depends on the step:
   started – its creation was cancelled** (or **Not started – its creation didn't finish** for a
   setup that stopped without finishing), with **Find the matching files again** in its row. It finds
   the round's files again, and the round waits on its review page (step 2) for you to check them,
-  choose its jurors and distribute it. The round's change log records who cancelled the setup and
-  who started it again.
+  choose its jurors and distribute it. When you cancel the setup, the round's change log records who
+  cancelled it and who started it again.
 - **Step 3, the distribution.** A cancelled or failed distribution leaves the round at **Setting up
   – step 3 of 3: choose jurors**, with **Distribute to jurors** again: press it to give out the rest
-  (a failed one can also be retried with **Retry**). Files already given out stay with their jurors,
-  so the jurors and the rating settings can't change any more.
+  (a failed one can also be retried with **Retry**). If some files were already given out, they stay
+  with their jurors, and the jurors and the rating settings can't change any more.
 - **An older round**, set up before rounds were reviewed first: one that already has its jurors is
   finished from its form (tick **Distribute new files** and **Save**); one without jurors can't be
   finished: set up a new round instead.
