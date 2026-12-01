@@ -127,6 +127,13 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
     DB.readOnly(implicit s => linkedIn(category, ids))
   }
 
+  /** The round's change log entries of what its searches added to the contest's files (path `to_contest`), in order. */
+  private def toContestAdded(r: Long): Seq[Long] =
+    DB.readOnly(implicit s => sql"SELECT detail FROM contest_change ORDER BY id".map(_.string(1)).list())
+      .map(play.api.libs.json.Json.parse)
+      .filter(d => (d \ "round").asOpt[Long].contains(r) && (d \ "path").asOpt[String].contains("to_contest"))
+      .flatMap(d => (d \ "changed" \ "toContestAdded" \ "to").asOpt[Long])
+
   private def fills(r: Long): Seq[Job] = DB.readOnly(implicit s =>
     sql"SELECT id FROM job WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r ORDER BY id DESC"
       .map(_.long(1)).list()).flatMap(JobJdbc.findById(_)).filterNot(RoundDistributionHandler.distributeMode)
@@ -355,6 +362,32 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
       val retried = scheduler.retry(empty.id).map(_ => JobJdbc.findById(empty.id).get)
       (empty.failure.map(_.key) must beSome(RoundDistributionHandler.CategoryEmptyKey)) and
         (retried.map(_.status) must beRight(JobStatus.Done)) and (inRound(round.getId) === Set(1L, 100L))
+    }
+
+    "link the round's files one bounded chunk a step, logging once with the total (review of #275)" in {
+      val (contest, jurors) = setUp()
+      val small = TestRoundServices.handler(chunkRows = 3, commons = commons, distributeImages = distributeImages, linkChunk = 1)
+      val chunked = new RoundService(Round, TestRoundServices.inlineScheduler(small, new RoundSourcePreviewHandler(small)), small)
+      val round = chunked.submit(categoryRound(contest), jurors.map(_.getId), createdBy = Some(jurors.head.getId), review = true,
+        explicitSource = Some(RoundSourceSnapshot.CommonsCategory), toContest = RoundService.ToContest(list = true)).round
+      (fills(round.getId).head.status === JobStatus.Done) and (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L)) and
+        (toContestAdded(round.getId) === Seq(2L))
+    }
+
+    "log only what a Retry after a failed verify adds, never the same files again (review of #275)" in {
+      val (contest, jurors) = setUp()
+      val round = submit(categoryRound(contest), jurors, toContest = true)
+      val job = fills(round.getId).head
+      val logged = toContestAdded(round.getId)
+      // its final check failed, as a count mismatch leaves it: its Retry goes over the round again, `link` included
+      DB.autoCommit { implicit s =>
+        sql"""UPDATE job SET status = 'failed', error = '{"key": "job.error.count.mismatch", "args": []}',
+                state = JSON_SET(state, '$$.verifyFailed', JSON_EXTRACT('true', '$$'), '$$.phase', 'verify')
+              WHERE id = ${job.id}""".update()
+      }
+      val retried = scheduler.retry(job.id)
+      (logged === Seq(2L)) and (retried must beRight) and (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and
+        (toContestAdded(round.getId) === Seq(2L)) and (contestFiles(contest, Seq(100L, 101L)) === Set(100L, 101L))
     }
 
     "keep \"Also add these files to the contest's files\" when Distribute new files reads the category again" in {

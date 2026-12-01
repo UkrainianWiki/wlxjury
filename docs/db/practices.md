@@ -437,8 +437,10 @@ own category) → `category_members` (the links) → `vote` → `round_image`. T
 `round.also_to_contest`) is applied by the fill's `link` step after its last adding step: `job` → `round`
 (`RoundWrites`, for update) → the round's `in` files outside the contest's category, read plainly (no
 structural writer of the round runs under that lock) → `category` → `category_members` → `contest_jury` →
-`category_members` → `contest_change` (what it added, path `to_contest`); it writes no `vote` or
-`round_image` row. An import takes `images` → `category_members` too, and its queueing writes `category`
+`category_members` → `contest_change` (what it added, path `to_contest`, in its last chunk); it writes no `vote`
+or `round_image` row. One bounded chunk a step (§5.5b): the next `jobs.roundDistribution.linkChunk` files (5,000)
+after its keyset cursor, the first chunk also switching the contest to its own file list. Two rounds' searches may
+switch one contest at once: both copies and updates are idempotent (the same own category), and both log the switch. An import takes `images` → `category_members` too, and its queueing writes `category`
 and `contest_jury` with no round held, so neither waits on the other in the opposite order.
 A source preview (R2b, `round_source_preview`) has its own dedupe key, so it runs beside a fill of the
 round: "a save and a fill never run together" does not cover it, and its writes are only its job and

@@ -188,6 +188,10 @@ object ImageService {
         // the files of its previous category (all now in its own, whether linked there before or not)
         val copied = current.filter(_ => switch).map(from => CategoryJdbc.titleOf(from) ->
           (if (CategoryLinkJdbc.copyIgnore(from, own, contestId)) CategoryLinkJdbc.memberCount(from) else 0L))
+        // two rounds' searches linking at once (their `link` steps, each under its own round's lock) may both read the
+        // previous category and both switch: the second's copy and update find the first's done (INSERT IGNORE, the same
+        // own category), so the contest ends the same; both report the switch, an accepted duplicate in the change log
+        // (the workflow review of #275)
         if (switch) setOwnCategory(contestId, own)
         // the links this transaction added, as its inserts count them (another fill's concurrent links not)
         ContestLink.Linked(own, CategoryLinkJdbc.linkCounted(own, pageIds), switch, copied.flatMap(_._1),

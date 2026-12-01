@@ -23,6 +23,8 @@ import scala.util.control.NonFatal
   *                       first uploads looked up, the first step), "resolve" (a list source's lines),
   *                       "rank" (top-N: rank the previous rounds' images),
   *                       "distribute" (chunks), "list" (chunks of the pasted list's files),
+  *                       "link" (V123: chunks of the round's files from outside the contest, linked into
+  *                       the contest's files; `cursor` its last page id),
   *                       "verify" (the fill's count check, and a one-pass job's end); a job of
   *                       mode `distribute` (P3): "assign" (chunks of the round's files with no
   *                       votes yet, given to the jurors), "complete" (none left, the end)
@@ -169,10 +171,13 @@ object UploadTally {
   * @param toContestSwitched the contest's files switched to its own file list for them (the workflow review's Q9),
   *                       `toContestCopied` files of its previous category (`toContestFrom`, its title; None: it had
   *                       none) copied into it
+  * @param toContestLogged the files of `toContest` its `link` step has written in the round's change log already, and
+  *                       `ownListLogged` the switch: a Retry after a failed "verify" logs only what is new
   */
 final case class Passes(rescanned: Boolean = false, topUpRescanned: Boolean = false, toppedUp: Long = 0L,
     topUpRows: Long = 0L, toContest: Long = 0L, toContestShared: Boolean = false, toContestSwitched: Boolean = false,
-    toContestCopied: Long = 0L, toContestFrom: Option[String] = None) {
+    toContestCopied: Long = 0L, toContestFrom: Option[String] = None, toContestLogged: Long = 0L,
+    ownListLogged: Boolean = false) {
 
   /** The switch to the contest's own file list, if this job made it: the category it copied (None: none), and how many
     * files.
@@ -1116,13 +1121,13 @@ class RoundDistributionHandler @Inject() (
 
       case Phase.List =>
         val st1 = if (st.total.isDefined) st else st.copy(total = Some(titleCountOf(job).toLong))
-        if (st1.listIndex >= titleCountOf(job)) continue(st1.copy(phase = afterAdding(job, c)))
+        if (st1.listIndex >= titleCountOf(job)) continue(st1.copy(phase = afterAdding(job, c), cursor = 0L))
         else
           listChunks.get(job.id).filter(_.index == st1.listIndex) match {
             // prepared for another position: the next turn prepares this one
             case None => continue(st1)
             // the params have fewer titles than they count
-            case Some(chunk) if chunk.titles == 0 => continue(st1.copy(phase = afterAdding(job, c)))
+            case Some(chunk) if chunk.titles == 0 => continue(st1.copy(phase = afterAdding(job, c), cursor = 0L))
             case Some(chunk) =>
               // the round first (share mode), the lock order: updateStored locks the stored
               // files' images and their votes (monument ids), some in this round, before the
@@ -1630,36 +1635,49 @@ class RoundDistributionHandler @Inject() (
     if (extrasToContest(job) || alsoToContestOn(c.round)) Phase.Link else Phase.Verify
 
   /** "link" (V123, the workflow review's Q7a and Q7b): with the round's setting on, every file in the round (`in`) that
-    * isn't in the contest's files is linked into them, those already in the round before this job included, in one
-    * step (up to [[RoundSourceSnapshot.MaxLines]] files and a round's extra files: multi-row inserts of
-    * [[db.scalikejdbc.CategoryLinkJdbc.LinkRows]]); then what this job added, with the extra files its `list` steps
-    * linked, and the contest's switch to its own file list, in the round's change log (path `to_contest`, by the
-    * account that queued it; nothing added, no entry). Lock order: `job`, the round (`RoundWrites`: no structural
-    * writer of its files meanwhile; its files read plainly), `category`, `category_members`, the contest's row,
-    * `contest_change` (db practices §7.1).
+    * isn't in the contest's files is linked into them, those already in the round before this job included, one
+    * bounded chunk a step (db practices §5.5b): the next [[linkChunk]] such files after `cursor` by page id (a keyset;
+    * the first chunk also switches a contest to its own file list, copying its previous category's files in that step,
+    * as R6a's linking did). Its last step writes what this run added, with the extra files its `list` steps linked, and
+    * the contest's switch to its own file list, in the round's change log (path `to_contest`, by the account that
+    * queued it; nothing added, no entry): only what no earlier run of the job logged ([[Passes.toContestLogged]],
+    * [[Passes.ownListLogged]]), so a Retry after a failed "verify" doesn't log the same files again. Lock order: `job`,
+    * the round (`RoundWrites`: no structural writer of its files meanwhile; its files read plainly), `category`,
+    * `category_members`, the contest's row, `contest_change` (db practices §7.1).
     */
   private def link(job: Job, ctx: StepContext, st: DistributionState, c: Context)(implicit
       session: DBSession): StepResult = {
     val roundId = roundIdOf(job)
     RoundWrites.lock(Seq(roundId))
     val round = Round.findById(roundId).getOrElse(c.round)
-    val linked =
-      if (!alsoToContestOn(round)) st
+    val (linked, more) =
+      if (!alsoToContestOn(round)) (st, false)
       else {
         val category = db.scalikejdbc.ContestJuryJdbc.findById(round.contestId).flatMap(_.categoryId)
-        alsoToContest(link = true, round.contestId, RoundImageJdbc.inOutsideCategory(roundId, category), ctx, st)
+        val chunk = RoundImageJdbc.inOutsideCategory(roundId, category, after = st.cursor, limit = linkChunk)
+        (alsoToContest(link = true, round.contestId, chunk, ctx, st).copy(cursor = chunk.lastOption.getOrElse(st.cursor)),
+          chunk.size == linkChunk)
       }
-    val p = linked.passes
-    if (p.toContest > 0 || p.toContestSwitched)
-      RoundChanges.snapshot(roundId).foreach { case (r, now) =>
-        RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(now), r, now, job.createdBy, RoundChanges.Path.ToContest,
-          actions = RoundChanges.toContestResult(p.toContest, p.ownList))
-      }
-    logger.info(s"Round $roundId: job ${job.id} added ${p.toContest} files to contest ${round.contestId}'s files" +
-      (if (p.toContestSwitched) s" (the contest switched to its own file list, ${p.toContestCopied} files copied)" else "") +
-      (if (p.toContestShared) " (none: its files are a shared category)" else ""))
-    continue(linked.copy(phase = Phase.Verify, cursor = 0L))
+    if (more) continue(linked)
+    else {
+      val p = linked.passes
+      val added = p.toContest - p.toContestLogged
+      val ownList = p.ownList.filterNot(_ => p.ownListLogged)
+      if (added > 0 || ownList.isDefined)
+        RoundChanges.snapshot(roundId).foreach { case (r, now) =>
+          RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(now), r, now, job.createdBy, RoundChanges.Path.ToContest,
+            actions = RoundChanges.toContestResult(added, ownList))
+        }
+      logger.info(s"Round $roundId: job ${job.id} added $added files to contest ${round.contestId}'s files" +
+        ownList.fold("")(o => s" (the contest switched to its own file list, ${o._2} files copied)") +
+        (if (p.toContestShared) " (none: its files are a shared category)" else ""))
+      continue(linked.copy(phase = Phase.Verify, cursor = 0L,
+        passes = p.copy(toContestLogged = p.toContest, ownListLogged = p.ownListLogged || p.toContestSwitched)))
+    }
   }
+
+  /** The files a `link` step links at most ([[link]]): one bounded transaction a step. */
+  val linkChunk: Int = config.getOptional[Int]("jobs.roundDistribution.linkChunk").getOrElse(DefaultLinkChunk)
 
   /** How this job adds files to the round ([[RoundImageJdbc.Origin]]): a creation's by its
     * filters (`fill`) or its pasted list (`list`); "Distribute new files" on a round created
@@ -1913,6 +1931,11 @@ object RoundDistributionHandler {
     * the contest's files (`RoundDistributionHandler.alsoToContest`); absent: round only, as before.
     */
   val ExtrasToContestParam = "extrasToContest"
+
+  /** A `link` step's files at most (`jobs.roundDistribution.linkChunk`): 5 multi-row inserts of
+    * [[db.scalikejdbc.CategoryLinkJdbc.LinkRows]].
+    */
+  val DefaultLinkChunk = 5000
 
   /** R6a's and R6b's param for a list or Commons category source's files, replaced by the round's stored setting
     * (V123, [[Round.alsoToContest]]): no job writes it now; V123 read it once, and a distribute a fill queues drops it.

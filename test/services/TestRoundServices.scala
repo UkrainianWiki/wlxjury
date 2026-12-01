@@ -19,9 +19,12 @@ object TestRoundServices {
       chunkRows: Int = RoundDistributionHandler.DefaultChunkRows,
       commons: CommonsSource = emptyCommons,
       // a category's files: a spec's stand-in for Commons (DistributeImages.categoryFileIds)
-      distributeImages: DistributeImages = new DistributeImages(ImageJdbc)
+      distributeImages: DistributeImages = new DistributeImages(ImageJdbc),
+      // a `link` step's files at most (V123)
+      linkChunk: Int = RoundDistributionHandler.DefaultLinkChunk
   ): RoundDistributionHandler =
-    new RoundDistributionHandler(distributeImages, config(chunkRows), commons)
+    new RoundDistributionHandler(distributeImages, config(chunkRows) ++
+      Configuration("jobs.roundDistribution.linkChunk" -> linkChunk), commons)
 
   def config(chunkRows: Int): Configuration =
     Configuration("jobs.roundDistribution.chunkRows" -> chunkRows)
