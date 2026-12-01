@@ -855,7 +855,7 @@ class RoundDistributionHandler @Inject() (
     val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
     val sourceVersion = DistributionSource.currentSource(roundId)
     val params = Json.obj("roundId" -> roundId, "completingCreation" -> false, "mode" -> Mode.Fill,
-      "distributeAfter" -> true, "skipDq" -> true,
+      "distributeAfter" -> true, "skipDq" -> true, SourceEditFollowUpParam -> true,
       "settings" -> services.RoundService.distributionSettings(round, previous)) ++
       // a list's version, or a Commons category's (R6b): the fill reads its files
       sourceVersion.collect { case (id, mode) if RoundSourceSnapshot.Checked(mode) => Json.obj("sourceId" -> id) }
@@ -867,7 +867,18 @@ class RoundDistributionHandler @Inject() (
       progress = Progress(unit = Some("images")), createdBy = createdBy), round.previousIds)
   }
 
-  override def onFailed(job: Job, ctx: StepContext): JsObject = end(job, ctx)
+  /** [[end]], with what its committed `link` chunks (or `list` steps) added to the contest's files and no entry logged
+    * yet written to the round's change log first (V123, as [[onCancelled]]; CodeRabbit on #275), under the round's
+    * lock taken here, in [[onCancelled]]'s order; the state keeps them marked logged, so a Retry or a Cancel doesn't log
+    * them again.
+    */
+  override def onFailed(job: Job, ctx: StepContext): JsObject = {
+    implicit val session: DBSession = ctx.session
+    val roundId = roundIdOf(job)
+    lockRounds(stateOf(job).frozen :+ roundId)
+    val logged = logToContest(job, roundId, stateOf(job))
+    end(job, ctx).deepMerge(Json.obj("passes" -> Json.toJson(logged.passes)))
+  }
 
   /** [[end]]; a creation that never completed (the round still `distributing`) is `cancelled`
     * (round lineage §2.6: an admin cancelled its creation job), by the admin who cancelled it.
@@ -1475,7 +1486,11 @@ class RoundDistributionHandler @Inject() (
     val creating = (job.params \ "completingCreation").asOpt[Boolean].getOrElse(false)
     // a list that gave the round no file never opens it: held in review instead (it has nothing to give)
     val emptyList = creating && DistributionSource.currentList(roundId).isDefined && RoundImageJdbc.countIn(roundId) == 0
-    val queueDistribute = distributeAfter(job) && !emptyList
+    // a source edit's follow-up that added no file (one that only turned "Also add these files to the contest's files"
+    // on, V123, to link the round's files) has nothing to give out: no distribute, which a round with no juror would
+    // refuse (CodeRabbit on #275)
+    val nothingToGive = sourceEditFollowUpOf(job) && st.imagesAdded == 0
+    val queueDistribute = distributeAfter(job) && !emptyList && !nothingToGive
     val prevIds =
       if (queueDistribute && creating) Round.findById(roundId).map(_.previousIds).getOrElse(Nil) else Nil
     val distributing = lockRounds((st.frozen ++ prevIds) :+ roundId).getOrElse(roundId, false)
@@ -1947,6 +1962,13 @@ object RoundDistributionHandler {
     */
   val ExtrasToContestParam = "extrasToContest"
 
+  /** A job's param: it is "Distribute new files" after R4's source edit ([[RoundDistributionHandler.sourceEditFollowUp]]);
+    * its end queues no distribute when it added no file.
+    */
+  val SourceEditFollowUpParam = "sourceEditFollowUp"
+
+  def sourceEditFollowUpOf(job: Job): Boolean = (job.params \ SourceEditFollowUpParam).asOpt[Boolean].contains(true)
+
   /** A `link` step's files at most (`jobs.roundDistribution.linkChunk`): 5 multi-row inserts of
     * [[db.scalikejdbc.CategoryLinkJdbc.LinkRows]].
     */
@@ -2246,7 +2268,7 @@ object RoundDistributionHandler {
     */
   def distributeParams(job: Job): JsObject =
     (job.params - "distributeAfter" - "titles" - "titleCount" - "listOnly" - "fromReview" - "reapply" -
-      "sourceId" - "sourceVersion" - ListToContestParam - ExtrasToContestParam) ++
+      "sourceId" - "sourceVersion" - ListToContestParam - ExtrasToContestParam - SourceEditFollowUpParam) ++
       Json.obj("mode" -> Mode.Distribute)
 
   /** The review's Distribute: mode `distribute`. */

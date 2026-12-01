@@ -374,6 +374,22 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         (toContestAdded(round.getId) === Seq(2L))
     }
 
+    "log on failure what its committed link chunks added and no entry logged yet, once (CodeRabbit on #275)" in {
+      val (contest, jurors) = setUp()
+      commons.members = Map(Intake -> Seq(1L, 100L))
+      val round = submit(categoryRound(contest), jurors, toContest = true)
+      // as a job that failed after a committed `link` chunk: its files linked, no entry written yet
+      DB.autoCommit { implicit s =>
+        sql"DELETE FROM contest_change WHERE detail LIKE '%to_contest%'".update()
+        sql"""UPDATE job SET state = JSON_SET(state, '$$.passes.toContestLogged', 0) WHERE id = ${fills(round.getId).head.id}""".update()
+      }
+      val job = fills(round.getId).head
+      val state = DB.localTx(implicit s => distribution.onFailed(job, new services.jobs.StepContext(s)))
+      val again = DB.localTx(implicit s => distribution.onFailed(job.copy(state = state), new services.jobs.StepContext(s)))
+      (toContestAdded(round.getId) === Seq(1L)) and ((state \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L)) and
+        ((again \ "passes" \ "toContestLogged").asOpt[Long] must beSome(1L))
+    }
+
     "take a link chunk below 1 as 1, never a step that links nothing and loops (review of #275)" in {
       (TestRoundServices.handler(linkChunk = 0).linkChunk === 1) and (TestRoundServices.handler(linkChunk = -5).linkChunk === 1) and
         (TestRoundServices.handler().linkChunk === RoundDistributionHandler.DefaultLinkChunk)
