@@ -366,9 +366,10 @@ another admin, or root, changes the round's files).
    - files the change adds are given to the jurors by a **Distribute new files** that follows.
 
    The preview page shows the job while it runs, then what it did: the files that left, the voted
-   files disqualified or kept, the files kept because their upload time is not checked yet, and any
-   file that got its first vote after the check (kept or disqualified with the voted files, never
-   lost); then the **Distribute new files** job. An applied preview is not called out of date: its
+   files disqualified or kept, the files kept because their upload time is not checked yet, and the
+   files that got their first vote after the check, listed: they stay in the round whatever you
+   chose for the voted files (this can happen while the round is open again after a failure,
+   before its **Retry**); then the **Distribute new files** job. An applied preview is not called out of date: its
    own change is what changed the round.
    - <a id="a-apply-voted"></a>**Voted files that no longer match** (asked only when there are
      some, with nothing chosen for you): **Keep them in the round, with their votes**, or
@@ -389,9 +390,12 @@ and filters…**).
 
 While the change runs, **Cancel** on its job stops it before anything is saved; once the change is
 saved it can only finish, or, after a failure, be retried from where it stopped (**Retry**). While
-a saved change waits for its Retry, the round's form can't be saved and no other change of its
-files starts: the round form and the review page say so in place of **Edit source and filters…**,
-with the job's number and reference. If a Retry can't finish it, give those to the tool's
+a saved change waits for its Retry, nothing its Retry depends on can change: no other change of
+the round's files or jurors per file starts, and the round form refuses **Re-apply filters**, a
+change of **Leave out conflicts of interest**, **Distribute new files** and a pasted list of files
+(the name, the directions, the coordinator note, the deadline and the other details save as
+usual). The round form and the review page say so in place of **Edit source and filters…**, with
+the job's number and reference. If a Retry can't finish it, give those to the tool's
 administrators. If a Retry is no
 longer possible (the round's source or settings changed since), **root** can **Abandon** the change
 on the Rounds page, with a reason: the change stays partly applied, the files it removed stay

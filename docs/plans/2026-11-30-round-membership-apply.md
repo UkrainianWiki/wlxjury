@@ -109,7 +109,11 @@ then the rest (§7).
   - no work recorded: the file leaves;
   - work recorded: with `voted = keep` it stays `in`; with `voted = disqualify` it leaves, its votes
     set aside;
-  - a vote that lands after the recheck is never lost, and is counted as "voted after the check";
+  - a vote that lands after the recheck is never lost, and is counted as "voted after the check": a file with no
+    work at `commit` (`state.unvotedAtCommit`) that has some under the lock got its first vote since, and stays `in`
+    whatever the voted choice (decision Q1 of the review, 2026-11-30); the job's result lists such files
+    (`state.votedAfter`). With the airtight pause (G10) that can only happen while the round is open again after a
+    failure, before a Retry;
   - a member whose first upload is still not checked after `uploads` is never removed ("upload time
     not checked: kept").
 - **What "leaves" means:** `ImageJdbc.moveVotesAsideInRound`, then `RoundImageJdbc.disqualify`
@@ -243,12 +247,16 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **Abandon (decision 5):** `RoundMembershipService.abandon`, `POST /admin/jobs/:id/abandon`
   (`RoundMembershipJobController`, root only, CSRF, a reason, logged with ids), offered to root beside such a job on
   the Rounds page; refused while `RoundMembershipHandler.retryPossible` holds, unless the failure would repeat
-  (`RoundMembershipHandler.lastResort`: failed in `verify`, its attempts exhausted, or a step crashed again after a
+  (`RoundMembershipHandler.lastResort`, by the failure's key, not the phase it stopped in: its final check failed
+  (`job.error.membership.verify` or the invariants' keys), its attempts exhausted, or a step crashed again after a
   Retry following `commit`, counted in `state.retriesAfterCommit`: a single crash is usually finished by a Retry,
   so root tries Retry first, as the Abandon form says). It prunes the
   source versions past the three kept, as Done would have. The
-  job's state records `abandonedBy`. While a change is half applied the round form's save and a re-apply are refused
-  too, so its settings can't change under it.
+  job's state records `abandonedBy`. While a change is half applied the round form refuses only what its Retry reads
+  (decision Q2 of the review, 2026-11-30): a re-apply, a change of "Leave out conflicts of interest", "Distribute new
+  files" and a pasted list; the name, rating, track, directions, coordinator note and deadline save normally. The
+  change log reads such entries by their path: "source and filters changed", "change of files abandoned"
+  (`RoundChangeText.headKey`, `logKey`).
 - **Rounds it leaves out:** the refusals also check that no round in `excludeRounds` (stored or proposed) is
   being distributed (`round.membership.refused.excluded.busy`).
 - **Upload not checked:** a member is kept as "upload time not checked" only if it passes every other rule, the
@@ -383,7 +391,7 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   written after the recheck's `members` (a request that passed the pause check before `pause`) ends the job out of
   date (Q3, `stale.votes`; a voted removal that lost its work, `stale.files`). This narrows the window without
   closing it: a vote landing between that read and a `remove` window's FOR UPDATE is counted there as voted after the
-  check (§3), and keeping such a file whatever the voted choice (decision Q1) is G6's; the preview keeps the round's filters as it found them
+  check (§3) and kept whatever the voted choice (decision Q1, G6); the preview keeps the round's filters as it found them
   (`params.baseFilters`, `baseExcludeCoi`) and its page's settings diff starts from them
   (`SourcePreview.baseRoundOf`; older previews: the live round), so an applied preview still shows its change; the
   review page's line falls back to the latest done preview (`SourcePreview.latestDonePreview`), whatever newer one
