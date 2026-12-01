@@ -829,14 +829,14 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       const add = page.getByRole('link', { name: 'Add round', exact: true });
       await expect(help).toBeVisible();
       await expect(add).toBeVisible();
-      // the heading's text without the help link: the box of its last line
+      // the heading's text without the help link: where it starts, and the box of its last line
       const text = await heading.evaluate((h1) => {
         const range = document.createRange();
         range.setStart(h1, 0);
         range.setEndBefore(h1.lastElementChild);
         const rects = [...range.getClientRects()].filter((r) => r.width > 0);
         const last = rects[rects.length - 1];
-        return { right: last.right, top: last.top, bottom: last.bottom };
+        return { left: rects[0].left, right: last.right, top: last.top, bottom: last.bottom };
       });
       const h1 = await heading.boundingBox();
       const icon = await help.boundingBox();
@@ -847,9 +847,9 @@ for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 
       expect(icon.x - text.right, 'the help icon right after the heading text').toBeLessThan(16);
       expect(icon.y, "the help icon on the text's last line").toBeLessThan(text.bottom);
       expect(icon.y + icon.height, "the help icon on the text's last line").toBeGreaterThan(text.top);
-      // Add round under the heading, at its start, then the table
+      // Add round under the heading, where its text starts (the h1's box includes the row's gutter), then the table
       expect(button.y, 'Add round under the heading').toBeGreaterThanOrEqual(h1.y + h1.height);
-      expect(Math.abs(button.x - h1.x), "Add round at the heading's start").toBeLessThanOrEqual(1);
+      expect(Math.abs(button.x - text.left), "Add round at the heading's start").toBeLessThanOrEqual(1);
       expect(table.y, 'the table under Add round').toBeGreaterThanOrEqual(button.y + button.height);
       // nothing at the far end: Add round in the line's first half
       const widths = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth }));
