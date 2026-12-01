@@ -5,7 +5,9 @@
 // page (step 2), "N files match (the contest has M)" once they are found; its "Distribute to jurors"
 // opens the round's jurors form (step 3), which refuses with no juror; Edit the round offers "Re-apply filters", whose narrower monument
 // filter (ids separated by ", ") takes files out and the review page shows by how many; a comment in
-// the review's large view; two jurors picked, one per file, Distribute opens the round.
+// the review's large view; two jurors picked, one per file, Distribute opens the round and lands on its
+// statistics with a notice of the files given out (the maintainer's decision of 2026-12-01); its review
+// page then says its files were given out, links the statistics and no longer offers Edit the round.
 //
 // It writes to the shared fixture: two rounds per engine, named after it: one distributed to two of
 // the contest's jurors that no other test signs in as (server.json's jurors are the voting tests'),
@@ -27,16 +29,6 @@ async function matched(page, roundId) {
     await expect(heading).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
   return Number(await heading.getAttribute('data-in'));
-}
-
-/** Reloads the review page until its state line matches `text`; returns the line. */
-async function reviewState(page, roundId, text) {
-  const state = page.locator('#round-review-state');
-  await expect(async () => {
-    await page.goto(`/admin/rounds/${roundId}/review`);
-    await expect(state).toContainText(text, { timeout: 1_000 });
-  }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
-  return (await state.textContent()).trim();
 }
 
 /** Clicks `button` (a POST answered by a redirect to `path`) and returns the text of the page the
@@ -143,10 +135,22 @@ test.describe('an admin', () => {
       }, ids);
       await expect(page.locator('#distribution option')).toHaveText(['Each file to all jurors', 'Each file to 1 juror(s)']);
       await page.locator('#distribution').selectOption('1');
-      // the redirected page's message, in the page as served (a reload by the job's status script drops it)
-      expect(await postTo(page, reviewPath, page.getByRole('button', { name: 'Distribute to jurors' })))
-        .toMatch(/id="flash-success"[^>]*>[^<]*being distributed to the jurors/);
-      await reviewState(page, roundId, 'have been distributed');
+      // Distribute lands on the round's statistics once its job has ended: straight away, or from the review
+      // page (its job status, or the page itself if the job ended first), with the notice of the files given out
+      await page.getByRole('button', { name: 'Distribute to jurors' }).click();
+      await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` &&
+        /^\d+$/.test(url.searchParams.get('distributed') || ''), { timeout: 90_000 });
+      await expect(page.locator('#round-distributed-notice')).toHaveText(new RegExp(`^Round \\d+: ${after} files? given out to 2 jurors\\.$`));
+
+      // its review page now: its files given out, the statistics linked, of its edits only Edit source and filters
+      await page.goto(reviewPath);
+      await expect(page.locator('#round-review-title')).toContainText('its files (given out)');
+      await expect(page.locator('#round-review-state')).toContainText('have been given out');
+      await expect(page.getByRole('link', { name: 'Edit the round' })).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
+      await page.getByRole('link', { name: "Open the round's statistics" }).click();
+      await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` && !url.search);
+      await expect(page.locator('#round-distributed-notice')).toHaveCount(0);
 
       // reassigning a juror's files in this round of one juror per file (round_rebalance), read only: the
       // other juror, active, is ticked; changing the ticks disables the confirm, with a hint, until the

@@ -239,7 +239,9 @@ POST        /admin/rounds/:id/find-files-again                                  
 POST        /round/setrounduser                                                     @controllers.RoundController.setRoundUser()
 
 GET         /roundstat                                                              @controllers.RoundController.currentRoundStat(contestId: Option[Long] ?= None)
-GET         /roundstat/:round                                                       @controllers.RoundController.roundStat(round: Long)
+# `distributed`: the distribute job that has just opened the round (its review page's job status goes here when it
+# ends): a notice of the files given out, shown only for a done distribute of this round
+GET         /roundstat/:round                                                       @controllers.RoundController.roundStat(round: Long, distributed: Option[Long] ?= None)
 GET         /roundstat/:round/table                                                 @controllers.RoundController.roundStatTable(round: Long)
 GET         /roundstat/:round/counts                                                @controllers.RoundController.roundStatCounts(round: Long)
 

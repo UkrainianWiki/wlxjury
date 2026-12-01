@@ -63,82 +63,96 @@ class RoundReviewController @Inject() (
     */
   def review(id: Long, status: String, page: Int, region: String, country: Option[String]): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
-      withRound(sessionUser, id) { (user, round) =>
-        reviewView(round, status, region, country).fold(notFound(user, _), { view =>
-          val counts = RoundImageJdbc.statusCounts(round.getId)
-          val list = view.list.get
-          val status = view.reviewStatus.get
-          // the pager's total: of the place chosen, as its menu counts it (placeCounts), else the tab's
-          val listCount = (list, view.region) match {
-            case (ImageJdbc.FileList.RoundImages(roundId, st, country @ Some(_)), _) => ImageJdbc.roundImageCount(roundId, st, country)
-            case (_, Some(r)) => ImageJdbc.regionCounts(list).getOrElse(r, 0)
-            case _            => counts.getOrElse(status, 0)
-          }
-          val pager = Pager(math.max(page, 1), listCount)
-          val files = ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
-          val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-            Seq(round.getId)).get(round.getId)
-          val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
-          // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
-          // (its first page of the round's files in all places), not on every page or place of the list
-          val mainView = page <= 1 && region == "all" && country.isEmpty && status == RoundImageJdbc.Status.In
-          val nextStep = RoundNextStep.of(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))
-          val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
-          // the fill whose left-out files the page shows: the round's latest, or, for a Commons category round whose
-          // newest reading isn't done, the latest fill of the version it shows (R6b, decided 2026-11-30)
-          // by the version the summary chose (not the current one read again: a re-read may have written one since);
-          // a round from before sources were recorded, its latest fill
-          val shownFill = source.flatMap(s => s.shownId.orElse(s.id)).fold(RoundService.latestFillJob(round))(version =>
-            JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-              round.getId, RoundDistributionHandler.Mode.Fill, Some(version)))
-          val summary = RoundReview(
-            round = round,
-            statusCounts = counts,
-            addedHow = RoundImageJdbc.addedHowCounts(round.getId),
-            conflicts = RoundStatLinks.counts(round).conflicts,
-            job = job,
-            jobTitle = job.map(roundsService.jobTitle),
-            mayDistribute = mayDistribute(user, round) && round.inReview && !job.exists(_.isActive),
-            mayEdit = mayDistribute(user, round),
-            // its coordinator note (V119): for those who see the round's organisation info
-            showNote = user.canViewOrgInfo(round),
-            roundJurors = User.distributionJurors(round.getId).sortBy(_.getId),
-            prevChanged = mainView && round.inReview && RoundService.prevChanged(round),
-            reapplied = lastFill.filter(RoundDistributionHandler.reapplyMode).map { j =>
-              val st = RoundDistributionHandler.stateOf(j)
-              ReapplyDiff(st.imagesAdded, st.removedTotal, st.removedTitles)
-            },
-            // a re-apply failed or cancelled: its filters saved, its files half chosen (Distribute refuses)
-            reapplyUnfinished = reapplyUnfinished(round, job),
-            // one read of the contest's rounds
-            links = services.RoundLineage.links(round, Round.findByContest(round.contestId)).visibleTo(user),
-            // being set up: its next step, and Distribute's state (#186)
-            nextStep = nextStep,
-            // step 2's heading once the matching has ended: the contest's files (a count over its
-            // category), read only then, not on each view while the files are being matched
-            contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
-            source = source,
-            // a distributed round's "Edit source and filters…" (R2b, R4), and its latest change of them, linked
-            sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
-            sourceChange = RoundSourcePreviewController.latestChange(user, round),
-            // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
-            // checked files it left out (decided 2026-11-29: skip and report); a Commons category round's, of the
-            // version it shows while a newer reading isn't done (R6b, the maintainer's decision of 2026-11-30)
-            listLeftOut = shownFill.map { j =>
-              val pruned = RoundDistributionHandler.stateOf(j).pruned
-              ListLeftOut(pruned.leftOut, pruned.leftOutTitles)
-            },
-            // the files its upload-date rule (V121) left out, as its latest fill counted them
-            uploadsLeftOut = round.uploadWindow.flatMap(_ => shownFill)
-              .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads),
-            // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
-            // distribute that fill queued, which links nothing)
-            toContest = RoundService.latestAnyFill(round).map(j => RoundDistributionHandler.stateOf(j).passes)
-              .filter(p => p.toContest > 0 || p.toContestShared || p.toContestSwitched)
-          )
-          Secured.switchingContest(sessionUser, user)(
-            Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
-        })
+      withRound(sessionUser, id) { (user, found) =>
+        // its latest distribution job, then the round read again: a distribute that ends between the two reads shows
+        // the round as it left it, never its step 3 again beside the job done (a distribute writes the round and its
+        // job in one transaction; one that ends after both reads is shown running, and its job status goes on)
+        val job = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+          Seq(found.getId)).get(found.getId)
+        val round = Round.findById(found.getId).getOrElse(found)
+        // just sent here by Distribute, whose job has ended meanwhile (a small round): on to the round's statistics,
+        // as its job status would have gone (the maintainer's decision of 2026-12-01); a GET that changes nothing
+        request.flash.get(DistributeFlash).flatMap(_.toLongOption).flatMap(distributedJob(round, _))
+          .filter(_ => user.canViewOrgInfo(round)) match {
+          case Some(job) => Redirect(routes.RoundController.roundStat(round.getId, Some(job.id)))
+          case None =>
+            reviewView(round, status, region, country).fold(notFound(user, _), { view =>
+              val counts = RoundImageJdbc.statusCounts(round.getId)
+              val list = view.list.get
+              val status = view.reviewStatus.get
+              // the pager's total: of the place chosen, as its menu counts it (placeCounts), else the tab's
+              val listCount = (list, view.region) match {
+                case (ImageJdbc.FileList.RoundImages(roundId, st, country @ Some(_)), _) => ImageJdbc.roundImageCount(roundId, st, country)
+                case (_, Some(r)) => ImageJdbc.regionCounts(list).getOrElse(r, 0)
+                case _            => counts.getOrElse(status, 0)
+              }
+              val pager = Pager(math.max(page, 1), listCount)
+              val files = ImageJdbc.listFiles(list, view.region, pager.pageSize, pager.offset)
+              val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
+              // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
+              // (its first page of the round's files in all places), not on every page or place of the list
+              val mainView = page <= 1 && region == "all" && country.isEmpty && status == RoundImageJdbc.Status.In
+              val nextStep = RoundNextStep.of(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))
+              val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
+              // the fill whose left-out files the page shows: the round's latest, or, for a Commons category round whose
+              // newest reading isn't done, the latest fill of the version it shows (R6b, decided 2026-11-30)
+              // by the version the summary chose (not the current one read again: a re-read may have written one since);
+              // a round from before sources were recorded, its latest fill
+              val shownFill = source.flatMap(s => s.shownId.orElse(s.id)).fold(RoundService.latestFillJob(round))(version =>
+                JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+                  round.getId, RoundDistributionHandler.Mode.Fill, Some(version)))
+              val summary = RoundReview(
+                round = round,
+                statusCounts = counts,
+                addedHow = RoundImageJdbc.addedHowCounts(round.getId),
+                conflicts = RoundStatLinks.counts(round).conflicts,
+                job = job,
+                jobTitle = job.map(roundsService.jobTitle),
+                mayDistribute = mayDistribute(user, round) && round.inReview && !job.exists(_.isActive),
+                mayEdit = mayDistribute(user, round),
+                // its coordinator note (V119): for those who see the round's organisation info
+                showNote = user.canViewOrgInfo(round),
+                roundJurors = User.distributionJurors(round.getId).sortBy(_.getId),
+                prevChanged = mainView && round.inReview && RoundService.prevChanged(round),
+                reapplied = lastFill.filter(RoundDistributionHandler.reapplyMode).map { j =>
+                  val st = RoundDistributionHandler.stateOf(j)
+                  ReapplyDiff(st.imagesAdded, st.removedTotal, st.removedTitles)
+                },
+                // a re-apply failed or cancelled: its filters saved, its files half chosen (Distribute refuses)
+                reapplyUnfinished = reapplyUnfinished(round, job),
+                // one read of the contest's rounds
+                links = services.RoundLineage.links(round, Round.findByContest(round.contestId)).visibleTo(user),
+                // being set up: its next step, and Distribute's state (#186)
+                nextStep = nextStep,
+                // step 2's heading once the matching has ended: the contest's files (a count over its
+                // category), read only then, not on each view while the files are being matched
+                contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
+                source = source,
+                // a distributed round's "Edit source and filters…" (R2b, R4), and its latest change of them, linked
+                sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
+                sourceChange = RoundSourcePreviewController.latestChange(user, round),
+                // a list round's latest fill (also when it queued a distribute, which is the latest job then): the
+                // checked files it left out (decided 2026-11-29: skip and report); a Commons category round's, of the
+                // version it shows while a newer reading isn't done (R6b, the maintainer's decision of 2026-11-30)
+                listLeftOut = shownFill.map { j =>
+                  val pruned = RoundDistributionHandler.stateOf(j).pruned
+                  ListLeftOut(pruned.leftOut, pruned.leftOutTitles)
+                },
+                // the files its upload-date rule (V121) left out, as its latest fill counted them
+                uploadsLeftOut = round.uploadWindow.flatMap(_ => shownFill)
+                  .map(j => RoundDistributionHandler.stateOf(j).pruned.uploads),
+                // "Also add these files to the contest's files" (R6a): what its latest fill linked (not the
+                // distribute that fill queued, which links nothing)
+                toContest = RoundService.latestAnyFill(round).map(j => RoundDistributionHandler.stateOf(j).passes)
+                  .filter(p => p.toContest > 0 || p.toContestShared || p.toContestSwitched),
+                // its distribute running from the review: its statistics when it ends (decided 2026-12-01)
+                statsAfterJob = job.filter(_ => user.canViewOrgInfo(round)).flatMap(statsAfter(round, _)),
+                mayViewStats = user.canViewOrgInfo(round)
+              )
+              Secured.switchingContest(sessionUser, user)(
+                Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
+            })
+        }
       }
     }
 
@@ -277,8 +291,11 @@ class RoundReviewController @Inject() (
 
   /** Distribute: the round's files to its jurors, as a job (`round_distribution`, mode
     * `distribute`); the round opens to them when it ends. Started: to the review page, which
-    * shows its progress; refused: back to the jurors form, saying why (also a POST without the
-    * picker: the form of a round whose jurors are fixed, or an older rounds list's button).
+    * shows its progress and goes on to the round's statistics when it ends; already ended (a
+    * small round, or jobs run inline): to the statistics, with the notice of the files given out
+    * (the maintainer's decision of 2026-12-01); refused: back to the jurors form, saying why
+    * (also a POST without the picker: the form of a round whose jurors are fixed, or an older
+    * rounds list's button).
     */
   def distribute(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
@@ -317,8 +334,14 @@ class RoundReviewController @Inject() (
             criteria = Option.when(choice.criteriaShown)(EditRound.criterionIdsOf(choice.criteria)),
             worstMark = Option.when(choice.worstMarkShown)(choice.worstMark),
             shownRating = choice.ratingSignature) match {
-            case RoundService.ReviewDistribution.Started(_) =>
-              toReview.flashing("success" -> messages("round.review.distribute.started", round.number))
+            case RoundService.ReviewDistribution.Started(job) =>
+              Round.findById(round.getId).flatMap(distributedJob(_, job.id)) match {
+                case Some(done) if user.canViewOrgInfo(round) =>
+                  Redirect(routes.RoundController.roundStat(round.getId, Some(done.id)))
+                case _ =>
+                  toReview.flashing("success" -> messages("round.review.distribute.started", round.number),
+                    DistributeFlash -> job.id.toString)
+              }
             case RoundService.ReviewDistribution.Running(_) =>
               back.flashing("error" -> messages("round.distribute.running", round.number))
             case RoundService.ReviewDistribution.Refused(key, args) =>
@@ -366,6 +389,38 @@ object RoundReviewController {
 
   /** Who may open the review pages, in the round's contest (D20): its admins and organizers. */
   val ViewRoles: Set[String] = User.ADMIN_ROLES ++ User.ORG_COM_ROLES
+
+  /** The flash key by which Distribute tells the review page its job (the id): if it has ended by the time the
+    * page is opened, the page goes on to the round's statistics.
+    */
+  val DistributeFlash = "distributeJob"
+
+  /** The round's distribute (mode `distribute`, from its review, not a top-up of waiting files) of id `jobId`, if it
+    * has ended and opened the round (no longer `distributing`); None for any other job, of this round or another.
+    */
+  def distributedJob(round: Round, jobId: Long): Option[Job] =
+    if (round.distributing) None
+    else JobJdbc.findById(jobId).filter { j =>
+      j.kind == RoundDistributionHandler.Kind && j.subjectType.contains(RoundDistributionHandler.SubjectType) &&
+      j.subjectId == round.id && RoundDistributionHandler.distributeMode(j) && !RoundDistributionHandler.topUpWaiting(j) &&
+      j.isDone
+    }
+
+  /** The statistics page's notice after the distribute `jobId` ([[distributedJob]]): the round's files given out, by
+    * all its distributions (not the job's own count, which a distribute run again after a failure, or retried, keeps
+    * for its own run only), and its jurors now; both read when the notice is shown.
+    */
+  def distributedNotice(round: Round, jobId: Long): Option[DistributedNotice] =
+    distributedJob(round, jobId).map(_ =>
+      DistributedNotice(round.number, RoundImageJdbc.givenOutCount(round.getId), User.distributionJurors(round.getId).size))
+
+  /** Where the review page's job status goes when the round's distribute ends: the round's statistics with its
+    * notice; None for any other job (a fill, a re-apply, a distributed round's top-up: the page reloads).
+    */
+  def statsAfter(round: Round, job: Job): Option[String] =
+    Option.when(round.distributing && job.isActive && job.kind == RoundDistributionHandler.Kind &&
+      RoundDistributionHandler.distributeMode(job) && !RoundDistributionHandler.topUpWaiting(job))(
+      routes.RoundController.roundStat(round.getId, Some(job.id)).url)
 
   /** The review list's tabs: the round's files `in` it, deleted on Commons, disqualified. */
   val Statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted, RoundImageJdbc.Status.Dq)
@@ -423,6 +478,18 @@ final case class DistributeChoice(
     ratingSignature: Option[String] = None
 )
 
+/** The round statistics page's notice after a distribute ([[RoundReviewController.distributedNotice]]): round
+  * `round`'s `files` given out to its `jurors`, each count by its plural form.
+  */
+final case class DistributedNotice(round: Long, files: Long, jurors: Int) {
+  def text(implicit messages: Messages): String = {
+    val lang = messages.lang.language
+    messages("round.distributed.notice", round,
+      messages("round.distributed.files." + views.Plural.form(files, lang), files),
+      messages("round.distributed.jurors." + views.Plural.form(jurors.toLong, lang), jurors))
+  }
+}
+
 /** A re-apply's result (P3-5): files added, files removed (no longer passing, D16) and the first
   * of those removed.
   */
@@ -467,8 +534,17 @@ final case class RoundReview(
     /** Its latest job's files also added to the contest's files (R6a), if it did any, and whether the box was
       * ticked but the contest's files are a shared category (none added).
       */
-    toContest: Option[services.distribution.Passes] = None
+    toContest: Option[services.distribution.Passes] = None,
+    /** Its distribute from the review running: the statistics page its job status opens when it ends. */
+    statsAfterJob: Option[String] = None,
+    /** The viewer may open its statistics ([[User.canViewOrgInfo]]): the distributed notice's button. */
+    mayViewStats: Boolean = false
 ) {
+  /** Its files given out (no longer `distributing`: open or stopped, also long ago or never reviewed): the review
+    * page says so, with the way to its statistics, and keeps only "Edit source and filters…" of its edits.
+    */
+  def distributed: Boolean = !round.distributing
+
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
 }
 

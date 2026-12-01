@@ -122,7 +122,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
           (page.select("select#voteType option[selected]").attr("value") === "binary") and
           (page.select("input#maxRate").attr("value") === "") and
           (page.select("label[for=maxRate]").text === "Rate from 1 to") and
-          (resultStatus === SEE_OTHER) and (flash(result).get("success") must beSome) and
+          (resultStatus === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (saved.rates.id === 5) and (saved.averageRule.param === "sum")
       }(Map("jobs.mode" -> "inline"))
     }
@@ -135,7 +135,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "5", "averageRule" -> "rated",
           "criteriaShown" -> "true", "criteria[0]" -> "1", "worstMarkShown" -> "true")
         (page.select("#round-criteria select").size > 0 must beTrue) and
-          (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome) and
+          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (RoundCriterion.idsOf(round.getId) === Seq(1L))
       }(Map("jobs.mode" -> "inline"))
     }
@@ -149,7 +149,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         }
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "criteriaShown" -> "true")
-        (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome) and
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (Round.findById(round.getId).get.rates.id === 1) and (RoundCriterion.idsOf(round.getId) must beEmpty)
       }(Map("jobs.mode" -> "inline"))
     }
@@ -160,7 +160,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         DB.localTx { implicit session => RoundCriterion.updateIn(round.getId, Seq(1L)) }
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "criteriaShown" -> "true")
-        (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome) and
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (RoundCriterion.idsOf(round.getId) === Seq(1L))
       }(Map("jobs.mode" -> "inline"))
     }
@@ -175,7 +175,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         }
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString)
-        (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome) and
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (RoundCriterion.idsOf(round.getId) === Seq(1L)) and (Round.findById(round.getId).get.worstMark must beTrue)
       }(Map("jobs.mode" -> "inline"))
     }
@@ -190,7 +190,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         }
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "5", "criteriaShown" -> "true", "criteria[0]" -> "1")
-        (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome) and
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (Round.findById(round.getId).get.worstMark must beTrue)
       }(Map("jobs.mode" -> "inline"))
     }
@@ -204,7 +204,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         }
         val result = post(app, "admin@example.com", distribute(round.getId), "jurorsShown" -> "true",
           "jurors[0]" -> jurors.head.getId.toString, "rates" -> "1", "worstMarkShown" -> "true", "worstMark" -> "true")
-        (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome) and
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
           (Round.findById(round.getId).get.worstMark must beFalse)
       }(Map("jobs.mode" -> "inline"))
     }
@@ -267,7 +267,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
             val (round, jurors) = setUp()
             val result = post(app, "admin@example.com", distribute(round.getId),
               (Seq("jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString) ++ fields): _*)
-            (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome) and
+            (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(startWith("/roundstat/"))) and
               (Round.findById(round.getId).get.rates.id === rates)
         }
       }(Map("jobs.mode" -> "inline"))
@@ -330,7 +330,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
         val doneStatus = status(done)
         (noneFlash._1 === SEE_OTHER) and (noneFlash._2 must beSome(contain("has no jurors"))) and
           (roundsFlash must beSome(contain("has no jurors"))) and (stillInReview must beTrue) and
-          (doneStatus === SEE_OTHER) and (flash(done).get("success") must beSome) and
+          (doneStatus === SEE_OTHER) and (redirectLocation(done) must beSome(startWith(s"/roundstat/$r?distributed="))) and
           (Round.findById(r).get.openToJurors must beTrue) and (Round.findById(r).get.distribution === 1) and
           (roundUsers(r) === jurors.map(_.getId).sorted) and (VoteJdbc.byRound(r).size === 8)
       }

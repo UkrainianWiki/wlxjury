@@ -1326,7 +1326,11 @@ class RoundController @Inject() (
         }
     }
 
-  def roundStat(roundId: Long): EssentialAction =
+  /** A round's statistics. `distributed`: the distribute job that has just opened the round (its review page's
+    * job status, or Distribute itself, comes here when it ends): its notice of the files given out, shown only
+    * for a done distribute of this round ([[RoundReviewController.distributedNotice]]); any other id is ignored.
+    */
+  def roundStat(roundId: Long, distributed: Option[Long] = None): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ADMIN_ROLE, "root") ++ User.ORG_COM_ROLES, derived = true)) {
       sessionUser => implicit request =>
         Round
@@ -1369,7 +1373,8 @@ class RoundController @Inject() (
                   roundChanges, lineage, setupStep, Secured.administersRound(user, round),
                   // "Change…" beside the jurors per file (R5), or an admin juror's reason: read here, not by the template
                   Option.when(user.canViewOrgInfo(round) && services.distribution.RoundQuorum.offered(round))(
-                    RoundQuorumController.mayPreview(sessionUser, round)))))
+                    RoundQuorumController.mayPreview(sessionUser, round)),
+                  distributed = distributed.flatMap(RoundReviewController.distributedNotice(round, _)))))
             }
           }
           .getOrElse {

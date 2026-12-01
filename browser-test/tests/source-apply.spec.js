@@ -91,7 +91,7 @@ test.describe('an admin', () => {
       const state = page.locator('#round-review-state');
       await expect(async () => {
         await page.goto(reviewPath);
-        await expect(state).toContainText('have been distributed', { timeout: 1_000 });
+        await expect(state).toContainText('have been given out', { timeout: 1_000 });
       }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
 
       // "Edit source and filters…" beside the round's source: the form, one monument kept
