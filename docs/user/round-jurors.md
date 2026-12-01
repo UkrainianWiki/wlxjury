@@ -46,7 +46,9 @@ when no juror is chosen, when a file would go to more jurors than are chosen, wh
 jurors or its rating settings changed since you opened the form (open it again and check them),
 when the last re-apply of its filters didn't finish, when a worst mark is chosen with criteria, or,
 without **Distribute anyway**, when the previous rounds' votes changed. Once a distribution has
-started (the round has votes), its jurors and rating settings can't change any more.
+started (the round has votes), its jurors, rating type and criteria can't change any more, and this
+form no longer shows the criteria and worst mark; the file score can still change, and the worst
+mark too, on the round form.
 
 <a id="a-pause-juror"></a>
 ## Pausing a juror
