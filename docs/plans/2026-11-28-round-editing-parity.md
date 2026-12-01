@@ -587,10 +587,17 @@ Commons categories"; decision 1 below, and the maintainer's decision of 2026-11-
   shows that version's counts and links its lines (`Summary.shownId`), and the review page its fill's left-out files,
   with the newest reading's state: under way (its job queued or running), failed (its reason; Retry is beside the
   round's job status, for its admins), or not read (cancelled, or no job). A proposed version's state is its source
-  preview's. The last version read is the newest one with lines and no applied version of another mode after it (a
-  source changed since isn't the same category's reading); the entries export and the lines page follow it. "Count new
-  files" gives the time the version's first done fill (the one that read it) finished, else says it is being read,
-  failed or not read (`RoundSourceSnapshot.categoryCountBasis`). A category's name is checked without its `Category:` prefix, by the form
+  preview's. The reading shown (`RoundSourceSnapshot.shownReading`) is the newest version with lines and no applied
+  version of another mode after it (`lastRead`), and only while the current version is a reading of the same
+  categories again: its fill is "Distribute new files"' or "Find the matching files again"', not a re-apply's (review
+  of #263). A version doesn't record its categories, and a re-apply or a source edit may change them, so after one the
+  round shows the new reading's state alone, never another category's counts as its own. `retain` keeps `lastRead`
+  while the current version is a Commons category's (the version it writes has no fill yet to tell a re-read from a
+  re-apply); the entries export and the lines page follow the version shown. "Count new files" gives the time the version was read: the
+  end of the source preview an R4 apply promoted (the apply reuses its listing), else of the version's first done fill
+  (the one that read it); else it says it is being read, failed or not read (`RoundSourceSnapshot.categoryCountBasis`).
+  A re-apply that posts no source and changes a Commons category round's categories reads them as a new version (its
+  old version lists the old categories, which its filter takes as given), or is refused without a category to take. A category's name is checked without its `Category:` prefix, by the form
   and the job alike (`WikiTitle.isLegalCategory`).
 - **Tests:** `services.distribution.CommonsCategoryIntakeSpec` (a stubbed Commons category: its files in order, a
   contest file, files outside the contest, a small one, one marked deleted, one Commons no longer has; the

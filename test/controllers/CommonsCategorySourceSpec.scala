@@ -252,6 +252,22 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "keep the Commons category title on the page of a version read before the current one (review of #263)" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        status(postAs(app, Some(admin.email), fields(contest.getId))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val first = DistributionSource.currentList(round.getId).get
+        // a newer reading, read too: the first one is an older version now
+        app.injector.instanceOf[services.RoundService].distributeNewFiles(round.getId, Some(admin.getId))
+        val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$first")))
+        (DistributionSource.currentList(round.getId).get must be_>(first)) and
+          (page.select("h1").text must startWith(messages("round.source.page.title.commons_category", round.number,
+            round.description)))
+      }
+    }
+
     "say on Count that the category is being read, not read, or read at a time not known (review of G3)" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()

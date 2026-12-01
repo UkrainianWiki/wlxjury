@@ -86,9 +86,11 @@ class RoundReviewController @Inject() (
           val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
           // the fill whose left-out files the page shows: the round's latest, or, for a Commons category round whose
           // newest reading isn't done, the latest fill of the version it shows (R6b, decided 2026-11-30)
-          val shownFill = source.flatMap(_.shownId).fold(RoundService.latestFillJob(round))(shown =>
+          // by the version the summary chose (not the current one read again: a re-read may have written one since);
+          // a round from before sources were recorded, its latest fill
+          val shownFill = source.flatMap(s => s.shownId.orElse(s.id)).fold(RoundService.latestFillJob(round))(version =>
             JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
-              round.getId, RoundDistributionHandler.Mode.Fill, Some(shown)))
+              round.getId, RoundDistributionHandler.Mode.Fill, Some(version)))
           val summary = RoundReview(
             round = round,
             statusCounts = counts,

@@ -182,6 +182,15 @@ object JobJdbc {
           AND JSON_VALUE(params, '$$.mode') = $mode $version ORDER BY id DESC LIMIT 1""".map(extract).single()
   }
 
+  /** The subject's latest job of the kind whose state's `sourceVersion` is `sourceVersion` (R4's source edit, the
+    * version it saved), on the job subject index.
+    */
+  def latestOfSubjectWithStateVersion(kind: String, subjectType: String, subjectId: Long, sourceVersion: Long)(implicit
+      session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND JSON_VALUE(state, '$$.sourceVersion') = ${sourceVersion.toString} ORDER BY id DESC LIMIT 1"""
+      .map(extract).single()
+
   /** The subject's first done job of the kind whose params have this `mode` and `sourceVersion` (the job subject
     * index): a Commons category version's fill that read it (R6b, "Count new files"' time).
     */

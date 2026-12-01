@@ -1047,7 +1047,10 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         ((fill.params \ "sourceId").asOpt[Long] === version) and (fill.status === JobStatus.Done) and
         // the version as the preview listed it: never listed again
         (listings.get === listedByPreview) and (ins(r).toSet === Set(5L, 6L, 8L, 13L)) and
-        (RoundImageInvariants.violations(r) must beEmpty)
+        (RoundImageInvariants.violations(r) must beEmpty) and
+        // Count's time: when the preview read the category, which the apply reused (review of #263)
+        (RoundSourceSnapshot.categoryCountBasis(r) === Some(Right(JobJdbc.findById(pv.id).get.finishedAt))) and
+        (JobJdbc.findById(pv.id).get.finishedAt must beSome)
     }
   }
 }

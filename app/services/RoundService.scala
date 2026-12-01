@@ -654,6 +654,17 @@ class RoundService @Inject() (
                     if (!RoundService.validSource(Some(mode), sourceList, configured, createdBy)) throw RoundService.SourceRefused()
                     RoundSourceSnapshot.write(roundId, configured.contestId, createdBy.get, mode, sourceList)(s)
                   }
+                  // none posted on a Commons category round whose categories change (R6b, review of #263): its version
+                  // lists the old ones, so the new ones are read as a new version, as the source choice would; a rule
+                  // with no category to take refused, as that choice is
+                  if (explicitSource.isEmpty && DistributionSource.currentSource(roundId)(s).exists(_._2 == RoundSourceSnapshot.CommonsCategory) &&
+                      Round.findById(roundId)(s).exists(now =>
+                        RoundSourceSnapshot.intakeCategories(now) != RoundSourceSnapshot.intakeCategories(configured))) {
+                    if (!RoundService.validSource(Some(RoundSourceSnapshot.CommonsCategory), None, configured, createdBy))
+                      throw RoundService.SourceRefused()
+                    RoundSourceSnapshot.write(roundId, configured.contestId, createdBy.get, RoundSourceSnapshot.CommonsCategory,
+                      None)(s)
+                  }
                   // what the filters and the caller's writes change, in the round's settings log
                   // (RoundChanges), committed only with them and the job; "Also add" for the list as the job's
                   // params will have it: the round's source after the write above, a kept list source too

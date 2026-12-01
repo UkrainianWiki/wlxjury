@@ -176,10 +176,10 @@ object RoundSourceSnapshot {
     if (givenId(raw).contains(None)) None else FileTitles.title(nameOf(raw).trim)
 
   /** The summary of one version, applied or proposed (a source preview's, V120), if it exists. */
-  def summaryOf(sourceId: Long): Option[Summary] = DB.readOnly { implicit session =>
+  def summaryOf(sourceId: Long, own: Boolean = false): Option[Summary] = DB.readOnly { implicit session =>
     val version = sql"SELECT round_id, id, mode, preview_job_id FROM round_source WHERE id = $sourceId"
       .map(rs => (rs.long(1), rs.long(2), rs.string(3), rs.longOpt(4))).single().toSeq
-    withListCounts(version).headOption.map(_._2)
+    withListCounts(version, showLast = !own).headOption.map(_._2)
   }
 
   /** A Commons category version's reading while it has no line (R6b, the review of G3): its job queued or running
@@ -203,6 +203,18 @@ object RoundSourceSnapshot {
       case _ => Reading.NotRead
     }
 
+  /** The reading the round shows while its current Commons category version `current` isn't read (the maintainer's
+    * decision of 2026-11-30): [[lastRead]], only when `current` is a reading of the same categories again ("Distribute
+    * new files", "Find the matching files again": its fill is no re-apply's). A version doesn't record its categories,
+    * and a re-apply (or a source edit) may change them, so after one the round shows the new reading's state alone,
+    * never another category's counts as its own (review of #263).
+    */
+  def shownReading(roundId: Long, current: Long)(implicit session: DBSession): Option[Long] =
+    services.jobs.JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+      roundId, RoundDistributionHandler.Mode.Fill, Some(current))
+      .filter(fill => !RoundDistributionHandler.reapplyMode(fill))
+      .flatMap(_ => lastRead(roundId)).filter(_ != current)
+
   /** The round's newest applied Commons category version that has its lines (read), with no applied version of
     * another mode after it (a source changed since: not the same category's reading), if any: what the round's page
     * shows while a newer one is not read, and what [[retain]] keeps (the maintainer's decision of 2026-11-30).
@@ -218,8 +230,8 @@ object RoundSourceSnapshot {
     * disposition, V121) and lines; a Commons category version not read yet with its reading's state, and an
     * applied one with the counts of the round's last version read ([[lastRead]]), if any.
     */
-  private def withListCounts(latest: Seq[(Long, Long, String, Option[Long])])(implicit session: DBSession)
-      : Seq[(Long, Summary)] = {
+  private def withListCounts(latest: Seq[(Long, Long, String, Option[Long])], showLast: Boolean = true)(implicit
+      session: DBSession): Seq[(Long, Summary)] = {
     val lists = latest.collect { case (_, id, mode, _) if Checked(mode) => id }
     val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int, Int)] else
       sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
@@ -239,7 +251,7 @@ object RoundSourceSnapshot {
       // a Commons category version with no line: its reading's state
       val reading = Option.when(mode == CommonsCategory && !lines.contains(id))(readingOf(roundId, id, previewJobId))
       // and, applied, the round's last version read, shown until a newer reading succeeds
-      val shown = if (reading.isEmpty || previewJobId.isDefined) None else lastRead(roundId).filter(_ != id)
+      val shown = if (reading.isEmpty || previewJobId.isDefined || !showLast) None else shownReading(roundId, id)
       shown.flatMap(s => withListCounts(Seq((roundId, s, mode, None))).headOption.map(_._2)) match {
         case Some(last) => roundId -> last.copy(id = Some(id), reading = reading, shownId = shown)
         case None => roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late,
@@ -247,6 +259,21 @@ object RoundSourceSnapshot {
       }
     }
   }
+
+  /** When the version `sourceId` read its category on Commons, if known: a version R4 applied was read by the source
+    * preview it promoted (its job's end: the apply reuses that listing, review of #263), any other by its first done
+    * fill (a later one, a re-apply's or "Distribute new files"' on another version, reads no category of this one).
+    */
+  private def readAt(roundId: Long, sourceId: Long)(implicit session: DBSession): Option[java.time.Instant] =
+    services.jobs.JobJdbc.latestOfSubjectWithStateVersion(RoundMembershipHandler.Kind, RoundDistributionHandler.SubjectType,
+      roundId, sourceId) match {
+      case Some(edit) =>
+        (edit.params \ "previewJobId").asOpt[Long].flatMap(services.jobs.JobJdbc.findById(_)).filter(_.isDone)
+          .flatMap(_.finishedAt)
+      case None =>
+        services.jobs.JobJdbc.firstDoneOfSubjectWithMode(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType,
+          roundId, RoundDistributionHandler.Mode.Fill, sourceId).flatMap(_.finishedAt)
+    }
 
   /** What "Count new files" of a Commons category round counts from (R6b, review F52, G3), since Count doesn't read
     * Commons: its current version read (`Right`), with when the fill that read it finished, if one did; or not read yet
@@ -256,9 +283,7 @@ object RoundSourceSnapshot {
     implicit session =>
       DistributionSource.currentSource(roundId).collect { case (id, CommonsCategory) => id }.map { id =>
         if (DistributionSource.needsIntake(id)) Left(readingOf(roundId, id, None))
-        // the fill that read it: the version's first done fill (a later one, a re-apply's, reads no category)
-        else Right(services.jobs.JobJdbc.firstDoneOfSubjectWithMode(RoundDistributionHandler.Kind,
-          RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Fill, id).flatMap(_.finishedAt))
+        else Right(readAt(roundId, id))
       }
   }
 
@@ -366,6 +391,8 @@ object RoundSourceSnapshot {
   def retain(roundId: Long)(implicit session: DBSession): Int = {
     // never the round's last Commons category version read while its current one isn't (the maintainer's decision
     // of 2026-11-30): its page and counts are what the round shows until a newer reading succeeds
+    // (the version written now has no fill yet, so this keeps [[lastRead]] itself, also after a change of the
+    // categories, where the page shows it no more: [[shownReading]])
     val shown = DistributionSource.currentSource(roundId).filter(_._2 == CommonsCategory)
       .flatMap(_ => lastRead(roundId)).toSet
     val superseded = sql"""SELECT id FROM round_source WHERE round_id = $roundId AND preview_job_id IS NULL

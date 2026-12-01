@@ -70,6 +70,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
           if (previewJob.isDefined) RoundSourceSnapshot.summaryOf(id)
           else RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId)
             .filter(s => s.shownId.orElse(s.id).contains(id))
+            // a retained or older version: its own mode and counts (its Commons category title and help kept)
+            .orElse(RoundSourceSnapshot.summaryOf(id, own = true))
         Secured.switchingContest(sessionUser, user)(
           Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob)))
     }

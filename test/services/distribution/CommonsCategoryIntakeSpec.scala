@@ -331,11 +331,12 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
       service.distributeNewFiles(round.getId, createdBy = Some(jurors.head.getId))
       val newest = DistributionSource.currentList(round.getId).get
       val after = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
-      // more versions than retain keeps, none read: the last one read is kept
-      DB.localTx { implicit s =>
-        RoundWrites.lock(Seq(round.getId))
-        (1 to RoundSourceSnapshot.KeptVersions + 1).foreach(_ =>
-          RoundSourceSnapshot.write(round.getId, contest.getId, jurors.head.getId, RoundSourceSnapshot.CommonsCategory, None))
+      // more readings than retain keeps versions, none read (each failed one cancelled, then the category read again):
+      // the last one read is kept
+      (1 to RoundSourceSnapshot.KeptVersions + 1).foreach { _ =>
+        val failed = fills(round.getId).head
+        DB.autoCommit(implicit s => sql"UPDATE job SET status = ${JobStatus.Cancelled} WHERE id = ${failed.id}".update())
+        service.distributeNewFiles(round.getId, createdBy = Some(jurors.head.getId))
       }
       val kept = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source WHERE id = $read".map(_.int(1)).single().get)
       (newest must be_>(read)) and (after.id must beSome(newest)) and (after.shownId must beSome(read)) and
@@ -398,6 +399,38 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
         (st.diff.ids(SourcePreview.Category.Added).toSet === Set(100L, 101L)) and
         (unchanged ++ st.diff.ids(SourcePreview.Category.Added) === inRound(b)) and
         ((inRound(a), DistributionSource.currentSource(a)) === before)
+    }
+
+    "read the new categories as a new version when a re-apply posts no source and changes them (review of #263)" in {
+      val (contest, jurors) = setUp()
+      val other = "Category:Other"
+      commons.members = Map(Intake -> Seq(1L, 2L, 100L), other -> Seq(4L, 5L))
+      val round = submit(categoryRound(contest), jurors)
+      val before = DistributionSource.currentList(round.getId).get
+      val stored = roundDao.findById(round.getId).get
+      // the round form without the source choice (no mode posted), another category: read as a new version
+      service.reapplyFilters(stored.copy(category = Some(other)), Some(jurors.head.getId), explicitSource = None)
+      val after = DistributionSource.currentList(round.getId).get
+      // the same categories re-applied with no source: the version kept
+      service.reapplyFilters(roundDao.findById(round.getId).get.copy(minMpx = None), Some(jurors.head.getId),
+        explicitSource = None)
+      (after must be_>(before)) and (DistributionSource.currentSource(round.getId).map(_._2) must
+        beSome(RoundSourceSnapshot.CommonsCategory)) and
+        (lines(after).flatMap(_._3) === Seq(4L, 5L)) and (DistributionSource.currentList(round.getId) must beSome(after))
+    }
+
+    "show no earlier reading after a re-apply to another category whose reading fails (review of #263)" in {
+      val (contest, jurors) = setUp()
+      val other = "Category:Other"
+      commons.members = Map(Intake -> Seq(1L, 2L, 100L), other -> Nil)
+      val round = submit(categoryRound(contest), jurors)
+      val stored = roundDao.findById(round.getId).get
+      service.reapplyFilters(stored.copy(category = Some(other)), Some(jurors.head.getId),
+        explicitSource = Some(RoundSourceSnapshot.CommonsCategory))
+      val summary = RoundSourceSnapshot.summaries(Seq(round.getId))(round.getId)
+      (summary.unread must beTrue) and (summary.shownId must beNone) and (summary.eligible === 0) and
+        (summary.reading.collect { case RoundSourceSnapshot.Reading.Failed(e, _) => e.key } must
+          beSome(RoundDistributionHandler.CategoryEmptyKey))
     }
 
     "read normally once a Retry succeeds: no reading state, its counts (review of G3)" in {

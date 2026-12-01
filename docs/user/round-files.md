@@ -342,7 +342,9 @@ the new files from outside the contest join the contest's files too. **Count** d
 category is read, it counts the files of that reading and says when it was, so it may show fewer files than the
 distribution then takes; while a new reading is under way, or after it failed, it says so instead. Meanwhile the
 round's pages keep showing the last reading's files and lines, with the new reading's state; a failed one says why,
-and **Retry** beside the round's job status (for its admins) reads the category again.
+and **Retry** beside the round's job status (for its admins) reads the category again. After a change of the round's
+categories (re-applying its filters), the pages show only the new reading's state until it succeeds, never the old
+category's files as the new one's.
 
 The round keeps its own settings. For example, a next round whose files were taken from this
 round by its score keeps the rule it started with.
