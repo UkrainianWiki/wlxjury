@@ -293,10 +293,10 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, rounds(f))
-        // Add round once, before the table, in the heading's line; root's tools stay under the list
+        // Add round once, before the table, on its own row under the heading (the next example);
+        // root's tools stay under the list
         doc.select("#add-round").size === 1
         doc.select("#add-round, table.wlx-rounds-table").asScala.map(e => e.id.nonEmpty).toList === List(true, false)
-        doc.selectFirst("#add-round").parent.selectFirst("h1") must not(beNull)
         doc.selectFirst("#add-round").text === "Add round"
         // the health link is on the contest files page only; no note on the Main track
         doc.select("#contest-health-link").size === 0
@@ -321,6 +321,44 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
           name.text === r.description
           name.attr("href") === s"/admin/rounds/${r.getId}/info"
         }
+      }
+    }
+
+    "have the help link right after the heading's text and Add round on its own row under it, not in a flex row [2026-12-01]" in {
+      testDbApp { app =>
+        val f = fixture()
+        def checkHeader(doc: Document, contest: ContestJury) = {
+          val h1 = doc.selectFirst("h1")
+          // the heading: the contest's name, then the page's help link as its last child, inline
+          h1.ownText === s"Contest ${contest.fullName}"
+          val help = h1.children.last
+          help.is("a.help-link[data-help-topic=rounds-list]") must beTrue
+          help.attr("target") === "_blank"
+          help.select("i.bi-question-circle[aria-hidden=true]").size === 1
+          help.selectFirst(".visually-hidden").text must startWith("More about the rounds list")
+          h1.select("#add-round").size === 0
+          // not in a flex row: the heading's parent is the page's row, as on the other pages
+          h1.parent.hasClass("d-flex") must beFalse
+          h1.parent.hasClass("row") must beTrue
+          // Add round: the block right after the heading, alone in it and in no flex row, a primary
+          // button with a decorative plus icon, named by its text
+          val add = doc.selectFirst("#add-round")
+          val wrapper = add.parent
+          wrapper.id === "rounds-add"
+          h1.nextElementSibling === wrapper
+          wrapper.children.size === 1
+          add.parents.asScala.exists(_.hasClass("d-flex")) must beFalse
+          add.hasClass("btn-primary") must beTrue
+          add.select("i.bi.bi-plus-lg[aria-hidden=true]").size === 1
+          add.text === "Add round"
+          // in the page's order: the heading (with its help link), Add round, then the list or the filter's note
+          doc.select("h1, .help-link[data-help-topic=rounds-list], #add-round, #rounds-filter-none, table.wlx-rounds-table")
+            .asScala.map(e => if (e.id.nonEmpty) e.id else e.tagName).toList
+        }
+        checkHeader(page(app, f.admin, rounds(f)), f.a) === List("h1", "a", "add-round", "table")
+        // a filter that lists no round (contest B has no rated round): Add round before the filter's note
+        checkHeader(page(app, f.adminB, s"/admin/rounds?contestId=${f.b.getId}&type=rated"), f.b) ===
+          List("h1", "a", "add-round", "rounds-filter-none")
       }
     }
 

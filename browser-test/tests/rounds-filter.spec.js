@@ -814,3 +814,47 @@ test('the Status and Type menus list no item of 0 but the chosen one and All', {
   }
   await context.close();
 });
+
+// The Rounds page's head (the maintainer, 2026-12-01, "own row, left"): the help icon right after the
+// heading's text, inside it; Add round on its own row under the heading at its start, above the list;
+// nothing at the far end of the line, on a desktop or a phone. The markup is RoundsFilterSpec's.
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  test(`the Rounds page's heading, help icon and Add round at ${viewport.width} px`, { tag: '@A-28' },
+    async ({ contextAs, fixture }) => {
+      const context = await contextAs('root', { viewport });
+      const page = await context.newPage();
+      await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
+      const heading = page.getByRole('heading', { level: 1 });
+      const help = heading.getByRole('link', { name: /^More about the rounds list/ });
+      const add = page.getByRole('link', { name: 'Add round', exact: true });
+      await expect(help).toBeVisible();
+      await expect(add).toBeVisible();
+      // the heading's text without the help link: the box of its last line
+      const text = await heading.evaluate((h1) => {
+        const range = document.createRange();
+        range.setStart(h1, 0);
+        range.setEndBefore(h1.lastElementChild);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        const last = rects[rects.length - 1];
+        return { right: last.right, top: last.top, bottom: last.bottom };
+      });
+      const h1 = await heading.boundingBox();
+      const icon = await help.boundingBox();
+      const button = await add.boundingBox();
+      const table = await page.getByRole('table').boundingBox();
+      // the icon on the text's last line, after its space (the text's box ends with it), not far off
+      expect(icon.x - text.right, 'the help icon right after the heading text').toBeGreaterThanOrEqual(-1);
+      expect(icon.x - text.right, 'the help icon right after the heading text').toBeLessThan(16);
+      expect(icon.y, "the help icon on the text's last line").toBeLessThan(text.bottom);
+      expect(icon.y + icon.height, "the help icon on the text's last line").toBeGreaterThan(text.top);
+      // Add round under the heading, at its start, then the table
+      expect(button.y, 'Add round under the heading').toBeGreaterThanOrEqual(h1.y + h1.height);
+      expect(Math.abs(button.x - h1.x), "Add round at the heading's start").toBeLessThanOrEqual(1);
+      expect(table.y, 'the table under Add round').toBeGreaterThanOrEqual(button.y + button.height);
+      // nothing at the far end: Add round in the line's first half
+      const widths = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth }));
+      expect(button.x + button.width, 'Add round not at the far end').toBeLessThan(widths.window / 2 + 60);
+      expect(widths.page, 'no sideways scroll of the page').toBeLessThanOrEqual(widths.window);
+      await context.close();
+    });
+}
