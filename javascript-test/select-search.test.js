@@ -155,7 +155,11 @@ describe("selectSearch", () => {
         expect(node.getAttribute("aria-invalid")).toBe("true");
         expect(node.getAttribute("aria-required")).toBe("true");
         expect(ts.wrapper.classList.contains("is-invalid")).toBe(true);
+        // the hidden native select keeps a name, the label's (axe's select-name), until Tom Select goes
+        const select = document.getElementById("timezone");
+        expect(select.getAttribute("aria-labelledby")).toBe(label.id);
         ts.destroy();
+        expect(select.hasAttribute("aria-labelledby")).toBe(false);
     });
 
     test("Enter on the closed list opens it and doesn't send the form", () => {

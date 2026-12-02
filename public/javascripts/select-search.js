@@ -12,6 +12,9 @@
 // - the select's aria-describedby (its help, the refused save's errors), aria-invalid and required
 //   carried to the control typed in (its label names it: Tom Select points it there); its classes
 //   (is-invalid, wlx-field-narrow) are Tom Select's wrapper's too;
+// - the native select, hidden by Tom Select and out of the tab order, keeps its name: the label's
+//   `for` now points at the control, so the select is named by the label's id (aria-labelledby; an
+//   unnamed select is axe's select-name, critical), and given back as it was when Tom Select goes;
 // - Enter on the closed list opens it rather than sending the form (a native select's Enter never
 //   sends it); arrows, Escape and typing are Tom Select's;
 // - the attribute's value is the page's texts, JSON (views.JsTexts.selectSearch): { noResults }.
@@ -61,6 +64,11 @@
         ts.open();
       }
     });
+    var labelId = ts.focus_node.getAttribute('aria-labelledby');
+    if (labelId && !select.hasAttribute('aria-labelledby') && !select.hasAttribute('aria-label')) {
+      select.setAttribute('aria-labelledby', labelId);
+      ts.on('destroy', function () { select.removeAttribute('aria-labelledby'); });
+    }
     if (window.wlxSelectLabels) window.wlxSelectLabels.tomLabel(ts);
     return ts;
   }
