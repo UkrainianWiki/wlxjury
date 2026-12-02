@@ -219,6 +219,12 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
             endWith("/docs/user/round-create.md#a-round-directions")) and
           (doc.select("#coordinatorNote_field a[data-help-topic=coordinator-note]").size === 1) and
           (doc.select("#deadline_field a[data-help-topic=round-deadline]").size === 1) and
+          // with the jurors (the setup steps plan D7): after the Jurors panel and the jurors per file, before the rating,
+          // no longer by the name; in the form, saved with it (above)
+          (doc.select("#headingJurors, #name_field, #distribution_field, #directions_field, #coordinatorNote_field, " +
+            "#deadline_field, #voteType_field").asScala.map(_.id).toSeq === Seq("name_field", "headingJurors",
+            "distribution_field", "directions_field", "coordinatorNote_field", "deadline_field", "voteType_field")) and
+          (doc.select("#round-form #directions").size === 1) and
           // a new round's are set on its jurors form, step 3 (the setup steps plan D2; RoundSetupWizardSpec)
           (page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}", f.contest.getId)
             .getElementById("directions") must beNull)

@@ -134,7 +134,8 @@ Type, Track, Order) kept and, after **Save**, its message. On a distributed roun
 - the round's name;
 - the track label, at any time, see [Tracks](tracks.md#a-tracks);
 - the directions for jurors, the coordinator note and the deadline, at any time, also while the
-  jurors vote, see [Directions, coordinator note and deadline](#a-round-details);
+  jurors vote, with the jurors (after the **Jurors** panel and the jurors per file), see [Directions,
+  coordinator note and deadline](#a-round-details);
 - the [file score](scoring.md#a-score-rule) and, in a rated round, the [worst mark](scoring.md#a-worst-mark), at any time;
 - in a rated round, the criteria, only before the round is started (not running and no vote
   yet; a yes/no or comments-only round's form has neither). For now criteria are turned off: the
@@ -150,9 +151,9 @@ yet, it changes its source and filters with **Re-apply filters** ([Reviewing a r
 files](round-review.md#a-review)); a line under the step bar says so: saving finds the round's files
 again, and you check them at step 2 again. Its rating, its criteria and its directions, coordinator
 note and deadline are set on its jurors form (step 3), and its form's save keeps them as they are. A
-distributed round's form is the whole form described here. A distributed round's source and filters are changed with **Edit source and
-filters…** beside its source, which previews the change first, see [Changing the files of a running
-round](round-files-running.md#a-edit-source); on a running or stopped round, the jurors per file's **Change…**
+distributed round's form is the whole form described here. A distributed round's source and filters are changed with the
+button **Edit source and filters…**, beside its source and at the top of its **Filters** section, which previews the
+change first, see [Changing the files of a running round](round-files-running.md#a-edit-source); on a running or stopped round, the jurors per file's **Change…**
 opens [their own page](round-jurors.md#a-jurors-per-file). To start over, create another round. The panel **Jurors** shows each
 juror's counts, as the [statistics page](statistics.md#o-statistics) does; pausing or resuming a juror
 there, and the pages its **Change…**, **Add juror…** and **Reassign files…** open, come back to the form.
@@ -171,7 +172,7 @@ existing round ends with the button **Conflicts of interest of this round**.
 Three optional settings tell people about the round. While the round is being set up, they are on
 its jurors form (step 3, [Choosing the jurors](round-jurors.md#a-jurors-form-details)), with the jurors,
 and saved when you press **Distribute to jurors**. Once the round is distributed, they are on its form
-under the track label and change at any time, also while its jurors vote: **Save** saves them at once
+with the jurors, after the **Jurors** panel and the jurors per file, and change at any time, also while its jurors vote: **Save** saves them at once
 and the jurors go on voting. Each change is listed in the round's changes on
 its [statistics page](statistics.md#o-round-changes), with who made it and the old and new values.
 

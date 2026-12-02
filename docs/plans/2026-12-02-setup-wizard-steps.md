@@ -41,6 +41,18 @@
   form, so the warning shows only when the admin really leaves unsaved edits (a step-bar link, the top bar, closing the
   tab); the step bar's links do not save first. To look at again after these changes; no code change for it beyond
   what D1 removes.
+- **D6 Filters on a distributed round's Edit round N** (the maintainer, 2026-12-02): the Filters section shows its
+  current values read only (the locked fields) and, at its top in place of its reason line ("…with “Edit source and
+  filters…” above…"), an **Edit source and filters…** button (`btn btn-outline-secondary`, pencil icon, same tab) to the
+  source edit page (`RoundSourcePreviewController.edit(id, from = form)`, the Rounds filter kept), only when the source
+  edit is offered (`SourceEditState.Offered`). When it isn't (half applied, an admin who is a juror of the open round),
+  the section keeps its reason line. The file source line at the top of the form (`round/sourceEditNote`,
+  `#round-form-source-edit`) gets the same button look. No reason text says "above": none points elsewhere (four
+  languages).
+- **D7 Texts for jurors with the jurors on Edit round N** (the maintainer, 2026-12-02): on a distributed round's full
+  form, the directions for jurors, coordinator note and deadline (`round/edit/detailsFields`) move from beside the name
+  into the Jurors part of the form, next to the jurors / jurors per file, as step 3 groups them. Their save is
+  unchanged (the round form's). The setup form (step 1) still has none of them (D1).
 
 ## 3. Open points for the build (decide while building; record here)
 
@@ -101,6 +113,18 @@
 - **Not changed:** a round partly given out by a failed distribution is still held in review, so its form is step 1's:
   its file score changes on the jurors form, its worst mark once it is distributed. The guide's screenshot
   `admin-new-round-form.png` shows the fields of before until the screenshots are taken again.
+- **D6, the Filters' button:** `round/edit/imageFiltering`'s `sourceEditUrl`, given by the form when its filters' lock
+  is `Elsewhere` (the source edit offered): the button `#round-filters-source-edit` with its help link (`edit-source`)
+  first in the section, in a row `#round-filters-source-edit-row`. The locked fields keep `aria-describedby=
+  "round-filters-locked"`, which is then the reason as a visually hidden span beside the button, not the button: a
+  description reads no link (Modern Web Guidance, accessibility: "Avoid including interactive elements in an
+  `aria-describedby` target"). Not offered: the visible reason line as before. The top's link is `sourceEditNote`'s
+  `asButton` (the form only; the review page and Round info keep their link). Reworded:
+  `round.filters.locked.source.edit` (no "above"), `round.filters.locked.source.note` ("…which you can't use now",
+  without pointing at the note beside the source, which says why).
+- **D7, the texts:** on the full form after the Jurors panel and the jurors per file, before the rating (inside the
+  jurors' block of the form, `!setup`); posted with the form, saved as before (`detailsShown`). The error summary's
+  order is the mapping's, unchanged.
 - **The cut's list (the maintainer's bug report, 2026-12-02):** the round form's "Number of top files from the previous
   rounds" was a native select of every valid cut, often hundreds; near the window's bottom the browser opened its tall
   popup upward over the pointer and the click's mouseup picked a cut at once. It is now a single-choice Tom Select

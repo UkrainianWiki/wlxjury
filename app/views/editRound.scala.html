@@ -153,7 +153,7 @@
                 @for((sourceRoundId, source) <- state.source) {
                     <p id="round-form-source">
                         <span class="fw-semibold">@Messages("round.source.heading"):</span> @snippets.roundSource(source)
-                        @views.html.round.sourceEditNote(sourceRoundId, rounds.find(_.id.contains(sourceRoundId)).fold(0L)(_.number), edit.sourceEdit, "round-form", roundsFilter)
+                        @views.html.round.sourceEditNote(sourceRoundId, rounds.find(_.id.contains(sourceRoundId)).fold(0L)(_.number), edit.sourceEdit, "round-form", roundsFilter, asButton = true)
                     </p>
                     @* "Also add these files to the contest's files" (V123, Q7a), read only for a list or Commons category
                        source: changed with the source, on the apply page of "Edit source and filters…" *@
@@ -256,13 +256,6 @@
                     </datalist>
                     <input type="hidden" name="trackShown" value="true" />
 
-                    @* the round's directions for jurors, its coordinator note and its informational deadline
-                       (V119, round editing parity plan R2), saved directly also while its jurors vote
-                       (Round.setDetails); while the round is being set up, on its jurors form (step 3, D2) *@
-                    @if(!setup) {
-                        @round.edit.detailsFields(editRoundForm)
-                    }
-
                     @defining(!newRound) { noEdit =>
                     @* the source and the filters: editable for a new round and a re-apply (RoundEditState.filters) *@
                     @defining(edit.filters) { filtersLock =>
@@ -273,12 +266,18 @@
                         }
                         @* the filters every source's files pass; beside the File source "Filters", without the previous
                            rounds (the source has them) *@
-                        @* locked, its reason: a distributed round's "Edit source and filters…", or, half applied or a
-                           juror of the open round, the note beside the source says why *@
+                        @* locked: a distributed round's "Edit source and filters…" in the section, to its source edit page
+                           (filtersLock Elsewhere: offered to the viewer; the setup steps plan D6), or why not (half applied,
+                           a juror of the open round: the note beside the source says what) *@
                         @round.edit.imageFiltering(editRoundForm, rounds, regions, user, !filtersLock.editable, specialNominations,
                             state.cutPicker, routes.RoundController.cutList().url, withPrevious = !filtersLock.editable, open = openSection.contains("files"),
                             headingKey = "round.filters",
-                            lockedKey = filtersLock.reason.fold(controllers.RoundEditState.FiltersLockedKey)(_._1))
+                            lockedKey = filtersLock.reason.fold(controllers.RoundEditState.FiltersLockedKey)(_._1),
+                            sourceEditUrl = filtersLock match {
+                                case controllers.SettingLock.Elsewhere(_) =>
+                                    editRoundForm("id").value.flatMap(_.toLongOption).map(rid => fromForm(routes.RoundSourcePreviewController.edit(rid).url))
+                                case _ => None
+                            })
                     }
 
                         @* the upload-date rule (V121, R3a): chosen for a new round and a re-apply, else read only *@
@@ -359,6 +358,11 @@
                             }),
                             Symbol("readonly") -> (noEdit || numJurors == 0), Symbol("_locked") -> (noEdit || numJurors == 0))
                         }
+                        @* the round's directions for jurors, its coordinator note and its informational deadline
+                           (V119, round editing parity plan R2), with the jurors as on the jurors form (the setup steps
+                           plan D7), saved directly with the form also while its jurors vote (Round.setDetails); while
+                           the round is being set up, on its jurors form (step 3, D2) *@
+                        @round.edit.detailsFields(editRoundForm)
                         }
 
                         @if(setup) {

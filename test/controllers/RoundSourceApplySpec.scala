@@ -420,8 +420,12 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             n.contains("reference ab12cd34")) must beTrue) and
           (rootNotes === adminNotes) and
           (organizerReview.getElementById("round-review-source-half-applied") must beNull) and
-          // the locked Filters point to the note, not to a review the round no longer waits for
-          (form.getElementById("round-filters-locked").text must contain("the note above")) and
+          // the locked Filters keep their reason line, which points nowhere else ("above", the setup steps plan D6), and
+          // no button: the note beside the source says what to do
+          (form.getElementById("round-filters-locked").text must contain("which you can't use now")) and
+          (form.getElementById("round-filters-locked").text must not(contain("above"))) and
+          (form.getElementById("round-filters-locked").hasClass("wlx-locked-reason") must beTrue) and
+          (form.getElementById("round-filters-source-edit") must beNull) and
           // a failure with no reference: the job only, no "(reference …)"
           {
             DB.localTx(implicit s => sql"UPDATE job SET error = ${services.jobs.JobError(RoundMembershipHandler.VerifyKey,
@@ -966,14 +970,22 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           .map(p => contentAsString(get(app, Some(email), p)))
         val Seq(review, form) = pages("admin@example.com")
         val Seq(rootReview, rootForm) = pages("root@example.com")
-        // on the form's page, above the form (outside it): a link of the tool, in the same tab
+        // on the form's page, above the form (outside it): a link of the tool, in the same tab, a button's look (D6)
         val formLink = Jsoup.parse(form).getElementById("round-form-source-edit")
+        // and in the Filters section, at its top, in place of its reason line (the setup steps plan D6)
+        val filtersLink = Jsoup.parse(form).getElementById("round-filters-source-edit")
         (review must contain("id=\"round-review-source-edit\"")) and (review must contain(s"/admin/rounds/$r/source/edit?from=review")) and
           (formLink.attr("href") === s"/admin/rounds/$r/source/edit?from=form") and (formLink.hasAttr("target") must beFalse) and
           (formLink.parents().asScala.exists(_.id == "round-form") must beFalse) and
+          (formLink.classNames().asScala must contain(allOf("btn", "btn-outline-secondary"))) and
+          (filtersLink.attr("href") === s"/admin/rounds/$r/source/edit?from=form") and (filtersLink.hasAttr("target") must beFalse) and
+          (filtersLink.classNames().asScala must contain(allOf("btn", "btn-outline-secondary"))) and
+          (filtersLink.parents().asScala.exists(_.id == "collapseImageFiltering") must beTrue) and
+          (Jsoup.parse(rootForm).getElementById("round-filters-source-edit") must not(beNull)) and
           (rootReview must contain("round-review-source-edit")) and (rootForm must contain("round-form-source-edit")) and
-          // the locked Filters point to the link, not to a review the round no longer waits for (F25)
-          (Jsoup.parse(form).getElementById("round-filters-locked").text must contain("“Edit source and filters…” above")) and
+          // the locked Filters' reason (the fields' description) names the button, not "above" (F25, D6)
+          (Jsoup.parse(form).getElementById("round-filters-locked").text must contain("“Edit source and filters…”, which previews")) and
+          (Jsoup.parse(form).getElementById("round-filters-locked").text must not(contain("above"))) and
           (form must not(contain("can be changed only while it is waiting for review")))
       }
     }
@@ -996,6 +1008,9 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         (status(organizer) === OK) and (contentAsString(organizer) must not(contain("/source/edit"))) and
           (status(judgingReview) === OK) and (contentAsString(judgingReview) must not(contain("/source/edit"))) and
           (status(judgingForm) === OK) and (contentAsString(judgingForm) must not(contain("/source/edit"))) and
+          (contentAsString(judgingForm) must not(contain("round-filters-source-edit"))) and
+          (Jsoup.parse(contentAsString(judgingForm)).select("p.wlx-locked-reason#round-filters-locked").text must
+            contain("which you can't use now")) and
           // the admin who is a juror of the open round is told why (F26); the organizer, who may not edit it, isn't
           (judgingNotes._1 must contain("You are a juror of this round")) and
           (judgingNotes._2 must contain("another admin, or root, changes its source")) and

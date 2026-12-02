@@ -2244,8 +2244,8 @@ top.n.basis.threshold = {0} files when saved
 
 # locked fields on the round form (bs helpers' `_locked`)
 round.filters.locked = The round''s filters can be changed only while it is waiting for review, with no votes and no job running.
-round.filters.locked.source.edit = The round is distributed: change its source and filters with “Edit source and filters…” above, which previews the change before it is applied.
-round.filters.locked.source.note = The round is distributed: its source and filters change only through “Edit source and filters…”, which the note above says you can''t use now.
+round.filters.locked.source.edit = The round is distributed: change its source and filters with “Edit source and filters…”, which previews the change before it is applied.
+round.filters.locked.source.note = The round is distributed: its source and filters change only through “Edit source and filters…”, which you can''t use now.
 round.vote.type = Vote type
 round.vote.type.rated = Rating
 round.vote.type.locked.criteria = The vote type stays Rating: the round has criteria, and while criteria are turned off a round can’t get them back once they are dropped. The highest rate can still change.

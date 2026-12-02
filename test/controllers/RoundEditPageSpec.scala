@@ -476,7 +476,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
     import scala.jdk.CollectionConverters._
 
     val FiltersLockedSourceEdit = "The round is distributed: change its source and filters with “Edit source and " +
-      "filters…” above, which previews the change before it is applied."
+      "filters…”, which previews the change before it is applied."
 
     def editPage(app: play.api.Application, contest: ContestJury, admin: User, round: Round) =
       org.jsoup.Jsoup.parse(contentAsString(route(app,
@@ -493,8 +493,24 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
           previous = Some(previous.getId.toString), regions = Some("12,14"), category = Some("Category:Included"),
           minMpx = Some(2), active = true))
         val doc = editPage(app, contest, admin, round)
-        // a distributed round whose source its admin may edit: the reason points to "Edit source and filters…" (F25)
+        // a distributed round whose source its admin may edit: "Edit source and filters…" at the section's top, a
+        // button to its source edit page, the way back the form (the setup steps plan D6); the reason, pointing to it
+        // and nowhere else, the locked fields' description only, apart from the link
+        val button = doc.getElementById("round-filters-source-edit")
+        (button must not(beNull)) and (button.hasClass("btn") must beTrue) and
+          (button.hasClass("btn-outline-secondary") must beTrue) and (button.text === "Edit source and filters…") and
+          (button.attr("href") must startWith(s"/admin/rounds/${round.getId}/source/edit")) and
+          (button.attr("href") must contain("from=form")) and
+          (button.hasAttr("target") must beFalse) and
+          (doc.select("#collapseImageFiltering #round-filters-source-edit-row").size === 1) and
+          (doc.select("#collapseImageFiltering > .card-body > *").first.id ===
+            "round-filters-source-edit-row")
         doc.select("#round-filters-locked").text === FiltersLockedSourceEdit
+        (doc.getElementById("round-filters-locked").hasClass("visually-hidden") must beTrue) and
+          (doc.select("#round-filters-locked a").size === 0) and
+          (doc.select(".wlx-locked-reason#round-filters-locked").size === 0)
+        // the source line at the form's top: the same button look
+        doc.getElementById("round-form-source-edit").hasClass("btn-outline-secondary") must beTrue
 
         // the multiple selects: hidden and disabled, their selected options listed, or None
         forall(Seq("previousRound", "excludeRounds", "regions")) { id =>
