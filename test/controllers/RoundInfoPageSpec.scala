@@ -98,6 +98,22 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "say how many files the round has, by state, linking Round files [2026-12-02]" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.running.getId
+        ImageJdbc.batchInsert((101L to 103L).map(id => org.intracer.wmua.Image(id, s"File:Info$id.jpg", None, None, 640, 480, None)))
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"INSERT INTO round_image (round_id, page_id, status) VALUES ($r, 101, 'in'), ($r, 102, 'in'), ($r, 103, 'dq')").update.apply()
+        }
+        val doc = page(app, "organizer@example.com", info(f.running))
+        val legacy = page(app, "organizer@example.com", info(f.legacy))
+        (text(doc, "fileCount") must startWith("2 files, 1 disqualified")) and
+          (doc.select("#round-info-files-link").attr("href") === s"/admin/rounds/$r/review") and
+          (text(legacy, "fileCount") must startWith("no files"))
+      }
+    }
+
     "send the signed out to the sign-in page, and answer 404 for a missing round" in {
       testDbApp { app =>
         val f = setUp()
@@ -241,8 +257,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = setUp()
         val doc = page(app, "admin@example.com", info(f.running))
-        // the rows not of a logged setting: the file source, the number of jurors
-        val extra = Set("source", "jurors")
+        // the rows not of a logged setting: the file source, the number of files, the number of jurors
+        val extra = Set("source", "fileCount", "jurors")
         forall(views.RoundInfoRows.Groups) { case (id, fields) =>
           val shown = doc.select(s"#round-info-$id dd[data-field]").asScala.map(_.attr("data-field")).toSeq.filterNot(extra)
           (shown aka id must not(beEmpty)) and (shown === fields.filter(shown.contains)) and
