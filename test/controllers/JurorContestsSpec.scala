@@ -229,8 +229,8 @@ class JurorContestsSpec extends PlaySpecification with PlayTestDb {
             stopped.getId.toString -> "round_stopped", paused.getId.toString -> "juror_stopped")) and
           (closedItems(html).head._3 must contain("Stopped round: Round stopped")) and
           (closedItems(html).head._3 must contain("Round “Stopped round” is stopped")) and
-          (closedItems(html)(1)._3 must contain("Paused juror round: Your voting in this round is stopped")) and
-          (closedItems(html)(1)._3 must contain("has stopped your voting in round “Paused juror round”")) and
+          (closedItems(html)(1)._3 must contain("Paused juror round: Your voting in this round is paused")) and
+          (closedItems(html)(1)._3 must contain("has paused your voting in round “Paused juror round”")) and
           // the page's own forms keep working: Sign out is there
           (page.select("form.no-round-logout").size === 1)
       }

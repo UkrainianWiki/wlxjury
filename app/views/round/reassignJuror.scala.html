@@ -9,8 +9,8 @@
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* Reassigning a juror's unrated files in a running round (RoundJurorsController, round-editing plan
-   §7): the juror's files; a GET form ticking the receivers (D1: the active jurors ticked, the stopped
-   ones listed unticked and marked, a ticked stopped juror started again); what the reassign does with
+   §7): the juror's files; a GET form ticking the receivers (D1: the active jurors ticked, the paused
+   ones listed unticked and marked, a ticked paused juror resumed); what the reassign does with
    them, or why it can't be done now; and the confirm form, a POST with the CSRF token, the receivers,
    the jury as shown (`jury`, checked again under the round's lock), sent once (submit-once.js). The
    confirm carries the receivers the figures were shown for: preview-confirm.js disables it while the

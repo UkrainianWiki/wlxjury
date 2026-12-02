@@ -60,7 +60,7 @@ mark too, on the round form.
 <a id="a-pause-juror"></a>
 ## Pausing a juror
 
-In the **Start/Stop** column of the [statistics page](statistics.md#o-statistics), the
+In the **Pause/Resume** column of the [statistics page](statistics.md#o-statistics), the
 button next to a juror's name pauses their voting in that round (**Pause the juror's voting**),
 and the same button resumes it (**Resume the juror's voting**). The round disappears from that
 juror's view while they are paused; their votes are kept, and the juror's files stay assigned to
@@ -74,20 +74,20 @@ files being reassigned), these buttons are refused with a message: try again whe
 ## Adding a juror to a round
 
 Under the jurors' table of the [statistics page](statistics.md#o-statistics) (and of the
-round form's jurors panel), **Add juror…** opens a page listing the round's jurors (stopped ones
-marked **stopped**). Its list of people to add has only the contest's jurors who aren't in the
+round form's jurors panel), **Add juror…** opens a page listing the round's jurors (paused ones
+marked **paused**). Its list of people to add has only the contest's jurors who aren't in the
 round. Choose one and **Preview the change**: the page says how many files they get, or why they
 can't be added now. **Add** queues the work and goes back, with a message, to the page you opened
 **Add juror…** from (the statistics, the round form, or the round's info page, whose **Jurors** group
 has it too); the rounds list's job column shows the work, and the number of files given when it is
 done. The page's **Back to …** link goes there too. The person must first be a juror of the contest (**Users**).
 
-The round's own jurors aren't in that list. A stopped juror is brought back from their row in the
-table (**Start and give a fair share…**, below). An active juror can't be added again: to give them
-more files, **Stop** them, then use **Start and give a fair share…**.
+The round's own jurors aren't in that list. A paused juror is brought back from their row in the
+table (**Resume and give a fair share…**, below). An active juror can't be added again: to give them
+more files, pause them (**Pause the juror's voting**), then use **Resume and give a fair share…**.
 
 - A running or a stopped round takes a juror: its distribution done, and not held by another
-  round's distribution or another job. **Add juror…** and **Start and give a fair share…** are
+  round's distribution or another job. **Add juror…** and **Resume and give a fair share…** are
   shown only then. A round still being set up has neither: its jurors are chosen while it is set
   up. A retired contest's rounds take no juror.
 - In a round where every file goes to every juror, the new juror gets every file of the round
@@ -95,8 +95,8 @@ more files, **Stop** them, then use **Start and give a fair share…**.
 - In a round where each file goes to a set number of jurors, the new juror takes unrated files
   from the jurors ticked on the page, so that they all end with about as many unrated files; the
   page shows how many from each ("Y gets about 1,520: from A 410, B 390 …"). The round's active
-  jurors are ticked; stopped ones are listed unticked and marked: a ticked stopped juror gives
-  their unrated files and stays stopped. Each juror gives the files assigned to them last first.
+  jurors are ticked; paused ones are listed unticked and marked: a ticked paused juror gives
+  their unrated files and stays paused. Each juror gives the files assigned to them last first.
   Choose the jurors and **Preview the change** again to see the new figures: until then the
   confirm button is greyed out, with a note to show the figures first.
 - In such a round, files **waiting for a juror** (with fewer jurors than the round gives each file,
@@ -114,10 +114,10 @@ more files, **Stop** them, then use **Start and give a fair share…**.
 - **No juror is given their own file**: a file whose author is the new juror's wiki account isn't
   given to them, whether it is waiting, another juror's, or (with every file to every juror) one
   they don't have yet. The page's figures already leave such files out.
-- A stopped juror's row in the table has **Start and give a fair share…**: the same page with
-  that juror as its subject instead of the list. **Start … again** starts them again with a share
+- A paused juror's row in the table has **Resume and give a fair share…**: the same page with
+  that juror as its subject instead of the list. **Resume …** resumes them with a share
   of the others' unrated files (their own unrated files counted). They can then change their
-  earlier votes in the round, as after a plain Start.
+  earlier votes in the round, as after a plain **Resume the juror's voting**.
 - A running round pauses for a few seconds while the files are given: its jurors see a page saying
   so ("Reload the page in a minute or two") and their votes are refused meanwhile; then the round is open again.
 - A stopped round stays stopped: its jurors can't vote in it, as before. When it is started again,
@@ -125,9 +125,9 @@ more files, **Stop** them, then use **Start and give a fair share…**.
 - If the job fails, the round is open or stopped as last set (a Start or Stop pressed meanwhile
   is kept), and **Retry** resumes it. **Cancel** leaves the round the same way. A juror the job
   added stays in the round with the files given so far; only if it gave them nothing yet are they
-  stopped again (if they weren't active before).
+  paused again (if they weren't active before).
 - A juror who is already active in the round can't be added again. To give them the rest of a
-  cancelled add, or more files, **Stop** them, then use **Start and give a fair share…**: they get
+  cancelled add, or more files, pause them, then use **Resume and give a fair share…**: they get
   only what they are short of.
 - Rounds from before the rounds' jurors were stored (old rounds) can't take a juror.
 
@@ -135,23 +135,23 @@ more files, **Stop** them, then use **Start and give a fair share…**.
 ## Reassigning a juror's unrated files
 
 When a juror can't go on, their unrated files can go to the round's other jurors. In the
-**Start/Stop** column of the [statistics page](statistics.md#o-statistics), the button with
+**Pause/Resume** column of the [statistics page](statistics.md#o-statistics), the button with
 two arrows next to a juror's name (**Reassign files…**) opens a page with the juror's files: how
 many they have, how many are rated (a ✗ and, in a round with criteria, a file with any criterion
 rated count as rated), how many unrated, and how many set aside (files deleted on Commons or
 disqualified). The button is there only while the round is running, for a juror with unrated
 files to move, and only if enough other jurors of the round could take them, each with an active
 jury membership of the contest: in a round where each file goes to N jurors, at least N others
-(stopped ones count: they are started again); in a round where every file goes to every juror, at
-least one other active juror. Otherwise add a juror first (**Add juror…**), or resume a stopped
+(paused ones count: they are resumed); in a round where every file goes to every juror, at
+least one other active juror. Otherwise add a juror first (**Add juror…**), or resume a paused
 one. Opened directly, the page says why there is nothing to do.
 
 - Only unrated files move. The juror's votes stay as they are, in every view and in the results.
-  Afterwards the juror is stopped in the round.
+  Afterwards the juror is paused in the round.
 - In a round where each file goes to a set number of jurors, the page lists the round's other
-  jurors: the active ones ticked, the stopped ones unticked and marked **stopped**. Ticking a
-  stopped juror starts them again, and they can then change their earlier votes in the round, as
-  after a plain Start. **Preview the change** shows, for the jurors ticked, how many files each
+  jurors: the active ones ticked, the paused ones unticked and marked **paused**. Ticking a
+  paused juror resumes them, and they can then change their earlier votes in the round, as
+  after a plain **Resume the juror's voting**. **Preview the change** shows, for the jurors ticked, how many files each
   gets ("340 unrated files → 4 jurors: A +85, B +85, C +85, D +85"): they end with about as many
   unrated files each. A file goes only to a juror who doesn't have it yet and isn't its author (**no
   juror is given their own file**). Until you show the
@@ -162,7 +162,7 @@ one. Opened directly, the page says why there is nothing to do.
   lacks, can't move: the page says how many. They stay in the round **waiting for a juror**,
   counted under the statistics table while the round is running. A file that every active juror of
   the round but its author already has, and its author can't take, is counted there apart, as such,
-  not as waiting: a juror added to the round, or a paused one started again with a fair share, can
+  not as waiting: a juror added to the round, or a paused one resumed with a fair share, can
   take it. Adding a juror (see above) gives waiting files to the new juror first. Or tick
   **Also give out the N files waiting for a juror** on the round form (it is off by default; N
   leaves out the files only their author could take) to give each its missing jurors from the
@@ -171,13 +171,13 @@ one. Opened directly, the page says why there is nothing to do.
   does that too. If the round's last distribution had failed, saving resumes it instead and says
   so: tick the box again once it has finished.
 - The juror's unrated files set aside go to ticked jurors too, so that a file restored on Commons
-  or requalified comes back to an active juror, not to the stopped one.
+  or requalified comes back to an active juror, not to the paused one.
 - In a round where every file goes to every juror, nothing is given: the other jurors have the
   files already. The juror's unrated files are only taken from them, except a file no other active
   juror has (its author, a juror, isn't given it): it stays with the juror, as the page says, so
-  that it keeps a juror. With the juror stopped it waits until they are started again or a juror is
+  that it keeps a juror. With the juror paused it waits until they are resumed or a juror is
   added (**Add juror…** gives it to the new juror). If every unrated file stays, nothing is removed
-  and the juror is only stopped.
+  and the juror is only paused.
 - Fewer ticked jurors than the files' number of jurors is refused: add a juror first. So are a
   juror without an active jury membership of the contest, a round that isn't running (start it
   first), and rounds from before the rounds' jurors were stored.
@@ -185,12 +185,12 @@ one. Opened directly, the page says why there is nothing to do.
   statistics, or the round form's **Jurors** panel); the rounds list's job column shows it. The round pauses for a few
   seconds meanwhile, as when a juror is added. If the job fails, the round is open again and
   **Retry** resumes it. **Cancel** also opens the round; if no file had moved yet, the juror and
-  any stopped juror it started are as they were before. If some files had moved already, the
-  juror stays stopped with the unrated files not yet moved, and the jurors it started stay started
+  any paused juror it resumed are as they were before. If some files had moved already, the
+  juror stays paused with the unrated files not yet moved, and the jurors it resumed stay resumed
   (the message after Cancel says so): **run Reassign files… again to move the rest**.
 - In a round where every file goes to every juror, the message afterwards says how many unrated
   files were taken from the juror.
-- To bring the juror back, use **Start and give a fair share…** (see above).
+- To bring the juror back, use **Resume and give a fair share…** (see above).
 
 <a id="a-jurors-per-file"></a>
 ## Changing the jurors per file
@@ -233,7 +233,7 @@ The page shows:
 
 The details:
 
-- Going down, a file loses only unrated tasks: stopped jurors' first, then those of the jurors with
+- Going down, a file loses only unrated tasks: paused jurors' first, then those of the jurors with
   the most unrated files. Going up (or to every juror), a file gets the jurors who don't have it
   yet (also not set aside), the least loaded first.
 - The new number can't be above the number of jurors who can take new files: add a juror first

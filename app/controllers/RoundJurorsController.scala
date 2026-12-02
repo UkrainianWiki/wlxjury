@@ -189,8 +189,8 @@ class RoundJurorsController @Inject() (
     "receiver" -> seq(longNumber).verifying("error.invalid", _.size <= 1000)
   ))
 
-  /** `restart`: sent by the page whose subject is a stopped juror of the round (the round statistics'
-    * "Start and give a fair share"); a stopped juror without it is refused.
+  /** `restart`: sent by the page whose subject is a paused juror of the round (the round statistics'
+    * "Resume and give a fair share"); a paused juror without it is refused.
     */
   private val addForm: Form[(Long, String, Seq[Long], Boolean)] = Form(tuple(
     "juror" -> longNumber,

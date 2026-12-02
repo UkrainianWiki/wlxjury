@@ -60,8 +60,8 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
   /** Queues the add of `jurorId` by `by`, if the round's jury is still `shownJury` (the page's
     * [[signature]]) and nothing refuses it, all under the round's lock; the job runs once this
     * has committed. An active juror of the round is refused ([[alreadyJuror]]), with nothing
-    * written; a stopped one is started again only with `restart` (the page reached by the round
-    * statistics' "Start and give a fair share", which shows that juror as its subject), refused
+    * written; a paused one is resumed only with `restart` (the page reached by the round
+    * statistics' "Resume and give a fair share", which shows that juror as its subject), refused
     * otherwise ([[RoundRebalanceHandler.StoppedJurorKey]]).
     */
   def add(round: Round, jurorId: Long, by: User, shownJury: String, donors: Seq[Long] = Nil,
@@ -335,7 +335,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
 
   /** The refusal of adding `jurorId` who is already an active juror of the round
     * ([[RoundRebalanceHandler.AlreadyJurorKey]], with their name): only a juror outside the round or a
-    * stopped one ("Start and give a fair share…") is added.
+    * paused one ("Resume and give a fair share…") is added.
     */
   private def alreadyJuror(round: Round, jurorId: Long)(implicit session: DBSession): Option[JobError] =
     Option.when(jurorState(round.getId, jurorId).contains(true))(
@@ -378,7 +378,7 @@ object RoundRebalanceService {
   def createdFrom(round: Round): Seq[Round] =
     services.RoundLineage.links(round, Round.findByContest(round.contestId)).next
 
-  /** Starts or stops a juror of the round (the round stat table's Start/Stop), under the round's
+  /** Resumes or pauses a juror of the round (the round stat table's Pause/Resume), under the round's
     * lock: refused while a job holds the round's key (a distribution, or a juror being added), as
     * that job reads the round's jurors as they were. A plain read of the key under the lock, as
     * [[RoundRebalanceService.add]] does.
@@ -411,7 +411,7 @@ object RoundRebalanceService {
     * @param unrated each round juror's (and the new juror's) unrated files
     * @param share   each donor's share (water-filling, [[RoundRebalanceHandler.quotas]]; with waiting files
     *                taken, the rest of the share, [[RoundRebalanceHandler.addSplit]])
-    * @param restart the juror is a stopped juror of the round, started again by the add
+    * @param restart the juror is a paused juror of the round, resumed by the add
     * @param waiting the files waiting for a juror the juror takes first, within the share (N > 0)
     * @param waitingLeft the files waiting for a juror they could take beyond the share: they keep waiting
     * @param fairShare the share before the waiting files (N > 0): 0 when no ticked donor has more unrated
