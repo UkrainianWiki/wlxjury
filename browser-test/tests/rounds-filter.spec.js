@@ -654,6 +654,8 @@ for (const [mode, width] of [['light', 1280], ['dark', 1280], ['light', 390]]) {
 
 // The Rounds table's Active column (the maintainer, 2026-11-19): the start/stop button first, its
 // Yes/No after it, so every button starts at one place whatever the word's width ("Так"/"Ні").
+// The button is as compact as the row's Actions buttons and, as they are, named for the round
+// (the maintainer, 2026-12-02).
 for (const lang of ['en', 'uk']) {
   test(`the Rounds table's start/stop buttons line up, in ${lang}`, { tag: '@A-28' }, async ({ contextAs, fixture }) => {
     test.skip(!fixture.roundsContestId, "the fixture has no round icons contest (the guides' screenshot mode)");
@@ -666,13 +668,24 @@ for (const lang of ['en', 'uk']) {
       const cell = tr.children[3]; // Active, after Actions
       const button = cell.querySelector('form[id^=set-active-form-] button');
       const text = cell.querySelector('.wlx-start-stop-text');
+      const size = (b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
       return { button: button.getBoundingClientRect().left, text: text.getBoundingClientRect().left,
-        word: text.textContent.trim(), name: button.getAttribute('aria-label') };
+        word: text.textContent.trim(), name: button.getAttribute('aria-label'), title: button.getAttribute('title'),
+        round: tr.querySelector('.wlx-round-name').textContent.trim(), size: size(button),
+        actions: [...tr.children[2].querySelectorAll('.wlx-round-actions > .btn')].map(size) };
     }));
     expect(cells.length).toBe(30);
     const buttons = cells.map((c) => c.button);
     expect(Math.max(...buttons) - Math.min(...buttons), `the buttons at one x: ${buttons}`).toBeLessThanOrEqual(0.5);
-    for (const c of cells) expect(c.text, `${c.word} after its button`).toBeGreaterThan(c.button);
+    for (const c of cells) {
+      expect(c.text, `${c.word} after its button`).toBeGreaterThan(c.button);
+      // one size: Start/Stop as the row's icon buttons
+      for (const a of c.actions) expect(c.size, `${c.round}: Start/Stop as large as its Actions`).toEqual(a);
+      // its name and tooltip name the round
+      expect(c.name).toBe(c.title);
+      expect(c.name).toMatch(lang === 'en' ? new RegExp(`^(Start|Stop) round `) : /^(Запустити|Зупинити) раунд /);
+      expect(c.name.endsWith(` ${c.round}`), `${c.name} names ${c.round}`).toBe(true);
+    }
     expect(new Set(cells.map((c) => c.word)).size, 'both words, active and not').toBe(2);
     await context.close();
   });
@@ -689,13 +702,15 @@ test('the Rounds table gives the names the width at 1280 px', { tag: '@A-28' }, 
     return { number: cells[0].getBoundingClientRect().width, name: cells[1].getBoundingClientRect().width,
       nameLines: lines(cells[1].querySelector('.wlx-round-name')),
       // Number, Actions, Active, Jurors per file, Rating type, Images
-      oneLine: [0, 2, 3, 4, 5, 6].map((i) => getComputedStyle(cells[i]).whiteSpace), active: cells[3].getBoundingClientRect().height };
+      oneLine: [0, 2, 3, 4, 5, 6].map((i) => getComputedStyle(cells[i]).whiteSpace), active: cells[3].getBoundingClientRect().height,
+      // a state with its button in Active (being set up, held by a job) wraps, its button under it (2026-12-02)
+      state: !!cells[3].querySelector('.wlx-round-start-state') };
   }));
   expect(rows.length).toBe(30);
   for (const r of rows) {
     expect(r.name, 'the Name column wider than Number').toBeGreaterThan(r.number * 3);
     expect(r.nameLines, 'a name on one or two lines').toBeLessThanOrEqual(2);
-    expect(r.oneLine).toEqual(['nowrap', 'nowrap', 'nowrap', 'nowrap', 'nowrap', 'nowrap']);
+    expect(r.oneLine).toEqual(['nowrap', 'nowrap', r.state ? 'normal' : 'nowrap', 'nowrap', 'nowrap', 'nowrap']);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();

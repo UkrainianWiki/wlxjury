@@ -155,9 +155,11 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
             // the button for its state: Stop if it opens again when the job ends, else Start
             (action(html, r) aka s"$kind open=$open" must beSome(!open)) and
             (after(html, r) === (if (open) "Will be open to its jurors when the job ends." else "Will stay stopped when the job ends.")) and
-            // its name says it applies when the job ends
+            // its name says it applies when the job ends, naming the round (2026-12-02)
             (row(html, r).select(s"#set-active-form-${r.getId} button").attr("title") ===
-              (if (open) "Stop the round when its job ends" else "Start the round when its job ends")) and
+              (if (open) s"Stop round ${r.description} when its job ends" else s"Start round ${r.description} when its job ends")) and
+            // under the state and what happens when the job ends, on a line of its own
+            (row(html, r).select(s".wlx-round-held ~ .wlx-round-held-after ~ .wlx-round-next-step #set-active-form-${r.getId}").size === 1) and
             (row(html, r).select(".wlx-start-stop-text").isEmpty must beTrue)
         }
       }

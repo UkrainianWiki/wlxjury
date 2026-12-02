@@ -1,20 +1,23 @@
-@(active: Boolean, id: Long, parentId: Long, submit: () => Call, withText: Boolean = true, what: String = "round", extraFields: Html = play.twirl.api.HtmlFormat.empty, whenJobEnds: Boolean = false)(implicit messages: Messages, req: RequestHeader)
+@(active: Boolean, id: Long, parentId: Long, submit: () => Call, withText: Boolean = true, what: String = "round", extraFields: Html = play.twirl.api.HtmlFormat.empty, whenJobEnds: Boolean = false, roundName: Option[String] = None)(implicit messages: Messages, req: RequestHeader)
 @* starts or stops a round (`what` "round") or a juror in a round ("juror"); its name says
    which (round.start, round.stop, juror.start, juror.stop). Grey with or without the Yes/No
    text: the play or stop icon and the name show the state, red and green stood out too much
    for something rarely used. `extraFields`: hidden fields posted with it (the Rounds page's
    filter, so that it comes back to the same list: RoundController.setRound). Its text, if any,
    after the button. `whenJobEnds`: a round held by a job of its own (RoundJobHold, F11), whose start or stop
-   applies when the job ends: its name says so (round.start.when.job.ends, round.stop.when.job.ends) *@
+   applies when the job ends: its name says so (round.start.when.job.ends, round.stop.when.job.ends). `roundName`: the
+   Rounds page's, where every row has one: the name names the round (Round.description, rounds.action.start, …, the
+   maintainer, 2026-12-02); the button is as compact as the row's Actions there (main.css, wlx-start-stop) *@
 @import helper._
-@label = @{ Messages(s"$what.${if (active) "stop" else "start"}${if (whenJobEnds) ".when.job.ends" else ""}") }
+@action = @{ s"${if (active) "stop" else "start"}${if (whenJobEnds) ".when.job.ends" else ""}" }
+@label = @{ roundName.fold(Messages(s"$what.$action"))(name => Messages(s"rounds.action.$action", name)) }
 @form(submit(), Symbol("class") -> "d-inline", Symbol("id") -> s"set-active-form-$id", Symbol("role") -> "form") {
     @csrfField()
     <input type="hidden" id="current-@id" name="currentId" value='@id' />
     <input type="hidden" id="parent-@id" name="parentId" value='@parentId' />
     <input type="hidden" id="setActive-@id" name="setActive" value='@{!active}' />
     @extraFields
-    <button type="submit" class="btn btn-sm btn-outline-secondary"
+    <button type="submit" class="btn btn-sm btn-outline-secondary wlx-start-stop"
         title="@label" aria-label="@label">
         <i class="bi @if(active) {bi-stop-fill} else {bi-play-fill}" aria-hidden="true"></i>
     </button>

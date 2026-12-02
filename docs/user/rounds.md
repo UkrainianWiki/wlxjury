@@ -83,8 +83,10 @@ distributed, the round is hidden from jurors.
 
 Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number** and **Name**;
 its **Actions**, three buttons that open the round's [info page](#o-round-info) (an "i"), its
-statistics (a chart) and its form (a pencil, **Edit round N**; their names show when you point at
-them); whether it is **Active** (started), with its Start or Stop button; the **Jurors per file**
+statistics (a chart) and its form (a pencil); their names show when you point at them and name the
+round by its name, or its number if it has none, for example **Info on round Final**, **Statistics of
+round Final** and **Edit round Final**; whether it is **Active** (started), with its Start or Stop
+button, of the same size; the **Jurors per file**
 (**All jurors**, or a number of jurors); the **Rating type**; the number of **Images**; and the
 state of its distribution.
 
@@ -100,10 +102,10 @@ Under a round's name:
 - its deadline, if it has one: **Deadline:** and the date. It is for information only; see
   [Deadline](round-create.md#a-round-deadline).
 
-A round that is still being set up has no Start button. Its **Active** column shows its step and
-the button for that step: **Setting up – step 2 of 3: check the files** with **Check the files** (the
-review page, **Round files**), or **Setting up – step 3 of 3: choose jurors** with **Distribute to jurors** (the
-jurors form). A re-apply of its filters that failed or was cancelled shows that, with
+A round that is still being set up has no Start button. Its **Active** column shows its step and,
+on a line under it, the button for that step: **Step 2 of 3: check the files** with **Check the files** (the
+review page, **Round files**), or **Step 3 of 3: choose jurors** with **Distribute to jurors** (the
+jurors form). The round's other pages say the same step as **Setting up – step 2 of 3: check the files**. A re-apply of its filters that failed or was cancelled shows that, with
 **Edit round N** (the round form). A round whose creation was cancelled or didn't finish says so, for
 example **Not started – its creation didn't finish**, with what can be done next, such as **Find
 the matching files again** (see [The distribution of files](round-create.md#a-distribution)); one whose distribution failed shows **Not
@@ -115,8 +117,8 @@ what the job does, for example **Paused while a juror is being added** for a rou
 open to its jurors when the job ends, or **Stopped – a juror is being added** for one that will be
 stopped. A line under it says which: **Will be open to its jurors when the job ends**, **Will stay
 stopped when the job ends** (it was stopped before the job), or **Will be stopped when the job ends**
-(it was stopped during the job). The job's progress is in its column. Its button stops or starts the
-round when the job ends; see [Starting and stopping a round](#a-start-stop).
+(it was stopped during the job). The job's progress is in its column. Its button, under that line, stops
+or starts the round when the job ends; see [Starting and stopping a round](#a-start-stop).
 
 Before each name, an icon shows the round's type: a tick and a cross for **Yes/No**, a star for
 **Rated** (a criteria round is rated too; a comments-only round has no icon). The icons are in
@@ -203,21 +205,23 @@ shows them the change's figures only.
 ## Starting and stopping a round
 
 In the rounds list, the **Active** column shows **Yes** or **No**. The button in it, a play or a
-stop icon, starts the round (**Start the round**) or stops it (**Stop the round**). The
-conflicts page of a round has a **Stop the round** button too.
+stop icon, starts the round or stops it; its name says which and names the round, for example
+**Start round Final** or **Stop round Final**. The conflicts page of a round has a **Stop the round**
+button too.
 
 A round whose files are still being distributed can't be started; it starts by itself when the
 distribution is done.
 
-While a job changes a round's files, the button is still there: **Stop the round** for a round that
-will be open when the job ends, **Start the round** for one that will be stopped. Your choice is
+While a job changes a round's files, the button is still there: **Stop round … when its job ends** for
+a round that will be open when the job ends, **Start round … when its job ends** for one that will be
+stopped. Your choice is
 recorded at once and applied when the job ends: a message says so, for example "Round 3 (Final)
 will be stopped when its job ends", and the line under the state changes to **Will be stopped when
 the job ends**. The job finishes its change first; its jurors can't vote until it ends, and after a
-**Stop the round** they see the round stopped at once. The round's change log records the choice as
+stop they see the round stopped at once. The round's change log records the choice as
 made during the job.
 
-A job that is still waiting to run doesn't hold the round yet: **Stop the round** stops it at once.
+A job that is still waiting to run doesn't hold the round yet: the Stop button stops it at once.
 The message then warns that the waiting job, if it needs a started round (reassigning a juror's
 files does), will be refused when it runs; start the round again and retry the job from its row.
 

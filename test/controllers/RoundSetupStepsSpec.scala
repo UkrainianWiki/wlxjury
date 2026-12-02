@@ -195,7 +195,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (text(jurors.selectFirst("#round-jurors-title")) === "Round 1 (Semi) – step 3 of 3: jurors") and
           (jurors.select("#round-setup-steps").attr("data-page") === "3") and
           (steps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/review")) and
-          (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Setting up – step 2 of 3: check the files") and
+          (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Step 2 of 3: check the files") and
           (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
           (status(refused) === SEE_OTHER) and (flash(refused).get("error") must beSome) and
           (Round.findById(r).get.inReview must beTrue) and (RoundUser.byRoundId(r) must beEmpty)
@@ -315,7 +315,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
 
   "a round's state" should {
 
-    "be the same on the Rounds page, Edit round, statistics and the conflicts page, with the same action" in {
+    "be the same on the Rounds page (shorter there), Edit round, statistics and the conflicts page, with the same action" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val failedReapply = inReview(contest, "Failed re-apply")
@@ -327,16 +327,18 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         def listed(r: Round) = text(list.selectFirst(s"tr[data-round=${r.getId}] .wlx-round-start-state"))
         def onPage(path: String) = text(page(app, "admin@example.com", path).selectFirst("#round-setup-state"))
+        // the Rounds page's Active column says it shorter, its other columns telling that it is a round (2026-12-02)
         val expected = Seq(
-          failedReapply -> "Setting up – step 2 of 3: re-applying its filters failed",
-          cancelledReapply -> "Setting up – step 2 of 3: re-applying its filters was cancelled",
-          failedDistribute -> "Setting up – step 3 of 3: choose jurors")
-        foreach(expected) { case (r, state) =>
+          (failedReapply, "Setting up – step 2 of 3: re-applying its filters failed", "Step 2 of 3: re-applying its filters failed"),
+          (cancelledReapply, "Setting up – step 2 of 3: re-applying its filters was cancelled",
+            "Step 2 of 3: re-applying its filters was cancelled"),
+          (failedDistribute, "Setting up – step 3 of 3: choose jurors", "Step 3 of 3: choose jurors"))
+        foreach(expected) { case (r, state, short) =>
           val id = r.getId
           val stat = page(app, "admin@example.com", s"/roundstat/$id")
           val review = page(app, "admin@example.com", s"/admin/rounds/$id/review")
           val reapply = r.getId != failedDistribute.getId
-          (listed(r) === state) and
+          (listed(r) === short) and
             (onPage(s"/admin/rounds/edit?id=$id&contestId=${contest.getId}") === state) and
             (text(stat.selectFirst("#round-setup-state")) must startWith(state)) and
             (onPage(s"/admin/rounds/$id/conflicts") must startWith(state)) and

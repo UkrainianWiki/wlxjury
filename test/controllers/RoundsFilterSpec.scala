@@ -310,25 +310,33 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         doc.select("table.wlx-rounds-table thead th").asScala.map(_.text.trim).toList ===
           List("Number", "Name", "Actions", "Active", "Jurors per file", "Rating type", "Images", "Distribution")
         // each row: number and name plain text; the Actions cell's icon buttons, Round info, Statistics
-        // and Edit round N, each named and with the same tooltip, the filter kept (none here)
+        // and Edit round N, each named for the round (its name, else its number) and with the same
+        // tooltip, the filter kept (none here) (the maintainer, 2026-12-02)
         forall(Seq(f.pre, f.stars, f.criteria, f.comments, f.fin)) { r =>
           val row = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
           val cells = row.select("> td")
-          cells.get(0).text === r.number.toString
-          cells.get(0).hasClass("wlx-round-number") must beTrue
-          cells.get(0).select("a").size === 0
-          cells.get(1).selectFirst(".wlx-round-name").text === r.description
-          cells.get(1).select(".wlx-round-named a").size === 0
           val buttons = cells.get(2).select(".wlx-round-actions > a.btn").asScala.toList
-          buttons.map(b => (b.className.split(' ').last, b.attr("aria-label"), b.attr("title"), b.attr("href"), b.selectFirst("i").className, b.text)) === List(
-            ("round-info-link", "Round info", "Round info", s"/admin/rounds/${r.getId}/info", "bi bi-info-circle", ""),
-            ("round-stat-link", "Statistics", "Statistics", s"/roundstat/${r.getId}", "bi bi-bar-chart", ""),
-            ("round-edit-link", s"Edit round ${r.number}", s"Edit round ${r.number}", s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}", "bi bi-pencil", ""))
-          buttons.forall(_.selectFirst("i").attr("aria-hidden") == "true") must beTrue
-          // Start or Stop in the Active column, right after the buttons
-          cells.get(3).select("form[id^=set-active-form-]").size === 1
-          // the jurors per file without the "Each file to" of the form's choices
-          cells.get(4).text === (if (r.distribution == 0) "All jurors" else if (r.distribution == 1) "1 juror" else s"${r.distribution} jurors")
+          // Start or Stop in the Active column, right after the buttons, named for the round as they are and of their
+          // size (wlx-start-stop, main.css)
+          val startStop = cells.get(3).selectFirst("form[id^=set-active-form-] button")
+          val name = s"${if (r.active) "Stop" else "Start"} round ${r.description}"
+          (cells.get(0).text === r.number.toString) and
+            (cells.get(0).hasClass("wlx-round-number") must beTrue) and
+            (cells.get(0).select("a").size === 0) and
+            (cells.get(1).selectFirst(".wlx-round-name").text === r.description) and
+            (cells.get(1).select(".wlx-round-named a").size === 0) and
+            (buttons.map(b => (b.className.split(' ').last, b.attr("aria-label"), b.attr("title"), b.attr("href"), b.selectFirst("i").className, b.text)) === List(
+              ("round-info-link", s"Info on round ${r.description}", s"Info on round ${r.description}", s"/admin/rounds/${r.getId}/info", "bi bi-info-circle", ""),
+              ("round-stat-link", s"Statistics of round ${r.description}", s"Statistics of round ${r.description}", s"/roundstat/${r.getId}", "bi bi-bar-chart", ""),
+              ("round-edit-link", s"Edit round ${r.description}", s"Edit round ${r.description}", s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}", "bi bi-pencil", ""))) and
+            (buttons.forall(_.selectFirst("i").attr("aria-hidden") == "true") must beTrue) and
+            (cells.get(3).select("form[id^=set-active-form-]").size === 1) and
+            ((startStop.attr("aria-label"), startStop.attr("title")) === (name -> name)) and
+            (startStop.hasClass("wlx-start-stop") must beTrue) and
+            // Start/Stop and Yes/No on one line: no state in the cell
+            (cells.get(3).hasAttr("class") must beFalse) and
+            // the jurors per file without the "Each file to" of the form's choices
+            (cells.get(4).text === (if (r.distribution == 0) "All jurors" else if (r.distribution == 1) "1 juror" else s"${r.distribution} jurors"))
         }
       }
     }

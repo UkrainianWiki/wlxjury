@@ -15,7 +15,7 @@ import scala.concurrent.Future
 
 /** A round not yet distributed to its jurors has no Start on the Rounds page: its state instead,
   * and, being set up (UI-path plan §4 step 1), its step's action: waiting in review with its files
-  * matched, "Setting up – step 3 of 3: choose jurors" and a link to its jurors form, where it is
+  * matched, "Step 3 of 3: choose jurors" and a link to its jurors form, where it is
   * distributed; with none matched or its files being matched, "… step 2 of 3: check the files" and its
   * review page. A start posted
   * anyway is refused with a message that says why (in review: not distributed; a job running:
@@ -108,10 +108,13 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         val distributes = row(html, review).select(s"a[href='/admin/rounds/${review.getId}/jurors']")
 
         (hasStart(html, review) must beFalse) and
-          (stateOf(html, review) must beSome("not.distributed" -> "Setting up – step 3 of 3: choose jurors")) and
+          (stateOf(html, review) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (row(html, review).selectFirst(".wlx-round-start-state").attr("data-step") === "3") and
           (link.attr("href") === s"/admin/rounds/${review.getId}/jurors") and
           (link.text() === "Distribute to jurors") and
+          // the state wraps in its cell, the button on a line of its own under it (the maintainer, 2026-12-02)
+          (row(html, review).select("> td.wlx-round-active-state > .wlx-round-start-state + .wlx-round-next-step > a.round-start-distribute")
+            .size() === 1) and
           (distributes.size() === 1) and
           (row(html, review).select(s"#round-review-${review.getId} a").size() === 1) and
           (html must not(contain("waiting for distribution")))
@@ -129,7 +132,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
 
         foreach(Seq(none -> "not.distributed", selecting -> "selecting")) { case (r, state) =>
           (hasStart(html, r) must beFalse) and
-            (stateOf(html, r) must beSome(state -> "Setting up – step 2 of 3: check the files")) and
+            (stateOf(html, r) must beSome(state -> "Step 2 of 3: check the files")) and
             (check(r).attr("href") === s"/admin/rounds/${r.getId}/review") and (check(r).text() === "Check the files") and
             (row(html, r).select("a.round-start-distribute").isEmpty must beTrue) and
             (row(html, r).select(s"a[href='/admin/rounds/${r.getId}/review']").size() === 1)
@@ -330,11 +333,11 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
 
         (all.map(hasStart(html, _)) === Seq.fill(4)(false)) and
           (stateOf(html, failedReapply) must beSome(
-            "reapply.failed" -> "Setting up – step 2 of 3: re-applying its filters failed")) and
+            "reapply.failed" -> "Step 2 of 3: re-applying its filters failed")) and
           (stateOf(html, cancelledReapply) must beSome(
-            "reapply.cancelled" -> "Setting up – step 2 of 3: re-applying its filters was cancelled")) and
-          (stateOf(html, failedDistribute) must beSome("not.distributed" -> "Setting up – step 3 of 3: choose jurors")) and
-          (stateOf(html, cancelledDistribute) must beSome("not.distributed" -> "Setting up – step 3 of 3: choose jurors")) and
+            "reapply.cancelled" -> "Step 2 of 3: re-applying its filters was cancelled")) and
+          (stateOf(html, failedDistribute) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
+          (stateOf(html, cancelledDistribute) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (all.map(distribute) === Seq(false, true, false, true)) and
           (settings(failedReapply) must beSome(contain(s"/admin/rounds/edit?id=${failedReapply.getId}"))) and
           (settings(cancelledReapply) must beSome(contain(s"/admin/rounds/edit?id=${cancelledReapply.getId}"))) and

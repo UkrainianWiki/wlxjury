@@ -196,11 +196,20 @@ body.gallery {
     .wlx-rounds-table > * > tr > :nth-child(2) { min-width: 14rem; }
 }
 .wlx-rounds-table > * > tr > :nth-child(8) { width: 20%; }
+/* the Active column of a round with a state and its button (being set up, not distributed, held by a
+   job: rounds.scala.html, the maintainer, 2026-12-02): the state wraps, at least 12rem wide so that it
+   reads by lines, and its button is on a line of its own under it, never broken; the other rows'
+   Start/Stop and Yes/No stay on one line (the rule above) */
+.wlx-rounds-table > tbody > tr > td.wlx-round-active-state { white-space: normal; }
+.wlx-rounds-table .wlx-round-active-state > .wlx-round-start-state { display: block; min-width: 12rem; }
+.wlx-rounds-table .wlx-round-next-step { display: flex; flex-wrap: wrap; gap: .25rem; white-space: nowrap; }
 /* a round's Round info, Statistics and Edit buttons (the maintainer, 2026-12-02): icon buttons in
    a row, a target of 24 px both ways at least (WCAG 2.5.8), compact enough that the row keeps about
-   a line's height; the buttons' focus ring is Bootstrap's */
+   a line's height; the buttons' focus ring is Bootstrap's. The Active column's Start/Stop the same
+   size (snippets/startStop, wlx-start-stop); a juror's pause and resume on the statistics keep
+   Bootstrap's small button */
 .wlx-round-actions { display: flex; flex-wrap: nowrap; gap: .25rem; }
-.wlx-round-actions > .btn {
+.wlx-round-actions > .btn, .wlx-rounds-table .btn.wlx-start-stop {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 24px; min-height: 24px; padding: .125rem .375rem; line-height: 1;
 }

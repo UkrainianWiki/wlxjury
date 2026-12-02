@@ -34,6 +34,17 @@ final case class RoundNextStep(round: Round, state: RoundNextStep.State, block: 
     case _ if step == RoundNextStep.Jurors        => "round.setup.state.3"
     case _                                        => "round.setup.state.2"
   }
+
+  /** The Rounds page's shorter state, in its Active column, where it wraps above its button (the maintainer,
+    * 2026-12-02): "Step 3 of 3: choose jurors", "Step 2 of 3: re-applying its filters failed"; the other pages say
+    * "Setting up – …" ([[stateKey]]).
+    */
+  def shortStateKey: String = state match {
+    case RoundNextStep.Unfinished if block == RoundStartBlock.ReapplyCancelled => "round.setup.state.short.reapply.cancelled"
+    case RoundNextStep.Unfinished                                            => "round.setup.state.short.reapply.failed"
+    case _ if step == RoundNextStep.Jurors                                   => "round.setup.state.short.3"
+    case _                                                                   => "round.setup.state.short.2"
+  }
 }
 
 object RoundNextStep {

@@ -196,6 +196,13 @@ test.describe('an admin', () => {
       expect(Number((await page.locator('#round-jurors-images .wlx-count').textContent()).replace(/\D/g, ''))).toBe(images);
       // nothing distributed: the round waits in review, hidden from the jurors, at step 3 on the Rounds page
       await page.locator('#round-jurors-rounds').click();
-      await expect(page.locator(`#round-${roundId} .wlx-round-start-state`)).toHaveText('Setting up – step 3 of 3: choose jurors');
+      await expect(page.locator(`#round-${roundId} .wlx-round-start-state`)).toHaveText('Step 3 of 3: choose jurors');
+      // the state wraps in its cell, its button on a line of its own under it (the maintainer, 2026-12-02)
+      const cell = await page.locator(`#round-${roundId} > td`).nth(3).evaluate((td) => ({
+        wrap: getComputedStyle(td).whiteSpace,
+        state: td.querySelector('.wlx-round-start-state').getBoundingClientRect().bottom,
+        button: td.querySelector('a.round-start-distribute').getBoundingClientRect().top }));
+      expect(cell.wrap).toBe('normal');
+      expect(cell.button, 'Distribute under the state').toBeGreaterThanOrEqual(cell.state);
     });
 });
