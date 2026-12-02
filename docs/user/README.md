@@ -59,7 +59,7 @@ guide](juror-guide.md).
   the local image cache.
 - [Monuments and authors](monuments-authors.md): a monument's page, the files' authors and the
   authors list.
-- [Conflicts of interest](conflicts.md): what they are, the conflicts page; for admins, leaving
+- [Conflicts of interest and disqualified files](conflicts.md): what conflicts of interest are, a round's Disqualified files page; for admins, leaving
   them out of a round and disqualifying files.
 
 **For admins**

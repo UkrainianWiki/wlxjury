@@ -250,7 +250,7 @@
             }
         }
         @if(v.tab == Category.Coi && st.diff.count(Category.Coi) > 0) {
-            <p><a id="round-source-preview-conflicts" href="@origin.addTo(routes.RoundConflictsController.page(round.getId).url)">@Messages("round.source.preview.conflicts")</a></p>
+            <p><a id="round-source-preview-conflicts" href="@origin.addTo(routes.RoundConflictsController.page(round.getId).url + "#coi")">@Messages("round.source.preview.conflicts")</a></p>
         }
         @if(st.diff.count(v.tab) > st.diff.ids(v.tab).size && v.tab != Category.Unchanged) {
             <p id="round-source-preview-capped">@Messages("round.source.preview.first", st.diff.ids(v.tab).size, st.diff.count(v.tab))</p>

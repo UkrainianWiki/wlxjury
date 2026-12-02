@@ -150,7 +150,8 @@ at the bottom of the form.
 
 At the bottom of the form of an existing round there are also **Download images locally**, which
 fills the [local image cache](contest-files.md#a-image-cache) with this round's files, and the button
-**Conflicts of interest of this round**.
+**Conflicts of interest of this round**, which opens that part of the round's [Disqualified files
+page](conflicts.md#o-conflicts-page).
 
 <a id="a-round-details"></a>
 ## Directions, coordinator note and deadline

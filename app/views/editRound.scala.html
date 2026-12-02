@@ -578,6 +578,6 @@
 
               <hr/>
               <h2 class="h4">@Messages("coi.files")</h2>
-              @snippets.button(Call("GET", fromForm(routes.RoundConflictsController.page(rid).url)), "coi.round.link")
+              @snippets.button(Call("GET", fromForm(routes.RoundConflictsController.page(rid).url + "#coi")), "coi.round.link")
             }
 }

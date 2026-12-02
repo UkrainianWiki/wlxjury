@@ -110,7 +110,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val legacy = page(app, "organizer@example.com", info(f.legacy))
         (text(doc, "fileCount") must startWith("2 files, 1 disqualified")) and
           (doc.select("#round-info-files-link").attr("href") === s"/admin/rounds/$r/review") and
-          // the disqualified ones to the conflicts page, which says why, back to Round info
+          // the disqualified ones to the Disqualified files page, which says why, back to Round info
           (doc.select("#round-info-files-dq-link").attr("href") must startWith(s"/admin/rounds/$r/conflicts?from=info")) and
           (text(legacy, "fileCount") must startWith("no files"))
       }
@@ -143,11 +143,11 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (organizer.select("a.round-info-edit, #round-info-form, .round-info-locked, .round-info-note").size === 0) and
           // Change… beside the jurors per file, its figures only, as on the statistics
           (href(organizer, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum?from=info")) and
-          // the hub's links for every viewer (Q5), the conflicts page for both
+          // the hub's links for every viewer (Q5), the Disqualified files page's conflicts of interest for both
           forall(Seq(admin, organizer)) { d =>
             (href(d, "#round-info-stat") must beSome(s"/roundstat/${f.running.getId}")) and
               (href(d, "#round-info-review") must beSome(s"/admin/rounds/${f.running.getId}/review")) and
-              (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/conflicts?from=info")) and
+              (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/conflicts?from=info#coi")) and
               (d.select("h1").size === 1) and (d.select("a.help-link[data-help-topic=round-info]").size === 1)
           }
       }
