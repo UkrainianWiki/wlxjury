@@ -110,6 +110,14 @@ screen reader meets an unlabelled duplicate "combo box" (axe `select-name`, acce
 the label's id); the same for `category-suggest.js`, `multi-select.js` and the cut list's, then U21 removed from the
 triage list. Only screen-reader users notice it.
 
+**Why a round's files are disqualified** (the maintainer, 2026-12-02, for the release after 26.12.1). Round info's Files
+group says "331 files, 90 disqualified" with no reason; the reasons are recorded (`round_image.dq_code`: `coi`, `source`
+with `dq_detail` "job <id>" for a source change's apply, `manual`, and older codes) but shown nowhere in a round's
+summary. Wanted: the count broken down by reason ("85 by a change of source or filters (job N), 5 conflicts of
+interest"), each linking where those files are listed (the conflicts page, the change's preview), and the reason beside
+each disqualified file where it is listed. The row's help icon (to `conflicts.md#a-disqualify` and the source change's
+removals in `round-files-running.md`) goes with the help-link pass (P3, #265 §4.3), before that.
+
 ## Left out as new features
 
 The Commons `refresh` mode for deleted and renamed files, with its button and periodic ticker
