@@ -123,8 +123,8 @@ run changes nothing, apart from reading again any question-mark accounts Commons
 restore (it reports them as left again).
 
 After it, files whose author is a contest member are found as conflicts of interest on the
-round form and the conflicts pages. Rounds already distributed keep their files: to leave the
-new conflicts out of a round, stop it and disqualify them on its [conflicts
+round form and the rounds' Disqualified files pages. Rounds already distributed keep their files: to
+leave the new conflicts out of a round, stop it and disqualify them on its [Disqualified files
 page](conflicts.md#o-conflicts-page).
 
 <a id="a-first-uploads"></a>

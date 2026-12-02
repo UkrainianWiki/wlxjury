@@ -110,7 +110,7 @@ and filters…**).
 While the change runs, **Cancel** on its job stops it before anything is saved; once the change is
 saved it can only finish, or, after a failure, be retried from where it stopped (**Retry**). While
 a saved change waits for its Retry, nothing its Retry depends on can change: no other change of
-the round's files or jurors per file starts, the conflicts page's **Disqualify** and **Requalify**
+the round's files or jurors per file starts, the Disqualified files page's **Disqualify** and **Requalify**
 are refused, and so is **Re-apply filters** on the round form. A save of the round form that
 changes **Leave out conflicts of interest** (shown locked meanwhile), or the file score of a round
 whose files this round takes, is refused as a whole: nothing of it is saved. Any other save goes

@@ -9,8 +9,8 @@ Every image is a Playwright page or element screenshot: no browser or operating-
 The fixture's files carry real Commons file names and authors, so the spec replaces them with
 numbered examples before each shot, and the link to share shows a neutral host. In docs mode the
 server also makes the yes/no round's last file Juror 12's own (`gatling.setup.UiShotsServer`), so
-that the round has a conflict of interest: its statistics page keeps the conflicts link, which
-the organizer guide follows to the conflicts page. It also adds a running round rated by
+that the round has a conflict of interest: its statistics page keeps the link to its Disqualified files page,
+which the organizer guide follows there. It also adds a running round rated by
 criteria (Aesthetics, Technical quality, Usefulness for Wikipedia) to the contest, with that
 juror and six of their files, the first rated on every criterion, for the juror guide's large
 view of a round with criteria. Being the contest's latest round, it is the third round on the

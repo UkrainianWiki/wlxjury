@@ -8,7 +8,7 @@ to jurors** (which opens the jurors form, step 3) is its main button; while they
 or if none matches, that button is disabled and says why. The rounds list shows a round being set
 up as **Setting up – step 2 of 3: check the files** (with **Check the files**) or **Setting up – step 3
 of 3: choose jurors** (with **Distribute to jurors**) in place of Start; the round form, the
-round's statistics and its conflicts page show the same step with a link to it.
+round's statistics and its Disqualified files page show the same step with a link to it.
 
 The review page shows the round's files as the contest's files page does (tiles, pages, the place
 menu, the large view), with tabs for the files **In the round**, **Deleted on Commons** and

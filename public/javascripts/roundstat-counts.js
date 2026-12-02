@@ -1,21 +1,21 @@
 /**
- * The counts of the round statistics page's links to the round's authors and its conflicts
- * of interest (roundStat.scala.html), loaded after the page from GET /roundstat/:round/counts
- * (numbers only: authors, withoutAuthor, conflicts, disqualified, and history when there is
- * neither a conflict nor a disqualified file).
+ * The counts of the round statistics page's links to the round's authors and its Disqualified
+ * files page (its disqualified files and conflicts of interest; roundStat.scala.html), loaded
+ * after the page from GET /roundstat/:round/counts (numbers only: authors, withoutAuthor,
+ * conflicts, disqualified, and history when there is neither a conflict nor a disqualified file).
  *
  * Each link carries data-roundstat-counts (the URL), data-kind ("authors" or "conflicts"),
  * data-lang and its labels, `{0}` for a number in a template: data-label-count (the name the
  * counts follow), data-label-none, data-label-none-unknown (no author stored, but files without
- * one), the plural forms data-files-* / data-disqualified-* / data-unknown-* (one, few, many,
- * other), data-history (the word its count follows) and data-history-limit (the conflicts page
- * lists that many of the latest events: more is shown as "500+", and the answer counts no further
- * than one more). The page renders the links enabled, without counts; this script changes a
- * link's text, its counts after the name as snippets/count.scala.html draws a count (a space,
- * no brackets, muted: span.wlx-count; the maintainer's decision of 2026-11-16), and disables it
- * (no href, aria-disabled, out of the tab order) only when the answer says its count is 0 (for
- * the conflicts link: and no history). On a refusal, an error or a failed fetch the links stay
- * as they are.
+ * one), the plural forms data-files-* (the conflicts') / data-disqualified-* / data-unknown-*
+ * (one, few, many, other), data-history (the word its count follows) and data-history-limit (the
+ * Disqualified files page lists that many of the latest events: more is shown as "500+", and the
+ * answer counts no further than one more). The page renders the links enabled, without counts;
+ * this script changes a link's text, its counts after the name as snippets/count.scala.html draws
+ * a count (a space, no brackets, muted: span.wlx-count; the maintainer's decision of 2026-11-16),
+ * and disables it (no href, aria-disabled, out of the tab order) only when the answer says its
+ * count is 0 (for the Disqualified files link: and no history). On a refusal, an error or a failed
+ * fetch the links stay as they are.
  *
  * pluralForm(n, lang) – the app's plural forms (views.Plural): uk/ru one, few, many; fr one
  *   for 0 and 1; others one for 1; other for the rest.
@@ -61,11 +61,12 @@
         if (!counts || !isCount(counts.conflicts) || !isCount(counts.disqualified)) return null;
         var lang = t.lang;
         var parts = [];
-        if (counts.conflicts > 0) {
-            parts.push(fill(t.files[pluralForm(counts.conflicts, lang)], formatNumber(counts.conflicts, lang)));
-        }
+        // the disqualified files first, then the conflicts, as the link's name has them
         if (counts.disqualified > 0) {
             parts.push(fill(t.disqualified[pluralForm(counts.disqualified, lang)], formatNumber(counts.disqualified, lang)));
+        }
+        if (counts.conflicts > 0) {
+            parts.push(fill(t.files[pluralForm(counts.conflicts, lang)], formatNumber(counts.conflicts, lang)));
         }
         if (parts.length > 0) return { text: t.labelCount, count: parts.join(" · "), enabled: true };
         // neither: the link stays while the round has a history, which its page lists

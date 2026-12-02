@@ -180,7 +180,8 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
           (doc.select("#round-review-link[target]").size === 0) and
           (doc.select("#round-next-settings").size === 0) and
           (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/quorum?from=form&type=rated" && !a.hasAttr("target")) must beTrue) and
-          (doc.select(s"a[href='/admin/rounds/$r/conflicts?from=form&type=rated']").size === 1)
+          // the button about conflicts of interest opens their section of the Disqualified files page
+          (doc.select(s"a[href='/admin/rounds/$r/conflicts?from=form&type=rated#coi']").size === 1)
       }
     }
 

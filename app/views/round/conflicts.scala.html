@@ -8,8 +8,10 @@
         setupStep: Option[controllers.RoundNextStep] = None
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
-@* A round's conflicts of interest (RoundConflictsController): the files that are conflicts now,
-   to disqualify, and the disqualified ones, to requalify. Organizers see the lists only: the
+@* A round's Disqualified files page (RoundConflictsController; the maintainer, 2026-12-02: the round's conflicts
+   page, renamed): all its disqualified files, for any reason (a conflict of interest, a change of the round's files,
+   by hand), to requalify, and its conflicts of interest, the files that are conflicts now, to disqualify (their
+   section `#coi`, which the links about conflicts of interest open). Organizers see the lists only: the
    forms, their checkboxes (tied to them by the form attribute) and buttons are its admins'.
    The history (round_image_event, V88) is shown to all who see the page; "Stop the round" to its
    admins while the round is open, through the rounds list's own action (RoundController.setRound),
@@ -86,7 +88,7 @@
                 <div class="alert alert-warning" id="coi-round-open">@Messages("coi.disqualify.frozen", round.number)</div>
             }
 
-            <h2 class="h4 mt-4">@Messages("coi.round.matches")</h2>
+            <h2 class="h4 mt-4" id="coi">@Messages("coi.round.matches")</h2>
             @if(review.matches.isEmpty) {
                 <p id="coi-matches-none">@Messages("coi.round.matches.none")</p>
             } else {

@@ -6,7 +6,7 @@ starting and stopping them, and conflicts of interest. Following the voting and 
 results, which admins and organizers both do, have pages of their own: the
 [statistics](statistics.md#o-statistics), the [results](results.md#o-results), the
 [CSV](results.md#o-csv), the [contest's files](contest-files.md#o-contest-files) and
-the [conflicts page](conflicts.md#o-conflicts-page).
+a round's [Disqualified files page](conflicts.md#o-conflicts-page).
 
 <a id="a-contest-and-rounds"></a>
 ## A contest and its rounds
@@ -168,12 +168,12 @@ The settings are in groups, in the order of the round form:
 - **Round:** its **Name** and **Track label** (or **Automatic** and the track's name).
 - **About the round:** the **Directions for jurors**, the **Coordinator note** and the **Deadline**.
 - **Files:** first how many files the round has (and how many of them are disqualified, linking the
-  round's conflicts page, which says why each one is, or deleted on Commons), with a link to **Round files**; then the **File source**, the previous rounds and their vote filters (only for a round
+  round's Disqualified files page, which says why each one is, or deleted on Commons), with a link to **Round files**; then the **File source**, the previous rounds and their vote filters (only for a round
   made from earlier rounds), the filters (**No filtering** when there is none), **Leave out files in
   rounds**, the **Upload dates** and, for a file list or a Commons category, **Also add these files to
   the contest's files**.
-- **Conflicts of interest:** **Leave out conflicts of interest**, with a link to the round's
-  conflicts page.
+- **Conflicts of interest:** **Leave out conflicts of interest**, with the link **Conflicts of interest of this round**
+  to that part of the round's Disqualified files page.
 - **Rating:** the **Rating type** and, for a rated round, the **File score**, the **Worst mark** and
   the **Criteria**.
 - **Jurors:** how many jurors the round has (their names are on the statistics) and the **Jurors per
@@ -212,7 +212,7 @@ list](round-create.md#a-image-check).
 
 In the rounds list, the **Active** column shows **Yes** or **No**. The button in it, a play or a
 stop icon, starts the round or stops it; its name says which and names the round, for example
-**Start round Final** or **Stop round Final**. The conflicts page of a round has a **Stop the round**
+**Start round Final** or **Stop round Final**. The Disqualified files page of a round has a **Stop the round**
 button too.
 
 A round whose files are still being distributed can't be started; it starts by itself when the
