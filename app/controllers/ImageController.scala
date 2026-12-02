@@ -253,7 +253,10 @@ class ImageController @Inject() (
             if (changed) ImageController.periodLogger.info(s"contest_upload_period contestId=$contestId by=${user.getId} " +
               s"period=${first.fold("none")(f => s"$f..${last.get}")} zone=$zone")
             Redirect(routes.ImageController.images(contestId).url + "#" + ImageController.UploadPeriodSection)
-              .flashing(ImageController.UploadPeriodFlash -> (if (changed) "saved" else "unchanged"))
+              // with no days the contest has no upload period: only its timezone is saved, and the note says so (the
+              // maintainer, 2026-12-02: "the upload period is saved" read as if a period were set)
+              .flashing(ImageController.UploadPeriodFlash ->
+                (if (!changed) "unchanged" else if (first.isEmpty) "saved.none" else "saved"))
         }
       }
     }

@@ -2512,6 +2512,7 @@ contest.upload.timezone.choose=Выберите часовой пояс
 select.search.no.results=Ничего не найдено
 contest.upload.save=Сохранить период загрузки
 contest.upload.saved=Период загрузки сохранён.
+contest.upload.saved.none=Сохранено: у конкурса нет периода загрузки; его часовой пояс сохранён.
 contest.upload.unchanged=Ничего не изменилось.
 contest.upload.days.both=Введите оба дня или ни одного.
 contest.upload.day.invalid=Введите дату с {0} по {1}.
