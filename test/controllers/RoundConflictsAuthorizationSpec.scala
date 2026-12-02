@@ -211,7 +211,7 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         }
         val now = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", page(r))))
           .select("tr[data-dq=3] td").last().text
-        (now must not(contain("No longer"))) and (now must beOneOf("Not a conflict of interest") or startWith("A conflict of interest: "))
+        (now must not(contain("No longer"))) and (now must beOneOf("—") or startWith("A conflict of interest: ")) and (now must not(contain("Not a conflict")))
       }
     }
 

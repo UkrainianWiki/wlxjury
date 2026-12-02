@@ -148,12 +148,12 @@
                             <td>@for(code <- file.row.code) {@Messages("coi.code." + code)}@for(detail <- file.row.detail) {: @{if (file.row.code.contains(db.scalikejdbc.RoundImageJdbc.DqCode.Coi)) db.scalikejdbc.CoiMembers.detailLabel(detail) else detail}}</td>
                             <td>@for(at <- file.row.at) {@at.toLocalDate}</td>
                             @* "Now", by why it was disqualified: a conflict of interest still or no longer one; a file left out for
-                               another reason (a change of the round's files, by hand) is or is not one now, never "no longer"
-                               (the maintainer, 2026-12-02: files left out by a source change read "No longer a conflict") *@
+                               another reason (a change of the round's files, by hand) says only if it is one now, else nothing
+                               (a dash, its words for screen readers), never "no longer" (the maintainer, 2026-12-02) *@
                             @defining(file.row.code.contains(db.scalikejdbc.RoundImageJdbc.DqCode.Coi)) { coi =>
                             <td>@file.matchNow match {
                                 case Some(m) => {@Messages(if (coi) "coi.match.still" else "coi.match.now.is", m.label)}
-                                case None => {@Messages(if (coi) "coi.match.ended" else "coi.match.none")}
+                                case None => {@if(coi) {@Messages("coi.match.ended")} else {<span aria-label="@Messages("coi.match.none")">—</span>}}
                             }</td>
                             }
                         </tr>
