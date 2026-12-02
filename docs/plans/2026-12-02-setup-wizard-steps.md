@@ -101,3 +101,10 @@
 - **Not changed:** a round partly given out by a failed distribution is still held in review, so its form is step 1's:
   its file score changes on the jurors form, its worst mark once it is distributed. The guide's screenshot
   `admin-new-round-form.png` shows the fields of before until the screenshots are taken again.
+- **The cut's list (the maintainer's bug report, 2026-12-02):** the round form's "Number of top files from the previous
+  rounds" was a native select of every valid cut, often hundreds; near the window's bottom the browser opened its tall
+  popup upward over the pointer and the click's mouseup picked a cut at once. It is now a single-choice Tom Select
+  (`cut-list.js`'s `enhanceCut`, made again for each cut box the list loads, the old one destroyed): its list opens
+  below the field with its own height and scroll and is searched by typing. The native select stays the form's field
+  (the server's options unchanged); a held threshold's "Choose…" is the control's placeholder, so "No top N" stays a
+  choice and `required` still asks for a cut. Jest and `cut-picker.spec.js` use the enhanced control.

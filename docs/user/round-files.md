@@ -293,7 +293,8 @@ vote level included, such as **top 88 · 3 yes, 0 no**.
 - Files with the same score are never split, so only cuts between two different scores are
   listed: you can't pick a number that falls inside a tie. Under the list, the form says how many
   files can be taken in all.
-- All available cuts are listed in order by number of files.
+- All available cuts are listed in order by number of files. The list opens below the field;
+  type in the field to find a cut, such as its number of files or its score.
 - **No top N** takes all the matching files.
 - The list refreshes in place when you change the previous rounds or a filter that affects the
   ranking. If the earlier rounds’ votes changed since the cut was chosen, the form tells you.
