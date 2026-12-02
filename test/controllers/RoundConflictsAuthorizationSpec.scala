@@ -172,6 +172,31 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
           (contentAsString(get(app, "juror@example.com", stat)) must not(contain(page(round.getId))))
       }
     }
+
+    "be named Disqualified files, its conflicts of interest a section (#coi) that the links about them open [2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        def doc(path: String, flash: (String, String)*) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, path).withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withFlash(flash: _*).withCSRFToken).get))
+        val conflicts = doc(page(r))
+        val stat = doc(s"/roundstat/$r")
+        val review = doc(s"/admin/rounds/$r/review")
+        val rounds = doc(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
+        (conflicts.title must contain("Disqualified files")) and
+          (conflicts.select("h1").text must startWith("Round “R”: disqualified files")) and
+          (conflicts.select("h2#coi").text === "Conflicts of interest in the round") and
+          // the statistics' link names both, and opens the page at its top
+          (stat.select("#round-conflicts-link a").text === "Disqualified files and conflicts of interest") and
+          (stat.select("#round-conflicts-link a").attr("href") === s"${page(r)}?from=stat") and
+          // the review page's count of conflicts of interest opens their section
+          (review.select("#round-review-conflicts a").attr("href") === s"${page(r)}?from=review#coi") and
+          // the Rounds page's flash after "Leave out conflicts of interest" on an open round: where to disqualify them
+          (rounds.select("#flash-coi-round").text === "Disqualified files and conflicts of interest") and
+          (rounds.select("#flash-coi-round").attr("href") must endWith("#coi"))
+      }
+    }
   }
 
   "disqualifying and requalifying [A-10]" should {

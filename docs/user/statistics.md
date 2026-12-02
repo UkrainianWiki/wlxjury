@@ -39,7 +39,7 @@ configured yet**.
   **Statistics** here) opens the other pages: **Contest files** opens the contest's files, and
   **Statistics**, on every page of the contest, the statistics of the round you are looking at,
   or else of the latest open round (once the contest has a round).
-- On a page whose bar has no filters, order or pages (a round's conflicts page) these pages
+- On a page whose bar has no filters, order or pages (a round's Disqualified files page) these pages
   are links in the top bar instead, the page you are on highlighted, from a window 1280 pixels
   wide. The statistics, the galleries and the contest files have filters, so their pages are in
   the pages menu.
@@ -117,10 +117,10 @@ Under the table:
   jurors, the link **Round files** (on the line that says it has no votes yet). The review page shows the round's files as they will go to the jurors, by
   status (in the round, deleted on Commons, disqualified), read only to organizers; an admin
   distributes them;
-- the link **Conflicts of interest of this round**, see [The conflicts page](conflicts.md#o-conflicts-page),
-  with the number of the round's files that are conflicts of interest now and of its
-  disqualified files, for example "3 files · 2 disqualified". With neither it says "none",
-  and while the round has a history of disqualified and requalified files, "none · history N"
+- the link **Disqualified files and conflicts of interest**, see [The Disqualified files
+  page](conflicts.md#o-conflicts-page), with the number of the round's disqualified files and of
+  its files that are conflicts of interest now, for example "2 disqualified · 3 conflicts". With
+  neither it says "none", and while the round has a history of disqualified and requalified files, "none · history N"
   (500+ when it has more than the 500 latest events the page lists);
 - the link **Authors of this round**, see [The authors list](monuments-authors.md#o-authors-list), with the number of
   authors the list shows and of the files without a stored author, for example "148 · 12 files

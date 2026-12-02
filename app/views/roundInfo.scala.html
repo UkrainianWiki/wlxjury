@@ -128,7 +128,7 @@
            the source's own note; else the form's reason) *@
         @group("files", filesAction) {
             @* how many files the round has, by their state, linking Round files; the disqualified ones link the round's
-               conflicts page, which lists them with why (the maintainer, 2026-12-02); not while they're being searched *@
+               Disqualified files page, which lists them with why (the maintainer, 2026-12-02); not while they're being searched *@
             @row("fileCount", Messages("round.info.files"), None) {@if(info.searching) {@Messages("round.review.searching")} else {@defining(info.files.getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In, 0)) { in =>@Messages("round.info.files.in", in)@for(n <- info.files.get(db.scalikejdbc.RoundImageJdbc.Status.Dq).filter(_ > 0)) {, @if(user.canViewRoundConflicts(round.contestId)) {<a id="round-info-files-dq-link" href="@fromInfo(routes.RoundConflictsController.page(round.getId).url)">@Messages("round.info.files.dq", n)</a>} else {@Messages("round.info.files.dq", n)}}@for(n <- info.files.get(db.scalikejdbc.RoundImageJdbc.Status.Deleted).filter(_ > 0)) {, @Messages("round.info.files.deleted", n)}@if(info.filesLink) { · <a id="round-info-files-link" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a>}}}}
             @row("source", Messages("round.source.heading"), Some(RoundInfoRows.SourceTopic)) {@info.source match {
                 case Some(source) => {@snippets.roundSource(source, bare = true)}
@@ -148,7 +148,7 @@
            to the round is half applied (RoundEditState.excludeCoi) *@
         @group("conflicts", if (!info.administers) play.twirl.api.HtmlFormat.empty else if (edit.excludeCoi.editable) editLink("conflicts", info.formUrl("excludeCoi_field")) else reason("conflicts", edit.excludeCoi)) {
             @for(f <- RoundInfoRows.Conflicts) {
-                @setting(f) {@RoundInfoRows.text(f, info, snap)@if(f == "excludeCoi" && user.canViewRoundConflicts(round.contestId)) { · <a id="round-info-conflicts-link" href="@fromInfo(routes.RoundConflictsController.page(round.getId).url)">@Messages("coi.round.link")</a>}}
+                @setting(f) {@RoundInfoRows.text(f, info, snap)@if(f == "excludeCoi" && user.canViewRoundConflicts(round.contestId)) { · <a id="round-info-conflicts-link" href="@fromInfo(routes.RoundConflictsController.page(round.getId).url + "#coi")">@Messages("coi.round.link")</a>}}
             }
         }
 

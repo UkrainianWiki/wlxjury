@@ -1,5 +1,5 @@
 <a id="o-conflicts-part"></a>
-# Conflicts of interest
+# Conflicts of interest and disqualified files
 
 <a id="o-conflicts"></a>
 ## What a conflict of interest is
@@ -11,22 +11,30 @@ member without one can't be checked. An admin sets the wiki account, see [People
 
 The admins can leave these files out of a round, and disqualify them from a stopped round,
 keeping their votes aside, see [Leaving conflicts of interest out of a
-round](#a-leave-out-conflicts).
+round](#a-leave-out-conflicts). A round's disqualified files, for this or any other reason, are on its
+[Disqualified files page](#o-conflicts-page).
 
 <a id="o-conflicts-page"></a>
-## The conflicts page
+## The Disqualified files page
 
-The link **Conflicts of interest of this round**, under the table on the round's
-**Statistics** page, opens the page **Conflicts of interest of round …**. (Admins also find a
-button on the round form.)
+The link **Disqualified files and conflicts of interest**, under the table on the round's
+**Statistics** page, opens the page **Round “…”: disqualified files** (a round without a name is
+named by its number). The number of the round's disqualified files on the round's info page, and
+**Why they were disqualified, and requalifying them** on the **Disqualified** tab of its review
+page (**Round files**), open it too. The links about conflicts of interest (the button
+**Conflicts of interest of this round** on the round form, the link of the same name by **Leave
+out conflicts of interest** on the round's info page, **Conflicts of interest among them** on its
+review page) open it at its part **Conflicts of interest in the round**.
 
-<img src="images/organizer-round-statistics-link.png" alt="The end of the statistics table, with the link Conflicts of interest of this round and its count, 1 file" width="1280">
+<img src="images/organizer-round-statistics-link.png" alt="The end of the statistics table, with the link Disqualified files and conflicts of interest and its count, 1 conflict" width="1280">
 
 The page has:
 
 - **Conflicts of interest in the round**: the files whose author is a conflicted member now,
   each with its author and reason.
-- **Disqualified files**: the files taken out of the round.
+- **Disqualified files**: every file taken out of the round, whatever the reason (a conflict of
+  interest, a change of the round's files, by hand), with the reason and when, and whether it is
+  a conflict of interest now.
 - **History**: every disqualification and requalification, newest first: when, which file, the
   reason, the status before and after, and who did it.
 
@@ -49,7 +57,7 @@ and there is no history. A part with nothing in it says so. Admins also have the
 controls to disqualify and requalify files there, see [Disqualifying and
 requalifying](#a-disqualify); for organizers the page is read only.
 
-<img src="images/organizer-conflicts.png" alt="The conflicts of interest page of a round with one file by a juror, no disqualified files and no history" width="1280">
+<img src="images/organizer-conflicts.png" alt="The Disqualified files page of a round with one file by a juror that is a conflict of interest, no disqualified files and no history" width="1280">
 
 <a id="a-leave-out-conflicts"></a>
 ## Leaving conflicts of interest out of a round
@@ -63,14 +71,14 @@ contest's files, and of the round's files, are conflicts.
 - On an existing round, saving the form with the box ticked disqualifies the round's conflicts,
   keeping their votes aside. It works only while the round is stopped. On an open round the
   tick makes only the later distributions leave them out; the tool then shows a link to the
-  conflicts page.
+  round's Disqualified files page.
 
 <a id="a-disqualify"></a>
 ## Disqualifying and requalifying
 
 > **For admins.**
 
-Admins do these on the [conflicts page](#o-conflicts-page) of the round, which
+Admins do these on the [Disqualified files page](#o-conflicts-page) of the round, which
 the button **Conflicts of interest of this round** at the bottom of the round form opens, **only
 while the round is stopped**. Its **Back to …** link at the bottom goes to the page that opened it
 (the round form, the statistics, the round's info or review page, or the rounds list); with none,

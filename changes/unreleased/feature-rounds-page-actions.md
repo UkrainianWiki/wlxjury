@@ -6,6 +6,7 @@ section: Features
 - Edit source and filters: the CSV file and "Also add these files to the contest's files" as on the round form, shown in the preview (#294).
 - Round form: the category box right under a category source (#294).
 - File list as CSV: the column of file names is found by its contents, with or without a header row (#294).
+- A round's conflicts page is now its Disqualified files page, for every reason a file is disqualified (#294).
 
 section: Fixes
 

@@ -62,7 +62,7 @@ test.describe('the guides\' screenshots', () => {
     for (const a of document.querySelectorAll('a')) {
       if (/^File:/.test(a.textContent.trim())) a.textContent = `File:Example photo ${++n}.jpg`;
     }
-    // a file name as plain text in a table cell (the conflicts page's files)
+    // a file name as plain text in a table cell (the Disqualified files page's files)
     for (const td of document.querySelectorAll('td')) {
       if (td.children.length === 0 && /^File:/.test(td.textContent.trim())) td.textContent = `File:Example photo ${++n}.jpg`;
     }
@@ -227,10 +227,10 @@ test.describe('the guides\' screenshots', () => {
     await expect(stat.locator('#round-conflicts-link a')).toBeVisible();
     await stat.waitForLoadState('networkidle');
     // the docs fixture's conflict (UiShotsServer): the counts keep it a link, as the guide says
-    await expect(stat.locator('#round-conflicts-link a[href] .wlx-count'), 'the conflicts link, with its count').toBeVisible();
+    await expect(stat.locator('#round-conflicts-link a[href] .wlx-count'), 'the Disqualified files link, with its count').toBeVisible();
     const lastRow = await stat.locator('table tbody tr').last().boundingBox();
     const link = await stat.locator('#round-conflicts-link').boundingBox();
-    expect(lastRow && link, 'the statistics table\'s last row and the conflicts link are shown').toBeTruthy();
+    expect(lastRow && link, 'the statistics table\'s last row and the Disqualified files link are shown').toBeTruthy();
     await stat.screenshot({ path: path.join(OUT_DIR, 'organizer-round-statistics-link.png'), fullPage: true,
       clip: { x: 0, y: lastRow.y - 2, width: VIEWPORT.width, height: link.y + link.height - lastRow.y + 22 } });
     await context.close();

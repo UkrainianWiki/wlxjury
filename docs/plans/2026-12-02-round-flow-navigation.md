@@ -249,3 +249,28 @@ messages files and the guide:
   `RoundImageCheckResultPageSpec` (Round info, root only), `JobControlsReturnSpec`, `SeriesReachGuardSpec`,
   `MessagesCompletenessSpec`. Guide: `round-create.md#a-image-check`, `rounds.md`, `root.md`, `admin-guide.md`,
   `README.md`; `operations/practices.md`, `deployment.md`.
+
+## 10. As built (the conflicts page is the Disqualified files page, the maintainer's decision of 2026-12-02)
+
+The round's conflicts page (`RoundConflictsController`, `/admin/rounds/:id/conflicts`, URL kept) lists all its
+disqualified files, whatever the reason (a conflict of interest, a change of the round's files, by hand), with
+Requalify and the history; links naming conflicts led there for files a source change had disqualified.
+
+- **Its name:** the title **Disqualified files** and the heading "Round “R”: disqualified files"
+  (`coi.round.title`, `coi.round.title.of` with `views.RoundLabel`); its help says what it lists (`coi.round.help`).
+  Its conflicts of interest are a section with the id `coi` (heading "Conflicts of interest in the round", kept).
+- **Links for its disqualified files** open it at the top: Round info's "N disqualified", the review page's Disqualified
+  tab line (both kept); the statistics' link is **Disqualified files and conflicts of interest**
+  (`coi.round.page.link`), its counts "2 disqualified · 3 conflicts" (the disqualified first, as the name; the
+  conflicts' plural forms `coi.round.files.*` say conflicts, not files), "…: none" (`coi.round.none`); the Rounds
+  page's flash after "Leave out conflicts of interest" on an open round has the same name, and opens the section, where
+  Disqualify is (its message, `coi.disqualify.open`, and the round form's `coi.exclude.edit` name the page).
+- **Links about conflicts of interest** keep their words and open `…/conflicts#coi` (`RoundOrigin.link` and
+  `Back.addTo` keep the fragment): Round info's row link, the review page's "Conflicts of interest among them: N",
+  the round form's button, the source preview's link.
+- The Back keys name no such page; the help topic `conflicts` keeps its key, its "More about disqualified files"
+  (`help.more.conflicts`) opening the guide's section **The Disqualified files page** (`o-conflicts-page`, kept), the
+  guide page now "Conflicts of interest and disqualified files".
+- Specs: `RoundConflictsAuthorizationSpec` (the name, `#coi`, the links' texts and fragments), `RoundInfoPageSpec`.
+  The guide images `organizer-round-statistics-link.png` and `organizer-conflicts.png` show the old names until the
+  next regeneration (docs-screenshots).

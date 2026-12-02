@@ -78,7 +78,7 @@ Now on [The contest](contest.md):
 <a id="a-running"></a>
 ## Running the judging
 
-Now on [Running the judging](rounds.md), [Creating and changing a round](round-create.md), [Choosing a round's files](round-files.md), [A running round's files](round-files-running.md), [Reviewing a round's files](round-review.md), [A round's jurors](round-jurors.md), [Tracks](tracks.md), [Scores and the worst mark](scoring.md), [The contest's files](contest-files.md) and [Conflicts of interest](conflicts.md):
+Now on [Running the judging](rounds.md), [Creating and changing a round](round-create.md), [Choosing a round's files](round-files.md), [A running round's files](round-files-running.md), [Reviewing a round's files](round-review.md), [A round's jurors](round-jurors.md), [Tracks](tracks.md), [Scores and the worst mark](scoring.md), [The contest's files](contest-files.md) and [Conflicts of interest and disqualified files](conflicts.md):
 
 - <a id="a-contest-and-rounds"></a><a id="a-contest-and-its-rounds"></a>[A contest and its rounds](rounds.md#a-contest-and-rounds)
 - <a id="a-round-kinds"></a><a id="kinds-of-rounds"></a>[Kinds of rounds](rounds.md#a-round-kinds)
@@ -125,6 +125,6 @@ Now on [What only root can do](root.md):
 Following the voting and reading the results, which admins do too, are in the [organizer
 guide](organizer-guide.md): [Following the voting](statistics.md), [Results](results.md),
 [Comments](comments.md), [The contest's files](contest-files.md), [Monuments and
-authors](monuments-authors.md) and [Conflicts of interest](conflicts.md). For everyone: [Your
+authors](monuments-authors.md) and [Conflicts of interest and disqualified files](conflicts.md). For everyone: [Your
 settings](settings.md) and [Common problems](troubleshooting.md). [All the pages](README.md), by
 role.
