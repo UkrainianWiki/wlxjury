@@ -276,7 +276,10 @@ class RoundController @Inject() (
         case (None, _) => BadRequest(Json.obj("error" -> "invalid"))
         case (Some(cid), None) =>
           val number = bound.data.get("number").flatMap(_.toLongOption).getOrElse(0L)
-          cutBox(user, new Round(id = None, contestId = cid, number = number), bound, skipDqOf = None)
+          // the cut ranks the previous rounds' files whatever this round's rating: one the form would refuse (Rating
+          // with the box empty or out of range) taken as yes/no, so the picker stays
+          cutBox(user, new Round(id = None, contestId = cid, number = number),
+            EditRound.withRating(bound, Round.binaryRound.id), skipDqOf = None)
         case (Some(cid), Some(id)) =>
           Round.findById(id) match {
             case None => NotFound(Json.obj("error" -> "round_not_found"))
@@ -294,7 +297,8 @@ class RoundController @Inject() (
               Conflict(Json.obj("error" -> "not_editable",
                 "message" -> messagesApi.preferred(request)("top.n.not.editable", stored.number)))
             // a re-apply's ranking skips the round's disqualified files, as its fill does (D17)
-            case Some(stored) => cutBox(user, stored, bound, skipDqOf = Some(id))
+            // (a rating the form would refuse taken as the stored one, as for a new round)
+            case Some(stored) => cutBox(user, stored, EditRound.withRating(bound, stored.rates.id), skipDqOf = Some(id))
           }
       }
     }
@@ -789,10 +793,19 @@ class RoundController @Inject() (
             // caller, `s`): refused if a later round takes its files, read in the same transaction
             def writeRating(stored: Round, edited: Round)(implicit s: scalikejdbc.DBSession): Unit =
               if (edited.rates != stored.rates) {
-                if (RoundController.takenFrom(stored.getId, Round.findByContestIn(contestId)))
-                  throw RoundController.CriteriaRefused(RoundController.RatesLockedKey)
+                val rounds = Round.findByContestIn(contestId)
+                if (RoundController.takenFrom(stored.getId, rounds)) ratesRefused(stored, rounds)
                 Round.updateRates(stored.getId, edited.rates)
               }
+
+            // the rating's refusal (round.rates.locked: "{0} Nothing was saved."), its reason the first that holds
+            // now, read under the round's lock (RoundEditState.ratesReason, the maintainer's decision of 2026-12-01)
+            def ratesRefused(stored: Round, rounds: Seq[Round])(implicit s: scalikejdbc.DBSession): Nothing = {
+              val fresh = Round.findById(stored.getId).getOrElse(stored)
+              val (key, args) = RoundEditState.ratesLockReason(fresh, rounds)
+              throw RoundController.CriteriaRefused(RoundController.RatesLockedKey,
+                Seq(messagesApi.preferred(request)(key, args: _*)))
+            }
 
             // "Re-apply filters" (P3-5): a round held in review, with no vote and no job, gets the
             // posted filters and a re-apply fill; to its review page, which shows the result. The form's
@@ -863,10 +876,10 @@ class RoundController @Inject() (
                     case RoundService.ReviewDistribution.NotInReview =>
                       reRender(round, "round.reapply.not.in.review", stored.number)
                     case RoundService.ReviewDistribution.Refused(key, args) =>
-                      reRender(round, key, args: _*)
+                      reRender(round, key, RoundEditState.refusalArgs(key, args)(messagesApi.preferred(request)): _*)
                   }
                 } catch {
-                  case RoundController.CriteriaRefused(key) => reRender(round, key)
+                  case RoundController.CriteriaRefused(key, args) => reRender(round, key, args: _*)
                   case RoundController.TopNRefused(picker, refusal) => topNRefused(round, picker, refusal)
                   // its top N not checked: Commons didn't give the category filter's files
                   case _: RoundDistributionHandler.CategoryFilesUnavailable =>
@@ -920,8 +933,7 @@ class RoundController @Inject() (
                     // also a list round whose creation's fill failed); a later round taking its files: writeRating
                     if (edited.rates != stored.rates) {
                       val fresh = Round.findById(roundId).getOrElse(stored)
-                      if (!RoundService.reapplyable(fresh))
-                        throw RoundController.CriteriaRefused(RoundController.RatesLockedKey)
+                      if (!RoundService.reapplyable(fresh)) ratesRefused(fresh, Round.findByContestIn(contestId))
                     }
                     writeRating(stored, edited)
                     Round.updateRound(roundId, edited)
@@ -936,7 +948,7 @@ class RoundController @Inject() (
                   }
                 })
                 catch {
-                  case RoundController.CriteriaRefused(key) => Left(key -> Nil)
+                  case RoundController.CriteriaRefused(key, args) => Left(key -> args)
                   case refused: RoundDistributionHandler.ExcludeRoundsRefused => Left(refused.refusal.key -> refused.refusal.args)
                 }
               saved.fold({ case (key, args) => reRender(round, key, args: _*) },
@@ -1486,7 +1498,8 @@ object RoundController {
     key == "criteria" || key.startsWith("criteria[") || key == "criteriaShown"
 
   /** A re-apply's criteria refused in its transaction (rolled back): the message key. */
-  final case class CriteriaRefused(messageKey: String) extends RuntimeException(messageKey, null, false, false)
+  final case class CriteriaRefused(messageKey: String, args: Seq[String] = Nil)
+      extends RuntimeException(messageKey, null, false, false)
 
   /** A posted top N refused by the files it would take (inside a tie, above them, none): the save is
     * shown again with this picker and the refusal (RoundController.checkCut).

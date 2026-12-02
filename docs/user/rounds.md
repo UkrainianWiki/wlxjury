@@ -24,7 +24,8 @@ The **Rating type** of a round is one of:
 - **Yes/No** (a yes/no round): jurors select or reject each file.
 - **1-N rating**, a rated round: jurors give each file from one star up to N stars, with N from
   3 to 20. A rated round can also use criteria, described below, and the [worst
-  mark](scoring.md#a-worst-mark).
+  mark](scoring.md#a-worst-mark). On the forms it is the vote type **Rating** with N in **Highest
+  rate**.
 - **Comments only**: jurors take no votes, only write comments.
 
 A new round's rating type is chosen on its jurors form, step 3 of its setup ([Choosing the
@@ -136,7 +137,8 @@ a reload or a link keeps them, and the round's info page (the round's name) and 
 comes back to the same list. Starting or stopping a round, and the round form's **Save** and
 **Cancel**, come back to it too. With no choice made the list is all rounds, oldest first.
 
-**Add round**, next to the contest's name above the list, creates a new round.
+**Add round**, on its own row under the contest's name and above the list, creates a new round.
+The question mark right after the contest's name opens this section of the guide.
 
 <img src="images/admin-rounds-list.png" alt="The rounds list, with the Status, Type and Order menus in the top bar, each round's type icon before its name and the Active column" width="1280">
 

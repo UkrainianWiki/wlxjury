@@ -173,6 +173,72 @@ describe("the directions, coordinator note and deadline", () => {
     });
 });
 
+describe("the vote type and the highest rate (2026-12-01)", () => {
+    const fields = '<select id="voteType" name="voteType"><option value="comments">Comments only</option>' +
+        '<option value="binary" selected>Yes/No</option><option value="rated">Rating</option></select>' +
+        '<input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1">';
+
+    test("a draft restores both, and a revert of both clears it", () => {
+        const data = new Map();
+        const first = boot(form(fields), data);
+        first.change('[name="voteType"]', "rated");
+        first.el('[name="maxRate"]').value = "7";
+        first.event(first.el('[name="maxRate"]'), "input");
+        expect(JSON.parse(data.get(slot)).changes).toEqual({
+            voteType: { before: ["binary"], after: ["rated"] },
+            maxRate: { before: [""], after: ["7"] }
+        });
+        const reload = boot(form(fields), data);
+        expect([reload.el('[name="voteType"]').value, reload.el('[name="maxRate"]').value]).toEqual(["rated", "7"]);
+        expect(reload.el("#round-draft-restored").hidden).toBe(false);
+        reload.change('[name="voteType"]', "binary");
+        reload.change('[name="maxRate"]', "");
+        expect(reload.warn()).toBe(false);
+        expect(data.has(slot)).toBe(false);
+    });
+
+    test("a locked rating (the select disabled with its hidden value, the box read only) is not drafted", () => {
+        const locked = '<select id="voteType" name="voteType" disabled><option value="rated" selected>Rating</option></select>' +
+            '<input type="hidden" name="voteType" value="rated">' +
+            '<input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1" readonly value="5">';
+        const data = new Map([[slot, JSON.stringify({ version: 1, changes: {
+            voteType: { before: ["rated"], after: ["binary"] }, maxRate: { before: ["5"], after: ["9"] } } })]]);
+        const page = boot(form(locked), data);
+        expect(page.el('input[type="hidden"][name="voteType"]').value).toBe("rated");
+        expect(page.el('[name="maxRate"]').value).toBe("5");
+        expect(page.warn()).toBe(false);
+    });
+
+    test("going back from Rating drops a maximum typed there: the disabled box is no change (review, 2026-12-01)", () => {
+        const prefilled = '<select id="voteType" name="voteType"><option value="binary" selected>Yes/No</option>' +
+            '<option value="rated">Rating</option></select>' +
+            '<input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1" value="5">';
+        const data = new Map();
+        const page = boot(form(prefilled), data);
+        const box = page.el('[name="maxRate"]');
+        // round-form.js's part, by hand: the box enabled for Rating, disabled for another vote type, before the
+        // form's own listener (the draft's) sees the change
+        page.el('[name="voteType"]').addEventListener('change', (e) => { box.disabled = e.target.value !== 'rated'; });
+        page.change('[name="voteType"]', "rated");
+        box.value = "12";
+        page.event(box, "input");
+        expect(page.warn()).toBe(true);
+        page.change('[name="voteType"]', "binary");
+        expect(box.disabled).toBe(true);
+        expect(page.warn()).toBe(false);
+        expect(data.has(slot)).toBe(false);
+    });
+
+    test("an older draft holding rates (before the two controls) restores nothing and warns of nothing", () => {
+        const data = new Map([[slot, JSON.stringify({ version: 1, changes: { rates: { before: ["1"], after: ["7"] } } })]]);
+        const page = boot(form(fields), data);
+        expect([page.el('[name="voteType"]').value, page.el('[name="maxRate"]').value]).toEqual(["binary", ""]);
+        expect(page.el("#round-draft-restored").hidden).toBe(true);
+        expect(page.warn()).toBe(false);
+        expect(JSON.parse(data.get(slot) || '{"changes":{}}').changes.rates).toBeUndefined();
+    });
+});
+
 test("leaves the posted values on a refused save and keeps the draft through reload", () => {
     const stored = '<input name="name" value="Saved name">';
     const page = boot(form(stored));

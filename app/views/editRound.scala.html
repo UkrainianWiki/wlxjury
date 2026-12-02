@@ -345,17 +345,20 @@
                         }
 
                         @if(newRound) {
-                            <input type="hidden" id="rates" name="rates" value="@editRoundForm("rates").value.getOrElse("1")" />
+                            @* the rating is chosen on the jurors form (yes/no until then, or a prefilled round's) *@
+                            <input type="hidden" id="voteType" name="voteType" value="@editRoundForm("voteType").value.getOrElse(controllers.RatingChoice.YesNo)" />
+                            @for(max <- editRoundForm("maxRate").value) {
+                                <input type="hidden" id="maxRate" name="maxRate" value="@max" />
+                            }
                             <input type="hidden" name="averageRule" value="@editRoundForm("averageRule").value.getOrElse(org.intracer.wmua.AverageRule.Default.param)" />
                         } else {
                         @* locked unless the round is being set up (#184), with its reason (RoundEditState.rates) *@
-                        @defining(!edit.rates.editable) { ratesLocked =>
-                        @bs.select(
-                            editRoundForm("rates"),
-                            Round.rates.map(x => (x.id.toString, views.RatingType.label(x))),
-                            Symbol("_label") -> Messages("rating.type"),
-                            Symbol("_help") -> edit.rates.text,
-                            Symbol("readonly") -> ratesLocked, Symbol("_locked") -> ratesLocked)
+                        @* the box's prefill: 5, or the largest highest rate of the chosen previous rounds that are ratings *@
+                        @defining(editRoundForm("previousRound").indexes.flatMap(i => editRoundForm(s"previousRound[$i]").value)
+                            .flatMap(_.trim.toLongOption).toSet) { chosen =>
+                        @round.edit.ratingChoice(editRoundForm, edit.rates,
+                            controllers.RatingChoice.prefill(rounds.filter(r => r.id.exists(chosen.contains))),
+                            controllers.RatingChoice.ratedMaxes(rounds))
                         }
 
                         @* how a rated round scores its files (V90, AverageRule): editable on an existing

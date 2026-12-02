@@ -1173,6 +1173,12 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
    fr, ru and uk) stays on one line where there is room; a label wider than the form wraps */
 .form-action-wide { min-inline-size: 25%; }
 
+/* a rating's highest rate (round/edit/ratingChoice): a two-digit number box with its steppers, not the column's width.
+   The browsers draw the steppers inside the padding box: Bootstrap's end padding (.75rem) left a gap between them and
+   the border, so the end padding is small and the steppers sit at the end; the digits keep the start padding. A
+   refused box (.is-invalid, more specific) keeps Bootstrap's room for its icon. */
+.wlx-max-rate { max-inline-size: 7rem; padding-inline-end: .25rem; }
+
 /* a table directly in a .row (admin pages, round statistics): in line with the headings above
    it. Bootstrap's gutter padding for a row's children doesn't apply to a table with collapsed
    borders, so the row's negative margin took it to the page's edge */

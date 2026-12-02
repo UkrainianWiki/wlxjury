@@ -153,7 +153,7 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
         val result = post(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/distribute",
           "jurorsShown" -> "true", "jurors[0]" -> jurors.head.getId.toString, "distribution" -> "0", "rates" -> "5",
           "averageRule" -> "rated", "criteriaShown" -> "true", "criteria[0]" -> "1")
-        (doc.select("#round-jurors-form select#rates").size === 1) and (criteriaOf(doc) === noCriteria) and
+        (doc.select("#round-jurors-form select#voteType").size === 1) and (criteriaOf(doc) === noCriteria) and
           (status(result) === SEE_OTHER) and (stored(round) must beEmpty) and
           (Round.findById(round.getId).map(_.rates.id) must beSome(5))
       }(off)

@@ -1,7 +1,7 @@
 # Scores and the worst mark
 
 How a rated round scores its files, the criteria a round can rate on, and the worst mark. The
-admins set them with the rating type: for a new round on its jurors form, step 3 of its setup
+admins set them with the rating type (the vote type **Rating** and its highest rate): for a new round on its jurors form, step 3 of its setup
 ([Choosing the jurors](round-jurors.md#a-round-jurors)), and for an existing round on its round
 form. The results show the scores and the worst marks.
 

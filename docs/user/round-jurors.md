@@ -21,8 +21,10 @@ places, the number in each country (region). Then:
   with so many files that each juror takes a part. The files are shared out so that each file goes
   to the number of jurors you chose. Once the files are given out, the round form shows the number
   locked, with **Change…** while it can change (see [Changing the jurors per file](#a-jurors-per-file)).
-- **Rating type**: **Yes/No**, a **1-N rating** (for example **1-5 rating**) or **Comments only**;
-  see [Kinds of rounds](rounds.md#a-round-kinds).
+- **Vote type**: **Comments only**, **Yes/No** or **Rating**; for **Rating**, **Highest rate**
+  is the top of its scale, a number from 3 to 20: rates go from 1 to it (5 makes a 1-5 rating). It starts at 5, or at the
+  highest rate of a rated previous round if that is more. The two together are the round's rating
+  type; see [Kinds of rounds](rounds.md#a-round-kinds).
 - **File score**: how a rated round scores a file in its results; see [The file
   score](scoring.md#a-score-rule).
 - **Criteria** (a rated round only): the criteria jurors rate one by one, from the **Criteria
@@ -39,8 +41,8 @@ The rating settings start as the round was created: if the contest's latest roun
 those criteria and its rating type, otherwise as **Yes/No**. **Criteria** and **Worst mark** show
 only for a rated round: choosing **Yes/No** or **Comments only** hides them, and the round gets
 neither. The rating type and the criteria can change here until the round is distributed, unless a
-later round already takes its files; then the rating type is shown locked, with the reason under it,
-and the criteria and worst mark are not shown. The file score can change at any time, here and on
+later round already takes its files; then the vote type and the highest rate are shown locked, the
+reason under the vote type, and the criteria and worst mark are not shown. The file score can change at any time, here and on
 the round form, except while a change of the files, or of the jurors per file, of a round that
 takes this round's files is half applied (see [Changing the files of a running round](round-files-running.md#a-edit-source)).
 

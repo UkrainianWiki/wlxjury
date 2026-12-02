@@ -387,11 +387,11 @@ test.describe('the guides\' screenshots', () => {
     await expect(page.locator('#averageRule_warning_row'), 'the rated round has rated votes').toHaveCount(1);
     await expect(page.locator('#averageRule_warning')).toBeVisible();
     await page.waitForLoadState('networkidle');
-    // from the rating type's row above the option to the worst mark's below its warning
+    // from the vote type's row above the option to the worst mark's below its warning
     const fieldRow = (selector) => page.locator(selector).locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " row ")][1]');
-    const from = await fieldRow('#rates').boundingBox();
+    const from = await fieldRow('#voteType').boundingBox();
     const to = await page.locator('#round-worst-mark').boundingBox();
-    expect(from && to, 'the rating type and the worst mark are shown').toBeTruthy();
+    expect(from && to, 'the vote type and the worst mark are shown').toBeTruthy();
     // the boxes are in the viewport, the full-page clip in the page: selecting scrolled to the select
     const scrollY = await page.evaluate(() => window.scrollY);
     const y = Math.max(0, from.y + scrollY - 12);

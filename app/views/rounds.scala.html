@@ -35,11 +35,13 @@
         rounds = rounds, selectedRound = None, contestId = contest.id,
         roundFilter = Some(controllers.RoundsFilterBar(filter, roundsUrl, rounds, lineage)), stickyBar = true) {
         <div class="row" >
-            @* the heading and Add round above the list, seen without scrolling (the maintainer, 2026-12-01);
-               the contest health link is on the contest files page only *@
-            <div class="d-flex flex-wrap align-items-center column-gap-3 row-gap-2 mb-3">
-                <h1 class="h3 mb-0">@Messages("contest") @contest.fullName @snippets.helpLink("rounds-list")</h1>
-                <a class="btn btn-primary" id="add-round" href="@filter.addTo(routes.RoundController.editRound(id = None, contestId = contest.getId).url)">@Messages("add.round")</a>
+            @* the heading, its help link right after its text as on the other pages; under it Add round on
+               a row of its own at the start, above the list and seen without scrolling, nothing at the far
+               end (the maintainer, 2026-12-01: "own row, left"); the contest health link is on the
+               contest files page only *@
+            <h1 class="h3">@Messages("contest") @contest.fullName @snippets.helpLink("rounds-list")</h1>
+            <div class="mb-3" id="rounds-add">
+                <a class="btn btn-primary" id="add-round" href="@filter.addTo(routes.RoundController.editRound(id = None, contestId = contest.getId).url)"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@Messages("add.round")</a>
             </div>
 
             @flash.get("error").map { err =>

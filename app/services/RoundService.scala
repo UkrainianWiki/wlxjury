@@ -501,12 +501,18 @@ class RoundService @Inject() (
                     } else criteria.getOrElse(oldCriteria)
                     val changedRating = selected != current.rates
                     val changedCriteria = selectedCriteria != oldCriteria
+                    // refused with its reason, the first that holds now (RoundEditState.ratesReason): its key and
+                    // arguments, which the page translates into round.rates.locked (RoundEditState.refusalText)
+                    lazy val contestRounds = Round.findByContestIn(current.contestId)(s)
+                    def ratesRefused(): Nothing = {
+                      val (key, args) = controllers.RoundEditState.ratesLockReason(current, contestRounds)(s)
+                      throw ReviewRefused(controllers.RoundController.RatesLockedKey, key +: args)
+                    }
                     if (changedRating && (RoundImageJdbc.hasVotes(roundId)(s) ||
-                        controllers.RoundController.takenFrom(roundId, Round.findByContestIn(current.contestId)(s))))
-                      throw ReviewRefused(controllers.RoundController.RatesLockedKey, Nil)
+                        controllers.RoundController.takenFrom(roundId, contestRounds)))
+                      ratesRefused()
                     if (changedCriteria) {
-                      if (RoundImageJdbc.hasVotes(roundId)(s))
-                        throw ReviewRefused(controllers.RoundController.RatesLockedKey, Nil)
+                      if (RoundImageJdbc.hasVotes(roundId)(s)) ratesRefused()
                       org.intracer.wmua.Criterion.validationError(selectedCriteria, rated,
                         ids => db.scalikejdbc.CriterionJdbc.existing(ids)(s)).foreach(key =>
                           throw ReviewRefused(key, Seq("1", org.intracer.wmua.Criterion.MaxPerRound.toString)))
