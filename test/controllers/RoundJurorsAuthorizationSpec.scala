@@ -403,7 +403,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         (body must contain(s"id=\"round-juror-add-subject\" data-juror=\"${stopped.getId}\"")) and
           (body must not(contain("id=\"round-juror-add-select\""))) and
           (body must contain("name=\"restart\" value=\"true\"")) and (body must contain("round-juror-add-form")) and
-          (status(tampered) === CONFLICT) and (tamperedBody must contain("juror2@example.com is stopped in round 1")) and
+          (status(tampered) === CONFLICT) and (tamperedBody must contain("juror2@example.com is paused in round 1")) and
           (jobsAfterTamper === 0) and
           (status(restarted) === SEE_OTHER) and (files(r, stopped) === 3) and
           (RoundUser.byRoundId(r).find(_.userId == stopped.getId).map(_.active) must beSome(true))

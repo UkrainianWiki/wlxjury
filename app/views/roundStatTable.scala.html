@@ -39,7 +39,7 @@
             <th>@Messages("row.number") @if(user.canViewOrgInfo(round)) {@snippets.helpLink("statistics")}</th>
             <th>@Messages("juror.name")</th>
             <th>@Messages("email")</th>
-            <th>@if(mayPause) {@Messages("start.stop") @snippets.helpLink("pause-juror")} else {@Messages("juror.voting")}</th>
+            <th>@if(mayPause) {@Messages("juror.pause.resume") @snippets.helpLink("pause-juror")} else {@Messages("juror.voting")}</th>
             <th>@Messages("files")</th>
 
             @if(round.isBinary) {
