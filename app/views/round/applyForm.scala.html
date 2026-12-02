@@ -42,10 +42,10 @@
         @if(v.takingFiles.nonEmpty || v.excluding.nonEmpty || votedRemovals > 0) {
             <ul class="mb-3" id="round-source-apply-warnings">
                 @if(v.takingFiles.nonEmpty) {
-                    <li id="round-source-apply-taking">@Messages("round.source.apply.warning.taking", v.takingFiles.map(_.description).mkString(", "))</li>
+                    <li id="round-source-apply-taking">@Messages("round.source.apply.warning.taking", v.takingFiles.map(views.RoundLabel.of(_)).mkString(", "))</li>
                 }
                 @if(v.excluding.nonEmpty) {
-                    <li id="round-source-apply-excluding">@Messages("round.source.apply.warning.excluding", v.excluding.map(_.description).mkString(", "))</li>
+                    <li id="round-source-apply-excluding">@Messages("round.source.apply.warning.excluding", v.excluding.map(views.RoundLabel.of(_)).mkString(", "))</li>
                 }
                 @if(votedRemovals > 0) {
                     <li id="round-source-apply-results">@Messages("round.source.apply.warning.results", votedRemovals, st.votedCast)</li>

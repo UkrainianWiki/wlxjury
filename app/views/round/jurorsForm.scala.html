@@ -28,10 +28,10 @@
             @v.nextStep match {
                 case Some(step) => {
                     @setupSteps(controllers.RoundNextStep.Jurors, Some(step), mayAct = true, filter = filter)
-                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.setup.heading", v.round.number, v.round.description)</h1>
+                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.setup.heading", views.RoundLabel.of(v.round))</h1>
                 }
                 case None => {
-                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.heading", v.round.number, v.round.description)</h1>
+                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.heading", views.RoundLabel.of(v.round))</h1>
                 }
             }
 

@@ -7,7 +7,7 @@
    filter, so that it comes back to the same list: RoundController.setRound). Its text, if any,
    after the button. `whenJobEnds`: a round held by a job of its own (RoundJobHold, F11), whose start or stop
    applies when the job ends: its name says so (round.start.when.job.ends, round.stop.when.job.ends). `roundName`: the
-   Rounds page's, where every row has one: the name names the round (Round.description, rounds.action.start, …, the
+   Rounds page's, where every row has one: the name names the round (views.RoundLabel, rounds.action.start, …, the
    maintainer, 2026-12-02); the button is as compact as the row's Actions there (main.css, wlx-start-stop) *@
 @import helper._
 @action = @{ s"${if (active) "stop" else "start"}${if (whenJobEnds) ".when.job.ends" else ""}" }

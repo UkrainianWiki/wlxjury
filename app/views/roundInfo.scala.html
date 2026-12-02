@@ -47,7 +47,7 @@
 @* under a row's value: why the group's link can't change it (its own RoundEditState lock, in the form's locked-reason
    look), or when it applies (the worst mark: not a lock) *@
 @note(field: String, text: String, locked: Boolean) = {<div class="form-text mt-0 round-info-note@if(locked) { wlx-locked-reason}" id="round-info-@field-note">@if(locked) {<i class="bi bi-lock-fill" aria-hidden="true"></i> }@text</div>}
-@roundList(rounds: Seq[db.scalikejdbc.Round]) = {@if(rounds.isEmpty) {@none} else {@for((r, i) <- rounds.zipWithIndex) {@if(i > 0) {, }<a href="@filter.addTo(routes.RoundInfoController.page(r.getId).url)" data-round="@r.getId">@Messages("round.links.round", r.number)@for(name <- r.name.map(_.trim).filter(_.nonEmpty)) { (@name)}</a>}}}
+@roundList(rounds: Seq[db.scalikejdbc.Round]) = {@if(rounds.isEmpty) {@none} else {@for((r, i) <- rounds.zipWithIndex) {@if(i > 0) {, }<a href="@filter.addTo(routes.RoundInfoController.page(r.getId).url)" data-round="@r.getId">@Messages("round.links.round", views.RoundLabel.of(r))</a>}}}
 @plainText(text: Option[String]) = {@text.map(_.trim).filter(_.nonEmpty) match {
     case Some(t) => {<div class="wlx-plain-text">@t</div>}
     case None => {@none}
@@ -75,10 +75,7 @@
     }
 
     <div class="wlx-round-info" id="round-info">
-        <h1 class="h3" id="round-info-title">@round.name.map(_.trim).filter(_.nonEmpty) match {
-            case Some(name) => {@Messages("round.info.title", round.number, name)}
-            case None => {@Messages("round.info.title.unnamed", round.number)}
-        } @snippets.helpLink("round-info")</h1>
+        <h1 class="h3" id="round-info-title">@Messages("round.info.title", views.RoundLabel.of(round)) @snippets.helpLink("round-info")</h1>
 
         @* its type, its state (open or not, held by a job's change) and its track; a round being set up: its step *@
         <p class="mb-2" id="round-info-state">@snippets.roundIcon(round)@if(info.setupStep.isEmpty) { <span id="round-info-status">@edit.hold.value match {

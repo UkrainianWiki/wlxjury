@@ -498,7 +498,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val formPage = doc(get(app, "admin@example.com", s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"))
         val draftKey = formPage.select("#round-form").attr("data-round-draft-key")
         val saved = save(app, "admin@example.com", edit(round, "name" -> "Renamed"): _*)
-        (status(saved) === SEE_OTHER) and (flash(saved).get("success") must beSome("Round 1 (Renamed) is saved.")) and
+        (status(saved) === SEE_OTHER) and (flash(saved).get("success") must beSome("Round “Renamed” is saved.")) and
           (formPage.select("#round-form-reset").attr("data-reset-url") ===
             s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}") and
           (draftKey must not(beEmpty)) and (flash(saved).get(RoundFormDraft.Saved) must beSome(draftKey))
@@ -530,7 +530,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           // round flow plan D4: the form is Edit round N, the review page's step and its button Check the files
           (review.select("#round-next-settings").text === s"Edit round ${round.number}") and
           (review.select("#round-next-files").text === "Check the files") and
-          (review.select("#round-review-title").first.ownText === s"Round ${round.number} (${round.description}): its files (before distribution)") and
+          (review.select("#round-review-title").first.ownText === s"Round “${round.description}”: its files (before distribution)") and
           (organizer.select("#round-next-step-text").size === 1) and (organizer.select(".round-next-distribute").size === 0)
       }
     }

@@ -30,7 +30,7 @@
 @back = @{ views.ReturnTo.here(origin.addTo(routes.RoundSourcePreviewController.page(round.getId, v.job.id).url)) }
 @mainAdmin("round.source.preview.title", user, contestId = Some(round.contestId),
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page)), stickyBar = true) {
-    <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", round.number, round.description) @snippets.helpLink("edit-source")</h1>
+    <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", views.RoundLabel.of(round)) @snippets.helpLink("edit-source")</h1>
     <p id="round-source-preview-help">@Messages("round.source.preview.help")</p>
     <p id="round-source-preview-back"><a id="round-source-preview-back-link" href="@origin.url(round, controllers.RoundOrigin.Review)">@Messages(origin.key(controllers.RoundOrigin.Review))</a></p>
     @* an apply refused while the page offers no form (out of date, not done, no longer distributed); a refused
@@ -210,10 +210,10 @@
         @if(v.takingFiles.nonEmpty || v.excluding.nonEmpty) {
             <div class="alert alert-warning" id="round-source-preview-affects">
                 @if(v.takingFiles.nonEmpty) {
-                    <p class="mb-1" id="round-source-preview-taking">@Messages("round.source.preview.affects.taking", v.takingFiles.map(_.description).mkString(", "))</p>
+                    <p class="mb-1" id="round-source-preview-taking">@Messages("round.source.preview.affects.taking", v.takingFiles.map(views.RoundLabel.of(_)).mkString(", "))</p>
                 }
                 @if(v.excluding.nonEmpty) {
-                    <p class="mb-0" id="round-source-preview-excluding">@Messages("round.source.preview.affects.excluding", v.excluding.map(_.description).mkString(", "))</p>
+                    <p class="mb-0" id="round-source-preview-excluding">@Messages("round.source.preview.affects.excluding", v.excluding.map(views.RoundLabel.of(_)).mkString(", "))</p>
                 }
             </div>
         }

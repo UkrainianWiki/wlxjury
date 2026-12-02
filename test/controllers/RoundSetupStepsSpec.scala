@@ -160,7 +160,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           // step 1's form comes back here (round flow plan D1)
           (steps(review) === Seq(("1", false, true, Some(s"/admin/rounds/edit?id=$r&contestId=${contest.getId}&from=review")),
             ("2", true, true, None), ("3", false, false, Some(s"/admin/rounds/$r/jurors")), ("open", false, false, None))) and
-          (review.selectFirst("#round-review-title").ownText === "Round 1 (Final): its files (before distribution)") and
+          (review.selectFirst("#round-review-title").ownText === "Round “Final”: its files (before distribution)") and
           (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
           (review.select("#round-review-match").first().tagName === "h3") and
           (text(review.selectFirst("#round-review-match")) === "2 files match (the contest has 8)") and
@@ -192,7 +192,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (steps(review).find(_._1 == "3").flatMap(_._4) must beNone) and
           (review.select("#round-setup-steps").attr("data-step") === "2") and
           (review.select("#round-review-match").size === 0) and
-          (text(jurors.selectFirst("#round-jurors-title")) === "Round 1 (Semi) – step 3 of 3: jurors") and
+          (text(jurors.selectFirst("#round-jurors-title")) === "Round “Semi” – step 3 of 3: jurors") and
           (jurors.select("#round-setup-steps").attr("data-page") === "3") and
           (steps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/review")) and
           (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Step 2 of 3: check the files") and
@@ -456,10 +456,10 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (edit.select("#round-setup-steps, #round-setup-state, #round-next-step").size === 0) and
           (stat.select("#round-setup-state").size === 0) and
           (review.select("#round-setup-steps").size === 0) and
-          (review.selectFirst("#round-review-title").ownText === "Round 1 (Open): its files (given out)") and
+          (review.selectFirst("#round-review-title").ownText === "Round “Open”: its files (given out)") and
           (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
           (status(saved) === SEE_OTHER) and
-          (text(list.selectFirst("#flash-success")) === "Round 1 (Renamed) is saved.") and
+          (text(list.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
           (list.select(s"#set-active-form-$r").size === 1) and
           (list.select(s"tr[data-round=$r] .wlx-round-start-state").size === 0)
       }

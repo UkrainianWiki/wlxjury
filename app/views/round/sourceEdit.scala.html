@@ -33,7 +33,7 @@
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>
     <div class="row justify-content-center">
         <div class="col-md-8">
-            <h1 class="h3" id="round-source-edit-title">@Messages("round.source.edit.heading", round.number, round.description) @snippets.helpLink("file-source")</h1>
+            <h1 class="h3" id="round-source-edit-title">@Messages("round.source.edit.heading", views.RoundLabel.of(round)) @snippets.helpLink("file-source")</h1>
             <p id="round-source-edit-help">@Messages("round.source.edit.help")</p>
 
             @bs.form(routes.RoundSourcePreviewController.preview(round.getId), Symbol("id") -> "round-form",

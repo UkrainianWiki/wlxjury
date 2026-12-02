@@ -646,7 +646,10 @@ object RoundMembershipHandler {
   val PreviewKey = "round.membership.refused.preview"
   val NotEditableKey = "round.membership.refused.not.editable"
   val BusyKey = "round.membership.refused.busy"
-  val LinkedBusyKey = "round.membership.refused.linked.busy"
+  /** A round that takes this round's files or leaves them out has a job running: its number, or with
+    * [[NamedSuffix]] its name, quoted as views.RoundLabel quotes it ([[roundRefusal]]).
+    */
+  val LinkedBusyKey = "round.membership.refused.linked.running"
   val JuryKey = "round.membership.refused.jury"
   /** The preview no longer authorizes the change (out of date, or a vote since on a file it removes): the service's
     * refusal; the job ends out of date instead ([[outOfDate]]).
@@ -665,12 +668,26 @@ object RoundMembershipHandler {
   val AbandonedKey = "round.membership.abandoned"
   /** The round's latest source edit failed after saving the change: other changes of its files wait for its Retry. */
   val HalfAppliedKey = "round.membership.half.applied"
-  /** A round this round leaves out has a job running. */
-  val ExcludedBusyKey = "round.membership.refused.excluded.busy"
+  /** A round this round leaves out has a job running: as [[LinkedBusyKey]]. */
+  val ExcludedBusyKey = "round.membership.refused.excluded.running"
+  /** A refusal's key for a named round, its argument the name: stored by a job without the reader's language, so
+    * the quotes are in the message, not in the argument.
+    */
+  val NamedSuffix = ".named"
+  /** [[LinkedBusyKey]] and [[ExcludedBusyKey]] as jobs stored them before 2026-12-02, with the round's number and
+    * Round.description: still shown as stored.
+    */
+  val LegacyBusyKeys: Set[String] = Set("round.membership.refused.linked.busy", "round.membership.refused.excluded.busy")
   val MissingKey = "job.error.membership.missing"
   val VerifyKey = "job.error.membership.verify"
 
-  val RefusalKeys: Set[String] = Set(PreviewKey, NotEditableKey, BusyKey, LinkedBusyKey, ExcludedBusyKey, JuryKey, StaleKey)
+  val RefusalKeys: Set[String] =
+    Set(PreviewKey, NotEditableKey, BusyKey, LinkedBusyKey, ExcludedBusyKey, JuryKey, StaleKey) ++
+      Seq(LinkedBusyKey, ExcludedBusyKey).map(_ + NamedSuffix) ++ LegacyBusyKeys
+
+  /** `key`'s refusal naming round `r`: by its name ([[NamedSuffix]]), else by its number (views.RoundLabel's rule). */
+  def roundRefusal(key: String, r: Round): JobError =
+    r.name.map(_.trim).filter(_.nonEmpty).fold(JobError(key, Seq(r.number.toString)))(n => JobError(key + NamedSuffix, Seq(n)))
 
   /** The reason's length, trimmed. */
   val ReasonMaxLength = 255
@@ -787,10 +804,10 @@ object RoundMembershipHandler {
     else if (JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(roundId)).exists(j => !self.contains(j.id)))
       Some(JobError(BusyKey, Seq(n)))
     else linked.find(r => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(r.getId)).isDefined)
-      .map(r => JobError(LinkedBusyKey, Seq(r.number.toString, r.description)))
+      .map(roundRefusal(LinkedBusyKey, _))
       // the rounds it leaves out, now and as proposed: their files coming or going while the recheck reads them
       .orElse(rounds.filter(r => (round.excludeRounds ++ proposed.excludeRounds).contains(r.getId)).sortBy(_.getId)
-        .find(RoundDistributionHandler.distributingNow).map(r => JobError(ExcludedBusyKey, Seq(r.number.toString, r.description))))
+        .find(RoundDistributionHandler.distributingNow).map(roundRefusal(ExcludedBusyKey, _)))
       .orElse(
         try { RoundDistributionHandler.requireNoPreviousRebalance(proposed); None }
         catch { case e: RoundDistributionHandler.ExcludeRoundsRefused => Some(JobError(e.refusal.key, e.refusal.args)) })

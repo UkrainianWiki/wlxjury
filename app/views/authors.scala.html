@@ -33,7 +33,7 @@
         @* how diverse the authors are: how many, of how many files, and the most of one author *@
         <p id="authors-summary">
             @Messages("authors.summary",
-                page.round.fold(Messages("contest"))(r => Messages("round") + " " + r.description),
+                page.round.fold(Messages("contest"))(r => Messages("round") + " " + views.RoundLabel.of(r)),
                 Messages(s"authors.count.${views.Plural.form(page.authors, messages.lang.language)}", page.authors),
                 Messages(s"authors.files.count.${views.Plural.form(page.files, messages.lang.language)}", page.files))@for((n, share) <- page.largest) {; @Messages("authors.largest", n, AuthorsPage.percent(share, messages.lang.locale))}
         </p>

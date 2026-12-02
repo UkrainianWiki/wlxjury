@@ -84,8 +84,8 @@ distributed, the round is hidden from jurors.
 Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number** and **Name**;
 its **Actions**, three buttons that open the round's [info page](#o-round-info) (an "i"), its
 statistics (a chart) and its form (a pencil); their names show when you point at them and name the
-round by its name, or its number if it has none, for example **Info on round Final**, **Statistics of
-round Final** and **Edit round Final**; whether it is **Active** (started), with its Start or Stop
+round by its name in quotes, or its number if it has none, for example **Info on round “Final”**, **Statistics of
+round “Final”** and **Edit round “Final”**; whether it is **Active** (started), with its Start or Stop
 button, of the same size; the **Jurors per file**
 (**All jurors**, or a number of jurors); the **Rating type**; the number of **Files**; and its
 **Job**, the state of its distribution or another job of the round.
@@ -215,7 +215,7 @@ distribution is done.
 While a job changes a round's files, the button is still there: **Stop round … when its job ends** for
 a round that will be open when the job ends, **Start round … when its job ends** for one that will be
 stopped. Your choice is
-recorded at once and applied when the job ends: a message says so, for example "Round 3 (Final)
+recorded at once and applied when the job ends: a message says so, for example "Round “Final”
 will be stopped when its job ends", and the line under the state changes to **Will be stopped when
 the job ends**. The job finishes its change first; its jurors can't vote until it ends, and after a
 stop they see the round stopped at once. The round's change log records the choice as

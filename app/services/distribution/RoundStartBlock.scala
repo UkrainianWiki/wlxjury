@@ -9,7 +9,7 @@ import services.jobs.{Job, JobJdbc, JobStatus}
   *
   * @param reason     the state's name, in its message keys and the page's `data-state`
   * @param stateKey   the Rounds page's state text
-  * @param refusedKey a refused start's message, with the round's number and name
+  * @param refusedKey a refused start's message, with the round (views.RoundLabel: its quoted name, else its number)
   */
 sealed abstract class RoundStartBlock(val reason: String, val stateKey: String, val refusedKey: String)
 

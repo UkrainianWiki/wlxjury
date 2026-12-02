@@ -14,3 +14,4 @@ section: Fixes
 - A round not yet distributed: no empty galleries or file lists; its statistics point to its files.
 - A file list's lines: All lines shows its count; sticky top bar there and on the source preview.
 - Russian and Ukrainian say "раунд" everywhere; French says "fichier" for a file.
+- Messages and headings name a round by its name in quotes, or by its number if it has none ("Round 3", no longer "Round 3 (3)").

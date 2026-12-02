@@ -684,7 +684,9 @@ for (const lang of ['en', 'uk']) {
       // its name and tooltip name the round
       expect(c.name).toBe(c.title);
       expect(c.name).toMatch(lang === 'en' ? new RegExp(`^(Start|Stop) round `) : /^(Запустити|Зупинити) раунд /);
-      expect(c.name.endsWith(` ${c.round}`), `${c.name} names ${c.round}`).toBe(true);
+      // by its name in the language's quotes, or by its number if it has none (views.RoundLabel)
+      const label = /^\d+$/.test(c.round) ? c.round : (lang === 'en' ? `“${c.round}”` : `«${c.round}»`);
+      expect(c.name.endsWith(` ${label}`), `${c.name} names ${label}`).toBe(true);
     }
     expect(new Set(cells.map((c) => c.word)).size, 'both words, active and not').toBe(2);
     await context.close();

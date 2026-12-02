@@ -277,7 +277,7 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         status, params, state) VALUES (${RoundDistributionHandler.Kind}, ${contest.getId}, 'round', $x,
         ${RoundDistributionHandler.dedupeKey(x)}, 'queued', '{"mode": "fill"}', '{}')""".update())
       s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why") ===
-        RoundMembershipService.Refused(RoundMembershipHandler.ExcludedBusyKey, Seq(round(x).number.toString, "X"))
+        RoundMembershipService.Refused(RoundMembershipHandler.ExcludedBusyKey + RoundMembershipHandler.NamedSuffix, Seq("X"))
     }
 
     "take `keep` whatever is posted when the preview has no voted removal" in {
@@ -692,7 +692,7 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
       val untouched = (rows(later), votes(later), aside(later)) === laterBefore
       s.rounds.distributeNewFiles(later)
-      (refused === RoundMembershipService.Refused(RoundMembershipHandler.LinkedBusyKey, Seq(round(later).number.toString, "S"))) and
+      (refused === RoundMembershipService.Refused(RoundMembershipHandler.LinkedBusyKey + RoundMembershipHandler.NamedSuffix, Seq("S"))) and
         (job.status === JobStatus.Done) and untouched and
         (whileRunning.toSeq === Seq(Some(RoundDistributionHandler.PreviousRebalancing))) and
         (sourceDq(r) must contain(3L)) and

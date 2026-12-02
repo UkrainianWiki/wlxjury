@@ -42,7 +42,7 @@
 @mainAdmin("round.juror.add.title", user, user.getId, contestId = Some(round.contestId), head = scripts) {
     <div class="row">
         <div class="col-md-10">
-            <h1 class="h3">@Messages("round.juror.add.title.of", round.number, round.name.getOrElse("")) @snippets.helpLink("add-juror")</h1>
+            <h1 class="h3">@Messages("round.juror.add.title.of", views.RoundLabel.of(round)) @snippets.helpLink("add-juror")</h1>
             <p>@Messages("round.juror.add.help")</p>
 
             @for(text <- notice) {
@@ -55,7 +55,7 @@
                their files change only when they are distributed again *@
             @if(createdFrom.nonEmpty) {
                 <p class="text-muted" id="round-juror-add-next">@Messages("round.juror.add.next")
-                    @for((next, i) <- createdFrom.zipWithIndex) {@if(i > 0) {, }<a href="@routes.RoundController.roundStat(next.getId)" data-round="@next.getId">@Messages("round.juror.add.next.round", next.number)@for(name <- next.name.filter(_.trim.nonEmpty)) { (@name)}</a>}.
+                    @for((next, i) <- createdFrom.zipWithIndex) {@if(i > 0) {, }<a href="@routes.RoundController.roundStat(next.getId)" data-round="@next.getId">@Messages("round.juror.add.next.round", views.RoundLabel.of(next))</a>}.
                     @Messages("round.juror.add.next.votes")</p>
             }
 

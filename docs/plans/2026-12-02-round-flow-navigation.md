@@ -220,6 +220,7 @@ messages files and the guide:
 - **The job column** (`job.status`) is **Job** (the Rounds page and the round form's job line).
 - **F31's busy refusals** (`round.membership.refused.linked.busy`, `.excluded.busy`) take the number and the name:
   "Round 3 (Final selection), which …".
+- **A round in running text (the maintainer, 2026-12-02):** `views.RoundLabel.of` names it by its name in the language's quotes (`round.label.named`: “…”, «…», « … »), else by its number, never "Round 3 (3)": the 35 "Round {0} ({1})" keys take one placeholder, as do the Rounds page's `rounds.action.*` names, Round info's links, the state pages, the title-of headings and the source edit's lists of rounds; F31's refusals are stored as `.running` (number) and `.running.named` (name), and the old `.busy` keys stay for jobs stored before.
 - **Left, not decided in the review:** "Previous rounds" (the field) against "Previous round(s)" (the source); the
   five names of one search; "Who to ask". F62's labels already match the guide.
 - Guide: `round-create.md` (the check's section, the Job column), `rounds.md`, `round-review.md` (title; its old

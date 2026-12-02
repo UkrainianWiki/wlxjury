@@ -226,7 +226,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         job(contest, reapplying, "queued", "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true,
           "reapply" -> true)
         val reapplyPage = page(app, "admin@example.com", s"/admin/rounds/${reapplying.getId}/review")
-        (review.selectFirst("#round-review-title").ownText === "Round 1 (Final): its files (before distribution)") and
+        (review.selectFirst("#round-review-title").ownText === "Round “Final”: its files (before distribution)") and
           (text(review.selectFirst("#round-review-state")) ===
             "The files are being distributed to the jurors. The round opens to them when it has finished.") and
           (review.select(".job-status").attr("data-done-url") === s"/roundstat/$r?distributed=$running") and
@@ -278,7 +278,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         // the deleted-on-Commons tab: the same head
         val deletedTab = page(app, "admin@example.com", s"/admin/rounds/$r/review?status=deleted")
         foreach(Seq(byAdmin, byOrganizer, deletedTab)) { review =>
-          (review.selectFirst("#round-review-title").ownText === "Round 1 (Open): its files (given out)") and
+          (review.selectFirst("#round-review-title").ownText === "Round “Open”: its files (given out)") and
             (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
             (text(review.selectFirst("#round-review-distributed.alert-success #round-review-state")) === DistributedText) and
             (review.select("a#round-review-stats").attr("href") === s"/roundstat/$r") and
@@ -302,7 +302,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val r = created.getId
         val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
         (Round.findById(r).get.distributing must beFalse) and
-          (review.selectFirst("#round-review-title").ownText === "Round 1 (Direct): its files (given out)") and
+          (review.selectFirst("#round-review-title").ownText === "Round “Direct”: its files (given out)") and
           (review.select("a#round-review-stats").attr("href") === s"/roundstat/$r") and
           (review.select("a#round-review-edit").size === 0)
       }
@@ -316,7 +316,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val contest = setUp()
         val round = inReview(contest, "Semi")
         val review = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/review")
-        (review.selectFirst("#round-review-title").ownText === "Round 1 (Semi): its files (before distribution)") and
+        (review.selectFirst("#round-review-title").ownText === "Round “Semi”: its files (before distribution)") and
           // being set up: the next-step box's, not a second one under the heading (round flow plan D2)
           (review.select("a#round-next-settings").text === "Edit round 1") and
           (review.select("a#round-review-edit").size === 0) and

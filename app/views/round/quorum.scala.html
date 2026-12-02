@@ -38,7 +38,7 @@
 @mainAdmin("round.quorum.title", user, user.getId, contestId = Some(round.contestId), head = scripts) {
     <div class="row">
         <div class="col-md-10">
-            <h1 class="h3">@Messages("round.quorum.title.of", round.number, round.name.getOrElse("")) @snippets.helpLink("jurors-per-file")</h1>
+            <h1 class="h3">@Messages("round.quorum.title.of", views.RoundLabel.of(round)) @snippets.helpLink("jurors-per-file")</h1>
             <p>@Messages("round.quorum.help")</p>
 
             @for(text <- notice) {
@@ -124,7 +124,7 @@
                             <p id="round-quorum-departed">@Messages("round.quorum.departed", plan.openDeparted)@if(mayChange && running) { <span id="round-quorum-departed-reassign">@Messages("round.quorum.departed.reassign")</span>}</p>
                         }
                         @if(p.next.nonEmpty) {
-                            <div class="alert alert-warning" role="note" id="round-quorum-next">@Messages("round.quorum.next", p.next.map(_.description).mkString(", "))</div>
+                            <div class="alert alert-warning" role="note" id="round-quorum-next">@Messages("round.quorum.next", p.next.map(views.RoundLabel.of(_)).mkString(", "))</div>
                         }
 
                         <h2 class="h5">@Messages("round.quorum.scores")</h2>

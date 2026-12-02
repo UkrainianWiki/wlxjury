@@ -163,7 +163,7 @@ class MonumentControllerSpec extends Specification with PlayTestDb {
     "count the contest's and the round's files for organizers, admins and root, linking the contest's and all the jurors' list" in {
       testDbApp { implicit app =>
         val f = fixture()
-        val expected = Some("In the contest: 3 → · In round Main: 2 →")
+        val expected = Some("In the contest: 3 → · In round “Main”: 2 →")
         Seq(f.organizer, f.admin, f.root).map(u => files(page(u, contestQuery(f, Some(f.round))))) === Seq.fill(3)(expected)
         val body = page(f.organizer, contestQuery(f, Some(f.round)))
         body must contain(s"""id="monument-contest-files" href="/contest/${f.contest.getId}/files?monument=07-101-0001"""")
@@ -178,17 +178,17 @@ class MonumentControllerSpec extends Specification with PlayTestDb {
       testDbApp { implicit app =>
         val f = fixture()
         val body = page(f.juror, contestQuery(f, Some(f.round)))
-        files(body) === Some("In round Main: 1 (yours) →")
+        files(body) === Some("In round “Main”: 1 (yours) →")
         // their own gallery (their id, never 0), in their order, with the monument
         roundLink(body) must beSome(s"/gallery/round/${f.round}/user/${f.juror.getId}/page/1?monument=07-101-0001&sort=file")
         body must not contain "monument-contest-files"
         // no link to the contest files page anywhere on a juror's page
         body must not contain "/contest/"
         body must not contain Author
-        files(page(f.juror2, contestQuery(f, Some(f.round)))) === Some("In round Main: 1 (yours) →")
+        files(page(f.juror2, contestQuery(f, Some(f.round)))) === Some("In round “Main”: 1 (yours) →")
         roundLink(page(f.juror2, contestQuery(f, Some(f.round)))) must
           beSome(s"/gallery/round/${f.round}/user/${f.juror2.getId}/page/1?monument=07-101-0001&sort=file")
-        files(page(f.juror2, contestQuery(f, Some(f.otherRound)))) === Some("In round Other: 1 (yours) →")
+        files(page(f.juror2, contestQuery(f, Some(f.otherRound)))) === Some("In round “Other”: 1 (yours) →")
       }
     }
 
@@ -197,7 +197,7 @@ class MonumentControllerSpec extends Specification with PlayTestDb {
         val f = fixture()
         val (code, body) = get(s"/monuments/id/99-101-0001${contestQuery(f, Some(f.round))}", f.juror)
         code === OK
-        files(body) === Some("In round Main: 0 (yours)")
+        files(body) === Some("In round “Main”: 0 (yours)")
         roundLink(body) must beNone
         body must not contain "monument=99-101-0001"
       }
@@ -255,7 +255,7 @@ class MonumentControllerSpec extends Specification with PlayTestDb {
         val result = route(app, FakeRequest(GET, s"/monuments/id/$Id${contestQuery(f, Some(f.round))}")
           .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> "30")).get
         status(result) === OK
-        files(contentAsString(result)) === Some("In round Main: 1 (yours) →")
+        files(contentAsString(result)) === Some("In round “Main”: 1 (yours) →")
         roundLink(contentAsString(result)) must
           beSome(s"/gallery/round/${f.round}/user/${both.getId}/page/1?monument=07-101-0001&sort=file")
         session(result).get(Secured.CurrentContestId) must not(beSome(f.contest.getId.toString)) // still 30
@@ -267,7 +267,7 @@ class MonumentControllerSpec extends Specification with PlayTestDb {
         val f = fixture()
         val (code, body) = get(s"/monuments/id/99-101-0001${contestQuery(f, Some(f.round))}", f.organizer)
         code === OK
-        files(body) === Some("In the contest: 0 · In round Main: 0")
+        files(body) === Some("In the contest: 0 · In round “Main”: 0")
         body must not contain "files?monument="
       }
     }

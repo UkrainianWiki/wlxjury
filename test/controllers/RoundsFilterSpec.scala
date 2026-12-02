@@ -39,6 +39,9 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
       adminB: User
   )
 
+  /** How the page names a round (views.RoundLabel): its name in quotes, or its number. */
+  private def label(r: Round): String = r.name.map(_.trim).filter(_.nonEmpty).fold(r.number.toString)(n => s"“$n”")
+
   private def fixture(): Fixture = {
     val a = contestDao.create(None, "WLM", 2026, "Ukraine")
     val b = contestDao.create(None, "WLE", 2026, "Ukraine")
@@ -319,16 +322,16 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
           // Start or Stop in the Active column, right after the buttons, named for the round as they are and of their
           // size (wlx-start-stop, main.css)
           val startStop = cells.get(3).selectFirst("form[id^=set-active-form-] button")
-          val name = s"${if (r.active) "Stop" else "Start"} round ${r.description}"
+          val name = s"${if (r.active) "Stop" else "Start"} round ${label(r)}"
           (cells.get(0).text === r.number.toString) and
             (cells.get(0).hasClass("wlx-round-number") must beTrue) and
             (cells.get(0).select("a").size === 0) and
             (cells.get(1).selectFirst(".wlx-round-name").text === r.description) and
             (cells.get(1).select(".wlx-round-named a").size === 0) and
             (buttons.map(b => (b.className.split(' ').last, b.attr("aria-label"), b.attr("title"), b.attr("href"), b.selectFirst("i").className, b.text)) === List(
-              ("round-info-link", s"Info on round ${r.description}", s"Info on round ${r.description}", s"/admin/rounds/${r.getId}/info", "bi bi-info-circle", ""),
-              ("round-stat-link", s"Statistics of round ${r.description}", s"Statistics of round ${r.description}", s"/roundstat/${r.getId}", "bi bi-bar-chart", ""),
-              ("round-edit-link", s"Edit round ${r.description}", s"Edit round ${r.description}", s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}", "bi bi-pencil", ""))) and
+              ("round-info-link", s"Info on round ${label(r)}", s"Info on round ${label(r)}", s"/admin/rounds/${r.getId}/info", "bi bi-info-circle", ""),
+              ("round-stat-link", s"Statistics of round ${label(r)}", s"Statistics of round ${label(r)}", s"/roundstat/${r.getId}", "bi bi-bar-chart", ""),
+              ("round-edit-link", s"Edit round ${label(r)}", s"Edit round ${label(r)}", s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}", "bi bi-pencil", ""))) and
             (buttons.forall(_.selectFirst("i").attr("aria-hidden") == "true") must beTrue) and
             (cells.get(3).select("form[id^=set-active-form-]").size === 1) and
             ((startStop.attr("aria-label"), startStop.attr("title")) === (name -> name)) and

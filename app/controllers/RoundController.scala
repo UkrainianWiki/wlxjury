@@ -967,9 +967,9 @@ class RoundController @Inject() (
             def distributeAfterEdit(stored: Round, coi: Seq[(String, String)]): Result = {
               val roundId = stored.getId
               // one message per kind: an error of the distribution wins over the removal's; the
-              // round saved said first ("Round N (description) is saved.")
-              val savedLine = messagesApi.preferred(request)("round.saved", stored.number,
-                stored.copy(name = round.name).description)
+              // round saved said first ("Round N (name) is saved.", "Round N is saved." unnamed)
+              val savedLine = messagesApi.preferred(request)("round.saved",
+                views.RoundLabel.of(stored.number, round.name)(messagesApi.preferred(request)))
               def flashing(errors: (String, String)*) = {
                 val all = (coi ++ errors).toMap
                 val success = (savedLine +: all.get("success").toSeq).mkString(" ")
@@ -1138,9 +1138,9 @@ class RoundController @Inject() (
                     RoundStartBlock.reviewFirst(roundsService.distributionJob(r.getId)))
                 def refusal(r: Round) =
                   if (ContestJuryJdbc.findById(r.contestId).exists(_.retired))
-                    messages("round.start.refused.retired", r.number, r.description)
+                    messages("round.start.refused.retired", views.RoundLabel.of(r)(messages))
                   else
-                    messages(RoundStartBlock.of(r).fold("round.start.refused.changed")(blockedKey(r, _)), r.number, r.description)
+                    messages(RoundStartBlock.of(r).fold("round.start.refused.changed")(blockedKey(r, _)), views.RoundLabel.of(r)(messages))
                 // started with no active juror (DG10: warned, never refused): nobody can vote in it, now or, saved for
                 // a job's end, then
                 def noJuror(r: Round) = Option.when(selectRound.active && RoundUser.openWithoutActiveJuror(Seq(r)).nonEmpty)(
@@ -1149,7 +1149,7 @@ class RoundController @Inject() (
                 // POST too; the Rounds page shows no Start for it)
                 val blocked = Option.when(selectRound.active)(RoundStartBlock.of(round)).flatten
                 if (blocked.isDefined)
-                  back.flashing("error" -> messages(blockedKey(round, blocked.get), round.number, round.description))
+                  back.flashing("error" -> messages(blockedKey(round, blocked.get), views.RoundLabel.of(round)(messages)))
                 else
                   roundsService.startOrStop(round.getId, selectRound.active, user.id) match {
                     // refused under the round's lock: its contest retired, or not distributed (meanwhile); neither
@@ -1161,8 +1161,8 @@ class RoundController @Inject() (
                     case Round.StartStop.SavedForJob =>
                       import services.distribution.RoundJobHold
                       val what = RoundJobHold.of(round).fold(RoundJobHold.OtherKey)(_.whatKey)
-                      back.flashing(("success" -> messages(RoundJobHold.savedKey(selectRound.active), round.number,
-                        round.description, messages(what))) +: noJuror(round).toSeq: _*)
+                      back.flashing(("success" -> messages(RoundJobHold.savedKey(selectRound.active), views.RoundLabel.of(round)(messages),
+                        messages(what))) +: noJuror(round).toSeq: _*)
                     case Round.StartStop.Done =>
                       import services.distribution.RoundJobHold
                       val done = Option.when(toConflicts)("success" ->
@@ -1192,7 +1192,7 @@ class RoundController @Inject() (
         // back to the round's row (its anchor) on the Rounds page as it was filtered
         val back = Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url) +
           s"#round-${round.getId}")
-        def said(key: String, args: Any*) = messages(key, (Seq[Any](round.number, round.description) ++ args): _*)
+        def said(key: String, args: Any*) = messages(key, (views.RoundLabel.of(round)(messages) +: args): _*)
         // a job of the round queued or running (a second press while its fill runs): said so, not refused
         if (JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined)
           back.flashing("error" -> said("round.find.again.running"))

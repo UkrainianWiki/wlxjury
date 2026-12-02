@@ -206,7 +206,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
 
         (status(result) === SEE_OTHER) and
           (flash(result).get("error") must beSome(
-            "Round 2 (Round 2) hasn't been distributed to jurors yet: it is still being set up. Its row shows the next " +
+            "Round “Round 2” hasn't been distributed to jurors yet: it is still being set up. Its row shows the next " +
               "step: “Check the files”, then “Distribute to jurors”.")) and
           unchanged(review)
       }
@@ -232,20 +232,20 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         def error(r: Round) = flash(setRound(app, f.admin, r, active = true)).get("error")
 
         (error(distributing) must beSome(
-          "Round 1 (Round 1) can't be started yet: its files are still being distributed. " +
+          "Round “Round 1” can't be started yet: its files are still being distributed. " +
             "It starts by itself once its distribution has finished.")) and
           (error(selecting) must beSome(contain("its files are still being selected for review"))) and
           (error(failed) must beSome(
-            "Round 3 (Round 3) can't be started: its distribution failed. Retry its job in its row.")) and
+            "Round “Round 3” can't be started: its distribution failed. Retry its job in its row.")) and
           // no Retry for a cancelled job: the round form's "Distribute new files" reinstates it
           (error(cancelledOne) must beSome(
-            "Round 4 (Round 4) can't be started: its creation was cancelled. To create it after all, edit the round, " +
+            "Round “Round 4” can't be started: its creation was cancelled. To create it after all, edit the round, " +
               "tick “Distribute new files” and save.")) and
           (error(cancelledOne) must beSome(not(contain("Retry")))) and
           // no jurors: the form's box is read only; meant to be distributed after its fill, nothing finishes
           // it (a new round instead); meant for review, "Find the matching files again" does (#194)
           (error(cancelledNoJurors) must beSome(
-            "Round 6 (Round 6) can't be started: its setup was cancelled before it had jurors, and it was meant to be " +
+            "Round “Round 6” can't be started: its setup was cancelled before it had jurors, and it was meant to be " +
               "distributed right after its files were found, which needs jurors. Set up a new round instead.")) and
           (error(unfinished) must beSome(contain("its setup didn't finish, and it has no jurors yet. " +
             "Use “Find the matching files again” in its row"))) and
@@ -281,7 +281,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         val result = setRound(app, root, stopped, active = true)
 
         (status(result) === SEE_OTHER) and
-          (flash(result).get("error") must beSome("Round 2 (Stopped) can't be started: its contest is retired.")) and
+          (flash(result).get("error") must beSome("Round “Stopped” can't be started: its contest is retired.")) and
           (Round.findById(stopped.getId).map(_.active) must beSome(false))
       }
     }
@@ -358,10 +358,10 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         def error(r: Round) = flash(setRound(app, f.admin, r, active = true)).get("error")
 
         (error(failedReapply) must beSome(
-          "Round 1 (Round 1) can't be started: re-applying its filters failed, so its files are only partly selected. " +
+          "Round “Round 1” can't be started: re-applying its filters failed, so its files are only partly selected. " +
             "Retry its job in its row, or edit the round and re-apply its filters, then choose its jurors and distribute it.")) and
           (error(cancelledReapply) must beSome(
-            "Round 2 (Round 2) can't be started: re-applying its filters was cancelled, so its files are only partly " +
+            "Round “Round 2” can't be started: re-applying its filters was cancelled, so its files are only partly " +
               "selected. Edit the round and re-apply its filters, then choose its jurors and distribute it.")) and
           unchanged(failedReapply) and unchanged(cancelledReapply)
       }
