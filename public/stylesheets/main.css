@@ -727,6 +727,10 @@ div.thumb_small.wlx-thumb-failed img {
    enhances, Tom Select's wrapper takes the class with the select's others, and its list (Tom Select's
    own, in the wrapper) is exactly as wide as the field, under it */
 .wlx-field-narrow { max-inline-size: 24rem; }
+/* a date field as wide as a date and its calendar button: full width, its button sat at the far end of the form's
+   column while the browser's calendar opened under its start (the maintainer, 2026-12-02); the contest's upload
+   period, a round's own upload days, its deadline */
+input.form-control[type="date"] { max-inline-size: 11rem; }
 
 /* a button inside a link (round stat tables): no underline under the spaces around it */
 /* stylelint-disable-next-line plugin/no-unsupported-browser-features -- cosmetic: Firefox 115-120
