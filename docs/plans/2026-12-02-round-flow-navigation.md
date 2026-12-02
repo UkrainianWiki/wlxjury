@@ -195,3 +195,33 @@ The maintainer's decision: the box goes where it is when creating a round.
   `ReviewAfterDistributionSpec`, `StartStopViewSpec`, the new `RoundNotDistributedSpec`; browser tests
   `rounds-filter.spec.js` (Start/Stop's size and name, column 4's wrapping) and `review.spec.js`; guide `rounds.md`,
   `statistics.md`.
+
+## 8. As built (W2: files across the round pages)
+
+The round-editing workflow review's W2 (decision Q11; F65, F66, F67, and its cross-cutting wording list), in all four
+messages files and the guide:
+
+- **Files, not images,** where a contest file is meant: the Rounds page's column (`files` for `images`), the
+  distribution's refusals and errors (`round.distribute.running`, `.running.files`, `job.error.count.mismatch`,
+  `coi.remove.distributing`, `round.juror.add.next.votes`, `round.form.reapply.help`, `round.distribution.locked`),
+  `help.more.review`, and the contest import page's **Or file list**. *Images* stay where pictures are meant: the large
+  view's Previous/Next/Select/Reject image, the local image cache, "The image you rated … moved", the media type
+  **Image**, the Commons category names ("Images from …").
+- **The check of a round's files against its votes** (`round_image_check`): "Check round images" would have read as
+  **Round files** or step 2's **Check the files**, so it is named for what it compares: the form's section **Files and
+  votes**, its button **Check files against votes**, root's **Check every round's files against votes**, the job "Check
+  of files and votes (job N)". The keys (`round.images.check.*`) and the help topic `image-check` keep their names.
+- **French (F65):** every "image(s)" for a file is "fichier(s)", agreement included (contest files, source, import,
+  each file to N jurors, add files, the review page's "Ajoutés …").
+- **F66:** one pair for eligible / not eligible: uk «Відповідає / Не відповідає» (the upload-date states too), ru
+  «Подходит / Не подходит». ru's last «туры» (four keys W3 missed) are «раунды».
+- **F67:** the `list` origin is "Added with “Add extra files”" on the review page, the apply's count and the preview's
+  note, and in the re-apply help; `criteria.help` says "on the round's star scale".
+- **The job column** (`job.status`) is **Job** (the Rounds page and the round form's job line).
+- **F31's busy refusals** (`round.membership.refused.linked.busy`, `.excluded.busy`) take the number and the name:
+  "Round 3 (Final selection), which …".
+- **Left, not decided in the review:** "Previous rounds" (the field) against "Previous round(s)" (the source); the
+  five names of one search; "Who to ask". F62's labels already match the guide.
+- Guide: `round-create.md` (the check's section, the Job column), `rounds.md`, `round-review.md` (title; its old
+  anchor `reviewing-a-rounds-images` kept), `admin-guide.md`, `README.md`, `root.md`, `contest-files.md`,
+  `round-files-running.md`; `operations/practices.md` and `deployment.md` name the check by its new name.

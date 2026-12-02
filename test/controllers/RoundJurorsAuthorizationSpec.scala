@@ -550,7 +550,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
               (b must contain(s"""href="/roundstat/${semi.getId}" data-round="${semi.getId}">Round 3 (Semi-final)</a>""")) and
               (b must contain(s"""href="/roundstat/${other.getId}" data-round="${other.getId}">Round 4</a>""")) and
               (b must not(contain(s"""/roundstat/${cancelled.getId}""""))) and
-              (b must contain("images are distributed again")) and
+              (b must contain("files are distributed again")) and
               (b must contain("<p class=\"text-muted\" id=\"round-juror-add-next\">"))
           }.reduce(_ and _) and
           // round 3 has round 4 created from it too

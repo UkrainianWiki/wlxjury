@@ -308,7 +308,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // the columns: the round's pages and its Start/Stop after its name, then its settings
         // (the maintainer, 2026-12-02)
         doc.select("table.wlx-rounds-table thead th").asScala.map(_.text.trim).toList ===
-          List("Number", "Name", "Actions", "Active", "Jurors per file", "Rating type", "Images", "Distribution")
+          List("Number", "Name", "Actions", "Active", "Jurors per file", "Rating type", "Files", "Job")
         // each row: number and name plain text; the Actions cell's icon buttons, Round info, Statistics
         // and Edit round N, each named for the round (its name, else its number) and with the same
         // tooltip, the filter kept (none here) (the maintainer, 2026-12-02)

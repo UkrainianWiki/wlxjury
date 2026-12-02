@@ -350,7 +350,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val before = snapshot(r)
         val result = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Linked")
         (status(result) === CONFLICT) and
-          (contentAsString(result) must contain("Round Next, which takes this round")) and (snapshot(r) === before)
+          (contentAsString(result) must contain(s"Round ${next.number} (Next), which takes this round")) and (snapshot(r) === before)
       }
     }
 

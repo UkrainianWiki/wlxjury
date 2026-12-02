@@ -787,10 +787,10 @@ object RoundMembershipHandler {
     else if (JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(roundId)).exists(j => !self.contains(j.id)))
       Some(JobError(BusyKey, Seq(n)))
     else linked.find(r => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(r.getId)).isDefined)
-      .map(r => JobError(LinkedBusyKey, Seq(r.description)))
+      .map(r => JobError(LinkedBusyKey, Seq(r.number.toString, r.description)))
       // the rounds it leaves out, now and as proposed: their files coming or going while the recheck reads them
       .orElse(rounds.filter(r => (round.excludeRounds ++ proposed.excludeRounds).contains(r.getId)).sortBy(_.getId)
-        .find(RoundDistributionHandler.distributingNow).map(r => JobError(ExcludedBusyKey, Seq(r.description))))
+        .find(RoundDistributionHandler.distributingNow).map(r => JobError(ExcludedBusyKey, Seq(r.number.toString, r.description))))
       .orElse(
         try { RoundDistributionHandler.requireNoPreviousRebalance(proposed); None }
         catch { case e: RoundDistributionHandler.ExcludeRoundsRefused => Some(JobError(e.refusal.key, e.refusal.args)) })

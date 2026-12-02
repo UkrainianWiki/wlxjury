@@ -13,7 +13,7 @@ import scala.jdk.CollectionConverters._
 import java.time.Instant
 
 /** A background job's status (snippets/jobStatus) as first rendered: a label given by the page
-  * (an import's title, "Image check (job 5)") shown once on its own line with no colon after it,
+  * (an import's title, "Check of files and votes (job 5)") shown once on its own line with no colon after it,
   * and the status text carrying only the progress, in job-status.js's words, never the title again.
   */
 class JobStatusViewSpec extends PlaySpecification {

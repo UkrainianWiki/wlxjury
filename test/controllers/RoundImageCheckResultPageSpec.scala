@@ -52,9 +52,9 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
         val cleanText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
         val running = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Running, ImageCheckState(rounds = 40L))
         val runningText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
-        (doneText must contain(s"Image check (job $done, ")) and
+        (doneText must contain(s"Check of files and votes (job $done, ")) and
           (doneText must contain("1,823 rounds checked, 5 rows added, 2 statuses fixed, 1 round skipped (distribution running)")) and
-          (cleanText must contain(s"Image check (job $clean, ")) and
+          (cleanText must contain(s"Check of files and votes (job $clean, ")) and
           (cleanText must contain("1,823 rounds checked, no mismatches")) and
           (runningText must contain(s"""data-src="/admin/jobs/$running"""")) and
           (runningText must not(contain("rounds checked")))
@@ -116,7 +116,7 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
         val running = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Running,
           ImageCheckState())
         val runningText = page(app, "admin@example.com", path)
-        (doneText must contain(s"Image check (job $done, ")) and
+        (doneText must contain(s"Check of files and votes (job $done, ")) and
           (doneText must contain("3 rows removed, 1 orphaned criteria rate archived")) and
           (doneText must not(contain("rounds checked"))) and
           (runningText must contain(s"""data-src="/admin/jobs/$running"""")) and
@@ -130,7 +130,7 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
         val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 0L, skipped = Seq(round.getId)))
         val text = page(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
-        (text must contain(s"Image check (job $done, ")) and
+        (text must contain(s"Check of files and votes (job $done, ")) and
           (text must contain("1 round skipped (distribution running)")) and (text must not(contain("no mismatches")))
       }
     }
