@@ -2122,6 +2122,7 @@ round.setup.step.2 = Проверить файлы
 round.setup.step.3 = Члены жюри
 round.setup.step.open = Открыт для жюри
 round.setup.step.done = готово
+round.setup.step.1.again = Сохранение заново найдёт файлы раунда; затем вы проверите их на шаге 2.
 round.setup.state.2 = Настраивается – шаг 2 из 3: проверить файлы
 round.setup.state.3 = Настраивается – шаг 3 из 3: выбрать членов жюри
 round.setup.state.short.2 = Шаг 2 из 3: проверить файлы

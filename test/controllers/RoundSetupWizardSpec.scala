@@ -1,0 +1,380 @@
+package controllers
+
+import db.scalikejdbc._
+import org.intracer.wmua.{AverageRule, ContestJury, Image}
+import org.jsoup.Jsoup
+import org.jsoup.nodes.{Document, Element}
+import play.api.Application
+import play.api.libs.json.{JsObject, Json}
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
+import services.TestRoundServices
+import services.distribution.RoundDistributionHandler
+
+import java.time.LocalDate
+import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
+
+/** A round's setup steps, each owning its settings (docs/plans/2026-12-02-setup-wizard-steps.md, D1–D4):
+  *  - the round form of a round being set up (a new round, one held in review) is step 1, "Which files": its name,
+  *    track, source, filters, upload dates, conflicts and extra files only; no texts for the jurors, no rating, no
+  *    jurors, no step-3 box nor Distribute, no "Distribute new files", no local image cache. Saved as rendered, it
+  *    keeps what it doesn't show (the texts, the rating, the file score, the worst mark). Back at step 1 of a round
+  *    at step 3, the bar marks the page and the passed steps, and a line says what saving does;
+  *  - a distributed round's form is the full form (D4);
+  *  - the jurors form (step 3) has the texts for the jurors, filled from the round, with the round form's limits and
+  *    help; Distribute saves them in its transaction, in the round's change log; a text it refuses, or a refused
+  *    Distribute, shows the form again with the texts as typed, saving and distributing nothing; refused, unchanged,
+  *    to another contest's admin, an organizer, a juror, an inactive membership and the signed out;
+  *  - Round info links the texts and the rating of a round being set up to its jurors form (once it may distribute),
+  *    its name and files to the form.
+  */
+class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
+
+  sequential
+
+  /** A contest with 4 files in its category, two jurors, an organizer, an admin, another contest's admin and an
+    * inactive membership of an admin of the other contest.
+    */
+  private def setUp(): ContestJury = {
+    otherContest = None
+    val contest = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val other = contestDao.create(None, "WLM", 2026, "Nepal")
+    otherContest = other.id
+    TestDb.setSource(contest.getId, Some("Category:WLM images"))
+    val imgs = (1L to 4L).map(i => Image(i, s"File:Image$i.jpg", None, None, 1000, 800, Some(s"80-361-000$i")))
+    imageDao.batchInsert(imgs)
+    CategoryLinkJdbc.addToCategory(contestDao.findById(contest.getId).get.categoryId.get, imgs)
+    def member(email: String, role: String, c: ContestJury = contest) =
+      User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), c.id))
+    Seq("juror1", "juror2").foreach(j => member(s"$j@example.com", "jury"))
+    member("organizer@example.com", "organizer")
+    member("admin@example.com", "admin")
+    member("other-admin@example.com", "admin", other)
+    val inactive = member("inactive@example.com", "admin", other)
+    UserContestJdbc.createMembership(inactive.getId, contest.getId, User.NO_ROLE)
+    contestDao.findById(contest.getId).get
+  }
+
+  /** The other contest of [[setUp]]'s, whose admin posts it. */
+  private var otherContest: Option[Long] = None
+
+  private def user(email: String) = User.findByEmail(email).head
+  private def jurorIds = Seq("juror1", "juror2").flatMap(j => User.findByEmail(s"$j@example.com").flatMap(_.id))
+
+  /** A round held in review, its files matched (its fill runs inline), no juror: step 3 of its setup. Its source
+    * all contest files, chosen as the form chooses it.
+    */
+  private def inReview(contest: ContestJury): Round = {
+    val r = Round(None, 0, Some("Semi"), contest.getId, active = true)
+    roundDao.findById(TestRoundServices.roundService().submit(r, Nil, None, createdBy = user("admin@example.com").id,
+      review = true, explicitSource = Some("all")).round.getId).get
+  }
+
+  /** A round open to its jurors: held in review, then distributed to both jurors. */
+  private def distributed(contest: ContestJury): Round = {
+    val r = inReview(contest)
+    TestRoundServices.roundService().distributeReviewed(r.getId, user("admin@example.com").id, jurors = Some(jurorIds))
+    roundDao.findById(r.getId).get
+  }
+
+  /** A re-apply of `r`'s filters running (its files being matched again), never run here. */
+  private def matching(contest: ContestJury, r: Round): Long =
+    DB.autoCommit { implicit s =>
+      services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+        Some(RoundDistributionHandler.SubjectType), r.id, Some(RoundDistributionHandler.dedupeKey(r.getId)),
+        params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)),
+        owner = Some("spec"))
+    }
+
+  private def request(method: String, email: Option[String], contest: Long, path: String, body: Seq[(String, String)]) = {
+    val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
+    email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString)).withCSRFToken
+  }
+
+  private def get(app: Application, email: String, contest: ContestJury, path: String): Future[Result] =
+    route(app, request(GET, Some(email), contest.getId, path, Nil)).get
+
+  private def page(app: Application, email: String, contest: ContestJury, path: String): Document = {
+    val result = get(app, email, contest, path)
+    status(result) aka path must_== OK
+    Jsoup.parse(contentAsString(result))
+  }
+
+  private def post(app: Application, email: Option[String], contest: Long, path: String,
+      body: Seq[(String, String)]): Future[Result] =
+    route(app, request(POST, email, contest, path, body)).get
+
+  /** What a browser posts of `form` as rendered: its enabled named controls, a checkbox or radio when checked, a
+    * select's selected options (a single one's first without), a textarea's text; no CSRF token (the request has its
+    * own).
+    */
+  private def posted(form: Element): Seq[(String, String)] =
+    form.select("input[name], select[name], textarea[name]").asScala.toSeq.filterNot(_.hasAttr("disabled")).flatMap { e =>
+      val name = e.attr("name")
+      e.tagName match {
+        case "select" =>
+          val selected = e.select("option[selected]").asScala.toSeq
+          (if (selected.isEmpty && !e.hasAttr("multiple")) Option(e.selectFirst("option")).toSeq else selected)
+            .map(o => name -> o.attr("value"))
+        case "textarea" => Seq(name -> e.`val`())
+        case _ => e.attr("type") match {
+          case "checkbox" | "radio" => if (e.hasAttr("checked")) Seq(name -> (if (e.hasAttr("value")) e.attr("value") else "on")) else Nil
+          case "file" | "submit" | "button" => Nil
+          case _ => Seq(name -> e.attr("value"))
+        }
+      }
+    }.filterNot(_._1 == "csrfToken")
+
+  /** `body` with `changes` in place of the fields of the same names. */
+  private def replaced(body: Seq[(String, String)], changes: (String, String)*): Seq[(String, String)] =
+    body.filterNot(f => changes.exists(_._1 == f._1)) ++ changes
+
+  private def formPath(contest: ContestJury, r: Option[Round]) =
+    s"/admin/rounds/edit?contestId=${contest.getId}" + r.fold("")(x => s"&id=${x.getId}")
+  private def jurorsPath(r: Round) = s"/admin/rounds/${r.getId}/jurors"
+  private def distributePath(r: Round) = s"/admin/rounds/${r.getId}/distribute"
+
+  /** The step bar's items: (step, current, done, linked to). */
+  private def steps(doc: Document): Seq[(String, Boolean, Boolean, Option[String])] =
+    doc.select("#round-setup-steps li").asScala.toSeq.map { li =>
+      (li.attr("data-step"), li.attr("aria-current") == "step", li.hasClass("wlx-setup-done"),
+        Option(li.selectFirst("a")).map(_.attr("href")))
+    }
+
+  /** The settings of step 3 and of a distributed round, none of which a round being set up's form has. */
+  private val NotStep1 = Seq("[name=directions]", "[name=coordinatorNote]", "[name=deadline]", "[name=detailsShown]",
+    "select[name=voteType]", "select[name=averageRule]", "select[name=distribution]", "select[name=criteria[0]]",
+    "input[type=checkbox][name=worstMark]", "[name=newImages]", "[name=topUpWaiting]",
+    "#round-criteria", "#round-worst-mark", "#round-stat-table", "#count-new-files", "#round-next-step",
+    "#round-next-distribute", "#round-setup-state", "#round-cache-status")
+
+  /** A stored round's settings that its step-1 form doesn't post at all, so that its save keeps them (a new round's
+    * form posts its prefilled ones hidden).
+    */
+  private val NotPosted = Seq("[name=averageRule]", "[name=worstMark]", "[name=worstMarkShown]", "[name=criteriaShown]")
+
+  private def absent(doc: Document, selectors: Seq[String]) =
+    selectors.filter(s => doc.select(s).size > 0) must beEmpty
+
+  private def stored(r: Round) = {
+    val s = roundDao.findById(r.getId).get
+    (s.directions, s.coordinatorNote, s.deadline)
+  }
+
+  private def entries(contest: ContestJury, r: Round): Seq[ContestChange] =
+    ContestChangeJdbc.findByRound(contest.getId, r.getId, 50, ContestChangeJdbc.RoundSettingKinds)
+
+  "the round form of a round being set up" should {
+
+    "have step 1's settings only, for a new round and a round held in review (D1)" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val newForm = page(app, "admin@example.com", contest, formPath(contest, None))
+        val form = page(app, "admin@example.com", contest, formPath(contest, Some(held)))
+        def step1(doc: Document) =
+          Seq("input[name=name]", "input[name=trackLabel]", "[name=sourceMode]", "[name=excludeCoi]", "[name=uploadRule]",
+            "textarea[name=fileList]").filter(s => doc.select(s).isEmpty) must beEmpty
+        step1(newForm) and step1(form) and absent(newForm, NotStep1) and absent(form, NotStep1 ++ NotPosted) and
+          // the rating posted hidden, as stored (a save keeps it)
+          (form.select("input[type=hidden][name=voteType]").size === 1) and
+          // the bar marks the page (step 1), the steps the round has passed; step 3 linked, its Distribute allowed
+          (steps(form) === Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/${held.getId}/review")),
+            ("3", false, false, Some(jurorsPath(held))), ("open", false, false, None))) and
+          (form.select("#round-setup-steps [aria-current]").size === 1) and
+          // what saving does, back at step 1 (D3); not on a new round's form
+          (form.select("#round-setup-steps + #round-setup-again").text ===
+            "Saving finds the round’s files again; you then check them at step 2.") and
+          (newForm.select("#round-setup-again").size === 0) and
+          (form.select("#round-form [type=submit]").attr("value") === "Re-apply filters") and
+          // its conflicts of interest (step 1's) still linked
+          (form.select(s"a[href*=/admin/rounds/${held.getId}/conflicts]").size === 1)
+      }
+    }
+
+    "while its files are being found again, still be step 1's, without the line about saving" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        matching(contest, held)
+        val form = page(app, "admin@example.com", contest, formPath(contest, Some(held)))
+        absent(form, NotStep1) and (form.select("#round-setup-again").size === 0) and
+          (form.select("#round-setup-steps").attr("data-step") === "2")
+      }
+    }
+
+    "save as rendered, keeping the texts, the rating, the file score and the worst mark it doesn't show" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        Round.setDetails(held.getId, Some("Look closely."), Some("Held for review"), Some(LocalDate.of(2026, 12, 20)))
+        DB.localTx { implicit s =>
+          Round.updateRates(held.getId, Round.ratesById(5))
+          Round.updateRound(held.getId, held.copy(averageRule = AverageRule.Sum, worstMark = true))
+        }
+        val before = roundDao.findById(held.getId).get
+        val form = page(app, "admin@example.com", contest, formPath(contest, Some(held))).selectFirst("#round-form")
+        val result = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+          replaced(posted(form), "name" -> "Semi renamed"))
+        // the save done before anything is read
+        val code = status(result)
+        val after = roundDao.findById(held.getId).get
+        (code === SEE_OTHER) and (redirectLocation(result) must beSome(s"/admin/rounds/${held.getId}/review")) and
+          (after.name must beSome("Semi renamed")) and
+          (stored(held) === ((Some("Look closely."), Some("Held for review"), Some(LocalDate.of(2026, 12, 20))))) and
+          (after.rates === before.rates) and (after.rates.id === 5) and (after.averageRule === AverageRule.Sum) and
+          (after.worstMark must beTrue) and (after.inReview must beTrue)
+      }
+    }
+  }
+
+  "a distributed round's form" should {
+
+    "be the full form, with its texts, rating, jurors per file, new files and image cache, and no step bar (D4)" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val open = distributed(contest)
+        val form = page(app, "admin@example.com", contest, formPath(contest, Some(open)))
+        (Seq("textarea[name=directions]", "textarea[name=coordinatorNote]", "input[name=deadline]",
+          "input[type=hidden][name=detailsShown]", "select[name=averageRule]", "select[name=distribution]",
+          "[name=newImages]", "#round-cache-status", "#round-stat-table").filter(s => form.select(s).isEmpty) must beEmpty) and
+          absent(form, Seq("#round-setup-steps", "#round-setup-again", "#round-next-step"))
+      }
+    }
+  }
+
+  "the jurors form of a round being set up" should {
+
+    "show the texts for the jurors, filled from the round, with the round form's limits and help (D2)" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        Round.setDetails(held.getId, Some("Look closely."), Some("Held for review"), Some(LocalDate.of(2026, 12, 20)))
+        val doc = page(app, "admin@example.com", contest, jurorsPath(held))
+        val form = doc.selectFirst("#round-jurors-form")
+        val deadline = form.selectFirst("input[name=deadline]")
+        (form.selectFirst("textarea#directions").`val`() === "Look closely.") and
+          (form.selectFirst("textarea#coordinatorNote").`val`() === "Held for review") and
+          (deadline.attr("value") === "2026-12-20") and (deadline.attr("type") === "date") and
+          (deadline.attr("min") === "2000-01-01") and (deadline.attr("max") === "2099-12-31") and
+          (form.selectFirst("#directions").attr("maxlength") === "2000") and
+          (form.selectFirst("#coordinatorNote").attr("maxlength") === "2000") and
+          (form.select("input[type=hidden][name=detailsShown]").attr("value") === "true") and
+          (form.select("#directions_field a[data-help-topic=round-directions]").size === 1) and
+          (form.select("#coordinatorNote_field a[data-help-topic=coordinator-note]").size === 1) and
+          (form.select("#deadline_field a[data-help-topic=round-deadline]").size === 1) and
+          // before Distribute, in the form
+          (form.select("#deadline_field ~ button[type=submit]").size === 1)
+      }
+    }
+
+    "save them with Distribute, in the round's change log with who and the old and new values" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
+        val result = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+          replaced(posted(form), "directions" -> "Rate the photo,\r\nnot the monument.", "coordinatorNote" -> "Jury of two.",
+            "deadline" -> "2027-01-15"))
+        val code = status(result)
+        val after = roundDao.findById(held.getId).get
+        val entry = entries(contest, held).find(e => (e.detail \ "path").asOpt[String].contains(RoundChanges.Path.Jurors))
+        val changed = entry.flatMap(e => (e.detail \ "changed").asOpt[JsObject]).getOrElse(JsObject.empty)
+        (flash(result).get("error") must beNone) and (code === SEE_OTHER) and (after.inReview must beFalse) and
+          (stored(held) === ((Some("Rate the photo,\nnot the monument."), Some("Jury of two."), Some(LocalDate.of(2027, 1, 15))))) and
+          (entry.map(_.actorId) must beSome(user("admin@example.com").getId)) and
+          (changed.keys.toSet must containAllOf(Seq("directions", "coordinatorNote", "deadline"))) and
+          ((changed \ "deadline" \ "to").as[String] === "2027-01-15") and
+          ((changed \ "directions" \ "from").toOption.map(_.toString) must beSome("null"))
+      }
+    }
+
+    "refuse a text over the limit or a date out of range, shown as typed, saving and distributing nothing" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        Round.setDetails(held.getId, Some("Kept"), None, None)
+        val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
+        val long = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+          replaced(posted(form), "directions" -> ("x" * 2001), "coordinatorNote" -> "Typed note"))
+        val longDoc = Jsoup.parse(contentAsString(long))
+        val late = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+          replaced(posted(form), "deadline" -> "2100-01-01"))
+        val lateDoc = Jsoup.parse(contentAsString(late))
+        (status(long) === BAD_REQUEST) and
+          (longDoc.selectFirst("#directions").`val`() === "x" * 2001) and
+          (longDoc.selectFirst("#coordinatorNote").`val`() === "Typed note") and
+          (longDoc.select("#directions_field .invalid-feedback").text must contain("2,000")) and
+          (longDoc.select("#round-jurors-errors a[href=#directions_field]").size === 1) and
+          (status(late) === BAD_REQUEST) and
+          (lateDoc.select("#deadline_field .invalid-feedback").text must contain("2000-01-01")) and
+          (lateDoc.selectFirst("#deadline").attr("value") === "2100-01-01") and
+          (stored(held) === ((Some("Kept"), None, None))) and (roundDao.findById(held.getId).get.inReview must beTrue) and
+          (User.distributionJurors(held.getId) must beEmpty)
+      }
+    }
+
+    "keep the typed texts when Distribute is refused" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
+        // no juror chosen: refused by the service
+        val result = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+          replaced(posted(form).filterNot(_._1.startsWith("jurors[")), "directions" -> "Typed directions"))
+        val doc = Jsoup.parse(contentAsString(result))
+        // nothing typed: back to the form as before, saying why
+        val plain = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+          posted(form).filterNot(_._1.startsWith("jurors[")))
+        (status(result) === BAD_REQUEST) and (doc.selectFirst("#directions").`val`() === "Typed directions") and
+          (doc.select("#flash-error").text must not(beEmpty)) and
+          (status(plain) === SEE_OTHER) and (redirectLocation(plain) must beSome(startWith(jurorsPath(held)))) and
+          (stored(held) === ((None, None, None))) and (roundDao.findById(held.getId).get.inReview must beTrue)
+      }
+    }
+
+    "be refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val body = Seq("jurorsShown" -> "true", "distribution" -> "0", "directions" -> "Changed", "coordinatorNote" -> "Changed",
+          "deadline" -> "2026-12-24", "detailsShown" -> "true") ++
+          jurorIds.zipWithIndex.map { case (id, i) => s"jurors[$i]" -> id.toString }
+        val refused = Seq("other-admin@example.com", "organizer@example.com", "juror1@example.com", "inactive@example.com")
+          .map(e => status(post(app, Some(e), contest.getId, distributePath(held), body)))
+        val other = status(post(app, Some("other-admin@example.com"), otherContest.get, distributePath(held), body))
+        val signedOut = post(app, None, contest.getId, distributePath(held), body)
+        (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (other === FORBIDDEN) and
+          (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
+          (stored(held) === ((None, None, None))) and (roundDao.findById(held.getId).get.inReview must beTrue) and
+          (entries(contest, held).filter(_.kind == ContestChangeJdbc.RoundChanged) must beEmpty)
+      }
+    }
+  }
+
+  "Round info" should {
+
+    "link a round being set up's texts and rating to its jurors form, its name and files to the form" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val info = page(app, "admin@example.com", contest, s"/admin/rounds/${held.getId}/info")
+        val waiting = inReview(contest)
+        matching(contest, waiting)
+        val busy = page(app, "admin@example.com", contest, s"/admin/rounds/${waiting.getId}/info")
+        val open = distributed(contest)
+        val openInfo = page(app, "admin@example.com", contest, s"/admin/rounds/${open.getId}/info")
+        (info.select("#round-info-about-edit").attr("href") === jurorsPath(held) + "#directions_field") and
+          (info.select("#round-info-rating-edit").attr("href") === jurorsPath(held) + "#voteType_field") and
+          (info.select("#round-info-round-edit").attr("href") must startWith("/admin/rounds/edit")) and
+          (info.select("#round-info-files-edit").attr("href") must startWith("/admin/rounds/edit")) and
+          // its files still being found: the jurors form can't distribute yet, no link to it
+          (busy.select("#round-info-about-edit, #round-info-rating-edit").size === 0) and
+          (openInfo.select("#round-info-about-edit").attr("href") must (startWith("/admin/rounds/edit") and endWith("#directions_field")))
+      }
+    }
+  }
+}

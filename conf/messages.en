@@ -2161,6 +2161,7 @@ round.setup.step.2 = Check the files
 round.setup.step.3 = Jurors
 round.setup.step.open = Open to jurors
 round.setup.step.done = done
+round.setup.step.1.again = Saving finds the round’s files again; you then check them at step 2.
 round.setup.state.2 = Setting up – step 2 of 3: check the files
 round.setup.state.3 = Setting up – step 3 of 3: choose jurors
 round.setup.state.short.2 = Step 2 of 3: check the files

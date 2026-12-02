@@ -2137,6 +2137,7 @@ round.setup.step.2 = Перевірити файли
 round.setup.step.3 = Члени журі
 round.setup.step.open = Відкритий для журі
 round.setup.step.done = готово
+round.setup.step.1.again = Збереження знову знайде файли раунду; потім ви перевірите їх на кроці 2.
 round.setup.state.2 = Налаштовується – крок 2 з 3: перевірити файли
 round.setup.state.3 = Налаштовується – крок 3 з 3: вибрати членів журі
 round.setup.state.short.2 = Крок 2 з 3: перевірити файли

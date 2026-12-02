@@ -2145,6 +2145,7 @@ round.setup.step.2 = Vérifier les fichiers
 round.setup.step.3 = Jurés
 round.setup.step.open = Ouvert aux jurés
 round.setup.step.done = fait
+round.setup.step.1.again = L’enregistrement recherche à nouveau les fichiers du tour ; vous les vérifiez ensuite à l’étape 2.
 round.setup.state.2 = En préparation – étape 2 sur 3 : vérifier les fichiers
 round.setup.state.3 = En préparation – étape 3 sur 3 : choisir les jurés
 round.setup.state.short.2 = Étape 2 sur 3 : vérifier les fichiers

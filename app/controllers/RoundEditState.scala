@@ -117,9 +117,20 @@ final case class RoundEditState(
   /** Distributed: running or stopped after its first distribution ([[SourcePreview.editable]]). */
   def distributed: Boolean = stored.exists(SourcePreview.editable)
 
+  /** Being set up, in steps that each own their settings (docs/plans/2026-12-02-setup-wizard-steps.md D1): a new
+    * round, a round held in review (not distributed yet: its jurors form distributes it, also while that job runs), or
+    * one [[reapply]] takes (a list round whose creation's fill failed). Its form is step 1's, "Which files": the name,
+    * the track and what decides the files; the rating, the jurors and the texts for the jurors (directions, coordinator
+    * note, deadline) are the jurors form's, step 3. It ends exactly when the round leaves review, distributed (D4: then
+    * the full form).
+    */
+  def settingUp: Boolean = isNew || reapply || stored.exists(_.inReview)
+
   // ── the locks, a setting each (or a group of settings changed together) ─────────────────────────
 
-  /** The name, the track label, the directions, the coordinator note and the deadline: saved any time. */
+  /** The name, the track label, the directions, the coordinator note and the deadline: saved any time (the texts on
+    * the jurors form while the round is [[settingUp]]).
+    */
   def details: SettingLock = Editable
 
   /** The file source and everything that chooses the files: previous rounds and their vote filters, the cut, the

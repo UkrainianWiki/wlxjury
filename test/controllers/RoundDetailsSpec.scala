@@ -17,8 +17,9 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** A round's directions for jurors, coordinator note and informational deadline (V119, round editing
-  * parity plan R2's first item): saved on the round form for a new round and for a distributed one
-  * while its jurors vote (the round stays open, its votes kept), each change in the round change log
+  * parity plan R2's first item): saved on the round form (also posted for a new round or a re-apply, as an older page
+  * posts them; a round being set up's form sets them on its jurors form, RoundSetupWizardSpec) and for a distributed
+  * one while its jurors vote (the round stays open, its votes kept), each change in the round change log
   * with who and the old and new values; kept by a client without the fields; limited (the texts'
   * length as a textarea counts it, line breaks normalized; the deadline a date in range), a refusal
   * saving nothing; refused, unchanged, to another contest's admin, an organizer, a juror, an inactive
@@ -205,7 +206,7 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be offered on the form with their limits and help links" in {
+    "be offered on a distributed round's form with their limits and help links, not on a new round's" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.binary.getId}", f.contest.getId)
@@ -218,9 +219,9 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
             endWith("/docs/user/round-create.md#a-round-directions")) and
           (doc.select("#coordinatorNote_field a[data-help-topic=coordinator-note]").size === 1) and
           (doc.select("#deadline_field a[data-help-topic=round-deadline]").size === 1) and
-          // the new-round form has them too
+          // a new round's are set on its jurors form, step 3 (the setup steps plan D2; RoundSetupWizardSpec)
           (page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}", f.contest.getId)
-            .getElementById("directions") must not(beNull))
+            .getElementById("directions") must beNull)
       }
     }
 

@@ -26,6 +26,14 @@
 @waiting = @{ state.waiting }
 @lockedCriteria = @{ edit.lockedCriteria }
 @nextStep = @{ state.nextStep }
+@* being set up (RoundEditState.settingUp; docs/plans/2026-12-02-setup-wizard-steps.md D1): a new round, one held in review
+   or one a re-apply takes. Its form is step 1, "Which files": the name, the track, the source, the filters, the upload
+   dates, the conflicts and extra files, all that decides its files. Not on it: the texts for the jurors (directions,
+   coordinator note, deadline), the rating (vote type, file score, worst mark, criteria), the jurors and the jurors per
+   file (the jurors form, step 3), the step-3 box with its Distribute, "Distribute new files" and its top-up, the Jurors
+   panel and the local image cache (a distributed round's). A save keeps the stored values of what it doesn't post (the
+   *Shown fields absent; the vote type posted hidden as stored) *@
+@setup = @{ edit.settingUp }
 @* where its jobs' Retry and Cancel return (views.ReturnTo): a refused save is rendered by POST /admin/rounds/save, so
    the form's GET URL (state.resolveUrl), else the Rounds page *@
 @formReturnTo = @{ views.ReturnTo.here(state.resolveUrl.getOrElse(routes.RoundController.rounds(contestId).url)) }
@@ -40,7 +48,7 @@
    once it is started, running or with a vote, as its save refuses any change (RoundCriterion.update), and
    any round's while criteria are turned off (services.CriteriaSwitch), whose save ignores posted ones
    (RoundEditState.lockedCriteria; RoundEditState.criteria says why);
-   `nextStep`: a round being set up, its next step (#186, round/nextStep.scala.html);
+   `nextStep`: a round being set up, its next step (#186): its step bar;
    `edit.rates`: the rating type of a round being set up can change (#184), its select as a new
    round's; else locked, with its reason;
    `resolveUrl`: the new-round form's URL with its token, which round-form-token.js puts in the
@@ -156,12 +164,17 @@
             }
 
             @* a round's setup in numbered steps (UI-path plan §4 step 1): a new round's form is step 1;
-               a round being set up shows its step bar and its current step here too *@
+               a round being set up shows its step bar here too, step 1 the page's, the steps it has passed ticked
+               (the bar says which step the round is at: no other line does, setup steps plan D3). Back at step 1
+               with its filters editable, what saving does: its files found again, step 2 again *@
             @if(newRound) {
                 @round.setupSteps(controllers.RoundNextStep.WhichFiles, None, mayAct = true, filter = roundsFilter)
             } else {
                 @for(step <- nextStep) {
                     @round.setupSteps(controllers.RoundNextStep.WhichFiles, Some(step), mayAct = true, filter = roundsFilter)
+                    @if(reapply) {
+                        <p class="form-text mb-3" id="round-setup-again">@Messages("round.setup.step.1.again")</p>
+                    }
                 }
             }
 
@@ -174,10 +187,6 @@
             @* a juror paused or resumed in the Jurors panel with a warning (RoundController.setRoundUser, DG10) *@
             @for(text <- flash.get(controllers.RoundController.WarningFlash)) {
                 <div class="alert alert-warning" role="status" id="flash-warning">@text</div>
-            }
-
-            @for(step <- nextStep) {
-                @round.nextStep(step, onReviewPage = false, mayAct = true, filter = roundsFilter)
             }
 
             @* refused to wait for another round's job (Q7): its live progress, outside the form *@
@@ -205,7 +214,8 @@
 
                 <div class="alert alert-info" role="status" id="round-draft-restored" hidden>@Messages("round.form.draft.restored")</div>
                 @round.edit.errorSummary(editRoundForm, controllers.RoundFormErrors.Shown(rounds = rounds.nonEmpty,
-                    regions = regions.nonEmpty, nominations = specialNominations.nonEmpty, unrated = unratedRound),
+                    regions = regions.nonEmpty, nominations = specialNominations.nonEmpty, unrated = unratedRound,
+                    setup = setup),
                     state.summaryHeading)
 
                 <fieldset>
@@ -247,21 +257,11 @@
                     <input type="hidden" name="trackShown" value="true" />
 
                     @* the round's directions for jurors, its coordinator note and its informational deadline
-                       (V119, round editing parity plan R2), for a new round and an existing one in any state,
-                       saved directly also while its jurors vote (Round.setDetails). Plain text, shown escaped
-                       with its line breaks; the native maxlength is the form's limit (Round.DetailsMaxLength,
-                       counted as the browser counts it); the deadline a date only, which blocks nothing. The
-                       hidden field says the form had them *@
-                    @bs.textarea(editRoundForm("directions"), Symbol("_label") -> Messages("round.directions.label"),
-                        Symbol("_help") -> Messages("round.directions.help", Round.DetailsMaxLength), Symbol("_helpTopic") -> "round-directions",
-                        Symbol("rows") -> 4)
-                    @bs.textarea(editRoundForm("coordinatorNote"), Symbol("_label") -> Messages("round.coordinator.note.label"),
-                        Symbol("_help") -> Messages("round.coordinator.note.help", Round.DetailsMaxLength), Symbol("_helpTopic") -> "coordinator-note",
-                        Symbol("rows") -> 3)
-                    @bs.inputType("date", editRoundForm("deadline"), Symbol("_label") -> Messages("round.deadline.field"),
-                        Symbol("_help") -> Messages("round.deadline.help"), Symbol("_helpTopic") -> "round-deadline",
-                        Symbol("min") -> controllers.EditRound.DeadlineMin.toString, Symbol("max") -> controllers.EditRound.DeadlineMax.toString)
-                    <input type="hidden" name="detailsShown" value="true" />
+                       (V119, round editing parity plan R2), saved directly also while its jurors vote
+                       (Round.setDetails); while the round is being set up, on its jurors form (step 3, D2) *@
+                    @if(!setup) {
+                        @round.edit.detailsFields(editRoundForm)
+                    }
 
                     @defining(!newRound) { noEdit =>
                     @* the source and the filters: editable for a new round and a re-apply (RoundEditState.filters) *@
@@ -319,10 +319,10 @@
                             }
                         }
 
-                        @* a new round has no jurors here: they are chosen on its jurors form (the maintainer's
-                           decision of 2026-11-16, RoundReviewController.jurors); an existing round's stay as
+                        @* a round being set up has no jurors here: they are chosen on its jurors form (the maintainer's
+                           decision of 2026-11-16, RoundReviewController.jurors); a distributed round's stay as
                            they are (hidden, read only) *@
-                        @if(!newRound) {
+                        @if(!setup) {
                         <div class="d-none">
                             @bs.select(
                                 editRoundForm("jurors"),
@@ -331,7 +331,7 @@
                         </div>
                         }
 
-                        @if(!newRound) {
+                        @if(!setup) {
                             @snippets.collapsible("jurors", "headingJurors", "collapseJurors") {
                                 @* loaded when the panel is opened (round-form.js) *@
                                 @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption)) {
@@ -346,7 +346,7 @@
                            juror of the round is told why not, F26, once: the reason beside the source says it for both,
                            round.own.votes.changes). The options reach the stored number, which a change of jurors per
                            file may have set to as many as the round's jurors *@
-                        @if(!newRound) {
+                        @if(!setup) {
                         @defining(editRoundForm("distribution").value.flatMap(v => scala.util.Try(v.toInt).toOption).getOrElse(0)) { stored =>
                         @bs.select(editRoundForm("distribution"),
                             Seq(("0", Messages("each.file.to.all.jurors"))) ++
@@ -361,13 +361,17 @@
                         }
                         }
 
-                        @if(newRound) {
-                            @* the rating is chosen on the jurors form (yes/no until then, or a prefilled round's) *@
+                        @if(setup) {
+                            @* the rating is chosen on the jurors form (yes/no until then, or a prefilled round's; a
+                               round being set up's as stored, which its save keeps) *@
                             <input type="hidden" id="voteType" name="voteType" value="@editRoundForm("voteType").value.getOrElse(controllers.RatingChoice.YesNo)" />
                             @for(max <- editRoundForm("maxRate").value) {
                                 <input type="hidden" id="maxRate" name="maxRate" value="@max" />
                             }
+                            @* a new round's file score; a stored round's kept, as without the select *@
+                            @if(newRound) {
                             <input type="hidden" name="averageRule" value="@editRoundForm("averageRule").value.getOrElse(org.intracer.wmua.AverageRule.Default.param)" />
+                            }
                         } else {
                         @* locked unless the round is being set up (#184), with its reason (RoundEditState.rates) *@
                         @* the box's prefill: 5, or the largest highest rate of the chosen previous rounds that are ratings *@
@@ -406,8 +410,11 @@
 
                         }
 
-                        @if(newRound) {
+                        @if(setup) {
                             <input type="hidden" name="halfStar" value="@editRoundForm("halfStar").value.getOrElse("false")" />
+                            @* a new round's prefilled criteria and worst mark (those of the contest's latest round); a
+                               stored round's kept, without `criteriaShown` and `worstMarkShown` *@
+                            @if(newRound) {
                             @* none while criteria are turned off (services.CriteriaSwitch) *@
                             @if(!edit.criteriaHidden) {
                             <input type="hidden" name="criteriaShown" value="true" />
@@ -417,6 +424,7 @@
                             }
                             <input type="hidden" name="worstMarkShown" value="true" />
                             <input type="hidden" name="worstMark" value="@editRoundForm("worstMark").value.getOrElse("false")" />
+                            }
                         } else {
                         @* a rated round's worst mark (rate -1, V92): off by default, editable on an existing
                            round; the hidden field says the form had the checkbox (an unchecked box sends
@@ -503,7 +511,7 @@
 
                         }
 
-                        @if(!newRound && !reapply) {
+                        @if(!setup) {
                             @bs.checkbox(field = editRoundForm("newImages"),
                                 Symbol("_label") -> Messages("distribute.new.files"),
                                 Symbol("_help") -> (if (numJurors == 0) Messages("round.new.files.locked") else ""), Symbol("_helpTopic") -> "distribute-new-files",
@@ -563,6 +571,8 @@
               ridStr <- editRoundForm("id").value;
               rid    <- scala.util.Try(ridStr.toLong).toOption
             ) {
+              @* the local image cache of a distributed round's files; a round being set up may still change them *@
+              @if(!setup) {
               <hr/>
               <h2 class="h4" id="@controllers.ImageController.RoundImageCacheSection">@Messages("local.image.cache") @snippets.helpLink("image-cache")</h2>
               <div id="round-cache-status" data-cache-status-url="@routes.ImageController.roundImageCacheStatus(cid, rid)"
@@ -574,6 +584,7 @@
 
               <script src="@routes.Assets.versioned("javascripts/cache-status.js")"></script>
               <script src="@routes.Assets.versioned("javascripts/async-form.js")"></script>
+              }
 
               <hr/>
               <h2 class="h4">@Messages("coi.files")</h2>

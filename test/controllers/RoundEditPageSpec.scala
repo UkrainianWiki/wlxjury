@@ -554,8 +554,9 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         doc.select("#round-filters-locked, #voteType_help, [data-wlx-locked], [id$=_locked]").size === 0
         lockedIn(doc, "#collapseImageFiltering") must beEmpty
         doc.getElementById("previousRound").hasAttr("disabled") must beFalse
-        (doc.getElementById("voteType").hasAttr("disabled") must beFalse) and
-          (doc.getElementById("maxRate").hasAttr("readonly") must beFalse)
+        // its rating is its jurors form's (step 3, the setup steps plan D1): posted hidden as stored, not locked here
+        (doc.select("select#voteType, #maxRate_field").size === 0) and
+          (doc.select("input[type=hidden]#voteType").attr("value") === "binary")
       }
     }
 

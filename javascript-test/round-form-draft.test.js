@@ -163,6 +163,21 @@ describe("the directions, coordinator note and deadline", () => {
         expect(saved.warn()).toBe(false);
     });
 
+    // a round being set up's form is step 1's (the setup steps plan D1): no texts for the jurors. A draft saved
+    // with them (a form of before, another tab) restores what the form has and leaves the rest
+    test("a draft with them restores on a form without them, the form's own fields only", () => {
+        const data = new Map();
+        const both = '<input name="name" value="Semi">' + fields;
+        const first = boot(form(both), data);
+        first.change('[name="name"]', "Semi renamed");
+        first.change('[name="directions"]', "Look for the light\nand the people");
+        const step1 = boot(form('<input name="name" value="Semi">'), data);
+        expect(step1.el('[name="name"]').value).toBe("Semi renamed");
+        expect(step1.el('[name="directions"]')).toBeNull();
+        expect(step1.el("#round-draft-restored").hidden).toBe(false);
+        expect(step1.warn()).toBe(true);
+    });
+
     test("an empty deadline restores as empty", () => {
         const data = new Map();
         const first = boot(form(fields), data);
