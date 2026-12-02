@@ -65,7 +65,16 @@ class UploadPeriodSpec extends PlaySpecification with PlayTestDb {
           (redirectLocation(saved) must beSome(endWith("#upload-period"))) and
           (after === ((Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)), "America/New_York"))) and
           (doc.select("#uploadFirstDay").attr("value") === "2026-05-01") and
-          (doc.select("#timezone").attr("value") === "America/New_York") and
+          // the timezone a select of the known ids, the stored one chosen, each with its offset and short
+          // names; no "Choose a timezone"; narrow, made searchable by select-search.js with the page's texts
+          (doc.select("select#timezone option[selected]").attr("value") === "America/New_York") and
+          (doc.select("select#timezone option[selected]").text must beMatching("""America/New_York \(UTC-0[45]:00, EST/EDT\)""")) and
+          (doc.select("select#timezone option[value='Europe/Kyiv']").text must startWith("Europe/Kyiv (UTC+0")) and
+          (doc.select("select#timezone option").size === org.intracer.wmua.UploadWindow.ZoneIds.size) and
+          (doc.select("select#timezone").hasAttr("required") must beTrue) and
+          (doc.select("select#timezone").hasClass("wlx-field-narrow") must beTrue) and
+          (doc.select("select#timezone").attr("data-select-search") === """{"noResults":"No matches"}""") and
+          (doc.select("script[src*='javascripts/select-search.js']").size === 1) and
           (doc.select("a.help-link[data-help-topic=contest-upload-period]").size === 1) and
           (cleared === SEE_OTHER) and (stored(f.contest) === ((None, None, "Europe/Kyiv")))
       }
@@ -85,6 +94,18 @@ class UploadPeriodSpec extends PlaySpecification with PlayTestDb {
           refused(period("20026-05-01", "2026-05-31"), "uploadFirstDay") and
           refused(period("2026-05-01", "2026-05-31", "+02:00"), "timezone") and
           refused(period("2026-05-01", "2026-05-31", "Kyiv"), "timezone") and
+          refused(period("2026-05-01", "2026-05-31", "Europe/Kyiv1111"), "timezone") and
+          refused(period("2026-05-01", "2026-05-31", ""), "timezone") and
+          // an old page's free text, refused: shown with "Choose a timezone" first and chosen, the error at it
+          {
+            val doc = Jsoup.parse(contentAsString(save(app, Some(f.admin), f.contest.getId,
+              period("2026-05-01", "2026-05-31", "Kyiv"): _*)))
+            val first = doc.select("select#timezone option").first()
+            (first.attr("value") === "") and (first.text === "Choose a timezone") and
+              (doc.select("select#timezone option[selected]").size === 0) and
+              (doc.select("select#timezone").attr("aria-describedby") must contain("timezone_error_0")) and
+              (doc.select("#timezone_error_0").text === "Choose a timezone from the list.")
+          } and
           (stored(f.contest) === ((None, None, "Europe/Kyiv")))
       }
     }
