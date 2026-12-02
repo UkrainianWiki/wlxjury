@@ -11,9 +11,10 @@ import scala.jdk.CollectionConverters._
 
 /** The tool's help links into the user guide (docs/plans/2026-11-26-help-links-and-guide-split.md
   * §4.2): every topic of [[HelpLinks]] points at a page of docs/user and an explicit `<a id>` in it
-  * (never a heading's slug, which changes with its words), has its link text in all four languages,
-  * and is placed in a template; the templates name only the table's topics; a link is pinned to the
-  * build's release tag, a snapshot's to master; and the link opens in a new tab with its mark and
+  * (never a heading's slug, which changes with its words), a field's topic at the paragraph that names
+  * its label (the help-link principle, docs/ui/practices.md §4.4), has its link text in all four
+  * languages, and is placed in a template; the templates name only the table's topics; a link is pinned
+  * to the build's release tag, a snapshot's to master; and the link opens in a new tab with its mark and
   * says, for screen readers, that the guide is in English.
   */
 class HelpLinksSpec extends Specification {
@@ -26,6 +27,28 @@ class HelpLinksSpec extends Specification {
   /** A page's explicit ids (`<a id="…">`). */
   private def ids(page: String): Set[String] =
     """<a id="([^"]+)"></a>""".r.findAllMatchIn(read(userDocs.resolve(page))).map(_.group(1)).toSet
+
+  private val IdTag = """<a id="[^"]+"></a>""".r
+
+  /** The guide's words for a topic: after its id (and any ids beside it, and a heading right after them), up to the
+    * next id or heading. */
+  private def paragraph(page: String, anchor: String): String = {
+    val text = read(userDocs.resolve(page))
+    val tag = s"""<a id="$anchor"></a>"""
+    val at = text.indexOf(tag)
+    if (at < 0) "" else {
+      val rest = text.substring(at + tag.length).replaceFirst("""^(?:\s*<a id="[^"]+"></a>)*\s*""", "")
+      val lines = rest.linesIterator.toSeq
+      val body = if (lines.headOption.exists(_.startsWith("#"))) lines.drop(1) else lines
+      body.indexWhere(l => l.trim.startsWith("#") || IdTag.findFirstIn(l).isDefined) match {
+        case -1 => body.mkString("\n")
+        case i =>
+          val last = body(i)
+          val before = if (last.trim.startsWith("#")) "" else IdTag.findFirstMatchIn(last).fold(last)(m => last.substring(0, m.start))
+          (body.take(i) :+ before).mkString("\n")
+      }
+    }
+  }
 
   private lazy val messages: Map[String, Map[String, String]] = langs.map { l =>
     l -> (parse(UrlMessageSource(Paths.get(s"conf/messages.$l").toUri.toURL), s"messages.$l") match {
@@ -52,7 +75,35 @@ class HelpLinksSpec extends Specification {
         else if (t.anchor.nonEmpty && !ids(t.page).contains(t.anchor)) Seq(s"$key: no <a id=\"${t.anchor}\"> in ${t.page}")
         else Nil
       }
-      (HelpLinks.topics.size must be_>=(40)) and (problems must beEmpty)
+      (HelpLinks.topics.size must be_>=(100)) and (problems must beEmpty)
+    }
+
+    "for a field, point at the paragraph that names its label" in {
+      // the label as the form shows it (messages.en, a pattern: '' is '), a trailing "(optional)" left out
+      // (Track label (optional) is explained as **Track label**); bold in the guide, also as a run-in heading
+      // ("**Also add these files to the contest's files.**")
+      val problems = HelpLinks.topics.toSeq.sortBy(_._1).flatMap { case (key, t) =>
+        t.label.toSeq.flatMap { labelKey =>
+          messages("en").get(labelKey) match {
+            case None => Seq(s"$key: no message $labelKey")
+            case Some(pattern) =>
+              val label = pattern.replace("''", "'").replaceAll("""\s*\(optional\)\s*$""", "")
+              val words = paragraph(t.page, t.anchor).replaceAll("""\s+""", " ")
+              if (words.contains(s"**$label**") || words.contains(s"**$label.**")) Nil
+              else Seq(s"$key: no **$label** after ${t.page}#${t.anchor}")
+          }
+        }
+      }
+      (HelpLinks.topics.values.count(_.label.isDefined) must be_>=(40)) and (problems must beEmpty)
+    }
+
+    "check the paragraph after the id, not the whole page" in {
+      // the anchor's own words: Vote type is after #a-rating-type, Jurors per file only before it
+      (paragraph("round-jurors.md", "a-rating-type") must contain("**Vote type**")) and
+        (paragraph("round-jurors.md", "a-rating-type") must not(contain("**Jurors per file**"))) and
+        // a heading right after the id is skipped, the next one ends it
+        (paragraph("rounds.md", "a-start-stop") must contain("**Active**")) and
+        (paragraph("rounds.md", "a-start-stop") must not(contain("What jurors see")))
     }
 
     "have their link texts, and the words about the guide's language, in every language" in {

@@ -74,7 +74,7 @@
        files' dispositions (its page lists them), any other round's by its latest fill *@
     @for(w <- r.round.uploadWindow) {
         <div id="round-review-upload" class="mb-2">
-            <p class="mb-1" id="round-review-upload-rule">@views.UploadDates.rule(Some(w))@snippets.helpLink("upload-dates")</p>
+            <p class="mb-1" id="round-review-upload-rule">@views.UploadDates.rule(Some(w))@snippets.helpLink("review-upload-dates")</p>
             @r.source.filter(_.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) match {
                 case Some(list) => {
                     @if(list.dated) {

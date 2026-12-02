@@ -653,10 +653,13 @@ div.thumb_small.wlx-thumb-failed img {
 .wlx-ext-tail { -webkit-user-select: none; user-select: none; }
 /* A help link into the user guide. */
 .help-link .bi-question-circle { font-size: .95em; }
-/* a help link: its gap from the text before it, the same everywhere (callers put no space before it; the word
+/* a help link: its tooltip the link's own words (data-tooltip), shown on hover and focus; its generated text with an
+   empty alternative (after a plain fallback for Firefox before 128), so that a screen reader doesn't read the name
+   twice: the link's visually hidden text already says it (Modern Web Guidance, accessible-generated-content).
+   Its gap from the text before it, the same everywhere (callers put no space before it; the word
    joiner just before it, outside the link, keeps it with the text's last word: snippets/helpLink) */
 .help-link { position: relative; margin-inline-start: .25em; }
-.help-link::after { content: attr(data-tooltip); display: none; position: absolute; z-index: 10; inset-block-start: 100%; inset-inline-start: 0; width: 16rem; padding: .35rem .5rem; border-radius: .25rem; background: var(--bs-body-color); color: var(--bs-body-bg); font-size: .875rem; font-weight: normal; white-space: normal; }
+.help-link::after { content: attr(data-tooltip); content: attr(data-tooltip) / ""; display: none; position: absolute; z-index: 10; inset-block-start: 100%; inset-inline-start: 0; width: 16rem; padding: .35rem .5rem; border-radius: .25rem; background: var(--bs-body-color); color: var(--bs-body-bg); font-size: .875rem; font-weight: normal; white-space: normal; }
 .help-link:hover::after, .help-link:focus-visible::after { display: block; }
 .navbar .help-link::after { inset-inline-start: auto; inset-inline-end: 0; }
 /* a disclosure (details) and its help icon: the icon right after the summary's text, open or closed (the maintainer,

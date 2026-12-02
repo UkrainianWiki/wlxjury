@@ -77,7 +77,7 @@
     @bs.select(
         editRoundForm("mediaType"),
         MediaType.mediaTypes.map(x => (x, Messages(x))),
-        Symbol("_label") -> Messages("media.type"),
+        Symbol("_label") -> Messages("media.type"), Symbol("_helpTopic") -> "media-type",
         Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
     )
 
@@ -145,14 +145,14 @@
         @bs.select(
             editRoundForm("regions"),
             regions.map { case (k, v) => (k, Messages(k)) }.toSeq.sortBy(_._1),
-            Symbol("_label") -> Messages("regions"),
+            Symbol("_label") -> Messages("regions"), Symbol("_helpTopic") -> "regions",
             Symbol("multiple") -> true,
             Symbol("disabled") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
         )
 
         @bs.text(
             editRoundForm("monumentIds"),
-            Symbol("_label") -> Messages("monument.ids.comma.separated"),
+            Symbol("_label") -> Messages("monument.ids.comma.separated"), Symbol("_helpTopic") -> "regions",
             Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
         )
     }
@@ -160,14 +160,14 @@
     @bs.select(
         editRoundForm("minMpx"),
         Seq("No", "1", "2", "3", "4").map(x => (x, Messages(x.toLowerCase))),
-        Symbol("_label") -> Messages("minimum.megapixels"),
+        Symbol("_label") -> Messages("minimum.megapixels"), Symbol("_helpTopic") -> "min-size",
         Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
     )
 
     @bs.select(
         editRoundForm("minSize"),
         Seq("No", "1", "2").map(x => (x, Messages(x.toLowerCase))),
-        Symbol("_label") -> Messages("minimum.megabytes"),
+        Symbol("_label") -> Messages("minimum.megabytes"), Symbol("_helpTopic") -> "min-size",
         Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
     )
 
@@ -175,7 +175,7 @@
         @bs.select(
             editRoundForm("specialNomination"),
             Seq(("no.filter", Messages("no.filter"))) ++ specialNominations.map(sn => (sn.name, Messages(sn.name))),
-            Symbol("_label") -> Messages("special.nomination"),
+            Symbol("_label") -> Messages("special.nomination"), Symbol("_helpTopic") -> "special-nomination",
             Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
         )
     }

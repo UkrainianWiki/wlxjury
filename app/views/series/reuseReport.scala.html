@@ -22,7 +22,7 @@
         <li class="breadcrumb-item"><a href="@routes.SeriesController.list()">@Messages("series.title")</a></li>
         <li class="breadcrumb-item active" aria-current="page">@Messages("reuse.title")</li>
     </ol></nav>
-    <h1 class="h3">@Messages("reuse.title")</h1>
+    <h1 class="h3">@Messages("reuse.title")@snippets.helpLink("reuse-check")</h1>
     <p class="text-body-secondary" id="reuse-help">@Messages("reuse.help")</p>
     @for(m <- flash.get("success")) {<div class="alert alert-success" role="status" id="reuse-flash">@m</div>}
     @for(m <- flash.get("error")) {<div class="alert alert-warning" role="alert" id="reuse-flash">@m</div>}

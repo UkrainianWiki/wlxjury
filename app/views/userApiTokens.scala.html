@@ -7,7 +7,7 @@
 @mainAdmin("api.tokens", user, user.getId) {
     <section class="card" id="user-api-tokens" aria-labelledby="user-api-tokens-title">
         <div class="card-body">
-            <h1 class="h5 card-title" id="user-api-tokens-title">@Messages("api.tokens.of", owner.fullname)</h1>
+            <h1 class="h5 card-title" id="user-api-tokens-title">@Messages("api.tokens.of", owner.fullname)@snippets.helpLink("api-tokens")</h1>
 
             @for(n <- flash.get("api-tokens-revoked").flatMap(_.toIntOption)) {
                 <div class="alert alert-info" role="status">@Messages("api.tokens.revoked.count", n)</div>

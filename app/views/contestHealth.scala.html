@@ -15,7 +15,7 @@
 @differences(check: ContestIdentity.SourceCheck) = {@if(check.mismatch) {@for(d <- check.differences) {<span class="badge text-bg-warning me-1 health-difference" data-difference="@d.toString">@Messages(d.key)</span>}}}
 
 @mainAdmin("health.title", user, user.getId, contestId = contest.id) {
-    <h1 class="h3">@Messages("health.title")</h1>
+    <h1 class="h3">@Messages("health.title")@snippets.helpLink("contest-health")</h1>
     @* the contest by name and year (and country unless it is of many): fullName's "in " has no
        country for an international contest *@
     <p class="text-body-secondary">@Messages("contest") <span id="health-identity">@ContestIdentity.describe(contest)</span>. @Messages("health.intro")</p>

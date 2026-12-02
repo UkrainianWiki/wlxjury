@@ -116,7 +116,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         Option(li.selectFirst("a")).map(_.attr("href")))
     }
 
-  private def text(e: Element): String = Option(e).fold("")(_.text)
+  /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
+  private def text(e: Element): String = views.HelpLinksCheck.visibleText(e)
 
   /** "created" or "ready" as a word: a round being set up is neither until it opens to jurors. */
   private val CreatedOrReady = "(?i).*\\b(created|ready)\\b.*"
@@ -130,7 +131,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         (form.select("#round-setup-steps").attr("data-page") === "1") and
           (steps(form) === Seq(("1", true, false, None), ("2", false, false, None), ("3", false, false, None),
             ("open", false, false, None))) and
-          (form.select("#round-setup-steps li").asScala.map(_.text).toSeq === Seq("1 Which files",
+          (form.select("#round-setup-steps li").asScala.map(text).toSeq === Seq("1 Which files",
             "2 Check the files", "3 Jurors", "Open to jurors")) and
           (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq("Save and find matching files")) and
           (text(form.selectFirst("#round-form-next-help")) === "The app picks the contest’s files that match these " +

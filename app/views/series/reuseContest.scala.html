@@ -21,7 +21,7 @@
         <li class="breadcrumb-item"><a href="@routes.ReuseReportController.list()">@Messages("reuse.title")</a></li>
         <li class="breadcrumb-item active" aria-current="page">@contest.fullName</li>
     </ol></nav>
-    <h1 class="h3">@Messages("reuse.contest.title") <span class="text-body-secondary">@contest.fullName #@contest.getId</span>
+    <h1 class="h3">@Messages("reuse.contest.title") <span class="text-body-secondary">@contest.fullName #@contest.getId</span>@snippets.helpLink("reuse-check")
         @if(contest.retired) {<span class="badge text-bg-secondary align-middle">@Messages("contest.retired")</span>}</h1>
     <p class="text-body-secondary" id="reuse-contest-help">@Messages("reuse.contest.help")</p>
 

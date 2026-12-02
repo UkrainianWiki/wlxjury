@@ -72,9 +72,13 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val review = roundDao.create(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
           status = Some(Round.Status.Paused)))
         val jurors = page(app, f.admin, s"/admin/rounds/${review.getId}/jurors")
-        (topics(doc) must containAllOf(Seq("create-round", "tracks", "choose-files", "categories", "top-files",
-          "rejection-filter", "leave-out-rounds", "add-files", "leave-out-conflicts"))) and
-          (topics(jurors) must containAllOf(Seq("score-rule", "worst-mark", "criteria"))) and
+        (topics(doc) must containAllOf(Seq("create-round", "setup-steps", "tracks", "choose-files", "categories", "top-files",
+          "rejection-filter", "leave-out-rounds", "add-files", "leave-out-conflicts", "previous-rounds", "selected-by",
+          "media-type", "min-size"))) and
+          (topics(jurors) must containAllOf(Seq("round-jurors", "rating-type", "score-rule", "worst-mark", "criteria"))) and
+          // the heading and the Jurors field to "Choosing the jurors", the vote type to the rating type
+          (jurors.select("h1 a.help-link").attr("data-help-topic") === "round-jurors") and
+          (jurors.select("#voteType_field a.help-link").attr("data-help-topic") === "rating-type") and
           // the field links in the fields' help, which describes the field
           (doc.select("#trackLabel_field a.help-link").attr("data-help-topic") === "tracks") and
           // the directions, the coordinator note and the deadline (V119), each to its own paragraph: on the jurors form
@@ -97,7 +101,9 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.round.getId}")
         // an existing round's heading opens "Changing a round" (round flow plan D2); the round's own pages (the review
         // page, the jurors per file change, F33) open in the same tab, the form's draft keeping its changes
-        (topics(doc) must containAllOf(Seq("edit-round", "distribute-new-files", "image-cache"))) and
+        (topics(doc) must containAllOf(Seq("edit-round", "distribute-new-files", "image-cache", "round-jurors",
+          "rating-type", "conflicts"))) and
+          (doc.select("#distribution_field a.help-link").attr("data-help-topic") === "distribution") and
           (topics(doc) must not(contain("image-check"))) and
           (topics(doc) must not(contain("create-round"))) and
           (doc.select("h1 a.help-link").attr("data-help-topic") === "edit-round") and
@@ -115,7 +121,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val org = page(app, f.organizer, s"/roundstat/${f.round.getId}")
         val admin = page(app, f.admin, s"/roundstat/${f.round.getId}")
         (topics(org) must contain("statistics")) and (topics(org) must not(contain("pause-juror"))) and
-          (topics(admin) must containAllOf(Seq("statistics", "pause-juror"))) and
+          (topics(admin) must containAllOf(Seq("statistics", "pause-juror", "score"))) and
+          // the page's help by its Round info button (it has no visible heading), no longer in the table's N column
+          (org.select("#round-stat-help a.help-link").attr("data-help-topic") === "statistics") and
+          (org.select("table a.help-link[data-help-topic=statistics]").size === 0) and
           linksRight(org) and linksRight(admin)
       }
     }
@@ -130,7 +139,7 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         (org.select("h1 a.help-link").attr("data-help-topic") === "round-info") and
           (topics(org) must containAllOf(Seq("round-info", "tracks", "round-directions", "coordinator-note", "round-deadline",
             "file-source", "categories", "leave-out-rounds", "upload-dates", "leave-out-conflicts", "score-rule",
-            "worst-mark", "criteria", "jurors-per-file"))) and
+            "worst-mark", "criteria", "jurors-per-file", "rating-type", "round-jurors"))) and
           // the name has none (D3's exception)
           (org.select("dt[data-field=name] a.help-link").size === 0) and
           (admin.select("dt[data-field=excludeCoi] a.help-link").attr("data-help-topic") === "leave-out-conflicts") and
@@ -158,6 +167,27 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         val doc = page(app, f.organizer, s"/gallery/round/${f.round.getId}/user/0/page/1")
         (topics(doc) === Seq("results")) and linksRight(doc)
+      }
+    }
+
+    "give the by-rate gallery and the file list their own sections" in {
+      testDbApp { app =>
+        val f = fixture()
+        val byRate = page(app, f.organizer, s"/byrate/round/${f.round.getId}/user/0/page/1")
+        val fileList = page(app, f.organizer, s"/filelist/round/${f.round.getId}/user/0/page/1")
+        (topics(byRate) === Seq("by-rate")) and (topics(fileList) === Seq("file-list-results")) and
+          linksRight(byRate) and linksRight(fileList)
+      }
+    }
+  }
+
+  "a round's Disqualified files page" should {
+    "link each of its parts" in {
+      testDbApp { app =>
+        val f = fixture()
+        val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/conflicts")
+        (topics(doc) must containAllOf(Seq("conflicts", "conflicts-in-round", "disqualified-files", "disqualify-history"))) and
+          linksRight(doc)
       }
     }
   }
@@ -194,8 +224,9 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val info = page(app, root, s"/admin/rounds/${f.round.getId}/info")
         (topics(contests) must contain("contest-settings")) and
           (info.select("#round-info-repair-heading a.help-link").attr("data-help-topic") === "image-check") and
-          (topics(series) must contain("root")) and
-          (topics(rounds) must containAllOf(Seq("image-check", "normalize-authors"))) and
+          (topics(series) must contain("manage-series")) and
+          (topics(rounds) must containAllOf(Seq("image-check", "normalize-authors", "rounds-list", "start-stop",
+            "distribution", "rating-type", "distribution-job"))) and
           linksRight(contests) and linksRight(series) and linksRight(rounds) and linksRight(info)
       }
     }
@@ -208,8 +239,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val admin = page(app, f.admin, s"/users/edit/${f.juror.getId}?contestId=${f.contest.getId}")
         val own = page(app, f.juror, s"/users/edit/${f.juror.getId}?contestId=${f.contest.getId}")
         val users = page(app, f.admin, s"/admin/users?contestId=${f.contest.getId}")
-        (topics(admin) must contain("edit-person")) and (topics(own) must beEmpty) and
-          (topics(users) must contain("add-person")) and linksRight(admin) and linksRight(users)
+        (topics(admin) must containAllOf(Seq("edit-person", "roles", "edit-send-invitation", "change-comment"))) and
+          (topics(own) must beEmpty) and
+          (topics(users) must containAllOf(Seq("add-person", "roles", "send-invitation", "find-account"))) and
+          linksRight(admin) and linksRight(users)
       }
     }
   }

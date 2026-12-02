@@ -20,7 +20,7 @@
         <li class="breadcrumb-item"><a href="@routes.SeriesController.seriesHome(series.id)">@Messages("series.of", series.name)</a></li>
         <li class="breadcrumb-item active" aria-current="page">@Messages("series.admin.add")</li>
     </ol></nav>
-    <h1 class="h3" id="series-grant-heading">@Messages("series.admin.add.of", grantee.fullname, series.name)</h1>
+    <h1 class="h3" id="series-grant-heading">@Messages("series.admin.add.of", grantee.fullname, series.name)@snippets.helpLink("series-admins")</h1>
     <p id="series-grant-account">@grantee.fullname @grantee.wikiAccount.fold("")(w => s"(User:$w)") <span class="text-body-secondary">#@grantee.getId</span></p>
 
     <form method="get" action="@routes.SeriesController.grantPage(series.id)" id="series-grant-year" class="row g-2 align-items-end">

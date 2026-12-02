@@ -158,7 +158,7 @@
                     @* "Also add these files to the contest's files" (V123, Q7a), read only for a list or Commons category
                        source: changed with the source, on the apply page of "Edit source and filters…" *@
                     @if(source.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) {
-                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@if(edit.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@fromForm(routes.RoundSourcePreviewController.edit(sourceRoundId).url)">@Messages("round.to.contest.state.change")</a>}</p>
+                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@snippets.helpLink("files-to-contest")@if(edit.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@fromForm(routes.RoundSourcePreviewController.edit(sourceRoundId).url)">@Messages("round.to.contest.state.change")</a>}</p>
                     }
                 }
             }
@@ -331,7 +331,7 @@
                         }
 
                         @if(!setup) {
-                            @snippets.collapsible("jurors", "headingJurors", "collapseJurors") {
+                            @snippets.collapsible("jurors", "headingJurors", "collapseJurors", helpTopic = Some("round-jurors")) {
                                 @* loaded when the panel is opened (round-form.js) *@
                                 @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption)) {
                                     <div id="round-stat-table" data-src="@fromForm(routes.RoundController.roundStatTable(rid).url)" data-error="@messages("round.stat.table.failed")">…</div>
@@ -350,7 +350,7 @@
                         @bs.select(editRoundForm("distribution"),
                             Seq(("0", Messages("each.file.to.all.jurors"))) ++
                                     (1 until math.max(numJurors, stored + 1)).map(x => (x.toString, Messages("each.file.to.i.juror.s", x))),
-                            Symbol("_label") -> Messages("file.distribution"),
+                            Symbol("_label") -> Messages("file.distribution"), Symbol("_helpTopic") -> "distribution",
                             Symbol("_help") -> (edit.jurorsPerFile match {
                                 case controllers.SettingLock.Elsewhere(_) => round.edit.quorumChange(editRoundForm("id").value, roundsFilter)
                                 case _ if edit.jurorsPerFileSaidBesideSource => ""
@@ -525,7 +525,7 @@
                             @for(n <- waiting) {
                                 @bs.checkbox(field = editRoundForm("topUpWaiting"),
                                     Symbol("_label") -> Messages("round.waiting.topup", n),
-                                    Symbol("_help") -> Messages("round.waiting.topup.help"))
+                                    Symbol("_help") -> Messages("round.waiting.topup.help"), Symbol("_helpTopic") -> "waiting-files")
                             }
                             @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption)) {
                                 <div class="row mb-3"><div class="offset-md-4 col-md-8">
@@ -592,7 +592,7 @@
               }
 
               <hr/>
-              <h2 class="h4">@Messages("coi.files")</h2>
+              <h2 class="h4">@Messages("coi.files")@snippets.helpLink("conflicts")</h2>
               @snippets.button(Call("GET", fromForm(routes.RoundConflictsController.page(rid).url + "#coi")), "coi.round.link")
             }
 }
