@@ -37,9 +37,10 @@
    `unratedRound`: an existing yes/no or comments-only round (by its stored rating, which the form
    doesn't change): its form has no criteria and no worst mark, nor their hidden `criteriaShown` and
    `worstMarkShown`, so a save leaves its stored ones as they are;
-   `lockedCriteria`: a rated round's stored criteria once it is started, running or with a vote
-   (RoundEditState.criteria): listed read only, without selects or `criteriaShown`, as its save
-   refuses any change (RoundCriterion.update);
+   `lockedCriteria`: a rated round's stored criteria listed read only, without selects or `criteriaShown`:
+   once it is started, running or with a vote, as its save refuses any change (RoundCriterion.update), and
+   any round's while criteria are turned off (services.CriteriaSwitch), whose save ignores posted ones
+   (RoundEditState.lockedCriteria; RoundEditState.criteria says why);
    `nextStep`: a round being set up, its next step (#186, round/nextStep.scala.html);
    `edit.rates`: the rating type of a round being set up can change (#184), its select as a new
    round's; else locked, with its reason;
@@ -358,7 +359,7 @@
                             .flatMap(_.trim.toLongOption).toSet) { chosen =>
                         @round.edit.ratingChoice(editRoundForm, edit.rates,
                             controllers.RatingChoice.prefill(rounds.filter(r => r.id.exists(chosen.contains))),
-                            controllers.RatingChoice.ratedMaxes(rounds))
+                            controllers.RatingChoice.ratedMaxes(rounds), Some(edit.voteType))
                         }
 
                         @* how a rated round scores its files (V90, AverageRule): editable on an existing

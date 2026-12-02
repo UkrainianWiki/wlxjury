@@ -4,7 +4,7 @@ import org.specs2.mutable.Specification
 import play.api.Configuration
 
 /** `rounds.criteria.enabled` (CriteriaSwitch): off when absent, as production's conf/application.conf sets it; a
-  * misspelt key under `rounds.criteria` or a value that is not a boolean fails the start instead of silently leaving
+  * misspelt key under `rounds.criteria` or a value that is not true or false (as HOCON reads it) fails the start instead of silently leaving
   * criteria off.
   */
 class CriteriaSwitchSpec extends Specification {
@@ -19,11 +19,13 @@ class CriteriaSwitchSpec extends Specification {
         (CriteriaSwitch.of(enabled = true).enabled must beTrue)
     }
 
-    "refuse a misspelt key and a value that is not a boolean" in {
+    "refuse a misspelt key and a value that is not true or false, taking HOCON's yes and off" in {
       (CriteriaSwitch.read(Configuration("rounds.criteria.enable" -> true)) must throwA[IllegalArgumentException]) and
         // Play reports a mistyped value as its configuration error (a RuntimeException), failing the start
         (CriteriaSwitch.read(Configuration(CriteriaSwitch.Key -> "yes please")) must throwA[RuntimeException]) and
-        (CriteriaSwitch.read(Configuration("rounds.criteria" -> true)) must throwA[RuntimeException])
+        (CriteriaSwitch.read(Configuration("rounds.criteria" -> true)) must throwA[RuntimeException]) and
+        (CriteriaSwitch.read(Configuration(CriteriaSwitch.Key -> "yes")) must beTrue) and
+        (CriteriaSwitch.read(Configuration(CriteriaSwitch.Key -> "off")) must beFalse)
     }
 
     "be off in the application's own configuration" in {

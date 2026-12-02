@@ -4,4 +4,4 @@ section: Features
 
 section: Operations
 
-- New setting `rounds.criteria.enabled` (default `false`): `true` offers criteria for new rounds again; another key under `rounds.criteria` or a value that is not a boolean fails the start (#290).
+- New setting `rounds.criteria.enabled` (default `false`): `true` offers criteria for new rounds again; another key under `rounds.criteria` or a value that is not true or false (HOCON also reads yes/no and on/off as true/false) fails the start (#290).

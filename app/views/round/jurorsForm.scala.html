@@ -120,7 +120,7 @@
                     }
                     @for(signature <- v.form("ratingSignature").value) { <input type="hidden" name="ratingSignature" value="@signature" /> }
                     @* the jurors form's own rule (RoundEditState.rates's comment), its reason the round form's (ratesReason) *@
-                    @views.html.round.edit.ratingChoice(v.form, v.ratesLock, v.ratePrefill)
+                    @views.html.round.edit.ratingChoice(v.form, v.ratesLock, v.ratePrefill, typeLock = Some(v.voteTypeLock))
                     @bs.select(v.form("averageRule"),
                         org.intracer.wmua.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),
                         Symbol("_label") -> Messages("round.average.rule"),
@@ -140,7 +140,7 @@
                     }
                     @* criteria turned off (services.CriteriaSwitch): no selects and no catalogue link; a round
                        that has criteria lists them read only, and Distribute keeps them *@
-                    @defining(v.form("criteria").indexes.flatMap(i => v.form(s"criteria[$i]").value).flatMap(_.toLongOption)) { stored =>
+                    @defining(v.storedCriteria) { stored =>
                     @if(v.ratesEditable && !v.criteriaEnabled && stored.nonEmpty) {
                         <div id="round-criteria">
                             @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = true, helpTopic = Some("criteria")) {

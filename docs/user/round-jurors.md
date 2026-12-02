@@ -38,7 +38,9 @@ places, the number in each country (region). Then:
   [statistics](statistics.md#o-statistics), which say how many files went to how many jurors.
 
 The rating settings start as the round was created: if the contest's latest round has criteria, with
-those criteria and its rating type, otherwise as **Yes/No**. **Criteria** and **Worst mark** show
+those criteria and its rating type, otherwise as **Yes/No** (while criteria are [turned
+off](scoring.md#a-criteria-off), a new round starts without them, and a round that has criteria keeps
+**Rating** as its vote type: only the highest rate can change). **Criteria** and **Worst mark** show
 only for a rated round: choosing **Yes/No** or **Comments only** hides them, and the round gets
 neither. The rating type and the criteria can change here until the round is distributed, unless a
 later round already takes its files; then the vote type and the highest rate are shown locked, the

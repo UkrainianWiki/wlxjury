@@ -154,6 +154,15 @@ final case class RoundEditState(
     if (isNew || ratesEditable) Editable
     else ratesReason(stored, ratesFacts.value) match { case (key, args) => Locked(key, args) }
 
+  /** The vote type alone (the highest rate following [[rates]]): [[rates]]'s lock; else, with criteria turned off, held
+    * at Rating for a rated round that has criteria (the maintainer's decision of 2026-12-01: its criteria can't be
+    * dropped by mistake, as none could be chosen again).
+    */
+  def voteType: SettingLock =
+    if (!rates.editable) rates
+    else if (criteriaOff && stored.exists(_.isRated) && criterionIds.value.nonEmpty) Locked(VoteTypeCriteriaKey)
+    else Editable
+
   /** A rated round's criteria: locked with criteria turned off, and once it is started. */
   def criteria: SettingLock =
     if (criteriaOff) Locked(CriteriaOffKey)
@@ -227,6 +236,7 @@ object RoundEditState {
     Seq(RatesLockedDistributedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedGivenKey, RatesLockedSetupKey)
   val CriteriaLockedKey = "criteria.locked"
   val CriteriaOffKey = "criteria.off"
+  val VoteTypeCriteriaKey = "round.vote.type.locked.criteria"
   val WorstMarkKey: String = EditRound.WorstMarkRatedOnly
   val CoiLockedKey = "round.half.applied.coi.locked"
   val QuorumLockedKey = "round.distribution.locked"
@@ -287,7 +297,7 @@ object RoundEditState {
   /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, FiltersSourceEditKey, FiltersSourceNoteKey, UploadLockedKey,
     RatesLockedDistributedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedGivenKey, RatesLockedSetupKey,
-    CriteriaLockedKey, CriteriaOffKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumChangeKey, OwnVotesKey,
+    CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumChangeKey, OwnVotesKey,
     ScoreRuleLockedKey)
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection
@@ -320,6 +330,12 @@ object RoundEditState {
       criteriaOff = !criteriaEnabled
     )
   }
+
+  /** With criteria turned off, a rated round that has criteria keeps Rating as its vote type ([[voteType]]): a save, a
+    * re-apply or Distribute ignores another vote type posted for it (its highest rate may still change).
+    */
+  def voteTypeHeld(stored: Round, criteriaEnabled: Boolean): Boolean =
+    !criteriaEnabled && stored.isRated && stored.hasCriteria
 
   /** Whether a save may change the stored round's rating type (#184): being set up, no later round taking its files.
     * The form's [[RoundEditState.ratesEditable]], read for one save, before its transaction (plain reads).

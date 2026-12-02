@@ -773,9 +773,12 @@ class RoundController @Inject() (
             // vote, no job; and no later round taking its files): `r` with it, a worst mark dropped if
             // it isn't a rated one; else `r` with the stored one (its select read only: as before, a
             // posted other one is ignored)
+            // With criteria turned off, a rated round with criteria keeps Rating (RoundEditState.voteTypeHeld): another
+            // vote type posted is ignored, a highest rate taken
             def withRating(stored: Round, r: Round): Round =
               if (round.rates == stored.rates ||
-                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)))
+                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)) ||
+                  (RoundEditState.voteTypeHeld(stored, criteriaSwitch.enabled) && !round.isRated))
                 r.copy(rates = stored.rates)
               else r.copy(rates = round.rates, worstMark = r.worstMark && round.isRated)
 

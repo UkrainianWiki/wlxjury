@@ -11,7 +11,8 @@ import javax.inject.{Inject, Singleton}
   * votes, results and history work as before. On: everything as before the switch.
   *
   * Read once at start (bound eagerly in [[modules.AppModule]]): a key of `rounds.criteria` other than `enabled` (a
-  * misspelling that would silently leave criteria off) or a value that is not a boolean fails the start.
+  * misspelling that would silently leave criteria off) or a value HOCON does not read as true or false (it reads
+  * yes/no and on/off as true/false) fails the start.
   */
 @Singleton
 class CriteriaSwitch @Inject() (config: Configuration) {

@@ -154,6 +154,20 @@ class RoundEditStateSpec extends Specification {
         (started.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (started.lockedCriteria must beSome(Seq(3L))) and
         (without.criteriaHidden must beTrue) and (fresh.criteriaHidden must beTrue) and (fresh.lockedCriteria must beNone)
     }
+
+    "with criteria turned off: hold a rated round with criteria at Rating, the rating's own lock first" in {
+      val setUp = rated.copy(distributing = true)
+      def state(r: Round, ids: Seq[Long], off: Boolean, reapply: Boolean = true) =
+        saved(r).copy(reapply = reapply, criteriaOff = off, criterionIds = RoundEditState.OnDemand.now(ids))
+      (state(setUp, Seq(3L), off = true).voteType must_== Locked(RoundEditState.VoteTypeCriteriaKey)) and
+        (state(setUp, Seq(3L), off = true).rates must_== Editable) and
+        (state(setUp, Nil, off = true).voteType must_== Editable) and
+        (state(setUp, Seq(3L), off = false).voteType must_== Editable) and
+        (state(rated, Seq(3L), off = true, reapply = false).voteType must_== state(rated, Seq(3L), off = true, reapply = false).rates) and
+        (RoundEditState.voteTypeHeld(setUp.copy(hasCriteria = true), criteriaEnabled = false) must beTrue) and
+        (RoundEditState.voteTypeHeld(setUp.copy(hasCriteria = true), criteriaEnabled = true) must beFalse) and
+        (RoundEditState.voteTypeHeld(binary.copy(hasCriteria = true), criteriaEnabled = false) must beFalse)
+    }
   }
 
   "the jurors per file of a distributed round" should {
