@@ -218,6 +218,10 @@
             </div>
         }
 
+        @* a preview that changes nothing: no apply, a line saying so (the maintainer, 2026-12-02) *@
+        @if(v.nothingChanges) {
+            <p class="alert alert-info" id="round-source-preview-nothing" role="status">@Messages("round.source.preview.nothing")</p>
+        }
         @for(form <- v.apply) {
             @views.html.round.applyForm(v, form)
         }

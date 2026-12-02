@@ -166,6 +166,11 @@ class RoundSourcePreviewController @Inject() (
                 Some(RoundMembershipHandler.VotedChoiceKey -> "voted")
               else None
             fieldRefusal match {
+              // nothing to apply: the preview changes neither the source, the filters, the "Also add" setting nor a
+              // file (the maintainer, 2026-12-02: an empty change could still be applied); refused before any field
+              case _ if changesNothing(job, round) =>
+                applyRefused(user, sessionUser, round, job, posted.refused(RoundSourcePreviewController.NothingKey, Nil, None),
+                  Conflict)
               case Some((key, name)) =>
                 applyRefused(user, sessionUser, round, job, posted.refused(key, Nil, Some(name)), BadRequest)
               case None if toContestUnconfirmed =>
@@ -184,6 +189,27 @@ class RoundSourcePreviewController @Inject() (
         }
       }
     }
+
+  /** A done preview that changes nothing: the same source (no new list version), no shown setting changed, the same
+    * "Also add these files to the contest's files", and no file added, removed (voted or not) or left out as a conflict
+    * of interest; the files only reported (deleted, disqualified, upload time not checked, exceptions) change nothing.
+    */
+  private def changesNothing(job: Job, round: Round): Boolean = job.isDone && {
+    val st = SourcePreview.stateOf(job)
+    val proposed = SourcePreview.proposedOf(job, round)
+    val base = SourcePreview.baseRoundOf(job, round).getOrElse(round)
+    val settingsSame = RoundChanges.diff(Some(RoundChanges.values(base, Nil)), RoundChanges.values(proposed, Nil))
+      .forall { case (field, _, _) => !SettingsShown.contains(field) }
+    // the same source; a round from before sources were recorded matches the proposed one (its files and filters
+    // decide, below); a new list version is a change
+    val baseMode = SourcePreview.baseOf(job).flatMap(_.sourceMode)
+    val sourceSame = (baseMode.isEmpty || baseMode == SourcePreview.sourceModeOf(job)) &&
+      RoundSourceSnapshot.proposedOf(job.id).isEmpty
+    val before = SourcePreview.baseToContestOf(job).getOrElse(round.alsoToContest)
+    val after = if (toContestOffered(job)) SourcePreview.toContestOf(job).fold(before)(_.on) else false
+    val filesSame = RoundSourcePreviewController.FileChanges.forall(c => st.diff.count(c) == 0)
+    settingsSame && sourceSame && before == after && filesSame
+  }
 
   // ── authorization and refusals ─────────────────────────────────────────────
 
@@ -517,6 +543,7 @@ class RoundSourcePreviewController @Inject() (
     val again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten
     val rounds = Round.findByContest(round.contestId)
     val proposed = SourcePreview.proposedOf(job, round)
+    val nothing = changesNothing(job, round)
     val tab = SourcePreview.Category.Tabs.find(_ == show).getOrElse(SourcePreview.Category.Tabs.head)
     val listed = st.diff.ids(tab)
     val pager = Pager(math.max(1, math.min(page, math.max(1, (listed.size + SourcePreview.PageSize - 1) / SourcePreview.PageSize))),
@@ -534,7 +561,8 @@ class RoundSourcePreviewController @Inject() (
       mayManage = mayApply,
       state = st,
       stale = stale,
-      apply = Option.when(offered && stale.isEmpty)(applyForm),
+      apply = Option.when(offered && stale.isEmpty && !nothing)(applyForm),
+      nothingChanges = nothing && applyJob.isEmpty,
       refusal = applyForm.error,
       halfApplied = halfApplied,
       again = again,
@@ -584,6 +612,13 @@ class RoundSourcePreviewController @Inject() (
 }
 
 object RoundSourcePreviewController {
+
+  /** The apply refused: the preview changes nothing ([[changesNothing]]). */
+  val NothingKey = "round.source.apply.nothing"
+
+  /** The preview's categories that change the round's files: added, removed (voted or not), left out as conflicts. */
+  val FileChanges: Seq[String] = Seq(SourcePreview.Category.Added, SourcePreview.Category.Unvoted,
+    SourcePreview.Category.Voted, SourcePreview.Category.Coi)
 
   /** The form's id in `form_refused` lines. */
   val FormId = "round_source"
@@ -835,6 +870,10 @@ final case class PreviewView(
     tasks: Map[Long, (Int, Int)],
     addedHow: Map[Long, String],
     againRefused: Boolean = false,
+    /** The preview changes nothing (its source, filters, "Also add" setting and files as the round has them):
+      * no apply, a line saying so ([[RoundSourcePreviewController.changesNothing]]).
+      */
+    nothingChanges: Boolean = false,
     toContest: Option[(Boolean, Boolean)] = None,
     votedAfter: Seq[org.intracer.wmua.Image] = Nil
 )
