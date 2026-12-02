@@ -36,6 +36,15 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   **Distribute new files** reads the category again, so files added to it on Commons since are
   taken; files that left it stay in the round. **Count new files** counts only the files of the last read of
   the category, so it may show fewer than **Distribute new files** then takes.
+
+  The category is read from Commons only at those moments: files added to it or removed from it
+  later don't change the round by themselves. They reach it when the category is read again:
+
+  | Read again by | Files that left the category | Files new in the category |
+  |---|---|---|
+  | **Re-apply filters**, before the round is distributed | taken out (extras and files you disqualified stay as they are) | added |
+  | **Distribute new files**, once it is distributed | stay in the round | added and given out |
+  | [**Edit source and filters…**](round-files-running.md#a-edit-source), once it is distributed | without votes: leave; voted: stay or are disqualified, as you choose | added |
 - **Previous round(s)** starts with the files of the earlier rounds you choose under it, with their
   vote filters and the cut (described below).
 - <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
