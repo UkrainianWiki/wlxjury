@@ -12,7 +12,7 @@
    action once the matching has ended. A round whose files have been given out (open or stopped, also long
    ago or never reviewed, RoundReview.distributed: the maintainer's decision of 2026-12-01): "its files (given
    out)", a notice at the top with "Open the round's statistics", and of the edits only "Edit source and
-   filters…" (no "Edit the round"). *@
+   filters…" (no "Edit round N"). *@
 <div id="round-review">
     @* a round being set up: step 2 of its setup (UI-path plan §4 step 1), its step bar and heading;
        once its matching has ended, "N files match (the contest has M)", by N's plural form (N may
@@ -20,7 +20,7 @@
     @r.nextStep match {
         case Some(step) => {
             @round.setupSteps(controllers.RoundNextStep.CheckFiles, Some(step), mayAct = r.mayEdit)
-            <h2 class="h4" id="round-review-title">@Messages("round.review.setup.title", r.round.number, r.round.description) @snippets.helpLink("review")</h2>
+            <h2 class="h4" id="round-review-title">@Messages("round.review.title", r.round.number, r.round.description) @snippets.helpLink("review")</h2>
         }
         case None if r.distributed => {
             <h2 class="h4" id="round-review-title">@Messages("round.review.given.out.title", r.round.number, r.round.description) @snippets.helpLink("review")</h2>
@@ -196,5 +196,5 @@
        changed by "Edit source and filters…" beside its source; the round form stays on the Rounds page. The links to
        the round's own pages carry this page as their way back (controllers.RoundOrigin; the page takes no filter) *@
     @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page *@
-    <p id="round-review-links"><a id="round-review-info" href="@routes.RoundInfoController.page(r.round.getId)">@Messages("round.info")</a>@if(r.mayEdit && !r.distributed) { · <a id="round-review-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = r.round.id, contestId = r.round.contestId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.edit")</a>}</p>
+    <p id="round-review-links"><a id="round-review-info" href="@routes.RoundInfoController.page(r.round.getId)">@Messages("round.info")</a>@if(r.mayEdit && !r.distributed) { · <a id="round-review-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = r.round.id, contestId = r.round.contestId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("edit.round.n", r.round.number)</a>}</p>
 </div>

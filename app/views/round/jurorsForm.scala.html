@@ -206,7 +206,7 @@
             }
 
             <p class="mt-3">
-                <a id="round-jurors-review" href="@routes.RoundReviewController.review(v.round.getId)">@Messages("round.jurors.review")</a>
+                <a id="round-jurors-review" href="@routes.RoundReviewController.review(v.round.getId)">@Messages("round.review")</a>
                 · <a id="round-jurors-rounds" href="@filter.addTo(routes.RoundController.rounds(Some(v.round.contestId)).url)">@Messages("rounds")</a>
             </p>
         </div>

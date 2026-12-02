@@ -7,7 +7,7 @@ files](round-files.md), its jurors in [A round's jurors](round-jurors.md).
 <a id="a-create-round"></a>
 ## Creating a round
 
-Press **Add round**. The page **Create round** has these parts, from the top:
+Press **Add round**. The page **Add round** has these parts, from the top:
 
 - **Round name (optional)**: a name for the round next to its number.
 - **Track label (optional)**: usually left empty; see [Tracks](tracks.md#a-tracks).
@@ -26,7 +26,7 @@ they are chosen with the jurors, on the round's jurors form (step 3, [Choosing t
 jurors](round-jurors.md#a-round-jurors)).
 
 A new round is set up in numbered steps, shown in a step bar at the top of each page:
-**1 Which files** (this form), **2 Check the matching files** (the round's review page),
+**1 Which files** (this form), **2 Check the files** (the round's review page, **Round files**),
 **3 Jurors** (its jurors form), then **Open to jurors**. The form has no jurors: nothing goes to
 the jurors until you choose them on the round's **jurors form** and distribute it
 ([Choosing the jurors](round-jurors.md#a-round-jurors)). The form ends with one button, **Save and find matching
@@ -142,7 +142,7 @@ round](round-files-running.md#a-edit-source); on a running or stopped round, the
 opens [their own page](round-jurors.md#a-jurors-per-file). To start over, create another round. The panel **Jurors** shows each
 juror's counts, as the [statistics page](statistics.md#o-statistics) does; pausing or resuming a juror
 there, and the pages its **Change…**, **Add juror…** and **Reassign files…** open, come back to the form.
-A round being set up links its review page from its step bar; another round, with **Review images**
+A round being set up links its review page from its step bar; another round, with **Round files**
 at the bottom of the form.
 
 **Cancel** leaves without saving anything, back to the page that opened the form.

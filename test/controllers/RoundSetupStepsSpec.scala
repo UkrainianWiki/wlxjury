@@ -16,7 +16,7 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** A round set up in numbered steps (UI-path plan §4 step 1, the maintainer's decision of
-  * 2026-11-25): 1 "Which files" (the round form) → 2 "Check the matching files" (the review page)
+  * 2026-11-25): 1 "Which files" (the round form) → 2 "Check the files" (the review page)
   * → 3 "Jurors" (the jurors form) → open to jurors.
   *  - the new-round form is step 1, with one button, "Save and find matching files", and its help;
   *  - the save lands on step 2 saying "Round N is saved. Step 2 of 3: …", its step bar there, its
@@ -131,7 +131,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (steps(form) === Seq(("1", true, false, None), ("2", false, false, None), ("3", false, false, None),
             ("open", false, false, None))) and
           (form.select("#round-setup-steps li").asScala.map(_.text).toSeq === Seq("1 Which files",
-            "2 Check the matching files", "3 Jurors", "Open to jurors")) and
+            "2 Check the files", "3 Jurors", "Open to jurors")) and
           (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq("Save and find matching files")) and
           (text(form.selectFirst("#round-form-next-help")) === "The app picks the contest’s files that match these " +
             "settings, for you to check. This can take a few minutes.")
@@ -160,7 +160,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           // step 1's form comes back here (round flow plan D1)
           (steps(review) === Seq(("1", false, true, Some(s"/admin/rounds/edit?id=$r&contestId=${contest.getId}&from=review")),
             ("2", true, true, None), ("3", false, false, Some(s"/admin/rounds/$r/jurors")), ("open", false, false, None))) and
-          (review.selectFirst("#round-review-title").ownText === "Round 1 (Final) – step 2 of 3: check the matching files") and
+          (review.selectFirst("#round-review-title").ownText === "Round 1 (Final): its files (before distribution)") and
           (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
           (review.select("#round-review-match").first().tagName === "h3") and
           (text(review.selectFirst("#round-review-match")) === "2 files match (the contest has 8)") and
@@ -195,7 +195,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (text(jurors.selectFirst("#round-jurors-title")) === "Round 1 (Semi) – step 3 of 3: jurors") and
           (jurors.select("#round-setup-steps").attr("data-page") === "3") and
           (steps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/review")) and
-          (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Setting up – step 2 of 3: check files") and
+          (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Setting up – step 2 of 3: check the files") and
           (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
           (status(refused) === SEE_OTHER) and (flash(refused).get("error") must beSome) and
           (Round.findById(r).get.inReview must beTrue) and (RoundUser.byRoundId(r) must beEmpty)
@@ -257,7 +257,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         (text(review.selectFirst("#round-review-match")) === "0 files match (the contest has 8)") and
           (review.select("button#round-next-distribute[disabled]").size === 1) and
-          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 2 of 3: check files · Check the files") and
+          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 2 of 3: check the files · Check the files") and
           (list.select(s"tr[data-round=$r] a.round-start-check-files").attr("href") === s"/admin/rounds/$r/review")
       }
     }
@@ -380,7 +380,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         (review(failed) === listed(failed)) and (listed(failed) === "Not started – its distribution failed") and
           (review(unfinished) === listed(unfinished)) and
           (review(opensItself) ===
-            "The images are being distributed to the jurors. The round opens to them when it has finished.") and
+            "The files are being distributed to the jurors. The round opens to them when it has finished.") and
           (text(jurors(failed).selectFirst("#round-jurors-state")) === listed(failed)) and
           (text(jurors(unfinished).selectFirst("#round-jurors-state")) === listed(unfinished)) and
           (jurors(unfinished).select("#round-jurors-filling, meta[http-equiv=refresh]").size === 0) and

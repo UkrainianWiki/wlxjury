@@ -183,6 +183,18 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
           (doc.select(s"a[href='/admin/rounds/$r/conflicts?from=form&type=rated']").size === 1)
       }
     }
+
+    "be named Edit round N, a new round's Add round, and link the review page as Round files [D4]" in {
+      testDbApp { app =>
+        val f = fixture()
+        val doc = page(app, f.admin, form(f))
+        val added = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.a.getId}")
+        (doc.select("h1").first.ownText === "Edit round 2") and
+          (doc.getElementById("round-review-link").text === "Round files") and
+          (added.select("h1").first.ownText === "Add round") and
+          (added.title must startWith("Add round"))
+      }
+    }
   }
 
   "the statistics [D1]" should {

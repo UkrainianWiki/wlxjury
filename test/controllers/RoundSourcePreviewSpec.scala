@@ -260,7 +260,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (shown.getElementById("round-source-preview-back-link").text === "Back to Round info") and
           (shown.select("a[href*=show=]").asScala.forall(_.attr("href").contains("from=info&status=active")) must beTrue) and
           (plain.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/review") and
-          (plain.getElementById("round-source-preview-back-link").text === "Back to the review page") and
+          (plain.getElementById("round-source-preview-back-link").text === "Back to Round files") and
           (bogus.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/review")
       }
     }

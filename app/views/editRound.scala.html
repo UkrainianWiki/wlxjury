@@ -115,7 +115,7 @@
     })("trackLabel")
 }
 
-@mainAdmin("edit.round", user, user.getId, contestId = contestId, head = formScripts) {
+@mainAdmin(if (newRound) "add.round" else "edit.round", user, user.getId, contestId = contestId, head = formScripts) {
     <script type="application/json" id="round-form-texts">{"multiSelect": @views.JsTexts.multiSelect, "distribution": @views.JsTexts(
         "all" -> Messages("each.file.to.all.jurors"),
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>
@@ -124,10 +124,10 @@
 
 
             @if(newRound) {
-                <h1 class="h3">@Messages("create.round") @snippets.helpLink("create-round")</h1>
+                <h1 class="h3">@Messages("add.round") @snippets.helpLink("create-round")</h1>
             } else {
                 @* an existing round's help: "Changing a round" (round flow plan D2) *@
-                <h1 class="h3">@Messages("edit.round") @snippets.helpLink("edit-round")</h1>
+                <h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse("")) @snippets.helpLink("edit-round")</h1>
                 @* its info page, the settings read only (round info plan Q5) *@
                 @for(rid <- editRoundForm("id").value.flatMap(_.toLongOption)) {
                     <p class="mb-2"><a id="round-form-info" href="@roundsFilter.addTo(routes.RoundInfoController.page(rid).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a></p>

@@ -527,6 +527,10 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           // the form's Cancel and Save back to the review page (D1)
           (review.select("#round-next-settings").attr("href") must contain(s"id=${round.getId}")) and
           (review.select("#round-next-settings").attr("href") must endWith("&from=review")) and
+          // round flow plan D4: the form is Edit round N, the review page's step and its button Check the files
+          (review.select("#round-next-settings").text === s"Edit round ${round.number}") and
+          (review.select("#round-next-files").text === "Check the files") and
+          (review.select("#round-review-title").first.ownText === s"Round ${round.number} (${round.description}): its files (before distribution)") and
           (organizer.select("#round-next-step-text").size === 1) and (organizer.select(".round-next-distribute").size === 0)
       }
     }

@@ -1,8 +1,8 @@
 @(step: controllers.RoundNextStep, onReviewPage: Boolean, mayAct: Boolean,
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default)(implicit messages: Messages)
 @* A round being set up (#186, controllers.RoundNextStep): jurors can't see it yet, and what to do
-   next, on its Edit page and its review page. For its admins (`mayAct`) the three actions: "Change
-   the settings" (the form; Edit round from the review page, which re-applies the filters while
+   next, on its Edit page and its review page. For its admins (`mayAct`) the three actions: "Edit
+   round N" (the form, from the review page, which re-applies the filters while
    in review), "Check the files" (the review page's list), "Distribute to jurors" (the jurors form,
    where they are chosen and the round distributed): the main action once the matching has
    finished, else disabled with its reason. Organizers see the line only. On Edit round, the round's
@@ -20,7 +20,7 @@
     @if(mayAct) {
     <div class="d-flex flex-wrap align-items-center gap-2" id="@if(onReviewPage) {round-review-distribute} else {round-next-actions}">
         @if(onReviewPage) {
-            <a class="btn btn-outline-secondary" id="round-next-settings" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = Some(roundId), contestId = step.round.contestId).url, controllers.RoundOrigin.Review, filter)">@Messages("round.next.settings")</a>
+            <a class="btn btn-outline-secondary" id="round-next-settings" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = Some(roundId), contestId = step.round.contestId).url, controllers.RoundOrigin.Review, filter)">@Messages("edit.round.n", step.round.number)</a>
             <a class="btn btn-outline-secondary" id="round-next-files" href="#round-review-tabs">@Messages("round.next.files")</a>
         }
         @if(step.distributeAllowed) {

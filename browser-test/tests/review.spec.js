@@ -3,11 +3,11 @@
 // §4 step 1, the maintainer's decision of 2026-11-25): the new-round form (step 1) has filters only and
 // one button, "Save and find matching files", which holds the round in review and lands on its review
 // page (step 2), "N files match (the contest has M)" once they are found; its "Distribute to jurors"
-// opens the round's jurors form (step 3), which refuses with no juror; Edit the round offers "Re-apply filters", whose narrower monument
+// opens the round's jurors form (step 3), which refuses with no juror; Edit round N offers "Re-apply filters", whose narrower monument
 // filter (ids separated by ", ") takes files out and the review page shows by how many; a comment in
 // the review's large view; two jurors picked, one per file, Distribute opens the round and lands on its
 // statistics with a notice of the files given out (the maintainer's decision of 2026-12-01); its review
-// page then says its files were given out, links the statistics and no longer offers Edit the round.
+// page then says its files were given out, links the statistics and no longer offers Edit round N.
 //
 // It writes to the shared fixture: two rounds per engine, named after it: one distributed to two of
 // the contest's jurors that no other test signs in as (server.json's jurors are the voting tests'),
@@ -94,9 +94,10 @@ test.describe('an admin', () => {
       await expect(page).toHaveURL((url) => url.pathname === jurorsPath);
       await expect(page.locator('#flash-error')).toContainText('has no jurors');
 
-      // 4. Edit the round: "Re-apply filters" with one monument
+      // 4. Edit round N (the links under the heading; the next step's box has one too): "Re-apply filters" with one monument
       await page.goto(reviewPath);
-      await page.getByRole('link', { name: 'Edit the round' }).click();
+      await expect(page.locator('#round-review-edit')).toHaveText(/^Edit round \d+$/);
+      await page.locator('#round-review-edit').click();
       await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
       const reapply = page.getByRole('button', { name: 'Re-apply filters' });
       await expect(reapply).toBeVisible();
@@ -146,7 +147,7 @@ test.describe('an admin', () => {
       await page.goto(reviewPath);
       await expect(page.locator('#round-review-title')).toContainText('its files (given out)');
       await expect(page.locator('#round-review-state')).toContainText('have been given out');
-      await expect(page.getByRole('link', { name: 'Edit the round' })).toHaveCount(0);
+      await expect(page.locator('#round-review-edit')).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
       await page.getByRole('link', { name: "Open the round's statistics" }).click();
       await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` && !url.search);
@@ -167,7 +168,7 @@ test.describe('an admin', () => {
       await expect(stale).toHaveText('');
       await receivers.first().uncheck();
       await expect(confirm).toBeDisabled();
-      await expect(stale).toContainText('Show what this does');
+      await expect(stale).toContainText('Preview the change');
       await expect(confirm).toHaveAttribute('aria-describedby', 'round-juror-reassign-stale');
       await receivers.first().check();
       await expect(confirm).toBeEnabled();

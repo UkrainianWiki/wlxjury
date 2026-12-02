@@ -226,9 +226,9 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         job(contest, reapplying, "queued", "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true,
           "reapply" -> true)
         val reapplyPage = page(app, "admin@example.com", s"/admin/rounds/${reapplying.getId}/review")
-        (review.selectFirst("#round-review-title").ownText === "Round 1 (Final): its images before distribution") and
+        (review.selectFirst("#round-review-title").ownText === "Round 1 (Final): its files (before distribution)") and
           (text(review.selectFirst("#round-review-state")) ===
-            "The images are being distributed to the jurors. The round opens to them when it has finished.") and
+            "The files are being distributed to the jurors. The round opens to them when it has finished.") and
           (review.select(".job-status").attr("data-done-url") === s"/roundstat/$r?distributed=$running") and
           (review.select("#round-review-distributed, #round-review-stats").size === 0) and
           (reapplyPage.select(".job-status").size === 1) and
@@ -251,7 +251,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
           val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
           val stat = page(app, "admin@example.com", s"/roundstat/$r?distributed=$jobId")
           (Round.findById(r).get.inReview must beTrue) and
-            (review.selectFirst("#round-review-title").ownText must contain("step 2 of 3")) and
+            (review.selectFirst("#round-review-title").ownText must endWith("its files (before distribution)")) and
             (review.select("#round-setup-steps").size === 1) and
             (review.select("a#round-review-distribute-link").size === 1) and
             (review.select("a#round-review-edit").size === 1) and
@@ -309,12 +309,12 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
 
   "a round in review" should {
 
-    "keep its review page: step 2, Edit the round, no given-out notice" in {
+    "keep its review page: step 2, Edit round N, no given-out notice" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest, "Semi")
         val review = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/review")
-        (review.selectFirst("#round-review-title").ownText === "Round 1 (Semi) – step 2 of 3: check the matching files") and
+        (review.selectFirst("#round-review-title").ownText === "Round 1 (Semi): its files (before distribution)") and
           (review.select("a#round-review-edit").size === 1) and
           (review.select("#round-review-distribute-link").size === 1) and
           (review.select("#round-review-distributed, #round-review-stats").size === 0)

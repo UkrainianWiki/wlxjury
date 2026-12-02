@@ -6,7 +6,7 @@ import services.jobs.Job
 
 /** The next step of a round being set up (#186, UI-path plan §0 row 7): saved, its matching files
   * being found or found, not yet distributed. Jurors can't see it yet. Shown on its Edit page and
-  * its review page with three actions: "Change the settings", "Check the files" and "Distribute
+  * its review page with three actions: "Edit round N", "Check the files" and "Distribute
   * to jurors", the last disabled with its reason ([[State.reasonKey]]) while the matching runs,
   * when no file matches, or when a re-apply didn't finish. The same states refuse Distribute
   * ([[RoundReviewController.distribute]], the jurors form), so the action is offered exactly when

@@ -104,3 +104,28 @@ once before the PR (the maintainer, 2026-12-02).
   the bottom, same tab); the next-step box keeps only **Distribute to jurors**. Reference links (criteria catalogue,
   guide) still open a new tab (`RoundCriteriaSpec`).
 - **Not done:** the changelog fragment (left to the PR).
+
+## 5. As built (D4, the names)
+
+- **Round files:** every link to the review page says **Round files** (`round.review`: the round form, Round info,
+  the statistics, the File list's lines page, the jurors form, the Rounds page's line of a round in review);
+  `round.back.review` is "Back to Round files". Setup step 2 and its next-step button (the Rounds page's Active
+  column, the statistics' and conflicts' setup line, the review page's own box) are **Check the files**, and the
+  step's state "Setting up – step 2 of 3: check the files".
+- **The heading:** "Round N (name): its files (before distribution)" for a round in review, also while it is being
+  set up (its step bar names the step: the heading no longer says "step 2 of 3"), and "… its files (given out)".
+- **Files, not images,** on the review page and the jurors form: their state lines, Distribute's help and
+  confirmation, the warnings of changed previous votes and of an unfinished re-apply (which now say "on the round's
+  form" for the old "(Edit the round)": `round.next.no.files` and `round.review.reapply.unfinished` are also shown
+  as a disabled button's reason, without the round's number). The Rounds page's start states and refusals
+  ("its images are being selected", …) and "Check round images" are left as they are.
+- **Edit round N:** every link to an existing round's form (`edit.round.n`: the review page's links and next-step
+  box, the Rounds page's button after a failed or cancelled re-apply, the setup line); the form's heading too, and a
+  new round's heading and page title **Add round** (`add.round`). Keys gone: `create.round`, `round.review.edit`,
+  `round.next.settings`, `round.jurors.review`, `round.review.setup.title`. The review page of a round being set up
+  has two links named **Edit round N** (its next-step box and the links under the heading), both to the form with
+  the review page as the way back.
+- **Preview the change:** Add juror, Reassign and jurors per file (`round.juror.add.show`,
+  `round.juror.reassign.show`, `round.quorum.show`); their "click … first" hints quote the button and follow.
+- Guide (`rounds.md`, `round-create.md`, `round-review.md`, `round-jurors.md`, `statistics.md`, `conflicts.md`),
+  specs and browser tests (`review.spec.js`, `organizer.spec.js`) follow; the guide's anchors are unchanged.

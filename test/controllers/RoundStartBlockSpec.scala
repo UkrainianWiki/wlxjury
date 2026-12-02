@@ -16,7 +16,7 @@ import scala.concurrent.Future
 /** A round not yet distributed to its jurors has no Start on the Rounds page: its state instead,
   * and, being set up (UI-path plan §4 step 1), its step's action: waiting in review with its files
   * matched, "Setting up – step 3 of 3: choose jurors" and a link to its jurors form, where it is
-  * distributed; with none matched or its files being matched, "… step 2 of 3: check files" and its
+  * distributed; with none matched or its files being matched, "… step 2 of 3: check the files" and its
   * review page. A start posted
   * anyway is refused with a message that says why (in review: not distributed; a job running:
   * being distributed or selected; a creation that didn't finish), and nothing changes. An open or
@@ -129,7 +129,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
 
         foreach(Seq(none -> "not.distributed", selecting -> "selecting")) { case (r, state) =>
           (hasStart(html, r) must beFalse) and
-            (stateOf(html, r) must beSome(state -> "Setting up – step 2 of 3: check files")) and
+            (stateOf(html, r) must beSome(state -> "Setting up – step 2 of 3: check the files")) and
             (check(r).attr("href") === s"/admin/rounds/${r.getId}/review") and (check(r).text() === "Check the files") and
             (row(html, r).select("a.round-start-distribute").isEmpty must beTrue) and
             (row(html, r).select(s"a[href='/admin/rounds/${r.getId}/review']").size() === 1)
@@ -307,7 +307,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
     val reapply = Seq[(String, play.api.libs.json.Json.JsValueWrapper)]("mode" -> RoundDistributionHandler.Mode.Fill,
       "distributeAfter" -> false, "fromReview" -> true, "reapply" -> true)
 
-    "show a failed or cancelled re-apply at step 2 with Change the settings, a failed or cancelled distribute at step 3 with Distribute (CodeRabbit #192)" in {
+    "show a failed or cancelled re-apply at step 2 with Edit round N, a failed or cancelled distribute at step 3 with Distribute (CodeRabbit #192)" in {
       testDbApp { implicit app =>
         val f = fixture()
         val failedReapply = inReview(f, 1)
@@ -338,6 +338,8 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
           (all.map(distribute) === Seq(false, true, false, true)) and
           (settings(failedReapply) must beSome(contain(s"/admin/rounds/edit?id=${failedReapply.getId}"))) and
           (settings(cancelledReapply) must beSome(contain(s"/admin/rounds/edit?id=${cancelledReapply.getId}"))) and
+          // round flow plan D4: the form's link names it, Edit round N
+          (row(html, failedReapply).selectFirst("a.round-start-settings").text === s"Edit round ${failedReapply.number}") and
           // a failed job's Retry in its row
           (row(html, failedReapply).select(".job-status[data-status=failed] form.job-retry").size === 1)
       }

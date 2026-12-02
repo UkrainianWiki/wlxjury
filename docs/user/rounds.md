@@ -64,7 +64,7 @@ distributed, the round is hidden from jurors.
 1. **Which files:** you fill in the round form and press **Save and find matching files**. The
    tool finds the contest's files that match the round's settings, in the background
    ([Creating a round](round-create.md#a-create-round)).
-2. **Check the matching files:** the round's review page shows them. If they aren't right, change
+2. **Check the files:** the round's review page, **Round files**, shows them. If they aren't right, change
    the settings on the round form and press **Re-apply filters** ([Reviewing a round's
    images](round-review.md#a-review)).
 3. **Jurors:** **Distribute to jurors** opens the round's jurors form. There you choose the
@@ -83,7 +83,7 @@ distributed, the round is hidden from jurors.
 
 Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number** and **Name**;
 its **Actions**, three buttons that open the round's [info page](#o-round-info) (an "i"), its
-statistics (a chart) and its form (a pencil, **Edit round**; their names show when you point at
+statistics (a chart) and its form (a pencil, **Edit round N**; their names show when you point at
 them); whether it is **Active** (started), with its Start or Stop button; the **Jurors per file**
 (**All jurors**, or a number of jurors); the **Rating type**; the number of **Images**; and the
 state of its distribution.
@@ -101,10 +101,10 @@ Under a round's name:
   [Deadline](round-create.md#a-round-deadline).
 
 A round that is still being set up has no Start button. Its **Active** column shows its step and
-the button for that step: **Setting up – step 2 of 3: check files** with **Check the files** (the
-review page), or **Setting up – step 3 of 3: choose jurors** with **Distribute to jurors** (the
+the button for that step: **Setting up – step 2 of 3: check the files** with **Check the files** (the
+review page, **Round files**), or **Setting up – step 3 of 3: choose jurors** with **Distribute to jurors** (the
 jurors form). A re-apply of its filters that failed or was cancelled shows that, with
-**Change the settings**. A round whose creation was cancelled or didn't finish says so, for
+**Edit round N** (the round form). A round whose creation was cancelled or didn't finish says so, for
 example **Not started – its creation didn't finish**, with what can be done next, such as **Find
 the matching files again** (see [The distribution of files](round-create.md#a-distribution)); one whose distribution failed shows **Not
 started – its distribution failed**, and its **Retry** is in the job's column.
@@ -158,7 +158,7 @@ statistics or review page; admins also
 from the round form. The contest's admins and organizers, and root, see it; jurors don't.
 
 At the top: the round's number and name, its type, whether it is **Active**, its track, and for a
-round being set up its step. **Statistics** and **Review images** open the round's other pages;
+round being set up its step. **Statistics** and **Round files** open the round's other pages;
 admins also have **Edit round N** (the round form).
 
 The settings are in groups, in the order of the round form:

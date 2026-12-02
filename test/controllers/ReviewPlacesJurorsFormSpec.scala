@@ -184,7 +184,7 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
         (admin must contain("id=\"round-jurors-form\"")) and (admin must contain("name=\"jurorsShown\"")) and
           (admin must contain("name=\"jury\" value=\"|\"")) and (admin must contain("id=\"jurors\"")) and
           (admin must contain(s"""<option value="${f.jurors.head.getId}" selected>""")) and
-          (admin must contain("""id="round-jurors-images">Images that passed the filters<span class="wlx-count"> 6</span>""")) and
+          (admin must contain("""id="round-jurors-images">Files that passed the filters<span class="wlx-count"> 6</span>""")) and
           (admin must contain("javascripts/round-form.js")) and
           (reviewAdmin must contain(s"""href="${jurorsForm(r)}"""")) and (reviewAdmin must not(contain("id=\"jurors\""))) and
           (reviewOrganizer must not(contain(jurorsForm(r)))) and

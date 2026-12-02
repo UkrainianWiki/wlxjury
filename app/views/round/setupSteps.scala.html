@@ -2,7 +2,7 @@
 @(page: Int, step: Option[RoundNextStep], mayAct: Boolean,
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default)(implicit messages: Messages)
 @* The step bar of a round being set up (UI-path plan §4 step 1, the maintainer's decision of
-   2026-11-25): 1 "Which files" (the round form) → 2 "Check the matching files" (its review page) →
+   2026-11-25): 1 "Which files" (the round form) → 2 "Check the files" (its review page, Round files) →
    3 "Jurors" (its jurors form, which distributes it) → open to jurors. `page`: the step of the page
    showing it (aria-current); `step`: the round being set up (None: a new round's form, nothing
    saved yet), its steps before its current one (RoundNextStep.step) marked done. For its admins

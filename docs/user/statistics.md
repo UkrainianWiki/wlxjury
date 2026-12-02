@@ -47,7 +47,7 @@ configured yet**.
 
 There is no **Rounds** or **Users** menu for you: those are the admins'. The admins create the
 rounds, give their files to the jurors, start them and stop them; a round being prepared is
-hidden from the jurors until all its files are given. Admins also have **Edit round** under the
+hidden from the jurors until all its files are given. Admins also have **Edit round N** under the
 row of rounds, which opens the round's form.
 
 <a id="o-statistics"></a>
@@ -104,11 +104,11 @@ Under the table:
   number of comments written in this round on its files. When the round's files also have
   comments from other rounds of the contest, **all rounds M** follows with all of them, and
   opens the report with **All rounds of the contest**;
-- for a round still being set up, its step, for example **Setting up – step 2 of 3: check files**,
+- for a round still being set up, its step, for example **Setting up – step 2 of 3: check the files**,
   with a link to that step: **Check the files** (its [review page](round-review.md#a-review)), or for
-  admins **Distribute to jurors** once its files are found (**Change the settings** after a re-apply
+  admins **Distribute to jurors** once its files are found (**Edit round N** after a re-apply
   of its filters failed or was cancelled); while a reviewed round's files are being given out to its
-  jurors, the link **Review images**. The review page shows the round's files as they will go to the jurors, by
+  jurors, the link **Round files**. The review page shows the round's files as they will go to the jurors, by
   status (in the round, deleted on Commons, disqualified), read only to organizers; an admin
   distributes them;
 - the link **Conflicts of interest of this round**, see [The conflicts page](conflicts.md#o-conflicts-page),

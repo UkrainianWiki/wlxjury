@@ -102,7 +102,7 @@ test.describe('an admin', () => {
 
   test('opens the new round form, whose fields follow the choices', { tag: '@A-01' }, async ({ page, fixture }) => {
     await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
-    await expect(page.getByRole('heading', { level: 1, name: 'Create round' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Add round' })).toBeVisible();
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('');
     await expect(page.getByLabel('Vote type')).toHaveCount(0);
     await expect(page.getByLabel('Highest rate')).toHaveCount(0);
