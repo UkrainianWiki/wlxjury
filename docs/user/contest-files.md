@@ -78,9 +78,11 @@ page.
 
 The **upload period** is the days on which the contest's files had to be first uploaded to Commons:
 a **First day** and a **Last day**, both included, and the contest's **Timezone**, in which the days
-start and end at midnight (for example `Europe/Kyiv`, the default; the box suggests the names). Fill
-both days, or leave both empty for no period; the last day can't be before the first. **Save upload
-period** saves them.
+start and end at midnight (`Europe/Kyiv` by default). The timezone is chosen from a list of the
+timezone names, each with its current offset from UTC and its abbreviations, such as
+`Europe/Kyiv (UTC+02:00, EET/EEST)`: type a city, an offset or an abbreviation (`Kyiv`, `+02`,
+`EEST`) to find it. Fill both days, or leave both empty for no period; the last day can't be before
+the first. **Save upload period** saves them.
 
 A round uses the period only when its [Upload dates](round-files.md#a-upload-dates) are set to
 **Use contest upload dates**, and takes it when the round is saved. Changing the period or the
