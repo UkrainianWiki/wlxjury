@@ -50,7 +50,7 @@ class CollapsibleIndicatorViewSpec extends Specification {
         (toggle.hasClass("wlx-card-toggle") must beTrue) and (chevron(toggle) must beTrue) and
         (toggle.text === "round.filters") and
         // the help icon right after the title; the rest of the header a mouse-only toggle (2026-12-02)
-        (header.select("h2 > a.wlx-card-toggle + a.help-link + span.wlx-card-toggle-rest[data-bs-toggle=collapse]").size === 1) and
+        (header.select("h2 > a.wlx-card-toggle + span.wlx-help-joiner + a.help-link + span.wlx-card-toggle-rest[data-bs-toggle=collapse]").size === 1) and
         (header.selectFirst("span.wlx-card-toggle-rest").attr("aria-hidden") === "true") and
         (header.selectFirst("span.wlx-card-toggle-rest").attr("data-bs-target") === "#collapseX")
     }

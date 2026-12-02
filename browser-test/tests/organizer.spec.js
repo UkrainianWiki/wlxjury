@@ -33,8 +33,9 @@ test.describe('an admin', () => {
   test('opens a round\'s form from the rounds list, with its jurors\' table', { tag: '@A-02' }, async ({ page, fixture }) => {
     await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Contest');
-    // the row's pencil button, named for the round (the number is plain text since 2026-12-01)
-    await page.getByRole('row', { name: /Yes\/No Round/ }).getByRole('link', { name: 'Edit round 1', exact: true }).click();
+    // the row's pencil button, named for the round by its name in quotes (views.RoundLabel, 2026-12-02; the number
+    // is plain text since 2026-12-01)
+    await page.getByRole('row', { name: /Yes\/No Round/ }).getByRole('link', { name: 'Edit round “Yes/No Round”', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
 

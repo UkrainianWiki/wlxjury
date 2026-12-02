@@ -28,7 +28,7 @@ class HeadingsViewSpec extends PlaySpecification {
   private def h1s(html: String): Seq[(String, String)] =
     Jsoup.parse(html).select("h1").asScala.toSeq.map { h =>
       val heading = h.clone()
-      heading.select("a.help-link").remove()
+      heading.select("span.wlx-help-joiner, a.help-link").remove()
       heading.className -> heading.text
     }
 
