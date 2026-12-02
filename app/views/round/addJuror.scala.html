@@ -42,7 +42,7 @@
 @mainAdmin("round.juror.add.title", user, user.getId, contestId = Some(round.contestId), head = scripts) {
     <div class="row">
         <div class="col-md-10">
-            <h1 class="h3">@Messages("round.juror.add.title.of", views.RoundLabel.of(round)) @snippets.helpLink("add-juror")</h1>
+            <h1 class="h3">@Messages("round.juror.add.title.of", views.RoundLabel.of(round))@snippets.helpLink("add-juror")</h1>
             <p>@Messages("round.juror.add.help")</p>
 
             @for(text <- notice) {

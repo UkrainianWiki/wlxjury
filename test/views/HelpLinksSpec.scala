@@ -103,7 +103,9 @@ class HelpLinksSpec extends Specification {
         (ExternalLinksCheck.marked(a) must beTrue) and
         (a.select("i.bi-question-circle[aria-hidden=true]").size === 1) and
         (a.attr("data-tooltip") === "More about the file score") and
-        (ExternalLinksCheck.ownText(a) === "More about the file score (guide in English)") and
+        // its text after the word joiner that keeps it with the text before it (2026-12-02)
+        (a.text.startsWith("\u2060") must beTrue) and
+        (ExternalLinksCheck.ownText(a).stripPrefix("\u2060") === "More about the file score (guide in English)") and
         (a.select(".visually-hidden .visually-hidden").asScala.map(_.text).toSeq === Seq("(guide in English)", "(opens in a new tab)"))
     }
 

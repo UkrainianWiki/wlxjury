@@ -163,7 +163,7 @@
            the entries above *@
         @if(settingChanges.nonEmpty) {
             <div id="round-setting-changes">
-                <p class="mb-1">@Messages("round.changes") @snippets.helpLink("round-changes")</p>
+                <p class="mb-1">@Messages("round.changes")@snippets.helpLink("round-changes")</p>
                 <ul class="small">
                 @for((c, name) <- settingChanges) {
                     <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages(views.RoundChangeText.headKey(c), views.RoundChangeText.number(c), name)@if(views.RoundChangeText.items(c).nonEmpty) {: @roundChangeItems(c)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</li>

@@ -5,4 +5,4 @@
    form's other links to the round's own pages (round flow plan D2): the form's draft keeps its unsaved changes and
    asks before leaving (round-form-draft.js); the page's Back and its success come back to the form
    (controllers.RoundOrigin), with the Rounds page's filter *@
-@for(rid <- roundId.flatMap(v => scala.util.Try(v.toLong).toOption)) {@messages("round.distribution.change") <a href="@controllers.RoundOrigin.link(controllers.routes.RoundQuorumController.page(rid, None).url, controllers.RoundOrigin.Form, filter)" id="round-quorum-form-link">@messages("round.quorum.change")</a> @snippets.helpLink("jurors-per-file")}
+@for(rid <- roundId.flatMap(v => scala.util.Try(v.toLong).toOption)) {@messages("round.distribution.change") <a href="@controllers.RoundOrigin.link(controllers.routes.RoundQuorumController.page(rid, None).url, controllers.RoundOrigin.Form, filter)" id="round-quorum-form-link">@messages("round.quorum.change")</a>@snippets.helpLink("jurors-per-file")}

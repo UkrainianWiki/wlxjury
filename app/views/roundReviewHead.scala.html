@@ -20,10 +20,10 @@
     @r.nextStep match {
         case Some(step) => {
             @round.setupSteps(controllers.RoundNextStep.CheckFiles, Some(step), mayAct = r.mayEdit)
-            <h2 class="h4" id="round-review-title">@Messages("round.review.title", views.RoundLabel.of(r.round)) @snippets.helpLink("review")</h2>
+            <h2 class="h4" id="round-review-title">@Messages("round.review.title", views.RoundLabel.of(r.round))@snippets.helpLink("review")</h2>
         }
         case None if r.distributed => {
-            <h2 class="h4" id="round-review-title">@Messages("round.review.given.out.title", views.RoundLabel.of(r.round)) @snippets.helpLink("review")</h2>
+            <h2 class="h4" id="round-review-title">@Messages("round.review.given.out.title", views.RoundLabel.of(r.round))@snippets.helpLink("review")</h2>
             <div class="alert alert-success d-flex flex-wrap align-items-center gap-2" id="round-review-distributed">
                 <span id="round-review-state">@Messages("round.review.distributed")</span>
                 @if(r.mayViewStats) {
@@ -32,7 +32,7 @@
             </div>
         }
         case None => {
-            <h2 class="h4" id="round-review-title">@Messages("round.review.title", views.RoundLabel.of(r.round)) @snippets.helpLink("review")</h2>
+            <h2 class="h4" id="round-review-title">@Messages("round.review.title", views.RoundLabel.of(r.round))@snippets.helpLink("review")</h2>
         }
     }
     @snippets.roundLinks(r.links)
@@ -74,7 +74,7 @@
        files' dispositions (its page lists them), any other round's by its latest fill *@
     @for(w <- r.round.uploadWindow) {
         <div id="round-review-upload" class="mb-2">
-            <p class="mb-1" id="round-review-upload-rule">@views.UploadDates.rule(Some(w)) @snippets.helpLink("upload-dates")</p>
+            <p class="mb-1" id="round-review-upload-rule">@views.UploadDates.rule(Some(w))@snippets.helpLink("upload-dates")</p>
             @r.source.filter(_.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) match {
                 case Some(list) => {
                     @if(list.dated) {
@@ -133,7 +133,7 @@
         @* R6a: its files as CSV (page ids, titles, a filename column to upload as a list, how added, source,
        disqualification); no votes *@
     @if(r.entriesOffered) {
-    <p class="mb-1"><a id="round-review-entries" href="@routes.RoundSourceController.entries(r.round.getId)" download>@Messages("round.entries.download")</a> @snippets.helpLink("round-entries")</p>
+    <p class="mb-1"><a id="round-review-entries" href="@routes.RoundSourceController.entries(r.round.getId)" download>@Messages("round.entries.download")</a>@snippets.helpLink("round-entries")</p>
     }
         <ul class="list-unstyled mb-2" id="round-review-added">
     @for(how <- RoundImageJdbc.AddedHow.All; n <- r.addedHow.get(how) if n > 0) {

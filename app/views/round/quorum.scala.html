@@ -38,7 +38,7 @@
 @mainAdmin("round.quorum.title", user, user.getId, contestId = Some(round.contestId), head = scripts) {
     <div class="row">
         <div class="col-md-10">
-            <h1 class="h3">@Messages("round.quorum.title.of", views.RoundLabel.of(round)) @snippets.helpLink("jurors-per-file")</h1>
+            <h1 class="h3">@Messages("round.quorum.title.of", views.RoundLabel.of(round))@snippets.helpLink("jurors-per-file")</h1>
             <p>@Messages("round.quorum.help")</p>
 
             @for(text <- notice) {

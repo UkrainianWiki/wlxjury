@@ -123,10 +123,10 @@
 
 
             @if(newRound) {
-                <h1 class="h3">@Messages("add.round") @snippets.helpLink("create-round")</h1>
+                <h1 class="h3">@Messages("add.round")@snippets.helpLink("create-round")</h1>
             } else {
                 @* an existing round's help: "Changing a round" (round flow plan D2) *@
-                <h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse("")) @snippets.helpLink("edit-round")</h1>
+                <h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse(""))@snippets.helpLink("edit-round")</h1>
                 @* its info page, the settings read only (round info plan Q5) *@
                 @for(rid <- editRoundForm("id").value.flatMap(_.toLongOption)) {
                     <p class="mb-2"><a id="round-form-info" href="@roundsFilter.addTo(routes.RoundInfoController.page(rid).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a></p>
@@ -533,7 +533,8 @@
                 @if(newRound) {
                     <p class="form-text" id="round-form-next-help">@Messages("round.form.save.find.help")</p>
                 }
-                <div class="form-actions mt-2">
+                @* one width for its buttons, the widest's (main.css, .form-actions-equal) *@
+                <div class="form-actions form-actions-equal mt-2">
                     @if(newRound) {
                         <button type="submit" class="btn btn-primary form-action-wide me-2" id="round-form-save-find">@Messages("round.form.save.find")</button>
                     } else {
@@ -541,7 +542,7 @@
                     }
                     <a id="round-form-cancel" class="btn btn-outline-secondary form-action-wide" href="@cancelUrl">@Messages("cancel")</a>
                     @for(url <- resetUrl) {
-                        <button type="button" class="btn btn-outline-secondary" id="round-form-reset" hidden
+                        <button type="button" class="btn btn-outline-secondary form-action-wide" id="round-form-reset" hidden
                                 data-reset-url="@url" data-reset-confirm="@Messages("round.form.draft.reset.confirm")">@Messages("round.form.draft.reset")</button>
                     }
                     @* its review page, in the same tab (round flow plan D2); one link to it: a round being set up has it
@@ -564,7 +565,7 @@
               rid    <- scala.util.Try(ridStr.toLong).toOption
             ) {
               <hr/>
-              <h2 class="h4" id="@controllers.ImageController.RoundImageCacheSection">@Messages("local.image.cache") @snippets.helpLink("image-cache")</h2>
+              <h2 class="h4" id="@controllers.ImageController.RoundImageCacheSection">@Messages("local.image.cache")@snippets.helpLink("image-cache")</h2>
               <div id="round-cache-status" data-cache-status-url="@routes.ImageController.roundImageCacheStatus(cid, rid)"
                    data-text-all-cached="@Messages("image.cache.all.cached", "{0}", "{1}")"
                    data-text-nothing="@Messages("image.cache.nothing", "{0}")"
