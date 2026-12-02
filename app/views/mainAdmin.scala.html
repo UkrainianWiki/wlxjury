@@ -31,8 +31,10 @@
         @accountNoticeBar(user)
 
         @* admin pages and their tables: up to the xxl container's width; forms narrow
-           themselves with their own columns *@
-        <div class="container-xxl">
+           themselves with their own columns. Room after the page's last element (a form's buttons, a table),
+           so that a page taller than the window never ends flush with its bottom edge (the maintainer,
+           2026-12-02: the round form's buttons lost their space once a source's panel made it longer) *@
+        <div class="container-xxl pb-4">
 
         @content
 
