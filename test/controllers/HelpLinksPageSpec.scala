@@ -146,7 +146,7 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         val doc = page(app, f.juror, s"/gallery/round/${f.round.getId}/user/${f.juror.getId}/page/1")
         (topics(doc) === Seq("guide")) and
-          (doc.select("#nav-help a.help-link").text.stripPrefix("\u2060") must startWith("Help")) and
+          (doc.select("#nav-help a.help-link").text must startWith("Help")) and
           (doc.select("#nav-help a.help-link").attr("href") must endWith("/docs/user/juror-guide.md")) and
           linksRight(doc)
       }

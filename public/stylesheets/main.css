@@ -653,8 +653,8 @@ div.thumb_small.wlx-thumb-failed img {
 .wlx-ext-tail { -webkit-user-select: none; user-select: none; }
 /* A help link into the user guide. */
 .help-link .bi-question-circle { font-size: .95em; }
-/* a help link: its gap from the text before it, the same everywhere (callers put no space before it; its word
-   joiner keeps it with the text's last word: snippets/helpLink) */
+/* a help link: its gap from the text before it, the same everywhere (callers put no space before it; the word
+   joiner just before it, outside the link, keeps it with the text's last word: snippets/helpLink) */
 .help-link { position: relative; margin-inline-start: .25em; }
 .help-link::after { content: attr(data-tooltip); display: none; position: absolute; z-index: 10; inset-block-start: 100%; inset-inline-start: 0; width: 16rem; padding: .35rem .5rem; border-radius: .25rem; background: var(--bs-body-color); color: var(--bs-body-bg); font-size: .875rem; font-weight: normal; white-space: normal; }
 .help-link:hover::after, .help-link:focus-visible::after { display: block; }

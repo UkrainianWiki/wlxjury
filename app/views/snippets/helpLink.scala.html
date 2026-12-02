@@ -6,6 +6,7 @@
    that leaves the tool with its " (opens in a new tab)" (views.HelpLinks.content). A key not in the
    table renders nothing (HelpLinksSpec fails on it, never a page). No white space around it: a caller puts none
    before it either; its gap from the text before is its own margin (main.css, .help-link), the same everywhere, and
-   a word joiner (U+2060) first in it keeps it on the line of the text's last word, never alone on a line (the
-   maintainer, 2026-12-02) *@
-@for(url <- views.HelpLinks.url(key)) {<a class="help-link" href="@url" target="_blank" rel="noopener noreferrer" data-help-topic="@key" data-tooltip="@messages(views.HelpLinks.messageKey(key))">&#8288;<i class="bi bi-question-circle" aria-hidden="true"></i><span class="visually-hidden">@views.HelpLinks.content(key, url)</span></a>}
+   a word joiner (U+2060) just before it keeps it on the line of the text's last word, never alone on a line (the
+   maintainer, 2026-12-02). The joiner is outside the link, hidden from screen readers, so the link's text and
+   accessible name start with its own words *@
+@for(url <- views.HelpLinks.url(key)) {<span class="wlx-help-joiner" aria-hidden="true">&#8288;</span><a class="help-link" href="@url" target="_blank" rel="noopener noreferrer" data-help-topic="@key" data-tooltip="@messages(views.HelpLinks.messageKey(key))"><i class="bi bi-question-circle" aria-hidden="true"></i><span class="visually-hidden">@views.HelpLinks.content(key, url)</span></a>}
