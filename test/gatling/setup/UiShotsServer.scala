@@ -635,7 +635,10 @@ object UiShotsServer {
     *    held by a `round_rebalance` job row that no scheduler claims (its lease renewed ten years ahead);
     *  - F7: a few comments by two jurors on two of the juror's yes/no files past the first page of the gallery
     *    (the top of the galleries' shots shows none of them), for the comments report and the Comments menu.
-    * F4 and F5 (a preview with its apply form) are made by the spec; F1 and F8 above.
+    *  - F4: the yes/no round's files as its filters' fill adds them ('fill'), not as the fixture's votes left them
+    *    ('manual', which a change of the round's files keeps as exceptions), so that the spec's preview of a change
+    *    (F4, F5: made by the spec, not applied) takes some of them out.
+    * F1 and F8 above.
     */
   private def docsStates(f: GatlingTestFixture.type, jurorId: Long)(implicit session: DBSession): Option[String] =
     f.docsPhotos.map { _ =>
@@ -661,6 +664,10 @@ object UiShotsServer {
         Round.setDetails(round.getId, None, None, Some(java.time.LocalDate.of(year, 12, 1)))
         round
       }
+
+      // F4: the yes/no round's files as a fill adds them, so that a preview's filter takes some out
+      sql"""UPDATE round_image SET added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Fill}
+            WHERE round_id = ${f.roundBinaryId} AND added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Manual}""".update()
 
       // F3: a file-list round, its version's lines with each status
       val listRound = named("File list").getOrElse(Round.create(Round(None, nextNumber, Some("File list"), contestId,
