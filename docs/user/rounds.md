@@ -181,8 +181,10 @@ The settings are in groups, in the order of the round form:
 Admins see beside each group's heading the one place where it changes now:
 
 - **Edit** opens the round form at that group's fields: the name, the directions, **Leave out
-  conflicts of interest**, the rating (the rating type while the round is being set up, else the file
-  score and the worst mark);
+  conflicts of interest**, the rating (the rating type if it can change, else the file score and the
+  worst mark). While the round is being set up, the directions and the rating are set with its jurors:
+  their **Edit** opens the round's jurors form (step 3), once its files are found and it can be
+  distributed, and there is none before that;
 - the rating: when neither the rating type, the file score nor the worst mark can change now, the
   reason in place of **Edit**;
 - the files: **Edit** opens the form's file source and filters while the round is being set up;

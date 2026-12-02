@@ -36,6 +36,11 @@
   Going back to step 1 says what saving does: the files are found again, and the round is at step 2 again.
 - **D4 After distribution, Edit round N is the full form**, as now (no step bar; its settings each with its lock or
   its own page).
+- **D5 The round form's leave warning stays** (the maintainer, 2026-12-02): `round-form-draft.js`'s warning
+  (`beforeunload` while edits are unsaved) is kept as it is. With D1 the step-3 box and its Distribute button leave the
+  form, so the warning shows only when the admin really leaves unsaved edits (a step-bar link, the top bar, closing the
+  tab); the step bar's links do not save first. To look at again after these changes; no code change for it beyond
+  what D1 removes.
 
 ## 3. Open points for the build (decide while building; record here)
 
@@ -51,3 +56,48 @@
   that form at all (check).
 - **Specs and guide:** the form's fields per state, the jurors form's new fields and their save, the bar's marks;
   `round-create.md` (the steps), `round-jurors.md` (step 3's fields).
+
+## 4. As built (2026-12-02)
+
+- **"Being set up"** is `RoundEditState.settingUp`: a new round, a round held in review (`Round.inReview`: not
+  distributed yet, also while its files are being found and while its Distribute's job runs), or one `reapply` takes
+  (a list round whose creation's fill failed). It ends exactly when the round leaves review, distributed: then the full
+  form (D4). A creation that failed, was cancelled or didn't finish (not a list round) keeps the full form, whose
+  "Distribute new files" finishes it.
+- **Step 1, the round form while being set up**, has: the name, the track label, the file source and its panels, the
+  filters, the upload dates, "Leave out conflicts of interest", "Add extra files", and the save buttons ("Save and find
+  matching files"; "Re-apply filters"); above them the Round info link and the round's links, the step bar, a job's
+  status; below them the conflicts page's button. **Removed** from it: the directions, the coordinator note and the
+  deadline; the rating (vote type and highest rate, file score, worst mark, criteria); the jurors per file (read only)
+  and the hidden jurors select; the Jurors panel; the step-3 box (`round/nextStep`: "Setting up – step N of 3", "Jurors
+  can't see this round yet", Distribute); "Distribute new files", its top-up and "Count new files" (shown before on a
+  round in review whose files were being found); the local image cache (a distributed round's: its files may still
+  change). The save keeps the stored values of what the form doesn't post: no `detailsShown`, `averageRule`,
+  `worstMarkShown`, `criteriaShown` (the saves already keep the stored ones without them), the vote type posted hidden
+  as stored. The error summary links none of step 3's fields, which the form doesn't show
+  (`RoundFormErrors.Shown.setup`; an older page may still post them, and the saves still take them).
+- **Step 3, the jurors form**, has the directions, the coordinator note and the deadline after the rating, before
+  Distribute: one template piece with the round form (`round/edit/detailsFields`: the same labels, help, help topics,
+  `maxlength` from the same mappings, `EditRound.detailMapping` / `deadlineMapping`, the date's min and max), filled
+  from the round (texts saved on the form before this change show there). Distribute saves them **in its own
+  transaction**, under the round's lock, after the checks that refuse it (`RoundService.distributeReviewed`'s
+  `details`), inside its `RoundChanges.logged` block: the change log's `round_changed` entry, path `jurors`, with the
+  jurors per file and the rating. A text over its limit or a deadline out of range: the form again, 400, as posted, the
+  error at the field and in the summary at the top, nothing saved or distributed. A refusal of the service (no juror,
+  too many per file, …) with texts typed that the round doesn't have: the form again (400, as the page reads it now),
+  the texts as typed, the refusal above it; with nothing typed, back to the form with the message, as before.
+  Authorization unchanged (the jurors form's POST, `Secured.administersRound`).
+- **The step bar** was already so (D3): the page's step `aria-current="step"`, the passed steps ticked, the steps not
+  reachable yet plain. The form's "Setting up – step N of 3" line went with the step-3 box; the review page's box shows
+  no step line, and the jurors form's heading is its own step's. Back at step 1 with the filters editable (`reapply`),
+  a line under the bar: "Saving finds the round's files again; you then check them at step 2." (`round.setup.step.1.again`,
+  four languages); not while its files are being found (the save then doesn't find them again).
+- **Round info** of a round being set up: "About the round" and "Rating" link the jurors form (`#directions_field`,
+  `#voteType_field`) once its Distribute is allowed (`RoundNextStep.distributeAllowed`, as the step bar links it);
+  before that no link, the rating's lock reason if it is locked. Name, files and conflicts link the form as before.
+- **Draft guard**: the form's leave warning unchanged (D5); its draft skips the fields a form doesn't have, so a draft
+  with the texts restores on the step-1 form (Jest pins it). The jurors form gets **no leave guard**: it has none for its jurors and rating either;
+  a refused Distribute keeps the typed texts, the case that would lose them.
+- **Not changed:** a round partly given out by a failed distribution is still held in review, so its form is step 1's:
+  its file score changes on the jurors form, its worst mark once it is distributed. The guide's screenshot
+  `admin-new-round-form.png` shows the fields of before until the screenshots are taken again.
