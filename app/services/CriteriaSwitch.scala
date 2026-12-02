@@ -26,9 +26,11 @@ object CriteriaSwitch {
   /** The switch for a spec or a controller built by hand. */
   def of(enabled: Boolean): CriteriaSwitch = new CriteriaSwitch(Configuration(Key -> enabled))
 
-  /** `rounds.criteria.enabled`, false when absent; any other key under `rounds.criteria` refused. */
+  /** `rounds.criteria.enabled`, false when absent; any other key under `rounds.criteria` refused: its immediate keys
+    * (`subKeys`), so a key set to null or to an object counts too (`keys` reads only the leaf values that aren't null).
+    */
   def read(config: Configuration): Boolean = {
-    val unknown = config.getOptional[Configuration]("rounds.criteria").fold(Set.empty[String])(_.keys) - "enabled"
+    val unknown = config.getOptional[Configuration]("rounds.criteria").fold(Set.empty[String])(_.subKeys) - "enabled"
     require(unknown.isEmpty, s"Unknown setting under rounds.criteria: ${unknown.toSeq.sorted.mkString(", ")} " +
       s"(the only one is $Key)")
     config.getOptional[Boolean](Key).getOrElse(false)

@@ -192,6 +192,19 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
       }(off)
     }
 
+    "list a round's own criteria while a later round takes its files (its rating locked)" in {
+      testDbAppWith() { app =>
+        val (a, _) = fixture()
+        val round = inReview(a, Seq(1L, 4L))
+        roundDao.create(Round(None, round.number + 1, Some("Later"), a.getId, previous = Some(round.getId.toString)))
+        val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/jurors")
+        val (section, selects, hidden, links, listed) = criteriaOf(doc)
+        (doc.select("select#voteType[disabled]").size === 1) and (section === 1) and (selects === 0) and
+          (hidden === 0) and (links === 0) and (listed === Seq("Scientific value", "Aesthetics")) and
+          (doc.select("#round-criteria-locked").text === OffNote)
+      }(off)
+    }
+
     "list a round's own criteria read only, and Distribute keep them" in {
       testDbAppWith() { app =>
         val (a, jurors) = fixture()

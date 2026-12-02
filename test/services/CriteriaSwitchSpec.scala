@@ -9,6 +9,8 @@ import play.api.Configuration
   */
 class CriteriaSwitchSpec extends Specification {
 
+  private def hocon(text: String): Configuration = Configuration(com.typesafe.config.ConfigFactory.parseString(text))
+
   "the criteria switch" should {
 
     "be off when absent or false, on when true" in {
@@ -24,6 +26,9 @@ class CriteriaSwitchSpec extends Specification {
         // Play reports a mistyped value as its configuration error (a RuntimeException), failing the start
         (CriteriaSwitch.read(Configuration(CriteriaSwitch.Key -> "yes please")) must throwA[RuntimeException]) and
         (CriteriaSwitch.read(Configuration("rounds.criteria" -> true)) must throwA[RuntimeException]) and
+        // a key set to null, and an empty object, are keys too (subKeys, not keys)
+        (CriteriaSwitch.read(hocon("rounds.criteria { enabled = false, enable = null }")) must throwA[IllegalArgumentException]) and
+        (CriteriaSwitch.read(hocon("rounds.criteria { enabled = false, extra {} }")) must throwA[IllegalArgumentException]) and
         (CriteriaSwitch.read(Configuration(CriteriaSwitch.Key -> "yes")) must beTrue) and
         (CriteriaSwitch.read(Configuration(CriteriaSwitch.Key -> "off")) must beFalse)
     }

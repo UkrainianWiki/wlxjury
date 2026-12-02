@@ -141,7 +141,7 @@
                     @* criteria turned off (services.CriteriaSwitch): no selects and no catalogue link; a round
                        that has criteria lists them read only, and Distribute keeps them *@
                     @defining(v.storedCriteria) { stored =>
-                    @if(v.ratesEditable && !v.criteriaEnabled && stored.nonEmpty) {
+                    @if(!v.criteriaEnabled && stored.nonEmpty) {
                         <div id="round-criteria">
                             @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = true, helpTopic = Some("criteria")) {
                                 <p class="form-text wlx-locked-reason" id="round-criteria-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages("criteria.off")</p>
