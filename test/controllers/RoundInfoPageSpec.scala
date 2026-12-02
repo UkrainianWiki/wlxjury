@@ -110,6 +110,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val legacy = page(app, "organizer@example.com", info(f.legacy))
         (text(doc, "fileCount") must startWith("2 files, 1 disqualified")) and
           (doc.select("#round-info-files-link").attr("href") === s"/admin/rounds/$r/review") and
+          // the disqualified ones to the conflicts page, which says why, back to Round info
+          (doc.select("#round-info-files-dq-link").attr("href") must startWith(s"/admin/rounds/$r/conflicts?from=info")) and
           (text(legacy, "fileCount") must startWith("no files"))
       }
     }
