@@ -103,6 +103,13 @@ field stays for now (phones' own pickers, keyboard and screen-reader support for
 calendar that follows the page's language (e.g. flatpickr with its uk/ru/fr locales) is worth a new dependency
 (dependencies practices), its accessibility checks and losing the phones' pickers; a plan first.
 
+**Name the hidden selects behind the round form's Tom Selects** (the maintainer, 2026-12-02, postponed). Tom Select points
+a label's `for` at its own control, so the native select it hides stays in the accessibility tree without a name: a
+screen reader meets an unlabelled duplicate "combo box" (axe `select-name`, accepted as U21 for the new round form in
+`browser-test/tests/pages.spec.js`). The timezone's list was fixed this way (`select-search.js` names the native select by
+the label's id); the same for `category-suggest.js`, `multi-select.js` and the cut list's, then U21 removed from the
+triage list. Only screen-reader users notice it.
+
 ## Left out as new features
 
 The Commons `refresh` mode for deleted and renamed files, with its button and periodic ticker
