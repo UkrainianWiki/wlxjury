@@ -14,10 +14,13 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 - **All contest files** starts with the contest's current files; the choice shows their count. It
   can't be combined with a category the round only takes files from: choose the next one then.
 - **Category within contest files** starts with contest files in the category you enter in
-  **Only files in category**, under **Filters**. A category used only to leave files out is a filter
-  on **All contest files**.
+  **Category**, right under the choice, with its **More category options** (a second category).
+  (Without scripts in the browser, the box is **Only files in category**, under **Filters**.) A
+  category used only to leave files out is a filter on **All contest files**. If you then choose
+  another source, the category and its options are cleared, so that they don't stay behind as a
+  filter; choosing a category source again brings them back.
 - <a id="a-commons-category"></a>**Commons category (all its files)** starts with every file that is
-  directly in the category you enter in **Only files in category**, under **Filters**, as Commons has
+  directly in the category you enter in **Category**, right under the choice, as Commons has
   it, including files that are not among the contest's files. Files in its subcategories are not taken, as with **Category within contest
   files**. With **Either category** under **More category options**, the files of both categories are
   taken; with the other options the second category filters them as it does for any source. A category

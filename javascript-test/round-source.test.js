@@ -131,7 +131,12 @@ function renderWithCategory(checked) {
                 <input type="text" id="source" name="source" data-category-suggest="category">
                 <div class="form-text" id="source_help">Files of the contest that are directly in this category.</div>
             </div></div>
-            <div id="category-second"></div>
+            <div id="category-second"><input type="text" id="excludeCategory" name="excludeCategory"></div>
+            <div id="category-more_field">
+                <input type="radio" name="categoryCombine" id="categoryCombine-minus" value="minus" checked>
+                <input type="radio" name="categoryCombine" id="categoryCombine-or" value="or">
+            </div>
+            <div id="after-category"></div>
         </section>`;
 }
 
@@ -155,10 +160,48 @@ test('the category box moves into the chosen category panel as "Category", and b
     expect(el('filters').contains(box)).toBe(true);
     expect(box.previousElementSibling.id).toBe('before-category');
     expect(box.nextElementSibling.id).toBe('category-second');
+    expect(el('category-more_field').nextElementSibling.id).toBe('after-category');
     expect(box.querySelector('label > span').textContent).toBe('Only files in category');
     expect(el('source_help').textContent).toBe('Files of the contest that are directly in this category.');
-    expect(el('source').value).toBe('Castles');
+    // the source's category doesn't stay behind as a filter of the other source
+    expect(el('source').value).toBe('');
     expect(el('source').disabled).toBe(false);
+});
+
+test('the second category and "More category options" go with the category box, in order', () => {
+    renderWithCategory('category');
+    initRoundSource(document);
+    const slot = el('source-panel-category').querySelector('[data-category-slot]');
+    expect([...slot.children].map((c) => c.id)).toEqual(['category-first', 'category-second', 'category-more_field']);
+});
+
+test('leaving a category source puts its category, second category and combination aside; coming back gives them back', () => {
+    renderWithCategory('category');
+    initRoundSource(document);
+    el('source').value = 'Castles';
+    el('excludeCategory').value = 'Ruins';
+    el('categoryCombine-or').checked = true;
+    choose('all');
+    expect(el('source').value).toBe('');
+    expect(el('excludeCategory').value).toBe('');
+    expect(el('categoryCombine-minus').checked).toBe(true);
+    choose('commons_category');
+    expect(el('source').value).toBe('Castles');
+    expect(el('excludeCategory').value).toBe('Ruins');
+    expect(el('categoryCombine-or').checked).toBe(true);
+});
+
+test("a category filter the page came with, under another source, is kept: only a switch clears", () => {
+    renderWithCategory('all');
+    el('source').value = 'Castles';
+    initRoundSource(document);
+    expect(el('filters').contains(el('category-first'))).toBe(true);
+    expect(el('source').value).toBe('Castles');
+    // into a category source and back: the value moves with it, then is put aside
+    choose('category');
+    expect(el('source').value).toBe('Castles');
+    choose('all');
+    expect(el('source').value).toBe('');
 });
 
 test('with no category choice taken, the category box stays under Filters', () => {
