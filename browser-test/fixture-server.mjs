@@ -49,7 +49,7 @@ for (const name of PHOTOS) {
   if (!/^[a-z]+(-[a-z]+)*$/.test(name)) throw new Error(`DOCS_PHOTOS: '${name}' is not a list name (wlm-ua, wlm-intl, wle-ua, wle-intl)`);
 }
 const SBT_COMMANDS = [
-  `set Test / javaOptions ++= Seq("-Xmx1g", "-Dfile.encoding=UTF-8", "-Dui.csp=production", "-Dui.csrf=on", "-Dui.images=${IMAGES}", "-Dui.photos=${PHOTOS.join(',')}")`,
+  `set Test / javaOptions ++= Seq("-Xmx1g", "-Dfile.encoding=UTF-8", "-Dui.csp=production", "-Dui.csrf=on", "-Dgatling.timing=true", "-Dgatling.timingFile=target/lvbench-timing.jsonl", "-Dscalikejdbc.global.loggingSQLAndTime.enabled=false", "-Dui.images=${IMAGES}", "-Dui.photos=${PHOTOS.join(',')}")`,
   // Play's Assets serves public/ from the classpath, which the test classpath lacks
   'set Test / unmanagedClasspath += Attributed.blank((Assets / packageBin).value)',
   'Test/runMain gatling.setup.UiShotsServer',
