@@ -81,7 +81,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
         (stat.select("table.wlx-stat-table").size === 0) and
           (text(stat.selectFirst("#round-not-distributed")) ===
-            "Round 1 isn't distributed to its jurors yet, so it has no votes. · Round files") and
+            "Not distributed to its jurors yet, so it has no votes. · Round files") and
           (stat.select("#round-not-distributed a#round-review-link").attr("href") === s"/admin/rounds/$r/review") and
           // its setup line still says its step, with Distribute to jurors (its jurors form)
           (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Distribute to jurors") and
@@ -96,7 +96,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
         val contest = setUp()
         val r = inReview(contest, "Semi").getId
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
-        (text(stat.selectFirst("#round-not-distributed")) === "Round 1 isn't distributed to its jurors yet, so it has no votes.") and
+        (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
           (stat.select("#round-review-link").size === 0) and
           (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and
           (stat.select(s"a[href='/admin/rounds/$r/review']").size === 1) and
@@ -110,7 +110,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
         val contest = setUp()
         val r = inReview(contest, "Semi").getId
         val table = page(app, "admin@example.com", s"/roundstat/$r/table?from=form")
-        (text(table.selectFirst("#round-not-distributed")) === "Round 1 isn't distributed to its jurors yet, so it has no votes.") and
+        (text(table.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
           (table.select("a").size === 0) and (table.select("table").size === 0)
       }
     }

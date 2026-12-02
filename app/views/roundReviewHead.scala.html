@@ -132,7 +132,9 @@
     }
         @* R6a: its files as CSV (page ids, titles, a filename column to upload as a list, how added, source,
        disqualification); no votes *@
+    @if(r.entriesOffered) {
     <p class="mb-1"><a id="round-review-entries" href="@routes.RoundSourceController.entries(r.round.getId)" download>@Messages("round.entries.download")</a> @snippets.helpLink("round-entries")</p>
+    }
         <ul class="list-unstyled mb-2" id="round-review-added">
     @for(how <- RoundImageJdbc.AddedHow.All; n <- r.addedHow.get(how) if n > 0) {
         <li>@Messages(s"round.review.added.$how", n)</li>

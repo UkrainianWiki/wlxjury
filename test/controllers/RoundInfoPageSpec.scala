@@ -144,7 +144,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (text(doc, "name") === "Stars") and (text(doc, "track") === "Quality") and
           (text(doc, "directions") === "Look at the light") and (text(doc, "coordinatorNote") === "Ask the board first") and
           (text(doc, "excludeCoi") must startWith("Yes")) and
-          (text(doc, "distribution") must startWith("Each file to 2 juror(s)")) and
+          (text(doc, "distribution") must startWith("2 juror(s)")) and
           (text(doc, "jurors") must startWith("2")) and
           (doc.select("dd[data-field=worstMark]").size === 1) and
           // no previous rounds: their vote filters left out

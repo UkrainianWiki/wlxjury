@@ -86,7 +86,7 @@ The last row, **Total**, sums up all the jurors, with links to the results of al
 columns of the totals can add up to more than the files.
 
 A round not yet distributed to its jurors (being set up, or waiting in review) has no votes: instead of the
-table, a line says so, for example **Round 2 isn't distributed to its jurors yet, so it has no votes.**,
+table, a line says so, for example **Not distributed to its jurors yet, so it has no votes.**,
 with the link **Round files** to its [review page](round-review.md#a-review) (unless its setup step below
 links that page already). Its galleries and file lists aren't linked until then; an old link to one of
 them opens **Round files**.

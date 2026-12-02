@@ -135,7 +135,7 @@ test.describe('an admin', () => {
         ts.clear();
         chosen.forEach((id) => ts.addItem(id));
       }, ids);
-      await expect(page.locator('#distribution option')).toHaveText(['Each file to all jurors', 'Each file to 1 juror(s)']);
+      await expect(page.locator('#distribution option')).toHaveText(['All jurors', '1 juror(s)']);
       await page.locator('#distribution').selectOption('1');
       // Distribute lands on the round's statistics once its job has ended: straight away, or from the review
       // page (its job status, or the page itself if the job ended first), with the notice of the files given out

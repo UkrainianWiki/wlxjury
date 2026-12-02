@@ -411,7 +411,11 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val busy = page(app, "admin@example.com", s"/admin/rounds/${searching.getId}/review")
         val quiet = page(app, "admin@example.com", s"/admin/rounds/${idle.getId}/review")
         (busy.select("#round-review-searching[role=status]").size === 1) and (busy.select("#gallery").size === 0) and
-          (quiet.select("#round-review-searching").size === 0) and (quiet.select("#gallery").size === 1)
+          (quiet.select("#round-review-searching").size === 0) and (quiet.select("#gallery").size === 1) and
+          // nor the files' CSV, which would hold its header only; nor for a round with no files yet
+          (busy.select("#round-review-entries").size === 0) and (quiet.select("#round-review-entries").size === 0) and
+          // and the export itself, asked for by its URL (an old link), refused until the search ends
+          (status(get(app, "admin@example.com", s"/admin/rounds/${searching.getId}/entries")) === CONFLICT)
       }
     }
   }

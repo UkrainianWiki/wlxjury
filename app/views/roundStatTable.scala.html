@@ -43,7 +43,7 @@
 @addOffered = @{ mayPause && services.distribution.RoundRebalanceHandler.addOffered(round) }
 
 @if(round.distributing) {
-<p class="text-body-secondary" id="round-not-distributed">@Messages("round.not.distributed", round.number)@if(filesLink) { · <a id="round-review-link" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a>}</p>
+<p class="text-body-secondary" id="round-not-distributed">@Messages("round.not.distributed")@if(filesLink) { · <a id="round-review-link" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a>}</p>
 } else {
 @defining(addOffered) { mayAdd =>
 <table class="table table-striped table-sm wlx-stat-table">

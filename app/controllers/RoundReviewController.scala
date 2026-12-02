@@ -589,6 +589,17 @@ final case class RoundReview(
   def distributed: Boolean = !round.distributing
 
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
+
+  /** Its files being searched now (a fill or a re-apply running: RoundStartBlock.Selecting): the files of before, and
+    * anything made of them (the page's gallery, its files' CSV), are not shown until the search ends.
+    */
+  def searching: Boolean =
+    services.distribution.RoundStartBlock.of(round, job).contains(services.distribution.RoundStartBlock.Selecting)
+
+  /** Its files' CSV is offered: the round has files and none are being searched (the maintainer, 2026-12-02: offered
+    * during a search, it downloaded its header only).
+    */
+  def entriesOffered: Boolean = !searching && statusCounts.values.exists(_ > 0)
 }
 
 /** The comments of a review list's file (its large view): the contest's on it, the names of the

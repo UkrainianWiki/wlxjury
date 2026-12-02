@@ -17,7 +17,7 @@ places, the number in each country (region). Then:
 - **Jurors**: the people who vote in this round. They show the round's jurors, or, for a round
   without jurors yet, all the contest's jurors; change them as you need. If the contest has no
   jurors yet, the form links the contest's users: add them first.
-- <a id="a-file-distribution"></a>**Jurors per file**: **Each file to all jurors**, or **Each file to N juror(s)**, for contests
+- <a id="a-file-distribution"></a>**Jurors per file**: **All jurors**, or **N juror(s)**, for contests
   with so many files that each juror takes a part. The files are shared out so that each file goes
   to the number of jurors you chose. Once the files are given out, the round form shows the number
   locked, with **Change…** while it can change (see [Changing the jurors per file](#a-jurors-per-file)).
@@ -200,7 +200,7 @@ A running or a stopped round's number of jurors per file can change. Under the j
 has the round form, under its locked **Jurors per file**, and the round's info page. It opens, in
 the same tab, a page with the round's jurors, how many of them can take new files now (active in
 the round and in the contest's jury), and the round's number now. Choose the new number (or
-**Each file to all jurors**) and **Preview the change**: nothing changes until you confirm. If you change the number after showing the
+**All jurors**) and **Preview the change**: nothing changes until you confirm. If you change the number after showing the
 figures, the confirm button is greyed out until you show them again.
 
 An admin who is also a juror of a running round sees only their own votes in it, so they get no

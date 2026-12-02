@@ -15,7 +15,7 @@
 @* a round's files being searched (a fill or a re-apply running, RoundStartBlock.Selecting): the files of before
    are not shown, nor their pager, until the search ends and the page reloads (job-status.js), so that they
    are never taken for its result (the maintainer, 2026-12-02) *@
-@searching = @{ review.exists(r => services.distribution.RoundStartBlock.of(r.round, r.job).contains(services.distribution.RoundStartBlock.Selecting)) }
+@searching = @{ review.exists(_.searching) }
 @main("contest.files", user, gallery = true, pager = if (searching) Html("") else pagerNav(pager, view.pageUrl), contestId = view.contest.id,
     filters = regionMenu(view.placeMenu), head = snippets.galleryScripts(), stickyBar = true) {
 
