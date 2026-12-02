@@ -93,7 +93,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
   private def rowChips(doc: Document) = chips(doc, "tbody tr.round-row .wlx-round-named")
 
   private def rows(doc: Document): Seq[String] =
-    doc.select("tbody tr.round-row .round-stat-link").asScala.toSeq.map(_.text)
+    doc.select("tbody tr.round-row .round-info-link").asScala.toSeq.map(_.text)
 
   /** The Track menu's items: (text, count, href). */
   private def trackMenu(doc: Document): Seq[(String, String, String)] =
@@ -534,7 +534,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
 
   "the Rounds page" should {
 
-    "show each round's Track chip, the Track menu in the tracks' order, and the hint for a merge alone on Main" in {
+    "show each round's Track chip and the Track menu in the tracks' order, with no note for a merge alone on Main" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}")
@@ -543,12 +543,14 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
           (doc.select(".wlx-track").first().attr("title") must startWith("Track: ")) and
           (trackMenu(doc).map(t => (t._1, t._2)) === Seq("All tracks" -> "4", "Main" -> "1", "Quality" -> "2",
             "Quantity" -> "1")) and
-          (doc.getElementById("rounds-main-hint").text must contain("Round Q-02 joins rounds of several tracks")) and {
-            // labelled Main: the hint goes, the main rounds on Main
+          // the note on a merge alone on Main was removed (the maintainer, 2026-12-01): the round
+          // form's track help and the guide explain the Main label
+          (doc.getElementById("rounds-main-hint") must beNull) and
+          (doc.text must not(contain("joins rounds of several tracks"))) and {
+            // labelled Main: the main rounds on Main
             Round.setTrack(f.q00.getId, Some("Main"))
             val labelled = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}")
-            (labelled.getElementById("rounds-main-hint") must beNull) and
-              (rowChips(labelled) === Map("Q-00" -> "Main", "Qn-00" -> "Quantity", "Q-01" -> "Main", "Q-02" -> "Main"))
+            rowChips(labelled) === Map("Q-00" -> "Main", "Qn-00" -> "Quantity", "Q-01" -> "Main", "Q-02" -> "Main")
           }
       }
     }
@@ -583,7 +585,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
         val quality = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=category%3AQuality")
         val unknown = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}&track=label%3ANope")
         (rows(quality) === Seq("Q-00", "Q-01")) and
-          (quality.select("tbody .round-stat-link").first().attr("href") must contain("track=category%3AQuality")) and
+          (quality.select("tbody .round-info-link").first().attr("href") must contain("track=category%3AQuality")) and
           (quality.select("#rounds-track-menu .dropdown-item.active").text must contain("Quality")) and
           (rows(unknown) === Seq("Q-00", "Qn-00", "Q-01", "Q-02"))
       }

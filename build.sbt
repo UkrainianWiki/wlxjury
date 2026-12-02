@@ -123,7 +123,7 @@ homepage := Some(url("https://github.com/UkrainianWiki/wlxjury"))
 
 // Calendar version YY.MM (.N for an extra deploy in the same month); the snapshot carries the
 // next release. Release steps: docs/workflow/practices.md §7.4.
-version := "26.11.18-SNAPSHOT"
+version := "26.12.1-SNAPSHOT"
 
 // The same identity is embedded in the app and placed at the ZIP root. The
 // deployment tool compares readiness with this manifest before opening traffic.
@@ -256,7 +256,6 @@ val ScalikejdbcPlayVersion = "3.0.1-scalikejdbc-4.3"
 val ScalawikiVersion = "0.7.0-SNAPSHOT"
 // play-mailer 10 is the Play 3 line (org.playframework); 9.x was Play 2.9's (com.typesafe.play)
 val PlayMailerVersion = "10.1.0"
-val MockServerVersion = "5.7.0"
 // the Play sbt plugin's version (project/plugins.sbt) sets Play's; keep this in step
 val playVersion = "3.0.12"
 // Login with Google and Wikimedia accounts (services.oauth): PKCE, state, nonce, the token exchange
@@ -266,7 +265,6 @@ val NimbusOAuthVersion = "11.38.2"
 // PekkoHttpV), which brings them too: update them there first, then here.
 val PekkoVersion = "1.0.3"
 val PekkoHttpVersion = "1.0.1"
-val ScalaTestVersion = "3.2.20"
 val TestcontainersScalaVersion = "0.41.0"
 // testcontainers-scala 0.41 brings testcontainers-java 1.19, which Docker Engine 29+
 // rejects (it no longer serves the old default API version); 1.21.4 speaks 1.44.
@@ -352,16 +350,9 @@ libraryDependencies ++= Seq(
   filters,
   specs2 % Test,
   jdbc % Test,
-  "org.scalatest" %% "scalatest" % ScalaTestVersion % Test,
-  "com.dimafeng" %% "testcontainers-scala-scalatest" % TestcontainersScalaVersion % Test,
   "com.dimafeng" %% "testcontainers-scala-mariadb" % TestcontainersScalaVersion % Test,
-  "com.dimafeng" %% "testcontainers-scala-mysql" % TestcontainersScalaVersion % Test,
-  "io.chrisdavenport" %% "testcontainers-specs2" % "0.2.0-M5" % Test,
-  "org.mock-server" % "mockserver-netty" % MockServerVersion % Test,
   "net.java.dev.jna" % "jna" % "5.19.1" % Test,
   "net.java.dev.jna" % "jna-platform" % "5.19.1" % Test,
-  // 0.11.8: 0.11.9 (2026-10-26) and 0.11.10 (2026-10-27) were under two weeks old on 2026-11-04
-  "com.lihaoyi" %% "os-lib" % "0.11.8" % Test,
   "org.apache.pekko" %% "pekko-stream-testkit" % PekkoVersion % Test,
   "org.scalameta" %% "munit" % MunitVersion % Test,
   "io.gatling.highcharts" % "gatling-charts-highcharts" % GatlingVersion % Test,
@@ -412,10 +403,13 @@ Test / javaOptions ++= Seq("integration", "docker.tests", "generate.baseline", "
 }
 
 // QueryPlanSpec in a forked JVM of its own, after the others: it starts its own MariaDB
-// (production-like, auto-recalc off, ~1M seeded votes), makes it the JVM's default pool and
-// throws it away with the JVM (docs/plans/2026-11-13-query-plan-checks.md, decision 4); the
-// property tells it the JVM is its own (elsewhere it skips). Every other spec stays in the one
-// JVM sbt's default grouping gives them, with the same fork options.
+// (production-like, datadir on disk, auto-recalc off, ~1M seeded votes), makes it the JVM's
+// default pool and throws it away with the JVM (docs/plans/2026-11-13-query-plan-checks.md,
+// decision 4); the property tells it the JVM is its own (elsewhere it skips). Every other spec
+// stays in the one JVM sbt's default grouping gives them, with the same fork options.
+// Only with -Dwlxjury.query-plans=true (CI: master pushes, the weekly and manual runs, release PRs
+// and PRs labelled query-plans; the maintainer, 2026-12-02): about a minute and a second
+// container on disk that every other run leaves out (testing practices §4.5).
 Test / testGrouping := {
   val (plans, others) = (Test / definedTests).value.partition(_.name == "plans.QueryPlanSpec")
   // all the defined specs, before testOnly's filter: a renamed or moved spec fails the build
@@ -423,8 +417,12 @@ Test / testGrouping := {
   require(plans.nonEmpty, "QueryPlanSpec not found: update the query-plans group (build.sbt)")
   val options = (Test / forkOptions).value
   val ownJvm = options.withRunJVMOptions(options.runJVMOptions :+ "-Dwlxjury.query-plans.own-jvm=true")
+  val withPlans = sys.props.get("wlxjury.query-plans").contains("true")
+  val log = streams.value.log
+  if (!withPlans)
+    log.info("QueryPlanSpec left out: -Dwlxjury.query-plans=true runs it (testing practices §4.5)")
   new Tests.Group("<default>", others, Tests.SubProcess(options)) +:
-    plans.map(spec => new Tests.Group("query-plans", Seq(spec), Tests.SubProcess(ownJvm)))
+    plans.filter(_ => withPlans).map(spec => new Tests.Group("query-plans", Seq(spec), Tests.SubProcess(ownJvm)))
 }
 // Forked groups run one at a time (sbt's ForkedTestGroup limit) but, with parallel execution,
 // in no set order; without it, in testGrouping's order (QueryPlanSpec last). Each forked JVM

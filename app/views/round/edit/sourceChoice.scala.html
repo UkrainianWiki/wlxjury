@@ -7,8 +7,11 @@
         cutPicker: Option[services.CutPicker],
         contestFileCount: Option[Long],
         // File list's CSV file and "Also add these files to the contest's files" (R6a): the round form's only
-        // (a multipart form, RoundController.saveRound); the source edit page (R2b) has neither yet
-        fileUpload: Boolean = false
+        // (a multipart form, RoundController.saveRound); the source edit page (R2b) has neither: a source edit's
+        // apply page has the box (V123)
+        fileUpload: Boolean = false,
+        // the box's "Yes, add them" and its note (V123, Q9: round/edit/toContestConfirm)
+        toContest: Option[controllers.RoundController.ToContestView] = None
 )(implicit messages: Messages)
 @* R1: File source first, no choice preselected; each choice's own fields in its panel under it
    (Previous round(s): the rounds, their vote filters and the cut; File list: the list). A
@@ -16,11 +19,20 @@
    round-source.js also disables their fields; a panel with an error stays shown. Shared by the round
    form (a new round, a re-apply) and a distributed round's source edit page (R2b, round/sourceEdit). *@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
+@* "Yes, add them" under the box `box` (V123, Q9), with its error if the save asked for it *@
+@confirmBox(box: String) = {
+    @defining(editRoundForm(box + "Confirmed")) { confirm =>
+        @views.html.round.edit.toContestConfirm(confirm.name, box, toContest, confirm.value.contains("true"),
+            confirm.errors.headOption.map(e => Messages(e.message, e.args: _*)))
+    }
+}
 <input type="hidden" name="sourceControlsShown" value="true">
 @defining(editRoundForm("sourceMode").errors) { modeErrors =>
 <fieldset id="sourceMode_field" class="mb-3 round-source"@if(modeErrors.nonEmpty) { aria-describedby="@modeErrors.indices.map(i => s"sourceMode-error-$i").mkString(" ")"}>
     <legend class="h5">@Messages("round.source.heading") @snippets.helpLink("file-source")</legend>
-    @for(mode <- Seq("all", "category", "previous", "list")) {
+    @* R6b: the two category scopes labelled apart, "Category within contest files" and "Commons category (all
+       its files)", the latter's files listed on Commons by the fill (outside the contest's too) *@
+    @for(mode <- Seq("all", "category", services.distribution.RoundSourceSnapshot.CommonsCategory, "previous", "list")) {
         <div class="form-check round-source-choice">
             <input class="form-check-input" type="radio" name="sourceMode" id="source-mode-@mode"
                 value="@mode" @if(editRoundForm("sourceMode").value.contains(mode)) {checked}@if(modeErrors.nonEmpty) { aria-invalid="true"}>
@@ -29,6 +41,19 @@
             @mode match {
                 case "category" => {
                     <div class="round-source-panel form-text" id="source-panel-category">@Messages("round.source.category.help")</div>
+                }
+                case "commons_category" => {
+                    <div class="round-source-panel" id="source-panel-commons_category">
+                        <p class="form-text" id="source-commons-category-help">@Messages("round.source.commons_category.help", services.distribution.RoundSourceSnapshot.MaxLines) @snippets.helpLink("commons-category")</p>
+                        @if(fileUpload) {
+                        @* the maintainer's decision of 2026-11-30: the files from outside the contest the round takes, also
+                           added to the contest's files when ticked (unticked by default), as for a file list *@
+                        @bs.checkbox(field = editRoundForm("categoryToContest"),
+                            Symbol("_label") -> Messages("round.to.contest"),
+                            Symbol("_help") -> Messages("round.to.contest.help"), Symbol("_helpTopic") -> "files-to-contest")
+                        @confirmBox("categoryToContest")
+                        }
+                    </div>
                 }
                 case "previous" => {
                     @defining(Seq("previousRound", "minJurors", "topBinaryOrder", "rejectionFilter", "minAvgRate", "topImages").exists(editRoundForm(_).hasErrors)) { previousError =>
@@ -45,11 +70,14 @@
                         @defining(editRoundForm("sourceFileList")) { listField =>
                         @defining(listField.value.exists(_.length > services.distribution.RoundSourceSnapshot.InlineChars)) { hidden =>
                         @defining(editRoundForm(controllers.RoundController.SourceListKeptField).value.contains("true")) { kept =>
-                        @bs.textarea(if (hidden) listField.copy(value = None) else listField, Symbol("_label") -> Messages("round.source.list.input"),
-                            Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8)
+                        @* a kept list (review F40): the box read only, since typed lines would replace the whole list;
+                           the round form replaces it by a CSV file, the source edit page (no file field) can't yet (F41) *@
+                        @bs.textarea(if (hidden || kept) listField.copy(value = None) else listField, Symbol("_label") -> Messages("round.source.list.input"),
+                            Symbol("_help") -> Messages("round.source.list.limit"), Symbol("_helpTopic") -> "file-list", Symbol("rows") -> 8,
+                            Symbol("readonly") -> kept, Symbol("aria-describedby") -> (if (kept) "source-list-kept" else ""))
                         @if(kept) {
                             <input type="hidden" name="@controllers.RoundController.SourceListKeptField" value="true">
-                            <p class="form-text" id="source-list-kept">@Messages("round.source.list.kept")</p>
+                            <p class="form-text" id="source-list-kept">@Messages(if (fileUpload) "round.source.list.kept" else "round.source.list.kept.here")</p>
                         } else {
                             @if(hidden) {<p class="form-text text-danger" id="source-list-reupload">@Messages("round.source.list.reupload")</p>}
                         }
@@ -73,6 +101,7 @@
                         @bs.checkbox(field = editRoundForm("listToContest"),
                             Symbol("_label") -> Messages("round.to.contest"),
                             Symbol("_help") -> Messages("round.to.contest.help"), Symbol("_helpTopic") -> "files-to-contest")
+                        @confirmBox("listToContest")
                         }
                     </div>
                 }

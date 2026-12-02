@@ -9,7 +9,10 @@
    votes changed since the fill, the warning. A re-apply's diff (P3-5). Organizers see the same,
    without Distribute (D20). A round being set up: step 2 of its setup, its step bar, "N of the
    contest's M files match", and its next step (round/nextStep), "Distribute to jurors" its main
-   action once the matching has ended. *@
+   action once the matching has ended. A round whose files have been given out (open or stopped, also long
+   ago or never reviewed, RoundReview.distributed: the maintainer's decision of 2026-12-01): "its files (given
+   out)", a notice at the top with "Open the round's statistics", and of the edits only "Edit source and
+   filters…" (no "Edit the round"). *@
 <div id="round-review">
     @* a round being set up: step 2 of its setup (UI-path plan §4 step 1), its step bar and heading;
        once its matching has ended, "N files match (the contest has M)", by N's plural form (N may
@@ -18,6 +21,15 @@
         case Some(step) => {
             @round.setupSteps(controllers.RoundNextStep.CheckFiles, Some(step), mayAct = r.mayEdit)
             <h2 class="h4" id="round-review-title">@Messages("round.review.setup.title", r.round.number, r.round.description) @snippets.helpLink("review")</h2>
+        }
+        case None if r.distributed => {
+            <h2 class="h4" id="round-review-title">@Messages("round.review.given.out.title", r.round.number, r.round.description) @snippets.helpLink("review")</h2>
+            <div class="alert alert-success d-flex flex-wrap align-items-center gap-2" id="round-review-distributed">
+                <span id="round-review-state">@Messages("round.review.distributed")</span>
+                @if(r.mayViewStats) {
+                    <a class="btn btn-primary btn-sm" id="round-review-stats" href="@routes.RoundController.roundStat(r.round.getId)">@Messages("round.review.stats.open")</a>
+                }
+            </div>
         }
         case None => {
             <h2 class="h4" id="round-review-title">@Messages("round.review.title", r.round.number, r.round.description) @snippets.helpLink("review")</h2>
@@ -63,7 +75,7 @@
     @for(w <- r.round.uploadWindow) {
         <div id="round-review-upload" class="mb-2">
             <p class="mb-1" id="round-review-upload-rule">@views.UploadDates.rule(Some(w)) @snippets.helpLink("upload-dates")</p>
-            @r.source.filter(_.mode.contains("list")) match {
+            @r.source.filter(_.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) match {
                 case Some(list) => {
                     @if(list.dated) {
                         <p class="mb-1" id="round-review-upload-counts">@Messages("round.review.upload.left.out", list.early, list.late, list.unknown, list.noTime)</p>
@@ -88,26 +100,27 @@
 
     @if(r.nextStep.exists(_.state != controllers.RoundNextStep.Matching)) {
         <h3 class="h5" id="round-review-match" data-in="@r.count(RoundImageJdbc.Status.In)" data-files="@r.contestFiles">@Messages("round.review.match." + views.Plural.form(r.count(RoundImageJdbc.Status.In), messages.lang.language), r.count(RoundImageJdbc.Status.In), r.contestFiles)</h3>
-    } else {
+    } else if(!r.distributed) {
     @* its state from its RoundStartBlock, as the Rounds page says it: its files being selected, being
        distributed (also a creation's fill that opens it when done), its creation failed, cancelled or
-       not finished, or distributed *@
+       not finished. Here the round is `distributing`, so it always has a block; a distributed one (no block) has
+       the notice at the top instead *@
     <p id="round-review-state">@{
-        services.distribution.RoundStartBlock.of(r.round, r.job) match {
-            case None => Messages("round.review.distributed")
-            case Some(services.distribution.RoundStartBlock.Selecting) => Messages("round.review.filling")
-            case Some(services.distribution.RoundStartBlock.Distributing) => Messages("round.review.distributing")
-            case Some(services.distribution.RoundStartBlock.NotDistributed | services.distribution.RoundStartBlock.ReapplyFailed |
-                services.distribution.RoundStartBlock.ReapplyCancelled) => Messages("round.review.ready", r.count(RoundImageJdbc.Status.In))
-            case Some(block) => Messages(block.stateKey)
+        services.distribution.RoundStartBlock.of(r.round, r.job).fold("") {
+            case services.distribution.RoundStartBlock.Selecting => Messages("round.review.filling")
+            case services.distribution.RoundStartBlock.Distributing => Messages("round.review.distributing")
+            case services.distribution.RoundStartBlock.NotDistributed | services.distribution.RoundStartBlock.ReapplyFailed |
+                services.distribution.RoundStartBlock.ReapplyCancelled => Messages("round.review.ready", r.count(RoundImageJdbc.Status.In))
+            case block => Messages(block.stateKey)
         }
     }</p>
     }
     @* the job's status with Retry / Cancel (and its poll) for those who may act on it; organizers
-       (D20, read only) get the state above, and a failure as text *@
+       (D20, read only) get the state above, and a failure as text. A distribute from the review goes on to
+       the round's statistics when done (r.statsAfterJob); a failed or cancelled one stays here, at step 3 *@
     @for(job <- r.job if !job.isDone) {
         @if(r.mayEdit) {
-            @snippets.jobStatus(job, request.uri, label = r.jobTitle)
+            @snippets.jobStatus(job, request.uri, label = r.jobTitle, doneUrl = r.statsAfterJob)
             <script src="@routes.Assets.versioned("javascripts/job-status.js")"></script>
         } else {
             @if(job.isFailed) { <p id="round-review-job-failed">@Messages("round.review.job.failed")</p> }
@@ -115,7 +128,7 @@
     }
 
     @for(p <- r.toContest) {
-        <p class="mb-1" id="round-review-to-contest">@if(p.toContestShared) {@Messages("round.review.to.contest.shared")} else {@Messages("round.review.to.contest", p.toContest)}</p>
+        <p class="mb-1" id="round-review-to-contest">@if(p.toContestShared) {@Messages("round.review.to.contest.shared")} else {@Messages("round.review.to.contest", p.toContest)}@for((from, copied) <- p.ownList) { <span id="round-review-own-list">@views.RoundChangeText.ownList(from, copied).</span>}</p>
     }
         @* R6a: its files as CSV (page ids, titles, a filename column to upload as a list, how added, source,
        disqualification); no votes *@
@@ -179,7 +192,8 @@
         </li>
     }
     </ul>
-    @if(r.mayEdit) {
-        <p><a id="round-review-edit" href="@routes.RoundController.editRound(id = r.round.id, contestId = r.round.contestId)">@Messages("round.review.edit")</a></p>
-    }
+    @* the round form: while it is being set up or not yet given out; once given out, its source and filters are
+       changed by "Edit source and filters…" beside its source; the round form stays on the Rounds page *@
+    @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page *@
+    <p id="round-review-links"><a id="round-review-info" href="@routes.RoundInfoController.page(r.round.getId)">@Messages("round.info")</a>@if(r.mayEdit && !r.distributed) { · <a id="round-review-edit" href="@routes.RoundController.editRound(id = r.round.id, contestId = r.round.contestId)">@Messages("round.review.edit")</a>}</p>
 </div>

@@ -336,6 +336,43 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       }.reduce(_ and _)
     }
 
+    "hold its pause back while a vote is in progress, which commits first; refuse a vote once the round is paused " +
+      "(the airtight pause, the maintainer's decision of 2026-12-01)" in {
+      val s = new Setup()
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, minSize, by = admin)
+      val pool = java.util.concurrent.Executors.newFixedThreadPool(2)
+      implicit val ec: scala.concurrent.ExecutionContext = scala.concurrent.ExecutionContext.fromExecutor(pool)
+      try {
+        // after the pause's commit, the round frozen: a vote on file 8 (it stays) is refused, paused
+        @volatile var afterPause: Option[Either[Round.VoteGate, Int]] = None
+        s.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
+          afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1))
+        // a vote on file 7 (it stays), past its gate (the round share-locked) when the apply is confirmed
+        val ready = new java.util.concurrent.CountDownLatch(1)
+        val go = new java.util.concurrent.CountDownLatch(1)
+        val voting = scala.concurrent.Future(DB.localTx { tx =>
+          Round.voteGate(r)(tx) must_=== Round.VoteGate.Open
+          ready.countDown()
+          go.await(30, java.util.concurrent.TimeUnit.SECONDS)
+          VoteJdbc.rate(7, jurors.head.getId, r, 1)(tx)
+        })
+        ready.await(30, java.util.concurrent.TimeUnit.SECONDS) must beTrue
+        val applying = scala.concurrent.Future(started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")))
+        (LockWaits.lockWait(applying) === "LOCK WAIT") and {
+          go.countDown()
+          val voted = scala.concurrent.Await.result(voting, 30.seconds)
+          val job = scala.concurrent.Await.result(applying, 60.seconds)
+          (voted === 1) and (job.status === JobStatus.Done) and
+            (afterPause must beSome(Left(Round.VoteGate.Paused))) and
+            (votes(r).collect { case (_, 7L, j, rate) if j == jurors.head.getId => rate } === Seq(1)) and
+            (votes(r).collect { case (_, 8L, j, rate) if j == jurors(1).getId => rate } === Seq(0)) and
+            (roundState(r) === OpenState)
+        }
+      } finally pool.shutdownNow(): Unit
+    }
+
     "end out of date at its commit on the recheck's own reading of its removals' work: a vote after the recheck " +
       "(votes), a voted removal's vote cleared (the files), the preview's kept ids not involved" in {
       // the preview's kept "no votes" ids cleared (its digests kept): only the commit's read of the recheck's
@@ -400,7 +437,7 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (roundState(r) === OpenState) and (changes(r).last._2 must beSome(RoundChanges.Path.SourceEditOutOfDate))
     }
 
-    "never lose a vote that lands between a window's read and its lock: kept with `keep`, set aside with `disqualify`" in {
+    "never lose a vote that lands between a window's read and its lock: kept whatever the voted choice, listed (Q1)" in {
       Seq("keep", "disqualify").map { voted =>
         SharedTestDb.truncateAll()
         val s = new Setup()
@@ -413,9 +450,13 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some(voted), "Why"))
         val st = RoundMembershipHandler.stateOf(job)
         val kept = voted == "keep"
-        (job.status === JobStatus.Done) and (st.counts.votedAfterCheck === 1L) and
-          (rows(r).find(_._1 == 3L).map(_._2) must beSome(if (kept) RoundImageJdbc.Status.In else RoundImageJdbc.Status.Dq)) and
-          ((votes(r) ++ aside(r)).exists(v => v._2 == 3L && v._3 == jurors(2).getId && v._4 == 1) must beTrue) and
+        (job.status aka voted must_== JobStatus.Done) and (st.counts.votedAfterCheck === 1L) and
+          (st.votedAfter.ids === Seq(3L)) and
+          // file 2, voted at the check, as chosen; file 3 stays either way, its vote in the round
+          (st.counts.keptVoted === (if (kept) 1L else 0L)) and (st.counts.voted === (if (kept) 0L else 1L)) and
+          (rows(r).find(_._1 == 3L).map(_._2) must beSome(RoundImageJdbc.Status.In)) and
+          (votes(r).exists(v => v._2 == 3L && v._3 == jurors(2).getId && v._4 == 1) must beTrue) and
+          (sourceDq(r) === (if (kept) Seq(1L, 4L) else Seq(1L, 2L, 4L))) and
           (RoundImageInvariants.violations(r) must beEmpty)
       }.reduce(_ and _)
     }
@@ -566,6 +607,61 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
     }
   }
 
+  // ── a start or stop saved while the apply holds the round (F11) ───────────────
+
+  "a Start or Stop saved while the apply holds the round [F11]" should {
+
+    "be saved for the job's end, the apply going on to its end, the round ending as last set" in {
+      Seq(true, false).map { startedMeanwhile =>
+        SharedTestDb.truncateAll()
+        val s = new Setup(chunkRows = 3)
+        val (contest, jurors, admin) = contestOf()
+        val r = openRound(s, contest, jurors)
+        if (startedMeanwhile) stop(r)
+        val pv = previewOf(s, r, minSize, by = admin)
+        val outcomes = mutable.Buffer.empty[Round.StartStop]
+        // after "pause" committed, the round held by the job: the Rounds page's Start or Stop
+        s.membership.afterPhase = Some(RoundMembershipHandler.Phase.Pause -> (() =>
+          outcomes += Round.setActiveOutcome(r, active = startedMeanwhile, admin.id)))
+        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+        (job.status aka s"started=$startedMeanwhile" must_== JobStatus.Done) and
+          (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (round(r).minMpx must beSome(1)) and
+          (roundState(r) === (if (startedMeanwhile) OpenState else StoppedState)) and
+          (RoundImageInvariants.violations(r) must beEmpty) and
+          (changes(r).map(_._2) must contain(Some(if (startedMeanwhile) RoundChanges.Path.StartDuringJob
+            else RoundChanges.Path.StopDuringJob)))
+      }.reduce(_ and _)
+    }
+  }
+
+  "a Stop saved while the apply holds the round, then a failure or a Cancel [F11]" should {
+
+    "be kept: failed before its commit, failed after it, or cancelled before it, the round ends stopped" in {
+      Seq("crash before commit", "failure after commit", "cancel before commit").map { path =>
+        SharedTestDb.truncateAll()
+        val s = new Setup(chunkRows = 3)
+        val (contest, jurors, admin) = contestOf()
+        val r = openRound(s, contest, jurors)
+        val pv = previewOf(s, r, minSize, by = admin)
+        val outcomes = mutable.Buffer.empty[Round.StartStop]
+        if (path.startsWith("crash")) s.membership.crashAt = Some(RoundMembershipHandler.Phase.Commit)
+        // the second "remove" window, after the commit (as the half-applied specs fail it)
+        if (path.startsWith("failure")) s.membership.failAtRemove = Some(2)
+        // after "pause" committed, the round held by the job: the Rounds page's Stop (and the job page's Cancel)
+        s.membership.afterPhase = Some(RoundMembershipHandler.Phase.Pause -> (() => {
+          outcomes += Round.setActiveOutcome(r, active = false, admin.id)
+          if (path.startsWith("cancel"))
+            s.scheduler.cancel(sql"SELECT id FROM job WHERE kind = ${RoundMembershipHandler.Kind}".map(_.long(1)).single().get)
+        }))
+        val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why"))
+        (job.status aka path must_== (if (path.startsWith("cancel")) JobStatus.Cancelled else JobStatus.Failed)) and
+          (RoundMembershipHandler.stateOf(job).committed aka path must_== path.startsWith("failure")) and
+          (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (roundState(r) aka path must_== StoppedState) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }.reduce(_ and _)
+    }
+  }
+
   // ── a later round ──────────────────────────────────────────────────────────
 
   "a later round taking the round's files" should {
@@ -645,6 +741,19 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
       val previewRefused = refusedKey(s.previews.start(proposed(round(r), minSize), "all", admin.id))
       val distributeRefused = refusedKey(s.rounds.distributeNewFiles(r))
       val applyRefused = s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Why")
+      // a juror's add and a reassign, their pages too (review F14): the files about to leave are not handed out
+      val rebalance = new RoundRebalanceService(s.scheduler)
+      val fresh = round(r)
+      val jury = RoundRebalanceService.signature(rebalance.jury(fresh).jurors)
+      def rebalanceKey(o: RoundRebalanceService.Outcome) = o match {
+        case RoundRebalanceService.Refused(e) => Some(e.key)
+        case _                                => None
+      }
+      val outsider = { implicit val c: ContestJury = contest; createUsers("jury", 9).head }
+      val addRefused = rebalanceKey(rebalance.add(fresh, outsider.getId, admin, jury))
+      val reassignRefused = rebalanceKey(rebalance.reassign(fresh, jurors.head.getId, admin, jury, jurors.tail.map(_.getId)))
+      val addPage = rebalance.preview(fresh, outsider.getId).refusal.map(_.key)
+      val reassignPage = rebalance.reassignPreview(fresh, jurors.head.getId).refusal.map(_.key)
       // its settings changed meanwhile (by hand): the Retry refused, the job still failed
       DB.localTx(implicit autoSession => Round.updateFilters(r, round(r).copy(minMpx = Some(2))))
       val retryChanged = s.scheduler.retry(failed.id)
@@ -654,9 +763,33 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (previewRefused must beSome(RoundMembershipHandler.HalfAppliedKey)) and
         (distributeRefused must beSome(RoundMembershipHandler.HalfAppliedKey)) and
         (applyRefused === RoundMembershipService.Refused(RoundMembershipHandler.HalfAppliedKey, Seq(round(r).number.toString))) and
+        (Seq(addRefused, reassignRefused, addPage, reassignPage) === Seq.fill(4)(Some(RoundMembershipHandler.HalfAppliedKey))) and
         (retryChanged.left.map(_.messageKey) must beLeft(RoundMembershipHandler.ChangedKey)) and
         (retried.map(_.status) must beRight(JobStatus.Done)) and (RoundMembershipHandler.halfApplied(r) must beNone) and
         (sourceDq(r) === Seq(1L, 2L, 3L, 4L))
+    }
+
+    "keep a file first voted while the round was open again after a failure, with `disqualify`; list it (Q1)" in {
+      val s = new Setup(chunkRows = 3)
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      // file 2 voted at the check: disqualified as chosen; 1, 3 and 4 without votes
+      VoteJdbc.rate(2, jurors.head.getId, r, 1)
+      val pv = previewOf(s, r, minSize, by = admin)
+      s.membership.failAtRemove = Some(2)
+      val failed = started(s.edits.applySourceEdit(admin, r, pv.id, Some("disqualify"), "Why"))
+      // the round is open again: a juror rates file 4, which the change was to remove as unvoted
+      val reopened = roundState(r)
+      cast(r, 4, jurors(1))
+      val retried = s.scheduler.retry(failed.id).toOption.get
+      val st = RoundMembershipHandler.stateOf(retried)
+      (failed.status === JobStatus.Failed) and (reopened === OpenState) and
+        (SourcePreview.stateOf(pv).diff.ids(Category.Unvoted) === Seq(1L, 3L, 4L)) and
+        (retried.status === JobStatus.Done) and (sourceDq(r) === Seq(1L, 2L, 3L)) and (ins(r) must contain(4L)) and
+        (votes(r).exists(v => v._2 == 4L && v._3 == jurors(1).getId && v._4 == 1) must beTrue) and
+        (st.counts === MembershipCounts(unvoted = 2, voted = 1, votedAfterCheck = 1, votesAside = 9)) and
+        (st.votedAfter.ids === Seq(4L)) and (RoundImageInvariants.violations(r) must beEmpty) and
+        (RoundMembershipHandler.halfApplied(r) must beNone)
     }
 
     "remove only the recheck's removals after a Retry, whatever the previous round's votes say then" in {
@@ -808,6 +941,10 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (noReason === RoundMembershipService.Refused(RoundMembershipHandler.ReasonKey)) and
         (abandoned must beAnInstanceOf[RoundMembershipService.Started]) and (job.status === JobStatus.Cancelled) and
         (RoundMembershipHandler.stateOf(job).abandonedBy === root.id) and
+        // its lists trimmed to their counts, as at Done
+        (RoundMembershipHandler.stateOf(job).removals.ids must beEmpty) and
+        (RoundMembershipHandler.stateOf(job).removals.count === 4L) and
+        (RoundMembershipHandler.stateOf(job).unvotedAtCommit.ids must beEmpty) and
         (RoundMembershipHandler.halfApplied(r) must beNone) and (sourceDq(r) === leftBefore) and (leftBefore must not(beEmpty)) and
         (changes(r).last === ((ContestChangeJdbc.RoundFiltersReapplied, Some(RoundChanges.Path.SourceEditAbandoned),
           Some("Settings changed")))) and
@@ -853,6 +990,24 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
           (JobJdbc.findById(failed.id).map(_.status) must beSome(JobStatus.Cancelled)) and
           (RoundMembershipHandler.halfApplied(r) must beNone) and (roundState(r) === OpenState)
       }.reduce(_ and _)
+    }
+
+    "count as a last resort by the failure's key, not the phase it stopped in" in {
+      val (contest, _, _) = contestOf()
+      def failedWith(phase: String, error: services.jobs.JobError, retries: Int = 0): Job = {
+        val state = s"""{"phase": "$phase", "committed": true, "retriesAfterCommit": $retries}"""
+        val id = DB.localTx(implicit autoSession => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id,
+          status, params, state, error) VALUES (${RoundMembershipHandler.Kind}, ${contest.getId}, 'round', 1,
+          ${JobStatus.Failed}, '{"roundId": 1, "previewJobId": 0}', $state, ${error.encode})""".updateAndReturnGeneratedKey())
+        JobJdbc.findById(id).get
+      }
+      val crash = services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil)
+      val verify = services.jobs.JobError(RoundMembershipHandler.VerifyKey, Seq("1", "2", "3"))
+      // a first crash in "verify" is a crash: Retry first
+      (RoundMembershipHandler.lastResort(failedWith(RoundMembershipHandler.Phase.Verify, crash)) must beFalse) and
+        (RoundMembershipHandler.lastResort(failedWith(RoundMembershipHandler.Phase.Verify, crash, retries = 1)) must beTrue) and
+        (RoundMembershipHandler.lastResort(failedWith(RoundMembershipHandler.Phase.Verify, verify)) must beTrue) and
+        (RoundMembershipHandler.lastResort(failedWith(RoundMembershipHandler.Phase.Remove, crash)) must beFalse)
     }
 
     "be refused for a job failed before saving its change, which Cancel ends" in {
@@ -1013,6 +1168,44 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         (DistributionSource.currentSource(r) === Some(version -> "list")) and
         ((fill.params \ "sourceId").asOpt[Long] === Some(version)) and
         (ins(r).toSet === Set(5L, 6L, 13L)) and (RoundImageInvariants.violations(r) must beEmpty)
+    }
+  }
+
+  "a Commons category's change (R6b)" should {
+    "promote the preview's listed version, fill from it, and never list the category again" in {
+      val listings = new AtomicInteger()
+      val changed = new java.util.concurrent.atomic.AtomicBoolean(false)
+      // Commons: the contest's files 1-12 and 13 outside it; the category's 5, 6, 8 and 13
+      val commons = new services.imports.FakeCommonsSource((1L to 13L).map(i => services.imports.FakeFile(images(Seq(i)).head)),
+          members = Map("Category:Cat" -> Seq(5L, 6L, 8L, 13L))) {
+        override def listFileTitles(source: services.imports.ImportSource, cursor: play.api.libs.json.JsObject,
+            limit: Int): services.imports.FileTitlePage = {
+          listings.incrementAndGet()
+          // the category on Commons after the preview: a re-listing would take 9, not 8
+          val page = super.listFileTitles(source, cursor, limit)
+          if (changed.get) page.copy(files = page.files.map { case (id, t) => if (id == 8L) 9L -> t.replace("8", "9") else id -> t })
+          else page
+        }
+      }
+      val s = new Setup(commons = commons)
+      val (contest, jurors, admin) = contestOf()
+      val r = openRound(s, contest, jurors)
+      val pv = previewOf(s, r, _.copy(category = Some("Cat")), mode = RoundSourceSnapshot.CommonsCategory, by = admin)
+      val version = RoundSourceSnapshot.proposedOf(pv.id)
+      val listedByPreview = listings.get
+      changed.set(true)
+      val job = started(s.edits.applySourceEdit(admin, r, pv.id, Some("keep"), "Category files"))
+      val fill = fills(r).last
+      (pv.status === JobStatus.Done) and (listedByPreview === 1) and (version must beSome) and
+        (SourcePreview.stateOf(pv).diff.ids(Category.Added) === Seq(13L)) and (job.status === JobStatus.Done) and
+        (DistributionSource.currentSource(r) === version.map(_ -> RoundSourceSnapshot.CommonsCategory)) and
+        ((fill.params \ "sourceId").asOpt[Long] === version) and (fill.status === JobStatus.Done) and
+        // the version as the preview listed it: never listed again
+        (listings.get === listedByPreview) and (ins(r).toSet === Set(5L, 6L, 8L, 13L)) and
+        (RoundImageInvariants.violations(r) must beEmpty) and
+        // Count's time: when the preview read the category, which the apply reused (review of #263)
+        (RoundSourceSnapshot.categoryCountBasis(r) === Some(Right(JobJdbc.findById(pv.id).get.finishedAt))) and
+        (JobJdbc.findById(pv.id).get.finishedAt must beSome)
     }
   }
 }

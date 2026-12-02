@@ -78,7 +78,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
 
   /** The Rounds table's rounds, by name, in order. */
   private def rows(doc: Document): Seq[String] =
-    doc.select("tbody tr.round-row .round-stat-link").asScala.toSeq.map(_.text)
+    doc.select("tbody tr.round-row .round-info-link").asScala.toSeq.map(_.text)
 
   /** The statistics page's round menu, by name, in order. */
   private def statMenu(doc: Document): Seq[String] =
@@ -134,15 +134,15 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // no params in any link at the default
         doc.select("#menu-statistics").attr("href") must not(contain("status="))
         doc.select("#menu-rounds").attr("href") === s"/admin/rounds?contestId=${f.a.getId}"
-        doc.select("a.round-stat-link").asScala.map(_.attr("href")).toList ===
-          List(f.pre, f.stars, f.criteria, f.comments, f.fin).map(r => s"/roundstat/${r.getId}")
+        doc.select("a.round-info-link").asScala.map(_.attr("href")).toList ===
+          List(f.pre, f.stars, f.criteria, f.comments, f.fin).map(r => s"/admin/rounds/${r.getId}/info")
         doc.select("form[id^=set-active-form-] input[name=status]").size === 0
         // the Start/Stop buttons as they were
         doc.select("form[id^=set-active-form-] button.btn-outline-secondary").size === 5
       }
     }
 
-    "show the type icons before the names, inactive rows grey, the round form's link kept on the number" in {
+    "show the type icons before the names, inactive rows grey, the round form's link on the edit button" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, rounds(f))
@@ -156,7 +156,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         spoken(row(f.pre)) === ", Yes/No"
         spoken(row(f.comments)) === ", Active"
         // the slot before the name, the name its statistics link; no "Active" badge any more
-        row(f.fin).selectFirst(".wlx-round-named > .wlx-round-icon + a.round-stat-link") must not(beNull)
+        row(f.fin).selectFirst(".wlx-round-named > .wlx-round-icon + a.round-info-link") must not(beNull)
         doc.select("tbody .badge:not(.wlx-track)").size === 0
         Seq(f.pre, f.criteria).forall(r => row(r).hasClass("wlx-round-inactive")) must beTrue
         Seq(f.stars, f.comments, f.fin).exists(r => row(r).hasClass("wlx-round-inactive")) must beFalse
@@ -180,7 +180,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // every link to the statistics and back keeps it
         active.select("#menu-statistics").attr("href") must endWith("status=active")
         active.select("#menu-rounds").attr("href") === s"/admin/rounds?contestId=${f.a.getId}&status=active"
-        active.select("a.round-stat-link").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
+        active.select("a.round-info-link").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
         active.select("a.round-edit-link").asScala.forall(_.attr("href").endsWith("&status=active")) must beTrue
         active.select("form[id^=set-active-form-] input[name=status]").asScala.map(_.attr("value")).toSet === Set("active")
         // a menu's choice keeps the other menus'
@@ -216,7 +216,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         current(doc, "rounds-status-menu") === "All"
         current(doc, "rounds-type-menu") === "All"
         current(doc, "rounds-order-menu") === "Oldest first"
-        doc.select("a.round-stat-link").asScala.exists(_.attr("href").contains("?")) must beFalse
+        doc.select("a.round-info-link").asScala.exists(_.attr("href").contains("?")) must beFalse
         doc.select("#rounds-status-menu a, #menu-statistics, #menu-rounds").asScala.exists(_.attr("href").contains("bogus")) must beFalse
       }
     }
@@ -286,6 +286,79 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         form.selectFirst("form#round-form").attr("action") === "/admin/rounds/save?status=active&type=rated"
         form.select("a.btn").asScala.find(_.text == "Cancel").map(_.attr("href")) ===
           Some(s"/admin/rounds?contestId=${f.a.getId}&status=active&type=rated")
+      }
+    }
+
+    "have Add round above the list, the number as text with an edit button beside it, the name to the statistics, no health link or track note [2026-12-01]" in {
+      testDbApp { app =>
+        val f = fixture()
+        val doc = page(app, f.admin, rounds(f))
+        // Add round once, before the table, on its own row under the heading (the next example);
+        // root's tools stay under the list
+        doc.select("#add-round").size === 1
+        doc.select("#add-round, table.wlx-rounds-table").asScala.map(e => e.id.nonEmpty).toList === List(true, false)
+        doc.selectFirst("#add-round").text === "Add round"
+        // the health link is on the contest files page only; no note on the Main track
+        doc.select("#contest-health-link").size === 0
+        doc.select(s"a[href=/admin/contests/${f.a.getId}/health]").size === 0
+        doc.select("#rounds-main-hint").size === 0
+        // each row: the number plain text, an icon button that opens the form, named and with the same tooltip
+        forall(Seq(f.pre, f.stars, f.criteria, f.comments, f.fin)) { r =>
+          val row = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
+          val number = row.selectFirst("td")
+          number.selectFirst(".wlx-round-number").text === r.number.toString
+          number.select("a").size === 1
+          // the number and the button side by side, no whitespace between them (the gap is the button's margin)
+          number.childNodeSize === 2
+          val edit = number.selectFirst("a.round-edit-link.wlx-round-edit")
+          edit.attr("aria-label") === s"Edit round ${r.number}"
+          edit.attr("title") === s"Edit round ${r.number}"
+          edit.attr("href") === s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}"
+          edit.select("i.bi.bi-pencil[aria-hidden=true]").size === 1
+          edit.text === ""
+          // the name opens the round's info (round info plan Q5)
+          val name = row.selectFirst("a.round-info-link")
+          name.text === r.description
+          name.attr("href") === s"/admin/rounds/${r.getId}/info"
+        }
+      }
+    }
+
+    "have the help link right after the heading's text and Add round on its own row under it: no d-flex, full-width items [2026-12-01]" in {
+      testDbApp { app =>
+        val f = fixture()
+        def checkHeader(doc: Document, contest: ContestJury) = {
+          val h1 = doc.selectFirst("h1")
+          // the heading: the contest's name, then the page's help link as its last child, inline
+          h1.ownText === s"Contest ${contest.fullName}"
+          val help = h1.children.last
+          help.is("a.help-link[data-help-topic=rounds-list]") must beTrue
+          help.attr("target") === "_blank"
+          help.select("i.bi-question-circle[aria-hidden=true]").size === 1
+          help.selectFirst(".visually-hidden").text must startWith("More about the rounds list")
+          h1.select("#add-round").size === 0
+          // no d-flex: the heading is a full-width item of the page's row, as on the other pages
+          h1.parent.hasClass("d-flex") must beFalse
+          h1.parent.hasClass("row") must beTrue
+          // Add round: alone in the full-width block right after the heading, no d-flex around it, a primary
+          // button with a decorative plus icon, named by its text
+          val add = doc.selectFirst("#add-round")
+          val wrapper = add.parent
+          wrapper.id === "rounds-add"
+          h1.nextElementSibling === wrapper
+          wrapper.children.size === 1
+          add.parents.asScala.exists(_.hasClass("d-flex")) must beFalse
+          add.hasClass("btn-primary") must beTrue
+          add.select("i.bi.bi-plus-lg[aria-hidden=true]").size === 1
+          add.text === "Add round"
+          // in the page's order: the heading (with its help link), Add round, then the list or the filter's note
+          doc.select("h1, .help-link[data-help-topic=rounds-list], #add-round, #rounds-filter-none, table.wlx-rounds-table")
+            .asScala.map(e => if (e.id.nonEmpty) e.id else e.tagName).toList
+        }
+        checkHeader(page(app, f.admin, rounds(f)), f.a) === List("h1", "a", "add-round", "table")
+        // a filter that lists no round (contest B has no rated round): Add round before the filter's note
+        checkHeader(page(app, f.adminB, s"/admin/rounds?contestId=${f.b.getId}&type=rated"), f.b) ===
+          List("h1", "a", "add-round", "rounds-filter-none")
       }
     }
 
@@ -506,6 +579,39 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // the Rounds page's Statistics link goes there, with its filter
         page(app, f.admin, rounds(f, "&status=inactive")).select("#menu-statistics").attr("href") ===
           s"/roundstat?contestId=${f.a.getId}&status=inactive"
+      }
+    }
+
+    "show the contest's admins an Edit round button to the round form, keeping the filter; never an organizer [2026-12-01]" in {
+      testDbApp { app =>
+        val f = fixture()
+        val edit = page(app, f.admin, s"/roundstat/${f.stars.getId}").selectFirst("a#round-stat-edit")
+        edit must not(beNull)
+        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+        edit.text === s"Edit round ${f.stars.number}"
+        edit.select("i.bi.bi-pencil[aria-hidden=true]").size === 1
+        page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst("a#round-stat-edit")
+          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&status=active&order=newest"
+        // and the form opens for them
+        status(get(app, f.admin, edit.attr("href"))) === OK
+        // an organizer reads the statistics, without the button (the form refuses them too)
+        val org = page(app, f.organizer, s"/roundstat/${f.stars.getId}")
+        org.select("#round-stat-edit").size === 0
+        org.select(s"a[href^=/admin/rounds/edit]").size === 0
+        status(get(app, f.organizer, edit.attr("href"))) === FORBIDDEN
+        // root: the button too, and the form
+        val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        page(app, root, s"/roundstat/${f.stars.getId}").selectFirst("a#round-stat-edit").attr("href") ===
+          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+        status(get(app, root, edit.attr("href"))) === OK
+        // a juror, another contest's admin and an admin of B whose membership in A is inactive (no
+        // role) have no statistics page of it at all, nor its form
+        val inactive = userDao.create(User("Inactive", "inactive@example.com", None, Set("admin"), contestId = f.b.id))
+        UserContestJdbc.createMembership(inactive.getId, f.a.getId, User.NO_ROLE)
+        forall(Seq(f.juror, f.adminB, inactive)) { u =>
+          (status(get(app, u, s"/roundstat/${f.stars.getId}")) === FORBIDDEN) and
+            (status(get(app, u, edit.attr("href"))) === FORBIDDEN)
+        }
       }
     }
 

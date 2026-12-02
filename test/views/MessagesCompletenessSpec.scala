@@ -110,7 +110,10 @@ class MessagesCompletenessSpec extends Specification {
     "coi.status." -> (db.scalikejdbc.RoundImageJdbc.Status.All :+ "removed"),       // round/conflicts.scala.html
     "round.review.added." -> db.scalikejdbc.RoundImageJdbc.AddedHow.All,             // roundReviewHead.scala.html
     "round.review.tab." -> controllers.RoundReviewController.Statuses,               // roundReviewHead.scala.html
+    "round.info.group." -> views.RoundInfoRows.Groups.map(_._1),                     // roundInfo.scala.html
     "round.review.match." -> views.Plural.Forms,                                     // roundReviewHead.scala.html, by N's plural form
+    "round.distributed.files." -> views.Plural.Forms,                                // DistributedNotice: the files given out, by plural form
+    "round.distributed.jurors." -> views.Plural.Forms,                               // DistributedNotice: to how many jurors, by plural form
     "round.source." -> services.distribution.RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
     "round.source.all." -> views.Plural.Forms,                                       // editRound: all contest files, by N's plural form
     "round.source.show." -> services.distribution.RoundSourceSnapshot.Show.Values,                // roundSource.scala.html's tabs
@@ -152,12 +155,16 @@ class MessagesCompletenessSpec extends Specification {
     Seq(BinaryOrder.LegacyMessageKey),                          // the round form's top-N of a round from before V72
     LoginController.ErrorPageKeys.toSeq,
     Seq("round", "juror").flatMap(w => Seq(s"$w.start", s"$w.stop")), // snippets.startStop
+    Seq("round.start.when.job.ends", "round.stop.when.job.ends"),   // snippets.startStop on a held round (F11)
     Seq("selected", "rejected", "unrated", "rated"),                   // voteMoved, navbar tabs
     Seq("no"),                                                         // imageFiltering: "No".toLowerCase
     Seq("", ".resumed", ".distributing").map("round.resubmitted" + _), // RoundService.Resubmitted.messageKey
     Seq("round.distribute.running", "round.distribute.running.files", "round.distribute.resumed.files",
       "round.still.distributing", "import.already.running"),        // flashed by RoundController, ImageController
     services.distribution.RoundStartBlock.All.flatMap(b => Seq(b.stateKey, b.refusedKey)), // rounds list, setRound
+    services.distribution.RoundJobHold.Keys,                               // rounds list, setRound: a round held by its job
+    controllers.RoundEditState.Keys :+ services.distribution.RoundJobGate.ScoreRuleKey, // the round form's and Round info's lock reasons (SettingLock)
+    Seq("round.change.field." + db.scalikejdbc.Round.ActiveWhenJobEndsField), // RoundChangeText.label: a held round's start or stop
     Seq("round.setup.state.2", "round.setup.state.3"),                     // RoundNextStep.stateKey
     Seq("retired", "changed", "incomplete.no.jurors", "cancelled.no.jurors", "incomplete.no.jurors.new",
       "cancelled.no.jurors.new").map("round.start.refused." + _),                                      // RoundController.setRound

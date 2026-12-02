@@ -114,8 +114,10 @@ class RoundJurorsController @Inject() (
                     if (job.isDone) {
                       val st = RoundRebalanceHandler.reassignStateOf(job)
                       // every file to every juror: nothing given, the juror's unrated rows removed
+                      // (files no other active juror has stay with the juror, Q6)
                       if (round.distribution == 0)
-                        messages("round.juror.reassign.done.all", name, round.number, st.removed + st.asideRemoved)
+                        messages("round.juror.reassign.done.all", name, round.number, st.removed + st.asideRemoved) +
+                          (if (st.kept > 0) " " + messages("round.juror.reassign.done.kept", st.kept) else "")
                       else messages("round.juror.reassign.done", name, round.number, st.moved + st.asideMoved, st.waiting)
                     } else messages("round.juror.reassign.queued", name, round.number)
                   Redirect(routes.RoundController.rounds(Some(round.contestId))).flashing("success" -> text)
@@ -186,8 +188,8 @@ class RoundJurorsController @Inject() (
     "receiver" -> seq(longNumber).verifying("error.invalid", _.size <= 1000)
   ))
 
-  /** `restart`: sent by the page whose subject is a stopped juror of the round (the round statistics'
-    * "Start and give a fair share"); a stopped juror without it is refused.
+  /** `restart`: sent by the page whose subject is a paused juror of the round (the round statistics'
+    * "Resume and give a fair share"); a paused juror without it is refused.
     */
   private val addForm: Form[(Long, String, Seq[Long], Boolean)] = Form(tuple(
     "juror" -> longNumber,

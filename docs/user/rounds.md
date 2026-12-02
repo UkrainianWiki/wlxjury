@@ -24,7 +24,8 @@ The **Rating type** of a round is one of:
 - **Yes/No** (a yes/no round): jurors select or reject each file.
 - **1-N rating**, a rated round: jurors give each file from one star up to N stars, with N from
   3 to 20. A rated round can also use criteria, described below, and the [worst
-  mark](scoring.md#a-worst-mark).
+  mark](scoring.md#a-worst-mark). On the forms it is the vote type **Rating** with N in **Highest
+  rate**.
 - **Comments only**: jurors take no votes, only write comments.
 
 A new round's rating type is chosen on its jurors form, step 3 of its setup ([Choosing the
@@ -40,11 +41,14 @@ criteria** shows a criterion's list, **Add another criterion** one more, and × 
 criterion the round is rated as usual (the file's rate is that criterion's stars, and the digit
 keys rate it), and the large view shows the criterion's name.
 If the contest's latest round has criteria, a new round starts with them and with that round's
-rating type; otherwise it starts as Yes/No without criteria. Choose another rating type, or remove
+rating type; otherwise it starts as Yes/No without criteria (while criteria are turned off, a new
+round never starts with them). Choose another rating type, or remove
 the criteria with ×, to drop them. Once a round is started (running, or with a vote), its criteria can't be
 changed: the form lists them, and a round started without criteria can't get any. A round
 stopped before its first vote keeps the full form. See [Criteria](scoring.md#a-criteria) for the
-catalogue and how a file's rate is counted.
+catalogue and how a file's rate is counted. **For now criteria are turned off for new rounds**: the
+forms offer none, and a round that has criteria lists them read only (see [Criteria are turned
+off](scoring.md#a-criteria-off)).
 
 <a id="o-round-kinds"></a>
 **Organizers:** the admins choose each round's rating type, and it decides what the votes and the
@@ -77,11 +81,10 @@ distributed, the round is hidden from jurors.
 <a id="a-rounds-list"></a>
 ## The rounds list
 
-Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number** (a link to the
-round form), its **Name** (a link to the round's statistics), the **File distribution**, the **Rating type**, whether it is
-**Active** (started), the number of **Images** and the state of its distribution. The
-**Contest health** link under the contest's name opens the contest's health report (see
-[Importing the contest's files](contest-files.md#a-import-files)).
+Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number**, with a pencil
+button beside it that opens the round form (**Edit round**), its **Name** (a link to the round's
+[info page](#o-round-info)), the **Jurors per file**, the **Rating type**, whether it is
+**Active** (started), the number of **Images** and the state of its distribution.
 
 Under a round's name:
 
@@ -100,8 +103,18 @@ the button for that step: **Setting up – step 2 of 3: check files** with **Che
 review page), or **Setting up – step 3 of 3: choose jurors** with **Distribute to jurors** (the
 jurors form). A re-apply of its filters that failed or was cancelled shows that, with
 **Change the settings**. A round whose creation was cancelled or didn't finish says so, for
-example **Not started – its creation didn't finish**; one whose distribution failed shows **Not
+example **Not started – its creation didn't finish**, with what can be done next, such as **Find
+the matching files again** (see [The distribution of files](round-create.md#a-distribution)); one whose distribution failed shows **Not
 started – its distribution failed**, and its **Retry** is in the job's column.
+
+While a job changes a round's files (adding a juror, reassigning a juror's files, changing the
+jurors per file, or applying a change of its files), its jurors can't vote. Its **Active** column says
+what the job does, for example **Paused while a juror is being added** for a round that will be
+open to its jurors when the job ends, or **Stopped – a juror is being added** for one that will be
+stopped. A line under it says which: **Will be open to its jurors when the job ends**, **Will stay
+stopped when the job ends** (it was stopped before the job), or **Will be stopped when the job ends**
+(it was stopped during the job). The job's progress is in its column. Its button stops or starts the
+round when the job ends; see [Starting and stopping a round](#a-start-stop).
 
 Before each name, an icon shows the round's type: a tick and a cross for **Yes/No**, a star for
 **Rated** (a criteria round is rated too; a comments-only round has no icon). The icons are in
@@ -120,14 +133,65 @@ With many rounds, the menus in the top bar narrow and order the list:
   A coloured chip after a round's name names its track. See [Tracks](tracks.md#a-tracks).
 
 Each item shows in grey how many rounds it would list. The choices stay in the page's address, so
-a reload or a link keeps them, and the round's statistics (the round's name, **Statistics** in the
-pages menu) open with the same choices, which narrow the row of rounds there; **Rounds** from there
+a reload or a link keeps them, and the round's info page (the round's name) and its statistics
+(**Statistics** in the pages menu) open with the same choices, which narrow the row of rounds there; **Rounds** from there
 comes back to the same list. Starting or stopping a round, and the round form's **Save** and
 **Cancel**, come back to it too. With no choice made the list is all rounds, oldest first.
 
-**Add round** creates a new round.
+**Add round**, on its own row under the contest's name and above the list, creates a new round.
+The question mark right after the contest's name opens this section of the guide.
 
 <img src="images/admin-rounds-list.png" alt="The rounds list, with the Status, Type and Order menus in the top bar, each round's type icon before its name and the Active column" width="1280">
+
+<a id="o-round-info"></a>
+## A round's info page
+
+A round's info page shows all of its settings at once, read only, so that you can see what the
+round does without opening its form. Admins open it with the round's name in the rounds list;
+admins and organizers with **Round info** on the round's statistics or review page; admins also
+from the round form. The contest's admins and organizers, and root, see it; jurors don't.
+
+At the top: the round's number and name, its type, whether it is **Active**, its track, and for a
+round being set up its step. **Statistics** and **Review images** open the round's other pages;
+admins also have **Edit round N** (the round form).
+
+The settings are in groups, in the order of the round form:
+
+- **Round:** its **Name** and **Track label** (or **Automatic** and the track's name).
+- **About the round:** the **Directions for jurors**, the **Coordinator note** and the **Deadline**.
+- **Files:** the **File source**, the previous rounds and their vote filters (only for a round
+  made from earlier rounds), the filters (**No filtering** when there is none), **Leave out files in
+  rounds**, the **Upload dates** and, for a file list or a Commons category, **Also add these files to
+  the contest's files**.
+- **Conflicts of interest:** **Leave out conflicts of interest**, with a link to the round's
+  conflicts page.
+- **Rating:** the **Rating type** and, for a rated round, the **File score**, the **Worst mark** and
+  the **Criteria**.
+- **Jurors:** how many jurors the round has (their names are on the statistics) and the **Jurors per
+  file**.
+
+Admins see beside each group's heading the one place where it changes now:
+
+- **Edit** opens the round form at that group's fields: the name, the directions, **Leave out
+  conflicts of interest**, the rating (the rating type while the round is being set up, else the file
+  score and the worst mark);
+- the rating: when neither the rating type, the file score nor the worst mark can change now, the
+  reason in place of **Edit**;
+- the files: **Edit** opens the form's file source and filters while the round is being set up;
+  once its files are given out, **Edit source and filters…** (see [Changing the files of a running
+  round](round-files-running.md#a-edit-source)); the upload dates can't be changed then, as the
+  line with a lock under them says;
+- the jurors: **Edit** opens the jurors form while the round is held for review; then **Add juror…**
+  (or why a juror can't be added now), and **Change…** beside the jurors per file (see [A round's
+  jurors](round-jurors.md#a-round-jurors)).
+
+When a setting can't change now, a lock and the reason are shown instead, beside the group's heading
+or, for a setting its group's link doesn't change, under the setting; for example while a change
+to the round is half applied, or for an admin who is also a juror of the open round. A rating type
+or criteria that can no longer change say why under their value; the worst mark says when it
+applies (a rated round without criteria). Organizers see the values without the Edit links and
+the reasons; beside the jurors per file they also have **Change…**, as on the statistics, which
+shows them the change's figures only.
 
 <a id="a-start-stop"></a>
 ## Starting and stopping a round
@@ -138,6 +202,18 @@ conflicts page of a round has a **Stop the round** button too.
 
 A round whose files are still being distributed can't be started; it starts by itself when the
 distribution is done.
+
+While a job changes a round's files, the button is still there: **Stop the round** for a round that
+will be open when the job ends, **Start the round** for one that will be stopped. Your choice is
+recorded at once and applied when the job ends: a message says so, for example "Round 3 (Final)
+will be stopped when its job ends", and the line under the state changes to **Will be stopped when
+the job ends**. The job finishes its change first; its jurors can't vote until it ends, and after a
+**Stop the round** they see the round stopped at once. The round's change log records the choice as
+made during the job.
+
+A job that is still waiting to run doesn't hold the round yet: **Stop the round** stops it at once.
+The message then warns that the waiting job, if it needs a started round (reassigning a juror's
+files does), will be refused when it runs; start the round again and retry the job from its row.
 
 <a id="a-what-jurors-see"></a>
 ## What jurors see

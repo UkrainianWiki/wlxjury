@@ -88,7 +88,7 @@ object RoundCriterion {
       sql"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES (?, ?, ?)"
         .batch(criterionIds.zipWithIndex.map { case (id, i) => Seq(roundId, i + 1, id) }: _*)
         .apply()
-      sql"UPDATE round SET has_criteria = 1 WHERE id = $roundId".update(): Unit
+      sql"UPDATE round SET has_criteria = 1, created_at = created_at WHERE id = $roundId".update(): Unit
     }
 
   /** A refused change of a round's criteria. */
@@ -163,7 +163,7 @@ object RoundCriterion {
           if (hasVoteLocked(roundId)) Left(Refusal.Started)
           else {
             sql"DELETE FROM round_criterion WHERE round_id = $roundId".update()
-            if (criterionIds.isEmpty) sql"UPDATE round SET has_criteria = 0 WHERE id = $roundId".update()
+            if (criterionIds.isEmpty) sql"UPDATE round SET has_criteria = 0, created_at = created_at WHERE id = $roundId".update()
             else insert(roundId, criterionIds)
             Right(true)
           }

@@ -97,7 +97,7 @@ object UiShotsServer {
     }
     // the rated round's directions for jurors, coordinator note and informational deadline (V119): the
     // browser tests' pages of it (the accessibility tour's large view, large-side.spec.js's organizer
-    // view, the galleries) render their section. Not for the guides' screenshots, which show the
+    // view, the galleries) have its Directions button and dialog. Not for the guides' screenshots, which show the
     // rounds as before
     if (!sys.props.get("ui.images").contains("docs"))
       db.scalikejdbc.Round.setDetails(f.roundRatingId,

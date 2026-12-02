@@ -94,8 +94,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.round.getId}")
+        // the tool's own pages the form opens in a new tab: the review page and the jurors per file change (F33)
         (topics(doc) must containAllOf(Seq("create-round", "distribute-new-files", "image-cache", "image-check"))) and
-          linksRight(doc, doc.select("#round-form #round-review-link").asScala.toSet)
+          (doc.select("#round-form #round-quorum-form-link").size === 1) and
+          linksRight(doc, doc.select("#round-form #round-review-link, #round-form #round-quorum-form-link").asScala.toSet)
       }
     }
   }
@@ -108,6 +110,24 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val admin = page(app, f.admin, s"/roundstat/${f.round.getId}")
         (topics(org) must contain("statistics")) and (topics(org) must not(contain("pause-juror"))) and
           (topics(admin) must containAllOf(Seq("statistics", "pause-juror"))) and
+          linksRight(org) and linksRight(admin)
+      }
+    }
+  }
+
+  "a round's info page" should {
+    "link its heading to the guide's Round info and each row to its form field's topic, for organizers and admins" in {
+      testDbApp { app =>
+        val f = fixture()
+        val org = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/info")
+        val admin = page(app, f.admin, s"/admin/rounds/${f.round.getId}/info")
+        (org.select("h1 a.help-link").attr("data-help-topic") === "round-info") and
+          (topics(org) must containAllOf(Seq("round-info", "tracks", "round-directions", "coordinator-note", "round-deadline",
+            "file-source", "categories", "leave-out-rounds", "upload-dates", "leave-out-conflicts", "score-rule",
+            "worst-mark", "criteria", "jurors-per-file"))) and
+          // the name has none (D3's exception)
+          (org.select("dt[data-field=name] a.help-link").size === 0) and
+          (admin.select("dt[data-field=excludeCoi] a.help-link").attr("data-help-topic") === "leave-out-conflicts") and
           linksRight(org) and linksRight(admin)
       }
     }

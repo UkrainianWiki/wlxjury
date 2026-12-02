@@ -171,6 +171,28 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "list in its result the files first voted after its check, kept whatever the voted choice (Q1)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val pv = previewed(app, r)
+        status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Size"))
+        // as a Retry leaves it after file 3 got its first vote while the round was open again (the handler's spec
+        // runs that)
+        DB.autoCommit(implicit s => sql"""UPDATE job SET state = JSON_SET(state,
+          '$$.votedAfter', JSON_OBJECT('deltas', '3', 'last', 3, 'count', 1), '$$.counts.votedAfterCheck', 1)
+          WHERE kind = ${RoundMembershipHandler.Kind}""".update())
+        def shown(email: String) = Jsoup.parse(contentAsString(get(app, Some(email), page(r, pv))))
+        forall(Seq("admin@example.com", "organizer@example.com")) { email =>
+          val doc = shown(email)
+          (doc.select("#round-source-apply-voted-after").attr("data-count") aka email must_== "1") and
+            (doc.select("#round-source-apply-voted-after").text must contain("they stay in the round")) and
+            (doc.select("#round-source-apply-voted-after-files li").asScala.map(_.attr("data-page-id")).toSeq === Seq("3")) and
+            (doc.select("#round-source-apply-voted-after-files li a").text === "File:Image3.jpg")
+        }
+      }
+    }
+
     "disqualify the voted files with `disqualify`, their votes aside; keep them with `keep`" in {
       testDbApp { app =>
         val (open, _) = setUp()
@@ -407,6 +429,47 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             val bare = note(pages("admin@example.com").head, "round-review-source-half-applied")
             (bare must contain(s"giving them job $job.")) and (bare must not(contain("reference")))
           }
+      }
+    }
+
+    "stay half applied when a newer source edit failed or was cancelled before its commit (review of #261)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        def insert(status: String, state: String) = DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id,
+          subject_type, subject_id, status, params, state) VALUES (${RoundMembershipHandler.Kind}, $contestId, 'round', $r,
+            $status, ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
+            $state)""".updateAndReturnGeneratedKey())
+        val older = insert("failed", """{"phase": "remove", "committed": true}""")
+        val newer = Seq(insert("cancelled", """{"phase": "pause"}"""), insert("failed", """{"phase": "pause"}"""))
+        val review = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/review")))
+        (newer.forall(_ > older) must beTrue) and
+          (RoundMembershipHandler.halfApplied(r).map(_.id) must beSome(older)) and
+          (services.distribution.RoundJobGate.halfApplied(r).map(_.id) must beSome(older)) and
+          (review.getElementById("round-review-source-edit") must beNull) and
+          (review.getElementById("round-review-source-half-applied") must not(beNull))
+      }
+    }
+
+    "after a half-applied change of the jurors per file (R5), show no Edit link but its own note, on the review page " +
+      "and the round form (RoundJobGate)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val job = 12346L
+        DB.localTx(implicit s => sql"""INSERT INTO job (id, kind, contest_id, subject_type, subject_id, status,
+          params, state, error) VALUES ($job, ${services.distribution.RoundRebalanceHandler.Kind}, $contestId, 'round', $r,
+            'failed', ${s"""{"roundId": $r, "action": "quorum", "from": 0, "to": 1}"""},
+            '{"phase": "trim", "committed": true}',
+            ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ef56ab78")).encode})""".update())
+        val Seq(review, form) = Seq(s"/admin/rounds/$r/review", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+          .map(p => Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), p))))
+        def note(doc: org.jsoup.nodes.Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
+        val notes = Seq(note(review, "round-review-source-half-applied"), note(form, "round-form-source-half-applied"))
+        (review.getElementById("round-review-source-edit") must beNull) and
+          (form.getElementById("round-form-source-edit") must beNull) and
+          (notes.forall(n => n.contains("jurors per file is half applied") && n.contains(s"job $job") &&
+            n.contains("reference ef56ab78")) must beTrue)
       }
     }
 
@@ -1036,6 +1099,185 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         (newer must be_>(pv)) and (doc.getElementById("round-review-source-change").attr("data-preview") === pv.toString) and
           (line must not(beNull)) and (line.text must contain("A newer change of source and filters")) and
           (line.select("a").attr("href") === page(r, newer))
+      }
+    }
+  }
+
+  "the apply's \"Also add these files to the contest's files\" (V123, the workflow review's Q7a, Q7b and Q9)" should {
+
+    /** Commons for a list's lookup: the contest's files and file 7, outside the contest. */
+    def withOutside = new FakeCommonsSource(((1L to 7L).map(i =>
+      FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i"))))))
+
+    /** A list of a contest file and file 7. */
+    val WithOutside = Seq("File:Image3.jpg", "File:Image7.jpg").mkString("\n")
+
+    def outsideLinked: Boolean = DB.readOnly(implicit s =>
+      sql"""SELECT 1 FROM category_members cm JOIN contest_jury c ON c.category_id = cm.category_id
+            WHERE c.id = $contestId AND cm.page_id = 7""".map(_.int(1)).single().isDefined)
+
+    "be offered for a list preview, unticked as the round has it, with its confirmation; not for another source" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val all = previewed(app, r)
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val listPage = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        val allPage = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, all))))
+        (listPage.select("#round-source-apply-to-contest").size === 1) and
+          (listPage.select("#round-source-apply-to-contest").hasAttr("checked") must beFalse) and
+          (listPage.select("#alsoToContestConfirmed").size === 1) and
+          (allPage.select("#round-source-apply-to-contest").size === 0)
+      }
+    }
+
+    "be refused when ticked without “Yes, add them” (400, its message at the box); nothing written" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val before = snapshot(r)
+        val response = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true")
+        val html = Jsoup.parse(contentAsString(response))
+        (status(response) === BAD_REQUEST) and (html.select("#alsoToContestConfirmed-error").size === 1) and
+          (html.select("#alsoToContestConfirmed").attr("aria-invalid") === "true") and
+          (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(false)) and (outsideLinked must beFalse)
+      }
+    }
+
+    "turned on and confirmed, be saved with the change, its search linking the round's file from outside the contest" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%'
+          ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
+        (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
+          (Round.findById(r).map(_.alsoToContest) must beSome(true)) and (logged must beSome(contain("alsoToContest"))) and
+          (outsideLinked must beTrue)
+      }
+    }
+
+    "turned on by a change that adds no file, link the round's files already in it by the follow-up search (Q7b)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        // file 7 taken by a first change, the box unticked: the round's only
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
+        val first = SourcePreview.latestPreview(r).get.id
+        require(status(post(app, Some("admin@example.com"), apply(r, first), "reason" -> "Outside")) == SEE_OTHER)
+        val before = outsideLinked
+        // the same list again: nothing added or removed, the box ticked and confirmed
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
+        val again = SourcePreview.latestPreview(r).get
+        val code = status(post(app, Some("admin@example.com"), apply(r, again.id), "reason" -> "Add them", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        (before must beFalse) and (SourcePreview.stateOf(again).diff.count(SourcePreview.Category.Added) === 0) and
+          (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done, JobStatus.Done)) and
+          (Round.findById(r).map(_.alsoToContest) must beSome(true)) and (outsideLinked must beTrue)
+      }
+    }
+
+    "turned on for a round with no juror, end its follow-up search with no distribute to refuse (CodeRabbit on #275)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        DB.autoCommit(implicit s => sql"DELETE FROM round_user WHERE round_id = $r".update())
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv.id), "reason" -> "Link them", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        val fills = DB.readOnly(implicit s => sql"""SELECT status, JSON_VALUE(params, '$$.mode') FROM job
+          WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r AND id > ${pv.id} ORDER BY id"""
+          .map(rs => rs.string(1) -> rs.string(2)).list())
+        (SourcePreview.stateOf(pv).diff.count(SourcePreview.Category.Added) === 0) and (code === SEE_OTHER) and
+          (memberships(r).map(_._2) === Seq(JobStatus.Done)) and (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
+          // its follow-up fill only, done: no distribute queued after it
+          (fills === List(JobStatus.Done -> RoundDistributionHandler.Mode.Fill))
+      }
+    }
+
+    "be kept on by a list's apply posted without the box (an older page)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Two files"))
+        // the running round's form shows it read only beside its source, with the way to change it (Q7a)
+        val form = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/edit?contestId=$contestId&id=$r")))
+        val organizer = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), page(r, pv))))
+        (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
+          (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
+          (form.select("#round-form-to-contest").text must contain("Yes")) and
+          (form.select("#round-form-to-contest-edit").attr("href") === s"/admin/rounds/$r/source/edit") and
+          (form.select("input[name=listToContest]").isEmpty must beTrue) and
+          (organizer.select("#round-source-apply-to-contest").isEmpty must beTrue)
+      }
+    }
+
+    "say nothing would be added, and ask no confirmation, for a contest whose files are a shared category" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val shared = DB.autoCommit { implicit s =>
+          val id = sql"INSERT INTO category (title) VALUES ('Category:Shared')".updateAndReturnGeneratedKey()
+          sql"INSERT INTO category_members (category_id, page_id) VALUES ($id, 1)".update()
+          id
+        }
+        Seq(contestId, 20L).foreach(ContestJuryJdbc.setCategory(_, shared))
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val html = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        (html.select("#round-source-apply-to-contest").size === 1) and
+          (html.select("#round-source-apply-to-contest-shared").size === 1) and
+          (html.select("#alsoToContestConfirmed").isEmpty must beTrue)
+      }
+    }
+
+    "send a signed-out POST to sign in; nothing written" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val before = snapshot(r)
+        val code = status(post(app, None, apply(r, pv), "reason" -> "No", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        (code === SEE_OTHER) and (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
+      }
+    }
+
+    "be kept as the round has it by an apply without the box, and turned off by a source that isn't a list" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
+        val pv = previewed(app, r)
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "All files", "alsoToContest" -> "true"))
+        (code === SEE_OTHER) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
+      }
+    }
+
+    "not be changed by an organizer or another contest's admin (403, 404); nothing written" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
+        val pv = SourcePreview.latestPreview(r).get.id
+        val before = snapshot(r)
+        def as(email: String) = status(post(app, Some(email), apply(r, pv), "reason" -> "No", "alsoToContestShown" -> "true",
+          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        (as("organizer@example.com") === FORBIDDEN) and (as("other-admin@example.com") === NOT_FOUND) and
+          (as("juror@example.com") === FORBIDDEN) and (as("inactive@example.com") === FORBIDDEN) and
+          (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
       }
     }
   }

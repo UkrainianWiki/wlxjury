@@ -22,6 +22,7 @@ class GalleryController @Inject() (
     galleryService: GalleryService,
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
+    votes: modules.VoteExecutionContext,
     config: Configuration = Configuration.empty
 ) extends Secured(cc)
     with I18nSupport {
@@ -481,13 +482,15 @@ class GalleryController @Inject() (
     // a tile's vote, sent by script: JSON answers (401, 403 with the denial's reference, 409,
     // 400 for a rate the round doesn't take, a criteria round's vote without its criterion or
     // another round's with one) that the gallery explains (vote-errors.js). It changes only the
-    // juror's own selection of the file in the round (VoteJdbc.rate), or its rate of a criterion
-    // (CriteriaRate.updateRate, as the large view's: the stars of a round of one criterion,
+    // juror's own selection of the file in the round (VoteJdbc.rateIfOpen), or its rate of a criterion
+    // (CriteriaRate.rateCriterionIfOpen, as the large view's: the stars of a round of one criterion,
     // TileStars): a file not assigned to them, or a criterion the round hasn't, changes nothing
     // and is a 404. Only a
     // juror of the round's contest votes (Secured.VotePermission): an organizer, admin or root
-    // without that role is a 403.
-    withAuthJson(Secured.VotePermission(roundId)) { user => implicit request =>
+    // without that role is a 403. On the votes' own dispatcher (modules.VoteExecutionContext): the vote's gate may wait
+    // (Round.VoteGateWaitSeconds at most) for a structural writer of the round, never holding the default
+    // dispatcher's threads nor the blocking one's (galleries, form saves).
+    withAuthJsonOn(votes)(Secured.VotePermission(roundId)) { user => implicit request =>
     val round = Round.findById(roundId)
     // Votes only in a round open to its jurors: not in a stopped round, a previous round
     // frozen while a distribution reads its votes, or a round still being distributed; and only
@@ -501,12 +504,27 @@ class GalleryController @Inject() (
     // its criteria (only a round of one criterion has stars on its files, which rate it)
     else if (!round.exists(r => r.acceptsRate(select) && r.hasCriteria == criteria.isDefined))
       BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
-    else if (!criteria.fold(VoteJdbc.rate(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select) > 0) {
-        criterion => VoteJdbc.findBy(pageId, user.getId, roundId).exists(v => CriteriaRate.updateRate(v.getId, criterion, select))
-      })
-      NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
-    else
-      Ok("success")
+    else {
+      // the vote checks the round again in its own transaction, share-locked (the airtight pause, Round.voteGate):
+      // a job's freeze that came after the checks above refuses it here, never lets it land in a frozen round
+      val voted: Either[Round.VoteGate, Boolean] = criteria match {
+        case None => VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select).map(_ > 0)
+        case Some(criterion) =>
+          VoteJdbc.findBy(pageId, user.getId, roundId).fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
+            CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, select).map(_.isDefined))
+      }
+      voted match {
+        // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
+        case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+        case Left(_)                                           => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+        // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
+        // above, not "not found"
+        case Right(false) if RoundUser.isStopped(roundId, user.getId) =>
+          Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+        case Right(false) => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
+        case Right(true)  => Ok("success")
+      }
+    }
   }
 
   /** CSV rows as a download, sent as they are read ([[Csv.rateRows]]). */

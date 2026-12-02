@@ -114,7 +114,7 @@ body.gallery {
    third line by the chip beside it); the name's width is the cell's less the icon slot's
    (2.15em + .4em, .wlx-round-icon) */
 .wlx-round-named { flex-wrap: wrap; }
-.wlx-round-named > .round-stat-link { max-width: calc(100% - 2.55em); }
+.wlx-round-named > .round-info-link { max-width: calc(100% - 2.55em); }
 /* a page's round tabs (snippets/roundTabs: the round statistics and the authors pages): wrapped,
    left-aligned; grouped by track, each group has its track chip before its tabs; ungrouped tabs
    have their own chips */
@@ -178,10 +178,11 @@ body.gallery {
     }
 }
 .table > tbody > tr.wlx-round-inactive > * { color: var(--bs-secondary-color); }
-/* the Rounds table (rounds.scala.html): the Number, File distribution, Rating type, Active and
-   Images columns as wide as their contents, on one line, so that the name takes the width left
-   (it wrapped over four or five lines beside a wide Number column: the maintainer, 2026-11-19);
-   the distribution's state a fifth. On a phone those columns wrap and the name keeps 14rem, so it
+/* the Rounds table (rounds.scala.html): the Number (with its edit button), File distribution,
+   Rating type, Active and Images columns as wide as their contents, on one line, so that the name
+   takes the width left (it wrapped over four or five lines beside a wide Number column: the
+   maintainer, 2026-11-19); the distribution's state a fifth. On a phone those columns wrap, except
+   the Number with its button (text-nowrap, so they stay together), and the name keeps 14rem, so it
    reads by lines, not a word or two to a line; the table may scroll sideways in its own box
    (table-responsive), never the page */
 .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
@@ -196,6 +197,15 @@ body.gallery {
     .wlx-rounds-table > * > tr > :nth-child(2) { min-width: 14rem; }
 }
 .wlx-rounds-table > * > tr > :nth-child(7) { width: 20%; }
+/* the edit button beside a round's number (the maintainer, 2026-12-01): an icon link with a target
+   of 24 px both ways (WCAG 2.5.8) whose margin box is no taller than the text's line, so that the
+   row keeps its height and the number its place on the name's line; the links' focus ring
+   (codex-theme.css) */
+.wlx-rounds-table .wlx-round-edit {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 24px; min-height: 24px; margin-block: -2px; margin-inline-start: .25rem;
+    vertical-align: middle; line-height: 1;
+}
 /* a round's setup steps (round/setupSteps.scala.html, UI-path plan §4 step 1): numbered steps in a
    row, wrapping on a phone; the page's step bold with its number filled, the steps done ticked */
 .wlx-setup-steps {
@@ -797,6 +807,30 @@ summary.wlx-disclosure::-webkit-details-marker { display: none; }
    the template, its line breaks kept; a long word or URL wraps instead of widening the page */
 .wlx-plain-text { white-space: pre-line; overflow-wrap: break-word; }
 .round-details summary { font-weight: 600; }
+/* The round's Directions button and its dialog (snippets/roundDirections; the maintainer's decision of
+   2026-12-01): the button's unread mark a dot in the danger colour, its words for screen readers beside
+   it (round-directions.js); the dialog a native modal, centred by the browser, no wider than the
+   window less 2 rem, scrolling inside itself when long. Its text in the page's colours and size,
+   not the navbar's it sits in. Scrolling in it or over its backdrop doesn't scroll the page under
+   it (overscroll-behavior; where unsupported the page may scroll, the dialog still modal) */
+.wlx-unread-dot {
+    display: inline-block; width: .5rem; height: .5rem; margin-inline-start: .25rem;
+    border-radius: 50%; background-color: var(--bs-danger); vertical-align: middle;
+}
+.wlx-directions-dialog {
+    width: min(40rem, calc(100vw - 2rem)); overflow-y: auto;
+    /* the dynamic viewport where known, so a phone's toolbars don't clip it; else the window */
+    max-height: calc(100vh - 4rem);
+    max-height: calc(100dvh - 4rem);
+    padding: 1rem 1.25rem; border: var(--bs-border-width) solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-lg); background-color: var(--bs-body-bg); color: var(--bs-body-color);
+    font-size: 1rem; font-weight: 400; text-align: start; white-space: normal;
+}
+.wlx-directions-dialog:modal { overscroll-behavior: contain; }
+.wlx-directions-dialog::backdrop { background-color: rgba(0, 0, 0, .5); overflow: hidden; overscroll-behavior: contain; }
+.wlx-directions-dialog-head { display: flex; align-items: flex-start; gap: .5rem; margin-bottom: .75rem; }
+.wlx-directions-dialog-head > h2 { flex: 1 1 auto; }
+.wlx-directions-noscript > summary { font-weight: 600; }
 .card-header.wlx-card-toggle-header { padding: 0; }
 .wlx-card-toggle {
     display: flex; align-items: center; padding: var(--bs-card-cap-padding-y) var(--bs-card-cap-padding-x);
@@ -1125,8 +1159,25 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
 /* its time wraps as a whole, onto the next line in the narrow side column */
 .wlx-large-viewed-vote .wlx-large-vote-time { white-space: nowrap; }
 
-/* the round and user forms' Save and Cancel (snippets/submit, snippets/button) */
-.form-action-wide { width: 25%; }
+/* a form's row of buttons (Save, Cancel, ...): on a narrow screen a button that doesn't fit goes
+   to the next line, with room above it, instead of overflowing. The column gap stands for the
+   space between the inline buttons this row had before; their own .me-2 stays */
+.form-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem .25rem;
+}
+/* the round and user forms' Save and Cancel (snippets/submit, snippets/button): at least a quarter
+   of the form wide, wider for a longer label, so "Save and find matching files" (longer still in
+   fr, ru and uk) stays on one line where there is room; a label wider than the form wraps */
+.form-action-wide { min-inline-size: 25%; }
+
+/* a rating's highest rate (round/edit/ratingChoice): a two-digit number box with its steppers, not the column's width.
+   The browsers draw the steppers inside the padding box: Bootstrap's end padding (.75rem) left a gap between them and
+   the border, so the end padding is small and the steppers sit at the end; the digits keep the start padding. A
+   refused box (.is-invalid, more specific) keeps Bootstrap's room for its icon. */
+.wlx-max-rate { max-inline-size: 7rem; padding-inline-end: .25rem; }
 
 /* a table directly in a .row (admin pages, round statistics): in line with the headings above
    it. Bootstrap's gutter padding for a row's children doesn't apply to a table with collapsed

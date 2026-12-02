@@ -187,7 +187,7 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
         RequestTiming.within(request) {
           checked(user, permission).fold(
             denied(user, request, _),
-            permittedUser => Secured.switchingContest(user, permittedUser)(f(permittedUser)(request))(request)
+            permittedUser => Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(request))(request)
           )
         }
       }
@@ -242,7 +242,7 @@ abstract class Secured(cc: ControllerComponents) extends AbstractController(cc) 
           userFromRequest(request).fold(onUnAuthenticated(request)) { user =>
             checked(user, permission).fold(
               onUnAuthorized(user, request, _),
-              permittedUser => Secured.switchingContest(user, permittedUser)(f(permittedUser)(request))(request)
+              permittedUser => Secured.switchingContestAround(user, permittedUser)(f(permittedUser)(request))(request)
             )
           }
         }
@@ -517,7 +517,8 @@ object Secured {
     * the one role the vote controls are drawn for. Organizers (read-only), admins and root
     * without that role never vote; a juror made an organizer keeps their round assignment and
     * earlier votes, but votes no more. A vote changes only the voter's own vote rows, which only
-    * the round's jurors have ([[db.scalikejdbc.VoteJdbc.rate]]): a file not theirs is a 404.
+    * the round's jurors have ([[db.scalikejdbc.VoteJdbc.rateIfOpen]], [[org.intracer.wmua.CriteriaRate.rateCriterionIfOpen]]):
+    * a file not theirs is a 404.
     */
   final case class VotePermission(roundId: Long) extends DescribedPermission {
     private lazy val round = Round.findById(roundId)
@@ -906,16 +907,45 @@ object Secured {
     */
   def seriesContestIds(user: User): Seq[Long] = user.seriesContests.map(_.contestId)
 
-  /** `result`, with `switchedTo`'s contest as the session's current one if it is not
-    * `sessionUser`'s and the request is a page the browser opened ([[isPageRequest]]).
+  /** Marks a result whose action switched the session's contest itself ([[switchingContest]]): the builders keep
+    * that contest ([[switchingContestAround]]). An attribute of the result, never sent: a session the action merely
+    * copies (to add another key) carries the old contest and no mark.
+    */
+  val OwnContestSwitch: play.api.libs.typedmap.TypedKey[Long] = play.api.libs.typedmap.TypedKey("ownContestSwitch")
+
+  /** An action's own switch: `result`, with `switchedTo`'s contest (its resource's, an [[inContest]] user, after the
+    * action's own check passed) as the session's current one, if it is not `sessionUser`'s, the request is a page the
+    * browser opened ([[isPageRequest]]) and the result is no error (a 403 or 404 inside the action switches nothing);
+    * marked ([[OwnContestSwitch]]) so that the builder around the action keeps it.
     */
   def switchingContest(sessionUser: User, switchedTo: User)(result: => Result)(implicit
+      request: RequestHeader
+  ): Result =
+    switchTo(sessionUser, switchedTo, result, own = true)
+
+  /** The builders' switch ([[withAuth]], [[withAuthOn]]), around the action: to the contest where the coarse
+    * permission let the user in, unless the action switched itself ([[OwnContestSwitch]]): the action's, to its
+    * resource's contest, the more precise, wins.
+    */
+  def switchingContestAround(sessionUser: User, permittedUser: User)(result: => Result)(implicit
+      request: RequestHeader
+  ): Result = {
+    val r = result
+    if (r.attrs.contains(OwnContestSwitch)) r else switchTo(sessionUser, permittedUser, r, own = false)
+  }
+
+  private def switchTo(sessionUser: User, switchedTo: User, result: => Result, own: Boolean)(implicit
       request: RequestHeader
   ): Result =
     switchedTo.contestId
       .filterNot(id => sessionUser.contestId.contains(id))
       .filter(_ => isPageRequest(request))
-      .fold(result)(id => result.addingToSession(CurrentContestId -> id.toString))
+      .fold(result) { id =>
+        val r = result
+        if (!own) r.addingToSession(CurrentContestId -> id.toString)
+        else if (r.header.status >= 400) r
+        else r.addingToSession(CurrentContestId -> id.toString).addAttr(OwnContestSwitch, id)
+      }
 
   /** A full page opened in the browser, which may switch the session's contest: a GET that
     * is not a JSON poll, a fragment loaded by script ([[isScriptRequest]]) or a prefetch

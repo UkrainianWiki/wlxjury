@@ -162,9 +162,12 @@ migrated production's history (`docs/plans/2026-11-03-flyway.md` §1).
 **4.5 Query plan checks.** `QueryPlanSpec` (`test/plans/`,
 [`2026-11-13-query-plan-checks.md`](../plans/2026-11-13-query-plan-checks.md)) checks the juror
 statements' query plans on a seeded corner with production-scaled statistics:
-`sbt "testOnly plans.QueryPlanSpec"`, about 1 min, in a forked JVM and MariaDB container of its
-own (`Test / testGrouping`). Outside that group, or on 10.11, it skips and says why;
-`testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
+`sbt -Dwlxjury.query-plans=true "testOnly plans.QueryPlanSpec"`, about 1 min, in a forked JVM and
+MariaDB container (datadir on disk) of its own (`Test / testGrouping`). Without the property,
+`sbt test` and `testOnly` leave it out and say so: it runs where it guards a release, CI's master
+pushes, weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (one that changes
+queries or indexes; the maintainer, 2026-12-02). Outside its group, or on 10.11, it skips and says
+why; `testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
 
 ## 5. Wikimedia, live and high-load tests
 
@@ -301,7 +304,8 @@ are not compared or recorded as results; rerun it (`WallTimeCheckSpec`).
 ([workflow](../workflow/practices.md) §4).
 
 **8.3 CI on every PR.** `ci.yml`: the full sbt suite and Jest on MariaDB 10.6.22 (10.11.14 on
-master pushes and weekly), about 5½ minutes; `deployment.yml`: the Python tests and the release
+master pushes and weekly), about 5½ minutes; `QueryPlanSpec` only on master pushes, weekly and
+manual runs, `release/*` PRs and PRs labelled `query-plans` (§4.5), never in `coverage.yml`; `deployment.yml`: the Python tests and the release
 tests; `coverage.yml`: the same suite instrumented (§9); `integration.yml`: the live group
 weekly. The check to require on `master` is `CI / sbt test (mariadb:10.6.22)` (CI plan, U8);
 coverage is never required.

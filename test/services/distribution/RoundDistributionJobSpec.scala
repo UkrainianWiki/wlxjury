@@ -625,6 +625,34 @@ class RoundDistributionJobSpec extends Specification with TestDb with BeforeAll 
       RoundImageInvariants.violations(roundId) must beEmpty
     }
 
+    "queue the distribute of a source edit's follow-up on its Retry after a failed count check, though the rerun " +
+      "adds no file (the files its first run added wait for jurors; review of #275)" in {
+      val (_, imgs, _, h, _, roundId) = newFilesRound()
+      val scheduler = TestRoundServices.inlineScheduler(h)
+      // its count check fails as in the case above: file 101, which it added, no longer counted as its own
+      h.atPage = Some(104L -> { implicit s =>
+        sql"""UPDATE round_image SET added_how = 'repair', added_by_job_id = NULL
+              WHERE round_id = $roundId AND page_id = 101""".update()
+      })
+      val fill = DB.localTx { implicit s =>
+        val (next, _) = h.sourceEditFollowUp(Round.findById(roundId).get, None)
+        scheduler.enqueue(next).toOption.get
+      }
+      scheduler.started(fill.id)
+      val failed = JobJdbc.findById(fill.id).get
+      val retried = scheduler.retry(fill.id)
+      val after = jobsOf(roundId).filter(_.id >= fill.id)
+      (failed.failure.map(_.key) must beSome(JobError.CountMismatchKey)) and
+        ((pageIds(roundId) -- imgs.map(_.pageId)) === (101L to 106L).toSet) and (retried must beRight) and
+        (RoundDistributionHandler.sourceEditFollowUpOf(failed) must beTrue) and
+        (RoundDistributionHandler.imagesAdded(JobJdbc.findById(fill.id).get) === 0L) and
+        // the fill, done, and the distribute it queued, done: every file of the round has its vote
+        (after.map(j => j.status -> RoundDistributionHandler.distributeMode(j)) ===
+          Seq(JobStatus.Done -> false, JobStatus.Done -> true)) and
+        (VoteJdbc.byRound(roundId).map(_.pageId).toSet === pageIds(roundId)) and
+        (RoundImageInvariants.violations(roundId) must beEmpty)
+    }
+
     "not resume a distribution given up after its attempts, from \"Distribute new files\" or the form again" in {
       val (contest, _, jurors) = setUp(20, 3)
       val h = new TestHandler(chunkRows = 3)

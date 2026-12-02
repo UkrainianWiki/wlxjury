@@ -8,8 +8,8 @@ import play.api.data.Form
 import play.api.i18n.Messages
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import services.RoundService
-import services.distribution.{DistributionSource, RoundDistributionHandler, RoundMembershipHandler, RoundMembershipService,
-  RoundSourceSnapshot, SourcePreview, SourcePreviewService}
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundJobGate, RoundMembershipHandler,
+  RoundMembershipService, RoundSourceSnapshot, SourcePreview, SourcePreviewService}
 import services.imports.FileTitles
 import services.jobs.{Job, JobJdbc, JobScheduler}
 
@@ -108,8 +108,12 @@ class RoundSourcePreviewController @Inject() (
     * may edit the round's source ([[withAdminRound]]: an organizer 403, a juror of the open round and anyone else
     * 404); the job must be a preview of the round in its contest (404). Fields: `voted` (`keep` or `disqualify`,
     * required when the preview has voted removals) and `reason` (1 to 255 characters, trimmed; the change log's
-    * comment, never logged). A refusal: the page again with its message, 400 for a field, 409 otherwise, logged
-    * as `form_refused` with its key only; nothing written. A POST with the CSRF token; no contest switch.
+    * comment, never logged); for a File list or Commons category source, `alsoToContest` (the round's "Also add these
+    * files to the contest's files", V123, with `alsoToContestShown` saying the page had the box: without it the
+    * round's setting is kept) and `alsoToContestConfirmed` ("Yes, add them", required to turn it on unless the
+    * contest's files are a shared category: the workflow review's Q9). A refusal: the page again with its message,
+    * 400 for a field, 409 otherwise, logged as `form_refused` with its key only; nothing written. A POST with the CSRF
+    * token; no contest switch.
     */
   def applyChange(id: Long, jobId: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
@@ -119,21 +123,31 @@ class RoundSourcePreviewController @Inject() (
           case Some(job) =>
             val form = request.body.asFormUrlEncoded.getOrElse(Map.empty)
             def field(name: String) = form.get(name).flatMap(_.headOption)
-            val posted = ApplyForm(voted = field("voted").filter(_.nonEmpty), reason = field("reason").getOrElse(""))
+            // "Also add these files to the contest's files" (V123): only for a proposed File list or Commons category
+            // (another source turns it off), and only if the page had the box (else kept)
+            val toContestShown = toContestOffered(job)
+            val toContestPosted = Option.when(field("alsoToContestShown").contains("true"))(field("alsoToContest").contains("true"))
+            val posted = ApplyForm(voted = field("voted").filter(_.nonEmpty), reason = field("reason").getOrElse(""),
+              alsoToContest = toContestPosted, toContestConfirmed = field("alsoToContestConfirmed").contains("true"))
+            val alsoToContest = if (toContestShown) toContestPosted else Some(false)
             val votedRemovals = SourcePreview.stateOf(job).diff.count(SourcePreview.Category.Voted)
             val reason = posted.reason.trim
+            // turned on without "Yes, add them" (Q9), unless nothing would be added (a shared category)
+            def toContestUnconfirmed = alsoToContest.contains(true) && !round.alsoToContest && !posted.toContestConfirmed &&
+              services.ImageService.linkPlan(round.contestId) != services.ImageService.LinkPlan.Shared
             val fieldRefusal =
               if (reason.isEmpty || reason.length > RoundMembershipHandler.ReasonMaxLength)
                 Some(RoundMembershipHandler.ReasonKey -> "reason")
               else if (posted.voted.exists(v => !RoundMembershipHandler.Voted.All.contains(v)) ||
                   (votedRemovals > 0 && posted.voted.isEmpty))
                 Some(RoundMembershipHandler.VotedChoiceKey -> "voted")
+              else if (toContestUnconfirmed) Some(RoundController.ToContestConfirmKey -> ToContestConfirmedField)
               else None
             fieldRefusal match {
               case Some((key, name)) =>
                 applyRefused(user, sessionUser, round, job, posted.refused(key, Nil, Some(name)), BadRequest)
               case None =>
-                memberships.applySourceEdit(user, round.getId, job.id, posted.voted, reason) match {
+                memberships.applySourceEdit(user, round.getId, job.id, posted.voted, reason, alsoToContest) match {
                   case RoundMembershipService.Started(_) =>
                     Redirect(routes.RoundSourcePreviewController.page(round.getId, job.id))
                   case RoundMembershipService.Refused(key, args) =>
@@ -181,6 +195,11 @@ class RoundSourcePreviewController @Inject() (
 
   private def isPreviewOf(job: Job, round: Round): Boolean =
     job.kind == SourcePreview.Kind && round.id.exists(job.subjectId.contains) && job.contestId.contains(round.contestId)
+
+  /** The apply form has "Also add these files to the contest's files" (V123): the preview's proposed source is a File
+    * list or a Commons category.
+    */
+  private def toContestOffered(job: Job): Boolean = SourcePreview.sourceModeOf(job).exists(RoundSourceSnapshot.Checked)
 
   /** The preview's page again with the apply form's refusal, logged as `form_refused` (its key and field, never
     * the reason).
@@ -247,17 +266,22 @@ class RoundSourcePreviewController @Inject() (
     val all = editRoundForm.bindFromRequest().data
     val asPosted = all.filter { case (k, _) => isFilterKey(k) }
     val noList = !asPosted.get("sourceFileList").exists(_.trim.nonEmpty)
+    val kept = asPosted.get(RoundController.SourceListKeptField).contains("true")
+    // lines typed into the kept list's box (read only there; this page has no file field to replace it, review
+    // F40, F41): refused, the saved list kept
+    val typedOverKept = kept && !noList
     // "Preview again" of a list preview ([[againPreviewOf]]: of this round in its contest only): its lines from that
     // preview's stored proposed version, never posted back (a list may be longer than the form may be)
     lazy val againList = again.flatMap(j => RoundSourceSnapshot.proposedOf(j.id)).map(RoundSourceSnapshot.versionInput)
-    // the kept saved list (R6a: too long for the form) with an empty box: the round's current version's, read here
-    val posted = if (asPosted.get(RoundController.SourceListKeptField).contains("true") && noList)
+    // the kept saved list (R6a: too long for the form): the round's current version's, read here
+    val posted = if (kept)
       RoundSourceSnapshot.inputOf(stored.getId).fold(asPosted)(saved => asPosted.updated("sourceFileList", saved))
     else if (asPosted.get("sourceMode").contains("list") && noList && all.contains(AgainPreviewField))
       againList.fold(asPosted - RoundController.SourceListKeptField)(lines =>
         (asPosted - RoundController.SourceListKeptField).updated("sourceFileList", lines))
     else asPosted - RoundController.SourceListKeptField
-    editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
+    val bound = editRoundForm.bind(filled(stored).data.filterNot { case (k, _) => isFilterKey(k) } ++ posted)
+    if (typedOverKept) bound.withError("sourceFileList", RoundController.KeptTypedHereKey) else bound
   }
 
   /** The preview's own source and filters as the form posts them (its proposed settings, its source mode), for
@@ -425,9 +449,10 @@ class RoundSourcePreviewController @Inject() (
     // that ended out of date gives what it found first
     val stale = if (!job.isDone || applyHolds) Nil
       else (applyOutOfDate.getOrElse(Nil) ++ SourcePreview.staleness(job, round)).distinct
-    // the round's latest source edit failed after saving its change: its Retry (or root's Abandon) first
+    // the round's latest source edit, or a change of its jurors per file (R5), failed after saving its change: its
+    // Retry (or root's Abandon) first (RoundJobGate, as the preview's and the apply's POSTs refuse)
     val halfApplied = Option.when(mayApply && job.isDone && changeable && !applyHolds)(
-      RoundMembershipHandler.halfApplied(roundId)).flatten
+      RoundJobGate.halfApplied(roundId)).flatten
       .map(SourceEditState.HalfApplied(_))
     val offered = mayApply && job.isDone && changeable && !applyHolds && halfApplied.isEmpty
     val again = Option.when(offered && stale.nonEmpty)(againFields(round, job)).flatten
@@ -442,7 +467,7 @@ class RoundSourcePreviewController @Inject() (
     val base = SourcePreview.baseOf(job)
     val current = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
     // a list's proposed version (V120), while it is kept: its counts and a link to its lines
-    val proposedList = RoundSourceSnapshot.proposedOf(job.id).flatMap(RoundSourceSnapshot.summaryOf)
+    val proposedList = RoundSourceSnapshot.proposedOf(job.id).flatMap(RoundSourceSnapshot.summaryOf(_))
     PreviewView(
       round = round,
       job = job,
@@ -480,7 +505,15 @@ class RoundSourcePreviewController @Inject() (
       files = { val found = ImageJdbc.findByPageIds(ids); ids.flatMap(found.get) },
       // every juror's tasks and votes of a file: the page is only for a viewer who sees other jurors' votes (page)
       tasks = if (removals) VoteJdbc.taskCounts(round.getId, ids) else Map.empty,
-      addedHow = if (removals) RoundImageJdbc.addedHowOf(round.getId, ids) else Map.empty
+      addedHow = if (removals) RoundImageJdbc.addedHowOf(round.getId, ids) else Map.empty,
+      toContest = Option.when(toContestOffered(job))(
+        RoundController.ToContestView(services.ImageService.linkPlan(round.contestId), round.alsoToContest)),
+      // the done apply's files first voted after its check, kept (decision Q1): their titles, the first few
+      votedAfter = applyJob.filter(_.isDone).map { a =>
+        val kept = RoundMembershipHandler.stateOf(a).votedAfter.ids.take(RoundSourcePreviewController.VotedAfterShown)
+        val found = ImageJdbc.findByPageIds(kept)
+        kept.flatMap(found.get)
+      }.getOrElse(Nil)
     )
   }
 }
@@ -489,6 +522,9 @@ object RoundSourcePreviewController {
 
   /** The form's id in `form_refused` lines. */
   val FormId = "round_source"
+
+  /** How many of a done apply's files first voted after its check its result lists (all are counted). */
+  val VotedAfterShown = 50
 
   /** The round form's fields of the File source and the filters: the only ones the POST takes from the request. */
   val FilterKeys: Set[String] = Set("previousRound", "minJurors", "minAvgRate", "source", "excludeCategory",
@@ -526,8 +562,8 @@ object RoundSourcePreviewController {
     * reads, Commons unavailable, an unexpected error, a half-applied change retried): its "Preview again" stays.
     */
   lazy val AgainRetryKeys: Set[String] = Set(OtherRunningKey, BusyKey, FailedReferenceKey, RoundController.CommonsUnavailableKey,
-    RoundDistributionHandler.ExcludeRoundsBusy, RoundDistributionHandler.PreviousRebalancing,
-    RoundMembershipHandler.HalfAppliedKey)
+    RoundDistributionHandler.ExcludeRoundsBusy, RoundDistributionHandler.PreviousRebalancing) ++
+    RoundJobGate.HalfAppliedKeys
 
   /** A preview POST's "Preview again" of a list preview ([[AgainPreviewField]]), if it is one: its refusals show that
     * preview's page (`sessionUser` decides what it offers, as on its GET).
@@ -536,6 +572,9 @@ object RoundSourcePreviewController {
 
   /** The apply form's id in `form_refused` lines. */
   val ApplyFormId = "round_source_apply"
+
+  /** The apply form's "Yes, add them" under "Also add these files to the contest's files" (V123, Q9). */
+  val ToContestConfirmedField = "alsoToContestConfirmed"
 
   /** Whether `sessionUser` may edit the round's source and apply a preview (R2b plan §6, R4): an admin of its contest
     * by a real Admin row or account reach, or root ([[Secured.realAdminOf]]: not a series-derived role without
@@ -576,14 +615,15 @@ object RoundSourcePreviewController {
 
   /** What the round form and the review page show `sessionUser` beside a distributed round's source (its contest not
     * retired): "Edit source and filters…" to those who may edit it ([[mayEditSource]]), unless the round's latest
-    * source edit is half applied (F23: its form would be refused), when that is said instead, with the job and its
-    * reference (Q4); to an admin of its contest who is a juror of the open round (who sees only their own votes in
+    * source edit or change of its jurors per file is half applied (F23, R5: its form would be refused), when that is
+    * said instead, with the job and its reference (Q4); to an admin of its contest who is a juror of the open round (who sees only their own votes in
     * it, so may not edit it), why there is no link (F26). None: nothing.
     */
   def sourceEditState(sessionUser: User, round: Round): Option[SourceEditState] =
     if (!SourcePreview.editable(round) || ContestJuryJdbc.findById(round.contestId).exists(_.retired)) None
     else if (mayEditSource(sessionUser, round))
-      Some(RoundMembershipHandler.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
+      // a half-applied source edit or change of the jurors per file (RoundJobGate): its form would be refused
+      Some(RoundJobGate.halfApplied(round.getId).fold[SourceEditState](SourceEditState.Offered)(
         SourceEditState.HalfApplied(_)))
     else if (realAdmin(sessionUser, round)) Some(SourceEditState.Juror)
     else None
@@ -614,8 +654,9 @@ object SourceEditState {
   case object Offered extends SourceEditState
   /** An admin of the contest who is a juror of the open round: why there is no link (F26). */
   case object Juror extends SourceEditState
-  /** The round's latest source edit failed after saving its change: said, with its job and reference, in place of
-    * the link (F23, Q4: if a Retry can't finish it, the tool's administrators, root, can abandon it).
+  /** The round's latest source edit, or a change of its jurors per file (R5, [[services.distribution.RoundJobGate]]),
+    * failed after saving its change: said, with its job and reference, in place of the link (F23, Q4: if a Retry
+    * can't finish it, the tool's administrators, root, can abandon it). Each kind its own text.
     */
   final case class HalfApplied(job: Job) extends SourceEditState {
     /** The job's failure's logged reference, if it has one. */
@@ -624,7 +665,8 @@ object SourceEditState {
     /** The message key and arguments: the round's number, the job's number as digits (no grouping: it is passed on
       * to root as it reads), and the reference when there is one.
       */
-    def message(roundNumber: Long): (String, Seq[Any]) = HalfApplied.message("round.membership.half.applied.state",
+    def message(roundNumber: Long): (String, Seq[Any]) = HalfApplied.message(
+      if (job.kind == RoundMembershipHandler.Kind) "round.membership.half.applied.state" else "round.quorum.half.applied.state",
       roundNumber, job)
   }
 
@@ -651,7 +693,7 @@ final case class SourceChange(previewJobId: Long, apply: Option[Job], previewedA
   * arguments and the field it is about.
   */
 final case class ApplyForm(voted: Option[String] = None, reason: String = "", error: Option[(String, Seq[String])] = None,
-    field: Option[String] = None) {
+    field: Option[String] = None, alsoToContest: Option[Boolean] = None, toContestConfirmed: Boolean = false) {
   def refused(key: String, args: Seq[String], field: Option[String]): ApplyForm =
     copy(error = Some(key -> args), field = field)
 }
@@ -687,6 +729,10 @@ object ApplyForm {
   * @param addedHow  a removal tab's files: how each was added (older rows marked)
   * @param againRefused the page shows a refused "Preview again" (of a list preview): its refusal with "Edit source and
   *                  filters…" beside it
+  * @param toContest the apply form's "Also add these files to the contest's files" (V123), for a proposed File list or
+  *                  Commons category: what it would do to the contest's files, and whether the round has it on
+  * @param votedAfter the done apply's files first voted after its check, kept whatever the voted choice (decision Q1):
+  *                  the first [[RoundSourcePreviewController.VotedAfterShown]]
   */
 final case class PreviewView(
     round: Round,
@@ -716,5 +762,7 @@ final case class PreviewView(
     files: Seq[org.intracer.wmua.Image],
     tasks: Map[Long, (Int, Int)],
     addedHow: Map[Long, String],
-    againRefused: Boolean = false
+    againRefused: Boolean = false,
+    toContest: Option[RoundController.ToContestView] = None,
+    votedAfter: Seq[org.intracer.wmua.Image] = Nil
 )

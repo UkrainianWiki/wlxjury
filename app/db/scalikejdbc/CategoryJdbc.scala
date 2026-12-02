@@ -110,6 +110,10 @@ object CategoryLinkJdbc extends SQLSyntaxSupport[CategoryLink] {
       true
     }
 
+  /** The number of files in category `id` (a contest's list: what switching it to its own would copy). */
+  def memberCount(id: Long)(implicit session: DBSession): Long =
+    sql"SELECT COUNT(*) FROM category_members WHERE category_id = $id".map(_.long(1)).single.apply().getOrElse(0L)
+
   /** Puts each page in its country category (`(page id, category title)`, a contest's,
     * services.imports.ContestCountries), adding the category if there is none. Never takes a
     * page out of a category: a contest that ran in the jury tool may have a country's

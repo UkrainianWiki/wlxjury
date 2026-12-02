@@ -32,6 +32,9 @@ const KNOWN = {
   'comments list, filtered by an author': { 'color-contrast': U19 },
   // aria-label on the navbar's disabled view links; seen again on 2026-11-04's re-check
   'round statistics': { 'aria-prohibited-attr': U20 },
+  // the same navbar on a round's info page (round info plan, I2)
+  'round info': { 'aria-prohibited-attr': U20 },
+  'round info, admin': { 'aria-prohibited-attr': U20 },
 };
 
 const A11Y_DIR = path.join(OUT, 'a11y');
@@ -57,6 +60,9 @@ const TOUR = [
   ['large view, rated', 'juror', (f) => largePath(f.roundRatingId, f.accounts.juror.id, f.accounts.juror.ratedPageId)],
   ['own profile', 'juror', (f) => `/users/edit/${f.accounts.juror.id}`],
   ['round statistics', 'organizer', (f) => `/roundstat/${f.roundBinaryId}`],
+  // a round's info (round info plan, I2): the organizer's values only, the admin's with an Edit link per group
+  ['round info', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
+  ['round info, admin', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/info`],
   ['by rate, all jurors', 'organizer', (f) => `/byrate/round/${f.roundRatingId}/user/0/page/1`],
   ['contest files', 'admin', (f) => `/contest/${f.contestId}/files`],
   ['contest file', 'admin', (f) => `/contest/${f.contestId}/files/${f.accounts.juror.pageId}`],

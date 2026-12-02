@@ -55,17 +55,35 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
       rateCriterionIn(voteId, criterionId, rate)
     })
 
+  /** A juror's criterion rate from the gallery or the large view: [[rateCriterion]] in one transaction that first
+    * reads the vote's round share-locked ([[db.scalikejdbc.Round.voteGate]], the airtight pause): written only while
+    * the round is open to its jurors as committed now, and only for a vote of that round. Left: not written, the
+    * round paused or closed. Lock order: `round` (shared) → `vote` → `round_criterion` (shared) → `criteria_rate`
+    * → `round_image_dirty`.
+    */
+  def rateCriterionIfOpen(roundId: Long, voteId: Long, criterionId: Long, rate: Int)
+      : Either[db.scalikejdbc.Round.VoteGate, Option[Int]] =
+    // one owner per transaction, retried on a deadlock (db practices §5.1a): the pool's connections are READ COMMITTED
+    db.scalikejdbc.WriteTx.write { implicit session =>
+      db.scalikejdbc.Round.voteGate(roundId) match {
+        case db.scalikejdbc.Round.VoteGate.Open => Right(rateCriterionIn(voteId, criterionId, rate, Some(roundId)))
+        case closed                             => Left(closed)
+      }
+    }
+
   /** [[updateRate]] in the caller's transaction: at READ COMMITTED, or at REPEATABLE READ one
     * that has not read before (the sum's plain read must see the latest rates).
     */
   def updateRateIn(voteId: Long, criterionId: Long, rate: Int)(implicit session: DBSession): Boolean =
     rateCriterionIn(voteId, criterionId, rate).isDefined
 
-  /** [[rateCriterion]] in the caller's transaction, as [[updateRateIn]]. */
-  def rateCriterionIn(voteId: Long, criterionId: Long, rate: Int)(implicit session: DBSession): Option[Int] =
+  /** [[rateCriterion]] in the caller's transaction, as [[updateRateIn]]; with `inRound`, only a vote of that round. */
+  def rateCriterionIn(voteId: Long, criterionId: Long, rate: Int, inRound: Option[Long] = None)(implicit
+      session: DBSession): Option[Int] =
     // not the vote of a juror stopped on the round (P6), also when the stop races the vote;
     // with its file and its rate before
     sql"""SELECT s.round_id, s.page_id, s.rate FROM vote s WHERE s.id = $voteId
+            AND ${inRound.fold(sqls"TRUE")(r => sqls"s.round_id = $r")}
             AND NOT EXISTS (SELECT 1 FROM round_user ru
                             WHERE ru.round_id = s.round_id AND ru.user_id = s.jury_id AND ru.active = FALSE)
           FOR UPDATE""".map(rs => (rs.long(1), rs.long(2), rs.int(3))).single().flatMap {

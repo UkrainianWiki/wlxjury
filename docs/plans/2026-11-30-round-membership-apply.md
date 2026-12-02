@@ -109,7 +109,11 @@ then the rest (§7).
   - no work recorded: the file leaves;
   - work recorded: with `voted = keep` it stays `in`; with `voted = disqualify` it leaves, its votes
     set aside;
-  - a vote that lands after the recheck is never lost, and is counted as "voted after the check";
+  - a vote that lands after the recheck is never lost, and is counted as "voted after the check": a file with no
+    work at `commit` (`state.unvotedAtCommit`) that has some under the lock got its first vote since, and stays `in`
+    whatever the voted choice (decision Q1 of the review, 2026-11-30); the job's result lists such files
+    (`state.votedAfter`). With the airtight pause (G10) that can only happen while the round is open again after a
+    failure, before a Retry;
   - a member whose first upload is still not checked after `uploads` is never removed ("upload time
     not checked: kept").
 - **What "leaves" means:** `ImageJdbc.moveVotesAsideInRound`, then `RoundImageJdbc.disqualify`
@@ -243,12 +247,21 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **Abandon (decision 5):** `RoundMembershipService.abandon`, `POST /admin/jobs/:id/abandon`
   (`RoundMembershipJobController`, root only, CSRF, a reason, logged with ids), offered to root beside such a job on
   the Rounds page; refused while `RoundMembershipHandler.retryPossible` holds, unless the failure would repeat
-  (`RoundMembershipHandler.lastResort`: failed in `verify`, its attempts exhausted, or a step crashed again after a
+  (`RoundMembershipHandler.lastResort`, by the failure's key, not the phase it stopped in: its final check failed
+  (`job.error.membership.verify` or the invariants' keys), its attempts exhausted, or a step crashed again after a
   Retry following `commit`, counted in `state.retriesAfterCommit`: a single crash is usually finished by a Retry,
   so root tries Retry first, as the Abandon form says). It prunes the
   source versions past the three kept, as Done would have. The
-  job's state records `abandonedBy`. While a change is half applied the round form's save and a re-apply are refused
-  too, so its settings can't change under it.
+  job's state records `abandonedBy`. While a change is half applied the round form refuses only what its Retry reads
+  (decision Q2 of the review, 2026-11-30): a re-apply; a save changing "Leave out conflicts of interest" (the
+  checkbox shown locked) or the score rule of a round whose files a half-applied round takes (that round's settings
+  hash reads it: `RoundLineage.links(..).next`), each refused as a whole with a key naming the field
+  (`round.half.applied.coi`, `.score.rule`); "Distribute new files" and a pasted list after a save, refused by the
+  saved form ("Round N is saved. Its new files weren't distributed:"); the conflicts page's Disqualify and
+  Requalify (`RoundConflicts.Outcome.HalfApplied`), which its Retry would undo. The name, rating, track,
+  directions, coordinator note and deadline save normally. The
+  change log reads such entries by their path: "source and filters changed", "change of files abandoned"
+  (`RoundChangeText.headKey`, `logKey`).
 - **Rounds it leaves out:** the refusals also check that no round in `excludeRounds` (stored or proposed) is
   being distributed (`round.membership.refused.excluded.busy`).
 - **Upload not checked:** a member is kept as "upload time not checked" only if it passes every other rule, the
@@ -370,8 +383,8 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   Filters' lock line says `round.filters.locked.source.edit` (change them with "Edit source and filters…" above)
   instead of `round.filters.locked` (only while waiting for review), which other locked forms keep.
 - **An admin who is a juror of the open round (F26, the source link):** `sourceEditState` gives them
-  `SourceEditState.Juror`: in place of the link, `round.source.edit.juror` (another admin, or root, changes its source
-  and filters). The rule (own votes only) is unchanged; the quorum link's half is #261's (G2).
+  `SourceEditState.Juror`: in place of the link, `round.own.votes.changes` (another admin, or root, changes its source
+  and filters and its jurors per file: one sentence with #261's quorum reason, merged when #261 took master in). The rule (own votes only) is unchanged; the quorum link's half is #261's (G2).
 - **G1's review:** a job's number goes into the messages as digits (`SourceEditState.HalfApplied.message`: MessageFormat
   would group a `Long`, "12,345", and the admin passes it on to root); a failure without a reference uses the
   `.noref` keys instead of "(reference -)"; the out-of-date apply's "Preview the change again below"
@@ -381,10 +394,16 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **CodeRabbit's review of #262:** `commit` reads the recheck's removals' work again on every run
   (`changedSinceRecheck`: the removals without work now, as a digest, against the recheck's unvoted digest), so a vote
   written after the recheck's `members` (a request that passed the pause check before `pause`) ends the job out of
-  date (Q3, `stale.votes`; a voted removal that lost its work, `stale.files`). This narrows the window without
-  closing it: a vote landing between that read and a `remove` window's FOR UPDATE is counted there as voted after the
-  check (§3), and keeping such a file whatever the voted choice (decision Q1) is G6's; the preview keeps the round's filters as it found them
+  date (Q3, `stale.votes`; a voted removal that lost its work, `stale.files`). Since the airtight pause (#272,
+  `Round.voteGate`) no vote is written while the job holds the round frozen, so this read is a safety net; a vote can
+  land on a removal only while the round is open again after a failure, before a Retry, and a `remove` window counts
+  it as voted after the check (§3) and keeps it whatever the voted choice (decision Q1, G6); the preview keeps the round's filters as it found them
   (`params.baseFilters`, `baseExcludeCoi`) and its page's settings diff starts from them
   (`SourcePreview.baseRoundOf`; older previews: the live round), so an applied preview still shows its change; the
   review page's line falls back to the latest done preview (`SourcePreview.latestDonePreview`), whatever newer one
   runs or failed.
+- **After the airtight pause** (`fix/airtight-round-pause`, the maintainer's decision of 2026-12-01: votes and rating
+  clears share-lock the round row and recheck it in their transaction, so a job's freeze waits for the votes in
+  progress and none lands while the round is frozen; `docs/plans/2026-12-01-airtight-round-pause.md`): the job's own
+  rechecks (`changedSinceRecheck`, the outcome check at commit) stay as a safety net; they no longer
+  race a vote that passed the pause check before the freeze.

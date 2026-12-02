@@ -9,8 +9,8 @@
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* Reassigning a juror's unrated files in a running round (RoundJurorsController, round-editing plan
-   §7): the juror's files; a GET form ticking the receivers (D1: the active jurors ticked, the stopped
-   ones listed unticked and marked, a ticked stopped juror started again); what the reassign does with
+   §7): the juror's files; a GET form ticking the receivers (D1: the active jurors ticked, the paused
+   ones listed unticked and marked, a ticked paused juror resumed); what the reassign does with
    them, or why it can't be done now; and the confirm form, a POST with the CSRF token, the receivers,
    the jury as shown (`jury`, checked again under the round's lock), sent once (submit-once.js). The
    confirm carries the receivers the figures were shown for: preview-confirm.js disables it while the
@@ -80,7 +80,16 @@
                 case None => {
                     <div id="round-juror-reassign-figures" data-moved="@p.moved" data-waiting="@p.waiting">
                         @if(!shares) {
-                            <p>@Messages("round.juror.reassign.all", name, p.files.unrated + p.files.unratedAside)</p>
+                            @* every unrated file kept: nothing is removed, the juror is only stopped *@
+                            @if(p.files.unrated + p.files.unratedAside - p.kept > 0) {
+                                <p id="round-juror-reassign-all">@Messages("round.juror.reassign.all", name, p.files.unrated + p.files.unratedAside - p.kept)</p>
+                            } else {
+                                <p id="round-juror-reassign-none">@Messages("round.juror.reassign.all.none", name)</p>
+                            }
+                            @* files no other active juror has stay with the juror (Q6: their author isn't given them) *@
+                            @if(p.kept > 0) {
+                                <p id="round-juror-reassign-kept" data-kept="@p.kept">@Messages("round.juror.reassign.all.kept", p.kept, name)</p>
+                            }
                         } else {
                             @if(p.files.unrated > 0) {
                                 <p id="round-juror-reassign-result">@Messages("round.juror.reassign.result", p.files.unrated, p.receivers.size,

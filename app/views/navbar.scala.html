@@ -18,7 +18,8 @@
         commentsByName: Option[String] = None,
         pagesInline: Boolean = true,
         roundFilter: Option[RoundsFilterBar] = None,
-        orders: Html = Html(""))(implicit messages: Messages, request: RequestHeader)
+        orders: Html = Html(""),
+        directions: Html = Html(""))(implicit messages: Messages, request: RequestHeader)
 
 @* The organisers' bar of a round's results (another's votes, or all together): with its round,
    juror, filter, order, view and region menus and the pager it is the most crowded, so its links
@@ -615,9 +616,12 @@
             @if(nonEmpty(pager)) {
             <ul class="navbar-nav flex-wrap align-items-center wlx-nav-pager" aria-label="@Messages("nav.group.pager")">@pager</ul>
             }
+            @* the round's Directions button and its dialog (main's `directions`), before the help link *@
+            @defining(directions.body.trim.nonEmpty) { hasDirections =>
             @defining(helpGroup) { helpItems =>
-            @if(nonEmpty(helpItems)) {
-            <ul class="navbar-nav flex-wrap align-items-center wlx-nav-help" aria-label="@Messages("nav.group.help")">@helpItems</ul>
+            @if(hasDirections || nonEmpty(helpItems)) {
+            <ul class="navbar-nav flex-wrap align-items-center wlx-nav-help" aria-label="@Messages("nav.group.help")">@if(hasDirections) {<li class="nav-item" id="nav-directions">@directions</li>}@helpItems</ul>
+            }
             }
             }
         </div>

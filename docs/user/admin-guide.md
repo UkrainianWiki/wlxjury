@@ -78,12 +78,13 @@ Now on [The contest](contest.md):
 <a id="a-running"></a>
 ## Running the judging
 
-Now on [Running the judging](rounds.md), [Creating and changing a round](round-create.md), [Choosing a round's files](round-files.md), [Reviewing a round's images](round-review.md), [A round's jurors](round-jurors.md), [Tracks](tracks.md), [Scores and the worst mark](scoring.md), [The contest's files](contest-files.md) and [Conflicts of interest](conflicts.md):
+Now on [Running the judging](rounds.md), [Creating and changing a round](round-create.md), [Choosing a round's files](round-files.md), [A running round's files](round-files-running.md), [Reviewing a round's images](round-review.md), [A round's jurors](round-jurors.md), [Tracks](tracks.md), [Scores and the worst mark](scoring.md), [The contest's files](contest-files.md) and [Conflicts of interest](conflicts.md):
 
 - <a id="a-contest-and-rounds"></a><a id="a-contest-and-its-rounds"></a>[A contest and its rounds](rounds.md#a-contest-and-rounds)
 - <a id="a-round-kinds"></a><a id="kinds-of-rounds"></a>[Kinds of rounds](rounds.md#a-round-kinds)
 - <a id="a-stages"></a><a id="the-life-of-a-round"></a>[The life of a round](rounds.md#a-stages)
 - <a id="a-rounds-list"></a><a id="the-rounds-list"></a>[The rounds list](rounds.md#a-rounds-list)
+- <a id="o-round-info"></a>[A round's info page](rounds.md#o-round-info)
 - <a id="a-create-round"></a><a id="creating-a-round"></a>[Creating a round](round-create.md#a-create-round)
 - <a id="a-choose-files"></a><a id="choosing-the-rounds-files"></a>[Choosing the round's files](round-files.md#a-choose-files)
   - <a id="a-leave-out-rounds"></a>[Example: the files of the previous round that didn't pass into round X](round-files.md#a-leave-out-rounds)
@@ -93,7 +94,8 @@ Now on [Running the judging](rounds.md), [Creating and changing a round](round-c
 - <a id="a-distribution"></a><a id="the-distribution-of-files"></a>[The distribution of files](round-create.md#a-distribution)
 - <a id="a-review"></a><a id="reviewing-a-rounds-images"></a>[Reviewing a round's images](round-review.md#a-review)
 - <a id="a-round-jurors"></a><a id="choosing-the-jurors"></a>[Choosing the jurors](round-jurors.md#a-round-jurors)
-- <a id="a-distribute-new-files"></a><a id="distributing-new-files"></a>[Distributing new files](round-files.md#a-distribute-new-files)
+- <a id="a-distribute-new-files"></a><a id="distributing-new-files"></a>[Distributing new files](round-files-running.md#a-distribute-new-files)
+- <a id="a-edit-source"></a>[Changing the files of a running round](round-files-running.md#a-edit-source)
 - <a id="a-edit-round"></a><a id="changing-a-round"></a>[Changing a round](round-create.md#a-edit-round)
 - <a id="a-round-details"></a>[Directions, coordinator note and deadline](round-create.md#a-round-details)
 - <a id="a-image-check"></a>[Checking a round's images](round-create.md#a-image-check)

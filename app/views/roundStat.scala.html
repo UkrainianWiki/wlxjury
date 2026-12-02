@@ -7,7 +7,9 @@
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, noActiveJuror: Boolean = false,
   roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,
   lineage: Option[services.RoundLineage.Lineage] = None,
-  setupStep: Option[controllers.RoundNextStep] = None, administers: Boolean = false)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+  setupStep: Option[controllers.RoundNextStep] = None, administers: Boolean = false,
+  quorumChange: Option[Boolean] = None,
+  distributed: Option[controllers.DistributedNotice] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
 @template(key: String) = @{ Messages(key, "{0}") }
@@ -52,7 +54,21 @@
                     <a href="@statUrl(controllers.RoundsFilter.Default.withOrder(filter.order).withGroup(filter.group))" id="rounds-filter-reset">@Messages("rounds.filter.reset")</a></p>
             }
         }
+        @* the round's form, to see or change its settings, for those who may (`administers`: its
+           contest's admins, a series admin whose grant gives the Admin role there (this action opts
+           in to derived roles), root; organizers read only), keeping the filter as the Rounds page's
+           pencil buttons do (the maintainer, 2026-12-01) *@
+        @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page *@
+        @if(user.canViewOrgInfo(round)) {
+            <p class="mb-2 d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-info" href="@filter.addTo(routes.RoundInfoController.page(round.getId).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a>@if(administers) {
+                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@filter.addTo(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>}</p>
+        }
 
+        @* landed here as the round's distribute ended (its review page's job status, or Distribute; the
+           maintainer's decision of 2026-12-01): its files given out, to how many jurors *@
+        @for(notice <- distributed) {
+            <div class="alert alert-success" role="status" id="round-distributed-notice">@notice.text</div>
+        }
         @for(text <- flash.get("error")) {
             <div class="alert alert-danger" role="alert" id="flash-error">@text</div>
         }
@@ -81,7 +97,7 @@
         @* the jurors table scrolls sideways in its own box on a phone, never the page *@
         <div class="row">
             <div class="table-responsive">
-            @roundStatTable(user, round, stat)
+            @roundStatTable(user, round, stat, quorumChange)
             </div>
         </div>
 

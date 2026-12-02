@@ -406,7 +406,7 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         val plain = status(postAs(app, Some(admin), "/admin/rounds/save", fields ++ upload("none")))
         (box.select("#top-n-unchecked").text must contain("1 of these files have no recorded upload time yet")) and
           (refusedStatus === BAD_REQUEST) and
-          (refusedPage.select("[id^=topImages_error]").text must contain("Check first uploads")) and
+          (refusedPage.select("[id^=topImages_error]").text must contain("Ask the tool's administrators to check first uploads")) and
           (refusedPage.select("[id^=topImages_error]").text must contain("File:Upload 2.jpg")) and
           (refusedPage.select("input#uploadSaveAnyway[type=checkbox]:not([checked])").size === 1) and
           (none === 1) and (anyway === SEE_OTHER) and (inRound(dated.getId) === Set(1L)) and

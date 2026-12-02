@@ -418,6 +418,24 @@ object RoundImageJdbc {
     sql"SELECT COUNT(*) FROM round_image WHERE round_id = $roundId AND status = ${Status.In}"
       .map(_.long(1)).single().getOrElse(0L)
 
+  /** The round's files `in` it that aren't in category `categoryId` (a contest's files; None: every one), after page id
+    * `after`, the first `limit` in page id order: a chunk of those "Also add these files to the contest's files" (V123)
+    * links into the contest's files. A plain read: the caller holds the round's lock, so no structural writer of the
+    * round changes them meanwhile.
+    */
+  def inOutsideCategory(roundId: Long, categoryId: Option[Long], after: Long, limit: Int)(implicit
+      session: DBSession): Seq[Long] =
+    categoryId match {
+      case Some(category) =>
+        sql"""SELECT ri.page_id FROM round_image ri
+              WHERE ri.round_id = $roundId AND ri.status = ${Status.In} AND ri.page_id > $after
+                AND NOT EXISTS (SELECT 1 FROM category_members cm WHERE cm.category_id = $category AND cm.page_id = ri.page_id)
+              ORDER BY ri.page_id LIMIT $limit""".map(_.long(1)).list()
+      case None =>
+        sql"""SELECT page_id FROM round_image WHERE round_id = $roundId AND status = ${Status.In} AND page_id > $after
+              ORDER BY page_id LIMIT $limit""".map(_.long(1)).list()
+    }
+
   /** The round's files by status (`in`, `deleted`, `dq`): its review page's tabs. */
   def statusCounts(roundId: Long)(implicit session: DBSession = AutoSession): Map[String, Int] =
     sql"SELECT status, COUNT(*) FROM round_image WHERE round_id = $roundId GROUP BY status"
@@ -454,6 +472,16 @@ object RoundImageJdbc {
             AND NOT EXISTS (SELECT 1 FROM vote v WHERE v.round_id = ri.round_id AND v.page_id = ri.page_id)
             AND NOT EXISTS (SELECT 1 FROM vote_aside d WHERE d.round_id = ri.round_id AND d.page_id = ri.page_id)
           ORDER BY ri.page_id LIMIT $limit""".map(_.long(1)).list()
+
+  /** The round's files `in` it with a vote row: those given out to its jurors, by every distribution of it (a
+    * distribute retried or run again after a failure counts only its own run in its job's state). The statistics
+    * page's notice after a distribute.
+    */
+  def givenOutCount(roundId: Long)(implicit session: DBSession = AutoSession): Long =
+    sql"""SELECT COUNT(*) FROM round_image ri
+          WHERE ri.round_id = $roundId AND ri.status = ${Status.In}
+            AND EXISTS (SELECT 1 FROM vote v WHERE v.round_id = ri.round_id AND v.page_id = ri.page_id)"""
+      .map(_.long(1)).single().getOrElse(0L)
 
   /** Whether the round has a vote, in `vote` or aside (`vote_aside`): a re-apply deletes no file
     * then (D16). Read under the round's lock by the writers that depend on it.

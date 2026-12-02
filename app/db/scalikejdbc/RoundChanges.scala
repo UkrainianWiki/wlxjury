@@ -31,6 +31,10 @@ object RoundChanges {
     val Start = "start"
     /** The rounds list's (or the round's conflicts page's) stop. */
     val Stop = "stop"
+    /** The rounds list's start of a round held by a job of its own (F11): saved for the job's end. */
+    val StartDuringJob = "start_during_job"
+    /** The rounds list's stop of a round held by a job of its own (F11): saved for the job's end. */
+    val StopDuringJob = "stop_during_job"
     /** The round's jurors form, before its distribute: the jurors per file. */
     val Jurors = "jurors"
     /** "Distribute new files" on a cancelled creation: reinstated (`draft`). */
@@ -46,13 +50,26 @@ object RoundChanges {
       * partly applied, the files it removed staying out ([[services.distribution.RoundMembershipService.abandon]]).
       */
     val SourceEditAbandoned = "source_edit_abandoned"
+    /** R5's change of a running or stopped round's jurors per file (a `round_rebalance` quorum job, its "stop"): the
+      * job and the preview's figures in the entry ([[record]]'s `extra`).
+      */
+    val Quorum = "quorum"
+    /** Root's Abandon of a quorum change failed after saving the new N, with no Retry possible: the tasks left as the
+      * job left them ([[services.distribution.RoundMembershipService.abandon]]).
+      */
+    val QuorumAbandoned = "quorum_abandoned"
     /** R4's apply ended out of date: the round changed since the preview, nothing changed (no setting in the entry;
       * the job, the preview and what changed in its detail, the admin's reason as its comment).
       */
     val SourceEditOutOfDate = "source_edit_out_of_date"
+    /** A search for the round's files (a fill's `link` step) added files to the contest's files, by the round's "Also add
+      * these files to the contest's files" (V123) or an add's extra files: what it actually added ([[ToContestAdded]]),
+      * and the contest's switch to its own file list ([[ToContestOwnList]]), by the account that queued the search.
+      */
+    val ToContest = "to_contest"
 
-    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
-      SourceEditOutOfDate)
+    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, StartDuringJob, StopDuringJob, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
+      SourceEditOutOfDate, Quorum, QuorumAbandoned, ToContest)
   }
 
   /** The track label (V115, round lineage slice A): its change is an entry of its own kind,
@@ -60,6 +77,9 @@ object RoundChanges {
     */
   val TrackField = "track"
   // (before Fields, which lists it: an object's vals are set in order)
+
+  /** The round's stored "Also add these files to the contest's files" (V123). */
+  val AlsoToContestField = "alsoToContest"
 
   /** The settings compared, in the order shown. */
   val Fields: Seq[String] = Seq(
@@ -70,7 +90,9 @@ object RoundChanges {
     // the directions, the coordinator note and the informational deadline (V119)
     "directions", "coordinatorNote", "deadline",
     // the upload-date rule as applied (V121): its mode, days and timezone
-    "uploadDates")
+    "uploadDates",
+    // "Also add these files to the contest's files" (V123, the workflow review's Q7a)
+    AlsoToContestField)
 
   /** Left out of a creation's entry: every new round starts in the same state. */
   private val Lifecycle = Set("active", "status")
@@ -141,7 +163,8 @@ object RoundChanges {
       "coordinatorNote" -> text(r.coordinatorNote),
       // a date as ISO 8601 (yyyy-MM-dd): no time, no timezone
       "deadline" -> r.deadline.fold[JsValue](JsNull)(d => JsString(d.toString)),
-      "uploadDates" -> r.uploadWindow.fold[JsValue](JsNull)(w => JsString(w.describe))
+      "uploadDates" -> r.uploadWindow.fold[JsValue](JsNull)(w => JsString(w.describe)),
+      AlsoToContestField -> JsBoolean(r.alsoToContest)
     )
   }
 
@@ -209,10 +232,28 @@ object RoundChanges {
     */
   def action(field: String): (String, JsValue, JsValue) = (field, JsNull, JsBoolean(true))
 
-  /** The change log's names of R6a's choices: a list source's files, and the extra files, also added to the
-    * contest's files.
+  /** The change log's names of R6a's choices: a list source's files (entries written before V123 made it the round's
+    * setting, [[AlsoToContestField]]), and an add's extra files, also added to the contest's files.
     */
   val ToContestFields: Seq[String] = Seq("listToContest", "extrasToContest")
+
+  /** A [[Path.ToContest]] entry's results (Q7b, Q9): the files the search actually added to the contest's files (a
+    * number), and, when the contest switched to its own file list for them, what it copied (`{"from": title or null,
+    * "copied": n}`). Shown with their values only, never "from → to" ([[ResultFields]]).
+    */
+  val ToContestAdded = "toContestAdded"
+  val ToContestOwnList = "toContestOwnList"
+
+  /** Entry fields that are results, not settings changed: shown as their value only. */
+  val ResultFields: Set[String] = Set(ToContestAdded, ToContestOwnList)
+
+  /** A [[Path.ToContest]] entry's changes: `added` files, and the switch to the contest's own list (the category it
+    * copied, if any, and how many files), if it switched.
+    */
+  def toContestResult(added: Long, ownList: Option[(Option[String], Long)]): Seq[(String, JsValue, JsValue)] =
+    Seq((ToContestAdded, JsNull, JsNumber(added))) ++ ownList.map { case (from, copied) =>
+      (ToContestOwnList, JsNull, Json.obj("from" -> from, "copied" -> copied))
+    }
 
   /** Writes the entry, if anything changed and an account did it: its id. A changed track label is
     * an entry of its own ([[ContestChangeJdbc.RoundTrackChanged]], with the same path), after the

@@ -6,6 +6,32 @@ class ErrorHandlerSpec extends PlaySpecification with PlayTestDb {
 
   sequential
 
+  "the round form's link back (ErrorHandler.formBack, review of #269)" should {
+    "be a same-host /admin/rounds/edit Referer's path and query only, else none" in {
+      def back(referer: Option[String]) = {
+        val request = FakeRequest(POST, "/admin/rounds/save").withHeaders("Host" -> "localhost")
+        ErrorHandler.formBack(referer.fold(request)(r => request.withHeaders("Referer" -> r)))
+      }
+      (back(Some("http://localhost/admin/rounds/edit?contestId=1&id=2")) must
+        beSome("/admin/rounds/edit?contestId=1&id=2")) and
+        (back(Some("https://LOCALHOST/admin/rounds/edit")) must beSome("/admin/rounds/edit")) and
+        // the same host, another path
+        (Seq("/admin/rounds/save", "/contests", "/admin/rounds/edit/x", "/admin/rounds/edit/", "/")
+          .map(p => back(Some(s"http://localhost$p"))) must contain(beNone).forall) and
+        // another host, or a path that isn't exactly the form's
+        (Seq("http://evil.example/admin/rounds/edit", "//evil.example/admin/rounds/edit",
+          "http://localhost//admin/rounds/edit", "http://localhost/%2F%2Fadmin/rounds/edit",
+          "http://localhost/admin%2Frounds%2Fedit", "http://localhost.evil.example/admin/rounds/edit")
+          .map(r => back(Some(r))) must contain(beNone).forall) and
+        // what a URI can't be, a script, relative, malformed, none
+        (Seq("http://localhost\\admin\\rounds\\edit", "http://localhost/admin/rounds/edit\r\nX: y",
+          "javascript:alert(1)//localhost/admin/rounds/edit", "/admin/rounds/edit?contestId=1",
+          "admin/rounds/edit", "http://[::1/admin/rounds/edit", "%%%")
+          .map(r => back(Some(r))) must contain(beNone).forall) and
+        (back(None) must beNone)
+    }
+  }
+
   "a server error [S-05]" should {
     "show a reference, not the exception's message" in {
       testDbApp { implicit app =>

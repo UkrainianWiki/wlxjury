@@ -112,6 +112,7 @@ object RegionCountPairedBenchmark {
     val injector = app.injector
     def controller(mode: String) = new GalleryController(injector.instanceOf[GalleryService],
       injector.instanceOf[ControllerComponents], injector.instanceOf[BlockingExecutionContext],
+      injector.instanceOf[modules.VoteExecutionContext],
       Configuration("gallery.regionCounts" -> mode))
     val off = controller("off")
     val on = controller("all")

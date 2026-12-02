@@ -47,8 +47,13 @@ object RoundChangeText {
     case _                  => code
   }
 
-  /** A stored value as text: none "—", yes/no, a code translated ([[code]]), a list comma-separated. */
+  /** A stored value as text: none "—", yes/no, a code translated ([[code]]), a list comma-separated; a
+    * [[RoundChanges.ToContestOwnList]] result as the sentence Q9 decided ("the contest now uses its own file list (N
+    * files copied from Category:…)").
+    */
   def value(field: String, v: JsValue)(implicit messages: Messages): String = v match {
+    case o: JsObject if field == RoundChanges.ToContestOwnList =>
+      ownList((o \ "from").asOpt[String], (o \ "copied").asOpt[Long].getOrElse(0L))
     case JsNull | JsString("") => "—"
     case JsBoolean(b)          => messages(if (b) "yes" else "no")
     case JsString(s)           => code(field, s)
@@ -58,6 +63,12 @@ object RoundChangeText {
   }
 
   private def short(text: String): String = RoundChanges.cut(text, Shown)
+
+  /** The contest's switch to its own file list (Q9): "the contest now uses its own file list (N files copied from
+    * Category:…)", or, for a contest that had none, "the contest now has its own file list".
+    */
+  def ownList(from: Option[String], copied: Long)(implicit messages: Messages): String =
+    from.fold(messages("round.to.contest.own.list.new"))(title => messages("round.to.contest.own.list", copied, title))
 
   /** How a top N was chosen, from the entry's `topImagesBasis` (the cut picker): its candidate cut's
     * reasons, or "chosen from the list". Only the picker's own message keys are read.
@@ -90,7 +101,8 @@ object RoundChangeText {
     val basisField = if (basisJson.exists(b => (b \ "threshold").toOption.isDefined)) "prevMinAvgRate" else "topImages"
     order.map { f =>
       val entry = changed \ f
-      val from = Option.when(!created)(value(f, (entry \ "from").getOrElse(JsNull)))
+      // a result (what a search added to the contest's files) has its value only
+      val from = Option.when(!created && !RoundChanges.ResultFields(f))(value(f, (entry \ "from").getOrElse(JsNull)))
       val to = value(f, (entry \ "to").getOrElse(JsNull))
       val item = Item(f, label(f), from.map(short), short(to), from, to, topBasis.filter(_ => f == basisField))
       // the same text shown for two different values (cut, or a list whose texts hold its commas): each
@@ -109,17 +121,37 @@ object RoundChangeText {
   def number(c: ContestChange): String = (c.detail \ "number").asOpt[Long].fold("?")(_.toString)
 
   /** The paths whose entry carries the admin's (or root's) reason as its comment: R4's source edit, its Abandon, and
-    * an apply that ended out of date.
+    * an apply that ended out of date; root's Abandon of a change of the jurors per file (R5).
     */
   val ReasonPaths: Set[String] = Set(RoundChanges.Path.SourceEdit, RoundChanges.Path.SourceEditAbandoned,
-    RoundChanges.Path.SourceEditOutOfDate)
+    RoundChanges.Path.SourceEditOutOfDate, RoundChanges.Path.QuorumAbandoned)
 
-  /** The entry's line's message key (its round's number and who are its arguments): by its kind, but an apply that
-    * ended out of date (R4) has its own, since it changed nothing.
+  /** The paths whose entry reads by its path, not by its kind (a source edit and its Abandon are stored as
+    * `round_filters_reapplied`, a change of the jurors per file and its Abandon as `round_changed`; review F18): each
+    * path's `round.change.` key (the round's statistics) and its suffix of `series.change.` (the change logs' column).
     */
-  def headKey(c: ContestChange): String =
-    if ((c.detail \ "path").asOpt[String].contains(RoundChanges.Path.SourceEditOutOfDate)) "round.change.source.edit.out.of.date"
-    else "round.change." + c.kind
+  private val PathKeys: Map[String, (String, String)] = Map(
+    RoundChanges.Path.SourceEdit -> ("round.change.source.edit", "source_edit"),
+    RoundChanges.Path.SourceEditAbandoned -> ("round.change.source.edit.abandoned", "source_edit_abandoned"),
+    RoundChanges.Path.SourceEditOutOfDate -> ("round.change.source.edit.out.of.date", "source_edit_out_of_date"),
+    RoundChanges.Path.Quorum -> ("round.change.quorum", "quorum"),
+    RoundChanges.Path.QuorumAbandoned -> ("round.change.quorum.abandoned", "quorum_abandoned"),
+    // what a search for the round's files added to the contest's files (V123): no setting changed by the account
+    RoundChanges.Path.ToContest -> ("round.change.to.contest", "to_contest"))
+
+  private def pathKeys(c: ContestChange): Option[(String, String)] =
+    (c.detail \ "path").asOpt[String].flatMap(PathKeys.get)
+
+  /** The entry's line's message key (its round's number and who are its arguments): by its kind, but R4's source
+    * edit, its Abandon and an apply that ended out of date, and R5's change of the jurors per file and its Abandon,
+    * by their path ([[PathKeys]]).
+    */
+  def headKey(c: ContestChange): String = pathKeys(c).fold("round.change." + c.kind)(_._1)
+
+  /** The entry's kind as a contest's or a series' change log names it (no arguments): `series.change.` and its kind,
+    * or its path for those [[headKey]] reads by their path.
+    */
+  def logKey(c: ContestChange): String = "series.change." + pathKeys(c).fold(c.kind)(_._2)
 
   /** The reason given for the change, shown with its entry as plain text (escaped by the page), if it has one. */
   def reason(c: ContestChange): Option[String] =

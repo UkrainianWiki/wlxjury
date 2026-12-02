@@ -115,15 +115,27 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           multipart(listFields(contest.getId, ""), Some(Array.fill[Byte](FormFileParser.MaxFileBytes.toInt + 10)('a'.toByte)))).get
         val parser = app.injector.instanceOf[FormFileParser]
         val csv = Some("filename\nOne.jpg\n".getBytes(StandardCharsets.UTF_8))
+        val form = s"/admin/rounds/edit?contestId=${contest.getId}"
         parser.inFlight.acquire(FormFileParser.MaxInFlight)
-        val busy = try postMultipart(app, admin, listFields(contest.getId, ""), csv) finally ()
+        // a large body (over the form's 2 MB by its Content-Length) waits for a permit: the 503, with a link back to
+        // the form it came from (a same-host round form only); a small one (within the 2 MB) takes none (review F43)
+        val large = CONTENT_LENGTH -> (RoundSourceController.MaxFormBytes + 1).toString
+        val busy = postMultipart(app, admin, listFields(contest.getId, ""), csv, REFERER -> s"http://localhost$form", large)
         val busyStatus = status(busy)
-        val busyText = Jsoup.parse(contentAsString(busy)).text
+        val busyPage = Jsoup.parse(contentAsString(busy))
+        val elsewhere = Jsoup.parse(contentAsString(postMultipart(app, admin, listFields(contest.getId, ""), csv,
+          REFERER -> s"http://elsewhere.example$form", large)))
+        val body = multipart(listFields(contest.getId, ""), csv)
+        val small = status(postMultipart(app, admin, listFields(contest.getId, ""), csv,
+          CONTENT_LENGTH -> body.length.toString))
         parser.inFlight.release(FormFileParser.MaxInFlight)
         val saved = status(postMultipart(app, admin, listFields(contest.getId, ""), csv))
         (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
-          (busyStatus === SERVICE_UNAVAILABLE) and (busyText must contain(messages("round.form.busy"))) and
-          (saved === SEE_OTHER) and (parser.inFlight.availablePermits() === FormFileParser.MaxInFlight)
+          (busyStatus === SERVICE_UNAVAILABLE) and (busyPage.text must contain(messages("round.form.busy"))) and
+          (busyPage.select(s"a[href='$form']").text === messages("error.back.form")) and
+          (elsewhere.text must not(contain(messages("error.back.form")))) and
+          (small === SEE_OTHER) and (saved === SEE_OTHER) and
+          (parser.inFlight.availablePermits() === FormFileParser.MaxInFlight)
       }
     }
 
@@ -211,6 +223,83 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "refuse lines typed into a kept saved list's box, the list kept, its box read only (review F40)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+          None, 1000, 800)))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val long = (1 to 40000).map(i => s"File:Saved $i.jpg").mkString("\n")
+        DB.localTx(implicit s => services.distribution.RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId,
+          "list", Some(long)))
+        val reapply = listFields(round.contestId, "File:Typed.jpg").filterNot(_._1 == "number") ++ Seq(
+          "id" -> round.getId.toString, "number" -> round.number.toString, "reapply" -> "true",
+          RoundController.SourceListKeptField -> "true")
+        val refused = postAs(app, admin, reapply)
+        val page = Jsoup.parse(contentAsString(refused))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        (status(refused) === BAD_REQUEST) and (page.text must contain(messages(RoundController.KeptTypedKey))) and
+          (page.select("textarea[name=sourceFileList][readonly]").size === 1) and
+          (page.select("textarea[name=sourceFileList]").text must beEmpty) and
+          (page.select(s"input[name=${RoundController.SourceListKeptField}]").size === 1) and
+          (RoundSourceSnapshot.inputOf(round.getId).map(_.split("\n").length) must beSome(40000))
+      }
+    }
+
+    "take a permit for a body with no usable length or a Transfer-Encoding; refuse one larger than declared (#269)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(Image(101L, "File:One.jpg", None,
+          None, 1000, 800)))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val max = RoundSourceController.MaxFormBytes
+        def large(headers: (String, String)*) = FormFileParser.large(FakeRequest(POST, "/").withHeaders(headers: _*), max)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        // a body of about 3 MB that declares 100 bytes: read at most the form's 2 MB on the small path, a 413
+        val lying = postMultipart(app, admin, listFields(contest.getId, ""),
+          Some(("filename\n" + "One.jpg\n" * 400000).getBytes(StandardCharsets.UTF_8)), CONTENT_LENGTH -> "100")
+        def overCap(headers: (String, String)*) = FormFileParser.overCap(FakeRequest(POST, "/").withHeaders(headers: _*), max)
+        (large() must beTrue) and (large(CONTENT_LENGTH -> "abc") must beTrue) and
+          // over the whole cap: a file too large only by a declared length over the fields' limit
+          (overCap() === "") and (overCap(CONTENT_LENGTH -> "abc") === "") and
+          (overCap(CONTENT_LENGTH -> (max + 1).toString) === "") and
+          (overCap(CONTENT_LENGTH -> (13L * 1024 * 1024).toString) === FormFileParser.FileTooLarge) and
+          (large(CONTENT_LENGTH -> "-1") must beTrue) and (large(CONTENT_LENGTH -> (max + 1).toString) must beTrue) and
+          (large(CONTENT_LENGTH -> "100", TRANSFER_ENCODING -> "chunked") must beTrue) and
+          (large(CONTENT_LENGTH -> "100") must beFalse) and (large(CONTENT_LENGTH -> max.toString) must beFalse) and
+          (status(lying) === REQUEST_ENTITY_TOO_LARGE) and (Round.findByContest(contest.getId) must beEmpty) and
+          (Jsoup.parse(contentAsString(lying)).text must contain(messages("round.form.too.large")))
+      }
+    }
+
+    "count a line whose marker is in another case as an ordinary one, in the summary and the filters (#269)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, admin, listFields(contest.getId, "File:One.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        // a hand-typed line with the marker in upper case, which names no file Commons has: not found, not "not taken"
+        val version = DB.localTx { implicit s =>
+          db.scalikejdbc.RoundWrites.lock(Seq(round.getId))
+          RoundSourceSnapshot.write(round.getId, contest.getId, admin.getId, "list", Some("File:Nope.jpg\tROUND_STATUS=dq"))
+        }
+        DB.autoCommit(implicit s => sql"UPDATE round_source_input SET outcome = 'missing' WHERE source_id = $version".update())
+        val summary = RoundSourceSnapshot.summaries(Seq(round.getId)).get(round.getId)
+        (summary.map(s => s.notFound -> s.skipped) === Some(1 -> 0)) and
+          (RoundSourceSnapshot.lineCount(version, RoundSourceSnapshot.Show.NotFoundLines) === 1) and
+          (RoundSourceSnapshot.lineCount(version, RoundSourceSnapshot.Show.SkippedLines) === 0)
+      }
+    }
+
+    "say a body over about 12 MB is a file too large, not a typed list (review of #269)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val huge = postMultipart(app, admin, listFields(contest.getId, ""),
+          Some(Array.fill[Byte](13 * 1024 * 1024)('a'.toByte)))
+        (status(huge) === REQUEST_ENTITY_TOO_LARGE) and
+          (Jsoup.parse(contentAsString(huge)).text must contain(messages("round.form.file.too.large"))) and
+          (Round.findByContest(contest.getId) must beEmpty)
+      }
+    }
+
     "show its rows in the list box when another field refuses the form" in {
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(Nil)
@@ -240,7 +329,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         (refused === FORBIDDEN) and (none must beEmpty) and (status(tooLarge) === REQUEST_ENTITY_TOO_LARGE) and
           (status(pasted) === REQUEST_ENTITY_TOO_LARGE) and
           (Jsoup.parse(contentAsString(pasted)).text must contain(messages("round.form.too.large"))) and
-          (Jsoup.parse(contentAsString(tooLarge)).text must contain(messages("round.form.too.large"))) and
+          (Jsoup.parse(contentAsString(tooLarge)).text must contain(messages("round.form.file.too.large"))) and
           (saved === SEE_OTHER) and (round.map(r => inRound(r.getId)) === Some(Set(101L)))
       }
     }
@@ -309,13 +398,29 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         // the export uploaded as a new round's list: the same files
         status(postMultipart(app, admin, listFields(contest.getId, ""), Some(body.getBytes(StandardCharsets.UTF_8)))) must_== SEE_OTHER
         val again = Round.findByContest(contest.getId).filterNot(_.id == round.id).head
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val againReview = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${again.getId}/review")))
+        val againLines = Jsoup.parse(contentAsString(getAs(app, Some(admin),
+          s"/admin/rounds/source/${DistributionSource.currentList(again.getId).get}")))
         (status(exported) === OK) and (rows.head === RoundSourceController.EntriesHeader.mkString(",")) and
           (rows(1) must startWith(s"'-minus.jpg,1,File:-minus.jpg,in,fill,")) and
           (rows(1) must contain(s",$sourceId,list,1,eligible,,")) and
           (rows(3) must contain(s",$sourceId,list,3,eligible,manual,")) and
           (review.select(s"a[href='$path']").size === 1) and
-          (inRound(again.getId) === Set(1L, 2L, 3L)) and
-          (RoundSourceSnapshot.allLines(DistributionSource.currentList(again.getId).get).map(_.shownOutcome).distinct === Seq("found")) and
+          // only its files `in` the round (Q8): the disqualified one listed as not taken, and why
+          (inRound(again.getId) === Set(1L, 2L)) and
+          (RoundSourceSnapshot.allLines(DistributionSource.currentList(again.getId).get).map(_.shownOutcome) ===
+            Seq("found", "found", "skipped_dq")) and
+          // counted apart from "not found", with its own filter on the lines page
+          (RoundSourceSnapshot.summaries(Seq(again.getId)).get(again.getId).map(s => s.notFound -> s.skipped) ===
+            Some(0 -> 1)) and
+          (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
+            RoundSourceSnapshot.Show.SkippedLines) === 1) and
+          (RoundSourceSnapshot.lineCount(DistributionSource.currentList(again.getId).get,
+            RoundSourceSnapshot.Show.NotFoundLines) === 0) and
+          // rendered: the review page's summary and the lines page's tab
+          (againReview.select("#round-review-source").text must contain(messages("round.source.summary.skipped", 1))) and
+          (againLines.select("#round-source-tab-skipped").text === messages("round.source.show.skipped") + " 1") and
           (status(getAs(app, Some(admin), path)) === OK) and
           (status(getAs(app, Some(juror), path)) === NOT_FOUND) and
           (status(getAs(app, Some(outsider), path, other.getId)) === NOT_FOUND) and
@@ -358,7 +463,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val allRound = Round.findByContest(contest.getId).head
         val handler = app.injector.instanceOf[RoundDistributionHandler]
         val before = handler.countNew(allRound.getId)
-        status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))) must_== SEE_OTHER
+        status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
         val listRound = Round.findByContest(contest.getId).filterNot(_.id == allRound.id).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
         val linked = DB.readOnly(implicit s => linkedIn(category, Seq(1L, 101L)))
@@ -377,7 +482,32 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         (before === 0L) and (inRound(listRound.getId) === Set(101L)) and (linked === Set(1L, 101L)) and
           (handler.countNew(allRound.getId) === 1L) and (review.select("#round-review-to-contest").text must contain("1")) and
           (afterDistribute.select("#round-review-to-contest").text must contain("1")) and
-          (logged must contain("listToContest"))
+          // the round's setting (V123), and what its search added (Q7b) with the contest's switch to its own list (Q9)
+          (logged must contain("alsoToContest")) and (listRound.alsoToContest must beTrue) and
+          (toContestEntries(listRound.getId) === Seq((Some(1L), None))) and
+          // the contest has its own file list already: no switch said
+          (review.select("#round-review-own-list").isEmpty must beTrue)
+      }
+    }
+
+    "be refused without “Yes, add them” when ticked, nothing saved, the form saying so at the box (Q9)" in {
+      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(outside))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        val response = postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))
+        val page = Jsoup.parse(contentAsString(response))
+        val extras = postAs(app, admin, listFields(contest.getId, "").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p }
+          .filterNot(_._1 == "sourceFileList") ++ Seq("fileList" -> "File:Outside.jpg", "extrasToContest" -> "true"))
+        (status(response) === BAD_REQUEST) and
+          (page.select("#listToContestConfirmed-error").text === messages(RoundController.ToContestConfirmKey)) and
+          (page.select("#listToContestConfirmed").attr("aria-invalid") === "true") and
+          // the contest has its own file list: only that the files can't be taken out again
+          (page.select("label[for=listToContestConfirmed]").text === messages("round.to.contest.confirm")) and
+          (status(extras) === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(extras)).select("#extrasToContestConfirmed-error").text ===
+            messages(RoundController.ToContestConfirmKey)) and
+          (Round.findByContest(contest.getId) must beEmpty)
       }
     }
 
@@ -401,12 +531,15 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) { implicit app =>
         val (contest, admin) = contestWithFiles(Seq(inContest))
         val fields = listFields(contest.getId, "").map { case ("sourceMode", _) => "sourceMode" -> "all"; case p => p }
-          .filterNot(_._1 == "sourceFileList") ++ Seq("fileList" -> "File:Outside.jpg", "extrasToContest" -> "true")
+          .filterNot(_._1 == "sourceFileList") ++ Seq("fileList" -> "File:Outside.jpg", "extrasToContest" -> "true",
+            "extrasToContestConfirmed" -> "true")
         status(postAs(app, admin, fields)) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
         (inRound(round.getId) === Set(1L, 101L)) and
-          (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
+          (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L)) and
+          // an extra files' choice is the add's, not the round's setting; what it added is logged (Q7b)
+          (round.alsoToContest must beFalse) and (toContestEntries(round.getId) === Seq((Some(1L), None)))
       }
     }
 
@@ -431,7 +564,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "log a re-apply's choice for a list source it keeps, as its job's params have it (#258)" in {
+    "turned on by a re-apply, link the files already in the round, log the setting and the count added (F44, Q7a, Q7b)" in {
       val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
       val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside).map(FakeFile(_))))) { implicit app =>
@@ -440,22 +573,64 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val round = Round.findByContest(contest.getId).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
         val unlinked = DB.readOnly(implicit s => linkedIn(category, Seq(101L)))
-        val service = app.injector.instanceOf[services.RoundService]
-        // no source chosen on the form: the round's own list kept
-        val started = service.reapplyFilters(round, admin.id, explicitSource = None,
-          toContest = services.RoundService.ToContest(list = true))
+        // the round form shows it unticked; the re-apply posts the same list with the box ticked and confirmed
+        val formBefore = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        val reapply = listFields(contest.getId, "File:Outside.jpg").map {
+          case ("number", _) => "number" -> round.number.toString
+          case p => p
+        } ++ Seq("id" -> round.getId.toString, "reapply" -> "true") ++ Confirmed
+        status(postAs(app, admin, reapply)) must_== SEE_OTHER
+        val stored = Round.findById(round.getId).get
+        val now = contestDao.findById(contest.getId).get.categoryId.get
         val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change
           WHERE kind = ${ContestChangeJdbc.RoundFiltersReapplied} ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
-        // the job links the files it admits: the list's file, in the round since its creation, is not admitted
-        // again (a re-apply adds new matches only), so the choice is checked where the job reads it, its params
-        val params = started match {
-          case s: services.RoundService.ReviewDistribution.Started => Some(s.job.params)
-          case _                                                   => None
-        }
-        (unlinked must beEmpty) and (params must beSome) and
-          (params.flatMap(p => (p \ RoundDistributionHandler.ListToContestParam).asOpt[Boolean]) must beSome(true)) and
-          (params.flatMap(p => (p \ "sourceId").asOpt[Long]) must beSome) and
-          (logged must beSome(contain("listToContest")))
+        val formAfter = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        (unlinked must beEmpty) and (stored.alsoToContest must beTrue) and
+          (DB.readOnly(implicit s => linkedIn(now, Seq(1L, 101L))) === Set(1L, 101L)) and
+          (logged must beSome(contain("alsoToContest"))) and
+          (toContestEntries(round.getId) === Seq((Some(1L), None))) and
+          (formBefore.select("input[name=listToContest]").hasAttr("checked") must beFalse) and
+          (formAfter.select("input[name=listToContest]").hasAttr("checked") must beTrue) and
+          // on already: no "Yes, add them" asked again
+          (formAfter.select("#listToContestConfirmed").isEmpty must beTrue)
+      }
+    }
+
+    "refuse a forged re-apply turning it on without the source controls' flag or Yes, add them; nothing written (review of #275)" in {
+      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(FakeFile(outside))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Nil)
+        status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg"))) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        def jobs = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE subject_id = ${round.getId}".map(_.int(1)).single().get)
+        val before = jobs
+        val forged = listFields(contest.getId, "File:Outside.jpg").filterNot(_._1 == "sourceControlsShown").map {
+          case ("number", _) => "number" -> round.number.toString
+          case p => p
+        } ++ Seq("id" -> round.getId.toString, "reapply" -> "true", "listToContest" -> "true")
+        val response = postAs(app, admin, forged)
+        (status(response) === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(response)).select("#listToContestConfirmed-error").size === 1) and
+          (Round.findById(round.getId).map(_.alsoToContest) must beSome(false)) and (jobs === before)
+      }
+    }
+
+    "on as stored, ask nothing for a re-apply that unticks it and ticks the extra files, as the form shows (review of #275)" in {
+      val inContest = Image(1L, "File:In.jpg", None, None, 1000, 800)
+      val outside = Image(101L, "File:Outside.jpg", None, None, 1000, 800)
+      val extra = Image(102L, "File:Extra.jpg", None, None, 1000, 800)
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Seq(inContest, outside, extra).map(FakeFile(_))))) { implicit app =>
+        val (contest, admin) = contestWithFiles(Seq(inContest))
+        status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
+        val round = Round.findByContest(contest.getId).head
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}&id=${round.getId}")))
+        val reapply = listFields(contest.getId, "File:Outside.jpg").map {
+          case ("number", _) => "number" -> round.number.toString
+          case p => p
+        } ++ Seq("id" -> round.getId.toString, "reapply" -> "true", "fileList" -> "File:Extra.jpg", "extrasToContest" -> "true")
+        val response = postAs(app, admin, reapply)
+        (form.select("#extrasToContestConfirmed").isEmpty must beTrue) and (status(response) === SEE_OTHER) and
+          (Round.findById(round.getId).map(_.alsoToContest) must beSome(false))
       }
     }
 
@@ -483,10 +658,21 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
           id
         }
         db.scalikejdbc.ContestJuryJdbc.setCategory(contest.getId, legacy)
-        status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))) must_== SEE_OTHER
+        // the form says the switch before it is made: which category's files, how many
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}")))
+        val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+        status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") ++ Confirmed)) must_== SEE_OTHER
         val now = contestDao.findById(contest.getId).get.categoryId.get
+        val round = Round.findByContest(contest.getId).head
+        val entry = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
+          AND detail LIKE '%to_contest%' ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
         (now must not(beEqualTo(legacy))) and
-          (DB.readOnly(implicit s => linkedIn(now, Seq(1L, 101L))) === Set(1L, 101L))
+          (DB.readOnly(implicit s => linkedIn(now, Seq(1L, 101L))) === Set(1L, 101L)) and
+          // the change log says the contest now uses its own file list, which category it copied and how many (Q9)
+          (entry must beSome(contain("Category:Legacy files"))) and
+          (form.select("label[for=listToContestConfirmed]").text ===
+            messages("round.to.contest.confirm.switch", 1L, "Category:Legacy files")) and
+          (toContestEntries(round.getId) === Seq((Some(1L), Some(1L))))
       }
     }
 
@@ -504,13 +690,17 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         }
         Seq(contest.getId, other.getId).foreach(db.scalikejdbc.ContestJuryJdbc.setCategory(_, shared))
         val category = contestDao.findById(contest.getId).get.categoryId
+        // the box says nothing would be added, and asks no confirmation
+        val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}")))
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/review")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         (inRound(round.getId) === Set(101L)) and (contestDao.findById(contest.getId).get.categoryId === category) and
           (DB.readOnly(implicit s => linkedIn(category.get, Seq(101L))) must beEmpty) and
-          (review.select("#round-review-to-contest").text === messages("round.review.to.contest.shared"))
+          (review.select("#round-review-to-contest").text === messages("round.review.to.contest.shared")) and
+          (form.select("#listToContest-shared").text === messages("round.to.contest.shared.note")) and
+          (form.select("#listToContestConfirmed").isEmpty must beTrue)
       }
     }
 
@@ -537,6 +727,19 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
   }
 
   /** A contest with `images` in its category, and its admin. */
+  /** "Also add these files to the contest's files" ticked and "Yes, add them" (V123, Q9). */
+  private val Confirmed = Seq("listToContest" -> "true", "listToContestConfirmed" -> "true")
+
+  /** The round's change log entries of what its searches added to the contest's files (path `to_contest`): the count
+    * added, and the files copied when the contest switched to its own file list.
+    */
+  private def toContestEntries(roundId: Long): Seq[(Option[Long], Option[Long])] =
+    DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundChanged}
+        ORDER BY id""".map(_.string(1)).list())
+      .map(play.api.libs.json.Json.parse)
+      .filter(d => (d \ "round").asOpt[Long].contains(roundId) && (d \ "path").asOpt[String].contains("to_contest"))
+      .map(d => ((d \ "changed" \ "toContestAdded" \ "to").asOpt[Long], (d \ "changed" \ "toContestOwnList" \ "to" \ "copied").asOpt[Long]))
+
   /** Of `pageIds`, those in the category `categoryId` (its `category_members`). */
   private def linkedIn(categoryId: Long, pageIds: Seq[Long])(implicit session: DBSession): Set[Long] =
     if (pageIds.isEmpty) Set.empty
@@ -581,9 +784,10 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
     parts.foldLeft(ByteString.empty)(_ ++ _) ++ ByteString(s"--$Boundary--\r\n")
   }
 
-  private def postMultipart(app: Application, user: User, fields: Seq[(String, String)], file: Option[Array[Byte]]) =
+  private def postMultipart(app: Application, user: User, fields: Seq[(String, String)], file: Option[Array[Byte]],
+      headers: (String, String)*) =
     route(app, FakeRequest(POST, "/admin/rounds/save")
-      .withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary")
+      .withHeaders((CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary") +: headers: _*)
       .withSession(Secured.UserName -> user.email).withCSRFToken, multipart(fields, file)).get
 
   /** A browser's url-encoded form post through the release's filters, with the session's CSRF token. */

@@ -14,7 +14,7 @@
         <span class="d-block alert alert-warning py-2 mt-2 mb-0" id="@idPrefix-source-half-applied" role="status" data-job="@h.job.id">@defining(h.message(roundNumber)) { m => @Messages(m._1, m._2: _*) }</span>
     }
     case Some(SourceEditState.Juror) => {
-        <span class="d-block form-text" id="@idPrefix-source-juror">@Messages("round.source.edit.juror")</span>
+        <span class="d-block form-text" id="@idPrefix-source-juror">@Messages("round.own.votes.changes")</span>
     }
     case _ => {}
 }

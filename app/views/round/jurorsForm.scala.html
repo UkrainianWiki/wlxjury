@@ -76,6 +76,20 @@
                     <div class="alert alert-warning" role="alert" id="round-jurors-prev-changed">@Messages("round.review.prev.changed")</div>
                 }
 
+                @* a refused rating (RoundReviewController.distribute: the form again, as posted): its errors at the top, each
+                   linking to its field, which shows it too *@
+                @defining(v.form.errors.filter(controllers.RatingChoice.isRatingError)) { errors =>
+                @if(errors.nonEmpty) {
+                    <div class="alert alert-danger" role="alert" id="round-jurors-errors" tabindex="-1">
+                        <h2 class="h6">@Messages("round.jurors.errors")</h2>
+                        <ul class="mb-0">
+                        @for(e <- errors) {
+                            <li>@for(label <- controllers.RoundFormErrors.labelKey(e.key, v.form)) {<a href="#@{e.key}_field" class="alert-link">@Messages(label)</a>: }@Messages(e.messages, e.args: _*)</li>
+                        }
+                        </ul>
+                    </div>
+                }
+                }
                 <form method="post" action="@routes.RoundReviewController.distribute(v.round.getId)" class="mb-2" id="round-jurors-form" data-submit-once>
                     @csrfField()
                     @if(v.jurorsEditable) {
@@ -105,11 +119,8 @@
                         } else { @v.roundJurors.map(_.fullname).mkString(", ") }</p>
                     }
                     @for(signature <- v.form("ratingSignature").value) { <input type="hidden" name="ratingSignature" value="@signature" /> }
-                    @bs.select(v.form("rates"),
-                        db.scalikejdbc.Round.rates.map(x => (x.id.toString, views.RatingType.label(x))),
-                        Symbol("_label") -> Messages("rating.type"),
-                        Symbol("_help") -> (if (v.ratesEditable) "" else Messages("round.rates.locked.help")),
-                        Symbol("readonly") -> !v.ratesEditable, Symbol("_locked") -> !v.ratesEditable)
+                    @* the jurors form's own rule (RoundEditState.rates's comment), its reason the round form's (ratesReason) *@
+                    @views.html.round.edit.ratingChoice(v.form, v.ratesLock, v.ratePrefill, typeLock = Some(v.voteTypeLock))
                     @bs.select(v.form("averageRule"),
                         org.intracer.wmua.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),
                         Symbol("_label") -> Messages("round.average.rule"),
@@ -127,7 +138,22 @@
                             </div>
                         </div>
                     }
+                    @* criteria turned off (services.CriteriaSwitch): no selects and no catalogue link; a round
+                       that has criteria lists them read only, and Distribute keeps them *@
+                    @defining(v.storedCriteria) { stored =>
+                    @if(!v.criteriaEnabled && stored.nonEmpty) {
+                        <div id="round-criteria">
+                            @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = true, helpTopic = Some("criteria")) {
+                                <p class="form-text wlx-locked-reason" id="round-criteria-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages("criteria.off")</p>
+                                <ol id="round-criteria-list" class="mb-0">
+                                    @for(id <- stored) {<li>@v.criteria.find(_.id == id).fold(s"#$id")(_.name)</li>}
+                                </ol>
+                            }
+                        </div>
+                    }
+                    }
                     @if(v.ratesEditable) {
+                        @if(v.criteriaEnabled) {
                         <input type="hidden" name="criteriaShown" value="true" />
                         <div id="round-criteria">
                             @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = v.form("criteria").indexes.nonEmpty, helpTopic = Some("criteria")) {
@@ -147,6 +173,7 @@
                                 </div>
                             }
                         </div>
+                        }
                         <div id="round-worst-mark">
                             <input type="hidden" name="worstMarkShown" value="true" />
                             @bs.checkbox(field = v.form("worstMark"), Symbol("_text") -> Messages("round.worst.mark"),
