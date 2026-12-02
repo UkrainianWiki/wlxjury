@@ -306,6 +306,16 @@
       });
     }
 
+    // Leaving with unsaved edits, past the browser's "Leave site?" (a reload, a link, the address bar): the admin chose
+    // to leave them, so the stored draft goes too, as the question says (the maintainer, 2026-12-02: the edits came back
+    // after "Leave"), and the form opened again starts from its saved values. Not for a save under way (its receipt
+    // clears the draft). A page the browser keeps in its back/forward cache still has the edits in its fields: coming
+    // back to it with Back saves them as the draft again (pageshow, below).
+    win.addEventListener('pagehide', function () {
+      if (submitted || skipUnload || !warning) return;
+      write(win, key, null);
+    });
+
     win.addEventListener('pageshow', function (event) {
       if (!event.persisted) return;
       skipUnload = false;
@@ -317,6 +327,9 @@
         if (!resolves) win.location.reload();
       } else if (resolves && savedLocally) {
         skipUnload = true;
+      } else if (!submitted && Object.keys(changes).length) {
+        // back from the cache after leaving with edits (pagehide dropped the stored draft): the fields still have them
+        persist();
       }
     });
   }
