@@ -93,7 +93,7 @@ Changes made available before version 26.11, by who notices them.
   (stars)](juror-rounds.md#j-rated).
 - **Rounds rated by criteria**: you rate each file on several criteria with stars in the large
   view. See [Rating by criteria](juror-large-view.md#j-rate-criteria).
-- **A stopped round or juror** is refused cleanly: a vote in a round that isn't open is
+- **A stopped round or a paused juror** is refused cleanly: a vote in a round that isn't open is
   refused with a message and your stored vote stays. See [Rounds you don't
   see](juror-rounds.md#j-hidden-rounds).
 - **Disqualified files** (conflicts of interest) leave your list, and come back with your vote if

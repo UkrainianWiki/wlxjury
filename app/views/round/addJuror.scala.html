@@ -12,9 +12,9 @@
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* Adding a juror to a running or a stopped round (RoundJurorsController): a GET form to choose the juror (only the
-   contest's jurors outside the round; the server refuses an active juror of the round). A stopped juror
-   of the round, reached by the round statistics' "Start and give a fair share…" (`?juror=`), is the
-   page's fixed subject instead of the select, and its confirm sends `restart` (a stopped juror without
+   contest's jurors outside the round; the server refuses an active juror of the round). A paused juror
+   of the round, reached by the round statistics' "Resume and give a fair share…" (`?juror=`), is the
+   page's fixed subject instead of the select, and its confirm sends `restart` (a paused juror without
    it is refused). An active juror reached by `?juror=`: the refusal names them, the select shows no one
    chosen. And, in a round where each file goes to N jurors, the donors (D1: the active jurors ticked, the
    stopped ones listed unticked and marked); then for the juror chosen the figures and the confirm
@@ -26,7 +26,7 @@
 @import helper._
 @shares = @{ round.distribution > 0 }
 @chosen = @{ preview.flatMap(_.juror).flatMap(_.id) }
-@* a stopped juror of the round chosen: started again, the page's subject *@
+@* a paused juror of the round chosen: resumed, the page's subject *@
 @subject = @{ preview.filter(_.restart).flatMap(_.juror) }
 @ticked(id: Long) = @{ preview.fold(jury.jurors.exists(r => r.active && r.user.id.contains(id)))(_.donors.contains(id)) }
 @nameOf(id: Long) = @{ jury.jurors.find(_.user.id.contains(id)).fold(id.toString)(_.user.fullname) }

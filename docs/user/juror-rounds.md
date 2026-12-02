@@ -19,7 +19,7 @@ if its round is still open). Come back later, or ask your contest admin when the
 If you are a juror of rounds in the contest but none of them is open to you now, the page says
 **Your rounds are closed now** instead, and lists each of your rounds with why it is closed, as
 in [Rounds you don't see](#j-hidden-rounds): for example **Round stopped** or **Your voting
-in this round is stopped**. Only your own rounds are listed.
+in this round is paused**. Only your own rounds are listed.
 
 <a id="j-hidden-rounds"></a>
 ## Rounds you don't see
@@ -41,7 +41,7 @@ should be open, ask the contest's admin."), **Round closed for now** (a later ro
 votes; when that is done the round is given back as it was, unless the contest's admins stop it
 meanwhile: **Reload** shortly), **Round closing** (the next round is being prepared from its
 votes, and this one closes), **Round not open yet** (it is still being prepared: try again in a
-few minutes) or **Your voting in this round is stopped**. If you were sending a comment, the page
+few minutes) or **Your voting in this round is paused**. If you were sending a comment, the page
 says that it was not saved. Below it are buttons for
 your open rounds of the contest, or a line saying that no other round is open to you now.
 

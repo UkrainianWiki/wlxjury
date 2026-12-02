@@ -8,9 +8,9 @@ import play.api.test.{FakeRequest, PlaySpecification}
 import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.{Files, Paths}
 
-/** The start/stop button of a round (rounds page) or of a juror in a round (round statistics,
-  * icon only): its accessible name says what it does; grey either way, the icon showing the
-  * state.
+/** The start/stop button of a round (rounds page) or the pause/resume button of a juror in a round
+  * (round statistics, icon only; Q10 of the round editing review): its accessible name says what it
+  * does; grey either way, the icon showing that action (play; stop for a round, pause for a juror).
   */
 class StartStopViewSpec extends PlaySpecification {
 
@@ -44,7 +44,9 @@ class StartStopViewSpec extends PlaySpecification {
         val b = button(active, withText, what)
         (b.hasClass("btn-outline-secondary") must beTrue) and
           (b.className must not(contain("danger"))) and (b.className must not(contain("success"))) and
-          (b.select(if (active) "i.bi-stop-fill" else "i.bi-play-fill").size must_== 1)
+          (b.select(if (!active) "i.bi-play-fill" else if (what == "juror") "i.bi-pause-fill" else "i.bi-stop-fill")
+            .size must_== 1) and
+          (b.select("i.bi").size must_== 1)
       }
     }
 
