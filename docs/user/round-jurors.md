@@ -8,7 +8,7 @@ files to the others, or changing how many jurors each file gets.
 
 A round's **jurors form** is where its jurors are chosen and its files given out: step 3 of the
 round's setup ("Round 4 – step 3 of 3: jurors"). It opens from **Distribute to jurors** on the
-review page, the round form, the round's statistics or the rounds list, and from the step bar. While the round's files are being found it shows the progress, and the
+review page, the round's statistics or the rounds list, and from the step bar. While the round's files are being found it shows the progress, and the
 form when that is done.
 
 The form shows the number of files that passed the round's filters and, for a contest with
@@ -33,6 +33,11 @@ places, the number in each country (region). Then:
   off](scoring.md#a-criteria-off)).
 - **Worst mark** (a rated round without criteria only): lets jurors give a file the worst mark; see
   [The worst mark](scoring.md#a-worst-mark).
+- <a id="a-jurors-form-details"></a>**Directions for jurors**, **Coordinator note** and **Deadline**, all
+  optional: what the jurors read beside their files, a note for the organisers only, and a date for
+  information; see [Directions, coordinator note and deadline](round-create.md#a-round-details). They
+  are set here while the round is being set up, and saved when you press **Distribute to jurors**;
+  once the round is distributed, they change on its form.
 - **Distribute to jurors** gives each juror their share and opens the round to them when it has
   finished. You go to the review page, which shows the progress, and then to the round's
   [statistics](statistics.md#o-statistics), which say how many files went to how many jurors.
@@ -48,14 +53,16 @@ reason under the vote type, and the criteria and worst mark are not shown. The f
 the round form, except while a change of the files, or of the jurors per file, of a round that
 takes this round's files is half applied (see [Changing the files of a running round](round-files-running.md#a-edit-source)).
 
-Nothing is distributed before you press the button. The tool refuses, and says why on the form,
+Nothing is distributed, and nothing of the form saved, before you press the button. The tool refuses, and says why on the form,
 when no juror is chosen, when a file would go to more jurors than are chosen, when the round's
 jurors or its rating settings changed since you opened the form (open it again and check them),
 when the last re-apply of its filters didn't finish, when a worst mark is chosen with criteria, or,
-without **Distribute anyway**, when the previous rounds' votes changed. Once a distribution has
+without **Distribute anyway**, when the previous rounds' votes changed. A refusal keeps the
+directions, the coordinator note and the deadline you typed in the form; one of them too long (over
+2,000 characters) or a deadline out of range is said at the field. Once a distribution has
 started (the round has votes), its jurors, rating type and criteria can't change any more, and this
-form no longer shows the criteria and worst mark; the file score can still change, and the worst
-mark too, on the round form.
+form no longer shows the criteria and worst mark; the file score can still change here, and, once the
+round is distributed, on the round form with the worst mark.
 
 <a id="a-pause-juror"></a>
 ## Pausing a juror

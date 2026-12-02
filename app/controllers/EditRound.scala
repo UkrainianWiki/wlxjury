@@ -239,6 +239,17 @@ object EditRound {
     else Invalid(ValidationError(DeadlineInvalidKey, DeadlineMin.toString, DeadlineMax.toString))
   }
 
+  /** A directions or coordinator note field ([[detailLength]]), as the round form and the jurors form bind it (the
+    * setup steps plan D2: the jurors form sets them while the round is being set up).
+    */
+  val detailMapping: Mapping[Option[String]] = optional(text.verifying(detailLength))
+
+  /** The deadline field ([[deadlineValid]]), as both forms bind it. */
+  val deadlineMapping: Mapping[Option[String]] = optional(text.verifying(deadlineValid))
+
+  /** The texts' fields, whose errors a form lists at its top as the round form does. */
+  val DetailFields: Set[String] = Set("directions", "coordinatorNote", "deadline")
+
   /** "Leave out files that are in round(s)" (V95): other rounds of the round's contest, found there,
     * none of its previous rounds and none being distributed now
     * ([[RoundDistributionHandler.excludedRoundsError]], which the service and the job check again).
@@ -353,9 +364,9 @@ object EditRound {
       // any other edit, keeps the round's rule. The days and the contest's period checked by the controller
       // (EditRound.uploadWindowOf), only for a custom range: a hidden panel's day never refuses another choice
       "" -> tuple(
-        "directions" -> optional(text.verifying(detailLength)),
-        "coordinatorNote" -> optional(text.verifying(detailLength)),
-        "deadline" -> optional(text.verifying(deadlineValid)),
+        "directions" -> detailMapping,
+        "coordinatorNote" -> detailMapping,
+        "deadline" -> deadlineMapping,
         "detailsShown" -> boolean,
         "uploadRule" -> optional(text(maxLength = 16)),
         "uploadFirstDay" -> optional(text(maxLength = 32)),

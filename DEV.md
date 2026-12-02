@@ -54,6 +54,14 @@ invites the others ([deployment](docs/deployment.md), "Accounts, invitations and
 account"). On a database that already has users, make an existing account root with
 `UPDATE users SET is_root = TRUE WHERE email = '...';`.
 
+### Running against a copy of production
+
+`scripts/run-with-prod-dump.sh` restores a production dump into a local MariaDB container and
+starts `sbt run` against it on [http://localhost:9100](http://localhost:9100), with mail mocked.
+Production's database takes no remote logins: the dump is taken on the server and restored with
+`--skip-dump`. Options,
+requirements and the personal data it holds: [scripts/README.md](scripts/README.md#run-with-prod-dumpsh).
+
 ### Running with docker-compose
 
 The app and MariaDB in containers, without a local database:

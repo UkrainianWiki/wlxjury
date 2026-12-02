@@ -457,6 +457,10 @@ class RoundService @Inject() (
     * the page showed (`shownJury`, [[RoundService.jurySignature]]: a juror added since would be
     * dropped), a re-apply of its filters not finished (failed or cancelled: its files half chosen),
     * or, unless `confirmPrevChanged`, previous rounds' votes changed since the fill (D18).
+    *
+    * `details`: the texts for the jurors (directions, coordinator note, deadline) of the jurors form, written in the
+    * same transaction after the checks; with the jurors per file and the rating, in the round's settings log
+    * ([[RoundChanges.Path.Jurors]]).
     */
   def distributeReviewed(
       roundId: Long,
@@ -469,7 +473,8 @@ class RoundService @Inject() (
       averageRule: Option[org.intracer.wmua.AverageRule] = None,
       criteria: Option[Seq[Long]] = None,
       worstMark: Option[Boolean] = None,
-      shownRating: Option[String] = None
+      shownRating: Option[String] = None,
+      details: Option[RoundService.Details] = None
   ): RoundService.ReviewDistribution =
     dao.findById(roundId) match {
       case None => RoundService.ReviewDistribution.NotInReview
@@ -532,6 +537,9 @@ class RoundService @Inject() (
                     if (averageRule.isDefined || selectedWorst != current.worstMark)
                       Round.updateRound(roundId, current.copy(averageRule = averageRule.getOrElse(current.averageRule),
                         worstMark = selectedWorst))(s)
+                    // the texts for the jurors (the setup steps plan D2): saved with the distribution, in its
+                    // transaction under the round's lock, after the checks that refuse it (a refusal saves none)
+                    details.foreach(d => Round.setDetails(roundId, d.directions, d.coordinatorNote, d.deadline)(s))
                   })(s))
             } catch {
               case StaleRound if left > 0 => attempt(left - 1)
@@ -810,6 +818,13 @@ class RoundService @Inject() (
 
 object RoundService {
   final case class SourceRefused() extends RuntimeException
+
+  /** A round's texts for its jurors (V119) as a form posted them, as stored ([[Round.detailText]]): its directions,
+    * coordinator note and informational deadline. The jurors form saves them with its Distribute while the round is
+    * being set up ([[RoundService.distributeReviewed]], the setup steps plan D2).
+    */
+  final case class Details(directions: Option[String], coordinatorNote: Option[String],
+      deadline: Option[java.time.LocalDate])
 
   /** "Also add these files to the contest's files" (R6a, the maintainer's decision of 2026-11-30), each
     * unticked by default: `list`, the round's stored setting (V123, the workflow review's Q7a: every search for its

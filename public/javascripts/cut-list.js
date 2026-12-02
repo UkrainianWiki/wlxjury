@@ -19,6 +19,12 @@
 //   never the response's raw text;
 // - the cut's link to the previous round's rating view (#top-n-cut-link) follows the chosen cut (its
 //   option's data-cut-href), hidden when none is chosen.
+// - the cut's control (often hundreds of cuts) is a single-choice Tom Select (enhanceCut below), made
+//   again for each box put in (the old one destroyed first): its list always opens below the field,
+//   with its own height and scroll, and is searched by typing. A tall native popup opened upward
+//   near the window's bottom, over the pointer, whose mouseup picked a cut at once (2026-12-02).
+//   The native <select> stays the form's field (Tom Select keeps it in step and fires its change);
+//   without Tom Select it is used as it is.
 // - while the box says the form's errors keep the list from loading, any field's change reloads;
 // - until the admin picks a cut, a refresh posts the cut the page held (its hidden top N and threshold,
 //   or a refused save's control), so a held threshold or a legacy round's two cuts are held again
@@ -95,6 +101,68 @@
     var href = option ? option.getAttribute('data-cut-href') : null;
     link.setAttribute('href', href || '#');
     link.hidden = !href;
+  }
+
+  /**
+    * Makes the cut's control `select` a single-choice Tom Select (as the form's other enhanced
+    * selects); returns it, or null (no Tom Select on the page, no select, or one already made):
+    * - every cut listed (no limit), in the server's order, also while searching (the typed text
+    *   matched in the option texts, "top 88 · score ≥ 8.0");
+    * - "No top N" (an empty value) a choice like any other (allowEmptyOption), never Tom Select's
+    *   placeholder; the control is never left without a choice: emptied (Backspace), it shows
+    *   "No top N" again, which the native select then holds;
+    * - a pick needed for a held threshold (the select `required`, its selected first option the
+    *   "Choose…" placeholder, posting nothing as "No top N" does): that option is the control's
+    *   placeholder, not one of its choices, as Tom Select keys its options by value and would drop
+    *   "No top N"; the native select keeps it first and selected until a cut is chosen, so the
+    *   browser's `required` still asks for one. A held N's placeholder posts the N: a choice;
+    * - the native select's aria-describedby (its help, the refused save's errors), aria-invalid and
+    *   required carried to the control typed in (its label names it: Tom Select points it there),
+    *   its classes (is-invalid) to Tom Select's wrapper;
+    * - Enter on the closed list opens it rather than sending the form (a native select's Enter
+    *   never sends it); arrows, Escape and typing are Tom Select's.
+    */
+  function enhanceCut(select) {
+    var TomSelect = typeof window !== 'undefined' ? window.TomSelect : null;
+    if (!TomSelect || !select || select.tagName !== 'SELECT' || select.multiple || select.tomselect) return null;
+    var first = select.options[0];
+    var placeholder = select.required && first && first.value === '' && first.selected ? first : null;
+    if (placeholder) placeholder.remove();
+    var settings = {
+      allowEmptyOption: true,
+      maxOptions: null,
+      sortField: [{ field: '$order' }, { field: '$score' }],
+      onInitialize: function () {
+        var node = this.focus_node;
+        this.wrapper.classList.add('wlx-cut-select');
+        ['aria-describedby', 'aria-invalid'].forEach(function (name) {
+          var value = select.getAttribute(name);
+          if (value) node.setAttribute(name, value);
+        });
+        if (select.required) node.setAttribute('aria-required', 'true');
+      }
+    };
+    // the choice the native select shows (Tom Select would take every option marked selected)
+    settings.items = placeholder ? [] : [select.value];
+    if (placeholder) settings.placeholder = placeholder.textContent;
+    var ts = new TomSelect(select, settings);
+    if (placeholder) {
+      select.insertBefore(placeholder, select.firstChild);
+      placeholder.selected = true;
+      ts.revertSettings.innerHTML = select.innerHTML;
+    } else {
+      ts.on('change', function () {
+        if (!ts.items.length && ts.options['']) ts.addItem('', true);
+      });
+    }
+    ts.focus_node.addEventListener('keydown', function (e) {
+      if (e.key === 'Enter' && !ts.isOpen && !e.isComposing) {
+        e.preventDefault();
+        ts.open();
+      }
+    });
+    if (window.wlxSelectLabels) window.wlxSelectLabels.tomLabel(ts);
+    return ts;
   }
 
   /**
@@ -213,14 +281,47 @@
       });
     }
 
+    /** The box's cut control made a Tom Select (enhanceCut). */
+    function enhanceBox() {
+      return enhanceCut(box.querySelector('select#topImages'));
+    }
+
+    /** The box's Tom Select destroyed before the box is replaced: its page and label listeners go
+      * with it. */
+    function dropCutControl() {
+      var old = box.querySelector('select#topImages');
+      if (old && old.tomselect) old.tomselect.destroy();
+    }
+
+    /** Focus back on the control `id` named in the box before: Tom Select's without opening its
+      * list (a native select's focus doesn't open it either). */
+    function refocus(id) {
+      var again = doc.getElementById(id);
+      if (!again || !box.contains(again)) return;
+      var select = box.querySelector('select#topImages');
+      var ts = select && select.tomselect;
+      if (!ts || (again !== select && again !== ts.focus_node)) {
+        again.focus();
+        return;
+      }
+      var openOnFocus = ts.settings.openOnFocus;
+      ts.settings.openOnFocus = false;
+      ts.focus_node.focus();
+      ts.settings.openOnFocus = openOnFocus;
+    }
+
     function render(html, sentBody) {
       var active = doc.activeElement;
       var focusId = active && active.id && box.contains(active) ? active.id : null;
+      dropCutControl();
       box.innerHTML = html;
       updateVoteChoices();
       var pick = pendingPick;
       pendingPick = null;
-      if (pick && !reapply(pick)) {
+      // a pick is put back into the native select before Tom Select reads it
+      var kept = !pick || reapply(pick);
+      enhanceBox();
+      if (!kept) {
         // the new list doesn't have it: asked again with it, so the server explains (or refuses) it
         load(pick);
         return;
@@ -232,10 +333,7 @@
       say(root ? root.getAttribute('data-cut-announce') || '' : '', false);
       updateCutLink(doc);
       lastBody = sentBody;
-      if (focusId) {
-        var again = doc.getElementById(focusId);
-        if (again && box.contains(again)) again.focus();
-      }
+      if (focusId) refocus(focusId);
       releaseSubmit();
     }
 
@@ -402,6 +500,7 @@
 
     updateCutLink(doc);
     updateVoteChoices();
+    enhanceBox();
     if (!wrap.hasAttribute('data-cut-loaded') && hasPrevious(body(form))) load();
     else lastBody = requestBody();
 
@@ -410,7 +509,7 @@
 
   if (typeof module !== 'undefined') {
     module.exports = { create: create, ranks: ranks, baseName: baseName, hasPrevious: hasPrevious,
-      updateCutLink: updateCutLink, RANKING_FIELDS: RANKING_FIELDS };
+      updateCutLink: updateCutLink, enhanceCut: enhanceCut, RANKING_FIELDS: RANKING_FIELDS };
   } else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function () { create(document); });
   } else {
