@@ -37,7 +37,7 @@ class RoundEditStateSpec extends Specification {
       (s.isNew must beTrue) and (s.filters must_== Editable) and (s.uploadDates must_== Editable) and
         (s.rates must_== Editable) and (s.criteria must_== Editable) and (s.scoreRule must_== Editable) and
         (s.worstMark must_== Editable) and (s.excludeCoi must_== Editable) and (s.details must_== Editable) and
-        (s.jurorsPerFile must_== Locked(RoundEditState.QuorumLockedKey)) and (s.unratedRound must beFalse) and
+        (s.jurorsPerFile must_== Locked(RoundEditState.QuorumSetupKey)) and (s.unratedRound must beFalse) and
         (s.coiHeld must beNone) and (s.distributed must beFalse)
     }
   }
@@ -58,7 +58,7 @@ class RoundEditStateSpec extends Specification {
     }
 
     "keep its jurors per file for the jurors form" in {
-      saved(inReview).copy(reapply = true).jurorsPerFile must_== Locked(RoundEditState.QuorumLockedKey)
+      saved(inReview).copy(reapply = true).jurorsPerFile must_== Locked(RoundEditState.QuorumSetupKey)
     }
   }
 

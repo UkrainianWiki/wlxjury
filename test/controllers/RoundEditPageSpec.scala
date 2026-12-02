@@ -533,7 +533,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
           (doc.getElementById("maxRate").hasClass("wlx-locked") must beTrue) and
           (doc.getElementById("maxRate").hasAttr("readonly") must beTrue) and
           (doc.getElementById("distribution").hasClass("wlx-locked") must beTrue) and
-          (doc.select("#distribution_help").text must contain("jurors page"))
+          (doc.select("#distribution_help").text must contain("when the round was distributed"))
         // a round without jurors: "Distribute new files" locked, with its reason
         (doc.getElementById("newImages").hasClass("wlx-locked") must beTrue) and
           (doc.select("#newImages_help").text must startWith("The round has no jurors to give new files to."))
