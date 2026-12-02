@@ -110,8 +110,8 @@ test('a file field with no file chosen is disabled with its panel', () => {
 
 /** The two category choices with their slots, and Filters' category box, as sourceChoice and imageFiltering render them. */
 function renderWithCategory(checked) {
-    const slot = (help) => `<p class="form-text" data-category-where>Enter the category in Only files in category, under Filters.</p>
-        <div data-category-slot data-category-label="Category" data-category-help="${help}"></div>`;
+    const slot = (help, topic) => `<p class="form-text" data-category-where>Enter the category in Only files in category, under Filters.</p>
+        <div data-category-slot data-category-label="Category" data-category-help="${help}"><template data-category-help-link><a class="help-link" data-help-topic="${topic}" href="/guide#${topic}">?</a></template></div>`;
     const choice = (mode, panel) => `
         <div class="form-check round-source-choice">
             <input class="form-check-input" type="radio" name="sourceMode" id="source-mode-${mode}" value="${mode}"${mode === checked ? ' checked' : ''}>
@@ -121,13 +121,13 @@ function renderWithCategory(checked) {
     document.body.innerHTML = `
         <fieldset id="sourceMode_field">
             ${choice('all', '')}
-            ${choice('category', `<div class="round-source-panel" id="source-panel-category">${slot('Contest files in it.')}</div>`)}
-            ${choice('commons_category', `<div class="round-source-panel" id="source-panel-commons_category">${slot('Its files on Commons.')}</div>`)}
+            ${choice('category', `<div class="round-source-panel" id="source-panel-category">${slot('Contest files in it.', 'file-source')}</div>`)}
+            ${choice('commons_category', `<div class="round-source-panel" id="source-panel-commons_category">${slot('Its files on Commons.', 'commons-category')}</div>`)}
         </fieldset>
         <section id="filters">
             <div id="before-category"></div>
             <div id="category-first"><div class="row mb-3" id="source_field">
-                <label for="source"><span>Only files in category</span></label>
+                <div><label for="source"><span>Only files in category</span></label><a class="help-link" data-help-topic="categories" href="/guide#categories">?</a></div>
                 <input type="text" id="source" name="source" data-category-suggest="category">
                 <div class="form-text" id="source_help">Files of the contest that are directly in this category.</div>
             </div></div>
@@ -172,7 +172,7 @@ test('the second category and "More category options" go with the category box, 
     renderWithCategory('category');
     initRoundSource(document);
     const slot = el('source-panel-category').querySelector('[data-category-slot]');
-    expect([...slot.children].map((c) => c.id)).toEqual(['category-first', 'category-second', 'category-more_field']);
+    expect([...slot.children].filter((c) => c.id).map((c) => c.id)).toEqual(['category-first', 'category-second', 'category-more_field']);
 });
 
 test('leaving a category source puts its category, second category and combination aside; coming back gives them back', () => {
@@ -209,4 +209,16 @@ test('with no category choice taken, the category box stays under Filters', () =
     initRoundSource(document);
     expect(el('filters').contains(el('category-first'))).toBe(true);
     expect(el('category-first').querySelector('label > span').textContent).toBe('Only files in category');
+});
+
+test("the category box's help link opens the source's section while in its panel, and its own under Filters", () => {
+    renderWithCategory('category');
+    initRoundSource(document);
+    const topic = () => el('category-first').querySelector('.help-link').getAttribute('data-help-topic');
+    expect(topic()).toBe('file-source');
+    choose('commons_category');
+    expect(topic()).toBe('commons-category');
+    choose('all');
+    expect(topic()).toBe('categories');
+    expect(el('category-first').querySelectorAll('.help-link').length).toBe(1);
 });
