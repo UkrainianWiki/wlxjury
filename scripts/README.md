@@ -32,8 +32,14 @@ dump is taken on the server, with root's socket login, and copied here; the scri
 it with `--skip-dump`:
 
 ```bash
-# sudo without a password on the server; otherwise dump to a file there (umask 077), scp it, delete it
-(umask 077; mkdir -p ~/.cache/wlxjury; ssh <server> 'sudo mariadb-dump --single-transaction --quick --triggers --routines wlxjury | gzip' > ~/.cache/wlxjury/prod.sql.gz)
+# the script's dump file; sudo without a password on the server (otherwise dump to a file there with
+# umask 077, scp it here, delete it there)
+dir="${XDG_CACHE_HOME:-$HOME/.cache}/wlxjury"
+# pipefail on the server: a failed mariadb-dump fails the command instead of leaving gzip's
+# truncated output; the dump replaces the old one only when it is whole
+(umask 077; mkdir -p "$dir" &&
+  ssh <server> 'set -o pipefail; sudo mariadb-dump --single-transaction --quick --triggers --routines wlxjury | gzip' \
+    > "$dir/prod.sql.gz.part" && gzip -t "$dir/prod.sql.gz.part" && mv -f "$dir/prod.sql.gz.part" "$dir/prod.sql.gz")
 ./scripts/run-with-prod-dump.sh --skip-dump
 ```
 
