@@ -140,6 +140,37 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
     Jsoup.parse(html).getElementById("round-source-preview-again").select("input[type=hidden]").asScala
       .map(i => i.attr("name") -> i.attr("value")).filterNot(_._1 == "csrfToken").toSeq
 
+  /** The edit page's form as the browser would post it untouched: its fields' values, checked boxes and selected options. */
+  private def untouched(html: String): Seq[(String, String)] = {
+    val form = Jsoup.parse(html).getElementById("round-form")
+    val inputs = form.select("input[name]").asScala.toSeq.filterNot(i => i.attr("type") == "submit" || i.attr("type") == "file")
+      .filter(i => !Set("radio", "checkbox").contains(i.attr("type")) || i.hasAttr("checked"))
+      .map(i => i.attr("name") -> i.attr("value"))
+    val selects = form.select("select[name]").asScala.toSeq.flatMap(sel =>
+      sel.select("option[selected]").asScala.map(o => sel.attr("name") -> o.attr("value")))
+    val areas = form.select("textarea[name]").asScala.toSeq.map(t => t.attr("name") -> t.text)
+    val fields = (inputs ++ selects ++ areas).filterNot(_._1 == "csrfToken")
+    // a round with no recorded source has none chosen: the one a person would take for its files as they are
+    if (fields.exists(_._1 == "sourceMode")) fields else fields :+ ("sourceMode" -> "all")
+  }
+
+  "a preview that changes nothing [2026-12-02]" should {
+
+    "say so, offer no apply, and have its apply refused (409, nothing queued)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val edit = contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/source/edit"))
+        status(post(app, Some("admin@example.com"), submit(r), untouched(edit): _*)) must_== SEE_OTHER
+        val pv = SourcePreview.latestPreview(r).get.id
+        val shown = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        val applied = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "nothing", "voted" -> "keep")
+        (shown.select("#round-source-preview-nothing").size === 1) and (shown.select("#round-source-apply").size === 0) and
+          (status(applied) === CONFLICT) and (memberships(r) must beEmpty)
+      }
+    }
+  }
+
   "POST /admin/rounds/:id/source/apply/:jobId" should {
 
     "apply the preview for the round's admin: the files without votes out, the reason in the change log; to the " +

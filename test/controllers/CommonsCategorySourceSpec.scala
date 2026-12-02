@@ -67,7 +67,7 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         (label === messages("round.source.commons_category")) and
           (page.select("label[for=source-mode-category]").text === messages("round.source.category")) and
           (box.size === 1) and (box.hasAttr("checked") must beFalse) and
-          (page.select("#source-panel-commons_category a[data-help-topic=commons-category]").size === 1)
+          (page.select("#source-commons-category-help a[data-help-topic=commons-category]").size === 1)
       }
     }
 
