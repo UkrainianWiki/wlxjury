@@ -60,8 +60,12 @@ class UploadPeriodSpec extends PlaySpecification with PlayTestDb {
         val page = route(app, FakeRequest(GET, s"/contest/${f.contest.getId}/images")
           .withSession(Secured.UserName -> f.admin.email)).get
         val doc = Jsoup.parse(contentAsString(page))
-        val cleared = status(save(app, Some(f.admin), f.contest.getId, period("", "", "Europe/Kyiv"): _*))
+        val clearing = save(app, Some(f.admin), f.contest.getId, period("", "", "Europe/Kyiv"): _*)
+        val cleared = status(clearing)
         (before === ((None, None, "Europe/Kyiv"))) and (savedStatus === SEE_OTHER) and
+          // the note says which: a period saved, or none (only the timezone) (2026-12-02)
+          (flash(saved).get(ImageController.UploadPeriodFlash) must beSome("saved")) and
+          (flash(clearing).get(ImageController.UploadPeriodFlash) must beSome("saved.none")) and
           (redirectLocation(saved) must beSome(endWith("#upload-period"))) and
           (after === ((Some(LocalDate.of(2026, 5, 1)), Some(LocalDate.of(2026, 5, 31)), "America/New_York"))) and
           (doc.select("#uploadFirstDay").attr("value") === "2026-05-01") and
