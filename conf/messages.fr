@@ -1162,6 +1162,7 @@ round.review.added.manual = Ajoutés à la main : {0}
 round.review.added.repair = Ajoutés par la comparaison des fichiers et des votes : {0}
 round.review.added.legacy = D''avant la vérification : {0}
 round.review.conflicts = Conflits d''intérêts parmi elles : {0}
+round.review.dq.why = Pourquoi ils ont été disqualifiés, et les requalifier
 round.review.distribute = Distribuer aux jurés
 round.review.distribute.help = Donne à chaque juré sa part de ces fichiers et lui ouvre le tour.
 round.review.distribute.started = Tour {0} : ses fichiers sont en cours de distribution aux jurés. Il leur sera ouvert à la fin.

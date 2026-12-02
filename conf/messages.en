@@ -1178,6 +1178,7 @@ round.review.added.manual = Added by hand: {0}
 round.review.added.repair = Added by the check of files and votes: {0}
 round.review.added.legacy = From before the review existed: {0}
 round.review.conflicts = Conflicts of interest among them: {0}
+round.review.dq.why = Why they were disqualified, and requalifying them
 round.review.distribute = Distribute to jurors
 round.review.distribute.help = Gives each juror their share of these files and opens the round to them.
 round.review.distribute.started = Round {0}: its files are being distributed to the jurors. It opens to them when done.

@@ -190,6 +190,19 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
       }
     }
 
+    "be linked from Round files' Disqualified tab, which says why there, and from no other tab [2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
+        }
+        def tab(status: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/review?status=$status")))
+        (tab("dq").select("#round-review-dq-why a").attr("href") must startWith(s"/admin/rounds/$r/conflicts?from=review")) and
+          (tab("in").select("#round-review-dq-why").size === 0)
+      }
+    }
+
     "work for its contest's admin and root, in the round's contest, with the reason shown" in {
       testDbApp { app =>
         val (round, _) = setUp()

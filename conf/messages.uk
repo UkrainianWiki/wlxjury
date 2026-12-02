@@ -1154,6 +1154,7 @@ round.review.added.manual = Додані вручну: {0}
 round.review.added.repair = Додані звірянням файлів із голосами: {0}
 round.review.added.legacy = З часу, коли перегляду ще не було: {0}
 round.review.conflicts = Конфлікти інтересів серед них: {0}
+round.review.dq.why = Чому їх дискваліфіковано та як повернути
 round.review.distribute = Розподілити між членами журі
 round.review.distribute.help = Дає кожному членові журі його частку цих файлів і відкриває для них раунд.
 round.review.distribute.started = Раунд {0}: його файли розподіляються між членами журі. Раунд відкриється для них після завершення.

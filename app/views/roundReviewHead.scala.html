@@ -194,6 +194,10 @@
         </li>
     }
     </ul>
+    @* the Disqualified tab: why each was, and requalifying, are on the round's conflicts page (the maintainer, 2026-12-02) *@
+    @if(view.reviewStatus.contains(RoundImageJdbc.Status.Dq) && r.count(RoundImageJdbc.Status.Dq) > 0) {
+        <p class="mb-2" id="round-review-dq-why"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(r.round.getId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.dq.why")</a></p>
+    }
     @* the round form: while it is being set up or not yet given out; once given out, its source and filters are
        changed by "Edit source and filters…" beside its source; the round form stays on the Rounds page. The links to
        the round's own pages carry this page as their way back (controllers.RoundOrigin; the page takes no filter) *@
