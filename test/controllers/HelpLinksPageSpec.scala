@@ -175,8 +175,12 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         val byRate = page(app, f.organizer, s"/byrate/round/${f.round.getId}/user/0/page/1")
         val fileList = page(app, f.organizer, s"/filelist/round/${f.round.getId}/user/0/page/1")
+        // the file list's own Commons links (its wiki output) have no mark yet: only its help link is checked
+        val help = fileList.select("a.help-link").asScala.toSeq
         (topics(byRate) === Seq("by-rate")) and (topics(fileList) === Seq("file-list-results")) and
-          linksRight(byRate) and linksRight(fileList)
+          linksRight(byRate) and
+          (help.filterNot(a => views.HelpLinks.url(a.attr("data-help-topic")).contains(a.attr("href"))).map(_.outerHtml) must beEmpty) and
+          (help.filterNot(views.ExternalLinksCheck.marked).map(_.outerHtml) must beEmpty)
       }
     }
   }

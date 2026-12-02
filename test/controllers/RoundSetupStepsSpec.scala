@@ -113,7 +113,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
   private def steps(doc: Document): Seq[(String, Boolean, Boolean, Option[String])] =
     doc.select("#round-setup-steps li").asScala.toSeq.map { li =>
       (li.attr("data-step"), li.attr("aria-current") == "step", li.hasClass("wlx-setup-done"),
-        Option(li.selectFirst("a")).map(_.attr("href")))
+        Option(li.selectFirst("a:not(.help-link)")).map(_.attr("href")))
     }
 
   /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
@@ -237,7 +237,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val review = page(app, "organizer@example.com", s"/admin/rounds/$r/review")
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
         val conflicts = page(app, "organizer@example.com", s"/admin/rounds/$r/conflicts")
-        (review.select("#round-setup-steps").size === 1) and (review.select("#round-setup-steps a").size === 0) and
+        (review.select("#round-setup-steps").size === 1) and (review.select("#round-setup-steps a:not(.help-link)").size === 0) and
           (review.select(".round-next-distribute").size === 0) and
           (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Check the files") and
           (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and

@@ -147,7 +147,7 @@
                (wlx-field-narrow, also on Tom Select's wrapper, which takes the select's classes), its list
                as wide as the field, under it *@
             @defining(pf("timezone").value.exists(org.intracer.wmua.UploadWindow.ZoneIds.contains)) { known =>
-            @bs.select(pf("timezone"), views.Timezones.options(), Symbol("_label") -> Messages("contest.upload.timezone"), Symbol("_helpTopic") -> "contest-upload-period",
+            @bs.select(pf("timezone"), views.Timezones.options(), Symbol("_label") -> Messages("contest.upload.timezone"),
                 Symbol("_help") -> Messages("contest.upload.timezone.help"),
                 Symbol("_default") -> (if (known) None else Messages("contest.upload.timezone.choose")),
                 Symbol("required") -> true, Symbol("maxlength") -> false, Symbol("class") -> "wlx-field-narrow",
