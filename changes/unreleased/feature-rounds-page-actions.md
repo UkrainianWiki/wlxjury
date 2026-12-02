@@ -16,3 +16,4 @@ section: Fixes
 - Russian and Ukrainian say "раунд" everywhere; French says "fichier" for a file (#294).
 - Messages and headings name a round by its name in quotes, or by its number if it has none ("Round 3", no longer "Round 3 (3)") (#294).
 - Round form: no repair button for admins; root repairs a round's file list from its Round info page (#294).
+- Round form: one name for its Filters section; help icons right after their titles and labels, never alone on a line (#294).
