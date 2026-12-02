@@ -248,7 +248,7 @@ for (const mode of ['light', 'dark']) {
         await expect(legend.nth(1)).toHaveAccessibleName(/^Yes\/No\s*\d+$/);
         await page.keyboard.press('Escape');
 
-        // a choice opens the page with it; the round name's link (Round info) carries it
+        // a choice opens the page with it; the row's Round info button carries it
         await status.locator('> button').click();
         await expect(status.locator('.dropdown-menu')).toBeVisible();
         await expect(status.locator('.dropdown-item.active')).toContainText('All');
@@ -257,7 +257,7 @@ for (const mode of ['light', 'dark']) {
         await expect(status.locator('> button')).toHaveAccessibleName('Status: Active');
         await expect(page.locator('tr.round-row.wlx-round-inactive')).toHaveCount(0);
         await Promise.all([page.waitForURL(/\/admin\/rounds\/\d+\/info\?.*status=active/),
-          row.getByRole('link', { name: BINARY, exact: true }).click()]);
+          row.getByRole('link', { name: `Info on round “${BINARY}”`, exact: true }).click()]);
         await expect(page.locator('#rounds-status-menu > button')).toHaveAccessibleName('Status: Active');
         // and back
         await page.locator('#pages-menu > button').click();

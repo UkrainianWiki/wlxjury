@@ -133,8 +133,9 @@
                 </fieldset>
             </details>
             @* an invisible copy of the summary (its chevron and text, the same style) that sizes the row's first column, so
-               the help icon stays right after "More category options" whether the options are open or closed *@
-            <span class="wlx-disclosure wlx-disclosure-ghost" aria-hidden="true"><i class="bi bi-chevron-right wlx-disclosure-icon"></i>@Messages("category.more")</span>
+               the help icon stays right after "More category options" whether the options are open or closed; its text
+               is generated content (main.css), so neither a search for the text nor a screen reader finds a second copy *@
+            <span class="wlx-disclosure wlx-disclosure-ghost" aria-hidden="true" data-text="@Messages("category.more")"><i class="bi bi-chevron-right wlx-disclosure-icon"></i></span>
             <span class="wlx-disclosure-help">@snippets.helpLink("category-options")</span>
         </div></div>
     </div>
