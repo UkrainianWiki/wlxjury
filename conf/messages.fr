@@ -2681,6 +2681,7 @@ round.source.outcome.skipped_other=Non pris : pas dans le tour exporté
 round.source.given.id=file_id {0}
 round.source.report.download=Télécharger les lignes (CSV)
 round.entries.download=Télécharger les fichiers du tour (CSV)
+round.entries.searching=Les fichiers du tour sont en cours de recherche selon ses paramètres : téléchargez-les à la fin de la recherche.
 round.to.contest=Ajouter aussi ces fichiers aux fichiers du concours
 round.to.contest.help=Un réglage du tour : les fichiers hors du concours qu’il prend rejoignent les fichiers du concours à chaque recherche de ses fichiers, ceux déjà dans le tour aussi. La page des fichiers du concours et ses décomptes les montrent, et d’autres tours de tous les fichiers du concours ou d’une catégorie peuvent les prendre. Décoché, ils ne sont qu’à ce tour.
 round.review.to.contest=Fichiers aussi ajoutés aux fichiers du concours : {0}.

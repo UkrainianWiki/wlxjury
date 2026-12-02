@@ -2697,6 +2697,7 @@ round.source.outcome.skipped_other=Not taken: not in the exported round
 round.source.given.id=file_id {0}
 round.source.report.download=Download the lines (CSV)
 round.entries.download=Download the round''s files (CSV)
+round.entries.searching=The round''s files are being found with its settings: download them when the search ends.
 round.to.contest=Also add these files to the contest''s files
 round.to.contest.help=A setting of the round: the files it takes from outside the contest join the contest''s files at each search for its files, those already in the round too. The contest files page and its counts show them, and other rounds of all contest files or a category may take them. Unticked, they are the round''s only.
 round.review.to.contest=Files also added to the contest''s files: {0}.
