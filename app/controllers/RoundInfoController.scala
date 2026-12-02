@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, Round, RoundChanges, RoundCriterion, RoundUser, User}
+import db.scalikejdbc.{ContestJuryJdbc, Round, RoundChanges, RoundCriterion, RoundImageJdbc, RoundUser, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.Criterion
 import play.api.i18n.Messages
@@ -83,7 +83,15 @@ final case class RoundInfo(
     addJurorRefusal: Option[JobError],
     visible: Seq[Round],
     snapshot: RoundChanges.Snapshot,
-    repair: Option[Option[services.jobs.Job]] = None
+    repair: Option[Option[services.jobs.Job]] = None,
+    /** Its files by their state in the round (`round_image`: in, dq, deleted), the Files group's count (the maintainer,
+      * 2026-12-02: the page said nothing about how many files the round has).
+      */
+    files: Map[String, Int] = Map.empty,
+    /** The viewer may open Round files (the review page), linked from the count. */
+    filesLink: Boolean = false,
+    /** Its files being searched now: the count of before is not shown. */
+    searching: Boolean = false
 ) {
 
   /** The round tabs' rounds: those the filter keeps, and this round, in the filter's order (as the statistics). */
@@ -146,6 +154,9 @@ object RoundInfo {
           .getOrElse(JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)))),
       visible = rounds.filter(user.canViewOrgInfo),
       snapshot = RoundChanges.values(round, criteria.map(_.name)),
+      files = RoundImageJdbc.statusCounts(round.getId),
+      filesLink = RoundReviewController.mayOpen(Secured.inContest(sessionUser, round.contestId), round),
+      searching = services.distribution.RoundStartBlock.of(round).contains(services.distribution.RoundStartBlock.Selecting),
       // root's only, as the repair itself (RoundImageCheckController.checkRound) and its job's controls (mayManage)
       repair = Option.when(sessionUser.isRoot)(services.jobs.JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind,
         RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))

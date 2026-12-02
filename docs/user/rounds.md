@@ -167,7 +167,8 @@ The settings are in groups, in the order of the round form:
 
 - **Round:** its **Name** and **Track label** (or **Automatic** and the track's name).
 - **About the round:** the **Directions for jurors**, the **Coordinator note** and the **Deadline**.
-- **Files:** the **File source**, the previous rounds and their vote filters (only for a round
+- **Files:** first how many files the round has (and how many of them are disqualified or deleted on
+  Commons), with a link to **Round files**; then the **File source**, the previous rounds and their vote filters (only for a round
   made from earlier rounds), the filters (**No filtering** when there is none), **Leave out files in
   rounds**, the **Upload dates** and, for a file list or a Commons category, **Also add these files to
   the contest's files**.
