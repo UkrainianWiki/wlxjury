@@ -187,16 +187,23 @@ class GalleryController @Inject() (
         viewAsRefused(user, round, refusal, json = false)
       case _ =>
         view.fold[Result](NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))) { view =>
-          ContestJuryJdbc.findById(round.contestId).fold[Result](
-            NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-          ) { contest =>
-            val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
-            at.fold(
-              page => galleryOf(user, list, page, rounds, contest).withCookies(RoundList.remembered(list, user, sessionSecure).toSeq: _*),
-              // the page with the file, or where it would be if the filter now leaves it out
-              pageId => Redirect(list.position(pageId).fold(list.pageUrl(1))(p =>
-                list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
-            )
+          // a round not yet distributed has no votes: its gallery, by rate and file list would only be empty, so a
+          // request of one (an old bookmark, a typed URL) goes to its files, Round files, for those who may open that
+          // page (the maintainer, 2026-12-02); nobody may see more than before (its jurors don't get here: refusal)
+          RoundReviewController.filesPageFor(user, round, view).filterNot(_ => Secured.isScriptRequest(request)) match {
+            case Some(files) => Redirect(files, SEE_OTHER)
+            case None =>
+              ContestJuryJdbc.findById(round.contestId).fold[Result](
+                NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+              ) { contest =>
+                val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
+                at.fold(
+                  page => galleryOf(user, list, page, rounds, contest).withCookies(RoundList.remembered(list, user, sessionSecure).toSeq: _*),
+                  // the page with the file, or where it would be if the filter now leaves it out
+                  pageId => Redirect(list.position(pageId).fold(list.pageUrl(1))(p =>
+                    list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
+                )
+              }
           }
         }
     }
@@ -346,7 +353,8 @@ class GalleryController @Inject() (
     * without an account (`user_id` 0). One query per author on the page.
     */
   private def jurorGalleries(comments: Seq[org.intracer.wmua.Comment], rounds: Seq[Round]): Set[(Long, Long)] = {
-    val visible = rounds.flatMap(_.id).toSet
+    // not a round not yet distributed: its galleries are empty (the maintainer, 2026-12-02)
+    val visible = rounds.filterNot(_.distributing).flatMap(_.id).toSet
     comments.filter(c => c.userId > 0 && visible.contains(c.roundId))
       .groupMap(_.userId)(_.roundId).toSeq
       .flatMap { case (userId, roundIds) => User.roundsJuredIn(userId, roundIds.distinct).map(_ -> userId) }

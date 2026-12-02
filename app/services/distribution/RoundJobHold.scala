@@ -43,7 +43,7 @@ object RoundJobHold {
     */
   val QueuedKey = "round.held.queued"
 
-  /** A start or a stop saved for the job's end (the flash): the round's number, its name, and [[whatKey]]'s text. */
+  /** A start or a stop saved for the job's end (the flash): the round (views.RoundLabel) and [[whatKey]]'s text. */
   val SavedStartKey = "round.held.saved.start"
   val SavedStopKey = "round.held.saved.stop"
 

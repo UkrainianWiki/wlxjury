@@ -23,7 +23,7 @@
 @if(editable) {
 <input type="hidden" name="uploadRuleShown" value="true">
 <fieldset id="uploadRule_field" class="mb-3 round-source round-upload" aria-describedby="@(("uploadRule-help" +: modeErrors.indices.map(i => s"uploadRule-error-$i")).mkString(" "))">
-    <legend class="h5">@Messages("round.upload.heading") @snippets.helpLink("upload-dates")</legend>
+    <legend class="h5">@Messages("round.upload.heading")@snippets.helpLink("upload-dates")</legend>
     <p class="form-text mt-0" id="uploadRule-help">@Messages("round.upload.help")</p>
     @for(mode <- Seq(UploadWindow.NoRule, UploadWindow.Contest, UploadWindow.Custom)) {
         <div class="form-check round-source-choice">
@@ -71,7 +71,7 @@
 </fieldset>
 } else {
 <div class="mb-3" id="round-upload-saved">
-    <h3 class="h5">@Messages("round.upload.heading") @snippets.helpLink("upload-dates")</h3>
+    <h3 class="h5">@Messages("round.upload.heading")@snippets.helpLink("upload-dates")</h3>
     <p class="mb-1">@views.UploadDates.rule(stored)</p>
     <p class="form-text wlx-locked-reason"><i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages("round.upload.locked")</p>
 </div>

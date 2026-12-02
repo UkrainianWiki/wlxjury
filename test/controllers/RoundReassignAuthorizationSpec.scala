@@ -198,7 +198,8 @@ class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
         Seq(stoppedOther, two).map { r =>
           val stat = contentAsString(get(app, Some("admin@example.com"), s"/roundstat/$r"))
           val body = contentAsString(get(app, Some("admin@example.com"), page(r, users("juror"))))
-          (stat aka s"round $r" must contain(s"""href="${page(r, users("juror"))}"""")) and
+          // the statistics as its way back (RoundOrigin)
+          (stat aka s"round $r" must contain(s"""href="${page(r, users("juror"))}&amp;from=stat"""")) and
             (RoundReassign.reassignableJurors(Round.findById(r).get) === Set(users("juror").getId)) and
             (body must contain("round-juror-reassign-choose")) and (body must not(contain("be reassigned:")))
         }.reduce(_ and _)
@@ -224,13 +225,32 @@ class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val result = route(app, request(POST, Some("root@example.com"), path(r), Seq("juror" -> users("juror").getId.toString,
           "jury" -> jury(r), "receiver[]" -> users("juror2").getId.toString), contest = Some(20L))).get
-        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(s"/admin/rounds?contestId=$contestId")) and
+        // none named: the statistics, as Back says (round flow plan D1)
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(s"/roundstat/$r")) and
           (flash(result).get("success") must beSome(contain("3"))) and
           (session(result).get(Secured.CurrentContestId) must not(beSome(contestId.toString))) and
           (files(r, users("juror")) === 0) and (files(r, users("juror2")) === 6) and
           (active(r, users("juror")) must beSome(false)) and
           (Round.findById(r).map(r => r.active -> r.freezeCount) must beSome(true -> 0)) and
           (RoundImageInvariants.violations(r) must beEmpty)
+      }
+    }
+
+    "go back with its message to the page that opened it (the round form's Jurors panel), keeping the filter [D1, 2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _, users) = setUp()
+        val r = round.getId
+        val opened = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
+          page(r, users("juror")) + "&from=form&type=binary")))
+        val back = opened.getElementById("round-juror-reassign-back")
+        val form = opened.select("#round-juror-reassign-form input[type=hidden]")
+        val result = post(app, Some("admin@example.com"), path(r), "juror" -> users("juror").getId.toString,
+          "jury" -> jury(r), "receiver[]" -> users("juror2").getId.toString, "from" -> "form", "type" -> "binary")
+        (back.attr("href") === s"/admin/rounds/edit?id=$r&contestId=$contestId&type=binary") and
+          (back.text === "Back to the round form") and
+          (form.select("[name=from]").attr("value") === "form") and (form.select("[name=type]").attr("value") === "binary") and
+          (redirectLocation(result) must beSome(s"/admin/rounds/edit?id=$r&contestId=$contestId&type=binary")) and
+          (flash(result).get("success") must beSome(contain("3")))
       }
     }
 
@@ -375,7 +395,7 @@ class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val (round, _, users) = setUp()
         val r = round.getId
         val stat = s"/roundstat/$r"
-        def link(u: User) = s"""href="${page(r, u)}""""
+        def link(u: User) = s"""href="${page(r, u)}&amp;from=stat""""
         // juror2: files 4 and 5 rated, file 6 deleted on Commons (still in the Unrated column)
         sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id IN (4, 5)".update()
         sql"UPDATE images SET deleted_at = NOW() WHERE page_id = 6".update()

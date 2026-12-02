@@ -31,6 +31,9 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
   private case class Fixture(contest: ContestJury, admin: User, organizer: User, juror: User, adminB: User,
       inactive: User)
 
+  /** How the page names a round (views.RoundLabel): its name in quotes, or its number. */
+  private def label(r: Round): String = r.name.map(_.trim).filter(_.nonEmpty).fold(r.number.toString)(n => s"“$n”")
+
   private def fixture(): Fixture = {
     val contest = contestDao.create(None, "Wiki Loves Earth", 2026, "Ukraine")
     val other = contestDao.create(None, "Wiki Loves Earth", 2026, "Nepal")
@@ -155,9 +158,11 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
             // the button for its state: Stop if it opens again when the job ends, else Start
             (action(html, r) aka s"$kind open=$open" must beSome(!open)) and
             (after(html, r) === (if (open) "Will be open to its jurors when the job ends." else "Will stay stopped when the job ends.")) and
-            // its name says it applies when the job ends
+            // its name says it applies when the job ends, naming the round (2026-12-02)
             (row(html, r).select(s"#set-active-form-${r.getId} button").attr("title") ===
-              (if (open) "Stop the round when its job ends" else "Start the round when its job ends")) and
+              (if (open) s"Stop round ${label(r)} when its job ends" else s"Start round ${label(r)} when its job ends")) and
+            // under the state and what happens when the job ends, on a line of its own
+            (row(html, r).select(s".wlx-round-held ~ .wlx-round-held-after ~ .wlx-round-next-step #set-active-form-${r.getId}").size === 1) and
             (row(html, r).select(".wlx-start-stop-text").isEmpty must beTrue)
         }
       }
@@ -213,9 +218,9 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
         finish(open, adding)
         finish(stopped, applying)
         (status(stop) === SEE_OTHER) and (redirectLocation(stop) === back) and
-          (flash(stop).get("success") must beSome("Round 1 (Round 1) will be stopped when its job ends (a juror is being " +
+          (flash(stop).get("success") must beSome("Round “Round 1” will be stopped when its job ends (a juror is being " +
             "added). Its jurors see it stopped at once. The job finishes its change first.")) and
-          (flash(start).get("success") must beSome("Round 2 (Round 2) will be started when its job ends (a change of its " +
+          (flash(start).get("success") must beSome("Round “Round 2” will be started when its job ends (a change of its " +
             "files is being applied). Its jurors can't vote until then.")) and
           (flash(stop).get("error") must beNone) and
           // saved for the job's end: still held, inactive
@@ -270,7 +275,7 @@ class RoundJobHoldSpec extends PlaySpecification with PlayTestDb {
         RoundUser.setActive(stopped.getId, f.juror.getId, active = false)
         sourceJob(f, stopped)
         val start = setRound(app, Some(f.admin), f, stopped, active = true)
-        (flash(start).get("success") must beSome(startWith("Round 1 (Round 1) will be started when its job ends"))) and
+        (flash(start).get("success") must beSome(startWith("Round “Round 1” will be started when its job ends"))) and
           (flash(start).get(RoundController.WarningFlash) must beSome(startWith("No juror can vote in round 1")))
       }
     }

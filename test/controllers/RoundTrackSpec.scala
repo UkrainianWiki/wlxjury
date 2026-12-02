@@ -93,7 +93,7 @@ class RoundTrackSpec extends PlaySpecification with PlayTestDb {
   private def rowChips(doc: Document) = chips(doc, "tbody tr.round-row .wlx-round-named")
 
   private def rows(doc: Document): Seq[String] =
-    doc.select("tbody tr.round-row .round-info-link").asScala.toSeq.map(_.text)
+    doc.select("tbody tr.round-row .wlx-round-name").asScala.toSeq.map(_.text)
 
   /** The Track menu's items: (text, count, href). */
   private def trackMenu(doc: Document): Seq[(String, String, String)] =

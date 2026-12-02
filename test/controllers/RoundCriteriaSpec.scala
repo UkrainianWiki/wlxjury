@@ -189,7 +189,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "open round form reference links separately and keep Cancel in the form tab" in {
+    "open the round form's reference links in a new tab and the round's own pages in the same tab [D2, 2026-12-02]" in {
       testDbApp { app =>
         val (contest, _, jurors) = fixture()
         val saved = created(app, contest, jurors, Seq(9L, 6L))
@@ -200,14 +200,17 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
           s"$newUrl&id=${saved.getId}")))
         def pageLinks(doc: org.jsoup.nodes.Document) =
           doc.select("#round-form a[href]").asScala.filterNot(_.attr("href").startsWith("#")).toSeq
-        val (cancel, links) = (pageLinks(newForm) ++ pageLinks(editForm))
-          .partition(_.attr("href").takeWhile(_ != '?') == "/admin/rounds")
+        // the round's own pages (Cancel, its review page, jurors per file, the source edit): the form's draft keeps its
+        // unsaved changes and asks before leaving (round-form-draft.js); reference pages (the criteria catalogue, the
+        // guide) in a new tab
+        val (own, reference) = (pageLinks(newForm) ++ pageLinks(editForm))
+          .partition(a => a.attr("href").startsWith("/admin/rounds") || a.attr("href").startsWith("/roundstat"))
 
-        (links.exists(_.attr("href").startsWith("/admin/criteria")) must beTrue) and
-          (links.exists(_.id() == "round-review-link") must beTrue) and
-          (links.filterNot(a => a.attr("target") == "_blank" && a.attr("rel").split(" ").contains("noopener"))
+        (reference.exists(_.attr("href").startsWith("/admin/criteria")) must beTrue) and
+          (reference.filterNot(a => a.attr("target") == "_blank" && a.attr("rel").split(" ").contains("noopener"))
             .map(_.attr("href")) must beEmpty) and
-          (cancel.size === 2) and (cancel.exists(_.hasAttr("target")) must beFalse) and
+          (own.exists(_.id() == "round-form-cancel") must beTrue) and
+          (own.filter(_.hasAttr("target")).map(_.attr("href")) must beEmpty) and
           (newForm.select("#round-form a[data-bs-toggle=collapse][target]").size === 0)
       }
     }

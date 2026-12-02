@@ -54,8 +54,7 @@ class RoundReviewController @Inject() (
 
   import RoundReviewController._
 
-  private def mayView(user: User, round: Round): Boolean =
-    contestPermission(ViewRoles, Some(round.contestId))(user)
+  private def mayView(user: User, round: Round): Boolean = RoundReviewController.mayOpen(user, round)
 
   private def mayDistribute(user: User, round: Round): Boolean = Secured.administersRound(user, round)
 
@@ -288,7 +287,10 @@ class RoundReviewController @Inject() (
         rates = Some(round.rates.id), averageRule = Some(round.averageRule.param),
         criteria = criterionIds.map(_.toString),
         criteriaShown = true, worstMark = round.worstMark, worstMarkShown = true,
-        ratingSignature = Some(RoundService.ratingSignature(round, criterionIds)))),
+        ratingSignature = Some(RoundService.ratingSignature(round, criterionIds)),
+        // the texts for the jurors as stored, also those saved on the round form before they moved here (D2)
+        directions = round.directions, coordinatorNote = round.coordinatorNote, deadline = round.deadline.map(_.toString),
+        detailsShown = true)),
       criteria = db.scalikejdbc.CriterionJdbc.all(),
       scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, contestRounds),
       criteriaEnabled = criteriaSwitch.enabled,
@@ -325,14 +327,31 @@ class RoundReviewController @Inject() (
           val bound = posted.fold(_ => None, Some(_))
           val choice = bound.getOrElse(DistributeChoice())
           val toReview = Redirect(routes.RoundReviewController.review(round.getId))
+          // the Rounds page's filter, from the jurors form's action (round flow plan D3): kept to the statistics and
+          // back to the form
+          val filter = RoundOrigin.filterOf(request)
           // a refusal: always the jurors form, which says why (with or without the picker)
-          val back = Redirect(routes.RoundReviewController.jurors(round.getId, 0))
+          val back = Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId, 0).url))
+          // the jurors form as it shows the round now, if it shows a form (in review, no job running)
+          def readyView: Option[JurorsFormView] =
+            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round)(messages)).filter(_.ready)
+          // a refusal of the service (no juror, too many per file…) with texts for the jurors typed that the round
+          // doesn't have (the setup steps plan §3): the form again, as the page reads it now, those texts kept as
+          // posted and the refusal above it, so that nothing typed is lost; else back to the form, saying why
+          def refused(key: String, text: String): Result =
+            choice.details.filter(d => !RoundReviewController.sameDetails(d, round)).flatMap(_ => readyView)
+              .fold(back.flashing("error" -> text)) { v =>
+                val form = v.form.copy(data = v.form.data ++ RoundReviewController.detailsData(posted.data))
+                FormRefusal.refused(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id,
+                  Seq(key))(BadRequest(views.html.round.jurorsForm(user, v.copy(form = form, error = Some(text)))))
+              }
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
-          // the vote type or the highest rate refused (RatingChoice), while they can be chosen: the form again, as
-          // posted, its errors at the top and at their fields; logged as a refused form
-          else if (bound.isEmpty && posted.errors.exists(RatingChoice.isRatingError))
-            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round)(messages))
-              .filter(v => v.ready && v.ratesEditable)
+          // the vote type or the highest rate refused (RatingChoice), while they can be chosen, or a text for the jurors
+          // over its limit or a deadline out of range: the form again, as posted, its errors at the top and at their
+          // fields; logged as a refused form
+          else if (bound.isEmpty && posted.errors.exists(e => RatingChoice.isRatingError(e) || EditRound.DetailFields(e.key)))
+            readyView
+              .filter(v => v.ratesEditable || !posted.errors.exists(RatingChoice.isRatingError))
               .fold(back.flashing("error" -> messages("error.invalid")))(v =>
                 FormRefusal.badRequest(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id, posted)(
                   views.html.round.jurorsForm(user, v.copy(form = posted))))
@@ -353,11 +372,13 @@ class RoundReviewController @Inject() (
             // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
             criteria = Option.when(criteriaSwitch.enabled && choice.criteriaShown)(EditRound.criterionIdsOf(choice.criteria)),
             worstMark = Option.when(choice.worstMarkShown)(choice.worstMark),
-            shownRating = choice.ratingSignature) match {
+            shownRating = choice.ratingSignature,
+            // the texts for the jurors, in the distribution's transaction (the setup steps plan D2)
+            details = choice.details) match {
             case RoundService.ReviewDistribution.Started(job) =>
               Round.findById(round.getId).flatMap(distributedJob(_, job.id)) match {
                 case Some(done) if user.canViewOrgInfo(round) =>
-                  Redirect(routes.RoundController.roundStat(round.getId, Some(done.id)))
+                  Redirect(filter.addTo(routes.RoundController.roundStat(round.getId, Some(done.id)).url))
                 case _ =>
                   toReview.flashing("success" -> messages("round.review.distribute.started", round.number),
                     DistributeFlash -> job.id.toString)
@@ -365,7 +386,7 @@ class RoundReviewController @Inject() (
             case RoundService.ReviewDistribution.Running(_) =>
               back.flashing("error" -> messages("round.distribute.running", round.number))
             case RoundService.ReviewDistribution.Refused(key, args) =>
-              back.flashing("error" -> RoundEditState.refusalText(key, args)(messages))
+              refused(key, RoundEditState.refusalText(key, args)(messages))
             case RoundService.ReviewDistribution.NotInReview =>
               back.flashing("error" -> messages("round.review.distribute.not.in.review", round.number))
           }
@@ -410,8 +431,35 @@ object RoundReviewController {
   /** The jurors form's id in a `form_refused` line ([[FormRefusal]]). */
   val JurorsFormId = "round_jurors"
 
+  /** Whether the posted texts for the jurors are the round's own (nothing typed would be lost by a refusal). */
+  def sameDetails(posted: RoundService.Details, round: Round): Boolean =
+    posted.directions == Round.detailText(round.directions) && posted.coordinatorNote == Round.detailText(round.coordinatorNote) &&
+      posted.deadline == round.deadline
+
+  /** The texts' fields of a posted form, as posted (a refused Distribute's form shows them again). */
+  def detailsData(data: Map[String, String]): Map[String, String] =
+    data.view.filterKeys(k => EditRound.DetailFields(k) || k == "detailsShown").toMap
+
   /** Who may open the review pages, in the round's contest (D20): its admins and organizers. */
   val ViewRoles: Set[String] = User.ADMIN_ROLES ++ User.ORG_COM_ROLES
+
+  /** Whether `user` (in the round's contest, `Secured.inContest`) may open the round's review page, Round files: the
+    * page's own check, for the links to it on other pages.
+    */
+  def mayOpen(user: User, round: Round): Boolean =
+    Secured.ContestPermission(ViewRoles, Some(round.contestId))(user)
+
+  /** The views of a round's votes that are empty until it is distributed: its gallery, by rate and file list. */
+  val VoteViews: Set[GalleryView] = Set(GalleryView.Gallery, GalleryView.ByRate, GalleryView.FileList)
+
+  /** Where a link to the round's `view` goes for `user` while the round is not yet distributed (`distributing`: in
+    * review or being set up; the maintainer, 2026-12-02): its Round files, for those who may open that page, as one of
+    * the [[VoteViews]] would only be empty. None: the view's own page (a distributed round, another view, or someone
+    * who may not open Round files).
+    */
+  def filesPageFor(user: User, round: Round, view: GalleryView): Option[String] =
+    Option.when(round.distributing && VoteViews.contains(view) && mayOpen(user, round))(
+      routes.RoundReviewController.review(round.getId).url)
 
   /** The flash key by which Distribute tells the review page its job (the id): if it has ended by the time the
     * page is opened, the page goes on to the round's statistics.
@@ -481,7 +529,13 @@ object RoundReviewController {
     "criteriaShown" -> boolean,
     "worstMark" -> boolean,
     "worstMarkShown" -> boolean,
-    "ratingSignature" -> optional(text(maxLength = 10000))
+    "ratingSignature" -> optional(text(maxLength = 10000)),
+    // the texts for the jurors (V119), set here while the round is being set up (the setup steps plan D2), with the
+    // round form's limits; the hidden field says the form had them: a client without it keeps the stored ones
+    "directions" -> EditRound.detailMapping,
+    "coordinatorNote" -> EditRound.detailMapping,
+    "deadline" -> EditRound.deadlineMapping,
+    "detailsShown" -> boolean
   )(DistributeChoice.apply)(DistributeChoice.unapply))
 }
 
@@ -498,8 +552,19 @@ final case class DistributeChoice(
     criteriaShown: Boolean = false,
     worstMark: Boolean = false,
     worstMarkShown: Boolean = false,
-    ratingSignature: Option[String] = None
-)
+    ratingSignature: Option[String] = None,
+    directions: Option[String] = None,
+    coordinatorNote: Option[String] = None,
+    deadline: Option[String] = None,
+    detailsShown: Boolean = false
+) {
+
+  /** The texts for the jurors as posted, as stored ([[Round.detailText]], the deadline a date): None without the
+    * fields (a client without them keeps the round's).
+    */
+  def details: Option[RoundService.Details] = Option.when(detailsShown)(RoundService.Details(
+    Round.detailText(directions), Round.detailText(coordinatorNote), deadline.flatMap(EditRound.deadline)))
+}
 
 /** The round statistics page's notice after a distribute ([[RoundReviewController.distributedNotice]]): round
   * `round`'s `files` given out to its `jurors`, each count by its plural form.
@@ -569,6 +634,17 @@ final case class RoundReview(
   def distributed: Boolean = !round.distributing
 
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
+
+  /** Its files being searched now (a fill or a re-apply running: RoundStartBlock.Selecting): the files of before, and
+    * anything made of them (the page's gallery, its files' CSV), are not shown until the search ends.
+    */
+  def searching: Boolean =
+    services.distribution.RoundStartBlock.of(round, job).contains(services.distribution.RoundStartBlock.Selecting)
+
+  /** Its files' CSV is offered: the round has files and none are being searched (the maintainer, 2026-12-02: offered
+    * during a search, it downloaded its header only).
+    */
+  def entriesOffered: Boolean = !searching && statusCounts.values.exists(_ > 0)
 }
 
 /** The comments of a review list's file (its large view): the contest's on it, the names of the
@@ -618,5 +694,7 @@ final case class JurorsFormView(
     /** Its state as the Rounds page says it (None: open or stopped). */
     block: Option[services.distribution.RoundStartBlock] = None,
     /** The highest rate's prefill ([[RatingChoice.prefill]] of its previous rounds). */
-    ratePrefill: Int = RatingChoice.DefaultMax
+    ratePrefill: Int = RatingChoice.DefaultMax,
+    /** A refused Distribute shown on the form again, its texts for the jurors kept (the refusal's text). */
+    error: Option[String] = None
 )

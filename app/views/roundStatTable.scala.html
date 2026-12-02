@@ -1,6 +1,10 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@(user: User, round: Round, stat: RoundStat, quorumChange: Option[Boolean] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@(user: User, round: Round, stat: RoundStat, quorumChange: Option[Boolean] = None, filesLink: Boolean = false)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@* A round not yet distributed (`distributing`: in review or being set up) has no votes: in place of the jurors'
+   table and its counts, and of its links to galleries and file lists that would only be empty, one line saying so (the
+   maintainer, 2026-12-02); on the statistics with its files' page, Round files (`filesLink`: for those who may open it,
+   and not already linked by the page's setup line, round flow plan D2); the round form's Jurors panel has its own *@
 @* the jurors' pause and resume buttons only for those the pause endpoint lets in
    (RoundController.setRoundUser): the contest's admins. Its organizers (who monitor the voting)
    and jurors see each juror's state as text instead. *@
@@ -11,9 +15,15 @@
    and counts of all the jurors' votes don't *@
 @others = @{ services.GalleryService.othersVotesVisible(user, round) }
 @ownRow(juror: User) = @{ others || user.id == juror.id }
-@* the statistics page's Status, Type and Order choices (RoundsFilter, from its URL), posted with a
-   juror's pause and resume so that it comes back to the same page (RoundController.setRoundUser) *@
-@filterFields = {@for((name, value) <- controllers.RoundsFilter.fromRequest(req).params) {<input type="hidden" name="@name" value="@value">}}
+@* the page the table is on (controllers.RoundOrigin): the statistics, or the round form's Jurors panel, which loads it
+   with `from=form` (round flow plan D1, finding 1); and the Rounds page's Status, Type and Order choices (RoundsFilter,
+   from its URL). Posted with a juror's pause and resume so that it comes back to the same page
+   (RoundController.setRoundUser), and carried by the links to the round's other pages (Change…, Add juror…,
+   Reassign), whose Back and success come back there *@
+@here = @{ controllers.RoundOrigin.of(req).filter(_ == controllers.RoundOrigin.Form).getOrElse(controllers.RoundOrigin.Stat) }
+@filter = @{ controllers.RoundOrigin.filterOf(req) }
+@onward(url: String) = @{ controllers.RoundOrigin.link(url, here, filter) }
+@filterFields = {@for((name, value) <- controllers.RoundOrigin.fields(here, filter)) {<input type="hidden" name="@name" value="@value">}}
 @* "Reassign files…" per juror: admins, only while the round is running (round-editing plan §7, D3) *@
 @running = @{ services.distribution.RoundRebalanceHandler.isRunning(round) }
 @* the round's files with fewer jurors than its jurors per file (§7): everyone who sees the table, while
@@ -32,6 +42,9 @@
    by the `defining` around the table *@
 @addOffered = @{ mayPause && services.distribution.RoundRebalanceHandler.addOffered(round) }
 
+@if(round.distributing) {
+<p class="text-body-secondary" id="round-not-distributed">@Messages("round.not.distributed")@if(filesLink) { · <a id="round-review-link" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a>}</p>
+} else {
 @defining(addOffered) { mayAdd =>
 <table class="table table-striped table-sm wlx-stat-table">
     <thead>
@@ -39,7 +52,7 @@
             <th>@Messages("row.number") @if(user.canViewOrgInfo(round)) {@snippets.helpLink("statistics")}</th>
             <th>@Messages("juror.name")</th>
             <th>@Messages("email")</th>
-            <th>@if(mayPause) {@Messages("juror.pause.resume") @snippets.helpLink("pause-juror")} else {@Messages("juror.voting")}</th>
+            <th>@if(mayPause) {@Messages("juror.pause.resume")@snippets.helpLink("pause-juror")} else {@Messages("juror.voting")}</th>
             <th>@Messages("files")</th>
 
             @if(round.isBinary) {
@@ -65,11 +78,11 @@
                 <td>@snippets.startStop(juror.active.getOrElse(true), juror.getId, round.getId, routes.RoundController.setRoundUser, withText = false, what = "juror", extraFields = filterFields)
                     @* a paused juror: resumed with a fair share of the others' unrated files (the add page) *@
                     @if(mayAdd && !juror.active.getOrElse(true)) {
-                        <a class="btn btn-sm btn-outline-secondary round-juror-share" href="@routes.RoundJurorsController.addPage(round.getId, juror.id)" title="@Messages("round.juror.share")" aria-label="@Messages("round.juror.share")"><i class="bi bi-person-plus" aria-hidden="true"></i></a>
+                        <a class="btn btn-sm btn-outline-secondary round-juror-share" href="@onward(routes.RoundJurorsController.addPage(round.getId, juror.id).url)" title="@Messages("round.juror.share")" aria-label="@Messages("round.juror.share")"><i class="bi bi-person-plus" aria-hidden="true"></i></a>
                     }
                     @* their unrated files to the other jurors; they end stopped (the reassign page) *@
                     @if(reassignable.contains(juror.getId)) {
-                        <a class="btn btn-sm btn-outline-secondary round-juror-reassign" href="@routes.RoundJurorsController.reassignPage(round.getId, juror.getId)" title="@Messages("round.juror.reassign")" aria-label="@Messages("round.juror.reassign.of", juror.fullname)"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></a>
+                        <a class="btn btn-sm btn-outline-secondary round-juror-reassign" href="@onward(routes.RoundJurorsController.reassignPage(round.getId, juror.getId).url)" title="@Messages("round.juror.reassign")" aria-label="@Messages("round.juror.reassign.of", juror.fullname)"><i class="bi bi-arrow-left-right" aria-hidden="true"></i></a>
                     }
                 </td>
             } else {
@@ -178,11 +191,12 @@
    an admin who is a juror of the round (Some(false): own votes only, so no preview) is told why there is no
    "Change…" (F26 of the workflow review) *@
 @if(user.canViewOrgInfo(round) && !round.inReview && !round.distributing) {
-    <p id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(quorumChange.contains(true)) { — <a href="@routes.RoundQuorumController.page(round.getId, None)" id="round-quorum-link">@Messages("round.quorum.change")</a> @snippets.helpLink("jurors-per-file")}@if(mayPause && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.own.votes.changes")</span>}</p>
+    <p id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(quorumChange.contains(true)) { — <a href="@onward(routes.RoundQuorumController.page(round.getId, None).url)" id="round-quorum-link">@Messages("round.quorum.change")</a>@snippets.helpLink("jurors-per-file")}@if(mayPause && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.own.votes.changes")</span>}</p>
 }
 @* "Add juror…" for the round's admins (RoundJurorsController): the page lists the contest's jurors
    outside the round and says what the add does, or why it can't be done now *@
 @if(mayAdd) {
-    <p id="round-juror-add-link"><a class="btn btn-sm btn-outline-secondary" href="@routes.RoundJurorsController.addPage(round.getId, None)"><i class="bi bi-person-plus" aria-hidden="true"></i> @Messages("round.juror.add")</a></p>
+    <p id="round-juror-add-link"><a class="btn btn-sm btn-outline-secondary" href="@onward(routes.RoundJurorsController.addPage(round.getId, None).url)"><i class="bi bi-person-plus" aria-hidden="true"></i> @Messages("round.juror.add")</a></p>
+}
 }
 }

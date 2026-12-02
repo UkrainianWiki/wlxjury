@@ -120,6 +120,12 @@ class RoundEditingFormatsSpec extends Specification {
       ("round.quorum.confirm", Seq(1), Seq(3)),
       ("round.quorum.queued", Seq(3L, 1), Seq(3L, 2)),
       ("round.quorum.done", Seq(3L, 1, 1L, 0L), Seq(3L, 2, 4L, 2L)),
+      // the jurors per file preview's summary (2026-12-02)
+      ("round.quorum.jurors", Seq(1L, 1L), Seq(13L, 8L)),
+      ("round.quorum.summary.added", Seq(1L), Seq(3L)),
+      ("round.quorum.summary.removed", Seq(1L, 1L), Seq(1561L, 2L)),
+      ("round.quorum.summary.at", Seq(1L, 1), Seq(3L, 2)),
+      ("round.quorum.summary.above", Seq(1L, 2, "3"), Seq(507L, 1, "8–13")),
       ("round.juror.reassign.all.kept", Seq(1L, "X"), Seq(3L, "X")),
       ("round.juror.reassign.done.kept", Seq(1L), Seq(3L))
     )

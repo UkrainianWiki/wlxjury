@@ -3,6 +3,7 @@ package controllers
 import controllers.CsrfTestApp.{token, withCsrfApp}
 import db.scalikejdbc._
 import org.intracer.wmua.Image
+import org.jsoup.Jsoup
 import play.api.Application
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
@@ -12,6 +13,7 @@ import services.TestRoundServices
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** Changing a round's jurors per file ([[RoundQuorumController]], R5, docs/plans/2026-11-30-round-quorum.md §5)
   * through the router (jobs run inline): the preview for the round's contest's admins, organizers (figures only, no
@@ -80,8 +82,8 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
   }
 
   private def post(app: Application, f: Fixture, email: Option[String], r: Long, body: Seq[(String, String)],
-      contest: Option[Long] = None): Future[Result] = {
-    val req = FakeRequest(POST, s"/admin/rounds/$r/quorum").withFormUrlEncodedBody(body: _*)
+      contest: Option[Long] = None, query: String = ""): Future[Result] = {
+    val req = FakeRequest(POST, s"/admin/rounds/$r/quorum$query").withFormUrlEncodedBody(body: _*)
     route(app, email.fold(req)(e => req.withSession(Secured.UserName -> e,
       Secured.CurrentContestId -> contest.getOrElse(contestOf(f, e)).toString)).withCSRFToken).get
   }
@@ -147,6 +149,34 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   "the jurors per file page's texts" should {
 
+    "say first what the change does, then one table of jurors per file, with no second table (2026-12-02)" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        // 4 files, 3 jurors, 2 per file, nothing rated
+        val lowerHtml = contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1))))
+        val lower = Jsoup.parse(lowerHtml)
+        val raise = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(3)))))
+        val all = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(0)))))
+        def summary(d: org.jsoup.nodes.Document) = d.select("#round-quorum-summary > li").asScala.map(_.id).toSeq
+        val (summaryAt, tableAt) = (lowerHtml.indexOf("id=\"round-quorum-summary\""), lowerHtml.indexOf("id=\"round-quorum-files\""))
+        (lower.getElementById("round-quorum-now").text ===
+          "The round has 3 jurors; 3 of them can get files now (active in the round and in the contest's jury). Each file now goes to 2 jurors.") and
+          (summary(lower) === Seq("added", "removed", "votes", "at").map("round-quorum-summary-" + _)) and
+          (lower.getElementById("round-quorum-summary-removed").text ===
+            "4 unrated tasks are removed, from jurors who have not voted on those files.") and
+          (lower.getElementById("round-quorum-summary-at").text === "After the change, 4 files have 1 juror.") and
+          (summaryAt must be_>(0)) and (tableAt must be_>(summaryAt)) and
+          (lower.select("#round-quorum-files thead th").asScala.map(_.text).toSeq === Seq("Jurors per file", "Files now", "Files after")) and
+          (lower.select("#round-quorum-files tbody tr").asScala.map(_.attr("data-jurors")).toSeq === Seq("1", "2")) and
+          (lower.getElementById("round-quorum-files-caption").text must contain("those who voted on it and those with an unrated task")) and
+          (lower.select("#round-quorum-above-table, #round-quorum-above").size === 0) and
+          (raise.getElementById("round-quorum-summary-added").text must startWith("4 tasks are added")) and
+          (raise.getElementById("round-quorum-summary-at").text === "After the change, 4 files have 3 jurors.") and
+          (summary(all).last === "round-quorum-summary-all")
+      }
+    }
+
     "word the number, the stale hint and paused jurors' tasks, the Reassign hint only on a running round (F35–F37)" in {
       testDbApp { app =>
         val f = setUp()
@@ -174,10 +204,32 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val f = setUp()
         val r = f.round.getId
         val result = post(app, f, Some("admin@example.com"), r, body(f.round, 1))
+        // back to the statistics, as Back says (round flow plan D1)
         (status(result) === SEE_OTHER) and (distribution(r) === 1) and (rebalanceJobs() === 1L) and
+          (redirectLocation(result) must beSome(s"/roundstat/$r")) and (flash(result).get("success") must beSome) and
           (sql"SELECT COUNT(*) FROM vote WHERE round_id = $r".map(_.long(1)).single() must beSome(4L)) and
           (sql"""SELECT COUNT(*) FROM contest_change WHERE JSON_UNQUOTE(JSON_EXTRACT(detail, '$$.path')) = 'quorum'"""
             .map(_.long(1)).single() must beSome(1L))
+      }
+    }
+
+    "go back with its message to the page that opened it, named in the form's action (its own `from` is the N shown), with the filter [D1, 2026-12-02]" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val opened = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1)) + "&from=form&status=active")))
+        val plain = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1)))))
+        val form = s"/admin/rounds/edit?id=$r&contestId=${f.now}&status=active"
+        val result = post(app, f, Some("admin@example.com"), r, body(f.round, 1), query = "?from=form&status=active")
+        (opened.getElementById("round-quorum-back").attr("href") === form) and
+          (opened.getElementById("round-quorum-back").text === "Back to the round form") and
+          (opened.getElementById("round-quorum-form").attr("action") === s"/admin/rounds/$r/quorum?from=form&status=active") and
+          // the confirm's `from` stays the N shown; the choose form keeps the origin
+          (opened.select("#round-quorum-form input[name=from]").attr("value") === "2") and
+          (opened.select("#round-quorum-choose input[name=from]").attr("value") === "form") and
+          (plain.getElementById("round-quorum-back").attr("href") === s"/roundstat/$r") and
+          (plain.getElementById("round-quorum-form").attr("action") === s"/admin/rounds/$r/quorum") and
+          (redirectLocation(result) must beSome(form)) and (flash(result).get("success") must beSome)
       }
     }
 

@@ -140,6 +140,37 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
     Jsoup.parse(html).getElementById("round-source-preview-again").select("input[type=hidden]").asScala
       .map(i => i.attr("name") -> i.attr("value")).filterNot(_._1 == "csrfToken").toSeq
 
+  /** The edit page's form as the browser would post it untouched: its fields' values, checked boxes and selected options. */
+  private def untouched(html: String): Seq[(String, String)] = {
+    val form = Jsoup.parse(html).getElementById("round-form")
+    val inputs = form.select("input[name]").asScala.toSeq.filterNot(i => i.attr("type") == "submit" || i.attr("type") == "file")
+      .filter(i => !Set("radio", "checkbox").contains(i.attr("type")) || i.hasAttr("checked"))
+      .map(i => i.attr("name") -> i.attr("value"))
+    val selects = form.select("select[name]").asScala.toSeq.flatMap(sel =>
+      sel.select("option[selected]").asScala.map(o => sel.attr("name") -> o.attr("value")))
+    val areas = form.select("textarea[name]").asScala.toSeq.map(t => t.attr("name") -> t.text)
+    val fields = (inputs ++ selects ++ areas).filterNot(_._1 == "csrfToken")
+    // a round with no recorded source has none chosen: the one a person would take for its files as they are
+    if (fields.exists(_._1 == "sourceMode")) fields else fields :+ ("sourceMode" -> "all")
+  }
+
+  "a preview that changes nothing [2026-12-02]" should {
+
+    "say so, offer no apply, and have its apply refused (409, nothing queued)" in {
+      testDbApp { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        val edit = contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/source/edit"))
+        status(post(app, Some("admin@example.com"), submit(r), untouched(edit): _*)) must_== SEE_OTHER
+        val pv = SourcePreview.latestPreview(r).get.id
+        val shown = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
+        val applied = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "nothing", "voted" -> "keep")
+        (shown.select("#round-source-preview-nothing").size === 1) and (shown.select("#round-source-apply").size === 0) and
+          (status(applied) === CONFLICT) and (memberships(r) must beEmpty)
+      }
+    }
+  }
+
   "POST /admin/rounds/:id/source/apply/:jobId" should {
 
     "apply the preview for the round's admin: the files without votes out, the reason in the change log; to the " +
@@ -350,7 +381,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val before = snapshot(r)
         val result = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Linked")
         (status(result) === CONFLICT) and
-          (contentAsString(result) must contain("Round Next, which takes this round")) and (snapshot(r) === before)
+          (contentAsString(result) must contain("Round “Next”, which takes this round")) and (snapshot(r) === before)
       }
     }
 
@@ -420,8 +451,12 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             n.contains("reference ab12cd34")) must beTrue) and
           (rootNotes === adminNotes) and
           (organizerReview.getElementById("round-review-source-half-applied") must beNull) and
-          // the locked Filters point to the note, not to a review the round no longer waits for
-          (form.getElementById("round-filters-locked").text must contain("the note above")) and
+          // the locked Filters keep their reason line, which points nowhere else ("above", the setup steps plan D6), and
+          // no button: the note beside the source says what to do
+          (form.getElementById("round-filters-locked").text must contain("which you can't use now")) and
+          (form.getElementById("round-filters-locked").text must not(contain("above"))) and
+          (form.getElementById("round-filters-locked").hasClass("wlx-locked-reason") must beTrue) and
+          (form.getElementById("round-filters-source-edit") must beNull) and
           // a failure with no reference: the job only, no "(reference …)"
           {
             DB.localTx(implicit s => sql"UPDATE job SET error = ${services.jobs.JobError(RoundMembershipHandler.VerifyKey,
@@ -966,14 +1001,22 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           .map(p => contentAsString(get(app, Some(email), p)))
         val Seq(review, form) = pages("admin@example.com")
         val Seq(rootReview, rootForm) = pages("root@example.com")
-        // on the form's page, above the form (outside it): a link of the tool, in the same tab
+        // on the form's page, above the form (outside it): a link of the tool, in the same tab, a button's look (D6)
         val formLink = Jsoup.parse(form).getElementById("round-form-source-edit")
-        (review must contain("id=\"round-review-source-edit\"")) and (review must contain(s"/admin/rounds/$r/source/edit")) and
-          (formLink.attr("href") === s"/admin/rounds/$r/source/edit") and (formLink.hasAttr("target") must beFalse) and
+        // and in the Filters section, at its top, in place of its reason line (the setup steps plan D6)
+        val filtersLink = Jsoup.parse(form).getElementById("round-filters-source-edit")
+        (review must contain("id=\"round-review-source-edit\"")) and (review must contain(s"/admin/rounds/$r/source/edit?from=review")) and
+          (formLink.attr("href") === s"/admin/rounds/$r/source/edit?from=form") and (formLink.hasAttr("target") must beFalse) and
           (formLink.parents().asScala.exists(_.id == "round-form") must beFalse) and
+          (formLink.classNames().asScala must contain(allOf("btn", "btn-outline-secondary"))) and
+          (filtersLink.attr("href") === s"/admin/rounds/$r/source/edit?from=form") and (filtersLink.hasAttr("target") must beFalse) and
+          (filtersLink.classNames().asScala must contain(allOf("btn", "btn-outline-secondary"))) and
+          (filtersLink.parents().asScala.exists(_.id == "collapseImageFiltering") must beTrue) and
+          (Jsoup.parse(rootForm).getElementById("round-filters-source-edit") must not(beNull)) and
           (rootReview must contain("round-review-source-edit")) and (rootForm must contain("round-form-source-edit")) and
-          // the locked Filters point to the link, not to a review the round no longer waits for (F25)
-          (Jsoup.parse(form).getElementById("round-filters-locked").text must contain("“Edit source and filters…” above")) and
+          // the locked Filters' reason (the fields' description) names the button, not "above" (F25, D6)
+          (Jsoup.parse(form).getElementById("round-filters-locked").text must contain("“Edit source and filters…”, which previews")) and
+          (Jsoup.parse(form).getElementById("round-filters-locked").text must not(contain("above"))) and
           (form must not(contain("can be changed only while it is waiting for review")))
       }
     }
@@ -996,6 +1039,9 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         (status(organizer) === OK) and (contentAsString(organizer) must not(contain("/source/edit"))) and
           (status(judgingReview) === OK) and (contentAsString(judgingReview) must not(contain("/source/edit"))) and
           (status(judgingForm) === OK) and (contentAsString(judgingForm) must not(contain("/source/edit"))) and
+          (contentAsString(judgingForm) must not(contain("round-filters-source-edit"))) and
+          (Jsoup.parse(contentAsString(judgingForm)).select("p.wlx-locked-reason#round-filters-locked").text must
+            contain("which you can't use now")) and
           // the admin who is a juror of the open round is told why (F26); the organizer, who may not edit it, isn't
           (judgingNotes._1 must contain("You are a juror of this round")) and
           (judgingNotes._2 must contain("another admin, or root, changes its source")) and
@@ -1098,12 +1144,14 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val line = doc.getElementById("round-review-source-newer")
         (newer must be_>(pv)) and (doc.getElementById("round-review-source-change").attr("data-preview") === pv.toString) and
           (line must not(beNull)) and (line.text must contain("A newer change of source and filters")) and
-          (line.select("a").attr("href") === page(r, newer))
+          // the review page as its way back (RoundOrigin)
+          (line.select("a").attr("href") === page(r, newer) + "?from=review")
       }
     }
   }
 
-  "the apply's \"Also add these files to the contest's files\" (V123, the workflow review's Q7a, Q7b and Q9)" should {
+  "the apply's \"Also add these files to the contest's files\" (V123, the workflow review's Q7a, Q7b and Q9; on the edit " +
+    "page since 2026-12-02)" should {
 
     /** Commons for a list's lookup: the contest's files and file 7, outside the contest. */
     def withOutside = new FakeCommonsSource(((1L to 7L).map(i =>
@@ -1116,46 +1164,52 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       sql"""SELECT 1 FROM category_members cm JOIN contest_jury c ON c.category_id = cm.category_id
             WHERE c.id = $contestId AND cm.page_id = 7""".map(_.int(1)).single().isDefined)
 
-    "be offered for a list preview, unticked as the round has it, with its confirmation; not for another source" in {
+    /** The edit page's box as a File list posts it (the page had the box), and its "Yes, add them". */
+    def box(on: Boolean, confirmed: Boolean = false): Seq[(String, String)] =
+      Seq(RoundSourcePreviewController.ToContestShownField -> "true") ++
+        (if (on) Seq("listToContest" -> "true") else Nil) ++ (if (confirmed) Seq("listToContestConfirmed" -> "true") else Nil)
+
+    /** A list's preview of `list` with the box: its job's id. */
+    def listPreview(app: Application, r: Long, list: String, toContest: Seq[(String, String)]): Long = {
+      require(status(post(app, Some("admin@example.com"), submit(r), listed(list) ++ toContest: _*)) == SEE_OTHER)
+      SourcePreview.latestPreview(r).get.id
+    }
+
+    "not be on the apply form: the preview page shows it as part of the change, for a list, not for another source" in {
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
         val r = open.getId
         val all = previewed(app, r)
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
-        val pv = SourcePreview.latestPreview(r).get.id
+        val pv = listPreview(app, r, TwoFiles, box(on = false))
         val listPage = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
         val allPage = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, all))))
-        (listPage.select("#round-source-apply-to-contest").size === 1) and
-          (listPage.select("#round-source-apply-to-contest").hasAttr("checked") must beFalse) and
-          (listPage.select("#alsoToContestConfirmed").size === 1) and
-          (allPage.select("#round-source-apply-to-contest").size === 0)
+        (listPage.select("#round-source-apply-form").size === 1) and
+          (listPage.select("#round-source-apply-to-contest, input[name=alsoToContest], #alsoToContestConfirmed").isEmpty must beTrue) and
+          (listPage.select("#round-source-preview-to-contest td").asScala.map(_.text) === Seq("No", "No")) and
+          (allPage.select("#round-source-preview-to-contest").size === 0)
       }
     }
 
-    "be refused when ticked without “Yes, add them” (400, its message at the box); nothing written" in {
+    "turned on without \u201cYes, add them\u201d, refuse the preview (400, its message at the box); nothing queued or written" in {
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
         val r = open.getId
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
-        val pv = SourcePreview.latestPreview(r).get.id
         val before = snapshot(r)
-        val response = post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside", "alsoToContestShown" -> "true",
-          "alsoToContest" -> "true")
+        val response = post(app, Some("admin@example.com"), submit(r), listed(WithOutside) ++ box(on = true): _*)
         val html = Jsoup.parse(contentAsString(response))
-        (status(response) === BAD_REQUEST) and (html.select("#alsoToContestConfirmed-error").size === 1) and
-          (html.select("#alsoToContestConfirmed").attr("aria-invalid") === "true") and
+        (status(response) === BAD_REQUEST) and (html.select("#listToContestConfirmed-error").size === 1) and
+          (html.select("#listToContestConfirmed").attr("aria-invalid") === "true") and
+          (SourcePreview.latestPreview(r) must beNone) and
           (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(false)) and (outsideLinked must beFalse)
       }
     }
 
-    "turned on and confirmed, be saved with the change, its search linking the round's file from outside the contest" in {
+    "turned on and confirmed on the edit page, be saved by the apply, its search linking the round's file from outside the contest" in {
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
         val r = open.getId
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
-        val pv = SourcePreview.latestPreview(r).get.id
-        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside", "alsoToContestShown" -> "true",
-          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        val pv = listPreview(app, r, WithOutside, box(on = true, confirmed = true))
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Outside"))
         val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE detail LIKE '%source_edit%'
           ORDER BY id DESC LIMIT 1""".map(_.string(1)).single())
         (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
@@ -1169,15 +1223,12 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val (open, _) = setUp()
         val r = open.getId
         // file 7 taken by a first change, the box unticked: the round's only
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
-        val first = SourcePreview.latestPreview(r).get.id
+        val first = listPreview(app, r, WithOutside, box(on = false))
         require(status(post(app, Some("admin@example.com"), apply(r, first), "reason" -> "Outside")) == SEE_OTHER)
         val before = outsideLinked
         // the same list again: nothing added or removed, the box ticked and confirmed
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(WithOutside): _*)) == SEE_OTHER)
-        val again = SourcePreview.latestPreview(r).get
-        val code = status(post(app, Some("admin@example.com"), apply(r, again.id), "reason" -> "Add them", "alsoToContestShown" -> "true",
-          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        val again = JobJdbc.findById(listPreview(app, r, WithOutside, box(on = true, confirmed = true))).get
+        val code = status(post(app, Some("admin@example.com"), apply(r, again.id), "reason" -> "Add them"))
         (before must beFalse) and (SourcePreview.stateOf(again).diff.count(SourcePreview.Category.Added) === 0) and
           (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done, JobStatus.Done)) and
           (Round.findById(r).map(_.alsoToContest) must beSome(true)) and (outsideLinked must beTrue)
@@ -1189,10 +1240,8 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val (open, _) = setUp()
         val r = open.getId
         DB.autoCommit(implicit s => sql"DELETE FROM round_user WHERE round_id = $r".update())
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
-        val pv = SourcePreview.latestPreview(r).get
-        val code = status(post(app, Some("admin@example.com"), apply(r, pv.id), "reason" -> "Link them", "alsoToContestShown" -> "true",
-          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        val pv = JobJdbc.findById(listPreview(app, r, TwoFiles, box(on = true, confirmed = true))).get
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv.id), "reason" -> "Link them"))
         val fills = DB.readOnly(implicit s => sql"""SELECT status, JSON_VALUE(params, '$$.mode') FROM job
           WHERE kind = ${RoundDistributionHandler.Kind} AND subject_id = $r AND id > ${pv.id} ORDER BY id"""
           .map(rs => rs.string(1) -> rs.string(2)).list())
@@ -1203,13 +1252,12 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be kept on by a list's apply posted without the box (an older page)" in {
+    "be kept on by the apply of a list preview posted without the box (an older page)" in {
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
         val r = open.getId
         DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
-        val pv = SourcePreview.latestPreview(r).get.id
+        val pv = listPreview(app, r, TwoFiles, Nil)
         val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Two files"))
         // the running round's form shows it read only beside its source, with the way to change it (Q7a)
         val form = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/edit?contestId=$contestId&id=$r")))
@@ -1217,9 +1265,40 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
           (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
           (form.select("#round-form-to-contest").text must contain("Yes")) and
-          (form.select("#round-form-to-contest-edit").attr("href") === s"/admin/rounds/$r/source/edit") and
+          (form.select("#round-form-to-contest-edit").attr("href") === s"/admin/rounds/$r/source/edit?from=form") and
           (form.select("input[name=listToContest]").isEmpty must beTrue) and
-          (organizer.select("#round-source-apply-to-contest").isEmpty must beTrue)
+          (organizer.select("#round-source-preview-to-contest td").asScala.map(_.text) === Seq("Yes", "Yes"))
+      }
+    }
+
+    "be kept as the round has it by an older preview job without the value (from before 2026-12-02)" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
+        val pv = listPreview(app, r, TwoFiles, box(on = false))
+        // a job queued before the box moved: none of its params
+        DB.autoCommit(implicit s => sql"""UPDATE job SET params = JSON_REMOVE(params, '$$.alsoToContest',
+          '$$.alsoToContestConfirmed', '$$.baseAlsoToContest') WHERE id = $pv""".update())
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Two files"))
+        (SourcePreview.toContestOf(JobJdbc.findById(pv).get) must beNone) and (code === SEE_OTHER) and
+          (memberships(r).map(_._2) === Seq(JobStatus.Done)) and (Round.findById(r).map(_.alsoToContest) must beSome(true))
+      }
+    }
+
+    "refuse the apply of a preview carrying it on unconfirmed once the round has it off (409); nothing written" in {
+      testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
+        val (open, _) = setUp()
+        val r = open.getId
+        DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
+        // on when previewed: no confirmation asked
+        val pv = listPreview(app, r, TwoFiles, box(on = true))
+        DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = false))
+        val before = snapshot(r)
+        val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Two files"))
+        (SourcePreview.toContestOf(JobJdbc.findById(pv).get) must beSome(SourcePreview.ToContest(on = true, confirmed = false))) and
+          (code === CONFLICT) and (memberships(r) must beEmpty) and (snapshot(r) === before) and
+          (Round.findById(r).map(_.alsoToContest) must beSome(false))
       }
     }
 
@@ -1233,12 +1312,12 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           id
         }
         Seq(contestId, 20L).foreach(ContestJuryJdbc.setCategory(_, shared))
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
-        val pv = SourcePreview.latestPreview(r).get.id
-        val html = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
-        (html.select("#round-source-apply-to-contest").size === 1) and
-          (html.select("#round-source-apply-to-contest-shared").size === 1) and
-          (html.select("#alsoToContestConfirmed").isEmpty must beTrue)
+        val html = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/source/edit")))
+        val pv = listPreview(app, r, TwoFiles, box(on = true))
+        (html.select("input[name=listToContest]").size === 1) and
+          (html.select("#listToContest-shared").size === 1) and
+          (html.select("#listToContestConfirmed").isEmpty must beTrue) and
+          (SourcePreview.toContestOf(JobJdbc.findById(pv).get).map(_.on) must beSome(true))
       }
     }
 
@@ -1246,37 +1325,41 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
         val r = open.getId
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
-        val pv = SourcePreview.latestPreview(r).get.id
+        val pv = listPreview(app, r, TwoFiles, box(on = true, confirmed = true))
         val before = snapshot(r)
-        val code = status(post(app, None, apply(r, pv), "reason" -> "No", "alsoToContestShown" -> "true",
-          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        val code = status(post(app, None, apply(r, pv), "reason" -> "No"))
         (code === SEE_OTHER) and (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
       }
     }
 
-    "be kept as the round has it by an apply without the box, and turned off by a source that isn't a list" in {
+    "be turned off by a source that isn't a list, whatever is posted" in {
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
         val r = open.getId
         DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
         val pv = previewed(app, r)
+        val html = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, pv))))
         val code = status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "All files", "alsoToContest" -> "true"))
-        (code === SEE_OTHER) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
+        (html.select("#round-source-preview-to-contest td").asScala.map(_.text) === Seq("Yes", "No")) and
+          (code === SEE_OTHER) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
       }
     }
 
-    "not be changed by an organizer or another contest's admin (403, 404); nothing written" in {
+    "not be changed by an organizer or another contest's admin (403, 404), on the edit page or the apply; nothing written" in {
       testDbAppWith(bind[CommonsSource].toInstance(withOutside)) { app =>
         val (open, _) = setUp()
         val r = open.getId
-        require(status(post(app, Some("admin@example.com"), submit(r), listed(TwoFiles): _*)) == SEE_OTHER)
-        val pv = SourcePreview.latestPreview(r).get.id
+        val pv = listPreview(app, r, TwoFiles, box(on = false))
         val before = snapshot(r)
-        def as(email: String) = status(post(app, Some(email), apply(r, pv), "reason" -> "No", "alsoToContestShown" -> "true",
-          "alsoToContest" -> "true", "alsoToContestConfirmed" -> "true"))
+        val previewsBefore = SourcePreview.latestPreview(r).map(_.id)
+        def as(email: String) = status(post(app, Some(email), apply(r, pv), "reason" -> "No"))
+        def previewAs(email: String) =
+          status(post(app, Some(email), submit(r), listed(TwoFiles) ++ box(on = true, confirmed = true): _*))
         (as("organizer@example.com") === FORBIDDEN) and (as("other-admin@example.com") === NOT_FOUND) and
           (as("juror@example.com") === FORBIDDEN) and (as("inactive@example.com") === FORBIDDEN) and
+          (previewAs("organizer@example.com") === FORBIDDEN) and (previewAs("other-admin@example.com") === NOT_FOUND) and
+          (previewAs("juror@example.com") === FORBIDDEN) and (previewAs("inactive@example.com") === FORBIDDEN) and
+          (SourcePreview.latestPreview(r).map(_.id) === previewsBefore) and
           (snapshot(r) === before) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
       }
     }

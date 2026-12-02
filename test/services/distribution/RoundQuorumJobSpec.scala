@@ -270,7 +270,10 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
       }
       val held = DB.readOnly(s => RoundQuorum.asideHeld(r, js.map(_.getId))(s))
       val preview = plan(round, 2)
+      val all = plan(round, 0)
       (asideRows(r).map(_._1).toSet === Set(p1, p2, p3)) and (held === Map(p1 -> 1)) and
+        // to every juror: p1 is the one file b holds only aside (review of #295)
+        (all.heldAside === 1L) and (preview.heldAside === 1L) and
         // p1: a holds it, b only aside: no taker left, short of 2 for want of jurors
         (preview.shortBy(RoundQuorum.Reason.Jurors) === 1L) and (admin.getId must be_>(0L))
     }

@@ -117,9 +117,20 @@ final case class RoundEditState(
   /** Distributed: running or stopped after its first distribution ([[SourcePreview.editable]]). */
   def distributed: Boolean = stored.exists(SourcePreview.editable)
 
+  /** Being set up, in steps that each own their settings (docs/plans/2026-12-02-setup-wizard-steps.md D1): a new
+    * round, a round held in review (not distributed yet: its jurors form distributes it, also while that job runs), or
+    * one [[reapply]] takes (a list round whose creation's fill failed). Its form is step 1's, "Which files": the name,
+    * the track and what decides the files; the rating, the jurors and the texts for the jurors (directions, coordinator
+    * note, deadline) are the jurors form's, step 3. It ends exactly when the round leaves review, distributed (D4: then
+    * the full form).
+    */
+  def settingUp: Boolean = isNew || reapply || stored.exists(_.inReview)
+
   // ── the locks, a setting each (or a group of settings changed together) ─────────────────────────
 
-  /** The name, the track label, the directions, the coordinator note and the deadline: saved any time. */
+  /** The name, the track label, the directions, the coordinator note and the deadline: saved any time (the texts on
+    * the jurors form while the round is [[settingUp]]).
+    */
   def details: SettingLock = Editable
 
   /** The file source and everything that chooses the files: previous rounds and their vote filters, the cut, the
@@ -194,7 +205,9 @@ final case class RoundEditState(
   def jurorsPerFile: SettingLock = quorumChange match {
     case Some(true)  => Elsewhere(QuorumChangeKey)
     case Some(false) => Locked(OwnVotesKey)
-    case None        => Locked(QuorumLockedKey)
+    // not changeable here: a new round or one being set up, it is chosen on the jurors form with the jurors (its own reason, the
+    // maintainer, 2026-12-02); distributed, no "Change…" now (a later round takes its files, a change half applied…)
+    case None        => Locked(if (stored.forall(_.inReview)) QuorumSetupKey else QuorumLockedKey)
   }
 
   /** The reason under the form's jurors per file, if any: [[jurorsPerFile]]'s, but for an admin who is a juror of the
@@ -240,6 +253,7 @@ object RoundEditState {
   val WorstMarkKey: String = EditRound.WorstMarkRatedOnly
   val CoiLockedKey = "round.half.applied.coi.locked"
   val QuorumLockedKey = "round.distribution.locked"
+  val QuorumSetupKey = "round.distribution.locked.setup"
   val QuorumChangeKey = "round.distribution.change"
   val OwnVotesKey = "round.own.votes.changes"
   /** The file score's reason as a state, not the save's refusal (its arguments: the round's number, the taking
@@ -297,7 +311,7 @@ object RoundEditState {
   /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, FiltersSourceEditKey, FiltersSourceNoteKey, UploadLockedKey,
     RatesLockedDistributedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedGivenKey, RatesLockedSetupKey,
-    CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumChangeKey, OwnVotesKey,
+    CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey, OwnVotesKey,
     ScoreRuleLockedKey)
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection

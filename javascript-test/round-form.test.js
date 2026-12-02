@@ -151,17 +151,32 @@ describe("the round form", () => {
         expect(submit.defaultPrevented).toBe(false);
     });
 
+    /** $.get's answer: done with `html`, or failed with `status`. */
+    function answer({ html, status }) {
+        const d = $.Deferred();
+        if (status) d.reject({ status }); else d.resolve(html);
+        return d.promise();
+    }
+
     test("loads the jurors' table when its panel is first opened, and says so when denied", () => {
         page();
-        const load = jest.spyOn($.fn, "load").mockImplementation(function (url, done) {
-            done.call(this, "", "error", { status: 403 });
-            return this;
-        });
+        const get = jest.spyOn($, "get").mockImplementation(() => answer({ status: 403 }));
         $("#collapseJurors").trigger("show.bs.collapse");
         $("#collapseJurors").trigger("show.bs.collapse");
-        expect(load).toHaveBeenCalledTimes(1);
-        expect(load.mock.calls[0][0]).toBe("/roundstat/5/table");
+        expect(get).toHaveBeenCalledTimes(1);
+        expect(get.mock.calls[0][0]).toBe("/roundstat/5/table");
         expect($("#round-stat-table").text()).toBe("Failed");
+    });
+
+    test("inserts the jurors' table as nodes, so its own forms post themselves inside the round form [2026-12-02]", () => {
+        page();
+        jest.spyOn($, "get").mockImplementation(() =>
+            answer({ html: '<table><tr><td><form id="pause-7" method="post" action="/roundstat/user"><button>Pause</button></form></td></tr></table>' }));
+        $("#collapseJurors").trigger("show.bs.collapse");
+        const inner = document.getElementById("pause-7");
+        expect(inner).not.toBeNull();
+        // the button's form is its own, not the round form around it
+        expect(inner.querySelector("button").form).toBe(inner);
     });
 
     test("counts new files on request", () => {

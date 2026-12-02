@@ -136,7 +136,11 @@ class RoundConflictsController @Inject() (
     back(round).flashing("error" -> text)
   }
 
-  private def back(round: Round): Result = Redirect(routes.RoundConflictsController.page(round.getId))
+  /** Back to the page, keeping the page that opened it and the Rounds page's filter (its forms' hidden fields,
+    * [[RoundOrigin]]).
+    */
+  private def back(round: Round)(implicit request: RequestHeader): Result =
+    Redirect(RoundOrigin.back(request).addTo(routes.RoundConflictsController.page(round.getId).url))
 
   /** The ticked files (`pageId[]`, page ids) and requalify's reason (one of the codes;
     * disqualify sends none), as typed form fields (secure-coding §1).

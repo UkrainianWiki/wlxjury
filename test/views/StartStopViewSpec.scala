@@ -50,6 +50,24 @@ class StartStopViewSpec extends PlaySpecification {
       }
     }
 
+    "on the Rounds page, name the round, held by a job or not, and be as compact as the row's Actions [2026-12-02]" in {
+      def named(active: Boolean, whenJobEnds: Boolean) =
+        Jsoup.parse(views.html.snippets.startStop(active, 7L, 3L, submit, withText = !whenJobEnds, whenJobEnds = whenJobEnds,
+          roundName = Some("Final"))(LargeViewRenders.realMessages, request).body).selectFirst("button")
+      val expected = Seq(
+        (true, false) -> "Stop round Final", (false, false) -> "Start round Final",
+        (true, true) -> "Stop round Final when its job ends", (false, true) -> "Start round Final when its job ends")
+      foreach(expected) { case ((active, held), name) =>
+        val b = named(active, held)
+        (b.attr("aria-label") must_== name) and (b.attr("title") must_== name) and (b.hasClass("wlx-start-stop") must beTrue)
+      } and {
+        // a juror's, as before
+        val juror = Jsoup.parse(views.html.snippets.startStop(true, 7L, 3L, submit, withText = false, what = "juror")(
+          LargeViewRenders.realMessages, request).body).selectFirst("button")
+        juror.attr("aria-label") must_== "Pause the juror's voting"
+      }
+    }
+
     "have its names in every language" in {
       val keys = Seq("round.start", "round.stop", "juror.start", "juror.stop")
       for (lang <- Seq("en", "fr", "uk", "ru")) yield {
