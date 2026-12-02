@@ -142,6 +142,32 @@ class RoundEditStateSpec extends Specification {
     "be left out of a yes/no round's form" in {
       saved(binary).unratedRound must beTrue
     }
+
+    "with criteria turned off: locked with why, a round's own listed, none offered to a round without them" in {
+      val own = saved(rated).copy(criteriaOff = true, criterionIds = RoundEditState.OnDemand.now(Seq(3L, 4L)))
+      val started = saved(rated.copy(active = true)).copy(criteriaOff = true, startedCriteria = Some(Seq(3L)),
+        criterionIds = RoundEditState.OnDemand.now(Seq(3L)))
+      val without = saved(rated).copy(criteriaOff = true)
+      val fresh = RoundEditState(criteriaOff = true)
+      (own.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (own.lockedCriteria must beSome(Seq(3L, 4L))) and
+        (own.criteriaHidden must beFalse) and
+        (started.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (started.lockedCriteria must beSome(Seq(3L))) and
+        (without.criteriaHidden must beTrue) and (fresh.criteriaHidden must beTrue) and (fresh.lockedCriteria must beNone)
+    }
+
+    "with criteria turned off: hold a rated round with criteria at Rating, the rating's own lock first" in {
+      val setUp = rated.copy(distributing = true)
+      def state(r: Round, ids: Seq[Long], off: Boolean, reapply: Boolean = true) =
+        saved(r).copy(reapply = reapply, criteriaOff = off, criterionIds = RoundEditState.OnDemand.now(ids))
+      (state(setUp, Seq(3L), off = true).voteType must_== Locked(RoundEditState.VoteTypeCriteriaKey)) and
+        (state(setUp, Seq(3L), off = true).rates must_== Editable) and
+        (state(setUp, Nil, off = true).voteType must_== Editable) and
+        (state(setUp, Seq(3L), off = false).voteType must_== Editable) and
+        (state(rated, Seq(3L), off = true, reapply = false).voteType must_== state(rated, Seq(3L), off = true, reapply = false).rates) and
+        (RoundEditState.voteTypeHeld(setUp.copy(hasCriteria = true), criteriaEnabled = false) must beTrue) and
+        (RoundEditState.voteTypeHeld(setUp.copy(hasCriteria = true), criteriaEnabled = true) must beFalse) and
+        (RoundEditState.voteTypeHeld(binary.copy(hasCriteria = true), criteriaEnabled = false) must beFalse)
+    }
   }
 
   "the jurors per file of a distributed round" should {

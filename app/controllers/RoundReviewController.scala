@@ -47,7 +47,8 @@ import javax.inject.Inject
 class RoundReviewController @Inject() (
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
-    roundsService: RoundService
+    roundsService: RoundService,
+    criteriaSwitch: services.CriteriaSwitch
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport {
 
@@ -253,6 +254,11 @@ class RoundReviewController @Inject() (
     val chosen = if (roundJurors.nonEmpty) roundJurors.flatMap(_.id) else contestJurors.flatMap(_.id)
     val contestRounds = Round.findByContest(round.contestId)
     val ratesEditable = ready && !RoundImageJdbc.hasVotes(round.getId) && !RoundController.takenFrom(round.getId, contestRounds)
+    // locked: why, as the round form and Round info say it (RoundEditState.ratesReason), its facts read only then
+    val ratesLock = if (!ready || ratesEditable) SettingLock.Editable
+      else RoundEditState.ratesLockReason(round, contestRounds)(scalikejdbc.AutoSession) match {
+        case (key, args) => SettingLock.Locked(key, args)
+      }
     // the images that passed the filters, and per place: only once the fill ended
     val places = if (!ready) None else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
       case (scheme, counts) => (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
@@ -270,11 +276,11 @@ class RoundReviewController @Inject() (
       contestJurors = contestJurors,
       jurorsEditable = ready && !RoundImageJdbc.hasVotes(round.getId),
       ratesEditable = ratesEditable,
-      // locked: why, as the round form and Round info say it (RoundEditState.ratesReason), its facts read only then
-      ratesLock = if (!ready || ratesEditable) SettingLock.Editable
-        else RoundEditState.ratesLockReason(round, contestRounds)(scalikejdbc.AutoSession) match {
-          case (key, args) => SettingLock.Locked(key, args)
-        },
+      ratesLock = ratesLock,
+      // with criteria turned off, a rated round with criteria stays a Rating (RoundEditState.voteType)
+      voteTypeLock = if (!ratesLock.editable) ratesLock
+        else if (RoundEditState.voteTypeHeld(round, criteriaSwitch.enabled)) SettingLock.Locked(RoundEditState.VoteTypeCriteriaKey)
+        else SettingLock.Editable,
       prevChanged = ready && RoundService.prevChanged(round),
       reapplyUnfinished = reapplyUnfinished(round, job),
       form = distributeForm.fill(DistributeChoice(jurorsShown = true, chosen.map(_.toString),
@@ -285,6 +291,8 @@ class RoundReviewController @Inject() (
         ratingSignature = Some(RoundService.ratingSignature(round, criterionIds)))),
       criteria = db.scalikejdbc.CriterionJdbc.all(),
       scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, contestRounds),
+      criteriaEnabled = criteriaSwitch.enabled,
+      storedCriteria = criterionIds,
       // being set up: step 3's heading and the step bar
       nextStep = RoundNextStep.of(round, job, inCount),
       // the highest rate's prefill: 5, or its previous rounds' largest rated one
@@ -338,9 +346,12 @@ class RoundReviewController @Inject() (
             distribution = choice.distribution.filter(_ => choice.jurorsShown),
             confirmPrevChanged = choice.confirmPrevChanged,
             shownJury = choice.jury.filter(_ => choice.jurorsShown),
-            rates = choice.rates.flatMap(Round.ratesById.get),
+            // with criteria turned off, a rated round with criteria keeps Rating: another vote type ignored
+            rates = choice.rates.flatMap(Round.ratesById.get).filter(r =>
+              !RoundEditState.voteTypeHeld(round, criteriaSwitch.enabled) || RatingChoice.voteTypeOf(r) == RatingChoice.Rated),
             averageRule = choice.averageRule.flatMap(org.intracer.wmua.AverageRule.parse),
-            criteria = Option.when(choice.criteriaShown)(EditRound.criterionIdsOf(choice.criteria)),
+            // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
+            criteria = Option.when(criteriaSwitch.enabled && choice.criteriaShown)(EditRound.criterionIdsOf(choice.criteria)),
             worstMark = Option.when(choice.worstMarkShown)(choice.worstMark),
             shownRating = choice.ratingSignature) match {
             case RoundService.ReviewDistribution.Started(job) =>
@@ -589,7 +600,15 @@ final case class JurorsFormView(
     ratesEditable: Boolean,
     /** The rating's lock, with its reason when locked (RoundEditState.ratesReason). */
     ratesLock: SettingLock = SettingLock.Editable,
+    /** The vote type's own lock ([[RoundEditState.voteType]]): the rating's, or Rating held for a round with criteria
+      * while criteria are turned off. */
+    voteTypeLock: SettingLock = SettingLock.Editable,
     criteria: Seq[org.intracer.wmua.Criterion],
+    /** Criteria offered ([[services.CriteriaSwitch]]); off: a round's own listed read only, none chosen. */
+    criteriaEnabled: Boolean,
+    /** The round's stored criteria, by position: listed read only while criteria are off, from the round itself (a
+      * refused Distribute's form shown again carries what was posted, none while off). */
+    storedCriteria: Seq[Long],
     scoreRuleWarning: Option[RoundController.ScoreRuleWarning],
     prevChanged: Boolean,
     reapplyUnfinished: Boolean,

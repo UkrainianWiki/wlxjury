@@ -120,7 +120,7 @@
                     }
                     @for(signature <- v.form("ratingSignature").value) { <input type="hidden" name="ratingSignature" value="@signature" /> }
                     @* the jurors form's own rule (RoundEditState.rates's comment), its reason the round form's (ratesReason) *@
-                    @views.html.round.edit.ratingChoice(v.form, v.ratesLock, v.ratePrefill)
+                    @views.html.round.edit.ratingChoice(v.form, v.ratesLock, v.ratePrefill, typeLock = Some(v.voteTypeLock))
                     @bs.select(v.form("averageRule"),
                         org.intracer.wmua.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),
                         Symbol("_label") -> Messages("round.average.rule"),
@@ -138,7 +138,22 @@
                             </div>
                         </div>
                     }
+                    @* criteria turned off (services.CriteriaSwitch): no selects and no catalogue link; a round
+                       that has criteria lists them read only, and Distribute keeps them *@
+                    @defining(v.storedCriteria) { stored =>
+                    @if(!v.criteriaEnabled && stored.nonEmpty) {
+                        <div id="round-criteria">
+                            @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = true, helpTopic = Some("criteria")) {
+                                <p class="form-text wlx-locked-reason" id="round-criteria-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @Messages("criteria.off")</p>
+                                <ol id="round-criteria-list" class="mb-0">
+                                    @for(id <- stored) {<li>@v.criteria.find(_.id == id).fold(s"#$id")(_.name)</li>}
+                                </ol>
+                            }
+                        </div>
+                    }
+                    }
                     @if(v.ratesEditable) {
+                        @if(v.criteriaEnabled) {
                         <input type="hidden" name="criteriaShown" value="true" />
                         <div id="round-criteria">
                             @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = v.form("criteria").indexes.nonEmpty, helpTopic = Some("criteria")) {
@@ -158,6 +173,7 @@
                                 </div>
                             }
                         </div>
+                        }
                         <div id="round-worst-mark">
                             <input type="hidden" name="worstMarkShown" value="true" />
                             @bs.checkbox(field = v.form("worstMark"), Symbol("_text") -> Messages("round.worst.mark"),

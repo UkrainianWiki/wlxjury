@@ -1,5 +1,6 @@
 @(form: Form[_], lock: controllers.SettingLock, prefill: Int = controllers.RatingChoice.DefaultMax,
-    previousMaxes: Map[Long, Int] = Map.empty)(implicit layout: views.html.bs.Layout, messages: Messages)
+    previousMaxes: Map[Long, Int] = Map.empty, typeLock: Option[controllers.SettingLock] = None)(implicit
+    layout: views.html.bs.Layout, messages: Messages)
 @* A round's rating as the round form and the jurors form choose it (controllers.RatingChoice, the maintainer's decision of
    2026-12-01): the vote type (Comments only, Yes/No, Rating) and, for a rating, its highest rate in a number box,
    "Highest rate" in the form's two columns (the maintainer's decision of 2026-12-01: not "Rate from 1 to [N]", whose
@@ -14,8 +15,12 @@
    locked, marked `data-prefilled`; `data-prefill` and `data-default-max` for round-form.js, which puts it in an empty box
    when Rating is chosen, and, from `data-previous-max` (the contest's rated rounds' highest rates, on the round form),
    changes an untouched prefill as the previous rounds change. A typed value is never replaced, nor a refused one (a
-   box with an error has no `data-prefill`, and the script leaves an `aria-invalid` box alone). *@
+   box with an error has no `data-prefill`, and the script leaves an `aria-invalid` box alone).
+   `typeLock`: the vote type's own lock when the box isn't locked (RoundEditState.voteType: with criteria turned off, a
+   round with criteria stays a Rating), the select read only with its reason, the box editable. *@
 @locked = @{ !lock.editable }
+@voteLock = @{ typeLock.filterNot(_ => locked).getOrElse(lock) }
+@typeLocked = @{ !voteLock.editable }
 @maxField = @{ form(controllers.RatingChoice.MaxRateField) }
 @* not over a refused value: a box with an error shows what was posted *@
 @prefilled = @{ !locked && maxField.value.isEmpty && maxField.errors.isEmpty }
@@ -24,8 +29,8 @@
 @bs.select(form(controllers.RatingChoice.VoteTypeField),
     controllers.RatingChoice.VoteTypes.map { case (value, key) => (value, messages(key)) },
     Symbol("_label") -> messages("round.vote.type"),
-    Symbol("_help") -> lock.text,
-    Symbol("readonly") -> locked, Symbol("_locked") -> locked)
+    Symbol("_help") -> voteLock.text,
+    Symbol("readonly") -> typeLocked, Symbol("_locked") -> typeLocked)
 @bs.inputType("number", maxField,
     Symbol("_label") -> messages("round.max.rate"),
     Symbol("_help") -> messages("round.max.rate.help", controllers.RatingChoice.MinMax, controllers.RatingChoice.MaxMax),

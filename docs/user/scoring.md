@@ -62,6 +62,16 @@ comments-only round and a round with criteria (and refuses it there if it is sen
 A rated round can ask its jurors for stars on several **criteria** instead of one rate per file,
 for example **Aesthetics**, **Technical quality** and **Usefulness for Wikipedia**.
 
+<a id="a-criteria-off"></a>
+**Criteria are turned off for new rounds for now.** The round form and the jurors form have no
+**Criteria** section and no link to the **Criteria catalogue**, and the catalogue's page is not
+found: a new round is rated with one rate per file. A round that already has criteria keeps them:
+its forms list them read only, with why, and its jurors vote, and its results show, as before. Its
+vote type stays **Rating**, so its criteria can't be dropped by mistake (none could be chosen
+again); its highest rate can still change while the rating can. The
+tool's administrators can turn criteria back on; the rest of this section describes them as they
+work then.
+
 **The criteria catalogue.** The criteria come from one catalogue that the whole tool shares: the
 round forms of every contest offer the same criteria. It starts with criteria such as
 **Aesthetics**, **Technical quality**, **Usefulness**, **Usefulness for Wikipedia**, **Scientific
@@ -80,7 +90,7 @@ round) or of the round form (for an existing one), for a rated round, **Add crit
 first criterion's list, **Add another criterion** one more, and × beside a criterion removes it.
 A round has 1 to 10 criteria, in the order chosen: jurors see them in that order. A round with none is rated as usual, one rate per file. The section is hidden for a
 yes/no or comments-only round. If the contest's latest round has criteria, a new round starts with
-them and with that round's rating type.
+them and with that round's rating type (not while criteria are turned off).
 
 **A file's rate.** A juror rates each criterion with the round's stars. A file counts as rated by
 that juror once all its criteria are rated, and its rate is the sum of the criteria's stars: with

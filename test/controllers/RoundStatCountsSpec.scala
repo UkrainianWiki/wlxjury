@@ -316,7 +316,7 @@ class RoundStatCountsSpec extends PlaySpecification with PlayTestDb {
         }
         val controller = new RoundController(app.injector.instanceOf[ControllerComponents],
           app.injector.instanceOf[ContestController], app.injector.instanceOf[RoundService], blocking,
-          app.injector.instanceOf[FormFileParser])
+          app.injector.instanceOf[FormFileParser], app.injector.instanceOf[services.CriteriaSwitch])
         val result = controller.roundStatCounts(f.round.getId)
           .apply(request(s"/roundstat/${f.round.getId}/counts", Some(f.organizer), script = true)).run()
         (status(result) === OK) and ((contentAsJson(result) \ "conflicts").as[Int] === 2) and

@@ -41,11 +41,14 @@ criteria** shows a criterion's list, **Add another criterion** one more, and × 
 criterion the round is rated as usual (the file's rate is that criterion's stars, and the digit
 keys rate it), and the large view shows the criterion's name.
 If the contest's latest round has criteria, a new round starts with them and with that round's
-rating type; otherwise it starts as Yes/No without criteria. Choose another rating type, or remove
+rating type; otherwise it starts as Yes/No without criteria (while criteria are turned off, a new
+round never starts with them). Choose another rating type, or remove
 the criteria with ×, to drop them. Once a round is started (running, or with a vote), its criteria can't be
 changed: the form lists them, and a round started without criteria can't get any. A round
 stopped before its first vote keeps the full form. See [Criteria](scoring.md#a-criteria) for the
-catalogue and how a file's rate is counted.
+catalogue and how a file's rate is counted. **For now criteria are turned off for new rounds**: the
+forms offer none, and a round that has criteria lists them read only (see [Criteria are turned
+off](scoring.md#a-criteria-off)).
 
 <a id="o-round-kinds"></a>
 **Organizers:** the admins choose each round's rating type, and it decides what the votes and the

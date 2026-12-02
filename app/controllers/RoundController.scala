@@ -31,7 +31,8 @@ class RoundController @Inject() (
     val contestsController: ContestController,
     roundsService: RoundService,
     blocking: BlockingExecutionContext,
-    formFiles: FormFileParser
+    formFiles: FormFileParser,
+    criteriaSwitch: services.CriteriaSwitch
 ) extends Secured(cc)
     with I18nSupport
     with Logging {
@@ -129,9 +130,10 @@ class RoundController @Inject() (
         )
 
       // a round's criteria; a new round's are those of the contest's latest round, if it has
-      // some (U3), with its rating and half stars
+      // some (U3), with its rating and half stars, unless criteria are turned off (CriteriaSwitch)
       val withCriteria = round.id match {
         case Some(id) => round.copy(criterionIds = RoundCriterion.idsOf(id))
+        case None if !criteriaSwitch.enabled => round
         case None =>
           rounds.lastOption.filter(_.hasCriteria).fold(round) { previous =>
             round.copy(criterionIds = RoundCriterion.idsOf(previous.getId), rates = previous.rates,
@@ -185,8 +187,8 @@ class RoundController @Inject() (
     // the round as saved (a refused save's `round` is the posted one)
     val stored = round.id.flatMap(id => rounds.find(_.id.contains(id)).orElse(Round.findById(id)))
     // which settings can change now, and why not: the one computation the Round info page reads too (RoundEditState)
-    val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty))(s =>
-      RoundEditState.load(user, s, rounds, storedCriteria))
+    val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty, criteriaOff = !criteriaSwitch.enabled))(s =>
+      RoundEditState.load(user, s, rounds, storedCriteria, criteriaEnabled = criteriaSwitch.enabled))
     val job = round.id.flatMap(roundsService.distributionJob)
     val contest = ContestJuryJdbc.findById(contestId)
     // New forms keep their token in the URL. A refused edit also needs a GET URL for reload.
@@ -615,7 +617,8 @@ class RoundController @Inject() (
   private def bindAndSave(user: User, listRefusal: Option[RoundListCsv.Refused] = None)(implicit
       request: Request[AnyContent]): Result =
       listRefusal
-        .foldLeft(editRoundForm.bindFromRequest())((form, r) => form.withError("sourceFileList", r.key, r.args: _*))
+        .foldLeft(RoundController.withoutCriteria(editRoundForm.bindFromRequest(), criteriaSwitch.enabled))((form, r) =>
+          form.withError("sourceFileList", r.key, r.args: _*))
         .fold(
           formWithErrors => {
             val contestId: Option[Long] = formWithErrors.data.get("contest").flatMap(_.toLongOption)
@@ -770,9 +773,12 @@ class RoundController @Inject() (
             // vote, no job; and no later round taking its files): `r` with it, a worst mark dropped if
             // it isn't a rated one; else `r` with the stored one (its select read only: as before, a
             // posted other one is ignored)
+            // With criteria turned off, a rated round with criteria keeps Rating (RoundEditState.voteTypeHeld): another
+            // vote type posted is ignored, a highest rate taken
             def withRating(stored: Round, r: Round): Round =
               if (round.rates == stored.rates ||
-                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)))
+                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)) ||
+                  (RoundEditState.voteTypeHeld(stored, criteriaSwitch.enabled) && !round.isRated))
                 r.copy(rates = stored.rates)
               else r.copy(rates = round.rates, worstMark = r.worstMark && round.isRated)
 
@@ -1482,6 +1488,17 @@ object RoundController {
       t.setDaemon(true)
       t
     })
+
+  /** The round form as bound, without its criteria while criteria are turned off ([[services.CriteriaSwitch]]): the
+    * criteria selects and `criteriaShown` a page or a hand-made POST sent are ignored, bound again without them, so a
+    * new round gets none and an existing round keeps its stored ones (as a form without the selects does).
+    */
+  def withoutCriteria(bound: Form[EditRound], criteriaEnabled: Boolean): Form[EditRound] =
+    if (criteriaEnabled || !bound.data.keys.exists(isCriteriaField)) bound
+    else EditRound.editRoundForm.bind(bound.data.filterNot { case (k, _) => isCriteriaField(k) })
+
+  private def isCriteriaField(key: String): Boolean =
+    key == "criteria" || key.startsWith("criteria[") || key == "criteriaShown"
 
   /** A re-apply's criteria refused in its transaction (rolled back): the message key. */
   final case class CriteriaRefused(messageKey: String, args: Seq[String] = Nil)
