@@ -12,12 +12,48 @@ Deploy dates come from production's migration history, as described at the end.
 
 ## Unreleased (on master, not yet deployed)
 
-Merged after the 26.11.17 build, for the release after it.
+Merged after the 26.12.1 build, for the release after it.
+
+## Deployed releases
+
+### 26.12.1 (2026-12-02)
+
+Built from master `015b98a8` with #294, #295, #296 and #297 on `release/26.12.1`, during a GitHub Actions outage; it migrates the database (V116–V123), so the deploy took a backup.
 
 **Features**
 
 - Round statistics and the authors list show the rounds as the same compact tabs, without track chips (a tab's track is its tooltip), grouped by track where the contest has tracks; "Group by track" in the Order menu turns the groups off and on. The galleries' round menu is grouped the same way, each track's name as a heading, without chips (not a juror's).
 - A new round is set up in numbered steps with a step bar: 1 "Which files" (the form, one button "Save and find matching files"), 2 "Check the matching files" (the review page, "N files match (the contest has M)", then "Distribute to jurors" as its main button), 3 "Jurors" (the jurors form), then open to jurors. The Rounds page reads "Setting up – step 2 of 3: check files" or "… step 3 of 3: choose jurors" with that step's button in place of Start; the round form, statistics and conflicts page show the same step with a link (#205).
+- Round form: one control for the files taken from the previous rounds, instead of the free "Number of top files" box and the "Average file rating is at least" field, which were the same cut. "Choose N" lists every cut that doesn't split a tie (files with the same score tie) as "top 88 · score ≥ 8.0" (for yes/no rounds, the lowest vote level taken), the candidate cuts first with their reasons (a clear drop in scores, all candidates, the edges of a tie), and "No top N". From rated rounds the round keeps the files scoring at least the cut's score (the default) or exactly the top N; a number inside a tie is refused on save, and checked again when the files are chosen. "Show this cut in the ratings" opens the previous round's ratings at the cut, with a line between the last file taken and the first left out, where those ratings list the same files in the same order. A round saved earlier keeps its settings; re-applying its filters preselects its cut or asks for one. How the cut was chosen is kept in the round's settings log (#237).
+- Round form: the list of cuts for the files taken from the previous rounds loads in place, without reloading the page, as soon as a previous round is chosen (and when the form opens with one), and updates by itself when a filter that changes the ranking changes. The "Choose N" button is gone (#238).
+- Help links: the admins' and organizers' pages link the section of the user guide that explains them ("More about the file score", "More about the statistics", …), and the jurors' gallery has a Help link to the jurors' guide. The links open the English guide on GitHub as it was at the running version, in a new tab. The guide gains sections on criteria, the local image cache, the round image check, the changes to a round and the top files (#239).
+- Show contextual help as icons alongside the relevant controls (#243).
+- Round setup: choose where a round's files come from; a file list round takes exactly the listed files its rules allow, checked in step 2 (#248).
+- File metadata: the first Commons upload time and original uploader of each file are recorded; root can check older files (#249).
+- Rounds: directions for jurors, a coordinator note and an informational deadline, editable while jurors vote (#252).
+- Contests: an upload period with a timezone, set on the contest's files page (#255).
+- Rounds: take only files first uploaded within the contest's upload dates or a custom range, with early, late and unknown uploads counted apart (#255).
+- Round file list: upload a CSV file, check each row with its row number, and download the lines as CSV (#258).
+- Round review: download the round's files as CSV, with page ids, source and disqualification (#258).
+- Round file list and extra files: optionally add them to the contest's files too (#258).
+- Rounds: change a running or stopped round's jurors per file, with a preview of the files, tasks and scores it affects (#261).
+- No juror is given their own file: also when a juror is added or a juror's files are reassigned (#261).
+- The round form names the setting "Jurors per file" and links its change (#261).
+- Running rounds: "Edit source and filters…" previews a change of a distributed round's files and applies it, voted files kept or disqualified; if the round changed since the preview, nothing changes and Preview again is offered (#262).
+- Round form: "Also add these files to the contest's files" is a round setting, also adds files already in the round, and asks to confirm first (#275).
+- Round statistics: an Edit round button for the contest's admins (#282).
+- Round info: a page with all of a round's settings, read only, opened from the round's name on the Rounds page, its statistics, review page and form, with an Edit link per group for admins (#287).
+- Criteria are turned off for new rounds for now: the round and jurors forms offer none, the criteria catalogue is not found, and rounds that have criteria keep them, read only; a setting turns them back on (#290).
+- Rounds page: each round's Round info, Statistics and Edit buttons together after its name, named for the round; Active before Jurors per file (#294).
+- Round pages: Back, Cancel and Save go back to the page you came from, keeping the rounds list's filter (#294).
+- Round pages: one name each, "Round files", "Edit round N" and "Add round"; "Preview the change" on every preview; "files" instead of "images" (#294).
+- Edit source and filters: the CSV file and "Also add these files to the contest's files" as on the round form, shown in the preview (#294).
+- Round form: the category box right under a category source (#294).
+- File list as CSV: the column of file names is found by its contents, with or without a header row (#294).
+- A round's conflicts page is now its Disqualified files page, for every reason a file is disqualified (#294).
+- Round setup: each step has only its own settings; the directions for jurors, coordinator note and deadline are set with the jurors, at step 3 (#296).
+- Edit round: an Edit source and filters button in the Filters section, and the texts for jurors next to the jurors (#296).
+- Round file source: take a Commons category's files directly, also those not among the contest's files.
 
 **Fixes**
 
@@ -36,13 +72,57 @@ Merged after the 26.11.17 build, for the release after it.
 - Conflicts of interest: a round being set up no longer reads "Round N is open to its jurors: stop it first"; it says the round is being set up and its jurors don't see it yet (under its setup step's line, or with its state when it has no step: being distributed, its creation failed, cancelled or unfinished), and a refused disqualify says the same instead of "its images are being distributed" (#210).
 - Imports no longer stay slow for 6 hours after Commons refuses the bot's login once: the login is tried again when an import needs it, after 5 minutes at first, waiting longer (up to 1 hour) only while Commons keeps refusing it.
 - Track chips: tracks of one contest no longer share a colour (Quality and Quantity were alike); each track keeps its name's colour across contests and years where it can, and only a track that collides moves to the next free colour (#220).
+- The Create Round form offers one rejection filter where applicable and shows matching file counts for reachable approval and rejection thresholds (#240).
+- Round form reference links open in new tabs so the draft stays open (#240).
+- Round forms warn before leaving with unsaved changes and recover a draft after reload in the same tab (#240).
+- Reset form discards the round draft and restores the starting values after confirmation (#240).
+- Form labels focus dropdown fields without toggling their lists (#241).
+- Align round buttons across tracks on the authors and round statistics pages (#242).
+- Round statistics and authors pages show track badges on round tabs, or once before each group when grouped by track; the authors and round statistics pages share their track, order and grouping choices (#244).
+- Round setup: choose the rating type and file score with the jurors (#245).
+- Round form: show all top file cuts consistently (#246).
+- Keep the top-N cut when paging through the rating view (#247).
+- Paused round: jurors read that its files are being updated, not reassigned (#257).
+- Round form: unsaved directions, coordinator note and deadline also warn before leaving and come back with the draft (#264).
+- Round form: unsaved upload dates also warn before leaving and come back with the draft; a restored draft asks to choose the CSV file again (#268).
+- File lists: a saved list too long to show can't be overwritten by typing, an over-10 MB file says so, and uploads no longer hold other round saves (#269).
+- A round's files CSV uploaded as a list takes only its files still in the round; the line report shows the others and why (#269).
+- Retry and Cancel of a job on a refused round form or contest files page return to that page, not to an error page, and a job finishing there no longer sends the form again (#270).
+- Votes: a vote cast just as a round pauses for a change of its files or jurors is refused ("reload shortly") instead of landing while the change runs (#272).
+- Rounds page: a round paused while a job changes its files says so; a Start or Stop pressed meanwhile is recorded and applied when the job ends (#273).
+- Running rounds: while a change of a round's files waits for its Retry, the round's name, directions, note and deadline can still be saved, files first voted meanwhile stay in the round, and the change log names a source change and its Abandon as such (#274).
+- Round form and its refusals: clearer texts, and no "?" in "Distribute new files" (#277).
+- A round paused for jurors now says it may take a few minutes (#277).
+- Juror gallery and large view: the round's directions and deadline open from a Directions button in the top bar, with a dot until read, instead of a box above the photos (#279).
+- Round form: the Save and find matching files button stays on one line, and form buttons wrap on narrow screens (#280).
+- Rounds page: Add round at the top, on its own row, a pencil button to edit each round, and no contest health link or track note (#282, #289).
+- Distribute to jurors ends on the round's statistics; a distributed round's review page says its files were given out and links the statistics (#284).
+- Round and jurors forms: the rating is a vote type (Comments only, Yes/No, Rating) and a "Highest rate" box, not one long list (#286).
+- A juror's state reads Pause and Resume; Start and Stop are only for the round (#291).
+- Round form: pausing a juror in its Jurors panel no longer submits the round form (#294).
+- Round files: while files are being found, the files of before are no longer shown (#294).
+- A round not yet distributed: no empty galleries or file lists; its statistics point to its files (#294).
+- A file list's lines: All lines shows its count; sticky top bar there and on the source preview (#294).
+- Russian and Ukrainian say "раунд" everywhere; French says "fichier" for a file (#294).
+- Messages and headings name a round by its name in quotes, or by its number if it has none ("Round 3", no longer "Round 3 (3)") (#294).
+- Round form: no repair button for admins; root repairs a round's file list from its Round info page (#294).
+- Round form: one name for its Filters section; help icons right after their titles and labels, never alone on a line (#294).
+- Edit source and filters: a preview that changes nothing says so and can no longer be applied (#294).
+- Contest files: the upload period's timezone is chosen from a searchable list; date fields are as wide as a date (#294).
+- Round info: how many files the round has, with a link to Round files (#294).
+- Round form: leaving it untouched no longer asks about unsaved changes; choosing to leave drops them instead of restoring them later (#294).
+- Disqualified files: a file disqualified for another reason no longer mentions conflicts of interest unless it matches one now (#294).
+- Jurors per file: the preview says first what the change does to tasks and votes, with one clearer table (#295).
+- Round form: the list of top files from the previous rounds opens below its field and can be searched (#296).
 
 **Operations**
 
 - `/health/ready` reports the Commons login as `commons` ("logged in, apihighlimits: yes", "refused at …, next try at …"), checked once in the background when the app starts, so the post-deploy check shows a refused bot password at once; it never makes the app unready.
 - A round waiting for review whose filters' re-apply failed reads "Setting up – step 2 of 3: re-applying its filters failed" (its Retry is in its row) and one whose re-apply was cancelled "… re-applying its filters was cancelled", each with "Change the settings", instead of a "Distribute to jurors" that was then refused. A failed or cancelled distribute stays at step 3 with "Distribute to jurors", which distributes it again. The Rounds page, Edit round, the review page, the jurors form, the statistics and the conflicts page now show the same state, also for a creation that failed, was cancelled, didn't finish or opens the round by itself (#206).
-
-## Deployed releases
+- Changelog lines come as one file per pull request in `changes/unreleased/`, folded into this file at each release (#236).
+- Migrations: V116, V117, V118, V119, V120, V121, V122, V123.
+- Before rolling back to an older release, finish the jobs of file list rounds (deployment notes) (#248).
+- New setting `rounds.criteria.enabled` (default `false`): `true` offers criteria for new rounds again; another key under `rounds.criteria` or a value that is not true or false (HOCON also reads yes/no and on/off as true/false) fails the start (#290).
 
 ### 26.11.17.2 (2026-11-26)
 
