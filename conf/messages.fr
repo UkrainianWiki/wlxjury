@@ -2536,6 +2536,7 @@ contest.upload.timezone.choose=Choisissez un fuseau horaire
 select.search.no.results=Aucun résultat
 contest.upload.save=Enregistrer la période de téléversement
 contest.upload.saved=La période de téléversement est enregistrée.
+contest.upload.saved.none=Enregistré : le concours n’a pas de période de téléversement ; son fuseau horaire est enregistré.
 contest.upload.unchanged=Rien n''a changé.
 contest.upload.days.both=Saisissez les deux jours, ou aucun.
 contest.upload.day.invalid=Saisissez une date du {0} au {1}.

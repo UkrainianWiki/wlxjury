@@ -2552,6 +2552,7 @@ contest.upload.timezone.choose=Choose a timezone
 select.search.no.results=No matches
 contest.upload.save=Save upload period
 contest.upload.saved=The upload period is saved.
+contest.upload.saved.none=Saved: the contest has no upload period; its timezone is saved.
 contest.upload.unchanged=Nothing changed.
 contest.upload.days.both=Enter both days, or neither.
 contest.upload.day.invalid=Enter a date from {0} to {1}.

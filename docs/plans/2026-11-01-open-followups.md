@@ -96,6 +96,13 @@ found something. Open: repair by itself or only report; rounds held by a distrib
 job (the repair skips them today); the query's cost on production-sized rounds, measured on a restored
 copy first.
 
+**A date picker in the tool's language** (the maintainer, 2026-12-02, for later). The date fields (a contest's
+upload period, a round's own upload days, its deadline) are the browser's native `<input type="date">`: its
+calendar and date format follow the browser's or the system's language, not the page's (`<html lang>`). The native
+field stays for now (phones' own pickers, keyboard and screen-reader support for free). Later: whether a script
+calendar that follows the page's language (e.g. flatpickr with its uk/ru/fr locales) is worth a new dependency
+(dependencies practices), its accessibility checks and losing the phones' pickers; a plan first.
+
 ## Left out as new features
 
 The Commons `refresh` mode for deleted and renamed files, with its button and periodic ticker
