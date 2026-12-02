@@ -2644,6 +2644,7 @@ round.quorum.summary.votes = No vote is removed: votes already given are kept.
 round.quorum.summary.at = After the change, {0,choice,1#1 file has|1<{0,number,integer} files have} {1,choice,1#1 juror|1<{1,number,integer} jurors}.
 round.quorum.summary.above = {0,choice,1#1 file keeps|1<{0,number,integer} files keep} more than {1,choice,1#1 juror|1<{1,number,integer} jurors}, because all {0,choice,1#its|1<their} {2} jurors have voted on {0,choice,1#it|1<them}.
 round.quorum.summary.all = Each file then goes to every juror who can take files, except its author.
+round.quorum.summary.all.aside = Each file then goes to every juror who can take files, except its author and, for {0,choice,1#1 file|1<{0,number,integer} files} brought back with tasks still set aside, the jurors who hold those tasks.
 round.quorum.short = {0,choice,1#1 file can''t|1<{0,number,integer} files can''''t} reach {1,choice,1#1 juror|1<{1,number,integer} jurors}: {2,number,integer} wait for a juror (too few jurors could take them); {3,number,integer} could go only to their author, a juror of the round (no juror gets their own file).
 round.quorum.aside = {0,choice,1#1 file|1<{0,number,integer} files} with tasks set aside (deleted on Commons or disqualified) stay as they are.
 round.quorum.departed = Paused jurors and former jurors have {0,choice,1#1 open task|1<{0,number,integer} open tasks}. They keep them, and they count toward a file''s jurors, except those removed above.

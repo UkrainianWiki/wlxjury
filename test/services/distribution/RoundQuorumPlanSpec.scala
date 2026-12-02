@@ -92,6 +92,14 @@ class RoundQuorumPlanSpec extends Specification {
         (even.after === Map(3 -> 8L)) and (even.uneven === 0L)
     }
 
+    "count the files held by an eligible juror only aside: to every juror (0) they don't go to that juror (review of #295)" in {
+      val aside = FileFacts(0, 0, 0, 0, 0, held = 2, blocked = 0, aside = 2)
+      val p = RoundQuorum.plan(Seq(Bucket(f(2), 4), Bucket(aside, 1)), from = 2, to = 0, eligible = 2)
+      (RoundQuorum.perFile(aside, 0, eligible = 2) === FilePlan()) and (p.heldAside === 1L) and
+        (p.after === Map(2 -> 4L, 0 -> 1L)) and (p.added === 0L) and
+        (RoundQuorum.plan(Seq(Bucket(f(2), 4)), from = 2, to = 0, eligible = 2).heldAside === 0L)
+    }
+
     "size a trim window by the files' vote rows, one file at least (review of #261)" in {
       val files = Seq(1L -> 100, 2L -> 100, 3L -> 3, 4L -> 3)
       (RoundQuorum.trimWindow(files, 202) === Seq(1L, 2L)) and (RoundQuorum.trimWindow(files, 50) === Seq(1L)) and

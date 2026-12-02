@@ -164,9 +164,11 @@ object RoundQuorum {
     *                     jury membership): removed first, counted toward coverage
     * @param held         eligible jurors with a row of it in `vote` or `vote_aside`
     * @param blocked      eligible jurors without a row of it who are its author (D2: takers fewer by as many)
+    * @param aside        of `held`, those whose row of it is only in `vote_aside` (a file restored with a juror's row
+    *                     still set aside, [[asideHeld]]): no row in `vote`, and no new one either
     */
   final case class FileFacts(rows: Int, rated: Int, positive: Int, partly: Int, openDeparted: Int, held: Int,
-      blocked: Int) {
+      blocked: Int, aside: Int = 0) {
     /** Rows a trim may remove: neither rated nor partly rated. */
     def open: Int = rows - rated - partly
     /** Rows a trim never removes. */
@@ -215,10 +217,12 @@ object RoundQuorum {
     * @param trimmedScored trimmed files with a grade above 0: their Assigned average rises
     * @param filledScored  filled files with a grade above 0: their Assigned average falls until the new jurors rate
     * @param partlyKept   files with a partly rated criteria vote (kept)
+    * @param heldAside    files an eligible juror holds only in `vote_aside` ([[FileFacts.aside]]): to every juror (0),
+    *                     these don't go to that juror, so the summary says so (review of #295)
     */
   final case class Plan(from: Int, to: Int, eligible: Int, files: Long, before: Map[Int, Long], after: Map[Int, Long],
       added: Long, removed: Long, removedDeparted: Long, above: Map[Int, Long], short: Map[String, Long],
-      openDeparted: Long, trimmedScored: Long, filledScored: Long, partlyKept: Long) {
+      openDeparted: Long, trimmedScored: Long, filledScored: Long, partlyKept: Long, heldAside: Long = 0L) {
     def aboveFiles: Long = above.values.sum
     def shortFiles: Long = short.values.sum
     def shortBy(reason: String): Long = short.getOrElse(reason, 0L)
@@ -265,7 +269,8 @@ object RoundQuorum {
           openDeparted = p.openDeparted + f.openDeparted.toLong * n,
           trimmedScored = p.trimmedScored + (if (fp.removed > 0 && f.positive > 0) n else 0L),
           filledScored = p.filledScored + (if (fp.added > 0 && f.positive > 0) n else 0L),
-          partlyKept = p.partlyKept + (if (f.partly > 0) n else 0L))
+          partlyKept = p.partlyKept + (if (f.partly > 0) n else 0L),
+          heldAside = p.heldAside + (if (f.aside > 0) n else 0L))
     }
   }
 
@@ -332,19 +337,19 @@ object RoundQuorum {
     val departed = if (ids.isEmpty) sqls"TRUE" else sqls"v.jury_id NOT IN ($ids)"
     val heldVote = if (ids.isEmpty) sqls"0" else sqls"COUNT(DISTINCT IF(v.jury_id IN ($ids), v.jury_id, NULL))"
     val criterion = sqls"EXISTS (SELECT 1 FROM criteria_rate cr WHERE cr.vote_id = v.id AND cr.rate > 0)"
-    sql"""SELECT t.n, t.rated, t.positive, t.partly, t.departed, t.held, t.blocked, COUNT(*) FROM (
+    sql"""SELECT t.n, t.rated, t.positive, t.partly, t.departed, t.held, t.blocked, t.aside, COUNT(*) FROM (
             SELECT ri.page_id, COUNT(v.id) n,
                    COALESCE(SUM(v.rate <> 0), 0) rated,
                    COALESCE(SUM(v.rate > 0), 0) positive,
                    COALESCE(SUM(v.rate = 0 AND $criterion), 0) partly,
                    COALESCE(SUM(v.rate = 0 AND NOT $criterion AND $departed), 0) departed,
-                   $heldVote + $aside held, $blocked blocked
+                   $heldVote + $aside held, $blocked blocked, $aside aside
             FROM round_image ri LEFT JOIN vote v ON v.round_id = $roundId AND v.page_id = ri.page_id
             WHERE ${actedOn(roundId)}
             GROUP BY ri.page_id) t
-          GROUP BY t.n, t.rated, t.positive, t.partly, t.departed, t.held, t.blocked"""
-      .map(rs => Bucket(FileFacts(rs.int(1), rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7)),
-        rs.long(8)))
+          GROUP BY t.n, t.rated, t.positive, t.partly, t.departed, t.held, t.blocked, t.aside"""
+      .map(rs => Bucket(FileFacts(rs.int(1), rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7),
+        rs.int(8)), rs.long(9)))
       .list()
   }
 

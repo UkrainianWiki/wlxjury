@@ -19,11 +19,15 @@ object QuorumSummary {
   val AtKey = "round.quorum.summary.at"
   val AboveKey = "round.quorum.summary.above"
   val AllKey = "round.quorum.summary.all"
+  /** To every juror, when some files are held by an eligible juror only aside (restored with the row still set aside):
+    * those files don't go to that juror again (review of #295).
+    */
+  val AllAsideKey = "round.quorum.summary.all.aside"
   /** Files that can't reach N, by reason: shown as before, now in the summary. */
   val ShortKey = "round.quorum.short"
 
   /** Every key of the summary (the messages completeness spec). */
-  val Keys: Seq[String] = Seq(NoneKey, AddedKey, RemovedKey, VotesKey, AtKey, AboveKey, AllKey, ShortKey)
+  val Keys: Seq[String] = Seq(NoneKey, AddedKey, RemovedKey, VotesKey, AtKey, AboveKey, AllKey, AllAsideKey, ShortKey)
 
   /** The sentences, in order: what happens to tasks and votes (or that nothing does), then the files afterwards. */
   def lines(plan: RoundQuorum.Plan): Seq[Line] = {
@@ -32,7 +36,8 @@ object QuorumSummary {
       else Seq(Line("added", AddedKey, Seq(plan.added)), Line("removed", RemovedKey, Seq(plan.removed, plan.removedDeparted)),
         Line("votes", VotesKey, Nil))
     val files =
-      if (plan.to <= 0) Seq(Line("all", AllKey, Nil))
+      if (plan.to <= 0)
+        Seq(if (plan.heldAside > 0) Line("all", AllAsideKey, Seq(plan.heldAside)) else Line("all", AllKey, Nil))
       else
         Option.when(plan.atTarget > 0)(Line("at", AtKey, Seq(plan.atTarget, plan.to))).toSeq ++
           plan.aboveRange.map { case (min, max) =>

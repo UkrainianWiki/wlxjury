@@ -26,8 +26,8 @@ class QuorumSummarySpec extends Specification {
 
   private def messages(lang: String) = MessagesImpl(Lang(lang), api)
 
-  private def f(rows: Int, rated: Int = 0, held: Int = -1, blocked: Int = 0, departed: Int = 0) =
-    FileFacts(rows, rated, rated, 0, departed, if (held < 0) rows else held, blocked)
+  private def f(rows: Int, rated: Int = 0, held: Int = -1, blocked: Int = 0, departed: Int = 0, aside: Int = 0) =
+    FileFacts(rows, rated, rated, 0, departed, if (held < 0) rows else held, blocked, aside)
 
   /** The maintainer's example (2026-12-02): 13 jurors, every file to every juror, 8 can take files, every file rated
     * by 8 to 13 of them; to 1 juror per file.
@@ -81,6 +81,22 @@ class QuorumSummarySpec extends Specification {
         (texts(p).last === "Each file then goes to every juror who can take files, except its author.")
     }
 
+    "say, to all jurors (0), that a file restored with its jurors' tasks still aside doesn't go to them (review of #295)" in {
+      // 2 eligible jurors: 4 files with both rows, 1 restored file with no vote row and both rows only in vote_aside
+      val p = RoundQuorum.plan(Seq(Bucket(f(2), 4), Bucket(f(0, held = 2, aside = 2), 1)), from = 2, to = 0, eligible = 2)
+      (p.added === 0L) and (p.after === Map(2 -> 4L, 0 -> 1L)) and (p.heldAside === 1L) and
+        (ids(p) === Seq("none", "all")) and
+        (texts(p).last === "Each file then goes to every juror who can take files, except its author and, for 1 file brought back with tasks still set aside, the jurors who hold those tasks.") and
+        (texts(RoundQuorum.plan(Seq(Bucket(f(0, held = 2, aside = 2), 3)), 2, 0, 2)).last must
+          contain("for 3 files brought back")) and
+        // one juror aside, the other gets it: still named
+        (texts(RoundQuorum.plan(Seq(Bucket(f(0, held = 1, aside = 1), 1)), 2, 0, 2)) === Seq(
+          "1 task is added: a file goes to one more juror who can take files, never to its author.",
+          "No task is removed.",
+          "No vote is removed: votes already given are kept.",
+          "Each file then goes to every juror who can take files, except its author and, for 1 file brought back with tasks still set aside, the jurors who hold those tasks."))
+    }
+
     "say that nothing changes when no task is added or removed, and why the files keep their jurors" in {
       // 2 → 1, both jurors rated every file
       val p = RoundQuorum.plan(Seq(Bucket(f(2, rated = 2), 10)), from = 2, to = 1, eligible = 3)
@@ -107,6 +123,8 @@ class QuorumSummarySpec extends Specification {
       val plans = Seq(q02,
         RoundQuorum.plan(Seq(Bucket(f(1, held = 1), 3), Bucket(f(1, held = 1, blocked = 1), 1)), 1, 3, 3),
         RoundQuorum.plan(Seq(Bucket(f(1, held = 1), 6)), 1, 0, 3),
+        RoundQuorum.plan(Seq(Bucket(f(0, held = 2, aside = 2), 1)), 2, 0, 2),
+        RoundQuorum.plan(Seq(Bucket(f(0, held = 2, aside = 2), 5)), 2, 0, 2),
         RoundQuorum.plan(Seq(Bucket(f(2, rated = 2), 10)), 2, 1, 3))
       foreach(langs) { l =>
         foreach(plans.flatMap(texts(_, l))) { t =>

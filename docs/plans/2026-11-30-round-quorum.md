@@ -195,10 +195,12 @@ page order) → `vote` (`FOR UPDATE` by id) → `criteria_rate` → `round_image
   with it, since one person may hold several juror accounts and `users.wiki_account` isn't unique; review of #261),
   each excluded. A short file's reason is `author` only if the author's accounts would have been enough.
 - **Preview:** `RoundQuorum.preview` (the busy and half-applied refusals first, then `RoundQuorum.refusal`),
-  `RoundQuorum.buckets` (one aggregate query of `(rows, rated, positive, partly, departed, held, blocked)`;
+  `RoundQuorum.buckets` (one aggregate query of `(rows, rated, positive, partly, departed, held, blocked, aside)`;
   `positive` was added so that the Assigned rule's predicted changes equal the rank keys: a file rated only with
   ✗ has no grade and its key stays 0), the pure `RoundQuorum.plan` and `perFile`. `held` is counted from the joined
-  vote rows (`COUNT(DISTINCT IF(...))`) plus a small grouped lookup of eligible jurors holding a file only aside;
+  vote rows (`COUNT(DISTINCT IF(...))`) plus a small grouped lookup of eligible jurors holding a file only aside
+  (also its own column, `aside`: to every juror the summary names the files so held, which don't go to those jurors;
+  review of #295);
   `blocked` is a count, `RoundQuorum.blockedCounts` (the author's juror accounts without a row, through
   `CoiMembers.roundFiles`); both enter the query as a `CASE` over short page lists.
 - **POST and page:** `RoundQuorumController` (`GET`/`POST /admin/rounds/:id/quorum`), the view
