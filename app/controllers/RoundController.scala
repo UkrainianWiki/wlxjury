@@ -217,9 +217,6 @@ class RoundController @Inject() (
       Some(coiCounts(contestId, round.id)),
       CriterionJdbc.all(),
       round.id.flatMap(id => RoundController.ScoreRuleWarning.of(id, rounds)),
-      // the check is queued by the contest's admins (and root): this page is theirs
-      round.id.flatMap(id =>
-        JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind, RoundImageCheckHandler.SubjectType, Seq(id)).get(id)),
       RoundFormState(
         edit = edit,
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only

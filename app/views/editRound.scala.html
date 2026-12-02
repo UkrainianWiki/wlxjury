@@ -16,7 +16,6 @@
         coi: Option[controllers.CoiCounts] = None,
         criteria: Seq[org.intracer.wmua.Criterion] = Nil,
         scoreRuleWarning: Option[controllers.RoundController.ScoreRuleWarning] = None,
-        imageCheckJob: Option[services.jobs.Job] = None,
         state: controllers.RoundFormState = controllers.RoundFormState()
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* the form's state (RoundFormState: a template takes at most 22 parameters, implicits included); which settings
@@ -579,15 +578,5 @@
               <hr/>
               <h2 class="h4">@Messages("coi.files")</h2>
               @snippets.button(Call("GET", fromForm(routes.RoundConflictsController.page(rid).url)), "coi.round.link")
-
-              <hr/>
-              <h2 class="h4">@Messages("round.images.check.title") @snippets.helpLink("image-check")</h2>
-              <form method="post" action="@back.addTo(routes.RoundImageCheckController.checkRound(rid).url)">
-                @csrfField()
-                <button type="submit" class="btn btn-outline-secondary">@Messages("round.images.check")</button>
-              </form>
-              @for(job <- imageCheckJob) {
-                @snippets.imageCheckStatus(job, formReturnTo)
-              }
             }
 }

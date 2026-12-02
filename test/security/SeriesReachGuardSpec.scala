@@ -42,7 +42,6 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundConflictsController.scala" -> (3, "conflicts of interest"),
     "app/controllers/RoundInfoController.scala" -> (1, "a round's info page (I2), with the statistics' visibility; its " +
       "Edit links by Secured.administersRound"),
-    "app/controllers/RoundImageCheckController.scala" -> (1, "a round's file check"),
     "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
     "app/controllers/CriteriaController.scala" -> (2, "the criteria catalogue (404 while criteria are turned off: CriteriaSwitch)"),
     "app/controllers/GalleryController.scala" -> (9, "galleries and contest files (votes stay VotePermission)"),
@@ -95,6 +94,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/services/ShareLinkService.scala" -> (1, "the helper; a root account never gets an invitation, even from root"),
     "app/services/WikiTakenPanel.scala" -> (2, "the actor"),
     "app/services/imports/FirstUploadBackfillHandler.scala" -> (1, "the actor: root's job (mayManage)"),
+    "app/services/distribution/RoundImageCheckHandler.scala" -> (1, "the actor: root's job, a round's too (mayManage)"),
+    "app/controllers/RoundInfoController.scala" -> (1, "the viewer: the repair of the round's file list is root's"),
     "app/services/diagnostics/ContestHealth.scala" -> (1, "the viewer"),
     "app/views/users.scala.html" -> (4, "display and hints; the POSTs check isProtectedTarget"),
     "app/views/rounds.scala.html" -> (6, "the viewer; first-upload backfill status and a source edit's Abandon are root-only"),

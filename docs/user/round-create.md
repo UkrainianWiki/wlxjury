@@ -148,9 +148,8 @@ at the bottom of the form.
 **Cancel** leaves without saving anything, back to the page that opened the form.
 
 At the bottom of the form of an existing round there are also **Download images locally**, which
-fills the [local image cache](contest-files.md#a-image-cache) with this round's files, the button
-**Conflicts of interest of this round**, and **Check files against votes**, see [Checking a round's
-files against its votes](#a-image-check).
+fills the [local image cache](contest-files.md#a-image-cache) with this round's files, and the button
+**Conflicts of interest of this round**.
 
 <a id="a-round-details"></a>
 ## Directions, coordinator note and deadline
@@ -187,21 +186,22 @@ behind the **Directions** button of their gallery and of the large view; the rou
 under the round's name, and the statistics and review pages at the top. Leave it empty for none.
 
 <a id="a-image-check"></a>
-## Checking a round's files against its votes
+## Repairing a round's file list
 
 For each round the tool keeps a list of its files, with each file's state in the round (given to
 jurors, deleted on Commons, disqualified), next to the jurors' votes on them. The two should
 always agree. They can drift apart after an upgrade of the tool that changes how the list is kept,
-or after the tool ran an older version for a while; the tool's administrators then say when a check
-is needed. You can also run it when a round's counts look wrong, for example a file that has votes
-but isn't counted in the round.
+or after the tool ran an older version for a while. This is needed almost never, and only the tool's
+administrators (root) run the repair. **If a round's counts look wrong** to you, for example a file
+that has votes but isn't counted in the round, ask the tool's administrators to repair its file list.
 
-**Check files against votes**, under **Files and votes** at the bottom of an existing round's form, checks
-that round. It runs in the background as a job: the page says "Check of files and votes queued (job N)", and shows the job's state under the
-button, with a link to the job, until it is done. While a check of the round is queued or running,
-pressing the button again only says so ("A check of files and votes is already queued or running").
+**Root:** **Repair the round's file list**, at the bottom of the round's [info page](rounds.md#o-round-info),
+repairs that round. It runs in the background as a job: the page says "Repair of the round's file list
+queued (job N)", and shows the job's state under the button, with a link to the job, until it is done.
+While a repair of the round is queued or running, pressing the button again only says so ("A repair of
+the round's file list is already queued or running").
 
-The check compares every file of the round with its votes, and **repairs** what it can:
+The repair compares every file of the round with its votes, and **repairs** what it can:
 
 - a file that has votes in the round but is missing from its list is added;
 - a file whose state doesn't match its votes gets the right state;
@@ -213,17 +213,17 @@ disqualified file with votes (it stays disqualified; [requalify](conflicts.md#a-
 take it back). A file with no votes yet is never removed from the list: it is a file given to the
 round and not voted on yet.
 
-When the check is done, its result stays under the button in one line, for example "Check of
-files and votes (job 29, 2026-11-12): no mismatches", or the numbers of what it fixed and reported, such as "2 rows
-added, 1 status fixed, 1 row with a mismatch not repaired (reported)". Votes are never changed or
-lost.
+When the repair is done, its result stays under the button in one line, for example "Repair of the
+round's file list (job 29, 2026-11-12): no mismatches", or the numbers of what it fixed and reported,
+such as "2 rows added, 1 status fixed, 1 row with a mismatch not repaired (reported)". Votes are never
+changed or lost.
 
 A round whose files are being distributed at that moment (its distribution queued or running) is
 **skipped**, because the distribution writes the same list: the result says "1 round skipped
-(distribution running)". Check it again once the distribution has finished.
+(distribution running)". Repair it again once the distribution has finished.
 
-**Root:** **Check every round's files against votes**, on the rounds page, checks every round of every contest,
-one after another, and then also archives criteria rates that belong to no vote ("orphaned criteria
-rates archived"). Its result counts the rounds checked ("1,823 rounds checked, no mismatches"), and
-shows on the rounds page for root.
+**Root:** **Repair every round's file list**, under the list on the rounds page, repairs every round of
+every contest, one after another, and then also archives criteria rates that belong to no vote
+("orphaned criteria rates archived"). Its result counts the rounds checked ("1,823 rounds checked, no
+mismatches"), and shows on the rounds page for root.
 

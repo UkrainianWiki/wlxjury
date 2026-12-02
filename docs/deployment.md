@@ -246,7 +246,7 @@ migration; that no database event is enabled; that no background job is queued o
 space; and that [the image cache folder](#the-image-cache-folder) is owned by the service user and
 not group- or world-writable.
 
-A queued or running background job (a round distribution, a check of files and votes) stops `deploy`, which
+A queued or running background job (a round distribution, a repair of a round's file list) stops `deploy`, which
 lists each with its id, kind, contest and status. Wait for them, or cancel them in the app (the
 Rounds or Edit round page, or `/admin/jobs/ID`). `--allow-running-jobs` deploys anyway with a
 warning: stopping the app puts running jobs back in the queue, and the new release continues each

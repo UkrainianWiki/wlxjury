@@ -98,7 +98,7 @@ Now on [Running the judging](rounds.md), [Creating and changing a round](round-c
 - <a id="a-edit-source"></a>[Changing the files of a running round](round-files-running.md#a-edit-source)
 - <a id="a-edit-round"></a><a id="changing-a-round"></a>[Changing a round](round-create.md#a-edit-round)
 - <a id="a-round-details"></a>[Directions, coordinator note and deadline](round-create.md#a-round-details)
-- <a id="a-image-check"></a>[Checking a round's files against its votes](round-create.md#a-image-check)
+- <a id="a-image-check"></a>[Repairing a round's file list](round-create.md#a-image-check) (root runs it: ask the tool's administrators)
 - <a id="a-tracks"></a><a id="tracks"></a>[Tracks](tracks.md#a-tracks)
 - <a id="a-score-rule"></a><a id="the-file-score"></a>[The file score](scoring.md#a-score-rule)
 - <a id="a-worst-mark"></a><a id="the-worst-mark"></a>[The worst mark](scoring.md#a-worst-mark)

@@ -191,6 +191,7 @@ class MessagesCompletenessSpec extends Specification {
     db.scalikejdbc.RoundChanges.ToContestFields.map("round.change.field." + _),  // RoundChangeText.label (R6a)
     Seq(services.imports.FirstUploadBackfillHandler.FailedKey),            // the backfill's JobError
     controllers.RoundOrigin.values.map(_.backKey),                         // a round page's "Back to …" (RoundOrigin)
+    ImageCheckSummary.Keys,                                                // a file list repair's messages, one round's or every round's
     HelpLinks.topics.keys.toSeq.map(HelpLinks.messageKey) :+ HelpLinks.EnglishKey // snippets/helpLink's texts
   ).flatten
 

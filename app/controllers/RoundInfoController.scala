@@ -7,7 +7,7 @@ import play.api.i18n.Messages
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
 import scalikejdbc.AutoSession
 import services.RoundService
-import services.distribution.{RoundRebalanceHandler, RoundSourceSnapshot}
+import services.distribution.{RoundImageCheckHandler, RoundRebalanceHandler, RoundSourceSnapshot}
 import services.jobs.JobError
 
 import javax.inject.Inject
@@ -20,7 +20,8 @@ import javax.inject.Inject
   * statistics: a juror, an inactive membership and another contest's member get the 403 page (logged on
   * `security.authz`), a missing round the 404 page. The check runs as the user in the round's contest
   * ([[Secured.inContest]]); the page, a GET, switches the session to it. The links that change something are for the
-  * contest's admins and root only ([[Secured.administersRound]]); the page itself changes nothing (no form).
+  * contest's admins and root only ([[Secured.administersRound]]); the page itself changes nothing, but for root's
+  * "Repair the round's file list" ([[RoundImageCheckController.checkRound]], root only: [[RoundInfo.repair]]).
   */
 class RoundInfoController @Inject() (
     cc: ControllerComponents,
@@ -64,6 +65,8 @@ class RoundInfoController @Inject() (
   * @param visible     the contest's rounds the viewer may see (the tabs, the Status, Type and Order menus)
   * @param snapshot    the round's settings as the change log stores them, its criteria by name in the viewer's
   *                    language ([[views.RoundInfoRows.snapshot]])
+  * @param repair      root only (none for anyone else): "Repair the round's file list", with the round's latest repair
+  *                    job if any ([[RoundImageCheckController.checkRound]], the maintainer's decision of 2026-12-02)
   */
 final case class RoundInfo(
     round: Round,
@@ -79,7 +82,8 @@ final case class RoundInfo(
     addJuror: Boolean,
     addJurorRefusal: Option[JobError],
     visible: Seq[Round],
-    snapshot: RoundChanges.Snapshot
+    snapshot: RoundChanges.Snapshot,
+    repair: Option[Option[services.jobs.Job]] = None
 ) {
 
   /** The round tabs' rounds: those the filter keeps, and this round, in the filter's order (as the statistics). */
@@ -133,7 +137,10 @@ object RoundInfo {
           round.freezeCount, activeBeforeFreeze = false), frozenByUs = false)(AutoSession)
           .getOrElse(JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)))),
       visible = rounds.filter(user.canViewOrgInfo),
-      snapshot = RoundChanges.values(round, criteria.map(_.name))
+      snapshot = RoundChanges.values(round, criteria.map(_.name)),
+      // root's only, as the repair itself (RoundImageCheckController.checkRound) and its job's controls (mayManage)
+      repair = Option.when(sessionUser.isRoot)(services.jobs.JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind,
+        RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))
     )
   }
 }

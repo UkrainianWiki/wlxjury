@@ -159,7 +159,7 @@ GET         /admin/rounds/:id/entries                                           
 POST        /admin/rounds/cut-list                                                  @controllers.RoundController.cutList()
 GET         /admin/criteria                                                         @controllers.CriteriaController.list(contestId: Option[Long] ?= None)
 POST        /admin/criteria                                                         @controllers.CriteriaController.add(contestId: Option[Long] ?= None)
-# round_image_check jobs (round images against their votes): a round's, by its contest's admins; every round's, by root
+# round_image_check jobs (the repair of a round's file list from its votes): a round's and every round's, by root only
 POST        /admin/rounds/:id/check-images                                          @controllers.RoundImageCheckController.checkRound(id: Long)
 POST        /admin/round-images/check                                               @controllers.RoundImageCheckController.checkAll()
 # author_normalize job (stored wikitext authors to their accounts): root only

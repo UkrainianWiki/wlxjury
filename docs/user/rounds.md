@@ -201,6 +201,9 @@ applies (a rated round without criteria). Organizers see the values without the 
 the reasons; beside the jurors per file they also have **Change…**, as on the statistics, which
 shows them the change's figures only.
 
+Root also has, at the bottom, **Repair the round's file list**, see [Repairing a round's file
+list](round-create.md#a-image-check).
+
 <a id="a-start-stop"></a>
 ## Starting and stopping a round
 

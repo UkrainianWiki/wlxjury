@@ -6,8 +6,8 @@
    settings read only, grouped as the round form is (RoundInfoRows), each group with one link to where it changes now,
    or why it can't (RoundEditState, the form's own locks; decision Q8), for its contest's admins and root only
    (`info.administers`); organizers read the values (Q3). The head links to the statistics, the review page and the
-   round form (Q5). The round tabs and the Rounds page's filter as on the statistics. No form: the page changes
-   nothing. *@
+   round form (Q5). The round tabs and the Rounds page's filter as on the statistics. No form but root's repair of the
+   round's file list (at the bottom): the page changes nothing else. *@
 
 @round = @{ info.round }
 @edit = @{ info.edit }
@@ -177,6 +177,23 @@
                     case _ => { @setting(f) {@RoundInfoRows.text(f, info, snap)} }
                 }
             }
+        }
+
+        @* root's only (RoundInfo.repair): the repair of the round's file list from its votes (a round_image_check job,
+           RoundImageCheckController.checkRound), back here with the filter; its latest job's status or result *@
+        @for(job <- info.repair) {
+            <section class="mb-4" id="round-info-repair" aria-labelledby="round-info-repair-heading">
+                <h2 class="h5 mb-2 border-bottom" id="round-info-repair-heading">@Messages("round.images.check.title") @snippets.helpLink("image-check")</h2>
+                <form method="post" action="@routes.RoundImageCheckController.checkRound(round.getId)" id="round-info-repair-form" data-submit-once="true">
+                    @csrfField()
+                    @for((name, value) <- controllers.RoundOrigin.fields(controllers.RoundOrigin.Info, filter)) {<input type="hidden" name="@name" value="@value">}
+                    <button type="submit" class="btn btn-outline-secondary btn-sm" id="round-info-repair-button"><i class="bi bi-wrench" aria-hidden="true"></i> @Messages("round.images.check")</button>
+                </form>
+                @for(j <- job) {
+                    @snippets.imageCheckStatus(j, req.uri)
+                }
+                <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
+            </section>
         }
     </div>
 }

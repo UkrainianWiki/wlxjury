@@ -248,7 +248,7 @@ Compose with and without MariaDB, Podman Quadlet, Kamal).
 ## 5. Monitoring and throttling
 
 **5.1 What is watched today.** The application log and Apache's logs on the server; the deploy
-tools' readiness checks; root's "Check every round's files against votes" (`round_image_check`) after a
+tools' readiness checks; root's "Repair every round's file list" (`round_image_check`) after a
 release that touches votes (it must report no drift); monit's alert-only check of the service
 and `/health/ready`, quiet while the maintenance flag is on (`conf/monit/wlxjury`, deployment.md,
 "Monitoring with monit"; where it is installed). It never restarts the app: systemd does after

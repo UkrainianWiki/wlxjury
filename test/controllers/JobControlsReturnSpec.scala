@@ -10,7 +10,7 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import services.TestRoundServices
-import services.distribution.{RoundDistributionHandler, RoundImageCheckHandler}
+import services.distribution.RoundDistributionHandler
 import services.imports.ImageImportHandler
 import services.jobs.{JobJdbc, JobStatus}
 
@@ -74,12 +74,11 @@ class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
 
   "the round form refused by its save" should {
 
-    "send its distribution job's and its image check's Retry and Cancel back to the form's GET URL" in {
+    "send its distribution job's Retry and Cancel back to the form's GET URL" in {
       testDbApp { app =>
         val round = setUp()
         val r = round.getId
         val fill = failedJob(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, r, """{"mode": "fill"}""")
-        val check = failedJob(RoundImageCheckHandler.Kind, RoundImageCheckHandler.SubjectType, r)
         val formUrl = s"/admin/rounds/edit?id=$r&contestId=$contestId"
         // a refused save: an invalid deadline
         val refused = post(app, "/admin/rounds/save", "id" -> r.toString, "number" -> round.number.toString,
@@ -88,17 +87,16 @@ class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
           "detailsShown" -> "true", "deadline" -> "not a date")
         val doc = Jsoup.parse(contentAsString(refused))
         val opened = Jsoup.parse(contentAsString(get(app, formUrl)))
-        val (back, backStatus) = cancelled(app, check, returnTos(doc, check).last)
+        val (back, backStatus) = cancelled(app, fill, returnTos(doc, fill).last)
         (status(refused) === BAD_REQUEST) and
           (returnTos(doc, fill).distinct.map(_.takeWhile(_ != '&')) === Seq(s"/admin/rounds/edit?id=$r")) and
-          (returnTos(doc, check).forall(_.startsWith(s"/admin/rounds/edit?id=$r")) must beTrue) and
-          (returnTos(doc, fill) ++ returnTos(doc, check) must not(contain("/admin/rounds/save"))) and
+          (returnTos(doc, fill) must not(contain("/admin/rounds/save"))) and
           // on the GET, the page as opened
-          (returnTos(opened, check).distinct === Seq(formUrl)) and
+          (returnTos(opened, fill).distinct === Seq(formUrl)) and
           // the job's end opens the form's GET URL, not a reload of the POST; a GET page reloads as it is
-          (reloadUrl(doc, check) must startWith(s"/admin/rounds/edit?id=$r")) and (reloadUrl(opened, check) === "") and
+          (reloadUrl(doc, fill) must startWith(s"/admin/rounds/edit?id=$r")) and (reloadUrl(opened, fill) === "") and
           (back.exists(_.startsWith(s"/admin/rounds/edit?id=$r")) must beTrue) and (backStatus === OK) and
-          (JobJdbc.findById(check).map(_.status) must beSome(JobStatus.Cancelled))
+          (JobJdbc.findById(fill).map(_.status) must beSome(JobStatus.Cancelled))
       }
     }
   }

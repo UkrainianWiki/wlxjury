@@ -226,3 +226,24 @@ messages files and the guide:
 - Guide: `round-create.md` (the check's section, the Job column), `rounds.md`, `round-review.md` (title; its old
   anchor `reviewing-a-rounds-images` kept), `admin-guide.md`, `README.md`, `root.md`, `contest-files.md`,
   `round-files-running.md`; `operations/practices.md` and `deployment.md` name the check by its new name.
+
+## 9. As built (the repair of a round's file list: root only, the maintainer's decision of 2026-12-02)
+
+- **Root only:** `RoundImageCheckController.checkRound` takes `rolePermission(Set(User.ROOT_ROLE))`, as `checkAll`
+  (before: the round's contest's admins, `rolePermission(User.ADMIN_ROLES, derived = true)` and a contest check); a
+  refusal is the builder's 403, logged on `security.authz`; root gets the 404 page for a missing round. The job's
+  status, Cancel and Retry are root's too (`RoundImageCheckHandler.mayManage`; before, the contest's admins').
+- **Not on the round form:** its "Files and votes" section (heading, button, help icon, the job's status) and the job
+  passed to the form are gone. Root's button **Repair the round's file list** is at the bottom of Round info
+  (`RoundInfo.repair`, root only), a POST with the CSRF token and `RoundOrigin.fields(Info, filter)`, back to Round
+  info with the filter; the latest job's status or result under it (`snippets.imageCheckStatus`), the help icon
+  `image-check`.
+- **Names** (this replaces §8's): **Repair the round's file list**, root's **Repair every round's file list**; the job
+  "Repair of the round's file list (job N)" / "Repair of every round's file list (job N)" (`round.images.check.*`,
+  each of `queued`, `running`, `status`, `result` with an `.all` form, `views.ImageCheckSummary.key`); uk «Відновити
+  список файлів раунду», ru «Восстановить список файлов раунда», fr « Réparer la liste des fichiers du tour ».
+- Specs: `RoundImageCheckAuthorizationSpec` (root only; the contest's own admin, another contest's admin, an
+  organizer, a juror, an inactive membership and the signed out refused, nothing queued; the job's controls),
+  `RoundImageCheckResultPageSpec` (Round info, root only), `JobControlsReturnSpec`, `SeriesReachGuardSpec`,
+  `MessagesCompletenessSpec`. Guide: `round-create.md#a-image-check`, `rounds.md`, `root.md`, `admin-guide.md`,
+  `README.md`; `operations/practices.md`, `deployment.md`.

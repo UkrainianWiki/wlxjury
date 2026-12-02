@@ -9,11 +9,11 @@ import services.jobs.{Job, JobScheduler, NewJob}
 
 import javax.inject.Inject
 
-/** Queues `round_image_check` jobs ([[RoundImageCheckHandler]]): one round's, by an admin of
-  * its contest (checked in that contest, which may be another of the user's than the
-  * session's; the session stays as it is), or every round's and the criteria rates', by root.
-  * POSTs with the CSRF token (the forms' `csrfField`); a check already queued or running is
-  * not queued again (its dedupe key).
+/** Queues `round_image_check` jobs ([[RoundImageCheckHandler]]), the repair of a round's file list (`round_image`)
+  * from its votes: one round's, from its Round info page, or every round's and the criteria rates', from the Rounds
+  * page. Root only (the maintainer's decision of 2026-12-02: needed almost never, and an admin's button suggested the
+  * round's files were broken); a contest's admin whose round's counts look wrong asks root. POSTs with the CSRF token
+  * (the forms' `csrfField`); a repair already queued or running is not queued again (its dedupe key).
   */
 class RoundImageCheckController @Inject() (
     cc: ControllerComponents,
@@ -21,30 +21,29 @@ class RoundImageCheckController @Inject() (
     blocking: BlockingExecutionContext
 ) extends Secured(cc) {
 
-  /** "Check round images" on a round's edit page. */
+  /** "Repair the round's file list" on the round's Round info page: root only (another account's request is refused
+    * by the builder, logged on `security.authz`, before the round is looked up); a missing round is the 404 page. Back
+    * to the page that posted it (`from`, Round info by default) with the Rounds page's filter ([[RoundOrigin]]).
+    */
   def checkRound(id: Long): EssentialAction =
-    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
+    withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
       Round.findById(id) match {
         case None =>
           NotFound(views.html.errorPage(Some(user), "error.title", "error.round.not.found")(messagesApi.preferred(request), request))
-        case Some(round) if !contestPermission(User.ADMIN_ROLES, Some(round.contestId))(Secured.inContest(user, round.contestId)) =>
-          onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES))
         case Some(round) =>
-          // back to the round form as it was opened: the page that opened it and the Rounds page's filter, from
-          // the form action's query (RoundOrigin, round flow plan D3)
-          queue(RoundImageCheckHandler.roundJob(round.getId, round.contestId, user),
-            RoundOrigin.back(request).without(RoundOrigin.Form)
-              .addTo(routes.RoundController.editRound(Some(round.getId), round.contestId).url))
+          queue(RoundImageCheckHandler.roundJob(round.getId, round.contestId, user), all = false,
+            RoundOrigin.back(request).url(round, RoundOrigin.Info))
       }
     }
 
-  /** "Check every round's images" on the rounds page: root only. */
+  /** "Repair every round's file list" on the Rounds page: root only. */
   def checkAll(): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
-      queue(RoundImageCheckHandler.allJob(user), routes.RoundController.rounds(None).url)
+      queue(RoundImageCheckHandler.allJob(user), all = true, routes.RoundController.rounds(None).url)
     }
 
-  private def queue(job: NewJob, fallback: String)(implicit request: Request[AnyContent]): Result = {
+  /** Queues the job; its messages name one round's repair or every round's (`all`, the keys' `.all`). */
+  private def queue(job: NewJob, all: Boolean, fallback: String)(implicit request: Request[AnyContent]): Result = {
     val messages = messagesApi.preferred(request)
     val back = Redirect(
       Secured.safeLocalPath(request.body.asFormUrlEncoded.flatMap(_.get("returnTo")).flatMap(_.headOption))
@@ -52,9 +51,9 @@ class RoundImageCheckController @Inject() (
     db.scalikejdbc.WriteTx.write(implicit session => jobs.enqueue(job)) match {
       case Right(queued) =>
         jobs.started(queued.id)
-        back.flashing("success" -> messages("round.images.check.queued", queued.id))
+        back.flashing("success" -> messages(views.ImageCheckSummary.key("round.images.check.queued", all), queued.id))
       case Left(active: Job) =>
-        back.flashing("error" -> messages("round.images.check.running", active.id))
+        back.flashing("error" -> messages(views.ImageCheckSummary.key("round.images.check.running", all), active.id))
     }
   }
 }
