@@ -118,8 +118,8 @@ through (the name, the directions, the coordinator note, the deadline and the ot
 its **Distribute new files** and pasted list of files are refused, the form saying the round is
 saved and its new files weren't distributed. The round form and the review page say so in place of
 **Edit source and filters…**, with the job's number and reference. If a Retry can't finish it, give those to the tool's
-administrators. If a Retry is no
-longer possible (the round's source or settings changed since), **root** can **Abandon** the change
+administrators. <a id="a-abandon-change"></a>If a Retry is no
+longer possible (the round's source or settings changed since), **root** can **Abandon the change**
 on the Rounds page, with a reason: the change stays partly applied, the files it removed stay
 disqualified with their votes aside, and the round's files can be changed again.
 

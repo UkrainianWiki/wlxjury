@@ -15,7 +15,8 @@ accounts are created by contest admins.
 <a id="a-roles"></a>
 ## Roles
 
-A role belongs to a membership: one account, one contest.
+A role belongs to a membership: one account, one contest. A member's **Role** is chosen when they
+are added on the users page, and changed on their **Edit user** page.
 
 | Role | What it can do |
 |---|---|

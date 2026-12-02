@@ -13,13 +13,13 @@
   30 days. A grant root revoked can be given again by root only. When root un-retires a series,
   its series admins come back marked **to confirm**: they have no access until root presses
   **Confirm** beside each (one added by a series admin who is still to confirm waits for them).
-- Manage **series** on **Series** (the **Manage series** link beside the **Series** menu on **Contests**):
+- <a id="a-manage-series"></a>Manage **series** on **Series** (the **Manage series** link beside the **Series** menu on **Contests**):
   - **create** a series with its name, type (`wlm`, `wle`, or the word after "Wiki Loves" in
-    lower case, such as `folklore`; empty for any type), country and campaign; **rename** it
-    (two live series can't share a name); **retire** it
+    lower case, such as `folklore`; empty for any type), country and campaign; <a id="a-series-rename"></a>**rename** it
+    (two live series can't share a name); <a id="a-series-retire"></a>**retire** it
     (its contests stay live and show under **Other contests**; nothing new goes into it) and
     un-retire it;
-  - **assign contests in bulk:** **Assignment proposals** groups the live contests in no series
+  - <a id="a-series-assign"></a>**assign contests in bulk:** **Assignment proposals** groups the live contests in no series
     by type and country across years, and offers an existing series of that type and country
     first; a type the tool doesn't know otherwise ("Wiki Loves Folklore") groups by the word after
     "Wiki Loves". Tick the proposals to assign and untick contests to leave out; one confirmation
@@ -31,19 +31,19 @@
     country, two live contests of one type, country and year, a year the series already has, and a
     contest the **reuse check** flags (with the kinds of signs it found). The page reads every
     unassigned contest's rounds and files, so it takes a few seconds;
-  - **one contest at a time:** the contest's **Series and status** page (the **Series** column on
+  - <a id="a-contest-series"></a>**one contest at a time:** the contest's **Series and status** page (the **Series** column on
     **Contests**) assigns it, moves it to another series or takes it out. A series holds one live
     contest per year, and a contest the tool reads as of another type or country than the series is
     refused. A contest whose type or country it can't read ("USA", a name in another language) may
     be assigned, and its change log says so. The page shows the reuse check and the change log;
-  - the **reuse check** looks for signs that a contest was reused for another year or country: an
+  - <a id="a-reuse-check"></a>the **reuse check** looks for signs that a contest was reused for another year or country: an
     import source or files source naming another contest, a round filtered by another contest's
     category, a round with at least 5 files, and at least 2 % of its files, in another contest's or
     country's categories, and rounds of several countries in a national contest. Rounds created
     far apart are shown beside these, never a sign alone. Such a contest is never proposed for a
     series. On **Contests** the **Reused** badge reads the sources and rounds only, not the rounds'
     files: the contest's **Series and status** page shows every sign.
-- **Retire a contest**, and un-retire it, on its **Series and status** page: its members can't
+- <a id="a-contest-retire"></a>**Retire a contest**, and un-retire it, on its **Series and status** page: its members can't
   open it any more and menus and lists leave it out (**Status** on **Contests** shows the retired
   ones); its data stays; root still opens and can change it. A contest with a round open or
   paused can't be retired (stop the round first), nor one with a round being created or reviewed,
@@ -62,7 +62,7 @@
   shared with another root. With every menu on **All** the page also lists the accounts in no
   contest. Root accounts are listed only under **All**, unless they are also a member of a
   contest with a role there: root is not a role of a contest.
-- Make an account root: tick **Root (every contest)** on its **Edit user** page. An account that
+- <a id="a-make-root"></a>Make an account root: tick **Root (every contest)** on its **Edit user** page. An account that
   has a password but no verified email can't be made root; an invitee who hasn't set a password
   yet can. A new account can't be made root when it is added: add the person, and tick it once
   they have accepted the invitation. Root can't change their own root, and the last root can't

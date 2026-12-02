@@ -30,7 +30,7 @@ under the table recalls which roles make the person's own photos conflicts of in
 
 <img src="images/admin-add-person.png" alt="The add row at the bottom of the users table, with the text about the roles and the Send an invitation email checkbox under it" width="1280">
 
-- **Send an invitation email**, under the table, is unticked by default: nothing is mailed. The
+- <a id="a-send-invitation"></a>**Send an invitation email**, under the table, is unticked by default: nothing is mailed. The
   person then gets in with a [link to share](invitations.md#a-share-link) that you pass on, or a password you
   [set for them](signing-in.md#a-passwords); the envelope button next to them sends the invitation later. Tick
   it to mail the invitation (and, to someone who already has an account, the contest's greeting).
