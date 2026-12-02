@@ -71,12 +71,26 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   file instead of typed lines: up to 100,000 rows that name a file, in a file of at most 10 MB (100,000
   rows of file name and file_id are about 7 MB). The file is one of:
 
-  - a table whose first row names its columns: a **filename** column (or **img_name**), with the file
-    name with or without `File:`, a Commons link too, and optionally **file_id**, the file's Commons
-    page id. Other columns are ignored. Columns are separated by commas, semicolons or tabs; quoted
-    cells may hold those, quotes and line breaks. The round's export (see
-    [The round's files as CSV](results.md#o-round-entries)) is such a file;
-  - one file name or Commons link per line, with no header row, as typed in the box.
+  - one file name or Commons link per line, with no header row, as typed in the box (a name may hold
+    a comma);
+  - a table, with or without a header row: the tool finds the column of file names by what it holds,
+    whatever its name. Among the first 200 rows, the column most of whose cells name a file (a name
+    ending in an extension such as `.jpg`, a name with `File:`, or a Commons link) is the list; the
+    first row is a header if its cell in that column names no file. A column named **file_id** in the
+    header, the file's Commons page id, is read too; other columns are ignored. A column named
+    **filename** (or **img_name**) is the list whatever it holds. Columns are separated by commas,
+    semicolons or tabs; quoted cells may hold those, quotes and line breaks. The round's export (see
+    [The round's files as CSV](results.md#o-round-entries)) is such a file.
+
+  For example, both of these give the list `Castle.jpg`, `File:Tower.png`:
+
+  ```
+  Castle.jpg                      photo,author,year
+  File:Tower.png                  Castle.jpg,Anna,2024
+                                  File:Tower.png,Petro,2025
+  ```
+
+  A file none of whose columns names files, mostly, is refused.
 
   Save it as UTF-8: in Excel, **Save as** and choose **CSV UTF-8** (a plain "CSV" from a Cyrillic Excel
   is Windows-1251); a file in another encoding is refused, with that advice, rather than read wrongly. A

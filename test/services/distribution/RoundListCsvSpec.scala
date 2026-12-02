@@ -76,10 +76,42 @@ class RoundListCsvSpec extends Specification {
         (lines(Csv.uploadRow(Seq("filename")) + names.map(n => Csv.uploadRow(Seq(n))).mkString).map(_._2) === names)
     }
 
-    "refuse a header with only file_id, and a first row of columns without filename" in {
+    "refuse a header with only file_id, and columns none of which holds file names" in {
       (refused(utf8("file_id\n101\n")) must beSome(RoundListCsv.NoNameKey)) and
-        (refused(utf8("title,author\nA.jpg,X\n")) must beSome(RoundListCsv.NoColumnKey)) and
-        (refused(utf8("title;author\nA.jpg;X\n")) must beSome(RoundListCsv.NoColumnKey))
+        (refused(utf8("title,author\nCastle,X\nTower,Y\n")) must beSome(RoundListCsv.NoColumnKey)) and
+        (refused(utf8("title;author\nCastle;X\n")) must beSome(RoundListCsv.NoColumnKey)) and
+        // file_id named, but no column of names: the names are not guessed from the ids
+        (refused(utf8("file_id,author\n101,X\n")) must beSome(RoundListCsv.NoNameKey))
+    }
+  }
+
+  "an uploaded CSV whose columns are named otherwise, or not at all [2026-12-02]" should {
+
+    "find the column of file names by what it holds, the header row skipped, numbered as the file's rows" in {
+      (lines("title,author\nA.jpg,X\nFile:B b.jpg,Y\n") === Seq((2, "A.jpg", None), (3, "File:B b.jpg", None))) and
+        (lines("author;Image\nX;A.jpg\n\nY;C.png\n") === Seq((2, "A.jpg", None), (4, "C.png", None))) and
+        // a link to the file's page or to the file itself (full size, a thumbnail), and wiki markup, count too
+        (lines("n,link\n1,https://commons.wikimedia.org/wiki/File:A.jpg\n" +
+          "2,https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/B.jpg/800px-B.jpg\n" +
+          "3,https://upload.wikimedia.org/wikipedia/commons/c/cd/C.jpg\n4,[[File:D.jpg|thumb]]\n").map(_._1) === Seq(2, 3, 4, 5))
+    }
+
+    "find a column of names with a localised namespace, or none" in {
+      lines("назва,автор\nФайл:Замок.jpg,X\nВежа.jpg,Y\n").map(_._2) === Seq("Файл:Замок.jpg", "Вежа.jpg")
+    }
+
+    "read a file without a header row: its first row is a file, not a header" in {
+      lines("A.jpg,X,2024\nB.jpg,Y,2025\n") === Seq((1, "A.jpg", None), (2, "B.jpg", None))
+    }
+
+    "keep a file_id column the header names, and a column most of whose cells are files" in {
+      (lines("photo,file_id\nA.jpg,101\nB.jpg,102\n") === Seq((2, "A.jpg", Some(Some(101L))), (3, "B.jpg", Some(Some(102L))))) and
+        // a column of notes with one file name in it loses to the column of files
+        (lines("note,photo\nsee A.jpg,A.jpg\nok,B.jpg\nok,C.jpg\n").map(_._2) === Seq("A.jpg", "B.jpg", "C.jpg"))
+    }
+
+    "still read one name per line as a list: a name with a comma stays whole" in {
+      lines("File:Kyiv, Ukraine.jpg\nFile:Lviv, Ukraine.jpg\n").map(_._2) === Seq("File:Kyiv, Ukraine.jpg", "File:Lviv, Ukraine.jpg")
     }
 
     "refuse a quote that doesn't close, naming its row, never with the parser's text" in {

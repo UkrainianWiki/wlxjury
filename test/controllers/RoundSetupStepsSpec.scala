@@ -390,6 +390,28 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "the review page while its files are searched [2026-12-02]" should {
+
+    "show no files of before, nor their pager, only that the search runs" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        def draft(name: String) = roundDao.create(Round(None, 0, Some(name), contest.getId, active = false,
+          distributing = true, status = Some(Round.Status.Draft)))
+        val searching = draft("Searching")
+        scalikejdbc.DB.autoCommit { implicit s =>
+          services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+            Some(RoundDistributionHandler.SubjectType), searching.id, Some(RoundDistributionHandler.dedupeKey(searching.getId)),
+            params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)), owner = Some("spec"))
+        }
+        val idle = draft("Idle")
+        val busy = page(app, "admin@example.com", s"/admin/rounds/${searching.getId}/review")
+        val quiet = page(app, "admin@example.com", s"/admin/rounds/${idle.getId}/review")
+        (busy.select("#round-review-searching[role=status]").size === 1) and (busy.select("#gallery").size === 0) and
+          (quiet.select("#round-review-searching").size === 0) and (quiet.select("#gallery").size === 1)
+      }
+    }
+  }
+
   "the matching files' heading" should {
 
     "say N by its plural form, true also when N exceeds the contest's files" in {

@@ -7,12 +7,47 @@
    the list) instead of the form dropping it without a word; a chosen CSV file likewise. The round's saved list, which a re-apply
    form shows in the box, is posted the same way; the server takes it as the saved list and saves the
    other source, so the rule is the server's alone, with or without this script. A panel showing an
-   error stays enabled, as it stays shown. */
+   error stays enabled, as it stays shown.
+   The category's box (Filters' "Only files in category", #category-first) moves into the chosen category
+   choice's panel ([data-category-slot]), labelled and helped as the slot says, and back under Filters for
+   any other choice, its typed value and its suggestions kept; the panel's hint where to type it
+   ([data-category-where], for a page without this script) is then hidden (the maintainer, 2026-12-02). */
 function initRoundSource(doc) {
     var fieldset = doc.getElementById('sourceMode_field');
     if (!fieldset) return;
     var radios = fieldset.querySelectorAll('input[type="radio"][name="sourceMode"]');
+    var box = doc.getElementById('category-first');
+    var home = null, label = null, help = null, homeLabel = '', homeHelp = '';
+    if (box) {
+        home = doc.createComment('category-first');
+        box.parentNode.insertBefore(home, box);
+        label = box.querySelector('label > span');
+        help = box.querySelector('.form-text');
+        homeLabel = label ? label.textContent : '';
+        homeHelp = help ? help.textContent : '';
+    }
+    function placeCategory() {
+        if (!box) return;
+        var slot = null;
+        Array.prototype.forEach.call(radios, function (radio) {
+            var panel = doc.getElementById('source-panel-' + radio.value);
+            if (radio.checked && panel) slot = panel.querySelector('[data-category-slot]');
+        });
+        if (slot) {
+            if (box.parentNode !== slot) slot.appendChild(box);
+            if (label && slot.getAttribute('data-category-label')) label.textContent = slot.getAttribute('data-category-label');
+            if (help && slot.getAttribute('data-category-help')) help.textContent = slot.getAttribute('data-category-help');
+        } else if (box.previousSibling !== home) {
+            home.parentNode.insertBefore(box, home.nextSibling);
+            if (label) label.textContent = homeLabel;
+            if (help) help.textContent = homeHelp;
+        }
+        Array.prototype.forEach.call(fieldset.querySelectorAll('[data-category-where]'), function (hint) {
+            hint.hidden = true;
+        });
+    }
     function update() {
+        placeCategory();
         Array.prototype.forEach.call(radios, function (radio) {
             var panel = doc.getElementById('source-panel-' + radio.value);
             if (!panel) return;

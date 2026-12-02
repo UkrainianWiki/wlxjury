@@ -64,6 +64,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         val last = math.max(1, (count + Pager.pageSize - 1) / Pager.pageSize)
         val pager = Pager(math.min(math.max(1, page), last), count)
         val lines = RoundSourceSnapshot.linesPage(id, filter, pager.pageSize, pager.offset)
+        // All lines' count on its tab (the maintainer, 2026-12-02: without it, a page of lines read as the whole list)
+        val total = if (filter == RoundSourceSnapshot.Show.All) count else RoundSourceSnapshot.lineCount(id, RoundSourceSnapshot.Show.All)
         // the round's current version, or the version it shows while a newer Commons category reading isn't done
         // (R6b, decided 2026-11-30), or the proposed one itself (never current)
         val summary =
@@ -73,7 +75,7 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
             // a retained or older version: its own mode and counts (its Commons category title and help kept)
             .orElse(RoundSourceSnapshot.summaryOf(id, own = true))
         Secured.switchingContest(sessionUser, user)(
-          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob)))
+          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob, total)))
     }
   })
 

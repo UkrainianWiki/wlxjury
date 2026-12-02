@@ -107,3 +107,63 @@ test('a file field with no file chosen is disabled with its panel', () => {
     choose('all');
     expect(el('sourceFile').disabled).toBe(true);
 });
+
+/** The two category choices with their slots, and Filters' category box, as sourceChoice and imageFiltering render them. */
+function renderWithCategory(checked) {
+    const slot = (help) => `<p class="form-text" data-category-where>Enter the category in Only files in category, under Filters.</p>
+        <div data-category-slot data-category-label="Category" data-category-help="${help}"></div>`;
+    const choice = (mode, panel) => `
+        <div class="form-check round-source-choice">
+            <input class="form-check-input" type="radio" name="sourceMode" id="source-mode-${mode}" value="${mode}"${mode === checked ? ' checked' : ''}>
+            <label class="form-check-label" for="source-mode-${mode}">${mode}</label>
+            ${panel}
+        </div>`;
+    document.body.innerHTML = `
+        <fieldset id="sourceMode_field">
+            ${choice('all', '')}
+            ${choice('category', `<div class="round-source-panel" id="source-panel-category">${slot('Contest files in it.')}</div>`)}
+            ${choice('commons_category', `<div class="round-source-panel" id="source-panel-commons_category">${slot('Its files on Commons.')}</div>`)}
+        </fieldset>
+        <section id="filters">
+            <div id="before-category"></div>
+            <div id="category-first"><div class="row mb-3" id="source_field">
+                <label for="source"><span>Only files in category</span></label>
+                <input type="text" id="source" name="source" data-category-suggest="category">
+                <div class="form-text" id="source_help">Files of the contest that are directly in this category.</div>
+            </div></div>
+            <div id="category-second"></div>
+        </section>`;
+}
+
+test('the category box moves into the chosen category panel as "Category", and back under Filters, its value kept', () => {
+    renderWithCategory('category');
+    initRoundSource(document);
+    const box = el('category-first');
+    expect(el('source-panel-category').contains(box)).toBe(true);
+    expect(box.querySelector('label > span').textContent).toBe('Category');
+    expect(el('source_help').textContent).toBe('Contest files in it.');
+    // the hints for a page without the script are hidden
+    document.querySelectorAll('[data-category-where]').forEach((hint) => expect(hint.hidden).toBe(true));
+    el('source').value = 'Castles';
+    choose('commons_category');
+    expect(el('source-panel-commons_category').contains(box)).toBe(true);
+    expect(el('source_help').textContent).toBe('Its files on Commons.');
+    expect(el('source').value).toBe('Castles');
+    expect(el('source').disabled).toBe(false);
+    // another source: back in its place under Filters, between its neighbours, with its own label and help
+    choose('all');
+    expect(el('filters').contains(box)).toBe(true);
+    expect(box.previousElementSibling.id).toBe('before-category');
+    expect(box.nextElementSibling.id).toBe('category-second');
+    expect(box.querySelector('label > span').textContent).toBe('Only files in category');
+    expect(el('source_help').textContent).toBe('Files of the contest that are directly in this category.');
+    expect(el('source').value).toBe('Castles');
+    expect(el('source').disabled).toBe(false);
+});
+
+test('with no category choice taken, the category box stays under Filters', () => {
+    renderWithCategory('all');
+    initRoundSource(document);
+    expect(el('filters').contains(el('category-first'))).toBe(true);
+    expect(el('category-first').querySelector('label > span').textContent).toBe('Only files in category');
+});

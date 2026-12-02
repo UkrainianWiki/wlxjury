@@ -3,7 +3,7 @@
 @import org.intracer.wmua.Image
 @import services.distribution.RoundSourceSnapshot
 @(user: User, round: Round, sourceId: Long, pager: Pager, lines: Seq[RoundSourceSnapshot.Line], show: String,
-  summary: Option[RoundSourceSnapshot.Summary], previewJob: Option[Long] = None)(implicit messages: Messages, request: RequestHeader)
+  summary: Option[RoundSourceSnapshot.Summary], previewJob: Option[Long] = None, total: Long = 0L)(implicit messages: Messages, request: RequestHeader)
 
 @* A round's list source, read only (RoundSourceController.browse): its lines with what the round's fill
    found for each, paged; all of them or those of one status, each status tab with its count. A source
@@ -15,10 +15,10 @@
         case RoundSourceSnapshot.Show.NotFoundLines => Some(s.notFound)
         case RoundSourceSnapshot.Show.SkippedLines  => Some(s.skipped)
         case _                                    => None
-    })
+    }).map(_.toLong).orElse(Option.when(filter == RoundSourceSnapshot.Show.All)(total))
 }
 @mainAdmin("round.source.checked", user, contestId = Some(round.contestId),
-    pager = pagerNav(pager, page => routes.RoundSourceController.browse(sourceId, page, show).url)) {
+    pager = pagerNav(pager, page => routes.RoundSourceController.browse(sourceId, page, show).url), stickyBar = true) {
     @* R6b: a Commons category's files are its lines *@
     @if(summary.exists(_.mode.contains(RoundSourceSnapshot.CommonsCategory))) {
         <h1 class="h4">@Messages("round.source.page.title.commons_category", round.number, round.description) @snippets.helpLink("commons-category")</h1>
@@ -47,6 +47,9 @@
         </li>
     }
     </ul>
+    @* what the Line column counts: an uploaded file's rows start at 2 (its header is row 1), the pager counts the
+       page's lines (the maintainer, 2026-12-02) *@
+    <p class="form-text mt-0" id="round-source-line-help">@Messages("round.source.line.help")</p>
     <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-source-caption">
     <table class="table" id="round-source-lines">
         <caption id="round-source-caption">@Messages("round.source.lines")</caption>
