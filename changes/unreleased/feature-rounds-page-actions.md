@@ -21,3 +21,4 @@ section: Fixes
 - Contest files: the upload period's timezone is chosen from a searchable list; date fields are as wide as a date (#294).
 - Round info: how many files the round has, with a link to Round files (#294).
 - Round form: leaving it untouched no longer asks about unsaved changes; choosing to leave drops them instead of restoring them later (#294).
+- Conflicts page: a file disqualified for another reason no longer reads "No longer a conflict of interest" (#294).
