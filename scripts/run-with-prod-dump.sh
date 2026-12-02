@@ -252,6 +252,8 @@ ensure_local_root_cnf() {
 }
 
 # ── Cleanup on exit ────────────────────────────────────────────────────────────
+# called by `trap cleanup EXIT` below, which shellcheck doesn't follow inside the script's { ...; exit; } block
+# shellcheck disable=SC2329
 cleanup() {
   local exit_code=$?
   remove_secrets
