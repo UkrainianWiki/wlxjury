@@ -173,7 +173,8 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val html = contentAsString(page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?contestId=${a.getId}"))
         val newForm = Jsoup.parse(html)
         newForm.select("input[name^=criteria][name!=criteriaShown]").asScala.map(_.attr("value")).toSeq === Seq("9", "6")
-        newForm.select("input#rates").attr("value") === "10"
+        (newForm.select("input#voteType[type=hidden]").attr("value") === "rated") and
+          (newForm.select("input#maxRate[type=hidden]").attr("value") === "10")
         newForm.select("select[name^=criteria]").size === 0
 
         // the latest round without criteria: none prefilled

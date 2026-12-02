@@ -80,12 +80,15 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
     base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
   }
 
-  /** An existing round's fields, with `extra` replacing or adding. */
+  /** An existing round's fields, its rating as the page posts it (the vote type and a rating's maximum), with `extra`
+    * replacing or adding; an older page's `rates` in `extra` replaces both.
+    */
   private def edit(r: Round, extra: (String, String)*): Seq[(String, String)] = {
     val base = Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> r.name.getOrElse(""),
-      "contest" -> r.contestId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> r.rates.id.toString,
-      "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all")
-    base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
+      "contest" -> r.contestId.toString, "roles" -> "jury", "distribution" -> "0",
+      "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all") ++ controllers.RatingChoice.fields(r.rates.id).toSeq
+    val rating = if (extra.exists(_._1 == "rates")) Set("voteType", "maxRate") else Set.empty[String]
+    base.filterNot(f => extra.exists(_._1 == f._1) || rating(f._1)) ++ extra
   }
 
   private def token() = java.util.UUID.randomUUID().toString
@@ -326,10 +329,12 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val jurors = User.findByContest(contest.getId).filter(_.email.startsWith("juror")).sortBy(_.email)
         val round = roundDao.findById(TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("Open"), contest.getId, active = true), jurors.take(2).flatMap(_.id)).getId).get
-        val refused = save(app, "admin@example.com", edit(round, "rates" -> "x"): _*)
+        val refused = save(app, "admin@example.com", edit(round, "voteType" -> "x"): _*)
         val options = doc(refused).select("select#jurors option").asScala.map(_.attr("value")).toSet
         (status(refused) === BAD_REQUEST) and (options === jurors.take(2).map(_.getId.toString).toSet) and
-          (summary(doc(save(app, "admin@example.com", edit(round, "rates" -> "x"): _*))).map(_._1) === Seq("#rates_field"))
+          (summary(doc(save(app, "admin@example.com", edit(round, "voteType" -> "x"): _*))).map(_._1) === Seq("#voteType_field")) and
+          // an older page's rates that is no rating: said at the vote type
+          (summary(doc(save(app, "admin@example.com", edit(round, "rates" -> "2"): _*))).map(_._1) === Seq("#voteType_field"))
       }
     }
   }
@@ -710,19 +715,19 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val contest = setUp()
         val round = inReview(contest)
         val formUrl = s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"
-        val editable = doc(get(app, "admin@example.com", formUrl)).select("select#rates[disabled]").size
-        val saved = save(app, "admin@example.com", edit(round, "rates" -> "5"): _*)
+        val editable = doc(get(app, "admin@example.com", formUrl)).select("select#voteType[disabled], input#maxRate[readonly]").size
+        val saved = save(app, "admin@example.com", edit(round, "voteType" -> "rated", "maxRate" -> "5"): _*)
         val savedStatus = status(saved)
         val ratesAfterSave = Round.findById(round.getId).get.rates.id
-        val reapplied = save(app, "admin@example.com", edit(Round.findById(round.getId).get, "rates" -> "0", "reapply" -> "true"): _*)
+        val reapplied = save(app, "admin@example.com", edit(Round.findById(round.getId).get, "voteType" -> "comments", "reapply" -> "true"): _*)
         val reappliedStatus = status(reapplied)
         val ratesAfterReapply = Round.findById(round.getId).get.rates.id
         // distributed: locked, a posted other rating ignored
         val juror = User.findByEmail("juror1@example.com").head
         TestRoundServices.roundService().distributeReviewed(round.getId, admin.id, jurors = Some(Seq(juror.getId)))
         val distributed = Round.findById(round.getId).get
-        val locked = doc(get(app, "admin@example.com", formUrl)).select("select#rates[disabled]").size
-        status(save(app, "admin@example.com", edit(distributed, "rates" -> "1"): _*)) must_== SEE_OTHER
+        val locked = doc(get(app, "admin@example.com", formUrl)).select("select#voteType[disabled]").size
+        status(save(app, "admin@example.com", edit(distributed, "voteType" -> "binary"): _*)) must_== SEE_OTHER
         (editable === 0) and (savedStatus === SEE_OTHER) and (ratesAfterSave === 5) and
           (reappliedStatus === SEE_OTHER) and (ratesAfterReapply === 0) and
           (distributed.openToJurors must beTrue) and (locked === 1) and (Round.findById(round.getId).get.rates.id === 0)
@@ -742,13 +747,13 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val older = criteriaRound("Older")
         val reapplied = criteriaRound("Reapplied")
         // the page's script hides the criteria selects: not sent, the hidden criteriaShown is
-        val bySelects = save(app, "admin@example.com", edit(scripted, "rates" -> "1", "criteriaShown" -> "true"): _*)
+        val bySelects = save(app, "admin@example.com", edit(scripted, "voteType" -> "binary", "criteriaShown" -> "true"): _*)
         val bySelectsStatus = status(bySelects)
         // an older page or no script: the criteria posted unchanged
         val unchanged = save(app, "admin@example.com", edit(older, "rates" -> "1", "criteriaShown" -> "true",
           "criteria[0]" -> a.toString, "criteria[1]" -> b.toString): _*)
         val unchangedStatus = status(unchanged)
-        val reapply = save(app, "admin@example.com", edit(reapplied, "rates" -> "1", "criteriaShown" -> "true",
+        val reapply = save(app, "admin@example.com", edit(reapplied, "voteType" -> "binary", "criteriaShown" -> "true",
           "reapply" -> "true"): _*)
         val reapplyStatus = status(reapply)
         (bySelectsStatus === SEE_OTHER) and (unchangedStatus === SEE_OTHER) and (reapplyStatus === SEE_OTHER) and
@@ -764,9 +769,127 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val round = inReview(contest)
         roundDao.create(Round(None, 2, Some("Later"), contest.getId, previous = Some(round.getId.toString)))
         val formUrl = s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"
-        val locked = doc(get(app, "admin@example.com", formUrl)).select("select#rates[disabled]").size
-        status(save(app, "admin@example.com", edit(round, "rates" -> "5"): _*)) must_== SEE_OTHER
-        (locked === 1) and (Round.findById(round.getId).get.rates.id === round.rates.id)
+        val locked = doc(get(app, "admin@example.com", formUrl)).select("select#voteType[disabled]").size
+        status(save(app, "admin@example.com", edit(round, "voteType" -> "rated", "maxRate" -> "5"): _*)) must_== SEE_OTHER
+        // an older page's rates with "Re-apply filters": ignored too
+        val legacyReapply = status(save(app, "admin@example.com", edit(round, "rates" -> "5", "reapply" -> "true"): _*))
+        (locked === 1) and (Seq(SEE_OTHER, BAD_REQUEST) must contain(legacyReapply)) and
+          (Round.findById(round.getId).get.rates.id === round.rates.id)
+      }
+    }
+
+    "show a locked rating read only, its stored values posted, and keep it when another is posted (2026-12-01)" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest, Round(None, 0, Some("Rated"), contest.getId, active = true, rates = Round.ratesById(7)))
+        roundDao.create(Round(None, 2, Some("Later"), contest.getId, previous = Some(round.getId.toString)))
+        val page = doc(get(app, "admin@example.com", s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"))
+        val max = page.select("input#maxRate")
+        val other = save(app, "admin@example.com", edit(round, "voteType" -> "rated", "maxRate" -> "12"): _*)
+        (page.select("select#voteType[disabled] option[selected]").attr("value") === "rated") and
+          (page.select("input[type=hidden][name=voteType]").asScala.map(_.attr("value")).toSeq === Seq("rated")) and
+          (max.attr("value") === "7") and (max.hasAttr("readonly") must beTrue) and (max.hasAttr("disabled") must beFalse) and
+          (max.hasClass("wlx-locked") must beTrue) and
+          (page.select("#voteType_help").text === "The vote type and the highest rate can’t change: round 2 takes this round’s files.") and
+          (status(other) === SEE_OTHER) and (Round.findById(round.getId).get.rates.id === 7)
+      }
+    }
+
+    "save each vote type and maximum while the round is being set up (2026-12-01)" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest)
+        def saved(fields: (String, String)*): Int = {
+          status(save(app, "admin@example.com", edit(Round.findById(round.getId).get, fields: _*): _*)) must_== SEE_OTHER
+          Round.findById(round.getId).get.rates.id
+        }
+        (saved("voteType" -> "rated", "maxRate" -> "3") === 3) and (saved("voteType" -> "rated", "maxRate" -> "20") === 20) and
+          (saved("voteType" -> "comments", "maxRate" -> "20") === 0) and (saved("voteType" -> "binary") === 1) and
+          // an older page's rates
+          (saved("rates" -> "10") === 10)
+      }
+    }
+
+    "show an older page's rates in the vote type and the box when its save is refused for another reason" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest)
+        // refused for its score threshold: the rating as posted, in the two controls
+        val other = doc(save(app, "admin@example.com", edit(round, "rates" -> "7", "minAvgRate" -> "x"): _*))
+        // refused for its rates, which is no rating: said at the vote type, which is marked invalid
+        val bad = doc(save(app, "admin@example.com", edit(round, "rates" -> "2"): _*))
+        (other.select("select#voteType option[selected]").attr("value") === "rated") and
+          (other.select("input#maxRate").attr("value") === "7") and
+          (bad.select("select#voteType").attr("aria-invalid") === "true") and
+          (bad.select("select#voteType").attr("aria-describedby").split(" ").toSeq must contain("voteType_error_0")) and
+          (bad.select("#voteType_error_0").text === "Invalid value") and
+          (Round.findById(round.getId).get.rates === round.rates)
+      }
+    }
+
+    "prefill the box with 5, or the largest highest rate of the rated previous rounds (2026-12-01)" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val ten = roundDao.create(Round(None, 1, Some("Ten"), contest.getId, rates = Round.ratesById(10)))
+        val three = roundDao.create(Round(None, 2, Some("Three"), contest.getId, rates = Round.ratesById(3)))
+        val yesNo = roundDao.create(Round(None, 3, Some("Yes/no"), contest.getId, rates = Round.binaryRound))
+        val round = inReview(contest)
+        def page(previous: Seq[Round]) = {
+          scalikejdbc.DB.localTx { implicit s =>
+            Round.updateFilters(round.getId, Round.findById(round.getId).get.copy(
+              previous = Option.when(previous.nonEmpty)(previous.map(_.getId).mkString(","))))
+          }
+          doc(get(app, "admin@example.com", s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"))
+        }
+        def box(previous: Seq[Round]) = {
+          val max = page(previous).select("input#maxRate")
+          (max.attr("value"), max.hasAttr("data-prefilled"), max.attr("data-prefill"))
+        }
+        val map = play.api.libs.json.Json.parse(page(Nil).select("input#maxRate").attr("data-previous-max"))
+        (box(Seq(ten)) === (("10", true, "10"))) and (box(Seq(three)) === (("5", true, "5"))) and
+          (box(Seq(yesNo)) === (("5", true, "5"))) and (box(Nil) === (("5", true, "5"))) and
+          (box(Seq(three, ten, yesNo)) === (("10", true, "10"))) and
+          (map === play.api.libs.json.Json.obj(ten.getId.toString -> 10, three.getId.toString -> 3)) and
+          (page(Nil).select("input#maxRate").attr("data-default-max") === "5")
+      }
+    }
+
+    "refuse a locked rating's change with its reason, then \"Nothing was saved.\" (2026-12-01)" in {
+      testDbApp { implicit app =>
+        implicit val messages: play.api.i18n.Messages =
+          app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        (RoundEditState.refusalText(RoundController.RatesLockedKey, Seq(RoundEditState.RatesLockedTakenKey, "2")) ===
+          "The vote type and the highest rate can’t change: round 2 takes this round’s files. Nothing was saved.") and
+          (RoundEditState.refusalText(RoundController.RatesLockedKey, Seq(RoundEditState.RatesLockedDistributedKey)) ===
+            "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round. Nothing was saved.") and
+          // another refusal: its own arguments
+          (RoundEditState.refusalText("round.distribute.running", Seq("4")) === messages("round.distribute.running", "4"))
+      }
+    }
+
+    "refuse a rating without a maximum or outside 3 to 20, said at the box, the round unchanged (2026-12-01)" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val round = inReview(contest)
+        forall(Seq(Seq("voteType" -> "rated"), Seq("voteType" -> "rated", "maxRate" -> "2"),
+            Seq("voteType" -> "rated", "maxRate" -> "21"), Seq("voteType" -> "rated", "maxRate" -> "abc"))) { fields =>
+          val refused = save(app, "admin@example.com", edit(round, fields: _*): _*)
+          val page = doc(refused)
+          val max = page.select("input#maxRate")
+          val error = if (fields.exists(_._1 == "maxRate")) "The highest rate must be a whole number from 3 to 20."
+            else "Enter the highest rate of the rating, a number from 3 to 20."
+          (status(refused) === BAD_REQUEST) and (summary(page).map(_._1) === Seq("#maxRate_field")) and
+            (summary(page).map(_._2).mkString must contain(error)) and
+            (page.select("#maxRate_error_0").text === error) and
+            (max.attr("aria-describedby").split(" ").toSeq must contain("maxRate_help", "maxRate_error_0")) and
+            (max.attr("aria-invalid") === "true") and
+            // no prefill for the script to put into the refused box, nor marked prefilled
+            (max.hasAttr("data-prefill") must beFalse) and (max.hasAttr("data-prefilled") must beFalse) and
+            // the posted vote type and maximum shown again
+            (page.select("select#voteType option[selected]").attr("value") === "rated") and
+            (max.attr("value") === fields.collectFirst { case ("maxRate", v) => v }.getOrElse("")) and
+            (Round.findById(round.getId).get.rates === round.rates)
+        }
       }
     }
   }

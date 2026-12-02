@@ -50,9 +50,10 @@ class RoundEditStateSpec extends Specification {
     }
 
     "lock its rating type when a later round takes its files" in {
-      val s = saved(inReview).copy(reapply = true, takenFrom = true)
+      val s = saved(inReview).copy(reapply = true, takenFrom = true,
+        ratesFacts = OnDemand.now(RoundEditState.RatesFacts(takenBy = Some(3L))))
       (s.filters must_== Editable) and (s.ratesEditable must beFalse) and
-        (s.rates must_== Locked(RoundEditState.RatesLockedHelpKey)) and
+        (s.rates must_== Locked(RoundEditState.RatesLockedTakenKey, Seq("3"))) and
         (s.unratedRound must beTrue) // a yes/no round whose rating can't change: no criteria, no worst mark
     }
 
@@ -67,11 +68,37 @@ class RoundEditStateSpec extends Specification {
       val s = saved(inReview)
       (s.filters must_== Locked(RoundEditState.FiltersLockedKey)) and
         (s.uploadDates must_== Locked(RoundEditState.UploadLockedKey)) and
-        (s.rates must_== Locked(RoundEditState.RatesLockedHelpKey)) and (s.distributed must beFalse)
+        (s.rates must_== Locked(RoundEditState.RatesLockedSetupKey)) and (s.distributed must beFalse)
     }
 
     "lock the rating type even with no later round taking its files" in {
-      saved(open).copy(takenFrom = false).rates must_== Locked(RoundEditState.RatesLockedHelpKey)
+      saved(open).copy(takenFrom = false).rates must_== Locked(RoundEditState.RatesLockedDistributedKey)
+    }
+
+    "say why its rating is locked: the first reason that holds, in the decided order (2026-12-01)" in {
+      import RoundEditState.{RatesFacts, ratesReason}
+      val all = RatesFacts(takenBy = Some(4L), jobActive = true, given = true)
+      // 1 distributed (open, or stopped after its distribution), whatever else holds
+      (ratesReason(Some(open), all) === (RoundEditState.RatesLockedDistributedKey -> Nil)) and
+        (ratesReason(Some(binary), RatesFacts()) === (RoundEditState.RatesLockedDistributedKey -> Nil)) and
+        // 2 a later round taking its files, by its number, before a job and files given out
+        (ratesReason(Some(inReview), all) === (RoundEditState.RatesLockedTakenKey -> Seq("4"))) and
+        // 3 a job, before files given out
+        (ratesReason(Some(inReview), all.copy(takenBy = None)) === (RoundEditState.RatesLockedJobKey -> Nil)) and
+        // 4 files given out
+        (ratesReason(Some(inReview), RatesFacts(given = true)) === (RoundEditState.RatesLockedGivenKey -> Nil)) and
+        // 5 none of them: its files not found yet
+        (ratesReason(Some(inReview), RatesFacts()) === (RoundEditState.RatesLockedSetupKey -> Nil))
+    }
+
+    "read the rating's facts only when it is locked" in {
+      var reads = 0
+      val counted = OnDemand { reads += 1; RoundEditState.RatesFacts(jobActive = true) }
+      val editable = saved(inReview).copy(reapply = true, ratesFacts = counted).rates
+      val readsWhenEditable = reads
+      val locked = saved(inReview).copy(ratesFacts = counted).rates
+      (editable must_== Editable) and (readsWhenEditable === 0) and
+        (locked must_== Locked(RoundEditState.RatesLockedJobKey)) and (reads === 1)
     }
 
     "keep the details, the worst mark and the file score on the form" in {

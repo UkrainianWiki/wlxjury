@@ -4,7 +4,7 @@ import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, MonumentJdbc, Round, RoundIma
 import modules.BlockingExecutionContext
 import org.intracer.wmua.{CommentJdbc, ContestJury}
 import play.api.data.Form
-import play.api.data.Forms.{boolean, mapping, number, optional, seq, text}
+import play.api.data.Forms.{boolean, mapping, number, of, optional, seq, text}
 import play.api.i18n.Messages
 import play.api.libs.json.Json
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
@@ -251,6 +251,8 @@ class RoundReviewController @Inject() (
     val roundJurors = User.distributionJurors(round.getId).sortBy(_.getId)
     val contestJurors = if (ready) User.loadJurors(round.contestId).filter(_.deletedAt.isEmpty) else Nil
     val chosen = if (roundJurors.nonEmpty) roundJurors.flatMap(_.id) else contestJurors.flatMap(_.id)
+    val contestRounds = Round.findByContest(round.contestId)
+    val ratesEditable = ready && !RoundImageJdbc.hasVotes(round.getId) && !RoundController.takenFrom(round.getId, contestRounds)
     // the images that passed the filters, and per place: only once the fill ended
     val places = if (!ready) None else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
       case (scheme, counts) => (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
@@ -267,8 +269,12 @@ class RoundReviewController @Inject() (
       roundJurors = roundJurors,
       contestJurors = contestJurors,
       jurorsEditable = ready && !RoundImageJdbc.hasVotes(round.getId),
-      ratesEditable = ready && !RoundImageJdbc.hasVotes(round.getId) &&
-        !RoundController.takenFrom(round.getId, Round.findByContest(round.contestId)),
+      ratesEditable = ratesEditable,
+      // locked: why, as the round form and Round info say it (RoundEditState.ratesReason), its facts read only then
+      ratesLock = if (!ready || ratesEditable) SettingLock.Editable
+        else RoundEditState.ratesLockReason(round, contestRounds)(scalikejdbc.AutoSession) match {
+          case (key, args) => SettingLock.Locked(key, args)
+        },
       prevChanged = ready && RoundService.prevChanged(round),
       reapplyUnfinished = reapplyUnfinished(round, job),
       form = distributeForm.fill(DistributeChoice(jurorsShown = true, chosen.map(_.toString),
@@ -278,9 +284,11 @@ class RoundReviewController @Inject() (
         criteriaShown = true, worstMark = round.worstMark, worstMarkShown = true,
         ratingSignature = Some(RoundService.ratingSignature(round, criterionIds)))),
       criteria = db.scalikejdbc.CriterionJdbc.all(),
-      scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, Round.findByContest(round.contestId)),
+      scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, contestRounds),
       // being set up: step 3's heading and the step bar
       nextStep = RoundNextStep.of(round, job, inCount),
+      // the highest rate's prefill: 5, or its previous rounds' largest rated one
+      ratePrefill = RatingChoice.prefill(if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)),
       block = block
     )
   }
@@ -305,12 +313,21 @@ class RoundReviewController @Inject() (
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
           // the jurors as picked (the picker shown: none picked is refused as no jurors), else the round's
-          val bound = distributeForm.bindFromRequest().fold(_ => None, Some(_))
+          val posted = distributeForm.bindFromRequest()
+          val bound = posted.fold(_ => None, Some(_))
           val choice = bound.getOrElse(DistributeChoice())
           val toReview = Redirect(routes.RoundReviewController.review(round.getId))
           // a refusal: always the jurors form, which says why (with or without the picker)
           val back = Redirect(routes.RoundReviewController.jurors(round.getId, 0))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+          // the vote type or the highest rate refused (RatingChoice), while they can be chosen: the form again, as
+          // posted, its errors at the top and at their fields; logged as a refused form
+          else if (bound.isEmpty && posted.errors.exists(RatingChoice.isRatingError))
+            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round)(messages))
+              .filter(v => v.ready && v.ratesEditable)
+              .fold(back.flashing("error" -> messages("error.invalid")))(v =>
+                FormRefusal.badRequest(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id, posted)(
+                  views.html.round.jurorsForm(user, v.copy(form = posted))))
           else if (bound.isEmpty) back.flashing("error" -> messages("error.invalid"))
           // no file matched: nothing to give out (the pages show Distribute disabled, RoundNextStep)
           else if (RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round))
@@ -337,7 +354,7 @@ class RoundReviewController @Inject() (
             case RoundService.ReviewDistribution.Running(_) =>
               back.flashing("error" -> messages("round.distribute.running", round.number))
             case RoundService.ReviewDistribution.Refused(key, args) =>
-              back.flashing("error" -> messages(key, args: _*))
+              back.flashing("error" -> RoundEditState.refusalText(key, args)(messages))
             case RoundService.ReviewDistribution.NotInReview =>
               back.flashing("error" -> messages("round.review.distribute.not.in.review", round.number))
           }
@@ -378,6 +395,9 @@ class RoundReviewController @Inject() (
 }
 
 object RoundReviewController {
+
+  /** The jurors form's id in a `form_refused` line ([[FormRefusal]]). */
+  val JurorsFormId = "round_jurors"
 
   /** Who may open the review pages, in the round's contest (D20): its admins and organizers. */
   val ViewRoles: Set[String] = User.ADMIN_ROLES ++ User.ORG_COM_ROLES
@@ -442,7 +462,9 @@ object RoundReviewController {
     "confirmPrevChanged" -> boolean,
     // the round's jurors as the page showed them (RoundService.jurySignature)
     "jury" -> optional(text(maxLength = 20000)),
-    "rates" -> optional(number).verifying("error.invalid", _.forall(Round.ratesById.contains)),
+    // the vote type and a rating's highest rate (`voteType`, `maxRate`), or an older client's `rates`: the rates id;
+    // none keeps the round's
+    "" -> of(RatingChoice.optional),
     "averageRule" -> optional(text).verifying("error.invalid", _.forall(org.intracer.wmua.AverageRule.parse(_).isDefined)),
     "criteria" -> seq(text).verifying("error.invalid", _.size <= org.intracer.wmua.Criterion.MaxEntries),
     "criteriaShown" -> boolean,
@@ -565,6 +587,8 @@ final case class JurorsFormView(
     contestJurors: Seq[User],
     jurorsEditable: Boolean,
     ratesEditable: Boolean,
+    /** The rating's lock, with its reason when locked (RoundEditState.ratesReason). */
+    ratesLock: SettingLock = SettingLock.Editable,
     criteria: Seq[org.intracer.wmua.Criterion],
     scoreRuleWarning: Option[RoundController.ScoreRuleWarning],
     prevChanged: Boolean,
@@ -573,5 +597,7 @@ final case class JurorsFormView(
     /** Being set up: its setup step (the step bar, step 3's heading). */
     nextStep: Option[RoundNextStep] = None,
     /** Its state as the Rounds page says it (None: open or stopped). */
-    block: Option[services.distribution.RoundStartBlock] = None
+    block: Option[services.distribution.RoundStartBlock] = None,
+    /** The highest rate's prefill ([[RatingChoice.prefill]] of its previous rounds). */
+    ratePrefill: Int = RatingChoice.DefaultMax
 )

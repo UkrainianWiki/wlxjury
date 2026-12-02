@@ -230,7 +230,7 @@ describe("the large view's stars with the worst mark", () => {
 
 describe("the round form's worst mark", () => {
     // `lockedX`: a read-only page's X select (disabled, its value in a hidden input)
-    function form(rates, locked = false) {
+    function form(voteType, locked = false) {
         window.TomSelect = require("tom-select/dist/js/tom-select.complete.js");
         window.wlxMultiSelect = require("../public/javascripts/multi-select").multiSelect;
         const { init } = require("../public/javascripts/round-form");
@@ -252,33 +252,33 @@ describe("the round form's worst mark", () => {
               </div>
               <div id="rateFilters">rate</div>
             </div>
-            <select id="rates" name="rates"><option value="1">Yes/No</option><option value="0">Comments only</option>
-              <option value="5">1-5</option></select>
+            <select id="voteType" name="voteType"><option value="binary">Yes/No</option><option value="comments">Comments only</option>
+              <option value="rated">Rating</option></select>
             <div id="round-criteria"><select name="criteria[0]"><option value=""></option><option value="7">Aesthetics</option></select></div>
             <div id="round-worst-mark"><input type="hidden" name="worstMarkShown" value="true">
               <input type="checkbox" id="worstMark" name="worstMark" value="true"></div>
             <select id="regions" name="regions[]" multiple></select>
             <select id="jurors" name="jurors[]" multiple></select>
           </form>`;
-        document.getElementById("rates").value = rates;
+        document.getElementById("voteType").value = voteType;
         init(document);
     }
     const shown = id => document.getElementById(id).style.display !== "none";
     const box = () => document.getElementById("round-worst-mark");
 
     test("is shown and sent only for a rated rating", () => {
-        form("5");
+        form("rated");
         expect(box().hidden).toBe(false);
         expect(Array.from(box().querySelectorAll("input")).map(i => i.disabled)).toEqual([false, false]);
-        const rates = document.getElementById("rates");
-        rates.value = "1";
-        rates.dispatchEvent(new Event("change"));
+        const voteType = document.getElementById("voteType");
+        voteType.value = "binary";
+        voteType.dispatchEvent(new Event("change"));
         expect(box().hidden).toBe(true);
         expect(Array.from(box().querySelectorAll("input")).map(i => i.disabled)).toEqual([true, true]);
     });
 
     test("is hidden and not sent once a criterion is chosen, shown again without one", () => {
-        form("5");
+        form("rated");
         const criterion = document.querySelector("#round-criteria select");
         criterion.value = "7";
         criterion.dispatchEvent(new Event("change"));
@@ -290,7 +290,7 @@ describe("the round form's worst mark", () => {
     });
 
     test("shows \"rejected by\" for a binary round and a rated one without criteria, not a criteria round", () => {
-        form("5");
+        form("rated");
         const prev = document.getElementById("previousRound").tomselect;
         prev.addItem("2");
         expect([shown("rejectFilters"), shown("rateFilters"), shown("selectFilters")]).toEqual([true, true, false]);
@@ -303,7 +303,7 @@ describe("the round form's worst mark", () => {
     });
 
     test("sends the whole rejection choice only while a chosen previous round may reject", () => {
-        form("5");
+        form("rated");
         const field = document.getElementById("rejectionFilter");
         const value = () => new FormData(field.form).get("rejectionFilter");
         expect(value()).toBeNull();
@@ -319,7 +319,7 @@ describe("the round form's worst mark", () => {
     });
 
     test("sends the approval threshold only with a yes/no previous round", () => {
-        form("5");
+        form("rated");
         const field = document.getElementById("minJurors");
         field.value = "2";
         const value = () => new FormData(field.form).get("minJurors");
@@ -332,7 +332,7 @@ describe("the round form's worst mark", () => {
     });
 
     test("keeps a read-only page's select disabled, its hidden value sent with a rejecting round", () => {
-        form("5", true);
+        form("rated", true);
         const hidden = () => document.querySelector('#rejectFilters input[type=hidden]');
         expect(hidden().disabled).toBe(true);
         document.getElementById("previousRound").tomselect.addItem("1");

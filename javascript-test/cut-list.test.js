@@ -119,7 +119,7 @@ describe("cut-list", () => {
         for (const name of ["previousRound[]", "regions[]", "source", "excludeCategory", "categoryCombine", "mediaType",
             "minSize", "minMpx", "excludeRounds[]", "excludeCoi", "minJurors", "rejectionFilter", "rejectedBy", "rejectedMode",
             "topBinaryOrder", "monumentIds", "specialNomination"]) expect(ranks({ name })).toBe(true);
-        for (const name of ["topImages", "cutKeep", "name", "jurors[]", "distribution", "rates", "trackLabel"])
+        for (const name of ["topImages", "cutKeep", "name", "jurors[]", "distribution", "rates", "voteType", "maxRate", "trackLabel"])
             expect(ranks({ name })).toBe(false);
         expect(RANKING_FIELDS).not.toContain("topImages");
         expect(hasPrevious("previousRound%5B%5D=3&a=1")).toBe(true);

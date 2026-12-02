@@ -466,6 +466,18 @@ object EditRound {
       })
   )
 
+  /** `form` as the cut list ranks it (RoundController.cutList): a rating the form refuses (Rating with the box empty or
+    * out of range, an unknown vote type, an older client's `rates` that is no rating) replaced by `ratesId`, the form
+    * bound again; else `form`. The cut ranks the previous rounds' files, whatever this round's rating. The options that
+    * depend on the rating (the worst mark, the criteria: a yes/no round takes neither) are left out of that binding,
+    * so they don't refuse it either (CodeRabbit on #286); they rank nothing. Only the cut list binds this: a save
+    * validates and shows the form as posted.
+    */
+  def withRating(form: Form[EditRound], ratesId: Int): Form[EditRound] =
+    if (!form.errors.exists(RatingChoice.isAnyRatingError)) form
+    else editRoundForm.bind(RatingChoice.replaced(form.data, ratesId)
+      .filterNot { case (key, _) => key == "worstMark" || key.startsWith("criteria[") })
+
   /** The category boxes as the form shows them: `form` with the boxes' values in `source` and
     * `excludeCategory`, its errors kept, and the choice under "More category options".
     */
@@ -514,7 +526,8 @@ object EditRound {
       // absent when no juror is chosen (round-form.js disables the select, which then sends nothing):
       // each file to all jurors, the only choice then
       "distribution" -> default(number, 0),
-      "rates" -> number,
+      // the vote type and a rating's highest rate (`voteType`, `maxRate`), or an older client's `rates`: the rates id
+      "" -> of(RatingChoice.required),
       "fileList" -> optional(text),
       "minMpx" -> text,
       "previousRound" -> seq(text),

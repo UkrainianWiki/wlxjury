@@ -175,7 +175,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val form = s"/admin/rounds/edit?id=${f.setUp.getId}&contestId=$contestId"
         val prev = Option(doc.selectFirst(s"dd[data-field=previous] a[data-round=${f.running.getId}]"))
         (href(doc, "#round-info-files-edit") must beSome(s"$form&section=files#sourceMode_field")) and
-          (href(doc, "#round-info-rating-edit") must beSome(s"$form&section=rating#rates_field")) and
+          (href(doc, "#round-info-rating-edit") must beSome(s"$form&section=rating#voteType_field")) and
           (href(doc, "#round-info-jurors-edit") must beSome(s"/admin/rounds/${f.setUp.getId}/jurors")) and
           (prev.map(_.attr("href")) must beSome(info(f.running))) and
           (text(doc, "prevSelectedBy") === "2") and
@@ -183,6 +183,20 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (doc.select("#round-info-uploadDates-note").size === 0) and
           // a yes/no round: no file score, worst mark or criteria
           (doc.select("dd[data-field=averageRule], dd[data-field=worstMark], dd[data-field=criteria]").size === 0)
+      }
+    }
+
+    "say why the rating can't change, for a yes/no round too: the first reason that holds (2026-12-01)" in {
+      testDbApp { app =>
+        val f = setUp()
+        // a yes/no round stopped after its distribution, and the rated running one: distributed
+        val yesNo = page(app, "admin@example.com", info(f.legacy))
+        val rated = page(app, "admin@example.com", info(f.running))
+        (f.legacy.rates === Round.binaryRound) and
+          (yesNo.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
+          (rated.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
+          // a round being set up: editable, no reason
+          (page(app, "admin@example.com", info(f.setUp)).select("#round-info-rates-note").size === 0)
       }
     }
 
