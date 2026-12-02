@@ -666,6 +666,7 @@ div.thumb_small.wlx-thumb-failed img {
 .wlx-disclosure-row { display: grid; grid-template-columns: auto 1fr; align-items: start; }
 .wlx-disclosure-row > details { grid-area: 1 / 1 / 2 / 3; min-inline-size: 0; }
 .wlx-disclosure-row > .wlx-disclosure-ghost { grid-area: 1 / 1; visibility: hidden; pointer-events: none; }
+.wlx-disclosure-ghost::after { content: attr(data-text); }
 .wlx-disclosure-help { grid-area: 1 / 2; justify-self: start; position: relative; z-index: 1; }
 /* the title's link as wide as its text, the help icon right after it, the rest of the header a second toggle
    (snippets/collapsible) */
