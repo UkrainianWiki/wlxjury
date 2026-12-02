@@ -111,8 +111,8 @@
     </div>
 
     <div class="row mb-3" id="category-more_field">
-        @* the disclosure and its help icon on one row: the icon right after "More category options" (after the
-           options when open), never at the column's far end (the maintainer, 2026-12-02) *@
+        @* the disclosure and its help icon on one row: the icon right after "More category options", open or closed,
+           never at the column's far end (the maintainer, 2026-12-02) *@
         <div class="@offsetCol"><div class="wlx-disclosure-row">
             <details id="category-more"@if(view.combine != CategoryCombine.Default || view.choiceErrors.nonEmpty) { open}>
                 <summary class="wlx-disclosure"><i class="bi bi-chevron-right wlx-disclosure-icon" aria-hidden="true"></i>@Messages("category.more")</summary>
@@ -132,6 +132,9 @@
                     }
                 </fieldset>
             </details>
+            @* an invisible copy of the summary (its chevron and text, the same style) that sizes the row's first column, so
+               the help icon stays right after "More category options" whether the options are open or closed *@
+            <span class="wlx-disclosure wlx-disclosure-ghost" aria-hidden="true"><i class="bi bi-chevron-right wlx-disclosure-icon"></i>@Messages("category.more")</span>
             <span class="wlx-disclosure-help">@snippets.helpLink("category-options")</span>
         </div></div>
     </div>
