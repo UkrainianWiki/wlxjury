@@ -68,7 +68,9 @@ source and filters… is) and `round-jurors.md` (what Add juror… and Change…
   - every preview button is **Preview the change**; the apply step keeps "Apply this change" and
     "Apply the change".
 **Not in this PR (open):** finding 9, offering Find the matching files again on the review page and
-the form too; not yet decided.
+the form too; not yet decided. A daily check of every round's file list against its votes (the
+maintainer, 2026-12-02: root can't know when counts are wrong; planned for later, in the open
+follow-ups, "Round file lists checked daily").
 
 ## 3. Tests
 

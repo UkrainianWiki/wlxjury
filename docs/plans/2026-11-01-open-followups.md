@@ -86,6 +86,16 @@ the same titles. Fix: give each handler a title key with arguments, and add one 
 | 5 | `ListPositionSpec`: the oracle from one read of each list (rank and offset window in Scala) instead of `rankPosition`/`aroundAtOffset` per file | ListPositionSpec | About a third of 49 669 queries: 15–18 s (about 14 s on tmpfs), estimate | Low: the oracle is still the plain ordered list, independent of the keyset code; a new oracle could have its own bug | 1–2 h |
 | 8 | A new baseline, B82 | fresh migrates, Gatling | 6–8 s per suite, about 30 s per `gatlingAll` | Medium: needs an exact-equality check; P0's V82 in flight | Half a day, after P0/P1 |
 
+**Round file lists checked daily** (the maintainer, 2026-12-02, planned for later). "Repair the
+round's file list" is root's only (round flow plan, 2026-12-02), but root can't tell when a round's
+counts are wrong. A scheduled job (`services.jobs.JobScheduler`, daily) runs a read-only query per
+round comparing `round_image` with its votes (the repair's comparison without its writes), and queues
+the repair (`round_image_check`) only for rounds that drifted; what it found and fixed goes to a log
+line by round id and the job's result, and root sees a note on the Rounds page when the last check
+found something. Open: repair by itself or only report; rounds held by a distribution or source-change
+job (the repair skips them today); the query's cost on production-sized rounds, measured on a restored
+copy first.
+
 ## Left out as new features
 
 The Commons `refresh` mode for deleted and renamed files, with its button and periodic ticker
