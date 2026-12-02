@@ -30,6 +30,20 @@ class ErrorHandlerSpec extends PlaySpecification with PlayTestDb {
           .map(r => back(Some(r))) must contain(beNone).forall) and
         (back(None) must beNone)
     }
+
+    "for a source edit's preview POST, be a same-host /admin/rounds/<id>/source/edit Referer only (2026-12-02)" in {
+      def back(path: String, referer: String) =
+        ErrorHandler.formBack(FakeRequest(POST, path).withHeaders("Host" -> "localhost", "Referer" -> referer))
+      val preview = "/admin/rounds/7/source/preview"
+      (back(preview, "http://localhost/admin/rounds/7/source/edit?from=form") must beSome("/admin/rounds/7/source/edit?from=form")) and
+        (Seq("http://localhost/admin/rounds/edit?id=7", "http://evil.example/admin/rounds/7/source/edit",
+          "http://localhost/admin/rounds/7/source/edit/x", "http://localhost/admin/rounds/x/source/edit")
+          .map(back(preview, _)) must contain(beNone).forall) and
+        // the round form's save takes no source edit page, nor a GET of the preview path the source edit's
+        (back("/admin/rounds/save", "http://localhost/admin/rounds/7/source/edit") must beNone) and
+        (ErrorHandler.isSourcePreviewPost(FakeRequest(GET, preview)) must beFalse) and
+        (ErrorHandler.isSourcePreviewPost(FakeRequest(POST, preview)) must beTrue)
+    }
   }
 
   "a server error [S-05]" should {

@@ -107,6 +107,31 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
 
   private def jobCount: Long = DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job".map(_.long(1)).single().get)
 
+  private val Boundary = "----wlxSourceEditBoundary"
+
+  /** A multipart body as a browser sends the source edit page: its fields, then the CSV file (if any). */
+  private def multipart(fields: Seq[(String, String)], file: Option[Array[Byte]]): org.apache.pekko.util.ByteString = {
+    import org.apache.pekko.util.ByteString
+    val parts = fields.map { case (k, v) =>
+      ByteString(s"--$Boundary\r\nContent-Disposition: form-data; name=\"$k\"\r\n\r\n") ++ ByteString(v, "UTF-8") ++ ByteString("\r\n")
+    } ++ file.map(bytes => ByteString(s"--$Boundary\r\nContent-Disposition: form-data; name=\"${RoundController.SourceFileField}\"; " +
+      "filename=\"list.csv\"\r\nContent-Type: text/csv\r\n\r\n") ++ ByteString(bytes) ++ ByteString("\r\n"))
+    parts.foldLeft(ByteString.empty)(_ ++ _) ++ ByteString(s"--$Boundary--\r\n")
+  }
+
+  /** The source edit page's POST as multipart, with its CSV file (if any), as `email` (None: signed out). */
+  private def postMultipart(app: Application, email: Option[String], path: String, fields: Seq[(String, String)],
+      file: Option[Array[Byte]]): Future[Result] = {
+    val r = FakeRequest(POST, path).withHeaders(CONTENT_TYPE -> s"multipart/form-data; boundary=$Boundary")
+    route(app, email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contestId.toString))
+      .withCSRFToken, multipart(fields, file)).get
+  }
+
+  /** The page's "Also add these files to the contest's files" (V123) as a File list posts it: the page had the box. */
+  private def toContest(on: Boolean, confirmed: Boolean = false): Seq[(String, String)] =
+    Seq(RoundSourcePreviewController.ToContestShownField -> "true") ++
+      (if (on) Seq("listToContest" -> "true") else Nil) ++ (if (confirmed) Seq("listToContestConfirmed" -> "true") else Nil)
+
   "the source edit form" should {
 
     "keep a saved list too long for the form on the server, its box empty, and take it on the POST (#258)" in {
@@ -135,7 +160,7 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "say a kept list can't be replaced here, its box read only, and refuse lines typed into it (review F40, F41)" in {
+    "say a kept list is replaced by a CSV file, its box read only, and refuse lines typed into it (review F40; 2026-12-02)" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
         val admin = User.findByEmail("admin@example.com").head
@@ -149,9 +174,9 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (narrowed.map { case ("sourceMode", _) => "sourceMode" -> "list"; case p => p } ++
             Seq("sourceFileList" -> "File:Typed.jpg", RoundController.SourceListKeptField -> "true")): _*)
         val page = org.jsoup.Jsoup.parse(contentAsString(typed))
-        (html.select("#source-list-kept").text === messages("round.source.list.kept.here")) and
+        (html.select("#source-list-kept").text === messages("round.source.list.kept")) and
           (html.select("textarea[name=sourceFileList][readonly]").size === 1) and
-          (status(typed) === BAD_REQUEST) and (page.text must contain(messages(RoundController.KeptTypedHereKey))) and
+          (status(typed) === BAD_REQUEST) and (page.text must contain(messages(RoundController.KeptTypedKey))) and
           (jobCount === before) and
           (services.distribution.RoundSourceSnapshot.inputOf(open.getId).map(_.split("\n").length) must beSome(40000))
       }
@@ -638,6 +663,109 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (status(as(old, edit(rOld))) === FORBIDDEN) and (postOld === FORBIDDEN) and (cutOld === FORBIDDEN) and
           (previews(rOld) must beEmpty) and (queued === SEE_OTHER) and (poll === OK) and (shown === OK) and
           (pollAsJuror === NOT_FOUND) and (shownAsJuror === NOT_FOUND)
+      }
+    }
+  }
+
+  "the source edit page's CSV file and \"Also add these files to the contest's files\" (the maintainer, 2026-12-02)" should {
+
+    "have them as the round form has them: a multipart form, the File list's upload, the box with its confirmation" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val off = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        DB.localTx(implicit s => Round.setAlsoToContest(r, alsoToContest = true))
+        val on = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r))))
+        (off.select("form#round-form").attr("enctype") === "multipart/form-data") and
+          (off.select("#source-panel-list input[type=file][name=sourceFile]").size === 1) and
+          (off.select("#source-panel-list input[type=checkbox][name=listToContest]").size === 1) and
+          (off.select("#source-panel-list input[name=listToContest]").hasAttr("checked") must beFalse) and
+          (off.select("#source-panel-list #listToContestConfirmed").size === 1) and
+          (off.select("#source-panel-commons_category input[type=checkbox][name=categoryToContest]").size === 1) and
+          (off.select("#source-panel-commons_category #categoryToContestConfirmed").size === 1) and
+          (off.select(s"input[type=hidden][name=${RoundSourcePreviewController.ToContestShownField}]").size === 1) and
+          // the round has it on: ticked, nothing to confirm
+          (on.select("#source-panel-list input[name=listToContest]").hasAttr("checked") must beTrue) and
+          (on.select("#listToContestConfirmed").isEmpty must beTrue)
+      }
+    }
+
+    "take an uploaded CSV file as the proposed list, with its refusals on the page again, nothing queued" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val fields = listed("") ++ toContest(on = false)
+        // a typed list and a file, and a file that isn't UTF-8: refused at the list, the form again
+        val both = postMultipart(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg") ++ toContest(on = false),
+          Some("File:Image4.jpg\n".getBytes("UTF-8")))
+        val encoding = postMultipart(app, Some("admin@example.com"), submit(r), fields, Some(Array(0xc3, 0x28).map(_.toByte)))
+        val bothPage = org.jsoup.Jsoup.parse(contentAsString(both))
+        val encodingPage = org.jsoup.Jsoup.parse(contentAsString(encoding))
+        val refusedQueued = previews(r)
+        val uploaded = postMultipart(app, Some("admin@example.com"), submit(r), fields,
+          Some("filename\nImage3.jpg\nImage100.jpg\n".getBytes("UTF-8")))
+        val code = status(uploaded)
+        val job = previews(r).head._1
+        val version = RoundSourceSnapshot.proposedOf(job)
+        (status(both) === BAD_REQUEST) and (bothPage.text must contain("A file and a typed list were both sent")) and
+          (status(encoding) === BAD_REQUEST) and (encodingPage.text must contain("The file isn't UTF-8")) and
+          (encodingPage.select("form#round-form").attr("enctype") === "multipart/form-data") and
+          (refusedQueued must beEmpty) and
+          (code === SEE_OTHER) and (version must beSome) and
+          (RoundSourceSnapshot.versionInput(version.get).split("\n").count(_.trim.nonEmpty) === 2) and
+          (SourcePreview.stateOf(JobJdbc.findById(job).get).diff.ids(SourcePreview.Category.Added) === Seq(100L))
+      }
+    }
+
+    "be refused to an organizer (403), another contest's admin (404) and signed out (to sign in) as multipart, nothing queued" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val csv = Some("File:Image3.jpg\n".getBytes("UTF-8"))
+        val fields = listed("") ++ toContest(on = true, confirmed = true)
+        (status(postMultipart(app, Some("organizer@example.com"), submit(r), fields, csv)) === FORBIDDEN) and
+          (status(postMultipart(app, Some("juror@example.com"), submit(r), fields, csv)) must beOneOf(FORBIDDEN, NOT_FOUND)) and
+          (status(postMultipart(app, None, submit(r), fields, csv)) === SEE_OTHER) and
+          (previews(r) must beEmpty) and (Round.findById(r).map(_.alsoToContest) must beSome(false))
+      }
+    }
+
+    "carry the box with the preview and show it as part of the change; ask \u201cYes, add them\u201d to turn it on" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val unconfirmed = post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg") ++ toContest(on = true): _*)
+        val refusedPage = org.jsoup.Jsoup.parse(contentAsString(unconfirmed))
+        val refusedQueued = previews(r)
+        require(status(post(app, Some("admin@example.com"), submit(r),
+          listed("File:Image3.jpg") ++ toContest(on = true, confirmed = true): _*)) == SEE_OTHER)
+        val job = JobJdbc.findById(previews(r).last._1).get
+        val shown = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, job.id, "added"))))
+        val row = shown.select("#round-source-preview-to-contest td").asScala.map(_.text)
+        (status(unconfirmed) === BAD_REQUEST) and (refusedPage.select("#listToContestConfirmed-error").size === 1) and
+          (refusedPage.select("#listToContestConfirmed").attr("aria-invalid") === "true") and
+          (refusedPage.select("input[name=listToContest]").hasAttr("checked") must beTrue) and (refusedQueued must beEmpty) and
+          (SourcePreview.toContestOf(job) must beSome(SourcePreview.ToContest(on = true, confirmed = true))) and
+          (shown.select("#round-source-preview-to-contest th").text === "Also add these files to the contest's files") and
+          (row === Seq("No", "Yes")) and
+          // no box on the apply form any more
+          (shown.select("#round-source-apply-form").size === 1) and
+          (shown.select("#round-source-apply-form input[name=alsoToContest]").isEmpty must beTrue)
+      }
+    }
+
+    "carry nothing for a form posted without the box (an older page), nor for another source" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        require(status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg") :+ ("listToContest" -> "true"): _*)) == SEE_OTHER)
+        val older = JobJdbc.findById(previews(r).last._1).get
+        require(status(post(app, Some("admin@example.com"), submit(r), narrowed ++ toContest(on = true, confirmed = true): _*)) == SEE_OTHER)
+        val all = JobJdbc.findById(previews(r).last._1).get
+        val allPage = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r, all.id, "added"))))
+        (SourcePreview.toContestOf(older) must beNone) and (SourcePreview.toContestOf(all) must beNone) and
+          // the round has it off and the change isn't a list: no row
+          (allPage.select("#round-source-preview-to-contest").isEmpty must beTrue)
       }
     }
   }

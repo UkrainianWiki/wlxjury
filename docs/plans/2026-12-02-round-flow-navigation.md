@@ -129,3 +129,36 @@ once before the PR (the maintainer, 2026-12-02).
   `round.juror.reassign.show`, `round.quorum.show`); their "click … first" hints quote the button and follow.
 - Guide (`rounds.md`, `round-create.md`, `round-review.md`, `round-jurors.md`, `statistics.md`, `conflicts.md`),
   specs and browser tests (`review.spec.js`, `organizer.spec.js`) follow; the guide's anchors are unchanged.
+
+## 6. As built (change 5: the "Also add…" box and the CSV file on Edit source and filters…, decided 2026-12-02)
+
+The maintainer's decision: the box goes where it is when creating a round.
+
+- **The edit page** (`round/sourceEdit`) renders `round/edit/sourceChoice` as the round form does (`fileUpload = true`,
+  `toContest` built as the round form builds it: `ToContestView(ImageService.linkPlan(contest), round.alsoToContest)`):
+  a multipart form, **Or upload a CSV file** in the File list panel, and the box with its **Yes, add them** in the File
+  list and Commons category panels, ticked as the round has it. A hidden `toContestShown` says the page had the box.
+- **The preview POST** takes the round form's parser (`FormFileParser` with `RoundController.uploadedFields`, the
+  same 2 MB / 10 MB limits, permits and refusals; `ErrorHandler` gives its 413/503 the round form's pages, linking
+  back only a same-host `/admin/rounds/<id>/source/edit`). With a file, `RoundController.withUploadedList` makes its
+  rows the list (the saved list of this round only); a refusal re-renders the edit page at the list, 400. Typed lines
+  over a kept saved list now get the round form's text (`round.source.list.kept.typed`, "upload a CSV file to replace
+  it"); `round.source.list.kept.here` and `round.source.list.kept.typed.here` went.
+- **How the value travels:** the box's fields join the keys the POST takes from the request
+  (`RoundSourcePreviewController.ToContestKeys`). For a File list or Commons category posted with the box, the preview
+  job's params carry `alsoToContest` and `alsoToContestConfirmed` (`SourcePreview.toContestOf`), and every preview
+  carries the round's own value as `baseAlsoToContest`; no migration. Turning it on (the round has it off) without
+  **Yes, add them** is refused on the edit page (400, at the confirmation, nothing queued), unless the contest's files
+  are a shared category. "Preview again" posts the carried value back.
+- **The preview page** shows it as a row of the settings table, after the source: "Also add these files to the
+  contest's files" (`round.change.field.alsoToContest`), before and after, for a File list or Commons category or a
+  round that has it on (another source turns it off).
+- **The apply form** has no box. The apply saves the carried value; a preview without one (posted without the box, or
+  queued before this change) keeps the round's setting; another source turns it off, as before. A carried "on" that
+  was not confirmed (the round had it on when previewed) is refused with `round.to.contest.confirm.required` (409)
+  if the round has it off by the apply.
+- Specs: `RoundSourcePreviewSpec` (the page's upload and box, a CSV as the proposed list and its refusals, multipart
+  authorization, the value carried and shown, the confirmation), `RoundSourceApplySpec` (its "Also add…" examples
+  moved to the carried value, an old job kept unchanged, the 409), `ErrorHandlerSpec`; the browser test
+  `source-preview.spec.js` checks the page's upload and box. Guide: `round-files-running.md`, `round-files.md`;
+  secure-coding §18.

@@ -17,7 +17,7 @@ a new reading of the category and add its eligible files that the round doesn't 
 left the category since stay in the round. With the round's setting [**Also add these files to the
 contest's files**](round-files.md#a-files-to-contest) on, each such reading adds every file of the round from outside the contest
 to the contest's files, not only the new ones; the setting is changed on a new round's form, by a re-apply, or on the
-apply page of **Edit source and filters…**. **Count new files** doesn't ask Commons: once the
+page of **Edit source and filters…**. **Count new files** doesn't ask Commons: once the
 category is read, it counts the files of that reading and says when it was, so it may show fewer files than the
 distribution then takes; while a new reading is under way, or after it failed, it says so instead. Meanwhile the
 round's pages keep showing the last reading's files and lines, with the new reading's state; a failed one says why,
@@ -42,9 +42,14 @@ another admin, or root, changes the round's files).
 1. **Edit.** The page shows the round's **File source** and **Filters**, as for a new round. Change
    them and press **Preview the change**. The round's other settings (its name, conflicts of
    interest, extra files, jurors) keep their own controls on the round form. A [file
-   list](round-files.md#a-file-list) can be chosen or changed too: the preview looks its lines up on Commons, and
-   links them by status (not found, not eligible, all), as the review page links a list round's.
-   Applying it makes that list the round's source.
+   list](round-files.md#a-file-list) can be chosen or changed too, typed or pasted, or as **Or upload a CSV file**
+   ([A CSV file as the list](round-files.md#a-file-list-csv), with the same limits and refusals as on the round
+   form): the preview looks its lines up on Commons, and links them by status (not found, not eligible, all), as the
+   review page links a list round's. Applying it makes that list the round's source.
+   With a file list or a Commons category, the panel has [**Also add these files to the contest's
+   files**](round-files.md#a-files-to-contest), as on the round form, ticked as the round has it; turning it on asks
+   for **Yes, add them** under it before the preview. It is part of the change: the preview carries it, and its
+   page shows it beside the source, before and after.
 2. **Preview.** A preview runs in the background and changes nothing: not the round's files, its
    settings or its jurors' tasks. One preview of a round runs at a time: while another admin's runs,
    yours is not started and the form says so; preview yours when it has finished. When it is done, it shows the files before and after (with the
@@ -74,11 +79,10 @@ another admin, or root, changes the round's files).
      match stay or are disqualified, as you chose; nothing is deleted: a file that leaves is
      disqualified with the code "source", its votes and tasks kept aside;
    - files the change adds are given to the jurors by a **Distribute new files** that follows.
-   - with a file list or a Commons category as the new source, the form has [**Also add these files to the
-     contest's files**](round-files.md#a-files-to-contest), ticked as the round has it: the change saves your choice, and
-     turning it on (after **Yes, add them**) makes the **Distribute new files** that follows add the round's
-     files from outside the contest to the contest's files, those already in the round too. Another source
-     turns it off.
+   - with a file list or a Commons category as the new source, the change saves **Also add these files to the
+     contest's files** as you chose it on the edit page (a preview from before the box moved there keeps the
+     round's setting): turning it on makes the **Distribute new files** that follows add the round's files from
+     outside the contest to the contest's files, those already in the round too. Another source turns it off.
 
    The preview page shows the job while it runs, then what it did: the files that left, the voted
    files disqualified or kept, the files kept because their upload time is not checked yet, and the

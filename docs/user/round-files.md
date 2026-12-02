@@ -106,8 +106,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   so that its files not in that round stay not taken).
 
   A saved list too long to show stays as it is when the round's form is saved again. Its box can't be
-  typed into then, since typed lines would replace the whole list: upload a new file to change it. The
-  distributed round's source edit page can't replace such a list.
+  typed into then, since typed lines would replace the whole list: upload a new file to change it, on the round
+  form or on a distributed round's source edit page.
 
   A row's **file_id** is checked: if Commons gives the row's file name another page id (a file deleted
   and uploaded again under the same name, a wrong row), the line is listed under **Not found** as
@@ -123,8 +123,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   **Commons category (all its files)**, a box, unticked by default, decides where the round's files from outside
   the contest end up. It is a setting of the round: the form of a new round, or of one being re-applied, shows the box
   ticked once it is on; a running or stopped round's form shows it read only beside the round's source ("Also add
-  these files to the contest's files: Yes" or "No"), and the apply form of
-  [**Edit source and filters…**](round-files-running.md#a-edit-source) shows the box and lets you change it with the change. Unticked, the files the round takes stay the round's only, as before. Ticked, every search for the
+  these files to the contest's files: Yes" or "No"), and its page
+  [**Edit source and filters…**](round-files-running.md#a-edit-source) shows the box, as the round form does, and the
+  change applied saves it. Unticked, the files the round takes stay the round's only, as before. Ticked, every search for the
   round's files (saving the round, **Re-apply filters**, **Distribute new files**, and the search after an
   applied change of source) adds every file of the round from outside the contest to the contest's files,
   those already in the round too, as an import adds files: the contest files page and its counts show them,

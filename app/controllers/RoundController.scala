@@ -1650,12 +1650,10 @@ object RoundController {
   val SourceListKeptField = "sourceListKept"
 
   /** Lines typed into the box of a kept saved list ([[SourceListKeptField]], review F40): they would replace the
-    * whole list, so they are refused; a CSV file replaces it on the round form.
+    * whole list, so they are refused; a CSV file replaces it (the round form and the source edit page).
     */
   val KeptTypedKey = "round.source.list.kept.typed"
 
-  /** [[KeptTypedKey]] on the source edit page, which has no file field (review F41). */
-  val KeptTypedHereKey = "round.source.list.kept.typed.here"
 
   /** The fields the round form's body parser makes of its CSV file ([[uploadedFields]]): the list's text, or
     * the refusal's key and arguments.

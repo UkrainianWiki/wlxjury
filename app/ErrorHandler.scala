@@ -45,7 +45,9 @@ class ErrorHandler @Inject() (
     val line = s"client_error method=${request.method} path=${Secured.logPath(request.path)} status=$statusCode " +
       s"message=${Secured.logValue(message)}"
     if (statusCode == NOT_FOUND) logger.debug(line) else logger.warn(line)
-    val roundForm = request.path == controllers.routes.RoundController.saveRound().path
+    // the round form's save, and a distributed round's source edit's preview, which takes the same CSV file
+    val roundForm = request.path == controllers.routes.RoundController.saveRound().path ||
+      ErrorHandler.isSourcePreviewPost(request)
     val messageKey = statusCode match {
       case NOT_FOUND   => "error.not.found"
       case BAD_REQUEST => "error.bad.request"
@@ -104,15 +106,29 @@ object ErrorHandler {
   /** The round form's CSV file over its 10 MB (controllers.FormFileParser.MaxFileBytes, review F42). */
   val RoundFileTooLargeKey = "round.form.file.too.large"
 
-  /** The round form a refused save came from, by its `Referer`: only a same-host `/admin/rounds/edit` page, as a
-    * path and query (no host, no other path), for the error page's link back (review F43).
+  /** A distributed round's source edit's preview POST (`/admin/rounds/<id>/source/preview`): multipart, as the round
+    * form's save, with the same limits (controllers.FormFileParser) and pages.
     */
-  def formBack(request: RequestHeader): Option[String] =
+  def isSourcePreviewPost(request: RequestHeader): Boolean =
+    request.method == "POST" && SourcePreviewPath.matches(request.path)
+
+  private val SourcePreviewPath = "/admin/rounds/[0-9]{1,18}/source/preview".r
+  private val SourceEditPath = "/admin/rounds/[0-9]{1,18}/source/edit".r
+
+  /** The round form a refused save came from, by its `Referer`: only a same-host `/admin/rounds/edit` page (for the
+    * source preview's POST, its `/admin/rounds/<id>/source/edit` page), as a path and query (no host, no other path),
+    * for the error page's link back (review F43).
+    */
+  def formBack(request: RequestHeader): Option[String] = {
+    val formPath: String => Boolean =
+      if (isSourcePreviewPost(request)) SourceEditPath.matches(_)
+      else _ == controllers.routes.RoundController.editRound(None, 0L).url.takeWhile(_ != '?')
     request.headers.get(play.api.http.HeaderNames.REFERER)
       .flatMap(r => scala.util.Try(new java.net.URI(r)).toOption)
       .filter(u => Option(u.getHost).exists(_.equalsIgnoreCase(request.domain)))
-      .filter(u => Option(u.getRawPath).contains(controllers.routes.RoundController.editRound(None, 0L).url.takeWhile(_ != '?')))
+      .filter(u => Option(u.getRawPath).exists(formPath))
       .map(u => u.getRawPath + Option(u.getRawQuery).fold("")("?" + _))
+  }
 
 
   /** `request`, with no cookies, session or flash where Play's server has none to give: a request

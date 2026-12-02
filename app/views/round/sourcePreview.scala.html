@@ -171,6 +171,14 @@
                     <td>@snippets.roundSource(v.sourceBefore)</td>
                     <td>@snippets.roundSource(v.sourceAfter)</td>
                 </tr>
+                @* "Also add these files to the contest's files" (V123): chosen on the edit page, part of the change *@
+                @for((before, after) <- v.toContest) {
+                    <tr id="round-source-preview-to-contest">
+                        <th scope="row">@views.RoundChangeText.label(db.scalikejdbc.RoundChanges.AlsoToContestField)</th>
+                        <td>@Messages(if (before) "yes" else "no")</td>
+                        <td>@Messages(if (after) "yes" else "no")</td>
+                    </tr>
+                }
                 @for((label, from, to) <- v.settings) {
                     <tr>
                         <th scope="row">@label</th>
