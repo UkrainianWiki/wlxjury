@@ -135,7 +135,8 @@ a reload or a link keeps them, and the round's info page (the round's name) and 
 comes back to the same list. Starting or stopping a round, and the round form's **Save** and
 **Cancel**, come back to it too. With no choice made the list is all rounds, oldest first.
 
-**Add round**, next to the contest's name above the list, creates a new round.
+**Add round**, on its own row under the contest's name and above the list, creates a new round.
+The question mark right after the contest's name opens this section of the guide.
 
 <img src="images/admin-rounds-list.png" alt="The rounds list, with the Status, Type and Order menus in the top bar, each round's type icon before its name and the Active column" width="1280">
 
