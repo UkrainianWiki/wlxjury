@@ -8,24 +8,85 @@
    form shows in the box, is posted the same way; the server takes it as the saved list and saves the
    other source, so the rule is the server's alone, with or without this script. A panel showing an
    error stays enabled, as it stays shown.
-   The category's box (Filters' "Only files in category", #category-first) moves into the chosen category
-   choice's panel ([data-category-slot]), labelled and helped as the slot says, and back under Filters for
-   any other choice, its typed value and its suggestions kept; the panel's hint where to type it
-   ([data-category-where], for a page without this script) is then hidden (the maintainer, 2026-12-02). */
+   The category's group (Filters' "Only files in category" #category-first, the second category
+   #category-second and "More category options" #category-more_field) moves into the chosen category
+   choice's panel ([data-category-slot]), its box labelled and helped as the slot says, and back under
+   Filters for any other choice; the panel's hint where to type it ([data-category-where], for a page
+   without this script) is then hidden. Leaving a category source for another clears the group's values
+   (kept aside, given back on coming back), so the source's category never stays behind as a filter
+   (the maintainer, 2026-12-02). */
 function initRoundSource(doc) {
     var fieldset = doc.getElementById('sourceMode_field');
     if (!fieldset) return;
     var radios = fieldset.querySelectorAll('input[type="radio"][name="sourceMode"]');
+    // The category's group, moved together: its box, the second category and "More category options" (the second
+    // category and how it combines apply to a category source too: with "Either category" both are taken)
+    var group = ['category-first', 'category-second', 'category-more_field']
+        .map(function (id) { return doc.getElementById(id); }).filter(Boolean);
     var box = doc.getElementById('category-first');
-    var home = null, label = null, help = null, homeLabel = '', homeHelp = '';
+    var homes = [], label = null, help = null, homeLabel = '', homeHelp = '';
+    group.forEach(function (el) {
+        var home = doc.createComment(el.id);
+        el.parentNode.insertBefore(home, el);
+        homes.push(home);
+    });
     if (box) {
-        home = doc.createComment('category-first');
-        box.parentNode.insertBefore(home, box);
         label = box.querySelector('label > span');
         help = box.querySelector('.form-text');
         homeLabel = label ? label.textContent : '';
         homeHelp = help ? help.textContent : '';
     }
+    // The group's values put aside when the admin leaves a category source for another, so that the category they
+    // gave as the source doesn't stay behind as a filter of the other source; given back if they choose a category
+    // source again (the maintainer, 2026-12-02). A filter the page came with is never touched: only a switch clears.
+    var stash = null;
+    function categoryInputs() {
+        return ['source', 'excludeCategory'].map(function (id) { return doc.getElementById(id); }).filter(Boolean);
+    }
+    function combineRadios() {
+        return Array.prototype.slice.call(doc.querySelectorAll('input[type="radio"][name="categoryCombine"]'));
+    }
+    function setText(el, value) {
+        var ts = el.tomselect;
+        if (ts) {
+            if (value) {
+                var option = {};
+                option[ts.settings.valueField] = value;
+                option[ts.settings.labelField] = value;
+                ts.addOption(option);
+                ts.setValue(value);
+            } else ts.clear();
+        } else {
+            el.value = value;
+            el.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+    }
+    function check(radio) {
+        if (!radio || radio.checked) return;
+        radio.checked = true;
+        radio.dispatchEvent(new Event('change', { bubbles: true }));
+    }
+    function putAside() {
+        var inputs = categoryInputs();
+        if (!inputs.some(function (el) { return el.value.trim() !== ''; })) return;
+        var combine = combineRadios().filter(function (r) { return r.checked; })[0];
+        stash = { values: inputs.map(function (el) { return [el.id, el.value]; }), combine: combine ? combine.id : null };
+        inputs.forEach(function (el) { if (!el.readOnly) setText(el, ''); });
+        check(combineRadios()[0]);
+    }
+    function giveBack() {
+        if (!stash) return;
+        var empty = categoryInputs().every(function (el) { return el.value.trim() === ''; });
+        if (empty) {
+            stash.values.forEach(function (pair) {
+                var el = doc.getElementById(pair[0]);
+                if (el && !el.readOnly) setText(el, pair[1]);
+            });
+            check(stash.combine && doc.getElementById(stash.combine));
+        }
+        stash = null;
+    }
+    var inSlot = null;
     function placeCategory() {
         if (!box) return;
         var slot = null;
@@ -33,14 +94,21 @@ function initRoundSource(doc) {
             var panel = doc.getElementById('source-panel-' + radio.value);
             if (radio.checked && panel) slot = panel.querySelector('[data-category-slot]');
         });
+        var wasInSlot = inSlot;
         if (slot) {
-            if (box.parentNode !== slot) slot.appendChild(box);
+            group.forEach(function (el) { if (el.parentNode !== slot) slot.appendChild(el); });
             if (label && slot.getAttribute('data-category-label')) label.textContent = slot.getAttribute('data-category-label');
             if (help && slot.getAttribute('data-category-help')) help.textContent = slot.getAttribute('data-category-help');
-        } else if (box.previousSibling !== home) {
-            home.parentNode.insertBefore(box, home.nextSibling);
+            inSlot = true;
+            if (wasInSlot === false) giveBack();
+        } else {
+            group.forEach(function (el, i) {
+                if (el.previousSibling !== homes[i]) homes[i].parentNode.insertBefore(el, homes[i].nextSibling);
+            });
             if (label) label.textContent = homeLabel;
             if (help) help.textContent = homeHelp;
+            inSlot = false;
+            if (wasInSlot === true) putAside();
         }
         Array.prototype.forEach.call(fieldset.querySelectorAll('[data-category-where]'), function (hint) {
             hint.hidden = true;
