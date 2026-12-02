@@ -968,8 +968,8 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val Seq(rootReview, rootForm) = pages("root@example.com")
         // on the form's page, above the form (outside it): a link of the tool, in the same tab
         val formLink = Jsoup.parse(form).getElementById("round-form-source-edit")
-        (review must contain("id=\"round-review-source-edit\"")) and (review must contain(s"/admin/rounds/$r/source/edit")) and
-          (formLink.attr("href") === s"/admin/rounds/$r/source/edit") and (formLink.hasAttr("target") must beFalse) and
+        (review must contain("id=\"round-review-source-edit\"")) and (review must contain(s"/admin/rounds/$r/source/edit?from=review")) and
+          (formLink.attr("href") === s"/admin/rounds/$r/source/edit?from=form") and (formLink.hasAttr("target") must beFalse) and
           (formLink.parents().asScala.exists(_.id == "round-form") must beFalse) and
           (rootReview must contain("round-review-source-edit")) and (rootForm must contain("round-form-source-edit")) and
           // the locked Filters point to the link, not to a review the round no longer waits for (F25)
@@ -1217,7 +1217,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         (code === SEE_OTHER) and (memberships(r).map(_._2) === Seq(JobStatus.Done)) and
           (Round.findById(r).map(_.alsoToContest) must beSome(true)) and
           (form.select("#round-form-to-contest").text must contain("Yes")) and
-          (form.select("#round-form-to-contest-edit").attr("href") === s"/admin/rounds/$r/source/edit") and
+          (form.select("#round-form-to-contest-edit").attr("href") === s"/admin/rounds/$r/source/edit?from=form") and
           (form.select("input[name=listToContest]").isEmpty must beTrue) and
           (organizer.select("#round-source-apply-to-contest").isEmpty must beTrue)
       }

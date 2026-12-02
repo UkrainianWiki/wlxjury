@@ -81,10 +81,12 @@ distributed, the round is hidden from jurors.
 <a id="a-rounds-list"></a>
 ## The rounds list
 
-Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number**, with a pencil
-button beside it that opens the round form (**Edit round**), its **Name** (a link to the round's
-[info page](#o-round-info)), the **Jurors per file**, the **Rating type**, whether it is
-**Active** (started), the number of **Images** and the state of its distribution.
+Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number** and **Name**;
+its **Actions**, three buttons that open the round's [info page](#o-round-info) (an "i"), its
+statistics (a chart) and its form (a pencil, **Edit round**; their names show when you point at
+them); whether it is **Active** (started), with its Start or Stop button; the **Jurors per file**
+(**All jurors**, or a number of jurors); the **Rating type**; the number of **Images**; and the
+state of its distribution.
 
 Under a round's name:
 
@@ -133,8 +135,8 @@ With many rounds, the menus in the top bar narrow and order the list:
   A coloured chip after a round's name names its track. See [Tracks](tracks.md#a-tracks).
 
 Each item shows in grey how many rounds it would list. The choices stay in the page's address, so
-a reload or a link keeps them, and the round's info page (the round's name) and its statistics
-(**Statistics** in the pages menu) open with the same choices, which narrow the row of rounds there; **Rounds** from there
+a reload or a link keeps them, and the round's info page and its statistics (the round's
+**Actions**, or **Statistics** in the pages menu) open with the same choices, which narrow the row of rounds there; **Rounds** from there
 comes back to the same list. Starting or stopping a round, and the round form's **Save** and
 **Cancel**, come back to it too. With no choice made the list is all rounds, oldest first.
 
@@ -147,8 +149,9 @@ The question mark right after the contest's name opens this section of the guide
 ## A round's info page
 
 A round's info page shows all of its settings at once, read only, so that you can see what the
-round does without opening its form. Admins open it with the round's name in the rounds list;
-admins and organizers with **Round info** on the round's statistics or review page; admins also
+round does without opening its form. Admins open it with the "i" button of the round's
+**Actions** in the rounds list; admins and organizers with **Round info** on the round's
+statistics or review page; admins also
 from the round form. The contest's admins and organizers, and root, see it; jurors don't.
 
 At the top: the round's number and name, its type, whether it is **Active**, its track, and for a

@@ -120,7 +120,7 @@ async function checkIcons(page, mode, scope, expected, backgrounds, what) {
 /** Checks a round's look: the active round's (`active`) icons coloured, no badge; an inactive one's
   * (`inactive`, given the inactive look) text and icons grey, its text at 4.5:1 on each background
   * it may have (`backgrounds`), its links in the link colour. */
-async function checkLook(page, mode, { active, inactive, backgrounds, link }) {
+async function checkLook(page, mode, { active, inactive, backgrounds }) {
   // no badge: the fixture's rounds are each alone on a track named after it, whose Track chip
   // would only repeat its name, so no round has one (26.11.17.2)
   await expect(active.locator('.badge')).toHaveCount(0);
@@ -139,14 +139,6 @@ async function checkLook(page, mode, { active, inactive, backgrounds, link }) {
   await checkIcons(page, mode, inactive, GREY, backgrounds, 'the inactive round');
   await slot.evaluate((el) => el.classList.remove('wlx-round-icon-inactive'));
   expect(await inactive.evaluate((el) => getComputedStyle(el).textDecorationLine), 'no strikethrough').not.toContain('line-through');
-  if (link) {
-    const linkColour = await colour(page, 'var(--bs-link-color)');
-    const a = inactive.locator('a.round-info-link');
-    expect(await a.evaluate((el) => getComputedStyle(el).color), `${mode}: an inactive row's link keeps the link colour`).toBe(linkColour);
-    for (const bg of backgrounds) {
-      expect(contrast(linkColour, bg), `${mode}: the link on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    }
-  }
 }
 
 /** An inactive round's grey icons on the selected highlight (the current item: the pager's
@@ -223,18 +215,20 @@ for (const mode of ['light', 'dark']) {
         // an active yes/no round's row: its icons; an active rated one, given the inactive look,
         // grey with its link
         const BINARY = 'Pre-screening of all the uploaded files of the national campaign, yes/no';
-        const named = (name) => page.locator('tr.round-row', { has: page.getByRole('link', { name, exact: true }) });
+        const named = (name) => page.locator('tr.round-row', { has: page.locator('.wlx-round-name').getByText(name, { exact: true }) });
         const row = named(BINARY);
         const other = named('Stars');
         expect(await slotOf(row)).toEqual({ type: 'binary', inactive: false, hidden: 'true',
           icons: ['wlx-round-yes', 'wlx-round-no'], title: 'Yes/No, Active' });
         expect(await slotOf(other)).toEqual({ type: 'rated', inactive: false, hidden: 'true',
           icons: ['wlx-round-star'], title: 'Rated, Active' });
-        await expect(row.locator('a.round-info-link')).toHaveAccessibleName(BINARY);
+        // the name plain text (the Actions' buttons open the round's pages, the maintainer, 2026-12-02)
+        await expect(row.locator('.wlx-round-name')).toHaveText(BINARY);
+        await expect(row.locator('.wlx-round-named a')).toHaveCount(0);
         await other.evaluate((tr) => tr.classList.add('wlx-round-inactive'));
         const pageBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
         const stripe = await colour(page, 'var(--background-color-neutral-subtle)'); // the stripes (codex-theme.css)
-        await checkLook(page, mode, { active: row, inactive: other.locator('td').nth(1), backgrounds: [pageBg, stripe], link: true });
+        await checkLook(page, mode, { active: row, inactive: other.locator('td').nth(1), backgrounds: [pageBg, stripe] });
         await other.evaluate((tr) => tr.classList.remove('wlx-round-inactive'));
 
         // the Type menu: a legend of the icons, coloured, All's slot empty
@@ -669,7 +663,7 @@ for (const lang of ['en', 'uk']) {
     await page.goto(`/admin/rounds?contestId=${fixture.roundsContestId}`);
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
     const cells = await page.locator('tbody tr.round-row').evaluateAll((trs) => trs.map((tr) => {
-      const cell = tr.children[4];
+      const cell = tr.children[3]; // Active, after Actions
       const button = cell.querySelector('form[id^=set-active-form-] button');
       const text = cell.querySelector('.wlx-start-stop-text');
       return { button: button.getBoundingClientRect().left, text: text.getBoundingClientRect().left,
@@ -693,14 +687,15 @@ test('the Rounds table gives the names the width at 1280 px', { tag: '@A-28' }, 
     const cells = [...tr.children];
     const lines = (el) => { const s = getComputedStyle(el); return Math.round((el.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)) / parseFloat(s.lineHeight)); };
     return { number: cells[0].getBoundingClientRect().width, name: cells[1].getBoundingClientRect().width,
-      nameLines: lines(cells[1].querySelector('a.round-info-link')),
-      oneLine: [0, 2, 3, 5].map((i) => getComputedStyle(cells[i]).whiteSpace), active: cells[4].getBoundingClientRect().height };
+      nameLines: lines(cells[1].querySelector('.wlx-round-name')),
+      // Number, Actions, Active, Jurors per file, Rating type, Images
+      oneLine: [0, 2, 3, 4, 5, 6].map((i) => getComputedStyle(cells[i]).whiteSpace), active: cells[3].getBoundingClientRect().height };
   }));
   expect(rows.length).toBe(30);
   for (const r of rows) {
     expect(r.name, 'the Name column wider than Number').toBeGreaterThan(r.number * 3);
     expect(r.nameLines, 'a name on one or two lines').toBeLessThanOrEqual(2);
-    expect(r.oneLine).toEqual(['nowrap', 'nowrap', 'nowrap', 'nowrap']);
+    expect(r.oneLine).toEqual(['nowrap', 'nowrap', 'nowrap', 'nowrap', 'nowrap', 'nowrap']);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
@@ -708,7 +703,7 @@ test('the Rounds table gives the names the width at 1280 px', { tag: '@A-28' }, 
   expect(widths.page, "no horizontal scroll of the page at a phone's width").toBeLessThanOrEqual(widths.window);
   // on a phone the names read by lines (14rem), not a word or two to a line: the longest (85
   // characters) in four lines at most
-  const phoneLines = await page.locator('tbody tr.round-row a.round-info-link').evaluateAll((as) => as.map((a) => {
+  const phoneLines = await page.locator('tbody tr.round-row .wlx-round-name').evaluateAll((as) => as.map((a) => {
     const s = getComputedStyle(a);
     return Math.round(a.getBoundingClientRect().height / parseFloat(s.lineHeight));
   }));

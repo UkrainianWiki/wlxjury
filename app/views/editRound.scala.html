@@ -138,7 +138,7 @@
                     @* "Also add these files to the contest's files" (V123, Q7a), read only for a list or Commons category
                        source: changed with the source, on the apply page of "Edit source and filters…" *@
                     @if(source.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) {
-                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@if(edit.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@routes.RoundSourcePreviewController.edit(sourceRoundId)">@Messages("round.to.contest.state.change")</a>}</p>
+                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@if(edit.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@routes.RoundSourcePreviewController.edit(sourceRoundId, Some(controllers.RoundSourcePreviewController.SourceEditFrom.Form))">@Messages("round.to.contest.state.change")</a>}</p>
                     }
                 }
             }

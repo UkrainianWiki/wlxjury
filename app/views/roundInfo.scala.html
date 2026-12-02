@@ -52,13 +52,13 @@
 
 @filesAction = {@if(info.administers) {@edit.filters match {
     case SettingLock.Editable => {@editLink("files", info.formUrl("sourceMode_field", Some("files")))}
-    case SettingLock.Elsewhere(_) => {<a id="round-info-files-source-edit" href="@routes.RoundSourcePreviewController.edit(round.getId)">@Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")}
+    case SettingLock.Elsewhere(_) => {<a id="round-info-files-source-edit" href="@routes.RoundSourcePreviewController.edit(round.getId, Some(controllers.RoundSourcePreviewController.SourceEditFrom.Info))"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")}
     case lock => {@if(edit.sourceEdit.nonEmpty) {@views.html.round.sourceEditNote(round.getId, round.number, edit.sourceEdit, "round-info")} else {@reason("files", lock)}}
 }}}
 @* the rating's link: the type while being set up, else the file score or the worst mark if either can change (a rated
    round); else nothing in the group changes now: the type's reason (plan Q8) *@
 @ratingAction = {@if(info.administers) {@if(edit.rates.editable) {@editLink("rating", info.formUrl("voteType_field", Some("rating")))} else {@if(round.isRated && edit.scoreRule.editable) {@editLink("rating", info.formUrl("averageRule_field", Some("rating")))} else {@if(round.isRated && edit.worstMark.editable) {@editLink("rating", info.formUrl("worstMark_field", Some("rating")))} else {@reason("rating", edit.rates)}}}}}
-@jurorsAction = {@if(info.administers) {@if(round.inReview) {@editLink("jurors", routes.RoundReviewController.jurors(round.getId).url)} else {@if(info.addJuror) {<a id="round-info-jurors-add" href="@routes.RoundJurorsController.addPage(round.getId, None)">@Messages("round.juror.add")</a>@snippets.helpLink("add-juror")} else {@for(r <- info.addJurorRefusal) {@reason("jurors", SettingLock.Locked(r.key, r.args))}}}}}
+@jurorsAction = {@if(info.administers) {@if(round.inReview) {@editLink("jurors", routes.RoundReviewController.jurors(round.getId).url)} else {@if(info.addJuror) {<a id="round-info-jurors-add" href="@routes.RoundJurorsController.addPage(round.getId, None)"><i class="bi bi-person-plus" aria-hidden="true"></i> @Messages("round.juror.add")</a>@snippets.helpLink("add-juror")} else {@for(r <- info.addJurorRefusal) {@reason("jurors", SettingLock.Locked(r.key, r.args))}}}}}
 
 @main("round.info", user, user.getId, Some(round), info.rounds, gallery = false,
     roundFilter = Some(controllers.RoundsFilterBar(filter, infoUrl, visible, info.lineage, tabs = true)), stickyBar = true) {

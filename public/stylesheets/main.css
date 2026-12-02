@@ -114,7 +114,7 @@ body.gallery {
    third line by the chip beside it); the name's width is the cell's less the icon slot's
    (2.15em + .4em, .wlx-round-icon) */
 .wlx-round-named { flex-wrap: wrap; }
-.wlx-round-named > .round-info-link { max-width: calc(100% - 2.55em); }
+.wlx-round-named > .wlx-round-name { max-width: calc(100% - 2.55em); }
 /* a page's round tabs (snippets/roundTabs: the round statistics and the authors pages): wrapped,
    left-aligned; grouped by track, each group has its track chip before its tabs; ungrouped tabs
    have their own chips */
@@ -178,33 +178,31 @@ body.gallery {
     }
 }
 .table > tbody > tr.wlx-round-inactive > * { color: var(--bs-secondary-color); }
-/* the Rounds table (rounds.scala.html): the Number (with its edit button), File distribution,
-   Rating type, Active and Images columns as wide as their contents, on one line, so that the name
-   takes the width left (it wrapped over four or five lines beside a wide Number column: the
-   maintainer, 2026-11-19); the distribution's state a fifth. On a phone those columns wrap, except
-   the Number with its button (text-nowrap, so they stay together), and the name keeps 14rem, so it
-   reads by lines, not a word or two to a line; the table may scroll sideways in its own box
-   (table-responsive), never the page */
-.wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
+/* the Rounds table (rounds.scala.html): the Number, Actions, Active, Jurors per file, Rating type
+   and Images columns as wide as their contents, on one line, so that the name takes the width left
+   (it wrapped over four or five lines beside a wide Number column: the maintainer, 2026-11-19); the
+   distribution's state a fifth. On a phone those columns wrap, except the Actions' buttons (one
+   line, .wlx-round-actions), and the name keeps 14rem, so it reads by lines, not a word or two to a
+   line; the table may scroll sideways in its own box (table-responsive), never the page */
+.wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)) {
     width: 1%;
 }
 @media (min-width: 576px) {
-    .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
+    .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)) {
         white-space: nowrap;
     }
 }
 @media (max-width: 575.98px) {
     .wlx-rounds-table > * > tr > :nth-child(2) { min-width: 14rem; }
 }
-.wlx-rounds-table > * > tr > :nth-child(7) { width: 20%; }
-/* the edit button beside a round's number (the maintainer, 2026-12-01): an icon link with a target
-   of 24 px both ways (WCAG 2.5.8) whose margin box is no taller than the text's line, so that the
-   row keeps its height and the number its place on the name's line; the links' focus ring
-   (codex-theme.css) */
-.wlx-rounds-table .wlx-round-edit {
+.wlx-rounds-table > * > tr > :nth-child(8) { width: 20%; }
+/* a round's Round info, Statistics and Edit buttons (the maintainer, 2026-12-02): icon buttons in
+   a row, a target of 24 px both ways at least (WCAG 2.5.8), compact enough that the row keeps about
+   a line's height; the buttons' focus ring is Bootstrap's */
+.wlx-round-actions { display: flex; flex-wrap: nowrap; gap: .25rem; }
+.wlx-round-actions > .btn {
     display: inline-flex; align-items: center; justify-content: center;
-    min-width: 24px; min-height: 24px; margin-block: -2px; margin-inline-start: .25rem;
-    vertical-align: middle; line-height: 1;
+    min-width: 24px; min-height: 24px; padding: .125rem .375rem; line-height: 1;
 }
 /* a round's setup steps (round/setupSteps.scala.html, UI-path plan §4 step 1): numbered steps in a
    row, wrapping on a phone; the page's step bold with its number filled, the steps done ticked */

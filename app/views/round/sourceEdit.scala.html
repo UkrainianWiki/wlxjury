@@ -9,7 +9,9 @@
         specialNominations: Seq[SpecialNomination],
         cutPicker: Option[services.CutPicker],
         contestFileCount: Option[Long],
-        hidden: Seq[(String, String)]
+        hidden: Seq[(String, String)],
+        from: Option[String],
+        cancel: Call
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* A distributed round's File source and filters (R2b, RoundSourcePreviewController.edit): the round form's
    File source (round/edit/sourceChoice) and Filters, posted to the preview, which changes nothing. Its
@@ -41,12 +43,17 @@
                 @for((name, value) <- hidden) {
                     <input type="hidden" name="@name" value="@value">
                 }
+                @* the page that opened this one, kept for Cancel when the form comes back refused *@
+                @for(f <- from) {
+                    <input type="hidden" name="@controllers.RoundSourcePreviewController.SourceEditFrom.Field" value="@f">
+                }
                 @views.html.round.edit.sourceChoice(editRoundForm, rounds, previousLocked = false, cutPicker, contestFileCount)
                 @views.html.round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit = false, specialNominations,
                     cutPicker, routes.RoundController.cutList().url, withPrevious = false, headingKey = "round.filters")
                 <div class="d-flex flex-wrap gap-2 mt-3">
                     <button type="submit" class="btn btn-primary" id="round-source-preview-submit">@Messages("round.source.preview.submit")</button>
-                    <a class="btn btn-outline-secondary" id="round-source-edit-cancel" href="@routes.RoundReviewController.review(round.getId)">@Messages("cancel")</a>
+                    @* back to the page that opened this one: the round form, its info or its review page *@
+                    <a class="btn btn-outline-secondary" id="round-source-edit-cancel" href="@cancel">@Messages("cancel")</a>
                 </div>
             }
         </div>

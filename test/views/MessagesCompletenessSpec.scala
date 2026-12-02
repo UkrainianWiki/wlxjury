@@ -192,12 +192,7 @@ class MessagesCompletenessSpec extends Specification {
   ).flatten
 
   /** Texts in a key's place that are shown as they are, not keys, each with its reason. */
-  private val literalTexts: Map[String, String] = Map(
-    "Jury role"            -> "rounds.scala.html: inside an HTML comment, never shown",
-    "Min selected"         -> "rounds.scala.html: inside an HTML comment, never shown",
-    "Max selected"         -> "rounds.scala.html: inside an HTML comment, never shown",
-    "Recommended selected" -> "rounds.scala.html: inside an HTML comment, never shown"
-  )
+  private val literalTexts: Map[String, String] = Map.empty
 
   private lazy val literalKeys: Map[String, Set[String]] =
     sources

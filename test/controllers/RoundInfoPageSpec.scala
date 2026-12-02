@@ -158,7 +158,10 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val f = setUp()
         val admin = page(app, "admin@example.com", info(f.running))
         val adminJuror = page(app, "admin-juror@example.com", info(f.running))
-        (href(admin, "#round-info-files-source-edit") must beSome(s"/admin/rounds/${f.running.getId}/source/edit")) and
+        (href(admin, "#round-info-files-source-edit") must beSome(s"/admin/rounds/${f.running.getId}/source/edit?from=info")) and
+          // its pencil, as the other groups' Edit links; Add juror's person-plus (the maintainer, 2026-12-02)
+          (admin.select("#round-info-files-source-edit > i.bi-pencil[aria-hidden=true]").size === 1) and
+          (admin.select("#round-info-jurors-add > i.bi-person-plus[aria-hidden=true]").size === 1) and
           (href(admin, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum")) and
           // the upload dates: not changed by the source edit, their own lock under them, in the form's locked look
           (admin.select("#round-info-uploadDates-note.wlx-locked-reason").size === 1) and
@@ -343,7 +346,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
 
   "the pages linking to a round's info [O-12] [A-40]" should {
 
-    "be the Rounds page's round name, the statistics, the review page and the round form" in {
+    "be the Rounds page's Round info button, the statistics, the review page and the round form" in {
       testDbApp { app =>
         val f = setUp()
         val rounds = page(app, "admin@example.com", s"/admin/rounds?contestId=$contestId")

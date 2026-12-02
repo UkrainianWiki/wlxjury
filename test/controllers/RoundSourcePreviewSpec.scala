@@ -316,6 +316,25 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "send its Cancel back to the page that opened it, also from a refused form [2026-12-02]" in {
+      testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        def cancel(html: String) = org.jsoup.Jsoup.parse(html).getElementById("round-source-edit-cancel").attr("href")
+        def opened(query: String) = cancel(contentAsString(get(app, Some("admin@example.com"), edit(r) + query)))
+        val form = s"/admin/rounds/edit?id=$r&contestId=$contestId"
+        // an empty list, refused: the form again, its Cancel still to the round form
+        val refused = post(app, Some("admin@example.com"), submit(r), (listed("https://example.org/x") :+ ("from" -> "form")): _*)
+        val refusedHtml = contentAsString(refused)
+        (opened("?from=form") === form) and (opened("?from=info") === s"/admin/rounds/$r/info") and
+          (opened("?from=review") === s"/admin/rounds/$r/review") and (opened("") === s"/admin/rounds/$r/review") and
+          // only those names, never a URL
+          (opened("?from=https%3A%2F%2Fexample.org%2F") === s"/admin/rounds/$r/review") and
+          (status(refused) === BAD_REQUEST) and (cancel(refusedHtml) === form) and
+          (org.jsoup.Jsoup.parse(refusedHtml).select("input[type=hidden][name=from]").attr("value") === "form")
+      }
+    }
+
     "queue a file list's preview with its proposed version (R2b PR 2), refuse an empty list and a round in review, " +
       "with nothing queued" in {
       testDbAppWith(bind[CommonsSource].toInstance(commons)) { app =>
