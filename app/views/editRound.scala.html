@@ -277,7 +277,7 @@
                            juror of the open round, the note beside the source says why *@
                         @round.edit.imageFiltering(editRoundForm, rounds, regions, user, !filtersLock.editable, specialNominations,
                             state.cutPicker, routes.RoundController.cutList().url, withPrevious = !filtersLock.editable, open = openSection.contains("files"),
-                            headingKey = if (filtersLock.editable) "round.filters" else "media.filtering",
+                            headingKey = "round.filters",
                             lockedKey = filtersLock.reason.fold(controllers.RoundEditState.FiltersLockedKey)(_._1))
                     }
 

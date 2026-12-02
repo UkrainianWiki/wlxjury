@@ -15,7 +15,7 @@
         // false when the form's File source has the previous rounds (a new round, a re-apply: R1)
         withPrevious: Boolean = true,
         // the section's heading: "Filters" beside the File source, "Media filtering" on other rounds
-        headingKey: String = "media.filtering",
+        headingKey: String = "round.filters",
         // the locked fields' reason: a distributed round whose source the viewer may edit points to its link (F25)
         lockedKey: String = "round.filters.locked",
         // opened by a link of the Round info page (`?section=files`)
@@ -95,7 +95,9 @@
     </div>
 
     <div class="row mb-3" id="category-more_field">
-        <div class="@offsetCol position-relative">
+        @* the disclosure and its help icon on one row: the icon right after "More category options" (after the
+           options when open), never at the column's far end (the maintainer, 2026-12-02) *@
+        <div class="@offsetCol"><div class="wlx-disclosure-row">
             <details id="category-more"@if(view.combine != CategoryCombine.Default || view.choiceErrors.nonEmpty) { open}>
                 <summary class="wlx-disclosure"><i class="bi bi-chevron-right wlx-disclosure-icon" aria-hidden="true"></i>@Messages("category.more")</summary>
                 @* its errors tied to the group (CodeRabbit #170): a radiogroup, named by its legend, invalid and
@@ -115,7 +117,7 @@
                 </fieldset>
             </details>
             <span class="wlx-disclosure-help">@snippets.helpLink("category-options")</span>
-        </div>
+        </div></div>
     </div>
     }
 
