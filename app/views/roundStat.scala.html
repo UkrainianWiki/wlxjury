@@ -94,10 +94,12 @@
             @snippets.roundDetails(round, showNote = true)
         }
 
-        @* the jurors table scrolls sideways in its own box on a phone, never the page *@
+        @* the jurors table scrolls sideways in its own box on a phone, never the page; a round not yet distributed, a
+           line saying it has no votes, with Round files unless its setup line below links that page (D2) *@
         <div class="row">
             <div class="table-responsive">
-            @roundStatTable(user, round, stat, quorumChange)
+            @roundStatTable(user, round, stat, quorumChange, filesLink = user.canViewRoundConflicts(round.contestId) &&
+                controllers.RoundReviewController.mayOpen(user, round) && !setupStep.exists(_.linksReview(administers, mayView = true)))
             </div>
         </div>
 
@@ -125,16 +127,10 @@
            fails, the link as it is *@
         @* a round being set up (UI-path plan §4 step 1, §0 row 7): its state in one line and a link to its
            current step, for its contest's admins (`administers`: "Distribute to jurors" once its files
-           matched) and organizers (its review page, D20); else a round in review (P3): its review page *@
+           matched) and organizers (its review page, D20); its Round files (a round in review, P3, too) on the line
+           in place of the jurors' table *@
         @if(user.canViewRoundConflicts(round.contestId)) {
-            @setupStep match {
-                case Some(step) => { @views.html.round.setupState(step, mayAct = administers, mayView = true, here = Some(controllers.RoundOrigin.Stat), filter = filter) }
-                case None => {
-                    @if(round.inReview) {
-                        <p id="round-review-link"><a href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a></p>
-                    }
-                }
-            }
+            @for(step <- setupStep) { @views.html.round.setupState(step, mayAct = administers, mayView = true, here = Some(controllers.RoundOrigin.Stat), filter = filter) }
         }
         @if(user.canViewRoundConflicts(round.contestId)) {
             <p id="round-conflicts-link"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(round.getId).url, controllers.RoundOrigin.Stat, filter)"@for(url <- countsUrl) { data-roundstat-counts="@url" data-kind="conflicts" data-lang="@messages.lang.language" data-label-count="@Messages("coi.round.link")" data-label-none="@template("coi.round.none")"@pluralTemplates("coi.round.files", "files")@pluralTemplates("coi.round.link.disqualified", "disqualified") data-history="@Messages("coi.round.history")" data-history-limit="@RoundConflicts.HistoryLimit"}>@Messages("coi.round.link")</a></p>

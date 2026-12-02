@@ -15,5 +15,5 @@
 @roundId = @{ step.round.getId }
 <p id="round-setup-state" data-round="@roundId" data-step="@step.step">@Messages(step.stateKey)@if(mayAct && step.distributeAllowed) {
     · <a id="round-setup-state-link" href="@filter.addTo(routes.RoundReviewController.jurors(roundId).url)">@Messages("round.review.distribute")</a>} else {@if(mayAct && step.state == controllers.RoundNextStep.Unfinished) {
-    · <a id="round-setup-state-link" href="@formUrl">@Messages("edit.round.n", step.round.number)</a>} else {@if(mayAct || mayView) {
+    · <a id="round-setup-state-link" href="@formUrl">@Messages("edit.round.n", step.round.number)</a>} else {@if(step.linksReview(mayAct, mayView)) {
     · <a id="round-setup-state-link" href="@routes.RoundReviewController.review(roundId)">@Messages("round.next.files")</a>}}}</p>

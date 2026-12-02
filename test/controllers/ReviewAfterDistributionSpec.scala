@@ -254,7 +254,9 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
             (review.selectFirst("#round-review-title").ownText must endWith("its files (before distribution)")) and
             (review.select("#round-setup-steps").size === 1) and
             (review.select("a#round-review-distribute-link").size === 1) and
-            (review.select("a#round-review-edit").size === 1) and
+            // one Edit round N, the next-step box's (round flow plan D2)
+            (review.select("a#round-next-settings").size === 1) and
+            (review.select("#round-review-links a[href^='/admin/rounds/edit']").size === 0) and
             (review.select("#round-review-distributed, #round-review-stats, .job-status[data-done-url]").size === 0) and
             (stat.select("#round-distributed-notice").size === 0) and
             (text(stat.selectFirst("#round-setup-state")) must startWith("Setting up – step 3 of 3: choose jurors"))
@@ -309,13 +311,16 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
 
   "a round in review" should {
 
-    "keep its review page: step 2, Edit round N, no given-out notice" in {
+    "keep its review page: step 2, one Edit round N, no given-out notice" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest, "Semi")
         val review = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/review")
         (review.selectFirst("#round-review-title").ownText === "Round 1 (Semi): its files (before distribution)") and
-          (review.select("a#round-review-edit").size === 1) and
+          // being set up: the next-step box's, not a second one under the heading (round flow plan D2)
+          (review.select("a#round-next-settings").text === "Edit round 1") and
+          (review.select("a#round-review-edit").size === 0) and
+          (review.select("#round-review-links a[href^='/admin/rounds/edit']").size === 0) and
           (review.select("#round-review-distribute-link").size === 1) and
           (review.select("#round-review-distributed, #round-review-stats").size === 0)
       }

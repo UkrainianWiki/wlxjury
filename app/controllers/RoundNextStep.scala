@@ -45,6 +45,13 @@ final case class RoundNextStep(round: Round, state: RoundNextStep.State, block: 
     case _ if step == RoundNextStep.Jurors                                   => "round.setup.state.short.3"
     case _                                                                   => "round.setup.state.short.2"
   }
+
+  /** Whether its one-line state (round/setupState) links the review page ("Check the files"), for a viewer who may act
+    * on the round (`mayAct`: its admins) or only view the review page (`mayView`): not when it offers Distribute or
+    * Edit round N instead. A page beside it then needs no other link to the review page (round flow plan D2).
+    */
+  def linksReview(mayAct: Boolean, mayView: Boolean): Boolean =
+    !(mayAct && (distributeAllowed || state == RoundNextStep.Unfinished)) && (mayAct || mayView)
 }
 
 object RoundNextStep {

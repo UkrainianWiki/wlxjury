@@ -47,7 +47,8 @@
                        gallery (own) or all the jurors' votes; no link to a list of none *@
                     @for(inRound <- context.round) {
                         @if(context.files.isDefined) { · }
-                        @if(inRound.files > 0) {
+                        @* a round not yet distributed: no link to its list of votes, which would be empty (2026-12-02) *@
+                        @if(inRound.files > 0 && !inRound.round.distributing) {
                             <a id="monument-round-files" href="@inRound.listUrl" title="@Messages("monument.files.round.title")">@Messages("monument.files.round", inRound.round.description, inRound.files)@if(inRound.own) { <span class="small">(@Messages("monument.files.round.yours"))</span>} &rarr;</a>
                         } else {
                             <span id="monument-round-files">@Messages("monument.files.round", inRound.round.description, inRound.files)@if(inRound.own) { <span class="text-body-secondary small">(@Messages("monument.files.round.yours"))</span>}</span>

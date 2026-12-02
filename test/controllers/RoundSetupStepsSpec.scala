@@ -219,7 +219,9 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (text(edit.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors") and
           (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Distribute to jurors") and
           (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors") and
-          (stat.select("#round-review-link").size === 0) and
+          // Round files on the line that says it has no votes yet (2026-12-02), the setup line linking the jurors form
+          (stat.select("#round-not-distributed #round-review-link").size === 1) and
+          (stat.select(s"a[href='/admin/rounds/$r/review']").size === 1) and
           (conflicts.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors")
       }
     }

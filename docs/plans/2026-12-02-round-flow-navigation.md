@@ -162,3 +162,36 @@ The maintainer's decision: the box goes where it is when creating a round.
   moved to the carried value, an old job kept unchanged, the 409), `ErrorHandlerSpec`; the browser test
   `source-preview.spec.js` checks the page's upload and box. Guide: `round-files-running.md`, `round-files.md`;
   secure-coding §18.
+
+## 7. As built (the maintainer's requests of 2026-12-02 on the UI PR)
+
+- **Fix 10, the Rounds page's buttons:** the Active column's Start/Stop is as compact as the Actions' icon buttons
+  (`snippets/startStop` gives its button `wlx-start-stop`; main.css sizes it with `.wlx-round-actions > .btn` inside
+  `.wlx-rounds-table` only, so a juror's pause and resume on the statistics keep Bootstrap's small button). Every one of
+  these buttons is named, `aria-label` and `title` alike, for the round by `Round.description` (its name, else its
+  number): `rounds.action.info` "Info on round {0}", `.stat` "Statistics of round {0}", `.edit` "Edit round {0}"
+  (`edit.round.n` keeps the number for its other links), `.start`, `.stop` and their `.when.job.ends`; `startStop`'s
+  new `roundName` is passed by the Rounds page only.
+- **Fix 11, the Active column of a round with a state and a button** (being set up, not distributed, held by a job):
+  the cell (`td.wlx-round-active-state`) wraps, its state at least 12rem wide, and its button is on a line of its own
+  under it (`.wlx-round-next-step`, never broken); other rows keep Start/Stop and Yes/No on one line. The setup state
+  is shorter there (`RoundNextStep.shortStateKey`: `round.setup.state.short.2`, `.3`, `.reapply.failed`,
+  `.reapply.cancelled`, "Step 3 of 3: choose jurors"); the other pages keep "Setting up – …". A held round's state and
+  what happens when its job ends come first, then its button.
+- **Fix 12, a round not yet distributed** (`distributing`): its statistics show `round.not.distributed` ("Round N
+  isn't distributed to its jurors yet, so it has no votes.") in place of the jurors' table, with **Round files**
+  (`#round-review-link`) unless the setup line links that page (`RoundNextStep.linksReview`, D2); the round form's Jurors
+  panel says the same without a link. Its gallery, by rate and file list are linked nowhere: the galleries' round menu
+  points to Round files (`RoundReviewController.filesPageFor`), a comments report of it has no view menu nor gallery
+  items in its Comments menu, the authors page links the contest files, a monument page shows its count as text, the
+  comments report links no commenter's gallery in it. A request of one (a bookmark, a typed URL) by someone who may
+  open Round files (`RoundReviewController.mayOpen`, the page's own check) is a 303 to it; its jurors are refused as
+  before (the maintainer's correction of 2026-12-02: no notice page in their place).
+- **Open points:** the review page of a round being set up has one **Edit round N**, its next-step box's (the heading's
+  only without the box); the Rounds page's start states and refusals, and a resubmitted round's message, say *files*
+  (`round.start.state.selecting`, `.distributing`, `round.start.refused.selecting`, `.reapply.failed`,
+  `.reapply.cancelled`, `round.still.distributing`, `round.resubmitted.distributing`).
+- Specs: `RoundsFilterSpec`, `RoundStartBlockSpec`, `RoundSetupStepsSpec`, `RoundJobHoldSpec`,
+  `ReviewAfterDistributionSpec`, `StartStopViewSpec`, the new `RoundNotDistributedSpec`; browser tests
+  `rounds-filter.spec.js` (Start/Stop's size and name, column 4's wrapping) and `review.spec.js`; guide `rounds.md`,
+  `statistics.md`.

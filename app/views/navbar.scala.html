@@ -64,9 +64,12 @@
               else User.roundsJuredIn(l.asUserId, rounds.flatMap(_.id))) { jurorRounds =>
     @* the open rounds the viewer judges open on their own votes (the conflict-of-interest rule) *@
     @defining(if (l.asUserId == user.getId) Set.empty[Long] else services.GalleryService.ownVotesOnlyRounds(user, rounds)) { ownOnly =>
+    @* a round not yet distributed, in a view of votes it doesn't have yet: its files, Round files
+       (RoundReviewController.filesPageFor, the maintainer, 2026-12-02) *@
     @(new UiSelectionDto[Long](
         (roundId: Long) => Call("GET", rounds.find(_.getId == roundId).fold("#")(r =>
-            l.inRound(r, user.getId, jurorRounds.contains(r.getId), ownOnly.contains(r.getId)).pageUrl(1))),
+            RoundReviewController.filesPageFor(user, r, l.view).getOrElse(
+              l.inRound(r, user.getId, jurorRounds.contains(r.getId), ownOnly.contains(r.getId)).pageUrl(1)))),
         l.roundId,
         rounds.map(r => (r.getId, SelectionItem(r.description, localized = false,
             itemClass = if (r.active) "wlx-round-item" else "wlx-round-item wlx-round-inactive", before = snippets.roundIcon(r),
@@ -190,9 +193,12 @@
             title="@Messages(words)@count@for(n <- commentsByName) { · @n}"><i class="bi bi-chat-left-text" aria-hidden="true"></i> <span class="wlx-nav-label">@Messages(words)</span>@for(n <- commentsByName) {<span class="wlx-nav-label"> · </span><span class="wlx-truncate wlx-comments-by-name">@n</span>}@for(n <- shownCount) {@snippets.count(n, "wlx-comments-count")}</button>
         <ul class="dropdown-menu">
             @defining(if (l.view.comments) RoundList.galleryOfReport(l, user) else l.withComments(true)) { withComments =>
+            @* the round's gallery, all files or those with comments: not while it isn't distributed (its report only) *@
+            @if(!undistributed(l.round)) {
             @commentsItem(state == "off", withComments.withComments(false).pageUrl(1), Messages("files.all"), empty = false)
             @commentsItem(state == "on", withComments.pageUrl(1), Messages("comments.only.plain"), commented.contains(0), commented)
             <li><hr class="dropdown-divider"></li>
+            }
             @commentsItem(state == "list", if (l.view.comments) l.pageUrl(1) else l.recentComments.pageUrl(1),
                 Messages("comments.menu.recent.plain"), commented.contains(0), commented)
             }
@@ -277,6 +283,10 @@
         label = Some(Messages("comments.report.order"))))
     }
 }
+
+@* A round not yet distributed whose files the viewer may open on Round files: its gallery, by rate and file list
+   would be empty, and are not linked (RoundReviewController.filesPageFor, the maintainer, 2026-12-02) *@
+@undistributed(round: Round) = @{ RoundReviewController.filesPageFor(user, round, GalleryView.Gallery).isDefined }
 
 @* The organisers' view menu, icons only: how the list's files are shown (the gallery, by rate, the
    file list) or its CSV. Its comments report is the Comments menu's (D7 of the navigation
@@ -558,7 +568,10 @@
             @binaryOrderMenu(l)
             @jurorOrderMenu(l)
             @reportOrderMenu(l)
-            @viewMenu(l)
+            @* its gallery, by rate and file list: not while it isn't distributed (its comments report only) *@
+            @if(!undistributed(round)) {
+                @viewMenu(l)
+            }
         }
     }
     }

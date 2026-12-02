@@ -162,7 +162,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
           (stateOf(html, failed) must beSome("failed" -> "Not started – its distribution failed")) and
           (stateOf(html, unfinished).map(_._1) must beSome("incomplete")) and
           (stateOf(html, distributing) must beSome(
-            "distributing" -> "Images are being distributed. The round starts by itself when done.")) and
+            "distributing" -> "Its files are being distributed. The round starts by itself when done.")) and
           (stateOf(html, selecting).map(_._1) must beSome("selecting")) and
           (stateOf(html, distributeAfter).map(_._1) must beSome("distributing")) and
           (row(html, distributing).select("a.round-start-distribute").isEmpty must beTrue)
@@ -232,9 +232,9 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         def error(r: Round) = flash(setRound(app, f.admin, r, active = true)).get("error")
 
         (error(distributing) must beSome(
-          "Round 1 (Round 1) can't be started yet: its images are still being distributed. " +
+          "Round 1 (Round 1) can't be started yet: its files are still being distributed. " +
             "It starts by itself once its distribution has finished.")) and
-          (error(selecting) must beSome(contain("its images are still being selected for review"))) and
+          (error(selecting) must beSome(contain("its files are still being selected for review"))) and
           (error(failed) must beSome(
             "Round 3 (Round 3) can't be started: its distribution failed. Retry its job in its row.")) and
           // no Retry for a cancelled job: the round form's "Distribute new files" reinstates it
@@ -358,10 +358,10 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         def error(r: Round) = flash(setRound(app, f.admin, r, active = true)).get("error")
 
         (error(failedReapply) must beSome(
-          "Round 1 (Round 1) can't be started: re-applying its filters failed, so its images are only partly selected. " +
+          "Round 1 (Round 1) can't be started: re-applying its filters failed, so its files are only partly selected. " +
             "Retry its job in its row, or edit the round and re-apply its filters, then choose its jurors and distribute it.")) and
           (error(cancelledReapply) must beSome(
-            "Round 2 (Round 2) can't be started: re-applying its filters was cancelled, so its images are only partly " +
+            "Round 2 (Round 2) can't be started: re-applying its filters was cancelled, so its files are only partly " +
               "selected. Edit the round and re-apply its filters, then choose its jurors and distribute it.")) and
           unchanged(failedReapply) and unchanged(cancelledReapply)
       }

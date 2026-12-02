@@ -78,9 +78,10 @@
                     <td>@{index + 1}</td>
                     @* a round's authors: the name opens the round's list of all the jurors' votes with
                        only the author's files (default order), an icon the contest files page with
-                       them; the contest's: the contest files page *@
+                       them; the contest's, and a round's not yet distributed (no votes: its list would be
+                       empty, 2026-12-02): the contest files page *@
                     <td>@for(author <- row.author) {@snippets.authorLinks(author, page.contest.getId,
-                        page.round.map(r => RoundList(r, 0).withAuthor(Some(author)).pageUrl(1)), listTitleKey = "author.files.round.gallery.title")}</td>
+                        page.round.filterNot(_.distributing).map(r => RoundList(r, 0).withAuthor(Some(author)).pageUrl(1)), listTitleKey = "author.files.round.gallery.title")}</td>
                     <td class="author-files-count">@row.files</td>
                     @if(page.binaryVotes) {
                         <td class="author-approved">@ofFiles(row.approved, row.files)</td>

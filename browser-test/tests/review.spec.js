@@ -94,10 +94,11 @@ test.describe('an admin', () => {
       await expect(page).toHaveURL((url) => url.pathname === jurorsPath);
       await expect(page.locator('#flash-error')).toContainText('has no jurors');
 
-      // 4. Edit round N (the links under the heading; the next step's box has one too): "Re-apply filters" with one monument
+      // 4. Edit round N (the next step's box's, the page's one while the round is set up): "Re-apply filters" with one monument
       await page.goto(reviewPath);
-      await expect(page.locator('#round-review-edit')).toHaveText(/^Edit round \d+$/);
-      await page.locator('#round-review-edit').click();
+      await expect(page.locator('#round-review-edit')).toHaveCount(0);
+      await expect(page.locator('#round-next-settings')).toHaveText(/^Edit round \d+$/);
+      await page.locator('#round-next-settings').click();
       await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
       const reapply = page.getByRole('button', { name: 'Re-apply filters' });
       await expect(reapply).toBeVisible();

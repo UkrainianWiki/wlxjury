@@ -54,8 +54,7 @@ class RoundReviewController @Inject() (
 
   import RoundReviewController._
 
-  private def mayView(user: User, round: Round): Boolean =
-    contestPermission(ViewRoles, Some(round.contestId))(user)
+  private def mayView(user: User, round: Round): Boolean = RoundReviewController.mayOpen(user, round)
 
   private def mayDistribute(user: User, round: Round): Boolean = Secured.administersRound(user, round)
 
@@ -415,6 +414,24 @@ object RoundReviewController {
 
   /** Who may open the review pages, in the round's contest (D20): its admins and organizers. */
   val ViewRoles: Set[String] = User.ADMIN_ROLES ++ User.ORG_COM_ROLES
+
+  /** Whether `user` (in the round's contest, `Secured.inContest`) may open the round's review page, Round files: the
+    * page's own check, for the links to it on other pages.
+    */
+  def mayOpen(user: User, round: Round): Boolean =
+    Secured.ContestPermission(ViewRoles, Some(round.contestId))(user)
+
+  /** The views of a round's votes that are empty until it is distributed: its gallery, by rate and file list. */
+  val VoteViews: Set[GalleryView] = Set(GalleryView.Gallery, GalleryView.ByRate, GalleryView.FileList)
+
+  /** Where a link to the round's `view` goes for `user` while the round is not yet distributed (`distributing`: in
+    * review or being set up; the maintainer, 2026-12-02): its Round files, for those who may open that page, as one of
+    * the [[VoteViews]] would only be empty. None: the view's own page (a distributed round, another view, or someone
+    * who may not open Round files).
+    */
+  def filesPageFor(user: User, round: Round, view: GalleryView): Option[String] =
+    Option.when(round.distributing && VoteViews.contains(view) && mayOpen(user, round))(
+      routes.RoundReviewController.review(round.getId).url)
 
   /** The flash key by which Distribute tells the review page its job (the id): if it has ended by the time the
     * page is opened, the page goes on to the round's statistics.

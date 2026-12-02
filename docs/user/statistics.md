@@ -85,6 +85,12 @@ The last row, **Total**, sums up all the jurors, with links to the results of al
 [Results](results.md). In a yes/no round a file with votes of two kinds is counted in each, so the
 columns of the totals can add up to more than the files.
 
+A round not yet distributed to its jurors (being set up, or waiting in review) has no votes: instead of the
+table, a line says so, for example **Round 2 isn't distributed to its jurors yet, so it has no votes.**,
+with the link **Round files** to its [review page](round-review.md#a-review) (unless its setup step below
+links that page already). Its galleries and file lists aren't linked until then; an old link to one of
+them opens **Round files**.
+
 Under the table:
 
 - in a round where each file goes to a set number of jurors, **N files are waiting for a juror**
@@ -108,7 +114,7 @@ Under the table:
   with a link to that step: **Check the files** (its [review page](round-review.md#a-review)), or for
   admins **Distribute to jurors** once its files are found (**Edit round N** after a re-apply
   of its filters failed or was cancelled); while a reviewed round's files are being given out to its
-  jurors, the link **Round files**. The review page shows the round's files as they will go to the jurors, by
+  jurors, the link **Round files** (on the line that says it has no votes yet). The review page shows the round's files as they will go to the jurors, by
   status (in the round, deleted on Commons, disqualified), read only to organizers; an admin
   distributes them;
 - the link **Conflicts of interest of this round**, see [The conflicts page](conflicts.md#o-conflicts-page),
