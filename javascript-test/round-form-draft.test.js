@@ -29,7 +29,11 @@ function boot(html, data = new Map()) {
     });
     init(win.document);
     const el = selector => win.document.querySelector(selector);
-    const event = (target, type) => target.dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
+    // as a person: a press on the field first (the draft counts a script's change before any as the page settling)
+    const event = (target, type) => {
+        target.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+        return target.dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
+    };
     const change = (selector, value) => {
         el(selector).value = value;
         event(el(selector), "change");
@@ -485,4 +489,18 @@ describe("F32: the upload period", () => {
         expect(reload.el('[name="uploadFirstDay"]').value).toBe("2026-05-01");
         expect(JSON.parse(data.get(slot)).changes.uploadRule).toBeUndefined();
     });
+});
+
+test("a script's change before the admin touches the form is the page settling: no warning; after a touch it counts [2026-12-02]", () => {
+    const page = boot(form('<input name="name" value="Original"><select name="distribution"><option value="0" selected>All</option><option value="2">2</option></select>'));
+    // a script changes a value and announces it, the form untouched (the cut list loaded in place, a Tom Select starting)
+    page.el('[name="distribution"]').value = "2";
+    page.el('[name="distribution"]').dispatchEvent(new page.win.Event("change", { bubbles: true }));
+    expect(page.warn()).toBe(false);
+    expect(page.data.has(slot)).toBe(false);
+    // the admin presses a key in the form; then a script's change (as when a source left clears its category) counts
+    page.el('[name="name"]').dispatchEvent(new page.win.Event("keydown", { bubbles: true }));
+    page.el('[name="distribution"]').value = "0";
+    page.el('[name="distribution"]').dispatchEvent(new page.win.Event("change", { bubbles: true }));
+    expect(page.warn()).toBe(true);
 });
