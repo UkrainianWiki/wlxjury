@@ -26,7 +26,7 @@
    enoughReceivers; a round of one juror has none: the page would only refuse); read once, by the `defining` around the rows (a definition like
    this one is evaluated at each use) *@
 @reassignableJurors = @{ if (running && mayPause) services.distribution.RoundReassign.reassignableJurors(round) else Set.empty[Long] }
-@* "Add juror…" and a stopped juror's "Start and give a fair share…": admins, exactly when the add page and
+@* "Add juror…" and a paused juror's "Resume and give a fair share…": admins, exactly when the add page and
    its POST take a juror into this round (RoundRebalanceHandler.addOffered: running or stopped, not being
    set up, nor held by a job, nor a legacy round or a retired contest's; D3 revised 2026-11-25); read once,
    by the `defining` around the table *@
@@ -63,7 +63,7 @@
             <td> @juror.email </td>
             @if(mayPause) {
                 <td>@snippets.startStop(juror.active.getOrElse(true), juror.getId, round.getId, routes.RoundController.setRoundUser, withText = false, what = "juror", extraFields = filterFields)
-                    @* a stopped juror: started again with a fair share of the others' unrated files (the add page) *@
+                    @* a paused juror: resumed with a fair share of the others' unrated files (the add page) *@
                     @if(mayAdd && !juror.active.getOrElse(true)) {
                         <a class="btn btn-sm btn-outline-secondary round-juror-share" href="@routes.RoundJurorsController.addPage(round.getId, juror.id)" title="@Messages("round.juror.share")" aria-label="@Messages("round.juror.share")"><i class="bi bi-person-plus" aria-hidden="true"></i></a>
                     }

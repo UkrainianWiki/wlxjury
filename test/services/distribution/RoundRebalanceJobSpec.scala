@@ -271,7 +271,7 @@ class RoundRebalanceJobSpec extends Specification with TestDb with BeforeAll wit
           (refused must beSome(RoundRebalanceHandler.AlreadyJurorKey)) and (rebalanceJobs().size === 1) and
             (rows(r, y.getId).size === 2)
         } and (RoundRebalanceService.setJurorActive(r, y.getId, active = false) must beTrue) and {
-          // stopped, then "Start and give a fair share…": the rest only
+          // paused, then "Resume and give a fair share…": the rest only
           val again = queued(service.add(Round.findById(r).get, y.getId, admin, signature(Round.findById(r).get), restart = true))
           (JobJdbc.findById(again.id).map(_.status) must beSome(JobStatus.Done)) and
             (rows(r, y.getId) === (1L to 6L).map(_ -> 0)) and (roundUser(r, y.getId) must beSome(true)) and
@@ -915,7 +915,7 @@ class RoundRebalanceJobSpec extends Specification with TestDb with BeforeAll wit
       val (round, js, y, admin) = setUpN(12, 2, jurors = 3)
       val r = round.getId
       val Seq(a, _, _) = js
-      // a stopped juror of the round holding 3 files (the receiver), started again with a share
+      // a paused juror of the round holding 3 files (the receiver), resumed with a share
       RoundRebalanceService.setJurorActive(r, a.getId, active = false) must beTrue
       val held = rows(r, a.getId).map(_._1).toSet
       val others = js.tail.map(_.getId)

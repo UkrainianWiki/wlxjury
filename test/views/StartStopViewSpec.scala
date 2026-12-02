@@ -10,7 +10,7 @@ import java.nio.file.{Files, Paths}
 
 /** The start/stop button of a round (rounds page) or the pause/resume button of a juror in a round
   * (round statistics, icon only; Q10 of the round editing review): its accessible name says what it
-  * does; grey either way, the icon showing the state (stop for a round, pause for a juror).
+  * does; grey either way, the icon showing that action (play; stop for a round, pause for a juror).
   */
 class StartStopViewSpec extends PlaySpecification {
 

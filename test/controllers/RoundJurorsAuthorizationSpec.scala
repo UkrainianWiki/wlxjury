@@ -300,7 +300,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "refuse Start/Stop of its jurors while the job holds the round" in {
+    "refuse Pause/Resume of its jurors while the job holds the round" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
@@ -373,7 +373,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "offer a stopped juror's Start with a fair share to the round's admin only" in {
+    "offer a paused juror's Resume with a fair share to the round's admin only" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
@@ -386,7 +386,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show the stopped juror of the statistics' link as the page's subject, and start them again with restart" in {
+    "show the paused juror of the statistics' link as the page's subject, and resume them with restart" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
@@ -445,7 +445,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
     })
   )
 
-  "Add juror… and Start and give a fair share…" should {
+  "Add juror… and Resume and give a fair share…" should {
 
     "be offered on the statistics exactly when the page and its POST take the juror (but the review exception), alike" in {
       testDbApp { app =>
@@ -460,7 +460,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
               legacy
             }
           val r = round.getId
-          // a stopped juror of the round, whose row offers "Start and give a fair share…"
+          // a paused juror of the round, whose row offers "Resume and give a fair share…"
           if (!c.legacy) RoundUser.setActive(r, users("juror2").getId, active = false)
           c.set(round, users)
           val actor = Some(c.actor)
@@ -474,7 +474,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
           def allowedByPage(body: String) = body.contains("round-juror-add-form") && !body.contains("round-juror-add-refused")
           (status(stat) aka s"${c.name}: statistics" must_== OK) and
             (statBody.contains("id=\"round-juror-add-link\"") aka s"${c.name}: Add juror… offered" must_== c.offered) and
-            (statBody.contains("round-juror-share") aka s"${c.name}: Start and give a fair share… offered" must_==
+            (statBody.contains("round-juror-share") aka s"${c.name}: Resume and give a fair share… offered" must_==
               (c.offered && !c.legacy)) and
             (allowedByPage(addPage) aka s"${c.name}: the add page takes the juror" must_== c.pageAllows) and
             (allowedByPost aka s"${c.name}: the POST takes the juror (${status(result)})" must_== c.pageAllows) and
