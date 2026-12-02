@@ -191,13 +191,15 @@ class RoundController @Inject() (
       RoundEditState.load(user, s, rounds, storedCriteria, criteriaEnabled = criteriaSwitch.enabled))
     val job = round.id.flatMap(roundsService.distributionJob)
     val contest = ContestJuryJdbc.findById(contestId)
-    // New forms keep their token in the URL. A refused edit also needs a GET URL for reload.
+    // New forms keep their token in the URL. A refused edit also needs a GET URL for reload. Both keep the page that
+    // opened the form and the Rounds page's filter (RoundOrigin)
+    val back = RoundOrigin.back(request).without(RoundOrigin.Form)
     val resolveUrl = round.id match {
       case None => submitToken.map(t =>
-        RoundsFilter.fromRequest(request).addTo(routes.RoundController.editRound(None, contestId,
+        back.addTo(routes.RoundController.editRound(None, contestId,
           RoundFormDraft.initialTopImages(request), Some(t)).url))
       case Some(id) if request.method == "POST" =>
-        Some(RoundsFilter.fromRequest(request).addTo(routes.RoundController.editRound(Some(id), contestId).url))
+        Some(back.addTo(routes.RoundController.editRound(Some(id), contestId).url))
       case _ => None
     }
     views.html.editRound(
@@ -652,9 +654,11 @@ class RoundController @Inject() (
             // (setRound starts and stops it)
             val round = editForm.round
             val contestId = round.contestId
-            // back to the Rounds page as it was filtered (the form's hidden fields, from its link)
-            val toRoundsList =
-              Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(contestId)).url))
+            // a plain save of an existing round: back to the page that opened the form (RoundOrigin, the form action's
+            // `from`: statistics, Round info, the review page; else the Rounds page), as the Rounds page was filtered
+            // (the form action's query, from its link; round flow plan D1, D3)
+            val toOrigin =
+              Redirect(RoundOrigin.back(request).without(RoundOrigin.Form).url(contestId, round.id, RoundOrigin.Rounds))
             // "Add files": added by the round's distribution job, after the files its filters choose
             val titles = ImportSource.titles(editForm.fileList.getOrElse(""))
             // the form's token, unless another (a deleted) round holds it: then no dedupe, as without one
@@ -970,7 +974,7 @@ class RoundController @Inject() (
                 val all = (coi ++ errors).toMap
                 val success = (savedLine +: all.get("success").toSeq).mkString(" ")
                 val receipt = if (all.contains("error")) Nil else draftReceipt
-                toRoundsList.flashing((all.updated("success", success).toSeq ++ receipt): _*)
+                toOrigin.flashing((all.updated("success", success).toSeq ++ receipt): _*)
               }
               // "Also give out the waiting files" (round-editing plan §7) on its own: the top-up only, no new
               // files; only a distributed round of N > 0 jurors per file has such files (the form shows the tick)
@@ -1125,7 +1129,8 @@ class RoundController @Inject() (
                 val messages = messagesApi.preferred(request)
                 val toConflicts = request.body.asFormUrlEncoded.flatMap(_.get("returnTo")).exists(_.contains("conflicts"))
                 val back =
-                  if (toConflicts) Redirect(routes.RoundConflictsController.page(round.getId))
+                  // keeping the page that opened it and the filter (RoundOrigin, the form's hidden fields)
+                  if (toConflicts) Redirect(RoundOrigin.back(request).addTo(routes.RoundConflictsController.page(round.getId).url))
                   // back to the list as it was filtered (the form's hidden fields)
                   else Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url))
                 def blockedKey(r: Round, block: RoundStartBlock) =
@@ -1237,8 +1242,9 @@ class RoundController @Inject() (
               case (Some(roundId), Some(userId)) =>
                 withAdminRound(user, roundId, roundNotFound(user), request) { round =>
                   // under the round's lock, refused while a job holds the round (its jurors as read);
-                  // back to the statistics as filtered (the form's hidden fields)
-                  val back = Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.roundStat(roundId).url))
+                  // back to the page the table was on (the form's hidden fields: `from=form`, the round form's
+                  // Jurors panel; else the statistics), as filtered (RoundOrigin, round flow plan finding 1)
+                  val back = Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat))
                   if (RoundRebalanceService.setJurorActive(roundId, userId, setRoundUser.active)) {
                     val messages = messagesApi.preferred(request)
                     val warning =
@@ -1810,7 +1816,8 @@ object RoundController {
     * saying so ("Round N is saved. You can change its settings here."), with `more` flashed too.
     */
   def toSavedRound(saved: Round, messages: Messages, more: (String, String)*)(implicit request: RequestHeader): Result =
-    play.api.mvc.Results.Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundController.editRound(saved.id, saved.contestId).url))
+    play.api.mvc.Results.Redirect(RoundOrigin.back(request).without(RoundOrigin.Form)
+      .addTo(routes.RoundController.editRound(saved.id, saved.contestId).url))
       .flashing((("success" -> messages("round.saved.edit.here", saved.number)) +: more): _*)
 
   /** Whether a round of `rounds` other than `roundId` takes files from it (a previous round of it). */

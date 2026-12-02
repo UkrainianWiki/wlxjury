@@ -30,8 +30,11 @@ class RoundImageCheckController @Inject() (
         case Some(round) if !contestPermission(User.ADMIN_ROLES, Some(round.contestId))(Secured.inContest(user, round.contestId)) =>
           onUnAuthorized(user, request, Secured.Denial.round(round, User.ADMIN_ROLES))
         case Some(round) =>
+          // back to the round form as it was opened: the page that opened it and the Rounds page's filter, from
+          // the form action's query (RoundOrigin, round flow plan D3)
           queue(RoundImageCheckHandler.roundJob(round.getId, round.contestId, user),
-            routes.RoundController.editRound(Some(round.getId), round.contestId).url)
+            RoundOrigin.back(request).without(RoundOrigin.Form)
+              .addTo(routes.RoundController.editRound(Some(round.getId), round.contestId).url))
       }
     }
 

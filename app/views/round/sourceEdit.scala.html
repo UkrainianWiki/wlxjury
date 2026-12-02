@@ -10,8 +10,8 @@
         cutPicker: Option[services.CutPicker],
         contestFileCount: Option[Long],
         hidden: Seq[(String, String)],
-        from: Option[String],
-        cancel: Call
+        back: controllers.RoundOrigin.Back,
+        cancel: String
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* A distributed round's File source and filters (R2b, RoundSourcePreviewController.edit): the round form's
    File source (round/edit/sourceChoice) and Filters, posted to the preview, which changes nothing. Its
@@ -43,9 +43,10 @@
                 @for((name, value) <- hidden) {
                     <input type="hidden" name="@name" value="@value">
                 }
-                @* the page that opened this one, kept for Cancel when the form comes back refused *@
-                @for(f <- from) {
-                    <input type="hidden" name="@controllers.RoundSourcePreviewController.SourceEditFrom.Field" value="@f">
+                @* the page that opened this one and the Rounds page's filter (controllers.RoundOrigin), kept for Cancel
+                   when the form comes back refused, and for the preview's own way back *@
+                @for((name, value) <- back.fields) {
+                    <input type="hidden" name="@name" value="@value">
                 }
                 @views.html.round.edit.sourceChoice(editRoundForm, rounds, previousLocked = false, cutPicker, contestFileCount)
                 @views.html.round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit = false, specialNominations,

@@ -60,13 +60,13 @@
                 case Some(a) if services.distribution.RoundMembershipHandler.stateOf(a).abandonedBy.isDefined => "round.review.source.change.abandoned"
                 case Some(_) => "round.review.source.change.cancelled"
             }, change.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
-            <a class="text-decoration-underline" href="@routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId)">@Messages("round.review.source.change.view")</a>
+            <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.source.change.view")</a>
         </p>
         @* a change previewed since the apply above, not applied: reached from here too (F24) *@
         @for(newer <- change.newer) {
             <p id="round-review-source-newer" data-preview="@newer.previewJobId">
                 @Messages("round.review.source.change.newer", newer.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
-                <a class="text-decoration-underline" href="@routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId)">@Messages("round.review.source.change.view")</a>
+                <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.source.change.view")</a>
             </p>
         }
     }
@@ -169,7 +169,7 @@
         <div class="alert alert-warning" role="alert" id="round-review-prev-changed">@Messages("round.review.prev.changed")</div>
     }
     @if(r.conflicts > 0) {
-        <p id="round-review-conflicts"><a href="@routes.RoundConflictsController.page(r.round.getId)">@Messages("round.review.conflicts", r.conflicts)</a></p>
+        <p id="round-review-conflicts"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(r.round.getId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.conflicts", r.conflicts)</a></p>
     }
 
     <p id="round-review-jurors">@Messages("jurors"): @if(r.roundJurors.isEmpty) {
@@ -193,7 +193,8 @@
     }
     </ul>
     @* the round form: while it is being set up or not yet given out; once given out, its source and filters are
-       changed by "Edit source and filters…" beside its source; the round form stays on the Rounds page *@
+       changed by "Edit source and filters…" beside its source; the round form stays on the Rounds page. The links to
+       the round's own pages carry this page as their way back (controllers.RoundOrigin; the page takes no filter) *@
     @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page *@
-    <p id="round-review-links"><a id="round-review-info" href="@routes.RoundInfoController.page(r.round.getId)">@Messages("round.info")</a>@if(r.mayEdit && !r.distributed) { · <a id="round-review-edit" href="@routes.RoundController.editRound(id = r.round.id, contestId = r.round.contestId)">@Messages("round.review.edit")</a>}</p>
+    <p id="round-review-links"><a id="round-review-info" href="@routes.RoundInfoController.page(r.round.getId)">@Messages("round.info")</a>@if(r.mayEdit && !r.distributed) { · <a id="round-review-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = r.round.id, contestId = r.round.contestId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.edit")</a>}</p>
 </div>

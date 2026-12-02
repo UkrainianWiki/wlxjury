@@ -1,0 +1,200 @@
+package controllers
+
+import db.scalikejdbc._
+import org.intracer.wmua._
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import org.specs2.mutable.Specification
+import play.api.Application
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+
+import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
+
+/** The page that opened a round's page ([[RoundOrigin]], docs/plans/2026-12-02-round-flow-navigation.md, D1): a fixed
+  * name, never a URL; where each origin goes, with the Rounds page's filter (D3); the link into a page carrying it.
+  */
+class RoundOriginUnitSpec extends Specification {
+
+  private val round = Round(Some(7L), 2, Some("R"), contestId = 3L)
+  private val filter = RoundsFilter.Default.withStatus(RoundsFilter.Status.Active)
+
+  "RoundOrigin" should {
+
+    "take only its names, never a URL or another word" in {
+      (RoundOrigin.parse(Some("form")) must beSome[RoundOrigin](RoundOrigin.Form)) and
+        (RoundOrigin.values.map(o => RoundOrigin.parse(Some(o.name))) === RoundOrigin.values.map(Some(_))) and
+        (Seq("https://example.org/", "//evil.example", "/admin/rounds", "Form", "", "conflicts")
+          .map(v => RoundOrigin.parse(Some(v))) must contain(beNone).forall) and
+        (RoundOrigin.parse(None) must beNone)
+    }
+
+    "go to each origin's page of the round, with the filter where the page takes one (not the review page)" in {
+      def to(o: RoundOrigin) = RoundOrigin.url(o, round, filter)
+      (to(RoundOrigin.Rounds) === "/admin/rounds?contestId=3&status=active") and
+        (to(RoundOrigin.Stat) === "/roundstat/7?status=active") and
+        (to(RoundOrigin.Info) === "/admin/rounds/7/info?status=active") and
+        (to(RoundOrigin.Review) === "/admin/rounds/7/review") and
+        (to(RoundOrigin.Form) === "/admin/rounds/edit?id=7&contestId=3&status=active") and
+        // a new round (no id): the Rounds page
+        (RoundOrigin.url(RoundOrigin.Stat, 3L, None, filter) === "/admin/rounds?contestId=3&status=active")
+    }
+
+    "carry the page and the filter on a link, before its fragment; keep them as hidden fields" in {
+      val back = RoundOrigin.Back(Some(RoundOrigin.Info), filter)
+      (RoundOrigin.link("/admin/rounds/7/quorum", RoundOrigin.Form, filter) === "/admin/rounds/7/quorum?from=form&status=active") and
+        (RoundOrigin.link("/admin/rounds/edit?id=7#name_field", RoundOrigin.Info, RoundsFilter.Default) ===
+          "/admin/rounds/edit?id=7&from=info#name_field") and
+        (back.addTo("/x?a=1#f") === "/x?a=1&from=info&status=active#f") and
+        (back.fields === Seq("from" -> "info", "status" -> "active")) and
+        (RoundOrigin.Back(None, RoundsFilter.Default).fields must beEmpty) and
+        (back.url(round, RoundOrigin.Stat) === "/admin/rounds/7/info?status=active") and
+        (RoundOrigin.Back(None, filter).url(round, RoundOrigin.Stat) === "/roundstat/7?status=active") and
+        (back.without(RoundOrigin.Info).from must beNone) and
+        (back.key(RoundOrigin.Stat) === "round.back.info") and
+        (RoundOrigin.Back(None, filter).key(RoundOrigin.Stat) === "round.juror.add.back")
+    }
+  }
+}
+
+/** The round form's Cancel, Save and its Jurors panel's pause and resume (findings 1, 2), the review page's and the
+  * statistics' links into the form, and its one link to the review page (D2).
+  */
+class RoundOriginSpec extends PlaySpecification with PlayTestDb {
+
+  sequential
+
+  private case class Fixture(a: ContestJury, stars: Round, admin: User, juror: User)
+
+  private def fixture(): Fixture = {
+    val a = contestDao.create(None, "WLM", 2026, "Ukraine")
+    val stars = roundDao.create(Round(None, 2, Some("Stars"), contestId = a.getId, rates = Round.rateRounds.find(_.id == 5).get,
+      active = true))
+    def user(name: String, role: String) =
+      userDao.create(User(name, s"${name.toLowerCase}@example.com", None, Set(role), contestId = a.id))
+    val admin = user("Admin", "admin")
+    val juror = user("Juror", "jury")
+    val images = (1L to 2L).map(id => Image(id, s"File:Image$id.jpg", None, None, 640, 480, Some(s"12-345-$id")))
+    imageDao.batchInsert(images)
+    stars.addUsers(Seq(RoundUser(stars.getId, juror.getId, "jury", active = true)))
+    selectionDao.batchInsert(images.map(i => Vote(i, juror, stars, 0)))
+    Fixture(a, stars, admin, juror)
+  }
+
+  private def get(app: Application, viewer: User, path: String): Future[Result] =
+    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> viewer.email).withCSRFToken).get
+
+  private def page(app: Application, viewer: User, path: String): Document = {
+    val result = get(app, viewer, path)
+    status(result) aka path must_== OK
+    Jsoup.parse(contentAsString(result))
+  }
+
+  private def form(f: Fixture, query: String = "") = s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}$query"
+
+  private def save(app: Application, f: Fixture, query: String) =
+    route(app, FakeRequest(POST, s"/admin/rounds/save$query")
+      .withSession(Secured.UserName -> f.admin.email)
+      .withFormUrlEncodedBody("id" -> f.stars.getId.toString, "number" -> "2", "name" -> "Stars renamed",
+        "contest" -> f.a.getId.toString, "roles" -> "jury", "distribution" -> "0", "rates" -> "5",
+        "minMpx" -> "", "minSize" -> "", "mediaType" -> "all", "jurors[0]" -> f.juror.getId.toString)
+      .withCSRFToken).get
+
+  "the round form [D1, 2026-12-02]" should {
+
+    "send Cancel back to the page that opened it, with the filter; the Rounds page by default and for any other word" in {
+      testDbApp { app =>
+        val f = fixture()
+        def cancel(query: String) = page(app, f.admin, form(f, query)).getElementById("round-form-cancel").attr("href")
+        def action(query: String) = page(app, f.admin, form(f, query)).selectFirst("form#round-form").attr("action")
+        val r = f.stars.getId
+        (cancel("&from=stat&status=active") === s"/roundstat/$r?status=active") and
+          (cancel("&from=info") === s"/admin/rounds/$r/info") and
+          (cancel("&from=review&status=active") === s"/admin/rounds/$r/review") and
+          (cancel("&from=rounds&order=newest") === s"/admin/rounds?contestId=${f.a.getId}&order=newest") and
+          (cancel("") === s"/admin/rounds?contestId=${f.a.getId}") and
+          // never itself, never a URL
+          (cancel("&from=form") === s"/admin/rounds?contestId=${f.a.getId}") and
+          (cancel("&from=https%3A%2F%2Fexample.org%2F") === s"/admin/rounds?contestId=${f.a.getId}") and
+          (action("&from=info&status=active") === "/admin/rounds/save?from=info&status=active") and
+          (action("&from=https%3A%2F%2Fexample.org%2F") === "/admin/rounds/save")
+      }
+    }
+
+    "send a plain Save back to that page with its message, keeping the filter" in {
+      testDbApp { app =>
+        val f = fixture()
+        val r = f.stars.getId
+        val toStat = save(app, f, "?from=stat&status=active")
+        val toInfo = save(app, f, "?from=info")
+        val toReview = save(app, f, "?from=review")
+        val bogus = save(app, f, "?from=%2F%2Fevil.example&status=active")
+        val shownInfo = route(app, FakeRequest(GET, s"/admin/rounds/$r/info").withSession(Secured.UserName -> f.admin.email)
+          .withFlash("success" -> flash(toInfo).get("success").getOrElse("")).withCSRFToken).get
+        (redirectLocation(toStat) must beSome(s"/roundstat/$r?status=active")) and
+          (flash(toStat).get("success") must beSome(contain("is saved"))) and
+          (redirectLocation(toInfo) must beSome(s"/admin/rounds/$r/info")) and
+          (redirectLocation(toReview) must beSome(s"/admin/rounds/$r/review")) and
+          (redirectLocation(bogus) must beSome(s"/admin/rounds?contestId=${f.a.getId}&status=active")) and
+          // Round info shows the message, as the statistics do
+          (Jsoup.parse(contentAsString(shownInfo)).select("#flash-success").text must contain("is saved"))
+      }
+    }
+
+    "load its Jurors panel as from the form, whose pause and resume come back to the form [finding 1]" in {
+      testDbApp { app =>
+        val f = fixture()
+        val r = f.stars.getId
+        val src = page(app, f.admin, form(f, "&status=active")).getElementById("round-stat-table").attr("data-src")
+        val table = page(app, f.admin, src)
+        val fields = table.select(s"form#set-active-form-${f.juror.getId} input[type=hidden]").asScala
+          .map(i => i.attr("name") -> i.attr("value")).toSet
+        def pause(more: (String, String)*) = route(app, FakeRequest(POST, "/round/setrounduser")
+          .withFormUrlEncodedBody(Seq("parentId" -> r.toString, "currentId" -> f.juror.getId.toString, "setActive" -> "false") ++
+            more: _*)
+          .withSession(Secured.UserName -> f.admin.email).withCSRFToken).get
+        val fromForm = pause("from" -> "form", "status" -> "active")
+        val plain = pause()
+        val bogus = pause("from" -> "https://example.org/")
+        val statTable = page(app, f.admin, s"/roundstat/$r").select(s"form#set-active-form-${f.juror.getId} input[name=from]")
+        (src === s"/roundstat/$r/table?from=form&status=active") and
+          (fields must contain(allOf("from" -> "form", "status" -> "active"))) and
+          (table.select("a[href*=/add-juror], a[href*=/reassign-juror], #round-quorum-link").asScala
+            .forall(_.attr("href").contains("from=form&status=active")) must beTrue) and
+          (redirectLocation(fromForm) must beSome(form(f, "&status=active"))) and
+          (redirectLocation(plain) must beSome(s"/roundstat/$r")) and
+          (redirectLocation(bogus) must beSome(s"/roundstat/$r")) and
+          (statTable.attr("value") === "stat")
+      }
+    }
+
+    "link the round's own pages in the same tab: Change… and Conflicts back to the form; one link to the review page [D2]" in {
+      testDbApp { app =>
+        val f = fixture()
+        val r = f.stars.getId
+        val doc = page(app, f.admin, form(f, "&type=rated"))
+        val quorum = Option(doc.getElementById("round-quorum-form-link"))
+        (doc.select(s"a[href^='/admin/rounds/$r/review']").size === 1) and
+          (doc.select("#round-review-link[target]").size === 0) and
+          (doc.select("#round-next-settings").size === 0) and
+          (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/quorum?from=form&type=rated" && !a.hasAttr("target")) must beTrue) and
+          (doc.select(s"a[href='/admin/rounds/$r/conflicts?from=form&type=rated']").size === 1)
+      }
+    }
+  }
+
+  "the statistics [D1]" should {
+
+    "link the form, jurors per file and conflicts as from the statistics" in {
+      testDbApp { app =>
+        val f = fixture()
+        val r = f.stars.getId
+        val doc = page(app, f.admin, s"/roundstat/$r?order=newest")
+        (doc.getElementById("round-stat-edit").attr("href") === form(f, "&from=stat&order=newest")) and
+          (doc.select("#round-conflicts-link a").attr("href") === s"/admin/rounds/$r/conflicts?from=stat&order=newest")
+      }
+    }
+  }
+}

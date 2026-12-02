@@ -10,6 +10,9 @@
    #distribution; read only once the round has a vote), the previous rounds' warning and its
    confirmation (D18), and Distribute (a CSRF POST, sent once). Nothing is distributed before. *@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-3", "col-md-9") }
+@* the Rounds page's filter, from the link that opened the page (round flow plan D3): kept by its Rounds link and by
+   Distribute (in its action), to the statistics or back here *@
+@filter = @{ controllers.RoundOrigin.filterOf(req) }
 @scripts = {
     <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
     @if(v.ready) {
@@ -24,7 +27,7 @@
                naming the round and the step, never mistaken for the submitted form *@
             @v.nextStep match {
                 case Some(step) => {
-                    @setupSteps(controllers.RoundNextStep.Jurors, Some(step), mayAct = true)
+                    @setupSteps(controllers.RoundNextStep.Jurors, Some(step), mayAct = true, filter = filter)
                     <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.setup.heading", v.round.number, v.round.description)</h1>
                 }
                 case None => {
@@ -90,7 +93,7 @@
                     </div>
                 }
                 }
-                <form method="post" action="@routes.RoundReviewController.distribute(v.round.getId)" class="mb-2" id="round-jurors-form" data-submit-once>
+                <form method="post" action="@filter.addTo(routes.RoundReviewController.distribute(v.round.getId).url)" class="mb-2" id="round-jurors-form" data-submit-once>
                     @csrfField()
                     @if(v.jurorsEditable) {
                         <input type="hidden" name="jurorsShown" value="true">
@@ -204,7 +207,7 @@
 
             <p class="mt-3">
                 <a id="round-jurors-review" href="@routes.RoundReviewController.review(v.round.getId)">@Messages("round.jurors.review")</a>
-                · <a id="round-jurors-rounds" href="@routes.RoundController.rounds(Some(v.round.contestId))">@Messages("rounds")</a>
+                · <a id="round-jurors-rounds" href="@filter.addTo(routes.RoundController.rounds(Some(v.round.contestId)).url)">@Messages("rounds")</a>
             </p>
         </div>
     </div>

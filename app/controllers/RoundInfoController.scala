@@ -86,11 +86,12 @@ final case class RoundInfo(
   lazy val listed: Seq[Round] = filter.sort(visible.filter(r => filter.matches(r) || r.id == round.id))
 
   /** The round form at `fragment` (a field's wrapper or a section's heading), its `section` opened
-    * ([[RoundInfo.Sections]]), keeping the Rounds page's filter, as the Rounds page's pencil does.
+    * ([[RoundInfo.Sections]]), keeping the Rounds page's filter, as the Rounds page's pencil does; its Cancel and Save
+    * back here ([[RoundOrigin.Info]], round flow plan D1).
     */
   def formUrl(fragment: String, section: Option[String] = None): String =
-    filter.addTo(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url +
-      section.filter(RoundInfo.Sections).fold("")(s => s"&section=$s")) + "#" + fragment
+    RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url +
+      section.filter(RoundInfo.Sections).fold("")(s => s"&section=$s"), RoundOrigin.Info, filter) + "#" + fragment
 
   /** The round's previous rounds (the source's and the vote filters'), in the order stored, those still there. */
   def previous: Seq[Round] = round.previousIds.flatMap(p => rounds.find(_.id.contains(p)))

@@ -1098,7 +1098,8 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val line = doc.getElementById("round-review-source-newer")
         (newer must be_>(pv)) and (doc.getElementById("round-review-source-change").attr("data-preview") === pv.toString) and
           (line must not(beNull)) and (line.text must contain("A newer change of source and filters")) and
-          (line.select("a").attr("href") === page(r, newer))
+          // the review page as its way back (RoundOrigin)
+          (line.select("a").attr("href") === page(r, newer) + "?from=review")
       }
     }
   }

@@ -43,6 +43,12 @@ test.describe('an admin', () => {
     await page.getByRole('button', { name: 'Jurors', exact: true }).click();
     expect((await table).status()).toBe(200);
     await expect(page.getByRole('cell', { name: fixture.accounts.juror.login, exact: true })).toBeVisible();
+    // its pause and resume are forms of their own inside the round form (inserted as nodes: a parser drops a form
+    // nested in a form), posting back to this form (from=form; round flow plan, finding 1)
+    const pause = page.locator('#round-stat-table form[id^="set-active-form-"]').first();
+    await expect(pause).toHaveAttribute('action', '/round/setrounduser');
+    await expect(pause.locator('input[name="from"]')).toHaveValue('form');
+    expect(await pause.evaluate((f) => f.querySelector('button[type="submit"]').form === f)).toBe(true);
   });
 
   test('changes a round\'s name, cancels, and the round keeps its name', { tag: '@A-02' }, async ({ page, fixture }) => {

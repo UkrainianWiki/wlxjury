@@ -48,7 +48,8 @@ class RoundSourcePreviewController @Inject() (
   import RoundSourcePreviewController._
 
   /** The form: the round's File source and filters, filled as the round form fills them. `from`: the page that
-    * linked here, where its Cancel goes back to ([[SourceEditFrom]]).
+    * linked here, where its Cancel goes back to ([[RoundOrigin]]: the round form, Round info, or the review page, also
+    * with none given; the maintainer, 2026-12-02: from the round form, Cancel opened the review page).
     */
   def edit(id: Long, from: Option[String]): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
@@ -151,7 +152,7 @@ class RoundSourcePreviewController @Inject() (
               case None =>
                 memberships.applySourceEdit(user, round.getId, job.id, posted.voted, reason, alsoToContest) match {
                   case RoundMembershipService.Started(_) =>
-                    Redirect(routes.RoundSourcePreviewController.page(round.getId, job.id))
+                    Redirect(RoundOrigin.back(request).addTo(routes.RoundSourcePreviewController.page(round.getId, job.id).url))
                   case RoundMembershipService.Refused(key, args) =>
                     val fieldOf = Map(RoundMembershipHandler.ReasonKey -> "reason", RoundMembershipHandler.VotedChoiceKey -> "voted")
                     applyRefused(user, sessionUser, round, job, posted.refused(key, args, fieldOf.get(key)),
@@ -309,13 +310,12 @@ class RoundSourcePreviewController @Inject() (
       request: Request[AnyContent]): play.twirl.api.Html = {
     val rounds = Round.findByContest(round.contestId)
     val placed = RoundFormErrors.placed(form)
-    // the page that opened the form: its link's query, or the refused POST's hidden field
-    val from = SourceEditFrom.parse(request.getQueryString(SourceEditFrom.Field)
-      .orElse(request.body.asFormUrlEncoded.flatMap(_.get(SourceEditFrom.Field)).flatMap(_.headOption)))
+    // the page that opened the form and the Rounds page's filter: its link's query, or the refused POST's hidden fields
+    val back = RoundOrigin.back(request)
     views.html.round.sourceEdit(user, round, placed, rounds, contestsController.regions(round.contestId),
       RoundController.specialNominations(round.contestId), cutPicker,
       ContestJuryJdbc.findById(round.contestId).map(ImageJdbc.countByContest),
-      hiddenFields(filled(round)), from, SourceEditFrom.cancel(from, round))
+      hiddenFields(filled(round)), back, back.url(round, RoundOrigin.Review))
   }
 
   /** The form again with `key`, 400, logged as `form_refused`. */
@@ -390,11 +390,11 @@ class RoundSourcePreviewController @Inject() (
                   // the rounds it leaves out, checked as a re-apply's queueing checks them
                   RoundDistributionHandler.excludedRounds(configured)
                   previews.start(configured, mode, user.id, list) match {
-                    case SourcePreviewService.Started(job) => Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
+                    case SourcePreviewService.Started(job) => Redirect(RoundOrigin.back(request).addTo(routes.RoundSourcePreviewController.page(roundId, job.id).url))
                     // one of the viewer's own queued or running (a second press): shown instead; another admin's: the
                     // form again, saying so, never their change shown as this one (F22)
                     case SourcePreviewService.Running(job) if job.createdBy.exists(user.id.contains) =>
-                      Redirect(routes.RoundSourcePreviewController.page(roundId, job.id))
+                      Redirect(RoundOrigin.back(request).addTo(routes.RoundSourcePreviewController.page(roundId, job.id).url))
                     case SourcePreviewService.Running(_) => refused(user, stored, bound, OtherRunningKey, stored.number)
                     case SourcePreviewService.Busy(_) => refused(user, stored, bound, BusyKey, stored.number)
                     case SourcePreviewService.NotEditable => refused(user, stored, bound, NotDistributedKey)
@@ -524,29 +524,6 @@ class RoundSourcePreviewController @Inject() (
 }
 
 object RoundSourcePreviewController {
-
-  /** The page that linked to the source edit form ("Edit source and filters…"), where its Cancel goes back to (the
-    * maintainer, 2026-12-02: from the round form, Cancel opened the review page): the round form, the round's info
-    * page, or its review page (also with none given). One of these names only, never a URL, so the link can't send
-    * the browser elsewhere. Carried through a refused POST as a hidden field (not a filter key: the preview ignores it).
-    */
-  object SourceEditFrom {
-    val Field = "from"
-    val Form = "form"
-    val Info = "info"
-    val Review = "review"
-
-    def parse(value: Option[String]): Option[String] = value.filter(Set(Form, Info, Review))
-
-    /** `sourceEditNote`'s id prefix (`round-form`, `round-info`, `round-review`): the page it is on. */
-    def ofIdPrefix(idPrefix: String): Option[String] = parse(Some(idPrefix.stripPrefix("round-")))
-
-    def cancel(from: Option[String], round: Round): play.api.mvc.Call = parse(from) match {
-      case Some(Form) => routes.RoundController.editRound(round.id, round.contestId)
-      case Some(Info) => routes.RoundInfoController.page(round.getId)
-      case _ => routes.RoundReviewController.review(round.getId)
-    }
-  }
 
   /** The form's id in `form_refused` lines. */
   val FormId = "round_source"

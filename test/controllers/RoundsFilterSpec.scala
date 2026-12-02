@@ -596,11 +596,12 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         val edit = page(app, f.admin, s"/roundstat/${f.stars.getId}").selectFirst("a#round-stat-edit")
         edit must not(beNull)
-        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+        // its Cancel and Save back to the statistics (RoundOrigin, round flow plan D1)
+        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
         edit.text === s"Edit round ${f.stars.number}"
         edit.select("i.bi.bi-pencil[aria-hidden=true]").size === 1
         page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst("a#round-stat-edit")
-          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&status=active&order=newest"
+          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat&status=active&order=newest"
         // and the form opens for them
         status(get(app, f.admin, edit.attr("href"))) === OK
         // an organizer reads the statistics, without the button (the form refuses them too)
@@ -611,7 +612,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // root: the button too, and the form
         val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         page(app, root, s"/roundstat/${f.stars.getId}").selectFirst("a#round-stat-edit").attr("href") ===
-          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
         status(get(app, root, edit.attr("href"))) === OK
         // a juror, another contest's admin and an admin of B whose membership in A is inactive (no
         // role) have no statistics page of it at all, nor its form

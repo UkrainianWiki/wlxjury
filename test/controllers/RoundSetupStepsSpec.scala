@@ -157,7 +157,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (text(review.selectFirst("#flash-success")) ===
             "Round 1 is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
           (review.select("#round-setup-steps").attr("data-page") === "2") and
-          (steps(review) === Seq(("1", false, true, Some(s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")),
+          // step 1's form comes back here (round flow plan D1)
+          (steps(review) === Seq(("1", false, true, Some(s"/admin/rounds/edit?id=$r&contestId=${contest.getId}&from=review")),
             ("2", true, true, None), ("3", false, false, Some(s"/admin/rounds/$r/jurors")), ("open", false, false, None))) and
           (review.selectFirst("#round-review-title").ownText === "Round 1 (Final) – step 2 of 3: check the matching files") and
           (review.select("#round-review-title a[data-help-topic=review]").size === 1) and

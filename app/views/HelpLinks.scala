@@ -33,6 +33,7 @@ object HelpLinks {
     "distribution"         -> HelpTopic("round-jurors.md", "a-file-distribution"),
     // admins: sections
     "create-round"         -> HelpTopic("round-create.md", "a-create-round"),
+    "edit-round"           -> HelpTopic("round-create.md", "a-edit-round"),
     "choose-files"         -> HelpTopic("round-files.md", "a-choose-files"),
     "rejection-filter"     -> HelpTopic("round-files.md", "a-rejection-filter"),
     "leave-out-rounds"     -> HelpTopic("round-files.md", "a-leave-out-rounds-setting"),

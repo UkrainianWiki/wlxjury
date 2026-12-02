@@ -133,11 +133,40 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
       }
     }
 
+    "go back to the page that opened it, with the filter: the round form by default for its admin, the statistics for its organizer [D1, 2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        def back(email: String, query: String = "") = {
+          val doc = org.jsoup.Jsoup.parse(contentAsString(get(app, email, page(r) + query)))
+          Option(doc.getElementById("coi-round-back")).map(a => a.attr("href") -> a.text)
+        }
+        val form = s"/admin/rounds/edit?id=$r&contestId=$contestId"
+        val adminDoc = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", page(r) + "?from=info&status=active")))
+        // a disqualify keeps them (the form's hidden fields) on its way back to the page
+        val dq = post(app, Some("admin@example.com"), disqualify(r), (both ++ Seq("from" -> "info", "status" -> "active")): _*)
+        (back("admin@example.com") must beSome(form -> "Back to the round form")) and
+          (back("organizer@example.com") must beSome(s"/roundstat/$r" -> "Back to the round's statistics")) and
+          (back("admin@example.com", "?from=stat&status=active") must beSome(s"/roundstat/$r?status=active" -> "Back to the round's statistics")) and
+          (back("admin@example.com", "?from=info&order=newest") must beSome(s"/admin/rounds/$r/info?order=newest" -> "Back to Round info")) and
+          (back("admin@example.com", "?from=rounds&status=active") must beSome(s"/admin/rounds?contestId=$contestId&status=active" -> "Back to Rounds")) and
+          (back("admin@example.com", "?from=review") must beSome(s"/admin/rounds/$r/review" -> "Back to the review page")) and
+          // an organizer can't open the form: the statistics instead
+          (back("organizer@example.com", "?from=form") must beSome(s"/roundstat/$r" -> "Back to the round's statistics")) and
+          // only those names, never a URL
+          (back("admin@example.com", "?from=%2F%2Fevil.example") must beSome(form -> "Back to the round form")) and
+          (adminDoc.select("#coi-disqualify input[name=from]").attr("value") === "info") and
+          (adminDoc.select("#coi-disqualify input[name=status]").attr("value") === "active") and
+          (redirectLocation(dq) must beSome(s"${page(r)}?from=info&status=active"))
+      }
+    }
+
     "be linked from the round's statistics for its organizer and admin, never for a juror" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val stat = s"/roundstat/${round.getId}"
-        val link = s"""id="round-conflicts-link"><a href="${page(round.getId)}""""
+        // its way back is the statistics (RoundOrigin, round flow plan D1)
+        val link = s"""id="round-conflicts-link"><a href="${page(round.getId)}?from=stat""""
         (contentAsString(get(app, "organizer@example.com", stat)) must contain(link)) and
           (contentAsString(get(app, "admin@example.com", stat)) must contain(link)) and
           (contentAsString(get(app, "juror@example.com", stat)) must not(contain(page(round.getId))))

@@ -1,5 +1,6 @@
 @import controllers.RoundNextStep
-@(page: Int, step: Option[RoundNextStep], mayAct: Boolean)(implicit messages: Messages)
+@(page: Int, step: Option[RoundNextStep], mayAct: Boolean,
+  filter: controllers.RoundsFilter = controllers.RoundsFilter.Default)(implicit messages: Messages)
 @* The step bar of a round being set up (UI-path plan §4 step 1, the maintainer's decision of
    2026-11-25): 1 "Which files" (the round form) → 2 "Check the matching files" (its review page) →
    3 "Jurors" (its jurors form, which distributes it) → open to jurors. `page`: the step of the page
@@ -7,13 +8,19 @@
    saved yet), its steps before its current one (RoundNextStep.step) marked done. For its admins
    (`mayAct`) the other steps' pages are linked, each only when it may be opened: the form and the
    review page always, the jurors form once its files matched (RoundNextStep.distributeAllowed, as
-   its Distribute is allowed). Organizers see the bar without links. *@
+   its Distribute is allowed). Organizers see the bar without links. The form's link from the review page carries it
+   as the form's way back (controllers.RoundOrigin); the form's and the jurors form's links keep the Rounds page's
+   filter (`filter`; the review page takes none). *@
 @reached = @{ step.fold(RoundNextStep.WhichFiles)(_.step) }
 @link(n: Int) = @{
     step.filter(_ => mayAct && n != page).flatMap { s =>
-        if (n == RoundNextStep.WhichFiles) Some(routes.RoundController.editRound(id = s.round.id, contestId = s.round.contestId).url)
+        if (n == RoundNextStep.WhichFiles) Some {
+            val form = routes.RoundController.editRound(id = s.round.id, contestId = s.round.contestId).url
+            if (page == RoundNextStep.CheckFiles) controllers.RoundOrigin.link(form, controllers.RoundOrigin.Review, filter)
+            else filter.addTo(form)
+        }
         else if (n == RoundNextStep.CheckFiles) Some(routes.RoundReviewController.review(s.round.getId).url)
-        else if (n == RoundNextStep.Jurors && s.distributeAllowed) Some(routes.RoundReviewController.jurors(s.round.getId).url)
+        else if (n == RoundNextStep.Jurors && s.distributeAllowed) Some(filter.addTo(routes.RoundReviewController.jurors(s.round.getId).url))
         else None
     }
 }

@@ -22,6 +22,10 @@
 @import helper._
 @* the round runs (not stopped): its jurors' "Reassign files…" is offered (roundStatTable), and the job pauses it *@
 @running = @{ services.distribution.RoundRebalanceHandler.isRunning(round) }
+@* the page that opened this one (controllers.RoundOrigin: the round form, Round info; none, the statistics) and the
+   Rounds page's filter (round flow plan D1, D3): kept by the choose form (hidden fields) and the confirm form (in its
+   action: its own `from` is the N shown), and Back's target, where a change queued comes back with its message *@
+@back = @{ controllers.RoundOrigin.back(req) }
 @ownRule = @{ if (round.isBinary) "binary" else round.averageRule.param }
 @rule(key: String, text: String) = {
     <li data-rule="@key" @if(ownRule == key || (key == "sum" && ownRule == "binary")) {class="fw-semibold" aria-current="true"}>@text
@@ -49,6 +53,7 @@
             </p>
 
             <form method="get" action="@routes.RoundQuorumController.page(round.getId, None)" id="round-quorum-choose" class="mb-3">
+                @for((name, value) <- back.fields) {<input type="hidden" name="@name" value="@value">}
                 <label for="round-quorum-to" class="form-label">@Messages("round.quorum.to")</label>
                 <div class="d-flex flex-wrap gap-2 align-items-start">
                     <select id="round-quorum-to" name="to" class="form-select w-auto">
@@ -140,7 +145,7 @@
                     </div>
                     @if(mayChange) {
                         <p class="text-muted" id="round-quorum-stale" role="status" data-stale-text="@Messages("round.quorum.preview.stale", Messages("round.quorum.show"))"></p>
-                        @form(routes.RoundQuorumController.change(round.getId), Symbol("id") -> "round-quorum-form",
+                        @form(Call("POST", back.addTo(routes.RoundQuorumController.change(round.getId).url)), Symbol("id") -> "round-quorum-form",
                             Symbol("data-submit-once") -> "true", Symbol("data-preview-form") -> "round-quorum-choose",
                             Symbol("data-preview-hint") -> "round-quorum-stale") {
                             @csrfField()
@@ -157,7 +162,7 @@
                 }
             }
 
-            <p class="mt-3"><a href="@routes.RoundController.roundStat(round.getId)">@Messages("round.juror.add.back")</a></p>
+            <p class="mt-3"><a id="round-quorum-back" href="@back.url(round, controllers.RoundOrigin.Stat)">@Messages(back.key(controllers.RoundOrigin.Stat))</a></p>
         </div>
     </div>
 }

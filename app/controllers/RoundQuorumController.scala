@@ -41,7 +41,8 @@ class RoundQuorumController @Inject() (
     }
 
   /** Queues the change if the page's figures still hold (`from`, `jury`, `outcome`); otherwise the page again with
-    * fresh figures. To the rounds list, whose job column shows its progress.
+    * fresh figures. Back to the page that opened the page (the form action's query, [[RoundOrigin]]: the round form,
+    * Round info; else the statistics) with its message, keeping the Rounds page's filter (round flow plan D1).
     */
   def change(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
@@ -62,7 +63,7 @@ class RoundQuorumController @Inject() (
                     val st = RoundRebalanceHandler.quorumStateOf(job)
                     messages("round.quorum.done", round.number, to, st.added, st.removed)
                   } else messages("round.quorum.queued", round.number, to)
-                Redirect(routes.RoundController.rounds(Some(round.contestId))).flashing("success" -> text)
+                Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat)).flashing("success" -> text)
               case JuryChanged    => again(messages(RoundQuorum.StaleKey))
               case Busy(_)        => again(JobError(RoundQuorum.BusyKey, Seq(round.number.toString)).message(messages))
               case Refused(error) => again(error.message(messages))

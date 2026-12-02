@@ -138,7 +138,10 @@ Each item shows in grey how many rounds it would list. The choices stay in the p
 a reload or a link keeps them, and the round's info page and its statistics (the round's
 **Actions**, or **Statistics** in the pages menu) open with the same choices, which narrow the row of rounds there; **Rounds** from there
 comes back to the same list. Starting or stopping a round, and the round form's **Save** and
-**Cancel**, come back to it too. With no choice made the list is all rounds, oldest first.
+**Cancel** when the form was opened from the list, come back to it too; the round's other pages
+(its form, jurors per file, **Add juror…**, its conflicts, **Edit source and filters…**) keep the
+choices, and their **Back to …**, **Cancel** and a change's message go back to the page that opened
+them. With no choice made the list is all rounds, oldest first.
 
 **Add round**, on its own row under the contest's name and above the list, creates a new round.
 The question mark right after the contest's name opens this section of the guide.

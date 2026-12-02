@@ -36,11 +36,14 @@ Step 2 of 3: its matching files are being found." The round waits there, hidden 
 see [Reviewing a round's images](round-review.md#a-review).
 
 Reference links such as **Show this cut in the ratings** open in a new tab, keeping your draft in
-the form tab. With unsaved edits, your browser can warn you before you reload or leave. Reopening
+the form tab. Links to the round's own pages (its review page, its jurors per file, its conflicts,
+**Edit source and filters…**) open in the same tab: the form keeps your unsaved edits as a draft.
+With unsaved edits, your browser can warn you before you reload or leave. Reopening
 the form in the same tab can restore those edits and shows a notice when it does. A browser
 can't restore a chosen CSV file, so the form asks you to choose it again. **Reset form**
 asks for confirmation, then discards the draft and brings back the form’s starting values.
-**Cancel** discards the draft and returns to the rounds list.
+**Cancel** discards the draft and returns to the page you opened the form from (the rounds list,
+when you came from there).
 
 If you press Save twice, or send the form again from the browser's Back button, the tool makes
 one round, not two, and tells you.
@@ -110,9 +113,12 @@ What a cancelled or stopped job leaves depends on the step:
 <a id="a-edit-round"></a>
 ## Changing a round
 
-Open the round from the rounds list (the pencil button beside its number), with **Edit round**
-on its statistics, or from its [info page](rounds.md#o-round-info), whose groups each open the form
-at their fields. On an existing round you can change:
+Open the round's form from the rounds list (the pencil button, **Edit round N**, among the round's
+**Actions**), with **Edit round N** on its statistics, or from its [info page](rounds.md#o-round-info),
+whose groups each open the form at their fields. The question mark beside the form's heading opens
+this section. **Save** and **Cancel** go back to the page you opened the form from: the rounds
+list, the statistics, the info page or the review page, with the rounds list's choices (Status,
+Type, Track, Order) kept and, after **Save**, its message. On an existing round you can change:
 
 - the round's name;
 - the track label, at any time, see [Tracks](tracks.md#a-tracks);
@@ -134,9 +140,12 @@ and its criteria, which lock only once the round is started or has votes. A dist
 filters…** beside its source, which previews the change first, see [Changing the files of a running
 round](round-files-running.md#a-edit-source); on a running or stopped round, the jurors per file's **Change…**
 opens [their own page](round-jurors.md#a-jurors-per-file). To start over, create another round. The panel **Jurors** shows each
-juror's counts, as the [statistics page](statistics.md#o-statistics) does.
+juror's counts, as the [statistics page](statistics.md#o-statistics) does; pausing or resuming a juror
+there, and the pages its **Change…**, **Add juror…** and **Reassign files…** open, come back to the form.
+A round being set up links its review page from its step bar; another round, with **Review images**
+at the bottom of the form.
 
-**Cancel** leaves without saving anything.
+**Cancel** leaves without saving anything, back to the page that opened the form.
 
 At the bottom of the form of an existing round there are also **Download images locally**, which
 fills the [local image cache](contest-files.md#a-image-cache) with this round's files, the button

@@ -18,6 +18,15 @@
    has one) or, with none (being distributed, its creation failed, cancelled or unfinished), its
    RoundStartBlock state under that text: one state, as the Rounds page pairs them. *@
 @mayStop = @{ mayEdit && round.active && !round.distributing }
+@* the page that opened this one (controllers.RoundOrigin, round flow plan D1) and the Rounds page's filter: kept
+   through its forms (hidden fields), and its "Back to …" link: there, else the round form for those who may edit it
+   and the statistics for the others (organizers, who can't open the form) *@
+@back = @{ controllers.RoundOrigin.back(req) }
+@backFields = {@for((name, value) <- back.fields) {<input type="hidden" name="@name" value="@value"/>}}
+@backTo = @{ back.to(if (mayEdit) controllers.RoundOrigin.Form else controllers.RoundOrigin.Stat) match {
+    case controllers.RoundOrigin.Form if !mayEdit => controllers.RoundOrigin.Stat
+    case origin => origin
+} }
 @setupBlock = @{ if (mayEdit && round.distributing && setupStep.isEmpty) services.distribution.RoundStartBlock.of(round) else None }
 @historyTime = @{ java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm") }
 @statusText(status: Option[String]) = @{ Messages("coi.status." + status.getOrElse("removed")) }
@@ -36,7 +45,7 @@
             @* a round being set up: its state in one line and a link to its current step (UI-path plan
                §0 row 7); "Distribute to jurors" for its admins once its files matched *@
             @for(step <- setupStep) {
-                @setupState(step, mayAct = mayEdit, mayView = true)
+                @setupState(step, mayAct = mayEdit, mayView = true, filter = back.filter)
             }
 
             @for(text <- flash.get("success")) {
@@ -67,6 +76,7 @@
                             <input type="hidden" name="currentId" value="@round.getId"/>
                             <input type="hidden" name="setActive" value="false"/>
                             <input type="hidden" name="returnTo" value="conflicts"/>
+                            @backFields
                             <button type="submit" class="btn btn-sm btn-outline-danger">@Messages("round.stop")</button>
                             <span class="form-text ms-2">@Messages("coi.round.stop.help")</span>
                         </form>
@@ -104,6 +114,7 @@
                 @if(mayEdit) {
                     <form method="post" action="@controllers.routes.RoundConflictsController.disqualify(round.getId)" id="coi-disqualify">
                         @csrfField()
+                        @backFields
                         <button type="submit" class="btn btn-warning">@Messages("coi.disqualify")</button>
                         <p class="form-text">@Messages("coi.disqualify.help")</p>
                     </form>
@@ -142,6 +153,7 @@
                 @if(mayEdit) {
                     <form method="post" action="@controllers.routes.RoundConflictsController.requalify(round.getId)" id="coi-requalify">
                         @csrfField()
+                        @backFields
                         <div class="row g-2 align-items-end">
                             <div class="col-auto">
                                 <label class="form-label" for="coi-requalify-reason">@Messages("coi.requalify.reason")</label>
@@ -195,11 +207,9 @@
                 }
             }
 
-            @if(mayEdit) {
-                <div class="mt-4">
-                    @snippets.button(controllers.routes.RoundController.editRound(Some(round.getId), round.contestId), "coi.round.back")
-                </div>
-            }
+            <div class="mt-4">
+                <a href="@controllers.RoundOrigin.url(backTo, round, back.filter)" class="btn btn-outline-secondary form-action-wide" id="coi-round-back">@Messages(backTo.backKey)</a>
+            </div>
         </div>
     </div>
 }

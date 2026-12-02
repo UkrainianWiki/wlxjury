@@ -325,8 +325,11 @@ class RoundReviewController @Inject() (
           val bound = posted.fold(_ => None, Some(_))
           val choice = bound.getOrElse(DistributeChoice())
           val toReview = Redirect(routes.RoundReviewController.review(round.getId))
+          // the Rounds page's filter, from the jurors form's action (round flow plan D3): kept to the statistics and
+          // back to the form
+          val filter = RoundOrigin.filterOf(request)
           // a refusal: always the jurors form, which says why (with or without the picker)
-          val back = Redirect(routes.RoundReviewController.jurors(round.getId, 0))
+          val back = Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId, 0).url))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           // the vote type or the highest rate refused (RatingChoice), while they can be chosen: the form again, as
           // posted, its errors at the top and at their fields; logged as a refused form
@@ -357,7 +360,7 @@ class RoundReviewController @Inject() (
             case RoundService.ReviewDistribution.Started(job) =>
               Round.findById(round.getId).flatMap(distributedJob(_, job.id)) match {
                 case Some(done) if user.canViewOrgInfo(round) =>
-                  Redirect(routes.RoundController.roundStat(round.getId, Some(done.id)))
+                  Redirect(filter.addTo(routes.RoundController.roundStat(round.getId, Some(done.id)).url))
                 case _ =>
                   toReview.flashing("success" -> messages("round.review.distribute.started", round.number),
                     DistributeFlash -> job.id.toString)

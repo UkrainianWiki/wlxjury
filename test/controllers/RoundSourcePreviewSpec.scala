@@ -15,6 +15,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobJdbc, JobStatus}
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** A distributed round's source preview through the router (R2b plan §6, [[RoundSourcePreviewController]]):
   * the form and the POST for the round's contest's admins and root, the page for them and its organizers
@@ -233,6 +234,34 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (status(shown) === OK) and (contentAsString(shown) must contain("data-page-id=\"1\"")) and
           (contentAsString(shown) must contain("id=\"round-source-preview-before\">6<")) and
           (status(organizer) === OK) and (contentAsString(organizer) must contain("data-page-id=\"2\""))
+      }
+    }
+
+    "carry the page that opened the source edit, and the filter, to the preview: its Back, tabs and links [D1, 2026-12-02]" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        // the edit form opened from Round info with the Rounds page's filter: kept as hidden fields, Cancel back there
+        val form = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), edit(r) + "?from=info&status=active")))
+        val hidden = form.select("#round-form input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet
+        val result = post(app, Some("admin@example.com"), submit(r), (narrowed ++ Seq("from" -> "info", "status" -> "active")): _*)
+        val code = status(result)
+        // none queued: the refusal's status, for the failure message
+        val job = previews(r).headOption.map(_._1).getOrElse(sys.error(s"no preview queued: $code"))
+        val shownAt = redirectLocation(result).getOrElse("")
+        val shown = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), shownAt)))
+        val plain = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/source/preview/$job")))
+        val bogus = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"),
+          s"/admin/rounds/$r/source/preview/$job?from=%2F%2Fevil.example")))
+        (form.getElementById("round-source-edit-cancel").attr("href") === s"/admin/rounds/$r/info?status=active") and
+          (hidden must contain(allOf("from" -> "info", "status" -> "active"))) and
+          (shownAt === s"/admin/rounds/$r/source/preview/$job?from=info&status=active") and
+          (shown.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/info?status=active") and
+          (shown.getElementById("round-source-preview-back-link").text === "Back to Round info") and
+          (shown.select("a[href*=show=]").asScala.forall(_.attr("href").contains("from=info&status=active")) must beTrue) and
+          (plain.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/review") and
+          (plain.getElementById("round-source-preview-back-link").text === "Back to the review page") and
+          (bogus.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/review")
       }
     }
 

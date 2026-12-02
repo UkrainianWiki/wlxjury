@@ -54,6 +54,10 @@
         <form method="post" action="@routes.RoundSourcePreviewController.applyChange(v.round.getId, v.job.id)"
               id="round-source-apply-form" aria-labelledby="round-source-apply-heading" data-submit-once>
             @csrfField()
+            @* the page that opened the source edit and the Rounds page's filter (controllers.RoundOrigin): to the page again *@
+            @for((name, value) <- controllers.RoundOrigin.back(req).fields) {
+                <input type="hidden" name="@name" value="@value">
+            }
             @if(votedRemovals > 0) {
                 <fieldset class="mb-3" id="round-source-apply-voted-choice"@if(invalid("voted")) { aria-describedby="round-source-apply-error"}>
                     <legend class="h6">@Messages("round.source.apply.voted.legend", votedRemovals) @snippets.helpLink("apply-voted")</legend>

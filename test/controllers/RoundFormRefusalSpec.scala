@@ -519,10 +519,14 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         (editPage.select("#round-next-step").attr("data-state") === "ready") and
           (editPage.select("#round-next-step-text").text must contain("Jurors can’t see this round yet")) and
           (editPage.select("a#round-next-distribute").attr("href") === jurors) and
-          (editPage.select("#round-next-files").attr("href") === s"/admin/rounds/${round.getId}/review") and
+          // on the form, one link to the review page (its step bar) and none to the form itself (round flow plan D2)
+          (editPage.select("#round-next-files, #round-next-settings, #round-review-link").size === 0) and
+          (editPage.select(s"#round-setup-steps a[href='/admin/rounds/${round.getId}/review']").size === 1) and
           (review.select("#round-next-step").attr("data-state") === "ready") and
           (review.select("a#round-review-distribute-link").attr("href") === jurors) and
+          // the form's Cancel and Save back to the review page (D1)
           (review.select("#round-next-settings").attr("href") must contain(s"id=${round.getId}")) and
+          (review.select("#round-next-settings").attr("href") must endWith("&from=review")) and
           (organizer.select("#round-next-step-text").size === 1) and (organizer.select(".round-next-distribute").size === 0)
       }
     }

@@ -77,8 +77,10 @@ Under the jurors' table of the [statistics page](statistics.md#o-statistics) (an
 round form's jurors panel), **Add juror…** opens a page listing the round's jurors (stopped ones
 marked **stopped**). Its list of people to add has only the contest's jurors who aren't in the
 round. Choose one and **Show what this does**: the page says how many files they get, or why they
-can't be added now. **Add** queues the work; the rounds list's job column shows it, and the number
-of files given when it is done. The person must first be a juror of the contest (**Users**).
+can't be added now. **Add** queues the work and goes back, with a message, to the page you opened
+**Add juror…** from (the statistics, the round form, or the round's info page, whose **Jurors** group
+has it too); the rounds list's job column shows the work, and the number of files given when it is
+done. The page's **Back to …** link goes there too. The person must first be a juror of the contest (**Users**).
 
 The round's own jurors aren't in that list. A stopped juror is brought back from their row in the
 table (**Start and give a fair share…**, below). An active juror can't be added again: to give them
@@ -179,7 +181,8 @@ one. Opened directly, the page says why there is nothing to do.
 - Fewer ticked jurors than the files' number of jurors is refused: add a juror first. So are a
   juror without an active jury membership of the contest, a round that isn't running (start it
   first), and rounds from before the rounds' jurors were stored.
-- **Reassign** queues the work; the rounds list's job column shows it. The round pauses for a few
+- **Reassign** queues the work and goes back, with a message, to the page you opened it from (the
+  statistics, or the round form's **Jurors** panel); the rounds list's job column shows it. The round pauses for a few
   seconds meanwhile, as when a juror is added. If the job fails, the round is open again and
   **Retry** resumes it. **Cancel** also opens the round; if no file had moved yet, the juror and
   any stopped juror it started are as they were before. If some files had moved already, the
@@ -194,7 +197,8 @@ one. Opened directly, the page says why there is nothing to do.
 
 A running or a stopped round's number of jurors per file can change. Under the jurors' table of the
 [statistics page](statistics.md#o-statistics), the line **Jurors per file: N** has **Change…**; so
-has the round form, under its locked **Jurors per file**. It opens a page with the round's number
+has the round form, under its locked **Jurors per file**, and the round's info page. It opens, in
+the same tab, a page with the round's number
 now and how many of its jurors can take new files (active in the round, with an active jury
 membership of the contest). Choose the new number (or **Each file to all jurors**) and **Show what
 this does**: nothing changes until you confirm. If you change the number after showing the
@@ -236,8 +240,9 @@ The details:
   (**Add juror…**). A round held in review sets it on its jurors form; a finished or cancelled
   round, or one of a retired contest, can't change it.
 - The round pauses for a few seconds while the tasks change, as when a juror is added; a stopped
-  round stays stopped. The rounds list's job column shows the progress, and the round's change log
-  the change, with who made it.
+  round stays stopped. Confirming goes back, with a message, to the page you opened the page from (the
+  statistics, the round form or the round's info page); the rounds list's job column shows the
+  progress, and the round's change log the change, with who made it.
 - If jurors' votes since you confirmed change what the change does (for example, both jurors of a
   file rated it, so it can't lose a task), nothing is changed and the job says so: show the figures
   again and confirm.

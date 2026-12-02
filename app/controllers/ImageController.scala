@@ -220,7 +220,9 @@ class ImageController @Inject() (
       else {
         localImageCacheService.startDownloadForRound(id, rid)
         if (script) NoContent
-        else Redirect(routes.RoundController.editRound(Some(rid), id, None).url + "#" + ImageController.RoundImageCacheSection)
+        // back to the round form as it was opened (the form action's query: RoundOrigin, round flow plan D3)
+        else Redirect(RoundOrigin.back(request).without(RoundOrigin.Form)
+          .addTo(routes.RoundController.editRound(Some(rid), id, None).url + "#" + ImageController.RoundImageCacheSection))
       }
     }
 

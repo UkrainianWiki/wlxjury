@@ -61,7 +61,7 @@
         @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page *@
         @if(user.canViewOrgInfo(round)) {
             <p class="mb-2 d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-info" href="@filter.addTo(routes.RoundInfoController.page(round.getId).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a>@if(administers) {
-                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@filter.addTo(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>}</p>
+                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url, controllers.RoundOrigin.Stat, filter)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>}</p>
         }
 
         @* landed here as the round's distribute ended (its review page's job status, or Distribute; the
@@ -128,7 +128,7 @@
            matched) and organizers (its review page, D20); else a round in review (P3): its review page *@
         @if(user.canViewRoundConflicts(round.contestId)) {
             @setupStep match {
-                case Some(step) => { @views.html.round.setupState(step, mayAct = administers, mayView = true) }
+                case Some(step) => { @views.html.round.setupState(step, mayAct = administers, mayView = true, here = Some(controllers.RoundOrigin.Stat), filter = filter) }
                 case None => {
                     @if(round.inReview) {
                         <p id="round-review-link"><a href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a></p>
@@ -137,7 +137,7 @@
             }
         }
         @if(user.canViewRoundConflicts(round.contestId)) {
-            <p id="round-conflicts-link"><a href="@routes.RoundConflictsController.page(round.getId)"@for(url <- countsUrl) { data-roundstat-counts="@url" data-kind="conflicts" data-lang="@messages.lang.language" data-label-count="@Messages("coi.round.link")" data-label-none="@template("coi.round.none")"@pluralTemplates("coi.round.files", "files")@pluralTemplates("coi.round.link.disqualified", "disqualified") data-history="@Messages("coi.round.history")" data-history-limit="@RoundConflicts.HistoryLimit"}>@Messages("coi.round.link")</a></p>
+            <p id="round-conflicts-link"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(round.getId).url, controllers.RoundOrigin.Stat, filter)"@for(url <- countsUrl) { data-roundstat-counts="@url" data-kind="conflicts" data-lang="@messages.lang.language" data-label-count="@Messages("coi.round.link")" data-label-none="@template("coi.round.none")"@pluralTemplates("coi.round.files", "files")@pluralTemplates("coi.round.link.disqualified", "disqualified") data-history="@Messages("coi.round.history")" data-history-limit="@RoundConflicts.HistoryLimit"}>@Messages("coi.round.link")</a></p>
         }
 
         @* the round's authors with their files and votes, for those who may see authors; its

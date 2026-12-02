@@ -17,21 +17,29 @@
    says that nothing changed, with what changed in the "out of date" banner and "Preview again" there; no Retry. *@
 @st = @{ v.state }
 @round = @{ v.round }
-@pageUrl(tab: String, page: Int) = @{ routes.RoundSourcePreviewController.page(round.getId, v.job.id, tab, page).url }
+@* the page that opened the source edit (controllers.RoundOrigin: the round form, Round info, the review page; none, the
+   review page) and the Rounds page's filter, from its link, its query, or a refused POST's hidden fields: kept by the
+   tabs, the forms (Preview again, Apply) and the links on to the source edit and Conflicts, and the page's "Back to …"
+   link (round flow plan D1, findings 4 and 5) *@
+@origin = @{ controllers.RoundOrigin.back(req) }
+@originFields = {@for((name, value) <- origin.fields) {<input type="hidden" name="@name" value="@value">}}
+@editUrl = @{ origin.addTo(routes.RoundSourcePreviewController.edit(round.getId).url) }
+@pageUrl(tab: String, page: Int) = @{ origin.addTo(routes.RoundSourcePreviewController.page(round.getId, v.job.id, tab, page).url) }
 @* where a job's Retry and Cancel return: this page's own GET URL, also when it was rendered by a POST (a refused
    apply or Preview again), whose path is POST only *@
-@back = @{ views.ReturnTo.here(routes.RoundSourcePreviewController.page(round.getId, v.job.id).url) }
+@back = @{ views.ReturnTo.here(origin.addTo(routes.RoundSourcePreviewController.page(round.getId, v.job.id).url)) }
 @mainAdmin("round.source.preview.title", user, contestId = Some(round.contestId),
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page))) {
     <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", round.number, round.description) @snippets.helpLink("edit-source")</h1>
     <p id="round-source-preview-help">@Messages("round.source.preview.help")</p>
+    <p id="round-source-preview-back"><a id="round-source-preview-back-link" href="@origin.url(round, controllers.RoundOrigin.Review)">@Messages(origin.key(controllers.RoundOrigin.Review))</a></p>
     @* an apply refused while the page offers no form (out of date, not done, no longer distributed); a refused
        "Preview again" of a list preview (RoundSourcePreviewController.Again): its own id, with "Edit source and
        filters…" beside it (where a tie's other N is chosen, or the refused settings changed) *@
     @for((key, args) <- v.refusal if v.apply.isEmpty || v.againRefused) {
         @if(v.againRefused) {
             <div class="alert alert-danger" role="alert" id="round-source-preview-again-error" data-key="@key">@Messages(key, args: _*)
-                <p class="mb-0 mt-2">@Messages("round.source.preview.again.refused.edit") <a id="round-source-preview-edit-again" href="@routes.RoundSourcePreviewController.edit(round.getId)">@Messages("round.source.edit.link")</a></p>
+                <p class="mb-0 mt-2">@Messages("round.source.preview.again.refused.edit") <a id="round-source-preview-edit-again" href="@editUrl">@Messages("round.source.edit.link")</a></p>
             </div>
         } else {
             <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, args: _*)</div>
@@ -121,6 +129,7 @@
                     <form method="post" action="@routes.RoundSourcePreviewController.preview(round.getId)" class="mt-2"
                           id="round-source-preview-again" data-submit-once>
                         @csrfField()
+                        @originFields
                         @for((name, value) <- fields) {
                             <input type="hidden" name="@name" value="@value">
                         }
@@ -130,7 +139,7 @@
                 }
                 @* its own filters can't be posted again (a list a newer preview replaced): the edit form *@
                 @if(v.editAgain) {
-                    <p class="mt-2 mb-0"><a id="round-source-preview-edit-again" href="@routes.RoundSourcePreviewController.edit(round.getId)">@Messages("round.source.edit.link")</a></p>
+                    <p class="mt-2 mb-0"><a id="round-source-preview-edit-again" href="@editUrl">@Messages("round.source.edit.link")</a></p>
                 }
             </div>
         }
@@ -229,7 +238,7 @@
             }
         }
         @if(v.tab == Category.Coi && st.diff.count(Category.Coi) > 0) {
-            <p><a id="round-source-preview-conflicts" href="@routes.RoundConflictsController.page(round.getId)">@Messages("round.source.preview.conflicts")</a></p>
+            <p><a id="round-source-preview-conflicts" href="@origin.addTo(routes.RoundConflictsController.page(round.getId).url)">@Messages("round.source.preview.conflicts")</a></p>
         }
         @if(st.diff.count(v.tab) > st.diff.ids(v.tab).size && v.tab != Category.Unchanged) {
             <p id="round-source-preview-capped">@Messages("round.source.preview.first", st.diff.ids(v.tab).size, st.diff.count(v.tab))</p>

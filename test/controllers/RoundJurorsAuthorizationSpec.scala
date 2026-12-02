@@ -13,6 +13,7 @@ import services.distribution.{RoundDistributionHandler, RoundRebalanceHandler}
 import services.jobs.{JobJdbc, NewJob}
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** Adding a juror to a running or a stopped round ([[RoundJurorsController]]) and the pause its job holds,
   * through the router (jobs run inline): the page and its POST for the round's contest's admins
@@ -182,18 +183,58 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   "adding a juror (POST)" should {
 
-    "give its contest's admin's juror the round's files, and show the job in the rounds list" in {
+    "give its contest's admin's juror the round's files, back to the statistics, and show the job in the rounds list" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
         val y = users("newjuror")
         val result = post(app, Some("admin@example.com"), page(r), "juror" -> y.getId.toString, "jury" -> jury(r))
-        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(s"/admin/rounds?contestId=$contestId")) and
+        // none named: the statistics, as Back says (round flow plan D1)
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(s"/roundstat/$r")) and
           (flash(result).get("success") must beSome(contain("3"))) and (files(r, y) === 3) and
           (Round.findById(r).map(r => r.active -> r.freezeCount) must beSome(true -> 0)) and
           (RoundImageInvariants.violations(r) must beEmpty) and
           (contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds?contestId=$contestId")) must
             contain(s"/admin/jobs/"))
+      }
+    }
+
+    "go back with its message to the page that opened it, keeping the Rounds page's filter; never elsewhere [D1, 2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _, users) = setUp()
+        val r = round.getId
+        def add(origin: (String, String)*) =
+          post(app, Some("admin@example.com"), page(r), (Seq("juror" -> users("newjuror").getId.toString, "jury" -> jury(r)) ++
+            origin): _*)
+        // the page carries where it was opened from: its Back, and its forms' hidden fields
+        val opened = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r) + "?from=form&status=active")))
+        val fields = opened.select("#round-juror-add-choose input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet
+        val bogus = org.jsoup.Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), page(r) + "?from=https%3A%2F%2Fexample.org%2F")))
+        val result = add("from" -> "form", "status" -> "active")
+        (opened.getElementById("round-juror-add-back").attr("href") === s"/admin/rounds/edit?id=$r&contestId=$contestId&status=active") and
+          (opened.getElementById("round-juror-add-back").text === "Back to the round form") and
+          (fields must contain(allOf("from" -> "form", "status" -> "active"))) and
+          (bogus.getElementById("round-juror-add-back").attr("href") === s"/roundstat/$r") and
+          (bogus.getElementById("round-juror-add-back").text === "Back to the round's statistics") and
+          (status(result) === SEE_OTHER) and
+          (redirectLocation(result) must beSome(s"/admin/rounds/edit?id=$r&contestId=$contestId&status=active")) and
+          (flash(result).get("success") must beSome(contain("3")))
+      }
+    }
+
+    "go back to Round info with its message, which the page shows [D1, 2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _, users) = setUp()
+        val r = round.getId
+        val result = post(app, Some("admin@example.com"), page(r), "juror" -> users("newjuror").getId.toString,
+          "jury" -> jury(r), "from" -> "info", "order" -> "newest")
+        val text = flash(result).get("success")
+        val shown = route(app, FakeRequest(GET, redirectLocation(result).get)
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withFlash("success" -> text.getOrElse("")).withCSRFToken).get
+        (redirectLocation(result) must beSome(s"/admin/rounds/$r/info?order=newest")) and
+          (text must beSome(contain("3"))) and
+          (org.jsoup.Jsoup.parse(contentAsString(shown)).select("#flash-success").text must contain("3"))
       }
     }
 

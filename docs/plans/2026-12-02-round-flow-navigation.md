@@ -76,3 +76,31 @@ Each finding gets a spec on the page it changes (the origin's Cancel/Back and su
 filter kept, the names); `RoundsFilterSpec`, `RoundInfoPageSpec`, `RoundSourcePreviewSpec`,
 `RoundSourceApplySpec` and the quorum, juror and conflicts specs are updated. The full suite runs
 once before the PR (the maintainer, 2026-12-02).
+
+## 4. As built (D1–D3)
+
+- **One origin for the round's pages:** `controllers.RoundOrigin` (`rounds`, `stat`, `info`, `review`, `form`; an
+  unknown word is none, never a URL), with `RoundOrigin.Back` (the origin and the Rounds page's filter): `url` (where
+  Back, Cancel and a success go, the page's own default without one), `key` (the "Back to …" text), `fields` (hidden
+  fields), `addTo` (a URL keeping both); `RoundOrigin.link` for a link into a page. The source edit's `SourceEditFrom`
+  is gone; its `?from=form|info|review` links are unchanged. The review page takes no filter (its `status` is its
+  tab): a way back there, a new round's Save and a re-apply drop it.
+- **Carried how:** the round form keeps it in its action's query, as it already kept the filter (also the refused
+  form, its reload and reset URLs, Check round images and the image cache); jurors per file's confirm too, since its
+  own `from` field is the number shown; the other forms as hidden fields.
+- **Defaults:** the round form, the Rounds page; jurors per file, Add juror and Reassign, the statistics (their
+  success went to the Rounds page before); Conflicts, the round form for its admins and the statistics for organizers
+  (who now get the link; a `form` origin is the statistics for them); the source edit and its preview, the review page.
+- **One level:** a page opened from the form comes back to the form, whose own origin is not carried along (its
+  Cancel then goes to the Rounds page).
+- **Messages:** Round info now shows a success or error message, and the round form the warning of a pause or
+  resume. New texts `round.back.rounds`, `round.back.info`, `round.back.review` ("Back to the review page", for D4's
+  pass) and `round.back.form`; `coi.round.back` ("Back to the round") went. Help topic `edit-round` (the guide's
+  "Changing a round") for an existing round's form.
+- **Finding 1, also:** the Jurors panel's table is inside the round form, and an HTML parser drops a form inside a
+  form, so its pause and resume buttons submitted the round form itself. `round-form.js` now parses the table apart
+  and inserts it as nodes; the forms post to `setRoundUser`, which comes back to the form.
+- **D2:** on the form, the review page has one link (the step bar of a round being set up, else **Review images** at
+  the bottom, same tab); the next-step box keeps only **Distribute to jurors**. Reference links (criteria catalogue,
+  guide) still open a new tab (`RoundCriteriaSpec`).
+- **Not done:** the changelog fragment (left to the PR).

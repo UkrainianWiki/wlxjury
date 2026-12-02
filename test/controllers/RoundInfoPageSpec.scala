@@ -116,20 +116,20 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val organizer = page(app, "organizer@example.com", info(f.running))
         val form = s"/admin/rounds/edit?id=${f.running.getId}&contestId=$contestId"
         (admin.select("a.round-info-edit").size must be_>=(4)) and
-          (href(admin, "#round-info-round-edit") must beSome(s"$form#name_field")) and
-          (href(admin, "#round-info-about-edit") must beSome(s"$form#directions_field")) and
-          (href(admin, "#round-info-conflicts-edit") must beSome(s"$form#excludeCoi_field")) and
-          (href(admin, "#round-info-rating-edit") must beSome(s"$form&section=rating#averageRule_field")) and
-          (href(admin, "#round-info-form") must beSome(form)) and
+          (href(admin, "#round-info-round-edit") must beSome(s"$form&from=info#name_field")) and
+          (href(admin, "#round-info-about-edit") must beSome(s"$form&from=info#directions_field")) and
+          (href(admin, "#round-info-conflicts-edit") must beSome(s"$form&from=info#excludeCoi_field")) and
+          (href(admin, "#round-info-rating-edit") must beSome(s"$form&section=rating&from=info#averageRule_field")) and
+          (href(admin, "#round-info-form") must beSome(s"$form&from=info")) and
           (root.select("a.round-info-edit").size === admin.select("a.round-info-edit").size) and
           (organizer.select("a.round-info-edit, #round-info-form, .round-info-locked, .round-info-note").size === 0) and
           // Change… beside the jurors per file, its figures only, as on the statistics
-          (href(organizer, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum")) and
+          (href(organizer, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum?from=info")) and
           // the hub's links for every viewer (Q5), the conflicts page for both
           forall(Seq(admin, organizer)) { d =>
             (href(d, "#round-info-stat") must beSome(s"/roundstat/${f.running.getId}")) and
               (href(d, "#round-info-review") must beSome(s"/admin/rounds/${f.running.getId}/review")) and
-              (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/conflicts")) and
+              (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/conflicts?from=info")) and
               (d.select("h1").size === 1) and (d.select("a.help-link[data-help-topic=round-info]").size === 1)
           }
       }
@@ -162,7 +162,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           // its pencil, as the other groups' Edit links; Add juror's person-plus (the maintainer, 2026-12-02)
           (admin.select("#round-info-files-source-edit > i.bi-pencil[aria-hidden=true]").size === 1) and
           (admin.select("#round-info-jurors-add > i.bi-person-plus[aria-hidden=true]").size === 1) and
-          (href(admin, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum")) and
+          (href(admin, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum?from=info")) and
+          (href(admin, "#round-info-jurors-add") must beSome(s"/admin/rounds/${f.running.getId}/add-juror?from=info")) and
           // the upload dates: not changed by the source edit, their own lock under them, in the form's locked look
           (admin.select("#round-info-uploadDates-note.wlx-locked-reason").size === 1) and
           (adminJuror.select("#round-info-uploadDates-note.wlx-locked-reason").size === 1) and
@@ -177,8 +178,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val doc = page(app, "admin@example.com", info(f.setUp))
         val form = s"/admin/rounds/edit?id=${f.setUp.getId}&contestId=$contestId"
         val prev = Option(doc.selectFirst(s"dd[data-field=previous] a[data-round=${f.running.getId}]"))
-        (href(doc, "#round-info-files-edit") must beSome(s"$form&section=files#sourceMode_field")) and
-          (href(doc, "#round-info-rating-edit") must beSome(s"$form&section=rating#voteType_field")) and
+        (href(doc, "#round-info-files-edit") must beSome(s"$form&section=files&from=info#sourceMode_field")) and
+          (href(doc, "#round-info-rating-edit") must beSome(s"$form&section=rating&from=info#voteType_field")) and
           (href(doc, "#round-info-jurors-edit") must beSome(s"/admin/rounds/${f.setUp.getId}/jurors")) and
           (prev.map(_.attr("href")) must beSome(info(f.running))) and
           (text(doc, "prevSelectedBy") === "2") and
