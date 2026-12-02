@@ -21,9 +21,9 @@
     pager = pagerNav(pager, page => routes.RoundSourceController.browse(sourceId, page, show).url), stickyBar = true) {
     @* R6b: a Commons category's files are its lines *@
     @if(summary.exists(_.mode.contains(RoundSourceSnapshot.CommonsCategory))) {
-        <h1 class="h4">@Messages("round.source.page.title.commons_category", views.RoundLabel.of(round)) @snippets.helpLink("commons-category")</h1>
+        <h1 class="h4">@Messages("round.source.page.title.commons_category", views.RoundLabel.of(round))@snippets.helpLink("commons-category")</h1>
     } else {
-        <h1 class="h4">@Messages("round.source.page.title", views.RoundLabel.of(round)) @snippets.helpLink("file-list")</h1>
+        <h1 class="h4">@Messages("round.source.page.title", views.RoundLabel.of(round))@snippets.helpLink("file-list")</h1>
     }
     @previewJob match {
         case Some(jobId) => {

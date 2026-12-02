@@ -45,7 +45,7 @@
             @if(!editUserForm("id").value.contains("0")) {
                 <h1 class="h3">@Messages("edit.user") @if(othersAccount) {@snippets.helpLink("edit-person")}</h1>
             } else {
-                <h1 class="h3">@Messages("create.user") @snippets.helpLink("add-person")</h1>
+                <h1 class="h3">@Messages("create.user")@snippets.helpLink("add-person")</h1>
             }
 
             @* a save refused because other accounts have the wiki account typed (accounts plan A-2):

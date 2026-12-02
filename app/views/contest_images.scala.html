@@ -20,7 +20,7 @@
 
     @* the source's Commons suggestions (category-suggest.js) are a Tom Select control *@
     @mainAdmin("contest.files", user, user.getId, contestId = contest.id, head = snippets.tomSelectScripts()) {
-        <h1 class="h3">@Messages("contest") @contest.fullName @snippets.helpLink("import-files")</h1>
+        <h1 class="h3">@Messages("contest") @contest.fullName@snippets.helpLink("import-files")</h1>
         <p><a id="browse-files" href="@routes.GalleryController.contestFiles(contest.getId)">&larr; @Messages("contest.files")</a>
             · <a id="contest-health-link" class="text-decoration-underline" href="@routes.ContestHealthController.page(contest.getId)">@Messages("health.title")</a></p>
 
@@ -128,7 +128,7 @@
         @* the contest's eligible upload period and timezone (V121, round editing parity R3a): a round's
            "Use contest upload dates" takes them when it is saved; a saved round keeps its window *@
         @defining(periodForm.getOrElse(ImageController.periodFormOf(contest))) { pf =>
-        <h2 class="h4" id="@ImageController.UploadPeriodSection">@Messages("contest.upload.heading") @snippets.helpLink("contest-upload-period")</h2>
+        <h2 class="h4" id="@ImageController.UploadPeriodSection">@Messages("contest.upload.heading")@snippets.helpLink("contest-upload-period")</h2>
         @flash.get(ImageController.UploadPeriodFlash).map { notice =>
             <div class="alert alert-info" id="upload-period-flash" role="status">@Messages(s"contest.upload.$notice")</div>
         }
@@ -155,7 +155,7 @@
            place, image-cache.spec.js); without it the button sat flush with the page's end and the status's
            line pushed it partly out *@
         <section class="pb-5" id="image-cache-section">
-        <h2 class="h4" id="@controllers.ImageController.ImageCacheSection">@Messages("local.image.cache") @snippets.helpLink("image-cache")</h2>
+        <h2 class="h4" id="@controllers.ImageController.ImageCacheSection">@Messages("local.image.cache")@snippets.helpLink("image-cache")</h2>
         <div id="cache-status" data-cache-status-url="@routes.ImageController.imageCacheStatus(contest.getId)"
              data-text-all-cached="@Messages("image.cache.all.cached", "{0}", "{1}")"
              data-text-nothing="@Messages("image.cache.nothing", "{0}")"

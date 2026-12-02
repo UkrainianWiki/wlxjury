@@ -35,7 +35,7 @@
     </section>
 }
 @row(field: String, label: String, topic: Option[String])(value: Html) = {
-            <dt class="col-sm-4 col-lg-3 fw-normal text-body-secondary" data-field="@field">@label@for(t <- topic) { @snippets.helpLink(t)}</dt>
+            <dt class="col-sm-4 col-lg-3 fw-normal text-body-secondary" data-field="@field">@label@for(t <- topic) {@snippets.helpLink(t)}</dt>
             <dd class="col-sm-8 col-lg-9 mb-2" id="round-info-row-@field" data-field="@field">@value</dd>
 }
 @* a logged setting: the change log's label (RoundChangeText.label) and its form field's help topic *@
@@ -75,7 +75,7 @@
     }
 
     <div class="wlx-round-info" id="round-info">
-        <h1 class="h3" id="round-info-title">@Messages("round.info.title", views.RoundLabel.of(round)) @snippets.helpLink("round-info")</h1>
+        <h1 class="h3" id="round-info-title">@Messages("round.info.title", views.RoundLabel.of(round))@snippets.helpLink("round-info")</h1>
 
         @* its type, its state (open or not, held by a job's change) and its track; a round being set up: its step *@
         <p class="mb-2" id="round-info-state">@snippets.roundIcon(round)@if(info.setupStep.isEmpty) { <span id="round-info-status">@edit.hold.value match {
@@ -183,7 +183,7 @@
            RoundImageCheckController.checkRound), back here with the filter; its latest job's status or result *@
         @for(job <- info.repair) {
             <section class="mb-4" id="round-info-repair" aria-labelledby="round-info-repair-heading">
-                <h2 class="h5 mb-2 border-bottom" id="round-info-repair-heading">@Messages("round.images.check.title") @snippets.helpLink("image-check")</h2>
+                <h2 class="h5 mb-2 border-bottom" id="round-info-repair-heading">@Messages("round.images.check.title")@snippets.helpLink("image-check")</h2>
                 <form method="post" action="@routes.RoundImageCheckController.checkRound(round.getId)" id="round-info-repair-form" data-submit-once="true">
                     @csrfField()
                     @for((name, value) <- controllers.RoundOrigin.fields(controllers.RoundOrigin.Info, filter)) {<input type="hidden" name="@name" value="@value">}

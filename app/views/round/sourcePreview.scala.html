@@ -30,7 +30,7 @@
 @back = @{ views.ReturnTo.here(origin.addTo(routes.RoundSourcePreviewController.page(round.getId, v.job.id).url)) }
 @mainAdmin("round.source.preview.title", user, contestId = Some(round.contestId),
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page)), stickyBar = true) {
-    <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", views.RoundLabel.of(round)) @snippets.helpLink("edit-source")</h1>
+    <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", views.RoundLabel.of(round))@snippets.helpLink("edit-source")</h1>
     <p id="round-source-preview-help">@Messages("round.source.preview.help")</p>
     <p id="round-source-preview-back"><a id="round-source-preview-back-link" href="@origin.url(round, controllers.RoundOrigin.Review)">@Messages(origin.key(controllers.RoundOrigin.Review))</a></p>
     @* an apply refused while the page offers no form (out of date, not done, no longer distributed); a refused

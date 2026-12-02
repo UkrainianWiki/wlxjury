@@ -15,7 +15,7 @@
 @invalid(name: String) = @{ form.field.contains(name) }
 <section class="card mb-3" id="round-source-apply" aria-labelledby="round-source-apply-heading">
     <div class="card-body">
-        <h2 class="h5" id="round-source-apply-heading">@Messages("round.source.apply.heading") @snippets.helpLink("apply-source")</h2>
+        <h2 class="h5" id="round-source-apply-heading">@Messages("round.source.apply.heading")@snippets.helpLink("apply-source")</h2>
         <p id="round-source-apply-help">@Messages("round.source.apply.help")</p>
         @for((key, args) <- form.error) {
             <div class="alert alert-danger" role="alert" id="round-source-apply-error" data-key="@key">@Messages(key, args: _*)</div>
@@ -62,7 +62,7 @@
             }
             @if(votedRemovals > 0) {
                 <fieldset class="mb-3" id="round-source-apply-voted-choice"@if(invalid("voted")) { aria-describedby="round-source-apply-error"}>
-                    <legend class="h6">@Messages("round.source.apply.voted.legend", votedRemovals) @snippets.helpLink("apply-voted")</legend>
+                    <legend class="h6">@Messages("round.source.apply.voted.legend", votedRemovals)@snippets.helpLink("apply-voted")</legend>
                     <div class="form-check">
                         <input class="form-check-input@if(invalid("voted")) { is-invalid}" type="radio" name="voted" id="round-source-apply-keep"
                                value="@Voted.Keep" required@if(form.voted.contains(Voted.Keep)) { checked}@if(invalid("voted")) { aria-invalid="true"}>
@@ -76,7 +76,7 @@
                 </fieldset>
             }
             <div class="mb-3">
-                <label class="form-label" for="round-source-apply-reason">@Messages("round.source.apply.reason") @snippets.helpLink("apply-reason")</label>
+                <label class="form-label" for="round-source-apply-reason">@Messages("round.source.apply.reason")@snippets.helpLink("apply-reason")</label>
                 <input type="text" class="form-control@if(invalid("reason")) { is-invalid}" id="round-source-apply-reason" name="reason"
                        value="@form.reason" required maxlength="@ReasonMaxLength"
                        aria-describedby="round-source-apply-reason-help@if(invalid("reason")) { round-source-apply-error}"@if(invalid("reason")) { aria-invalid="true"}>
