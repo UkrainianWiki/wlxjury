@@ -504,3 +504,25 @@ test("a script's change before the admin touches the form is the page settling: 
     page.el('[name="distribution"]').dispatchEvent(new page.win.Event("change", { bubbles: true }));
     expect(page.warn()).toBe(true);
 });
+
+test("leaving with unsaved edits past the browser's question drops the stored draft; Back to the cached page saves it again [2026-12-02]", () => {
+    const page = boot(form('<input name="name" value="Original">'));
+    page.change('[name="name"]', "Draft");
+    expect(page.data.has(slot)).toBe(true);
+    // a reload or a link, after "Leave": the stored draft goes
+    page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    expect(page.data.has(slot)).toBe(false);
+    // the same page kept in the back/forward cache and shown again: its fields still have the edit, kept as the draft
+    page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: true }));
+    page.win.dispatchEvent(new page.win.PageTransitionEvent("pageshow", { persisted: true }));
+    expect(page.data.get(slot)).toContain("Draft");
+    expect(page.warn()).toBe(true);
+});
+
+test("a save under way keeps the draft when the page goes", () => {
+    const page = boot(form('<input name="name" value="Original"><button type="submit">Save</button>'));
+    page.change('[name="name"]', "Draft");
+    page.el("form").dispatchEvent(new page.win.Event("submit", { bubbles: true, cancelable: true }));
+    page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    expect(page.data.get(slot)).toContain("Draft");
+});
