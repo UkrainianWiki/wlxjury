@@ -176,6 +176,20 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
 
   "disqualifying and requalifying [A-10]" should {
 
+    "say of a file disqualified for another reason that it is or isn't a conflict now, never \"no longer\" [2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        // left out by a change of the round's files (R4's apply, "disqualify" for voted files), not a conflict
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
+        }
+        val now = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", page(r))))
+          .select("tr[data-dq=3] td").last().text
+        (now must not(contain("No longer"))) and (now must beOneOf("Not a conflict of interest") or startWith("A conflict of interest: "))
+      }
+    }
+
     "work for its contest's admin and root, in the round's contest, with the reason shown" in {
       testDbApp { app =>
         val (round, _) = setUp()
