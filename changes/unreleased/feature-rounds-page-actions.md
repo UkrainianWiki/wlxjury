@@ -19,3 +19,4 @@ section: Fixes
 - Round form: one name for its Filters section; help icons right after their titles and labels, never alone on a line (#294).
 - Edit source and filters: a preview that changes nothing says so and can no longer be applied (#294).
 - Contest files: the upload period's timezone is chosen from a searchable list; date fields are as wide as a date (#294).
+- Round info: how many files the round has, with a link to Round files (#294).
