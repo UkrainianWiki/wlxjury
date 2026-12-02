@@ -231,6 +231,13 @@ object RoundQuorum {
       else if (after.isEmpty) 0L
       else files - after.values.max
     def changes: Boolean = added + removed > 0
+    /** Files with exactly N jurors afterwards (none to every juror, 0, where files have no target). */
+    def atTarget: Long = if (to > 0) after.getOrElse(to, 0L) else 0L
+    /** The fewest and the most jurors of the files left above N. A file above N keeps only its rated and partly rated
+      * rows (each of its unrated rows goes), so these are its jurors afterwards too: the preview's "after" column
+      * above N shows the same files, and the summary names this range instead of a second table.
+      */
+    def aboveRange: Option[(Int, Int)] = Option.when(above.nonEmpty)((above.keys.min, above.keys.max))
 
     /** What the admin confirms: the tasks added and removed, the files above N, the files short by reason. The POST
       * carries it back and is refused (the page again) only if the plan as it is now differs: a vote that changes none
@@ -372,12 +379,13 @@ object RoundQuorum {
   /** What the page shows: the plan (None when refused before any figure), the refusal, and what the POST carries
     * back (`signature`, and the plan's [[Plan.outcome]]).
     *
+    * @param jurors the round's jurors (its `round_user` rows: active and paused), of whom `eligible` can take files
     * @param next   the rounds created from this one ([[services.RoundLineage]]): a later Sum round's cut picker scales
     *               by this round's N
     * @param aside  files with rows set aside: untouched
     */
-  final case class Preview(round: Round, to: Option[Int], eligible: Seq[User], plan: Option[Plan], refusal: Option[JobError],
-      signature: String, aside: Long, next: Seq[Round])
+  final case class Preview(round: Round, to: Option[Int], jurors: Int, eligible: Seq[User], plan: Option[Plan],
+      refusal: Option[JobError], signature: String, aside: Long, next: Seq[Round])
 
   /** The page's figures for `to` (None: the form only), from plain reads. */
   def preview(round: Round, to: Option[Int]): Preview = DB.readOnly { implicit session =>
@@ -389,8 +397,8 @@ object RoundQuorum {
       .orElse(to.flatMap(n => refusal(round, run, frozenByUs = false, n, eligible.size)))
     val plan = to.filter(_ => refused.isEmpty)
       .map(n => RoundQuorum.plan(buckets(round.getId, eligible), round.distribution, n, eligible.size))
-    val sig = RoundRebalanceService.signature(RoundRebalanceService.juryOf(round).jurors)
-    Preview(round, to, eligible, plan, refused, sig, asideFiles(round.getId),
+    val jury = RoundRebalanceService.juryOf(round).jurors
+    Preview(round, to, jury.size, eligible, plan, refused, RoundRebalanceService.signature(jury), asideFiles(round.getId),
       services.RoundLineage.links(round, Round.findByContest(round.contestId)).next)
   }
 

@@ -192,6 +192,7 @@ class MessagesCompletenessSpec extends Specification {
     Seq(services.imports.FirstUploadBackfillHandler.FailedKey),            // the backfill's JobError
     controllers.RoundOrigin.values.map(_.backKey),                         // a round page's "Back to …" (RoundOrigin)
     ImageCheckSummary.Keys,                                                // a file list repair's messages, one round's or every round's
+    QuorumSummary.Keys,                                                    // round/quorum's summary of a change of jurors per file
     HelpLinks.topics.keys.toSeq.map(HelpLinks.messageKey) :+ HelpLinks.EnglishKey // snippets/helpLink's texts
   ).flatten
 
