@@ -39,7 +39,7 @@
                a row of its own at the start, above the list and seen without scrolling, nothing at the far
                end (the maintainer, 2026-12-01: "own row, left"); the contest health link is on the
                contest files page only *@
-            <h1 class="h3">@Messages("contest") @contest.fullName @snippets.helpLink("rounds-list")</h1>
+            <h1 class="h3">@Messages("contest") @contest.fullName@snippets.helpLink("rounds-list")</h1>
             <div class="mb-3" id="rounds-add">
                 <a class="btn btn-primary" id="add-round" href="@filter.addTo(routes.RoundController.editRound(id = None, contestId = contest.getId).url)"><i class="bi bi-plus-lg me-1" aria-hidden="true"></i>@Messages("add.round")</a>
             </div>
@@ -229,19 +229,19 @@
                         <input type="hidden" name="returnTo" value="@routes.RoundController.rounds(contest.id).url">
                         <button type="submit" class="btn btn-outline-secondary">@Messages("round.images.check.all")</button>
                     </form>
-                    <span class="small ms-1">@snippets.helpLink("image-check")</span>
+                    <span class="small">@snippets.helpLink("image-check")</span>
                     <form method="post" action="@routes.AuthorNormalizeController.start()" class="d-inline">
                         @csrfField()
                         <input type="hidden" name="returnTo" value="@routes.RoundController.rounds(contest.id).url">
                         <button type="submit" class="btn btn-outline-secondary" title="@Messages("authors.normalize.help")">@Messages("authors.normalize")</button>
                     </form>
-                    <span class="small ms-1">@snippets.helpLink("normalize-authors")</span>
+                    <span class="small">@snippets.helpLink("normalize-authors")</span>
                     <form method="post" action="@routes.FirstUploadBackfillController.start()" class="d-inline">
                         @csrfField()
                         <input type="hidden" name="returnTo" value="@routes.RoundController.rounds(contest.id).url">
                         <button type="submit" class="btn btn-outline-secondary" id="first-upload-backfill">@Messages("uploads.backfill.start")</button>
                     </form>
-                    <span class="small ms-1">@snippets.helpLink("first-uploads")</span>
+                    <span class="small">@snippets.helpLink("first-uploads")</span>
                 </div>
             }
             @for(job <- imageCheckJob if adminUser.isRoot) {

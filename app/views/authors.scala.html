@@ -24,7 +24,7 @@
 @main("authors.list", user, user.getId, rounds = page.visibleRounds, contestId = page.contest.id,
     roundFilter = Some(controllers.RoundsFilterBar(page.filter, page.filterUrl, page.visibleRounds, page.lineage, trackOnly = true))) {
     <div class="container-fluid mt-2" id="authors">
-        <h1 class="h4">@Messages("authors.list"): @page.contest.fullName @snippets.helpLink("authors-list")</h1>
+        <h1 class="h4">@Messages("authors.list"): @page.contest.fullName@snippets.helpLink("authors-list")</h1>
 
         @* the contest, or one of its rounds: the round tabs (snippets/roundTabs, as the round
            statistics'), "Whole contest" first *@

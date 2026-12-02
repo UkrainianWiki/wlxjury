@@ -52,7 +52,7 @@
             <th>@Messages("row.number") @if(user.canViewOrgInfo(round)) {@snippets.helpLink("statistics")}</th>
             <th>@Messages("juror.name")</th>
             <th>@Messages("email")</th>
-            <th>@if(mayPause) {@Messages("juror.pause.resume") @snippets.helpLink("pause-juror")} else {@Messages("juror.voting")}</th>
+            <th>@if(mayPause) {@Messages("juror.pause.resume")@snippets.helpLink("pause-juror")} else {@Messages("juror.voting")}</th>
             <th>@Messages("files")</th>
 
             @if(round.isBinary) {
@@ -191,7 +191,7 @@
    an admin who is a juror of the round (Some(false): own votes only, so no preview) is told why there is no
    "Change…" (F26 of the workflow review) *@
 @if(user.canViewOrgInfo(round) && !round.inReview && !round.distributing) {
-    <p id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(quorumChange.contains(true)) { — <a href="@onward(routes.RoundQuorumController.page(round.getId, None).url)" id="round-quorum-link">@Messages("round.quorum.change")</a> @snippets.helpLink("jurors-per-file")}@if(mayPause && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.own.votes.changes")</span>}</p>
+    <p id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(quorumChange.contains(true)) { — <a href="@onward(routes.RoundQuorumController.page(round.getId, None).url)" id="round-quorum-link">@Messages("round.quorum.change")</a>@snippets.helpLink("jurors-per-file")}@if(mayPause && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.own.votes.changes")</span>}</p>
 }
 @* "Add juror…" for the round's admins (RoundJurorsController): the page lists the contest's jurors
    outside the round and says what the add does, or why it can't be done now *@

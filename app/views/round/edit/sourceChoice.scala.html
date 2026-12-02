@@ -28,7 +28,7 @@
 <input type="hidden" name="sourceControlsShown" value="true">
 @defining(editRoundForm("sourceMode").errors) { modeErrors =>
 <fieldset id="sourceMode_field" class="mb-3 round-source"@if(modeErrors.nonEmpty) { aria-describedby="@modeErrors.indices.map(i => s"sourceMode-error-$i").mkString(" ")"}>
-    <legend class="h5">@Messages("round.source.heading") @snippets.helpLink("file-source")</legend>
+    <legend class="h5">@Messages("round.source.heading")@snippets.helpLink("file-source")</legend>
     @* R6b: the two category scopes labelled apart, "Category within contest files" and "Commons category (all
        its files)", the latter's files listed on Commons by the fill (outside the contest's too) *@
     @for(mode <- Seq("all", "category", services.distribution.RoundSourceSnapshot.CommonsCategory, "previous", "list")) {
@@ -50,7 +50,7 @@
                 }
                 case "commons_category" => {
                     <div class="round-source-panel" id="source-panel-commons_category">
-                        <p class="form-text" id="source-commons-category-help">@Messages("round.source.commons_category.help", services.distribution.RoundSourceSnapshot.MaxLines) @snippets.helpLink("commons-category")</p>
+                        <p class="form-text" id="source-commons-category-help">@Messages("round.source.commons_category.help", services.distribution.RoundSourceSnapshot.MaxLines)@snippets.helpLink("commons-category")</p>
                         <p class="form-text mt-0" data-category-where>@Messages("round.source.category.help")</p>
                         <div data-category-slot data-category-label="@Messages("round.source.category.label")"
                              data-category-help="@Messages("round.source.commons_category.box.help")"><template data-category-help-link>@snippets.helpLink("commons-category")</template></div>
@@ -97,7 +97,7 @@
                         @* R6a: a CSV file instead of typed lines; its rows become the box's lines (RoundListCsv), so a
                            refused form shows them there. Its own refusals are the box's errors, above *@
                         <div class="row mb-3" id="sourceFile_field">
-                            <div class="col-md-4"><label class="wlx-field-label" for="sourceFile"><span>@Messages("round.source.csv.label")</span></label>&nbsp;@snippets.helpLink("file-list-csv")</div>
+                            <div class="col-md-4"><label class="wlx-field-label" for="sourceFile"><span>@Messages("round.source.csv.label")</span></label>@snippets.helpLink("file-list-csv")</div>
                             <div class="col-md-8">
                                 <input type="file" class="form-control" id="sourceFile" name="sourceFile"
                                     accept=".csv,.tsv,.txt,text/plain" aria-describedby="sourceFile-help">
