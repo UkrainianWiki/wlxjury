@@ -12,7 +12,7 @@
    #category-second and "More category options" #category-more_field) moves into the chosen category
    choice's panel ([data-category-slot]), its box labelled and helped as the slot says, and back under
    Filters for any other choice; the panel's hint where to type it ([data-category-where], for a page
-   without this script) is then hidden. Leaving a category source for another clears the group's values
+   without this script) is then hidden, and its help link opens the source's section of the guide. Leaving a category source for another clears the group's values
    (kept aside, given back on coming back), so the source's category never stays behind as a filter
    (the maintainer, 2026-12-02). */
 function initRoundSource(doc) {
@@ -30,7 +30,11 @@ function initRoundSource(doc) {
         el.parentNode.insertBefore(home, el);
         homes.push(home);
     });
+    // the box's help link (?): in a source's panel, the one the slot carries (its <template data-category-help-link>,
+    // the source's section of the guide), the box's own back under Filters
+    var homeHelpLink = null;
     if (box) {
+        homeHelpLink = box.querySelector('.help-link');
         label = box.querySelector('label > span');
         help = box.querySelector('.form-text');
         homeLabel = label ? label.textContent : '';
@@ -87,6 +91,10 @@ function initRoundSource(doc) {
         stash = null;
     }
     var inSlot = null;
+    function helpLinkTo(link) {
+        var current = box && box.querySelector('.help-link');
+        if (current && link && current !== link) current.parentNode.replaceChild(link, current);
+    }
     function placeCategory() {
         if (!box) return;
         var slot = null;
@@ -99,6 +107,9 @@ function initRoundSource(doc) {
             group.forEach(function (el) { if (el.parentNode !== slot) slot.appendChild(el); });
             if (label && slot.getAttribute('data-category-label')) label.textContent = slot.getAttribute('data-category-label');
             if (help && slot.getAttribute('data-category-help')) help.textContent = slot.getAttribute('data-category-help');
+            var template = slot.querySelector('template[data-category-help-link]');
+            var link = template && template.content && template.content.querySelector('.help-link');
+            if (link) helpLinkTo(link.cloneNode(true));
             inSlot = true;
             if (wasInSlot === false) giveBack();
         } else {
@@ -107,6 +118,7 @@ function initRoundSource(doc) {
             });
             if (label) label.textContent = homeLabel;
             if (help) help.textContent = homeHelp;
+            helpLinkTo(homeHelpLink);
             inSlot = false;
             if (wasInSlot === true) putAside();
         }
