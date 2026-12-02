@@ -142,10 +142,12 @@ its host slept, had others waiting all night with nobody to ask.
 `env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD <command>`
 (testing §5.2).
 
-**4.4 Windows.** sbt runs from Git Bash with the direct launcher and UTF-8, since `sbt.bat` can
-strip quotes from `set ... Seq(...)` commands; Windows PowerShell 5.1 splits
+**4.4 Windows, Linux and macOS.** On Windows sbt runs from Git Bash with the direct launcher and
+UTF-8, since `sbt.bat` can strip quotes from `set ... Seq(...)` commands; Windows PowerShell 5.1 splits
 `-Dfile.encoding=UTF-8` at the dot and drops the inner double quotes of the `set` argument when
-passing them to a native program. The command lines are in CLAUDE.md, "Build, run and test".
+passing them to a native program. On Linux and macOS, `sbt` itself (bash keeps the quotes), with
+`-J-Xmx3g -J-Dfile.encoding=UTF-8`, and `python3` where `python` isn't installed. The command
+lines are in CLAUDE.md, "Build, run and test".
 
 **4.5 gh.** Scripts take the GitHub CLI from `GH` or `--gh`, else `gh` on `PATH` (set `GH` where
 it isn't on `PATH`). Agents use it to read (PR lists, checks,
@@ -392,8 +394,9 @@ To inspect an existing log: `python scripts/agent-check.py --summarize PATH --ex
 Inspect a named failing block only if the summary is insufficient. A successful failure-path test
 may log `[error]`; use test totals and the process exit code, not that prefix alone. `--lock`
 takes the shared sbt lock (§4.2); `--timeout` stops a stalled run (testing §8.1a). Compile
-changed Scala/tests before a costly run; on Windows use the direct sbt launcher from Git Bash
-(§4.4), with `-Xmx3g` and about 5 GB free for a fresh worktree's first test compile (§4.7).
+changed Scala/tests before a costly run; on Windows use the direct sbt launcher from Git Bash,
+on Linux and macOS `sbt` (§4.4), with `-Xmx3g` and about 5 GB free for a fresh worktree's first
+test compile (§4.7).
 
 **9.5 Long runs and waits.** The Bash tool's foreground limit is 600 s (10 min): run a check
 expected to take longer (a cold compile, the full suite, a Gatling or stress run) with
