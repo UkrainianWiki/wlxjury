@@ -78,13 +78,13 @@
 - See the [possible duplicate accounts](editing-people.md#a-duplicates) of every contest and outside them, keep
   any of them separate, and [join](editing-people.md#a-join) any two accounts (also an admin account, or one in no
   contest).
-- Run **Check every round's images**, on the rounds list: it checks that every round's list of
+- Run **Check every round's files against votes**, on the rounds list: it checks that every round's list of
   files matches its votes, and repairs any drift.
 - Run **Normalize stored authors**, on the rounds list, see [below](#a-normalize-authors).
 - Run **Check first uploads**, on the rounds list, see [below](#a-first-uploads).
 - **Release** a round that the rounds list flags as held inactive with no job holding it: a job
   that paused it (a distribution, or a juror being added) ended without its cleanup. Release
-  makes it active again if it was before. **Check every round's images** lists such rounds too.
+  makes it active again if it was before. **Check every round's files against votes** lists such rounds too.
 - Work in any contest without being a member of it.
 
 The first root account is made when the tool is first set up; that is in the [deployment

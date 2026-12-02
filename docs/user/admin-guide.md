@@ -78,7 +78,7 @@ Now on [The contest](contest.md):
 <a id="a-running"></a>
 ## Running the judging
 
-Now on [Running the judging](rounds.md), [Creating and changing a round](round-create.md), [Choosing a round's files](round-files.md), [A running round's files](round-files-running.md), [Reviewing a round's images](round-review.md), [A round's jurors](round-jurors.md), [Tracks](tracks.md), [Scores and the worst mark](scoring.md), [The contest's files](contest-files.md) and [Conflicts of interest](conflicts.md):
+Now on [Running the judging](rounds.md), [Creating and changing a round](round-create.md), [Choosing a round's files](round-files.md), [A running round's files](round-files-running.md), [Reviewing a round's files](round-review.md), [A round's jurors](round-jurors.md), [Tracks](tracks.md), [Scores and the worst mark](scoring.md), [The contest's files](contest-files.md) and [Conflicts of interest](conflicts.md):
 
 - <a id="a-contest-and-rounds"></a><a id="a-contest-and-its-rounds"></a>[A contest and its rounds](rounds.md#a-contest-and-rounds)
 - <a id="a-round-kinds"></a><a id="kinds-of-rounds"></a>[Kinds of rounds](rounds.md#a-round-kinds)
@@ -92,13 +92,13 @@ Now on [Running the judging](rounds.md), [Creating and changing a round](round-c
 - <a id="a-rejection-filter"></a><a id="the-rejection-filter"></a>[The rejection filter](round-files.md#a-rejection-filter)
 - <a id="a-add-files"></a><a id="adding-files-by-name"></a>[Adding files by name](round-files.md#a-add-files)
 - <a id="a-distribution"></a><a id="the-distribution-of-files"></a>[The distribution of files](round-create.md#a-distribution)
-- <a id="a-review"></a><a id="reviewing-a-rounds-images"></a>[Reviewing a round's images](round-review.md#a-review)
+- <a id="a-review"></a><a id="reviewing-a-rounds-images"></a>[Reviewing a round's files](round-review.md#a-review)
 - <a id="a-round-jurors"></a><a id="choosing-the-jurors"></a>[Choosing the jurors](round-jurors.md#a-round-jurors)
 - <a id="a-distribute-new-files"></a><a id="distributing-new-files"></a>[Distributing new files](round-files-running.md#a-distribute-new-files)
 - <a id="a-edit-source"></a>[Changing the files of a running round](round-files-running.md#a-edit-source)
 - <a id="a-edit-round"></a><a id="changing-a-round"></a>[Changing a round](round-create.md#a-edit-round)
 - <a id="a-round-details"></a>[Directions, coordinator note and deadline](round-create.md#a-round-details)
-- <a id="a-image-check"></a>[Checking a round's images](round-create.md#a-image-check)
+- <a id="a-image-check"></a>[Checking a round's files against its votes](round-create.md#a-image-check)
 - <a id="a-tracks"></a><a id="tracks"></a>[Tracks](tracks.md#a-tracks)
 - <a id="a-score-rule"></a><a id="the-file-score"></a>[The file score](scoring.md#a-score-rule)
 - <a id="a-worst-mark"></a><a id="the-worst-mark"></a>[The worst mark](scoring.md#a-worst-mark)

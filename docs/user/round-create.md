@@ -33,7 +33,7 @@ the jurors until you choose them on the round's **jurors form** and distribute i
 files**: the tool picks the contest's files that match the settings, for you to check, which can
 take a few minutes. You land on the round's review page (step 2), which says "Round N is saved.
 Step 2 of 3: its matching files are being found." The round waits there, hidden from the jurors:
-see [Reviewing a round's images](round-review.md#a-review).
+see [Reviewing a round's files](round-review.md#a-review).
 
 Reference links such as **Show this cut in the ratings** open in a new tab, keeping your draft in
 the form tab. Links to the round's own pages (its review page, its jurors per file, its conflicts,
@@ -67,12 +67,12 @@ setup:
 
 1. **Save and find matching files** (step 1) starts a job that finds the files matching the
    round's settings. Nothing goes to a juror yet: when it has finished, the files wait on the
-   round's review page (step 2, [Reviewing a round's images](round-review.md#a-review)).
+   round's review page (step 2, [Reviewing a round's files](round-review.md#a-review)).
 2. **Distribute to jurors** on the jurors form (step 3, [Choosing the
    jurors](round-jurors.md#a-round-jurors)) starts the job that gives each juror their share of the
    files. The round opens to its jurors by itself when it has finished.
 
-The rounds list, and the top of the round form, show the job under **Distribution**: its state,
+The rounds list, and the top of the round form, show the job under **Job**: its state,
 for example queued or running, and its progress as a number of files done out of the total.
 
 While a job runs the round is hidden from jurors, and you can't start it: the tool says that its
@@ -135,7 +135,7 @@ Type, Track, Order) kept and, after **Save**, its message. On an existing round 
 The rest of the form is shown but can't be changed here: the files' filters, the rating type and the
 jurors per file. Before a new round is distributed (while it waits at step 2 or 3 with no votes),
 its form still changes its source and filters, with **Re-apply filters** ([Reviewing a round's
-images](round-review.md#a-review)), its rating type, unless a later round already takes its files,
+files](round-review.md#a-review)), its rating type, unless a later round already takes its files,
 and its criteria, which lock only once the round is started or has votes. A distributed round's source and filters are changed with **Edit source and
 filters…** beside its source, which previews the change first, see [Changing the files of a running
 round](round-files-running.md#a-edit-source); on a running or stopped round, the jurors per file's **Change…**
@@ -149,8 +149,8 @@ at the bottom of the form.
 
 At the bottom of the form of an existing round there are also **Download images locally**, which
 fills the [local image cache](contest-files.md#a-image-cache) with this round's files, the button
-**Conflicts of interest of this round**, and **Check round images**, see [Checking a round's
-images](#a-image-check).
+**Conflicts of interest of this round**, and **Check files against votes**, see [Checking a round's
+files against its votes](#a-image-check).
 
 <a id="a-round-details"></a>
 ## Directions, coordinator note and deadline
@@ -187,7 +187,7 @@ behind the **Directions** button of their gallery and of the large view; the rou
 under the round's name, and the statistics and review pages at the top. Leave it empty for none.
 
 <a id="a-image-check"></a>
-## Checking a round's images
+## Checking a round's files against its votes
 
 For each round the tool keeps a list of its files, with each file's state in the round (given to
 jurors, deleted on Commons, disqualified), next to the jurors' votes on them. The two should
@@ -196,10 +196,10 @@ or after the tool ran an older version for a while; the tool's administrators th
 is needed. You can also run it when a round's counts look wrong, for example a file that has votes
 but isn't counted in the round.
 
-**Check round images**, at the bottom of an existing round's form, checks that round. It runs in the
-background as a job: the page says "Image check queued (job N)", and shows the job's state under the
+**Check files against votes**, under **Files and votes** at the bottom of an existing round's form, checks
+that round. It runs in the background as a job: the page says "Check of files and votes queued (job N)", and shows the job's state under the
 button, with a link to the job, until it is done. While a check of the round is queued or running,
-pressing the button again only says so ("An image check is already queued or running").
+pressing the button again only says so ("A check of files and votes is already queued or running").
 
 The check compares every file of the round with its votes, and **repairs** what it can:
 
@@ -213,8 +213,8 @@ disqualified file with votes (it stays disqualified; [requalify](conflicts.md#a-
 take it back). A file with no votes yet is never removed from the list: it is a file given to the
 round and not voted on yet.
 
-When the check is done, its result stays under the button in one line, for example "Image check
-(job 29, 2026-11-12): no mismatches", or the numbers of what it fixed and reported, such as "2 rows
+When the check is done, its result stays under the button in one line, for example "Check of
+files and votes (job 29, 2026-11-12): no mismatches", or the numbers of what it fixed and reported, such as "2 rows
 added, 1 status fixed, 1 row with a mismatch not repaired (reported)". Votes are never changed or
 lost.
 
@@ -222,7 +222,7 @@ A round whose files are being distributed at that moment (its distribution queue
 **skipped**, because the distribution writes the same list: the result says "1 round skipped
 (distribution running)". Check it again once the distribution has finished.
 
-**Root:** **Check every round's images**, on the rounds page, checks every round of every contest,
+**Root:** **Check every round's files against votes**, on the rounds page, checks every round of every contest,
 one after another, and then also archives criteria rates that belong to no vote ("orphaned criteria
 rates archived"). Its result counts the rounds checked ("1,823 rounds checked, no mismatches"), and
 shows on the rounds page for root.

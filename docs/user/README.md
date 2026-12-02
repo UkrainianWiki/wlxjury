@@ -74,12 +74,12 @@ guide](juror-guide.md).
 - [Running the judging](rounds.md): a contest's rounds, the kinds of rounds, the life of a round,
   the rounds list, starting and stopping, what jurors see.
 - [Creating and changing a round](round-create.md): the round form, the distribution of files,
-  changing a round, checking a round's images.
+  changing a round, checking a round's files against its votes.
 - [Choosing a round's files](round-files.md): the filters, earlier rounds' votes, the top files,
   the rejection filter, adding files by name.
 - [A running round's files](round-files-running.md): distributing new files, and changing the
   files of a running round.
-- [Reviewing a round's images](round-review.md): checking a new round's files before the jurors
+- [Reviewing a round's files](round-review.md): checking a new round's files before the jurors
   get them.
 - [A round's jurors](round-jurors.md): choosing them, pausing a juror, adding a juror, reassigning
   a juror's unrated files.

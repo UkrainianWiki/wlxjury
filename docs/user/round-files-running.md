@@ -56,7 +56,7 @@ another admin, or root, changes the round's files).
    voted files kept, and with them disqualified), the settings before and after, the rounds the
    change affects, and the files by what would happen to them: **Added**; **Leaving, no votes**
    (with their open tasks); **Leaving, voted**; **Conflicts of interest** (not removed here: they
-   have their own page); **Kept: upload time not checked**; **Added by hand or list** (kept);
+   have their own page); **Kept: upload time not checked**; **Added by hand or with “Add extra files”** (kept);
    **Already disqualified** (they stay disqualified, even if they match again); **Deleted on
    Commons**; **Unchanged**. Older files of the round (from before the tool recorded how a file was
    added) are judged like any other and marked "older entry".

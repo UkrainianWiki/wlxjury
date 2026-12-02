@@ -1,5 +1,5 @@
-<a id="a-review"></a>
-# Reviewing a round's images
+<a id="a-review"></a><a id="reviewing-a-rounds-images"></a>
+# Reviewing a round's files
 
 A new round's files are found first and wait on the round's **review page**, **Round files**
 (every link to it has that name), so a wrong filter is caught before any juror gets a file. The page is step 2 of the round's setup: once the files

@@ -28,7 +28,7 @@ a monument's files in their own round instead (see [Monuments](monuments-authors
 Admins bring files into the contest with **Import and cache** on the [contest files
 page](#o-contest-files); root also from the **Files source** link of the
 contest (**Set the source**, if it has none) on the contests page. The page's **Files source**
-takes a Commons category or a page, or a pasted list of files in **Or image list**, and **Import
+takes a Commons category or a page, or a pasted list of files in **Or file list**, and **Import
 files** adds them.
 Imports only add: no file is removed, and all the contest's rounds choose from these files.
 

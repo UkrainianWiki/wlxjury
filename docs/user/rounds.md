@@ -66,7 +66,7 @@ distributed, the round is hidden from jurors.
    ([Creating a round](round-create.md#a-create-round)).
 2. **Check the files:** the round's review page, **Round files**, shows them. If they aren't right, change
    the settings on the round form and press **Re-apply filters** ([Reviewing a round's
-   images](round-review.md#a-review)).
+   files](round-review.md#a-review)).
 3. **Jurors:** **Distribute to jurors** opens the round's jurors form. There you choose the
    jurors, the file distribution and the rating type, then press **Distribute to jurors**. The
    tool gives each juror their share in the background ([Choosing the
@@ -87,8 +87,8 @@ statistics (a chart) and its form (a pencil); their names show when you point at
 round by its name, or its number if it has none, for example **Info on round Final**, **Statistics of
 round Final** and **Edit round Final**; whether it is **Active** (started), with its Start or Stop
 button, of the same size; the **Jurors per file**
-(**All jurors**, or a number of jurors); the **Rating type**; the number of **Images**; and the
-state of its distribution.
+(**All jurors**, or a number of jurors); the **Rating type**; the number of **Files**; and its
+**Job**, the state of its distribution or another job of the round.
 
 Under a round's name:
 
