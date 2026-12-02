@@ -38,8 +38,9 @@ see [Reviewing a round's files](round-review.md#a-review).
 Reference links such as **Show this cut in the ratings** open in a new tab, keeping your draft in
 the form tab. Links to the round's own pages (its review page, its jurors per file, its conflicts,
 **Edit source and filters…**) open in the same tab: the form keeps your unsaved edits as a draft.
-With unsaved edits, your browser can warn you before you reload or leave. Reopening
-the form in the same tab can restore those edits and shows a notice when it does. A browser
+With unsaved edits, your browser warns you before you reload or leave; choosing to leave drops
+them. The draft brings them back where you weren't asked: going back to the form with the
+browser's Back button, or a save the tool refused; the form shows a notice when it restores them. A browser
 can't restore a chosen CSV file, so the form asks you to choose it again. **Reset form**
 asks for confirmation, then discards the draft and brings back the form’s starting values.
 **Cancel** discards the draft and returns to the page you opened the form from (the rounds list,
