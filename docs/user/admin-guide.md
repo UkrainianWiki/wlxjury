@@ -9,20 +9,20 @@ statistics, results and other pages they read are in the [organizer guide](organ
 and admins see all of them too. The people you add as jurors use the [juror
 guide](juror-guide.md).
 
-Labels in **bold** are the ones the tool shows in English. Terms: a **contest** is one
-competition, a **file** is one photo or video, a **yes/no round** is a round with the rating type
-**Yes/No**, and the roles are **Juror**, **Organizer** and **Admin**. Whoever installs and runs the tool
-(servers, mail, sign-in providers, backups) finds that in the operators' [deployment
+Labels in **bold** are the ones the tool shows in English. Terms: a contest is one competition, a
+file is one photo or video, a yes/no round is a round with the rating type **Yes/No**, and the
+roles are **Juror**, **Organizer** and **Admin**. Whoever installs and runs the tool (servers,
+mail, sign-in providers, backups) finds that in the operators' [deployment
 guide](../deployment.md); this guide doesn't repeat it.
 
-The guide is now a set of short topic pages. This page lists them in the order an admin needs them,
-section by section, each entry a link to the section's page. A link to a section of the old,
-single-page guide lands on its entry here.
+The guide is a set of short topic pages. This page lists them in the order an admin needs them,
+section by section, each entry a link to the section's page. A link to a section of the former
+single-page guide opens its entry here.
 
 <a id="a-accounts"></a>
 ## Accounts and roles
 
-Now on [Accounts and roles](accounts.md):
+On [Accounts and roles](accounts.md):
 
 - <a id="a-one-account"></a><a id="one-account-per-person"></a>[One account per person](accounts.md#a-one-account)
 - <a id="a-roles"></a><a id="roles"></a>[Roles](accounts.md#a-roles)
@@ -31,7 +31,7 @@ Now on [Accounts and roles](accounts.md):
 <a id="a-users"></a>
 ## People
 
-Now on [People](people.md) and [Changing people's accounts](editing-people.md):
+On [People](people.md) and [Changing people's accounts](editing-people.md):
 
 - <a id="a-users-page"></a><a id="the-users-page"></a>[The users page](people.md#a-users-page)
 - <a id="a-add-person"></a><a id="adding-a-person"></a>[Adding a person](people.md#a-add-person)
@@ -48,7 +48,7 @@ Now on [People](people.md) and [Changing people's accounts](editing-people.md):
 <a id="a-invitations"></a>
 ## Invitations
 
-Now on [Invitations](invitations.md):
+On [Invitations](invitations.md):
 
 - <a id="a-invitation-email"></a><a id="the-invitation-email"></a>[The invitation email](invitations.md#a-invitation-email)
 - <a id="a-pending"></a><a id="the-invitations-list"></a>[The invitations list](invitations.md#a-pending)
@@ -58,7 +58,7 @@ Now on [Invitations](invitations.md):
 <a id="a-sign-in"></a>
 ## Signing in
 
-Now on [Signing in](signing-in.md):
+On [Signing in](signing-in.md):
 
 - <a id="a-password"></a><a id="password"></a>[Password](signing-in.md#a-password)
 - <a id="a-wikimedia-google"></a><a id="a-passwords"></a><a id="passwords-setting-another-persons"></a>[Passwords: setting another person's](signing-in.md#a-passwords)
@@ -68,7 +68,7 @@ Now on [Signing in](signing-in.md):
 <a id="a-contest"></a>
 ## The contest
 
-Now on [The contest](contest.md):
+On [The contest](contest.md):
 
 - <a id="a-contest-settings"></a><a id="contest-settings"></a>[Contest settings](contest.md#a-contest-settings)
 - <a id="a-series"></a><a id="series"></a>[Series](contest.md#a-series)
@@ -78,7 +78,20 @@ Now on [The contest](contest.md):
 <a id="a-running"></a>
 ## Running the judging
 
-Now on [Running the judging](rounds.md), [Creating and changing a round](round-create.md), [Choosing a round's files](round-files.md), [A running round's files](round-files-running.md), [Reviewing a round's files](round-review.md), [A round's jurors](round-jurors.md), [Tracks](tracks.md), [Scores and the worst mark](scoring.md), [The contest's files](contest-files.md) and [Conflicts of interest and disqualified files](conflicts.md):
+The judging has these pages:
+
+- [Running the judging](rounds.md)
+- [Creating and changing a round](round-create.md)
+- [Choosing a round's files](round-files.md)
+- [A running round's files](round-files-running.md)
+- [Reviewing a round's files](round-review.md)
+- [A round's jurors](round-jurors.md)
+- [Tracks](tracks.md)
+- [Scores and the worst mark](scoring.md)
+- [The contest's files](contest-files.md)
+- [Conflicts of interest and disqualified files](conflicts.md)
+
+Their sections:
 
 - <a id="a-contest-and-rounds"></a><a id="a-contest-and-its-rounds"></a>[A contest and its rounds](rounds.md#a-contest-and-rounds)
 - <a id="a-round-kinds"></a><a id="kinds-of-rounds"></a>[Kinds of rounds](rounds.md#a-round-kinds)
@@ -116,7 +129,7 @@ Now on [Running the judging](rounds.md), [Creating and changing a round](round-c
 <a id="a-root"></a>
 ## What only root can do
 
-Now on [What only root can do](root.md):
+On [What only root can do](root.md):
 
 - <a id="a-normalize-authors"></a><a id="normalizing-stored-authors"></a>[Normalizing stored authors](root.md#a-normalize-authors)
 
@@ -125,6 +138,6 @@ Now on [What only root can do](root.md):
 Following the voting and reading the results, which admins do too, are in the [organizer
 guide](organizer-guide.md): [Following the voting](statistics.md), [Results](results.md),
 [Comments](comments.md), [The contest's files](contest-files.md), [Monuments and
-authors](monuments-authors.md) and [Conflicts of interest and disqualified files](conflicts.md). For everyone: [Your
-settings](settings.md) and [Common problems](troubleshooting.md). [All the pages](README.md), by
-role.
+authors](monuments-authors.md) and [Conflicts of interest and disqualified files](conflicts.md).
+For everyone: [Your settings](settings.md) and [Common problems](troubleshooting.md). [All the
+pages](README.md), by role.
