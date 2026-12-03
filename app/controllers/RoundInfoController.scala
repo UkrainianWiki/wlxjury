@@ -105,6 +105,14 @@ final case class RoundInfo(
     RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url +
       section.filter(RoundInfo.Sections).fold("")(s => s"&section=$s"), RoundOrigin.Info, filter) + "#" + fragment
 
+  /** The round's jurors form at `fragment`, keeping the Rounds page's filter, while the round is being set up and its
+    * Distribute is allowed ([[RoundNextStep.distributeAllowed]], as the step bar links it): the step that sets its
+    * rating and its texts for the jurors then (the setup steps plan D1, D2). None otherwise.
+    */
+  def jurorsFormUrl(fragment: String): Option[String] =
+    Option.when(edit.settingUp && setupStep.exists(_.distributeAllowed))(
+      filter.addTo(routes.RoundReviewController.jurors(round.getId).url) + "#" + fragment)
+
   /** The round's previous rounds (the source's and the vote filters'), in the order stored, those still there. */
   def previous: Seq[Round] = round.previousIds.flatMap(p => rounds.find(_.id.contains(p)))
 

@@ -62,6 +62,16 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
     roundDao.findById(round.getId).get
   }
 
+  /** A round of contest A stopped after its distribution (the round form is the full form), rated 1-5, with
+    * `criteria`. A round being set up has its rating and criteria on its jurors form only (the setup steps plan D1).
+    */
+  private def distributed(a: ContestJury, criteria: Seq[Long]): Round = {
+    val number = Round.findByContest(a.getId).map(_.number).maxOption.getOrElse(0L) + 1
+    val round = roundDao.create(Round(None, number, Some("R"), a.getId, active = false, rates = Round.ratesById(5)))
+    if (criteria.nonEmpty) DB.localTx(implicit s => RoundCriterion.updateIn(round.getId, criteria) must beRight)
+    roundDao.findById(round.getId).get
+  }
+
   private def request[A](r: FakeRequest[A], email: String, contest: Long): FakeRequest[A] =
     r.withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.toString)
       .withHeaders(ACCEPT -> "text/html")
@@ -128,7 +138,7 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
     "list a round's own criteria read only, with why, and keep them when the form posts others" in {
       testDbAppWith() { app =>
         val (a, _) = fixture()
-        val round = inReview(a, Seq(6L, 7L))
+        val round = distributed(a, Seq(6L, 7L))
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?id=${round.getId}&contestId=${a.getId}")
         val (section, selects, hidden, links, listed) = criteriaOf(doc)
         val result = post(app, "admin@example.com", a.getId, "/admin/rounds/save",
@@ -155,7 +165,7 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
     "still list a round's own criteria when its save is refused and the form shown again" in {
       testDbAppWith() { app =>
         val (a, _) = fixture()
-        val round = inReview(a, Seq(6L, 7L))
+        val round = distributed(a, Seq(6L, 7L))
         // no minimum size: the form's own error, the form shown again with the posted values
         val result = post(app, "admin@example.com", a.getId, "/admin/rounds/save",
           edit(round, "criteriaShown" -> "true", "criteria[0]" -> "8").filterNot(_._1 == "minMpx"): _*)
@@ -169,7 +179,7 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
     "leave a rated round without criteria with no criteria section, its worst mark offered" in {
       testDbAppWith() { app =>
         val (a, _) = fixture()
-        val round = inReview(a, Nil)
+        val round = distributed(a, Nil)
         val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?id=${round.getId}&contestId=${a.getId}")
         (criteriaOf(doc) === noCriteria) and (doc.select("#round-worst-mark input[name=worstMark]").size === 1)
       }(off)
@@ -264,7 +274,7 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
       }(off)
     }
 
-    "hold Rating on the round form, its save and its re-apply ignoring another vote type, taking a highest rate" in {
+    "hold Rating in a round form's save and its re-apply (an older page's), ignoring another vote type, taking a highest rate" in {
       testDbAppWith() { app =>
         val (a, _) = fixture()
         val saved = inReview(a, Seq(6L, 7L))
@@ -276,7 +286,8 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
         val codes = Seq(save(saved, "voteType" -> "binary"), save(reapplied, "voteType" -> "comments", "reapply" -> "true"),
           save(stars, "voteType" -> "rated", "maxRate" -> "7"))
         def rates(r: Round) = Round.findById(r.getId).map(_.rates.id)
-        (controls(doc) === ((true, false))) and (doc.text must contain(VoteTypeHeld)) and
+        // its form has no vote type (the jurors form's: the setup steps plan D1), the stored one posted hidden
+        (doc.select("select#voteType").size === 0) and (doc.select("input[type=hidden]#voteType").attr("value") === "rated") and
           (codes === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
           (Seq(saved, reapplied, stars).map(rates) === Seq(Some(5), Some(5), Some(7))) and
           forall(Seq(saved, reapplied, stars))(r => stored(r) === Seq(6L, 7L))

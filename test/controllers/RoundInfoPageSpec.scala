@@ -190,14 +190,16 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "point a round being set up to the round form's files and the jurors form; list its previous round by its info page" in {
+    "point a round being set up to the round form's files and the jurors form, its texts and rating to none before its files are found; list its previous round by its info page" in {
       testDbApp { app =>
         val f = setUp()
         val doc = page(app, "admin@example.com", info(f.setUp))
         val form = s"/admin/rounds/edit?id=${f.setUp.getId}&contestId=$contestId"
         val prev = Option(doc.selectFirst(s"dd[data-field=previous] a[data-round=${f.running.getId}]"))
         (href(doc, "#round-info-files-edit") must beSome(s"$form&section=files&from=info#sourceMode_field")) and
-          (href(doc, "#round-info-rating-edit") must beSome(s"$form&section=rating&from=info#voteType_field")) and
+          // its rating and texts are its jurors form's (the setup steps plan D1, D2), linked once it may distribute
+          // (RoundSetupWizardSpec); no file found yet here: no link, nor one to the round form
+          (doc.select("#round-info-rating-edit, #round-info-about-edit").size === 0) and
           (href(doc, "#round-info-jurors-edit") must beSome(s"/admin/rounds/${f.setUp.getId}/jurors")) and
           (prev.map(_.attr("href")) must beSome(info(f.running))) and
           (text(doc, "prevSelectedBy") === "2") and
@@ -247,7 +249,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           r <- Seq(f.running, f.setUp)
           a <- page(app, "admin@example.com", info(r)).select("a.round-info-edit[href^=/admin/rounds/edit]").asScala.toSeq
         } yield a.attr("href")
-        (links.size must be_>=(8)) and forall(links) { href =>
+        // a round being set up links its name, files and conflicts there (its texts and rating: the jurors form)
+        (links.size must be_>=(7)) and forall(links) { href =>
           val (url, fragment) = href.span(_ != '#')
           (fragment must startWith("#")) and
             (Option(page(app, "admin@example.com", url).getElementById(fragment.drop(1))) aka href must beSome)

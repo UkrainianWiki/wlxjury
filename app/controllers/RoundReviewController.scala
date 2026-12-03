@@ -287,7 +287,10 @@ class RoundReviewController @Inject() (
         rates = Some(round.rates.id), averageRule = Some(round.averageRule.param),
         criteria = criterionIds.map(_.toString),
         criteriaShown = true, worstMark = round.worstMark, worstMarkShown = true,
-        ratingSignature = Some(RoundService.ratingSignature(round, criterionIds)))),
+        ratingSignature = Some(RoundService.ratingSignature(round, criterionIds)),
+        // the texts for the jurors as stored, also those saved on the round form before they moved here (D2)
+        directions = round.directions, coordinatorNote = round.coordinatorNote, deadline = round.deadline.map(_.toString),
+        detailsShown = true)),
       criteria = db.scalikejdbc.CriterionJdbc.all(),
       scoreRuleWarning = RoundController.ScoreRuleWarning.of(round.getId, contestRounds),
       criteriaEnabled = criteriaSwitch.enabled,
@@ -329,12 +332,26 @@ class RoundReviewController @Inject() (
           val filter = RoundOrigin.filterOf(request)
           // a refusal: always the jurors form, which says why (with or without the picker)
           val back = Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId, 0).url))
+          // the jurors form as it shows the round now, if it shows a form (in review, no job running)
+          def readyView: Option[JurorsFormView] =
+            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round)(messages)).filter(_.ready)
+          // a refusal of the service (no juror, too many per file…) with texts for the jurors typed that the round
+          // doesn't have (the setup steps plan §3): the form again, as the page reads it now, those texts kept as
+          // posted and the refusal above it, so that nothing typed is lost; else back to the form, saying why
+          def refused(key: String, text: String): Result =
+            choice.details.filter(d => !RoundReviewController.sameDetails(d, round)).flatMap(_ => readyView)
+              .fold(back.flashing("error" -> text)) { v =>
+                val form = v.form.copy(data = v.form.data ++ RoundReviewController.detailsData(posted.data))
+                FormRefusal.refused(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id,
+                  Seq(key))(BadRequest(views.html.round.jurorsForm(user, v.copy(form = form, error = Some(text)))))
+              }
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
-          // the vote type or the highest rate refused (RatingChoice), while they can be chosen: the form again, as
-          // posted, its errors at the top and at their fields; logged as a refused form
-          else if (bound.isEmpty && posted.errors.exists(RatingChoice.isRatingError))
-            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round)(messages))
-              .filter(v => v.ready && v.ratesEditable)
+          // the vote type or the highest rate refused (RatingChoice), while they can be chosen, or a text for the jurors
+          // over its limit or a deadline out of range: the form again, as posted, its errors at the top and at their
+          // fields; logged as a refused form
+          else if (bound.isEmpty && posted.errors.exists(e => RatingChoice.isRatingError(e) || EditRound.DetailFields(e.key)))
+            readyView
+              .filter(v => v.ratesEditable || !posted.errors.exists(RatingChoice.isRatingError))
               .fold(back.flashing("error" -> messages("error.invalid")))(v =>
                 FormRefusal.badRequest(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id, posted)(
                   views.html.round.jurorsForm(user, v.copy(form = posted))))
@@ -355,7 +372,9 @@ class RoundReviewController @Inject() (
             // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
             criteria = Option.when(criteriaSwitch.enabled && choice.criteriaShown)(EditRound.criterionIdsOf(choice.criteria)),
             worstMark = Option.when(choice.worstMarkShown)(choice.worstMark),
-            shownRating = choice.ratingSignature) match {
+            shownRating = choice.ratingSignature,
+            // the texts for the jurors, in the distribution's transaction (the setup steps plan D2)
+            details = choice.details) match {
             case RoundService.ReviewDistribution.Started(job) =>
               Round.findById(round.getId).flatMap(distributedJob(_, job.id)) match {
                 case Some(done) if user.canViewOrgInfo(round) =>
@@ -367,7 +386,7 @@ class RoundReviewController @Inject() (
             case RoundService.ReviewDistribution.Running(_) =>
               back.flashing("error" -> messages("round.distribute.running", round.number))
             case RoundService.ReviewDistribution.Refused(key, args) =>
-              back.flashing("error" -> RoundEditState.refusalText(key, args)(messages))
+              refused(key, RoundEditState.refusalText(key, args)(messages))
             case RoundService.ReviewDistribution.NotInReview =>
               back.flashing("error" -> messages("round.review.distribute.not.in.review", round.number))
           }
@@ -411,6 +430,15 @@ object RoundReviewController {
 
   /** The jurors form's id in a `form_refused` line ([[FormRefusal]]). */
   val JurorsFormId = "round_jurors"
+
+  /** Whether the posted texts for the jurors are the round's own (nothing typed would be lost by a refusal). */
+  def sameDetails(posted: RoundService.Details, round: Round): Boolean =
+    posted.directions == Round.detailText(round.directions) && posted.coordinatorNote == Round.detailText(round.coordinatorNote) &&
+      posted.deadline == round.deadline
+
+  /** The texts' fields of a posted form, as posted (a refused Distribute's form shows them again). */
+  def detailsData(data: Map[String, String]): Map[String, String] =
+    data.view.filterKeys(k => EditRound.DetailFields(k) || k == "detailsShown").toMap
 
   /** Who may open the review pages, in the round's contest (D20): its admins and organizers. */
   val ViewRoles: Set[String] = User.ADMIN_ROLES ++ User.ORG_COM_ROLES
@@ -501,7 +529,13 @@ object RoundReviewController {
     "criteriaShown" -> boolean,
     "worstMark" -> boolean,
     "worstMarkShown" -> boolean,
-    "ratingSignature" -> optional(text(maxLength = 10000))
+    "ratingSignature" -> optional(text(maxLength = 10000)),
+    // the texts for the jurors (V119), set here while the round is being set up (the setup steps plan D2), with the
+    // round form's limits; the hidden field says the form had them: a client without it keeps the stored ones
+    "directions" -> EditRound.detailMapping,
+    "coordinatorNote" -> EditRound.detailMapping,
+    "deadline" -> EditRound.deadlineMapping,
+    "detailsShown" -> boolean
   )(DistributeChoice.apply)(DistributeChoice.unapply))
 }
 
@@ -518,8 +552,19 @@ final case class DistributeChoice(
     criteriaShown: Boolean = false,
     worstMark: Boolean = false,
     worstMarkShown: Boolean = false,
-    ratingSignature: Option[String] = None
-)
+    ratingSignature: Option[String] = None,
+    directions: Option[String] = None,
+    coordinatorNote: Option[String] = None,
+    deadline: Option[String] = None,
+    detailsShown: Boolean = false
+) {
+
+  /** The texts for the jurors as posted, as stored ([[Round.detailText]], the deadline a date): None without the
+    * fields (a client without them keeps the round's).
+    */
+  def details: Option[RoundService.Details] = Option.when(detailsShown)(RoundService.Details(
+    Round.detailText(directions), Round.detailText(coordinatorNote), deadline.flatMap(EditRound.deadline)))
+}
 
 /** The round statistics page's notice after a distribute ([[RoundReviewController.distributedNotice]]): round
   * `round`'s `files` given out to its `jurors`, each count by its plural form.
@@ -649,5 +694,7 @@ final case class JurorsFormView(
     /** Its state as the Rounds page says it (None: open or stopped). */
     block: Option[services.distribution.RoundStartBlock] = None,
     /** The highest rate's prefill ([[RatingChoice.prefill]] of its previous rounds). */
-    ratePrefill: Int = RatingChoice.DefaultMax
+    ratePrefill: Int = RatingChoice.DefaultMax,
+    /** A refused Distribute shown on the form again, its texts for the jurors kept (the refusal's text). */
+    error: Option[String] = None
 )

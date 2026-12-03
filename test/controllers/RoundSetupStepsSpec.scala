@@ -21,11 +21,11 @@ import scala.jdk.CollectionConverters._
   *  - the new-round form is step 1, with one button, "Save and find matching files", and its help;
   *  - the save lands on step 2 saying "Round N is saved. Step 2 of 3: …", its step bar there, its
   *    heading "N files match (the contest has M)" by N's plural form, "Distribute to jurors" its
-  *    main action;
+  *    main action (RoundSetupWizardSpec: what each step's page has);
   *  - while its files are being matched, that action is disabled with its reason, step 3 isn't
   *    linked, and Distribute is refused (offered == allowed);
   *  - step 3's heading names the round and the step; Edit round of a round being set up has the
-  *    step bar and its current step; round statistics and the conflicts page the one-line state
+  *    step bar, which alone says its step; round statistics and the conflicts page the one-line state
   *    and a link to the current step (for an organizer the review page only, no action);
   *  - an open round has none of it, and its edit save is confirmed on the Rounds page;
   *  - a juror sees none of these pages; nothing calls the round "created" or "ready";
@@ -205,7 +205,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
 
   "a round being set up" should {
 
-    "show its step bar and current step on Edit round, its state and step link on statistics and conflicts" in {
+    "show its step bar on Edit round, its step the bar's only; its state and step link on statistics and conflicts" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest)
@@ -216,7 +216,9 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         (edit.select("#round-setup-steps").attr("data-page") === "1") and
           (steps(edit).take(3) === Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/$r/review")),
             ("3", false, false, Some(s"/admin/rounds/$r/jurors")))) and
-          (text(edit.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors") and
+          // no other line on the form states a step (the setup steps plan D3): the bar's ticks say it
+          (edit.select("#round-setup-state, #round-next-step").size === 0) and
+          (edit.select("#round-setup-steps").attr("data-step") === "3") and
           (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Distribute to jurors") and
           (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors") and
           // Round files on the line that says it has no votes yet (2026-12-02), the setup line linking the jurors form
@@ -341,7 +343,9 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           val review = page(app, "admin@example.com", s"/admin/rounds/$id/review")
           val reapply = r.getId != failedDistribute.getId
           (listed(r) === short) and
-            (onPage(s"/admin/rounds/edit?id=$id&contestId=${contest.getId}") === state) and
+            // Edit round: its step bar's (the setup steps plan D3)
+            (page(app, "admin@example.com", s"/admin/rounds/edit?id=$id&contestId=${contest.getId}")
+              .select("#round-setup-steps").attr("data-step") === (if (reapply) "2" else "3")) and
             (text(stat.selectFirst("#round-setup-state")) must startWith(state)) and
             (onPage(s"/admin/rounds/$id/conflicts") must startWith(state)) and
             (stat.select("#round-setup-state-link").attr("href") must contain(
