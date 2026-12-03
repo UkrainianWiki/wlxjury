@@ -22,7 +22,7 @@
         <li class="breadcrumb-item"><a href="@routes.ContestController.list()">@Messages("contests")</a></li>
         <li class="breadcrumb-item active" aria-current="page">@contest.fullName</li>
     </ol></nav>
-    <h1 class="h3">@Messages("series.contest.title") <span class="text-body-secondary">@contest.fullName #@contest.getId</span>
+    <h1 class="h3">@Messages("series.contest.title") <span class="text-body-secondary">@contest.fullName #@contest.getId</span>@snippets.helpLink("contest-series")
         @if(contest.retired) {<span class="badge text-bg-secondary align-middle">@Messages("contest.retired")</span>}</h1>
     @outcome()
 
@@ -39,7 +39,7 @@
         }</dd>
     </dl>
 
-    <h2 class="h4">@Messages("series.reuse")</h2>
+    <h2 class="h4">@Messages("series.reuse")@snippets.helpLink("reuse-check")</h2>
     @if(reuse.isEmpty) {
         <p id="contest-reuse-none">@Messages("series.reuse.none")</p>
     } else {
@@ -82,7 +82,7 @@
         </div>
     }
 
-    <h2 class="h4 mt-4" id="contest-retire-heading">@Messages(if (contest.retired) "contest.unretire" else "contest.retire")</h2>
+    <h2 class="h4 mt-4" id="contest-retire-heading">@Messages(if (contest.retired) "contest.unretire" else "contest.retire")@snippets.helpLink("contest-retire")</h2>
     <p class="text-body-secondary">@Messages(if (contest.retired) "contest.unretire.help" else "contest.retire.help")</p>
     @for(key <- liveRound if !contest.retired) {
         <p class="text-warning-emphasis" id="contest-retire-live">@Messages(key)</p>

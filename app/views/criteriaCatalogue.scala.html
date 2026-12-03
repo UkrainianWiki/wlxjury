@@ -13,7 +13,7 @@
 @mainAdmin("criteria.catalogue", user, user.getId, contestId = contestId) {
     <div class="row">
         <div class="col-md-8">
-            <h1 class="h3">@Messages("criteria.catalogue")</h1>
+            <h1 class="h3">@Messages("criteria.catalogue")@snippets.helpLink("criteria-catalogue")</h1>
             <p>@Messages("criteria.catalogue.help")</p>
 
             @if(flash.get("success").nonEmpty) {

@@ -15,7 +15,7 @@
         <li class="breadcrumb-item"><a href="@routes.SeriesController.list()">@Messages("series.title")</a></li>
         <li class="breadcrumb-item active" aria-current="page">@Messages("series.assign.title")</li>
     </ol></nav>
-    <h1 class="h3">@Messages("series.assign.title")</h1>
+    <h1 class="h3">@Messages("series.assign.title")@snippets.helpLink("series-assign")</h1>
     <p class="text-body-secondary" id="series-assign-help">@Messages("series.assign.help")</p>
     @outcome()
 

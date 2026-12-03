@@ -36,7 +36,7 @@
             editRoundForm("previousRound"),
             rounds.map(r => (r.id.map(_.toString).get, r.description)),
             Symbol("_label") -> Messages("previous.round"),
-            Symbol("_help") -> "",
+            Symbol("_help") -> "", Symbol("_helpTopic") -> "previous-rounds",
             Symbol("multiple") -> true,
             Symbol("disabled") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
         )
@@ -52,7 +52,7 @@
                 Seq("" -> Messages("selected.by.no.filter")) ++
                     editRoundForm("minJurors").value.filter(_.toIntOption.exists(_ > 0)).map(n => n -> n),
                 Symbol("value") -> "",
-                Symbol("_label") -> Messages("selected.by.at.least.x.jurors"),
+                Symbol("_label") -> Messages("selected.by.at.least.x.jurors"), Symbol("_helpTopic") -> "selected-by",
                 Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy)
             @* the order that picks a top-N from a yes/no previous round, stored with the round, so
                its page shows which rule picked its files and a later distribution picks the same;

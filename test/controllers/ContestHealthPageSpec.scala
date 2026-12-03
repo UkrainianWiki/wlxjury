@@ -37,7 +37,7 @@ class ContestHealthPageSpec extends PlaySpecification with PlayTestDb {
         status(r) === OK
         header(CACHE_CONTROL, r) must beSome("no-store")
         val html = contentAsString(r)
-        html must contain("<h1 class=\"h3\">Contest health</h1>")
+        html must contain("<h1 class=\"h3\">Contest health")
         // H1, H2, H4, H7, H8 with their hints
         html must contain("Import sources that name another contest type, year or country than this contest: 3")
         html must contain("12 of 32 files are in none of this contest&#x27;s country categories")

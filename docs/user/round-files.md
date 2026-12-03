@@ -36,11 +36,20 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   **Distribute new files** reads the category again, so files added to it on Commons since are
   taken; files that left it stay in the round. **Count new files** counts only the files of the last read of
   the category, so it may show fewer than **Distribute new files** then takes.
+
+  The category is read from Commons only at those moments: files added to it or removed from it
+  later don't change the round by themselves. They reach it when the category is read again:
+
+  | Read again by | Files that left the category | Files new in the category |
+  |---|---|---|
+  | **Re-apply filters**, before the round is distributed | taken out (extras and files you disqualified stay as they are) | added |
+  | **Distribute new files**, once it is distributed | stay in the round | added and given out |
+  | [**Edit source and filters…**](round-files-running.md#a-edit-source), once it is distributed | without votes: leave; voted: stay or are disqualified, as you choose | added |
 - **Previous round(s)** starts with the files of the earlier rounds you choose under it, with their
   vote filters and the cut (described below).
 - <a id="a-file-list"></a>**File list** starts only with the files the list names, which may be
   Commons files outside the contest's files. Enter up to 100,000 non-empty lines, one file name or
-  Commons link per line, in the box under the choice, and press **Save and find matching files**. The
+  Commons link per line, in the box **Files for the source list** under the choice, and press **Save and find matching files**. The
   box takes about 30,000 lines (the form sends at most 2 MB): for a longer list, upload it as a CSV
   file (below); the form says so if a pasted list is too large. For all the files of a whole contest,
   an international one included, choose **All contest files**, or **Category within contest files**,
@@ -51,7 +60,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   round's other settings allow it: its filters, leaving out conflicts of interest, and the rounds it
   leaves out. There is no way to take a file these rules leave out.
 
-  Step 2, the review page, links the list: each line with what was found for it, by status:
+  <a id="a-file-list-lines"></a>Step 2, the review page, links the list: each line with what was found for it, by status:
   **Eligible**, **Not eligible**, and **Not found** (a file Commons doesn't have, a line with no file
   name, a title that leads to no file); a list uploaded from a round's files CSV also has **Not taken (export
   status)**: its files that were not in that round (disqualified or deleted there), which the list doesn't take. A line with an old name of a renamed file counts as the file
@@ -158,12 +167,12 @@ its extra files follow the existing add-files rules rather than becoming the sou
 
 **From earlier rounds**
 
-- **Previous rounds**: take the files of one or more earlier rounds, which must all be rated the
+- <a id="a-previous-rounds"></a>**Previous rounds**: take the files of one or more earlier rounds, which must all be rated the
   same way (all yes/no, all comments only, or all rated on the same scale with the same number
   of criteria). With several, each earlier round a file was in is
   checked on its own, with its own jurors, votes and file score: a file is taken if it passes
   the filters in at least one of them.
-- **Selected by at least X jurors**: for earlier yes/no rounds. A file is taken when at least X
+- <a id="a-selected-by"></a>**Selected by at least X jurors**: for earlier yes/no rounds. A file is taken when at least X
   jurors selected it. The menu loads with the cut list when you choose a previous round: it offers
   the numbers of selections the earlier rounds' files reached, from 1 up to the most any file got,
   each with how many files it keeps with the other filters, for example **2 (340 files kept)**; **No
@@ -182,7 +191,7 @@ its extra files follow the existing add-files rules rather than becoming the sou
 
 **By the file itself**
 
-- **Media Type**: **All**, **Video** or **Image**.
+- <a id="a-media-type"></a>**Media Type**: **All**, **Video** or **Image**.
 - <a id="a-category-first"></a>**Only files in category**: a Commons category. Only the contest's files that are directly in
   it are taken, not the files of its subcategories.
 - <a id="a-category-second"></a>**Leave out files in category**: a Commons category whose files are not taken. Fill either
@@ -194,14 +203,14 @@ its extra files follow the existing add-files rules rather than becoming the sou
   category** takes the files of both, and the second box reads **…or in category**. These two
   need both boxes filled. The **Filters** section opens by itself when the round has a
   category.
-- **Regions** and **Monument ids (comma separated)**: for contests where the tool knows the
+- <a id="a-regions"></a>**Regions** and **Monument ids (comma separated)**: for contests where the tool knows the
   regions (at present Ukraine's, Wiki Loves Monuments and Wiki Loves Earth alike). Choose one or more
   regions, or list monument ids. A file's region is the first part of its monument id (`07` of
   `07-101-0001`). The list has only the real regions, so a file of a special nomination (its own
   monument id prefix) or a file without a monument id is left out by any choice of regions. To
   leave out just these files, tick **Select all** at the top of the regions list.
-- **Minimum resolution (Mpx)** and **Minimum file size (MB)**: leave out small files.
-- **Special nomination**: only the files of one special nomination, for contests that have them.
+- <a id="a-min-size"></a>**Minimum resolution (Mpx)** and **Minimum file size (MB)**: leave out small files.
+- <a id="a-special-nomination"></a>**Special nomination**: only the files of one special nomination, for contests that have them.
 
 <a id="a-upload-dates"></a>**Upload dates** (under the filters): which files the round takes by when they were first
 uploaded to Commons. Choose one:
