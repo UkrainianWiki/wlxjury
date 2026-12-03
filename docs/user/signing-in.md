@@ -2,8 +2,8 @@
 <a id="signing-in-to-the-jury-tool"></a>
 # Signing in
 
-How everyone signs in to WLX Jury, signs out, and how long a session lasts. The parts only admins
-or root use are marked.
+How everyone signs in to WLX Jury and signs out, how long a session lasts, how admins set another
+person's password, and root's API tokens. The parts only admins or root use are marked.
 
 <a id="j-invitation"></a>
 ## Accepting your invitation
@@ -37,11 +37,11 @@ from an invitation or a link also signs you in and keeps you signed in, as if th
 ticked.
 
 If the tool says **Invalid user or password**, check both and try again. If you have forgotten
-your password, ask your contest admin for a link to set a new one.
-A password set before version 26.11 stops working about three months after the update, so
-this can happen even when you typed it right.
+your password, ask your contest admin for a link to set a new one. The link opens a page, **Set a
+new password**. Your old password works until you use the link.
 
-The link opens a page, **Set a new password**. Your old password works until you use the link.
+A password set before version 26.11 stops working about three months after the update. The tool
+then says **Invalid user or password** even when you typed it right.
 
 If several jury accounts have the same wiki user name, signing in with that name doesn't work.
 Sign in with your email address instead.
@@ -109,11 +109,12 @@ account can't be used to sign in: ask your contest admin which account to use.
 
 Open the person icon at the top right and choose **Logout**.
 
-On a shared computer, sign out before someone else signs in. If someone signs in from an old
-sign-in page while you are still signed in, the tool signs nobody in and switches neither the
-account nor the contest: it says **You are already signed in as** your name, with **Continue**
-and **Logout**. To sign in with another account, sign out first. Your other open tabs then need
-a reload before your next vote, as after any expired page.
+On a shared computer, sign out before someone else signs in.
+
+If a sign-in page was left open and someone signs in from it while you are still signed in,
+nothing changes: you stay signed in, in the same contest, and the tool shows **You are already
+signed in as** your name, with **Continue** and **Logout**. To sign in with another account, sign
+out first. Then reload your other open tabs before your next vote.
 
 To sign out on every computer and browser at once, open your **Profile** and press **Sign out
 everywhere** under **Sessions**. Changing your password does this too, except in the browser
@@ -122,16 +123,16 @@ you changed it in.
 <img src="images/juror-profile.png" alt="The profile page, with its theme and sessions" width="450">
 
 <a id="a-sessions"></a>
-## Sessions
+## How long a session lasts
 
-A signed-in session ends after a period without use, and at the latest a fixed time after
-sign-in; the operators set both (30 days idle and 365 days at most, unless changed). A person can
-end all their sessions on their profile: **Sign out everywhere** under **Sessions**. Changing a
-password does the same, except in the browser it was changed in. Root can end the sessions of any
-account with **End sessions** on its edit page.
+A session ends after 30 days without use, and at the latest 365 days after sign-in. The
+operators can change both limits.
+
+To end all your sessions yourself, see [Signing out](#j-sign-out). Root can end the sessions of
+any account with **End sessions** on its edit page.
 
 <a id="a-passwords"></a>
-## Passwords: setting another person's
+## Setting another person's password
 
 > **For admins and root.**
 
@@ -141,35 +142,53 @@ Nobody can see a password. There are three ways to give a person a new one:
   yourself, in person if you can.
 - A link to share: you pass it on and the person chooses the password
   ([Sharing a link](invitations.md#a-share-link)).
-- A mailed link: root mails one from the person's edit page (**Reset password**), and an admin
-  invites an unverified member again, which does the same.
+- A mailed link: root mails one from the person's edit page (**Reset password**). An admin can
+  send an unverified member the invitation again, which also mails a link.
 
-**Who can set a password.** The field **Set password** is shown, and accepted, only where you
-may create a link to share for a reset, under the conditions in [Sharing a link](invitations.md#a-share-link):
-root for any account; a contest admin only for an active **Juror** or **Organizer** of their
-contest whose every contest is one they administer, never root, another admin or themselves.
-Anyone else's attempt is refused. Nobody, root included, can set a password for a person who has no
-email where Wikimedia sign-in is set up (they sign in with their wiki account, and the page says
-so), or who has no email and no wiki account of their own to sign in with (none, or one that
-several accounts share). Your own password is changed on your
-profile, with your current password.
+<a id="a-passwords-who"></a>
+### Who can set a password
 
-**What setting it does.** It is the same as the person using a link to share:
+The field **Set password** is shown, and accepted, only where you may create a link to share for
+a reset (see [Sharing a link](invitations.md#a-share-link)):
+
+- root: for any account;
+- a contest admin: only for an active **Juror** or **Organizer** of their contest whose every
+  contest is one they administer; never for root, another admin or themselves.
+
+Anyone else's attempt is refused.
+
+Nobody, root included, can set a password for a person with no email if:
+
+- Wikimedia sign-in is set up: they sign in with their wiki account, and the page says so;
+- they have no wiki account;
+- or several accounts share their wiki account.
+
+Change your own password on your profile, with your current password.
+
+<a id="a-passwords-effect"></a>
+### What setting a password does
+
+Setting a person's password is the same as the person using a link to share:
 
 - the new password works at once, and the old one stops working;
-- the person is **signed out everywhere**, and their API tokens stop working;
+- the person is signed out everywhere, and their tokens for the tool's application programming
+  interface ([API tokens](#a-api-tokens)) stop working;
 - their **email and wiki account are marked unverified**: if another contest then adds the
   person, they get an invitation by email first, and accepting a mailed link verifies the
   address again;
 - their linked Google and Wikimedia accounts are unlinked;
-- their unused links (invitations, password and email-change links) stop working. An invitation
-  that was waiting to give a role in a contest you administer gives it.
+- their unused links (invitations, password and email-change links) stop working. If the person
+  had a pending invitation to a contest you administer, they get its role now.
 
-Leave the field blank to keep the current password. A password can be at most 72 bytes. Change the
-email or the role and set the password in separate saves. The password is set after the rest of
-the form is saved: if the person's account changed meanwhile so that you may no longer set it, the
-page says that your other changes were saved and the password was not. Each password set is recorded in the security log, with the accounts' ids. The
-person can then change the password on their own profile.
+Leave the field blank to keep the current password. A password can be at most 72 bytes (72 Latin
+letters, fewer in other scripts).
+
+Change the email or the role and set the password in separate saves. The password is set after
+the rest of the form is saved. If the person's account changed meanwhile so that you may no
+longer set it, the page says that your other changes were saved and the password was not.
+
+The security log records each password you set, with the accounts' ids. The person can then
+change the password on their own profile.
 
 <a id="a-wikimedia-google"></a>
 <!-- not offered yet (built, providers not set up): the section "Wikimedia and Google".
@@ -211,13 +230,20 @@ Operators set the providers up in the [OAuth reference](../oauth.md).
 
 > **For root.**
 
-Only root sees the API tokens section on their profile, for command-line tools: almost nothing
-can be done through the API yet, and only by root, so nobody else can create a token for now. A
-token acts with its owner's roles, so it must be kept secret. Ending sessions doesn't revoke
-tokens: the owner revokes them on the profile, and root on any account's tokens page.
+Only root sees the **API tokens** section on their profile. Command-line tools use a token to
+work with the tool through its API. The API offers only a few actions so far, almost all of them
+for root only, so nobody else can create a token yet.
 
-A token's **Access** is chosen when it is created: **Full** (the default) reads and writes from
-anywhere; **Read-only, from the server only** is for the diagnostics tool run on the server over
-ssh (`wlxjury-diag`): it only reads, and is refused on anything sent through the website. Both
-token lists show each token's access. The contest's health report (**Contest health**) can also
-be read through the API, by root and the contest's admins, as the page.
+A token acts with its owner's roles: keep it secret. Ending sessions doesn't revoke tokens: the
+owner revokes them on the profile, and root on any account's tokens page.
+
+A token's **Access** is chosen when it is created:
+
+- **Full** (the default): reads and writes, from anywhere;
+- **Read-only, from the server only**: for the diagnostics tool `wlxjury-diag`, run on the server
+  over ssh. It only reads, and is refused on anything sent through the website.
+
+Both token lists show each token's access.
+
+Root and the contest's admins can also read the contest's health report (**Contest health**)
+through the API, as they can open the page.

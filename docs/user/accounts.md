@@ -1,6 +1,9 @@
 <a id="a-accounts"></a>
 # Accounts and roles
 
+Each person has one account, with a role in each contest they belong to. This page lists the
+roles, what each can do, and how you choose the contest you work in.
+
 <a id="a-one-account"></a>
 ## One account per person
 
@@ -9,22 +12,22 @@ account can be a member of many contests, with a role in each. A person who is a
 contest and an organizer in another signs in once, and switches contest with the contest menu at
 the top of the page.
 
-Accounts are made by invitation only. The tool has no sign-up page: the sign-in page says that
-accounts are created by contest admins.
+Only contest admins and root create accounts. The tool has no sign-up page: the sign-in page says
+that accounts are created by contest admins.
 
 <a id="a-roles"></a>
-## Roles
+## Roles in a contest
 
 A role belongs to a membership: one account, one contest. A member's **Role** is chosen when they
 are added on the users page, and changed on their **Edit user** page.
 
 | Role | What it can do |
 |---|---|
-| **Juror** | Votes in the rounds it is a juror of, and sees only the files assigned to it there (a monument's files too, from a [monument's page](monuments-authors.md#o-monuments)). Doesn't open the contest's files page. |
+| **Juror** | Votes in the rounds they are a juror of, and sees only the files assigned to them there (a monument's files too, from a [monument's page](monuments-authors.md#o-monuments)). Doesn't open the contest's files page. |
 | **Organizer** | Reads the statistics, the results of all jurors, the contest's files and the rounds' Disqualified files pages, and may comment on the files of an open round. Changes nothing else. |
 | **Admin** | Everything an organizer does, and manages the contest: its people, rounds and files. |
 | **Board**, **Audit committee**, **Staff** | No access to the contest's pages. These roles record that a person belongs to the contest, so that their own photos count as [conflicts of interest](conflicts.md#o-conflicts). |
-| **No** | A member with no role: no access. |
+| **No role** | A member with no role: no access. |
 | **Root** | Not a role of a contest: a property of the account (see [What only root can do](root.md#a-root)). Root works in every contest without being a member. |
 
 A person with no access role who opens a page gets the **Access denied** page, as [Common problems](troubleshooting.md#j-access-denied)
@@ -33,13 +36,13 @@ describes.
 <a id="o-who-can-do-what"></a>
 ## Who can do what
 
-The roles with access to a contest's pages are **Juror**, **Organizer** and **Admin**. Roles are
-explained [above](#a-roles). In the table, a juror's files are the files assigned to them.
+The roles with access to a contest's pages are **Juror**, **Organizer** and **Admin** (see [Roles
+in a contest](#a-roles)). In the table, a juror's files are the files assigned to them.
 
 | | Juror | Organizer | Admin |
 |---|---|---|---|
 | Vote | on their files | no | no |
-| Read the statistics, the results of all jurors, the file list and the CSV | no | yes | yes |
+| Read the statistics, the results of all jurors, the file list and the results as a spreadsheet file (comma-separated values, CSV) | no | yes | yes |
 | See the contest's files | no (only their files, in their rounds) | yes | yes |
 | See a round's Disqualified files page | no | yes | yes |
 | See the files' authors and the authors list | no | yes | yes |
@@ -48,7 +51,8 @@ explained [above](#a-roles). In the table, a juror's files are the files assigne
 | Download the comments CSV, show one person's comments | no | yes | yes |
 | Set up rounds and files, start and stop rounds, pause jurors, disqualify files, manage people | no | no | yes |
 
-**Root**, the tool's own administrators, can do what an admin can, in every contest.
+An admin manages only the contests where they are an admin. Root accounts, the tool's own
+administrators, can do what an admin can, in every contest.
 
 If a button or page is missing for you, your role in the current contest probably doesn't allow
 it. The contest menu at the top of the page shows which contest you are in.
@@ -56,12 +60,15 @@ it. The contest menu at the top of the page shows which contest you are in.
 <a id="a-current-contest"></a>
 ## The current contest
 
-Each request runs in one contest, the **current contest**. It comes from the contest menu, and
-when someone follows a link to a page of another contest they belong to, the tool switches to
-that contest. Admins manage only the contests in which they are admins.
+You always work in one contest, the **current contest**. You choose it in the contest menu.
+Opening a link to a page of another of your contests switches to that contest.
 
-The contest menu groups a person's contests by **series** (see [Series](contest.md#a-series)): under
-"Series: Wiki Loves Monuments in Nepal" this year's and last year's contest of that series, the
-newest first; the older contests of series under **Earlier years**; the contests in no series
-under **Other contests**. Someone with only one contest has no menu. A **retired** contest isn't
-in the menu, and its members can't open it.
+The contest menu groups your contests by **series** (see [Series](contest.md#a-series)):
+
+- Under a series' name, such as "Series: Wiki Loves Monuments in Nepal": this year's and last
+  year's contest of that series, the newest first
+- **Earlier years**: the older contests of series
+- **Other contests**: the contests in no series
+
+Someone with only one contest has no menu. A **retired** contest isn't in the menu, and its
+members can't open it.

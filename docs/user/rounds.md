@@ -2,8 +2,8 @@
 # Running the judging
 
 This page and the round pages after it are for the admins: the rounds, their files and jurors,
-starting and stopping them, and conflicts of interest. Following the voting and reading the
-results, which admins and organizers both do, have pages of their own: the
+starting and stopping them, and conflicts of interest. Admins and organizers both follow the
+voting and read the results, on pages of their own: the
 [statistics](statistics.md#o-statistics), the [results](results.md#o-results), the
 [CSV](results.md#o-csv), the [contest's files](contest-files.md#o-contest-files) and
 a round's [Disqualified files page](conflicts.md#o-conflicts-page).
@@ -26,29 +26,39 @@ The **Rating type** of a round is one of:
   3 to 20. A rated round can also use criteria, described below, and the [worst
   mark](scoring.md#a-worst-mark). On the forms it is the vote type **Rating** with N in **Highest
   rate**.
-- **Comments only**: jurors take no votes, only write comments.
+- **Comments only**: jurors don't vote; they only write comments.
 
-A new round's rating type is chosen on its jurors form, step 3 of its setup ([Choosing the
+You choose a new round's rating type on its jurors form, step 3 of its setup ([Choosing the
 jurors](round-jurors.md#a-round-jurors)), together with the [file score](scoring.md#a-score-rule),
-the criteria and the worst mark. It can be changed there, or on the round form, until the round is
+the criteria and the worst mark. You can change it there, or on the round form, until the round is
 distributed, unless a later round already takes its files; after that it can't be changed.
 
 A **rated round with criteria** (for example Aesthetics, Technical quality, Usefulness for
-Wikipedia) asks for stars on each criterion; a file's rate is the sum. You choose 1 to 10
-criteria for the round from the shared **Criteria catalogue**, which has a link beside the
-criteria on the jurors form and on an existing round's form, while they can be changed: **Add
-criteria** shows a criterion's list, **Add another criterion** one more, and × beside a criterion removes it. With one
-criterion the round is rated as usual (the file's rate is that criterion's stars, and the digit
-keys rate it), and the large view shows the criterion's name.
+Wikipedia) asks for stars on each criterion; a file's rate is the sum. **For now criteria are
+turned off for new rounds**: the forms offer none, and a round that has criteria lists them read
+only (see [Criteria are turned off](scoring.md#a-criteria-off)). The rest of this section describes
+rounds that have criteria.
+
+You choose 1 to 10 criteria for the round from the shared **Criteria catalogue**. While the
+criteria can be changed, the jurors form and an existing round's form have a link to the catalogue
+beside the criteria, and these buttons:
+
+- **Add criteria** shows a criterion's list
+- **Add another criterion** adds one more
+- × beside a criterion removes it
+
+With one criterion the round is rated as usual (the file's rate is that criterion's stars, and the
+digit keys rate it), and the large view shows the criterion's name.
+
 If the contest's latest round has criteria, a new round starts with them and with that round's
 rating type; otherwise it starts as Yes/No without criteria (while criteria are turned off, a new
-round never starts with them). Choose another rating type, or remove
-the criteria with ×, to drop them. Once a round is started (running, or with a vote), its criteria can't be
-changed: the form lists them, and a round started without criteria can't get any. A round
-stopped before its first vote keeps the full form. See [Criteria](scoring.md#a-criteria) for the
-catalogue and how a file's rate is counted. **For now criteria are turned off for new rounds**: the
-forms offer none, and a round that has criteria lists them read only (see [Criteria are turned
-off](scoring.md#a-criteria-off)).
+round never starts with them). Choose another rating type, or remove the criteria with ×, to drop
+them.
+
+Once a round is started (running, or with a vote), its criteria can't be changed: the form lists
+them, and a round started without criteria can't get any. A round stopped before its first vote
+keeps the full form. See [Criteria](scoring.md#a-criteria) for the catalogue and how a file's rate
+is counted.
 
 <a id="o-round-kinds"></a>
 **Organizers:** the admins choose each round's rating type, and it decides what the votes and the
@@ -59,7 +69,7 @@ mark](scoring.md#a-worst-mark).
 ## The life of a round
 
 A new round is set up in three steps, shown in a step bar at the top of their pages. Until it is
-distributed, the round is hidden from jurors.
+distributed, the round is hidden from jurors. The setup steps:
 
 1. **Which files:** you fill in the round form and press **Save and find matching files**. The
    tool finds the contest's files that match the round's settings, in the background
@@ -71,54 +81,75 @@ distributed, the round is hidden from jurors.
    jurors, the file distribution and the rating type, then press **Distribute to jurors**. The
    tool gives each juror their share in the background ([Choosing the
    jurors](round-jurors.md#a-round-jurors)).
-4. When all files are given, the round opens to its jurors (**Open to jurors** in the step bar):
+
+After the setup:
+
+1. When all files are given, the round opens to its jurors (**Open to jurors** in the step bar):
    they see it and vote.
-5. You follow the voting on the [statistics page](statistics.md#o-statistics), as the
+2. You follow the voting on the [statistics page](statistics.md#o-statistics), as the
    contest's organizers do.
-6. You stop the round when the voting ends. Votes are kept.
-7. You read the results and, if there is a next round, create it from these results.
+3. You stop the round when the voting ends. Votes are kept.
+4. You read the results and, if there is a next round, create it from these results.
 
 <a id="a-rounds-list"></a>
 ## The rounds list
 
-Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows, for each round: its **Number** and **Name**;
-its **Actions**, three buttons that open the round's [info page](#o-round-info) (an "i"), its
-statistics (a chart) and its form (a pencil); their names show when you point at them and name the
-round by its name in quotes, or its number if it has none, for example **Info on round “Final”**, **Statistics of
-round “Final”** and **Edit round “Final”**; whether it is **Active** (started), with its Start or Stop
-button, of the same size; the **Jurors per file**
-(**All jurors**, or a number of jurors); the **Rating type**; the number of **Files**; and its
-**Job**, the state of its distribution or another job of the round.
+Open **Rounds** at the start of the top bar (or in the pages menu there). The list shows these
+columns for each round:
+
+- **Number** and **Name**
+- **Actions**: three buttons that open the round's [info page](#o-round-info) (an "i"), its
+  statistics (a chart) and its form (a pencil); their names show when you point at them and name
+  the round by its name in quotes, or its number if it has none, for example **Info on round
+  “Final”**, **Statistics of round “Final”** and **Edit round “Final”**
+- **Active**: whether it is started, with its Start or Stop button
+- **Jurors per file**: **All jurors**, or a number of jurors
+- **Rating type**
+- **Files**: the number of files
+- **Job**: the state of its distribution or another job of the round
 
 Under a round's name:
 
-- its **Source:** line, where its files come from: **Source: all contest files**, **Source:
-  category within contest files**, **Source: previous rounds**, or for a [file
-  list](round-files.md#a-file-list) **Source: file list (N eligible, N not eligible, N lines not
-  found)**, or **Source: file list (being checked)** while its lines are looked up; a file list's
-  line links to the list's lines (see [File source](round-files.md#a-file-source)). A round made
-  before the tool recorded sources shows the source its settings give: previous rounds if it has
-  them, a category if it takes files only from one, otherwise **Source: all contest files**;
+- its **Source:** line, where its files come from:
+  - **Source: all contest files**
+  - **Source: category within contest files**
+  - **Source: previous rounds**
+  - for a [file list](round-files.md#a-file-list), **Source: file list (N eligible, N not
+    eligible, N lines not found)**, or **Source: file list (being checked)** while its lines are
+    looked up; this line links to the list's lines (see [File
+    source](round-files.md#a-file-source))
+
+  A round made before the tool recorded sources shows the source its settings give: previous
+  rounds if it has them, a category if it takes files only from one, otherwise **Source: all
+  contest files**.
 - its deadline, if it has one: **Deadline:** and the date. It is for information only; see
   [Deadline](round-create.md#a-round-deadline).
 
 A round that is still being set up has no Start button. Its **Active** column shows its step and,
-on a line under it, the button for that step: **Step 2 of 3: check the files** with **Check the files** (the
-review page, **Round files**), or **Step 3 of 3: choose jurors** with **Distribute to jurors** (the
-jurors form). The round's other pages say the same step as **Setting up – step 2 of 3: check the files**. A re-apply of its filters that failed or was cancelled shows that, with
-**Edit round N** (the round form). A round whose creation was cancelled or didn't finish says so, for
-example **Not started – its creation didn't finish**, with what can be done next, such as **Find
-the matching files again** (see [The distribution of files](round-create.md#a-distribution)); one whose distribution failed shows **Not
-started – its distribution failed**, and its **Retry** is in the job's column.
+on a line under it, the button for that step: **Step 2 of 3: check the files** with **Check the
+files** (the review page, **Round files**), or **Step 3 of 3: choose jurors** with **Distribute to
+jurors** (the jurors form). The round's other pages say the same step as **Setting up – step 2 of
+3: check the files**.
+
+If a re-apply of its filters failed or was cancelled, the column says so, with **Edit round N**
+(the round form). A round whose creation was cancelled or didn't finish says so too, for example
+**Not started – its creation didn't finish**, with what can be done next, such as **Find the
+matching files again** (see [The distribution of files](round-create.md#a-distribution)). One whose
+distribution failed shows **Not started – its distribution failed**, and its **Retry** is in the
+job's column.
 
 While a job changes a round's files (adding a juror, reassigning a juror's files, changing the
-jurors per file, or applying a change of its files), its jurors can't vote. Its **Active** column says
-what the job does, for example **Paused while a juror is being added** for a round that will be
-open to its jurors when the job ends, or **Stopped – a juror is being added** for one that will be
-stopped. A line under it says which: **Will be open to its jurors when the job ends**, **Will stay
-stopped when the job ends** (it was stopped before the job), or **Will be stopped when the job ends**
-(it was stopped during the job). The job's progress is in its column. Its button, under that line, stops
-or starts the round when the job ends; see [Starting and stopping a round](#a-start-stop).
+jurors per file, or applying a change of its files), its jurors can't vote. Its **Active** column
+says what the job does, for example **Paused while a juror is being added** for a round that will
+be open to its jurors when the job ends, or **Stopped – a juror is being added** for one that will
+be stopped. A line under it says which:
+
+- **Will be open to its jurors when the job ends**
+- **Will stay stopped when the job ends**: it was stopped before the job
+- **Will be stopped when the job ends**: it was stopped during the job
+
+The job's progress is in its column. Its button, under that line, stops or starts the round when
+the job ends; see [Starting and stopping a round](#a-start-stop).
 
 Before each name, an icon shows the round's type: a tick and a cross for **Yes/No**, a star for
 **Rated** (a criteria round is rated too; a comments-only round has no icon). The icons are in
@@ -126,24 +157,22 @@ colour for a started round and in grey for a stopped one; pointing at them shows
 state. The **Type** menu shows the same icons as a legend. A stopped round's row is in grey; its
 links still work.
 
-With many rounds, the menus in the top bar narrow and order the list:
+To narrow or order a long list, use the menus in the top bar:
 
 - **Status:** **All**, **Active** or **Not active** rounds.
 - **Type:** **All**, **Yes/No** or **Rated** rounds (a comments-only round shows under **All** only).
 - **Order:** **Oldest first** (the order in which the rounds were created), **Newest first**, or
   **Active first** (the started rounds, then the others, each group oldest first).
-- **Track:** **All tracks** or the rounds of one track, when the rounds listed are on two tracks
-  or more besides the tracks of a round alone, named after it (those have no chip and no item).
+- **Track:** **All tracks** or the rounds of one track, shown when the listed rounds use two or
+  more shared tracks. A track of one round only (named after the round) gets no item and no chip.
   A coloured chip after a round's name names its track. See [Tracks](tracks.md#a-tracks).
 
 Each item shows in grey how many rounds it would list. The choices stay in the page's address, so
-a reload or a link keeps them, and the round's info page and its statistics (the round's
-**Actions**, or **Statistics** in the pages menu) open with the same choices, which narrow the row of rounds there; **Rounds** from there
-comes back to the same list. Starting or stopping a round, and the round form's **Save** and
-**Cancel** when the form was opened from the list, come back to it too; the round's other pages
-(its form, jurors per file, **Add juror…**, its conflicts, **Edit source and filters…**) keep the
-choices, and their **Back to …**, **Cancel** and a change's message go back to the page that opened
-them. With no choice made the list is all rounds, oldest first.
+a reload, a link and the round's own pages keep them; on the round's info page and statistics they
+also narrow the row of rounds there. **Rounds**, starting or stopping a round, and the round form's
+**Save** and **Cancel** (when the form was opened from the list) return to the same list. On the
+round's other pages, **Back to …**, **Cancel** and a change's message go back to the page that
+opened them. With no choice made the list is all rounds, oldest first.
 
 **Add round**, on its own row under the contest's name and above the list, creates a new round.
 The question mark right after the contest's name opens this section of the guide.
@@ -167,11 +196,15 @@ The settings are in groups, in the order of the round form:
 
 - **Round:** its **Name** and **Track label** (or **Automatic** and the track's name).
 - **About the round:** the **Directions for jurors**, the **Coordinator note** and the **Deadline**.
-- **Files:** first how many files the round has (and how many of them are disqualified, linking the
-  round's Disqualified files page, which says why each one is, or deleted on Commons), with a link to **Round files**; then the **File source**, the previous rounds and their vote filters (only for a round
-  made from earlier rounds), the filters (**No filtering** when there is none), **Leave out files in
-  rounds**, the **Upload dates** and, for a file list or a Commons category, **Also add these files to
-  the contest's files**.
+- **Files:**
+  - how many files the round has, how many are disqualified (linked to the round's Disqualified
+    files page, which gives each reason) and how many are deleted on Commons, with a link to
+    **Round files**
+  - the **File source**, and the previous rounds and their vote filters (only for a round made
+    from earlier rounds)
+  - the filters (**No filtering** when there is none), **Leave out files in rounds** and the
+    **Upload dates**
+  - for a file list or a Commons category, **Also add these files to the contest's files**
 - **Conflicts of interest:** **Leave out conflicts of interest**, with the link **Conflicts of interest of this round**
   to that part of the round's Disqualified files page.
 - **Rating:** the **Rating type** and, for a rated round, the **File score**, the **Worst mark** and
@@ -185,20 +218,21 @@ Admins see beside each group's heading the one place where it changes now:
   conflicts of interest**, the rating (the rating type if it can change, else the file score and the
   worst mark). While the round is being set up, the directions and the rating are set with its jurors:
   their **Edit** opens the round's jurors form (step 3), once its files are found and it can be
-  distributed, and there is none before that;
+  distributed; before then there's no **Edit**
 - the rating: when neither the rating type, the file score nor the worst mark can change now, the
-  reason in place of **Edit**;
+  reason in place of **Edit**
 - the files: **Edit** opens the form's file source and filters while the round is being set up;
   once its files are given out, **Edit source and filters…** (see [Changing the files of a running
   round](round-files-running.md#a-edit-source)); the upload dates can't be changed then, as the
-  line with a lock under them says;
-- the jurors: **Edit** opens the jurors form while the round is held for review; then **Add juror…**
+  line with a lock under them says
+- the jurors: **Edit** opens the jurors form while the round is waiting for review; then **Add juror…**
   (or why a juror can't be added now), and **Change…** beside the jurors per file (see [A round's
   jurors](round-jurors.md#a-round-jurors)).
 
 When a setting can't change now, a lock and the reason are shown instead, beside the group's heading
-or, for a setting its group's link doesn't change, under the setting; for example while a change
-to the round is half applied, or for an admin who is also a juror of the open round. A rating type
+or, for a setting its group's link doesn't change, under the setting. That happens for example
+while a change to the round is half applied, or for an admin who is also a juror of the open
+round. A rating type
 or criteria that can no longer change say why under their value; the worst mark says when it
 applies (a rated round without criteria). Organizers see the values without the Edit links and
 the reasons; beside the jurors per file they also have **Change…**, as on the statistics, which
@@ -239,28 +273,36 @@ distribution is done. When a round is stopped it disappears from the jurors' vie
 it are refused ("This round is closed for voting"). Votes are kept, and the round comes back
 when you start it again. A juror with no round open sees **No round configured yet**.
 
-While a round is **open** (active, paused, or being created or reviewed), a **juror of it** sees
-only their own votes in it, whatever their role in the contest: an Admin, an Organizer, a series
-admin or root who is also a juror of the round can't open another juror's votes there, nor all the
-jurors' votes together (by rate, the file list, the CSV, the large view's votes of every juror, the
-round's authors with votes); on the round's **Statistics** they see each juror's progress (files,
-unrated, rated) but not the others' selections or rejections nor the totals by vote, and the round
-menu opens the round on their own votes. Once the round is **closed** (stopped or finished) they
-see its results like any admin. In rounds they don't judge nothing changes.
+A round is open until it is stopped or finished, also while a job pauses it and while it is being
+created or reviewed. While a round is open, a juror of it sees only their own votes in it, whatever
+their role in the contest. This holds for an admin, an organizer, a series admin or root who is also
+a juror of the round. They can't open:
 
-If an admin who is a juror of a round **stops** it, **starts it again**, or closes it by
-**creating the next round** from it, the round's **Statistics** page lists it under "Changed by a
-juror of this round", with who did it and when (in UTC), newest first. Everyone who sees the page's
-full view sees the list; a juror of the round doesn't while it is open. The same done by an admin
-who doesn't judge the round isn't listed.
+- another juror's votes there
+- all the jurors' votes together: by rate, the file list, the CSV, the large view's votes of every
+  juror, the round's authors with votes
+
+On the round's **Statistics** they see each juror's progress (files, unrated, rated) but not the
+others' selections or rejections nor the totals by vote, and the round menu opens the round on their
+own votes. Once the round is closed (stopped or finished) they see its results like any admin. In
+rounds they don't judge, nothing changes.
+
+If an admin who is a juror of a round stops it, starts it again, or closes it by creating the next
+round from it, the round's **Statistics** page lists it under "Changed by a juror of this round",
+with who did it and when (in Coordinated Universal Time, UTC), newest first. Everyone who sees the
+page's full view sees the list; a juror of the round doesn't while it is open. The same done by an
+admin who doesn't judge the round isn't listed.
 
 Jurors see their own votes only, and never the files' authors: the author's name and links, the
 contest files page's author filter and the authors list are for admins, organizers and root
-(see [Authors](monuments-authors.md#o-authors)). In the large view of a file
-they see comments of other jurors, with names. Their **Comments** menu and the comment counts on their tiles cover
-their own files only; [Comments](comments.md#o-comments-filter) explains both.
-A stopped round takes no comments, also from admins and organizers. Admins and organizers also
-have the round's [comments report](comments.md#o-comments-report), with its CSV: every
-file with comments of the round (or of the whole contest) and its comments on one page. Jurors
-open it for their own files only (**Recent comments list** in their **Comments** menu, with the comments their large view shows),
-without the CSV, the round names or the filter by person.
+(see [Authors](monuments-authors.md#o-authors)).
+
+In the large view of a file jurors see comments of other jurors, with names. Their **Comments** menu
+and the comment counts on their tiles cover their own files only; [Comments](comments.md#o-comments-filter)
+explains both. Nobody can comment in a stopped round, admins and organizers included.
+
+Admins and organizers also have the round's [comments report](comments.md#o-comments-report), with
+its CSV: every file with comments of the round (or of the whole contest) and its comments on one
+page. Jurors open it for their own files only (**Recent comments list** in their **Comments** menu,
+with the comments their large view shows), without the CSV, the round names or the filter by
+person.

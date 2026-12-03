@@ -1,6 +1,9 @@
 <a id="j-visibility"></a>
 # What you can and can't see
 
+As a juror you see only your own files and votes. This page says what the tool doesn't show you,
+and what happens to files that are conflicts of interest or disqualified.
+
 <a id="j-own-votes"></a>
 ## Your own votes only
 
@@ -29,6 +32,6 @@ wiki account that is already set, ask a contest admin.
 <a id="j-disqualified"></a>
 ## Disqualified files
 
-A disqualified file simply leaves your list, and the counts in your votes menu change with it. You don't
+A disqualified file leaves your list, and the counts in your votes menu change with it. You don't
 need to do anything. If you had voted on it, your vote is kept and comes back if the file is
 requalified.
