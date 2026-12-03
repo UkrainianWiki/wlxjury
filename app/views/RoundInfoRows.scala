@@ -57,7 +57,8 @@ object RoundInfoRows {
   /** Whether the row applies to the round: the previous rounds' vote filters only with previous rounds, the rejected
     * files' mode with its filter, the order of the top files with them, the second category and the combination
     * only when set, "Also add these files to the contest's files" only for a list or a Commons category source (as
-    * the form), the score, worst mark and criteria only for a rated round.
+    * the form), the score, worst mark and criteria only for a rated round, the criteria not at all while they are
+    * turned off ([[services.CriteriaSwitch]]) for a round that has none.
     */
   def shown(field: String, info: RoundInfo, s: RoundChanges.Snapshot): Boolean = field match {
     case "prevSelectedBy" | "prevRejectedBy" | "prevMinAvgRate" | "topImages" => info.round.previousIds.nonEmpty
@@ -65,7 +66,8 @@ object RoundInfoRows {
     case "topBinaryOrder"                      => stored(s, "topImages") != JsNull && stored(s, field) != JsNull
     case "excludeCategory" | "categoryClause"  => stored(s, field) != JsNull
     case AlsoToContestField                    => info.source.flatMap(_.mode).exists(services.distribution.RoundSourceSnapshot.Checked)
-    case "averageRule" | "worstMark" | "criteria" => info.round.isRated
+    case "criteria"                            => info.round.isRated && !(info.edit.criteriaOff && info.criteria.isEmpty)
+    case "averageRule" | "worstMark"           => info.round.isRated
     case _                                     => true
   }
 

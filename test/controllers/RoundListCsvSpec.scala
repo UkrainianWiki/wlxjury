@@ -60,7 +60,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         }
         refusedWith("", "filename\nKöln.jpg\n".getBytes(StandardCharsets.ISO_8859_1), RoundListCsv.EncodingKey) and
           refusedWith("File:Typed.jpg", "filename\nA.jpg\n".getBytes(StandardCharsets.UTF_8), RoundController.ListAndFileKey) and
-          refusedWith("", "title,author\nA.jpg,X\n".getBytes(StandardCharsets.UTF_8), RoundListCsv.NoColumnKey) and
+          refusedWith("", "title,author\nCastle,X\n".getBytes(StandardCharsets.UTF_8), RoundListCsv.NoColumnKey) and
           refusedWith("", "filename,file_id\n\"A.jpg,1\n".getBytes(StandardCharsets.UTF_8), RoundListCsv.UnclosedKey, 2) and
           (Round.findByContest(contest.getId) must beEmpty)
       }

@@ -313,6 +313,24 @@ object SourcePreview {
   def excludeCoiOf(job: Job): Boolean = (job.params \ "excludeCoi").asOpt[Boolean].getOrElse(false)
   def filtersOf(job: Job): JsObject = (job.params \ "filters").asOpt[JsObject].getOrElse(Json.obj())
 
+  /** The edit page's "Also add these files to the contest's files" carried with the proposed change (V123, the
+    * maintainer's decision of 2026-12-02: the box is on the edit page, as on the round form): `on`, and `confirmed`,
+    * its "Yes, add them" ticked.
+    */
+  final case class ToContest(on: Boolean, confirmed: Boolean)
+
+  /** The box as the preview carries it; None for a preview posted without it (an older page or job, or another
+    * source than a File list or Commons category): its apply keeps the round's setting (another source turns it off).
+    */
+  def toContestOf(job: Job): Option[ToContest] =
+    (job.params \ "alsoToContest").asOpt[Boolean].map(on =>
+      ToContest(on, (job.params \ "alsoToContestConfirmed").asOpt[Boolean].getOrElse(false)))
+
+  /** The round's "Also add these files to the contest's files" when previewed; None for a preview from before it was
+    * kept.
+    */
+  def baseToContestOf(job: Job): Option[Boolean] = (job.params \ "baseAlsoToContest").asOpt[Boolean]
+
   /** The round as the preview found it: `stored` with the filters and conflict-of-interest choice it was previewed
     * against (`params.baseFilters`); None for a preview from before they were kept.
     */

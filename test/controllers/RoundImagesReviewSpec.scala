@@ -150,8 +150,9 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
         val list = contentAsString(get(app, "admin@example.com", s"/admin/rounds?contestId=$contestId"))
         (list must contain(s"id=\"round-review-$r\"")) and (list must contain(s"/admin/rounds/$r/jurors")) and
           (list must not(contain(distribute(r)))) and
+          // a round being set up: from its form's step bar, its one link to the review page (round flow plan D2)
           (contentAsString(get(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=$r")) must
-            contain("id=\"round-review-link\"")) and
+            contain(s"""href="${review(r)}" class="wlx-setup-link"""")) and
           (contentAsString(get(app, "organizer@example.com", s"/roundstat/$r")) must contain(review(r)))
       }
     }

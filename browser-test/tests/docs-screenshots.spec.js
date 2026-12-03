@@ -62,7 +62,7 @@ test.describe('the guides\' screenshots', () => {
     for (const a of document.querySelectorAll('a')) {
       if (/^File:/.test(a.textContent.trim())) a.textContent = `File:Example photo ${++n}.jpg`;
     }
-    // a file name as plain text in a table cell (the conflicts page's files)
+    // a file name as plain text in a table cell (the Disqualified files page's files)
     for (const td of document.querySelectorAll('td')) {
       if (td.children.length === 0 && /^File:/.test(td.textContent.trim())) td.textContent = `File:Example photo ${++n}.jpg`;
     }
@@ -227,10 +227,10 @@ test.describe('the guides\' screenshots', () => {
     await expect(stat.locator('#round-conflicts-link a')).toBeVisible();
     await stat.waitForLoadState('networkidle');
     // the docs fixture's conflict (UiShotsServer): the counts keep it a link, as the guide says
-    await expect(stat.locator('#round-conflicts-link a[href] .wlx-count'), 'the conflicts link, with its count').toBeVisible();
+    await expect(stat.locator('#round-conflicts-link a[href] .wlx-count'), 'the Disqualified files link, with its count').toBeVisible();
     const lastRow = await stat.locator('table tbody tr').last().boundingBox();
     const link = await stat.locator('#round-conflicts-link').boundingBox();
-    expect(lastRow && link, 'the statistics table\'s last row and the conflicts link are shown').toBeTruthy();
+    expect(lastRow && link, 'the statistics table\'s last row and the Disqualified files link are shown').toBeTruthy();
     await stat.screenshot({ path: path.join(OUT_DIR, 'organizer-round-statistics-link.png'), fullPage: true,
       clip: { x: 0, y: lastRow.y - 2, width: VIEWPORT.width, height: link.y + link.height - lastRow.y + 22 } });
     await context.close();
@@ -387,11 +387,11 @@ test.describe('the guides\' screenshots', () => {
     await expect(page.locator('#averageRule_warning_row'), 'the rated round has rated votes').toHaveCount(1);
     await expect(page.locator('#averageRule_warning')).toBeVisible();
     await page.waitForLoadState('networkidle');
-    // from the rating type's row above the option to the worst mark's below its warning
+    // from the vote type's row above the option to the worst mark's below its warning
     const fieldRow = (selector) => page.locator(selector).locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " row ")][1]');
-    const from = await fieldRow('#rates').boundingBox();
+    const from = await fieldRow('#voteType').boundingBox();
     const to = await page.locator('#round-worst-mark').boundingBox();
-    expect(from && to, 'the rating type and the worst mark are shown').toBeTruthy();
+    expect(from && to, 'the vote type and the worst mark are shown').toBeTruthy();
     // the boxes are in the viewport, the full-page clip in the page: selecting scrolled to the select
     const scrollY = await page.evaluate(() => window.scrollY);
     const y = Math.max(0, from.y + scrollY - 12);

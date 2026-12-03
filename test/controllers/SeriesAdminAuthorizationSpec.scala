@@ -178,7 +178,7 @@ class SeriesAdminAuthorizationSpec extends PlaySpecification with PlayTestDb {
         // from the start year on: derived Admin, the button to the form, which opens
         (nowStatus === OK) and
           (Option(nowPage.selectFirst("a#round-stat-edit")).map(_.attr("href")) must
-            beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}")) and
+            beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}&from=stat")) and
           (form(now, f.cNow) === OK) and
           // below it: derived Organizer, the statistics read only, no button, the form refused
           (oldStatus === OK) and (oldPage.select("#round-stat-edit").size === 0) and
@@ -201,7 +201,7 @@ class SeriesAdminAuthorizationSpec extends PlaySpecification with PlayTestDb {
         // from the start year on: derived Admin, the Edit links and the round form's
         (nowStatus === OK) and (nowPage.select("a.round-info-edit").size must be_>(0)) and
           (Option(nowPage.selectFirst("a#round-info-form")).map(_.attr("href")) must
-            beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}")) and
+            beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}&from=info")) and
           // below it: derived Organizer, the values only
           (oldStatus === OK) and (oldPage.select("a.round-info-edit, #round-info-form").size === 0) and
           // another series' contest: refused

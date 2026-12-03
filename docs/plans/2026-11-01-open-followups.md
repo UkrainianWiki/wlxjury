@@ -86,6 +86,39 @@ the same titles. Fix: give each handler a title key with arguments, and add one 
 | 5 | `ListPositionSpec`: the oracle from one read of each list (rank and offset window in Scala) instead of `rankPosition`/`aroundAtOffset` per file | ListPositionSpec | About a third of 49 669 queries: 15–18 s (about 14 s on tmpfs), estimate | Low: the oracle is still the plain ordered list, independent of the keyset code; a new oracle could have its own bug | 1–2 h |
 | 8 | A new baseline, B82 | fresh migrates, Gatling | 6–8 s per suite, about 30 s per `gatlingAll` | Medium: needs an exact-equality check; P0's V82 in flight | Half a day, after P0/P1 |
 
+**Round file lists checked daily** (the maintainer, 2026-12-02, planned for later). "Repair the
+round's file list" is root's only (round flow plan, 2026-12-02), but root can't tell when a round's
+counts are wrong. A scheduled job (`services.jobs.JobScheduler`, daily) runs a read-only query per
+round comparing `round_image` with its votes (the repair's comparison without its writes), and queues
+the repair (`round_image_check`) only for rounds that drifted; what it found and fixed goes to a log
+line by round id and the job's result, and root sees a note on the Rounds page when the last check
+found something. Open: repair by itself or only report; rounds held by a distribution or source-change
+job (the repair skips them today); the query's cost on production-sized rounds, measured on a restored
+copy first.
+
+**A date picker in the tool's language** (the maintainer, 2026-12-02, for later). The date fields (a contest's
+upload period, a round's own upload days, its deadline) are the browser's native `<input type="date">`: its
+calendar and date format follow the browser's or the system's language, not the page's (`<html lang>`). The native
+field stays for now (phones' own pickers, keyboard and screen-reader support for free). Later: whether a script
+calendar that follows the page's language (e.g. flatpickr with its uk/ru/fr locales) is worth a new dependency
+(dependencies practices), its accessibility checks and losing the phones' pickers; a plan first.
+
+**Name the hidden selects behind the round form's Tom Selects** (the maintainer, 2026-12-02, postponed). Tom Select points
+a label's `for` at its own control, so the native select it hides stays in the accessibility tree without a name: a
+screen reader meets an unlabelled duplicate "combo box" (axe `select-name`, accepted as U21 for the new round form in
+`browser-test/tests/pages.spec.js`). The timezone's list was fixed this way (`select-search.js` names the native select by
+the label's id); the same for `category-suggest.js`, `multi-select.js` and the cut list's, then U21 removed from the
+triage list. Only screen-reader users notice it.
+
+**Why a round's files are disqualified** (the maintainer, 2026-12-02, for the release after 26.12.1). Round info's Files
+group says "331 files, 90 disqualified" with no reason; the reasons are recorded (`round_image.dq_code`: `coi`, `source`
+with `dq_detail` "job <id>" for a source change's apply, `manual`, and older codes) but shown nowhere in a round's
+summary (the round's conflicts page does list each disqualified file with its reason; since 2026-12-02 Round info's
+"N disqualified" links there). Still wanted, perhaps: the count broken down by reason ("85 by a change of source or filters (job N), 5 conflicts of
+interest"), each linking where those files are listed (the conflicts page, the change's preview), and the reason beside
+each disqualified file where it is listed. The row's help icon (to `conflicts.md#a-disqualify` and the source change's
+removals in `round-files-running.md`) goes with the help-link pass (P3, #265 §4.3), before that.
+
 ## Left out as new features
 
 The Commons `refresh` mode for deleted and renamed files, with its button and periodic ticker

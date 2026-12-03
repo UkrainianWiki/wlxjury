@@ -208,6 +208,12 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val signedOut = browse(None, contest.getId)
         (review.select(s"a[href^='$link']").size must be_>=(1)) and
           (lines("all") === Seq("found", "found", "missing")) and (lines("eligible") === Seq("found")) and
+          // All lines with its count too, also beside another tab, and what Line counts said (2026-12-02)
+          (page.select("#round-source-tab-all").text must endWith("3")) and
+          (Jsoup.parse(contentAsString(getAs(app, organizer, s"$link?show=eligible"))).select("#round-source-tab-all").text must endWith("3")) and
+          (page.select("#round-source-line-help").size === 1) and
+          // its top bar sticky, the pager in it, as on the other paged pages
+          (page.select("body.wlx-topbar-sticky").size === 1) and
           (lines("ineligible") === Seq("found")) and (lines("notfound") === Seq("missing")) and
           (page.select("img.source-thumbnail").size === 1) and
           // anyone else gets the same 404 as for a version that doesn't exist
@@ -469,7 +475,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show an older round's source as its settings establish it, never a guessed one" in {
+    "show an older round's source as its settings establish it: previous rounds, else all contest files" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
@@ -481,7 +487,9 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val rounds = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
         def summary(r: Round) = rounds.select(s"#round-${r.getId} .round-source-summary").text
         val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${second.getId}&contestId=${contest.getId}")))
-        (summary(first) === messages("round.source.summary.legacy")) and
+        val editFirst = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${first.getId}&contestId=${contest.getId}")))
+        (summary(first) === messages("round.source.summary.all")) and
+          (editFirst.select("input[name=sourceMode][value=all][checked]").size === 1) and
           (summary(second) === messages("round.source.summary.previous")) and
           (edit.select("input[name=sourceMode][value=previous][checked]").size === 1) and
           (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single()) must beSome(0))

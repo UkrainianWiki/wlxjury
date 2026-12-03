@@ -31,7 +31,8 @@ class RoundController @Inject() (
     val contestsController: ContestController,
     roundsService: RoundService,
     blocking: BlockingExecutionContext,
-    formFiles: FormFileParser
+    formFiles: FormFileParser,
+    criteriaSwitch: services.CriteriaSwitch
 ) extends Secured(cc)
     with I18nSupport
     with Logging {
@@ -129,9 +130,10 @@ class RoundController @Inject() (
         )
 
       // a round's criteria; a new round's are those of the contest's latest round, if it has
-      // some (U3), with its rating and half stars
+      // some (U3), with its rating and half stars, unless criteria are turned off (CriteriaSwitch)
       val withCriteria = round.id match {
         case Some(id) => round.copy(criterionIds = RoundCriterion.idsOf(id))
+        case None if !criteriaSwitch.enabled => round
         case None =>
           rounds.lastOption.filter(_.hasCriteria).fold(round) { previous =>
             round.copy(criterionIds = RoundCriterion.idsOf(previous.getId), rates = previous.rates,
@@ -145,7 +147,7 @@ class RoundController @Inject() (
       val jurors = withTopImages.id.fold(User.loadJurors(contestId))(User.findRoundJurors).sorted
       val sourceList = withTopImages.id.flatMap(services.distribution.RoundSourceSnapshot.inputOf)
       // its recorded source; a round from before sources were recorded, the one its settings establish
-      // (previous rounds, an including category), none otherwise: never a guess
+      // (previous rounds, an including category, else all contest files: RoundSourceSnapshot.legacyMode)
       val sourceMode = withTopImages.id.flatMap(services.distribution.DistributionSource.currentSource).map(_._2)
         .orElse(withTopImages.id.flatMap(_ => services.distribution.RoundSourceSnapshot.legacyMode(withTopImages)))
       // a saved list too long to post back in the form (R6a, 100,000 lines): kept on the server, not shown
@@ -185,17 +187,19 @@ class RoundController @Inject() (
     // the round as saved (a refused save's `round` is the posted one)
     val stored = round.id.flatMap(id => rounds.find(_.id.contains(id)).orElse(Round.findById(id)))
     // which settings can change now, and why not: the one computation the Round info page reads too (RoundEditState)
-    val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty))(s =>
-      RoundEditState.load(user, s, rounds, storedCriteria))
+    val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty, criteriaOff = !criteriaSwitch.enabled))(s =>
+      RoundEditState.load(user, s, rounds, storedCriteria, criteriaEnabled = criteriaSwitch.enabled))
     val job = round.id.flatMap(roundsService.distributionJob)
     val contest = ContestJuryJdbc.findById(contestId)
-    // New forms keep their token in the URL. A refused edit also needs a GET URL for reload.
+    // New forms keep their token in the URL. A refused edit also needs a GET URL for reload. Both keep the page that
+    // opened the form and the Rounds page's filter (RoundOrigin)
+    val back = RoundOrigin.back(request).without(RoundOrigin.Form)
     val resolveUrl = round.id match {
       case None => submitToken.map(t =>
-        RoundsFilter.fromRequest(request).addTo(routes.RoundController.editRound(None, contestId,
+        back.addTo(routes.RoundController.editRound(None, contestId,
           RoundFormDraft.initialTopImages(request), Some(t)).url))
       case Some(id) if request.method == "POST" =>
-        Some(RoundsFilter.fromRequest(request).addTo(routes.RoundController.editRound(Some(id), contestId).url))
+        Some(back.addTo(routes.RoundController.editRound(Some(id), contestId).url))
       case _ => None
     }
     views.html.editRound(
@@ -213,9 +217,6 @@ class RoundController @Inject() (
       Some(coiCounts(contestId, round.id)),
       CriterionJdbc.all(),
       round.id.flatMap(id => RoundController.ScoreRuleWarning.of(id, rounds)),
-      // the check is queued by the contest's admins (and root): this page is theirs
-      round.id.flatMap(id =>
-        JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind, RoundImageCheckHandler.SubjectType, Seq(id)).get(id)),
       RoundFormState(
         edit = edit,
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
@@ -274,7 +275,10 @@ class RoundController @Inject() (
         case (None, _) => BadRequest(Json.obj("error" -> "invalid"))
         case (Some(cid), None) =>
           val number = bound.data.get("number").flatMap(_.toLongOption).getOrElse(0L)
-          cutBox(user, new Round(id = None, contestId = cid, number = number), bound, skipDqOf = None)
+          // the cut ranks the previous rounds' files whatever this round's rating: one the form would refuse (Rating
+          // with the box empty or out of range) taken as yes/no, so the picker stays
+          cutBox(user, new Round(id = None, contestId = cid, number = number),
+            EditRound.withRating(bound, Round.binaryRound.id), skipDqOf = None)
         case (Some(cid), Some(id)) =>
           Round.findById(id) match {
             case None => NotFound(Json.obj("error" -> "round_not_found"))
@@ -292,7 +296,8 @@ class RoundController @Inject() (
               Conflict(Json.obj("error" -> "not_editable",
                 "message" -> messagesApi.preferred(request)("top.n.not.editable", stored.number)))
             // a re-apply's ranking skips the round's disqualified files, as its fill does (D17)
-            case Some(stored) => cutBox(user, stored, bound, skipDqOf = Some(id))
+            // (a rating the form would refuse taken as the stored one, as for a new round)
+            case Some(stored) => cutBox(user, stored, EditRound.withRating(bound, stored.rates.id), skipDqOf = Some(id))
           }
       }
     }
@@ -611,7 +616,8 @@ class RoundController @Inject() (
   private def bindAndSave(user: User, listRefusal: Option[RoundListCsv.Refused] = None)(implicit
       request: Request[AnyContent]): Result =
       listRefusal
-        .foldLeft(editRoundForm.bindFromRequest())((form, r) => form.withError("sourceFileList", r.key, r.args: _*))
+        .foldLeft(RoundController.withoutCriteria(editRoundForm.bindFromRequest(), criteriaSwitch.enabled))((form, r) =>
+          form.withError("sourceFileList", r.key, r.args: _*))
         .fold(
           formWithErrors => {
             val contestId: Option[Long] = formWithErrors.data.get("contest").flatMap(_.toLongOption)
@@ -645,9 +651,11 @@ class RoundController @Inject() (
             // (setRound starts and stops it)
             val round = editForm.round
             val contestId = round.contestId
-            // back to the Rounds page as it was filtered (the form's hidden fields, from its link)
-            val toRoundsList =
-              Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(contestId)).url))
+            // a plain save of an existing round: back to the page that opened the form (RoundOrigin, the form action's
+            // `from`: statistics, Round info, the review page; else the Rounds page), as the Rounds page was filtered
+            // (the form action's query, from its link; round flow plan D1, D3)
+            val toOrigin =
+              Redirect(RoundOrigin.back(request).without(RoundOrigin.Form).url(contestId, round.id, RoundOrigin.Rounds))
             // "Add files": added by the round's distribution job, after the files its filters choose
             val titles = ImportSource.titles(editForm.fileList.getOrElse(""))
             // the form's token, unless another (a deleted) round holds it: then no dedupe, as without one
@@ -766,9 +774,12 @@ class RoundController @Inject() (
             // vote, no job; and no later round taking its files): `r` with it, a worst mark dropped if
             // it isn't a rated one; else `r` with the stored one (its select read only: as before, a
             // posted other one is ignored)
+            // With criteria turned off, a rated round with criteria keeps Rating (RoundEditState.voteTypeHeld): another
+            // vote type posted is ignored, a highest rate taken
             def withRating(stored: Round, r: Round): Round =
               if (round.rates == stored.rates ||
-                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)))
+                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)) ||
+                  (RoundEditState.voteTypeHeld(stored, criteriaSwitch.enabled) && !round.isRated))
                 r.copy(rates = stored.rates)
               else r.copy(rates = round.rates, worstMark = r.worstMark && round.isRated)
 
@@ -786,10 +797,19 @@ class RoundController @Inject() (
             // caller, `s`): refused if a later round takes its files, read in the same transaction
             def writeRating(stored: Round, edited: Round)(implicit s: scalikejdbc.DBSession): Unit =
               if (edited.rates != stored.rates) {
-                if (RoundController.takenFrom(stored.getId, Round.findByContestIn(contestId)))
-                  throw RoundController.CriteriaRefused(RoundController.RatesLockedKey)
+                val rounds = Round.findByContestIn(contestId)
+                if (RoundController.takenFrom(stored.getId, rounds)) ratesRefused(stored, rounds)
                 Round.updateRates(stored.getId, edited.rates)
               }
+
+            // the rating's refusal (round.rates.locked: "{0} Nothing was saved."), its reason the first that holds
+            // now, read under the round's lock (RoundEditState.ratesReason, the maintainer's decision of 2026-12-01)
+            def ratesRefused(stored: Round, rounds: Seq[Round])(implicit s: scalikejdbc.DBSession): Nothing = {
+              val fresh = Round.findById(stored.getId).getOrElse(stored)
+              val (key, args) = RoundEditState.ratesLockReason(fresh, rounds)
+              throw RoundController.CriteriaRefused(RoundController.RatesLockedKey,
+                Seq(messagesApi.preferred(request)(key, args: _*)))
+            }
 
             // "Re-apply filters" (P3-5): a round held in review, with no vote and no job, gets the
             // posted filters and a re-apply fill; to its review page, which shows the result. The form's
@@ -860,10 +880,10 @@ class RoundController @Inject() (
                     case RoundService.ReviewDistribution.NotInReview =>
                       reRender(round, "round.reapply.not.in.review", stored.number)
                     case RoundService.ReviewDistribution.Refused(key, args) =>
-                      reRender(round, key, args: _*)
+                      reRender(round, key, RoundEditState.refusalArgs(key, args)(messagesApi.preferred(request)): _*)
                   }
                 } catch {
-                  case RoundController.CriteriaRefused(key) => reRender(round, key)
+                  case RoundController.CriteriaRefused(key, args) => reRender(round, key, args: _*)
                   case RoundController.TopNRefused(picker, refusal) => topNRefused(round, picker, refusal)
                   // its top N not checked: Commons didn't give the category filter's files
                   case _: RoundDistributionHandler.CategoryFilesUnavailable =>
@@ -917,8 +937,7 @@ class RoundController @Inject() (
                     // also a list round whose creation's fill failed); a later round taking its files: writeRating
                     if (edited.rates != stored.rates) {
                       val fresh = Round.findById(roundId).getOrElse(stored)
-                      if (!RoundService.reapplyable(fresh))
-                        throw RoundController.CriteriaRefused(RoundController.RatesLockedKey)
+                      if (!RoundService.reapplyable(fresh)) ratesRefused(fresh, Round.findByContestIn(contestId))
                     }
                     writeRating(stored, edited)
                     Round.updateRound(roundId, edited)
@@ -933,7 +952,7 @@ class RoundController @Inject() (
                   }
                 })
                 catch {
-                  case RoundController.CriteriaRefused(key) => Left(key -> Nil)
+                  case RoundController.CriteriaRefused(key, args) => Left(key -> args)
                   case refused: RoundDistributionHandler.ExcludeRoundsRefused => Left(refused.refusal.key -> refused.refusal.args)
                 }
               saved.fold({ case (key, args) => reRender(round, key, args: _*) },
@@ -945,14 +964,14 @@ class RoundController @Inject() (
             def distributeAfterEdit(stored: Round, coi: Seq[(String, String)]): Result = {
               val roundId = stored.getId
               // one message per kind: an error of the distribution wins over the removal's; the
-              // round saved said first ("Round N (description) is saved.")
-              val savedLine = messagesApi.preferred(request)("round.saved", stored.number,
-                stored.copy(name = round.name).description)
+              // round saved said first ("Round N (name) is saved.", "Round N is saved." unnamed)
+              val savedLine = messagesApi.preferred(request)("round.saved",
+                views.RoundLabel.of(stored.number, round.name)(messagesApi.preferred(request)))
               def flashing(errors: (String, String)*) = {
                 val all = (coi ++ errors).toMap
                 val success = (savedLine +: all.get("success").toSeq).mkString(" ")
                 val receipt = if (all.contains("error")) Nil else draftReceipt
-                toRoundsList.flashing((all.updated("success", success).toSeq ++ receipt): _*)
+                toOrigin.flashing((all.updated("success", success).toSeq ++ receipt): _*)
               }
               // "Also give out the waiting files" (round-editing plan §7) on its own: the top-up only, no new
               // files; only a distributed round of N > 0 jurors per file has such files (the form shows the tick)
@@ -1107,7 +1126,8 @@ class RoundController @Inject() (
                 val messages = messagesApi.preferred(request)
                 val toConflicts = request.body.asFormUrlEncoded.flatMap(_.get("returnTo")).exists(_.contains("conflicts"))
                 val back =
-                  if (toConflicts) Redirect(routes.RoundConflictsController.page(round.getId))
+                  // keeping the page that opened it and the filter (RoundOrigin, the form's hidden fields)
+                  if (toConflicts) Redirect(RoundOrigin.back(request).addTo(routes.RoundConflictsController.page(round.getId).url))
                   // back to the list as it was filtered (the form's hidden fields)
                   else Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url))
                 def blockedKey(r: Round, block: RoundStartBlock) =
@@ -1115,9 +1135,9 @@ class RoundController @Inject() (
                     RoundStartBlock.reviewFirst(roundsService.distributionJob(r.getId)))
                 def refusal(r: Round) =
                   if (ContestJuryJdbc.findById(r.contestId).exists(_.retired))
-                    messages("round.start.refused.retired", r.number, r.description)
+                    messages("round.start.refused.retired", views.RoundLabel.of(r)(messages))
                   else
-                    messages(RoundStartBlock.of(r).fold("round.start.refused.changed")(blockedKey(r, _)), r.number, r.description)
+                    messages(RoundStartBlock.of(r).fold("round.start.refused.changed")(blockedKey(r, _)), views.RoundLabel.of(r)(messages))
                 // started with no active juror (DG10: warned, never refused): nobody can vote in it, now or, saved for
                 // a job's end, then
                 def noJuror(r: Round) = Option.when(selectRound.active && RoundUser.openWithoutActiveJuror(Seq(r)).nonEmpty)(
@@ -1126,7 +1146,7 @@ class RoundController @Inject() (
                 // POST too; the Rounds page shows no Start for it)
                 val blocked = Option.when(selectRound.active)(RoundStartBlock.of(round)).flatten
                 if (blocked.isDefined)
-                  back.flashing("error" -> messages(blockedKey(round, blocked.get), round.number, round.description))
+                  back.flashing("error" -> messages(blockedKey(round, blocked.get), views.RoundLabel.of(round)(messages)))
                 else
                   roundsService.startOrStop(round.getId, selectRound.active, user.id) match {
                     // refused under the round's lock: its contest retired, or not distributed (meanwhile); neither
@@ -1138,8 +1158,8 @@ class RoundController @Inject() (
                     case Round.StartStop.SavedForJob =>
                       import services.distribution.RoundJobHold
                       val what = RoundJobHold.of(round).fold(RoundJobHold.OtherKey)(_.whatKey)
-                      back.flashing(("success" -> messages(RoundJobHold.savedKey(selectRound.active), round.number,
-                        round.description, messages(what))) +: noJuror(round).toSeq: _*)
+                      back.flashing(("success" -> messages(RoundJobHold.savedKey(selectRound.active), views.RoundLabel.of(round)(messages),
+                        messages(what))) +: noJuror(round).toSeq: _*)
                     case Round.StartStop.Done =>
                       import services.distribution.RoundJobHold
                       val done = Option.when(toConflicts)("success" ->
@@ -1169,7 +1189,7 @@ class RoundController @Inject() (
         // back to the round's row (its anchor) on the Rounds page as it was filtered
         val back = Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url) +
           s"#round-${round.getId}")
-        def said(key: String, args: Any*) = messages(key, (Seq[Any](round.number, round.description) ++ args): _*)
+        def said(key: String, args: Any*) = messages(key, (views.RoundLabel.of(round)(messages) +: args): _*)
         // a job of the round queued or running (a second press while its fill runs): said so, not refused
         if (JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined)
           back.flashing("error" -> said("round.find.again.running"))
@@ -1219,8 +1239,9 @@ class RoundController @Inject() (
               case (Some(roundId), Some(userId)) =>
                 withAdminRound(user, roundId, roundNotFound(user), request) { round =>
                   // under the round's lock, refused while a job holds the round (its jurors as read);
-                  // back to the statistics as filtered (the form's hidden fields)
-                  val back = Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.roundStat(roundId).url))
+                  // back to the page the table was on (the form's hidden fields: `from=form`, the round form's
+                  // Jurors panel; else the statistics), as filtered (RoundOrigin, round flow plan finding 1)
+                  val back = Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat))
                   if (RoundRebalanceService.setJurorActive(roundId, userId, setRoundUser.active)) {
                     val messages = messagesApi.preferred(request)
                     val warning =
@@ -1471,8 +1492,20 @@ object RoundController {
       t
     })
 
+  /** The round form as bound, without its criteria while criteria are turned off ([[services.CriteriaSwitch]]): the
+    * criteria selects and `criteriaShown` a page or a hand-made POST sent are ignored, bound again without them, so a
+    * new round gets none and an existing round keeps its stored ones (as a form without the selects does).
+    */
+  def withoutCriteria(bound: Form[EditRound], criteriaEnabled: Boolean): Form[EditRound] =
+    if (criteriaEnabled || !bound.data.keys.exists(isCriteriaField)) bound
+    else EditRound.editRoundForm.bind(bound.data.filterNot { case (k, _) => isCriteriaField(k) })
+
+  private def isCriteriaField(key: String): Boolean =
+    key == "criteria" || key.startsWith("criteria[") || key == "criteriaShown"
+
   /** A re-apply's criteria refused in its transaction (rolled back): the message key. */
-  final case class CriteriaRefused(messageKey: String) extends RuntimeException(messageKey, null, false, false)
+  final case class CriteriaRefused(messageKey: String, args: Seq[String] = Nil)
+      extends RuntimeException(messageKey, null, false, false)
 
   /** A posted top N refused by the files it would take (inside a tie, above them, none): the save is
     * shown again with this picker and the refusal (RoundController.checkCut).
@@ -1614,12 +1647,10 @@ object RoundController {
   val SourceListKeptField = "sourceListKept"
 
   /** Lines typed into the box of a kept saved list ([[SourceListKeptField]], review F40): they would replace the
-    * whole list, so they are refused; a CSV file replaces it on the round form.
+    * whole list, so they are refused; a CSV file replaces it (the round form and the source edit page).
     */
   val KeptTypedKey = "round.source.list.kept.typed"
 
-  /** [[KeptTypedKey]] on the source edit page, which has no file field (review F41). */
-  val KeptTypedHereKey = "round.source.list.kept.typed.here"
 
   /** The fields the round form's body parser makes of its CSV file ([[uploadedFields]]): the list's text, or
     * the refusal's key and arguments.
@@ -1780,7 +1811,8 @@ object RoundController {
     * saying so ("Round N is saved. You can change its settings here."), with `more` flashed too.
     */
   def toSavedRound(saved: Round, messages: Messages, more: (String, String)*)(implicit request: RequestHeader): Result =
-    play.api.mvc.Results.Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundController.editRound(saved.id, saved.contestId).url))
+    play.api.mvc.Results.Redirect(RoundOrigin.back(request).without(RoundOrigin.Form)
+      .addTo(routes.RoundController.editRound(saved.id, saved.contestId).url))
       .flashing((("success" -> messages("round.saved.edit.here", saved.number)) +: more): _*)
 
   /** Whether a round of `rounds` other than `roundId` takes files from it (a previous round of it). */

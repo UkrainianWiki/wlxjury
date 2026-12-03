@@ -239,6 +239,17 @@ object EditRound {
     else Invalid(ValidationError(DeadlineInvalidKey, DeadlineMin.toString, DeadlineMax.toString))
   }
 
+  /** A directions or coordinator note field ([[detailLength]]), as the round form and the jurors form bind it (the
+    * setup steps plan D2: the jurors form sets them while the round is being set up).
+    */
+  val detailMapping: Mapping[Option[String]] = optional(text.verifying(detailLength))
+
+  /** The deadline field ([[deadlineValid]]), as both forms bind it. */
+  val deadlineMapping: Mapping[Option[String]] = optional(text.verifying(deadlineValid))
+
+  /** The texts' fields, whose errors a form lists at its top as the round form does. */
+  val DetailFields: Set[String] = Set("directions", "coordinatorNote", "deadline")
+
   /** "Leave out files that are in round(s)" (V95): other rounds of the round's contest, found there,
     * none of its previous rounds and none being distributed now
     * ([[RoundDistributionHandler.excludedRoundsError]], which the service and the job check again).
@@ -353,9 +364,9 @@ object EditRound {
       // any other edit, keeps the round's rule. The days and the contest's period checked by the controller
       // (EditRound.uploadWindowOf), only for a custom range: a hidden panel's day never refuses another choice
       "" -> tuple(
-        "directions" -> optional(text.verifying(detailLength)),
-        "coordinatorNote" -> optional(text.verifying(detailLength)),
-        "deadline" -> optional(text.verifying(deadlineValid)),
+        "directions" -> detailMapping,
+        "coordinatorNote" -> detailMapping,
+        "deadline" -> deadlineMapping,
         "detailsShown" -> boolean,
         "uploadRule" -> optional(text(maxLength = 16)),
         "uploadFirstDay" -> optional(text(maxLength = 32)),
@@ -466,6 +477,18 @@ object EditRound {
       })
   )
 
+  /** `form` as the cut list ranks it (RoundController.cutList): a rating the form refuses (Rating with the box empty or
+    * out of range, an unknown vote type, an older client's `rates` that is no rating) replaced by `ratesId`, the form
+    * bound again; else `form`. The cut ranks the previous rounds' files, whatever this round's rating. The options that
+    * depend on the rating (the worst mark, the criteria: a yes/no round takes neither) are left out of that binding,
+    * so they don't refuse it either (CodeRabbit on #286); they rank nothing. Only the cut list binds this: a save
+    * validates and shows the form as posted.
+    */
+  def withRating(form: Form[EditRound], ratesId: Int): Form[EditRound] =
+    if (!form.errors.exists(RatingChoice.isAnyRatingError)) form
+    else editRoundForm.bind(RatingChoice.replaced(form.data, ratesId)
+      .filterNot { case (key, _) => key == "worstMark" || key.startsWith("criteria[") })
+
   /** The category boxes as the form shows them: `form` with the boxes' values in `source` and
     * `excludeCategory`, its errors kept, and the choice under "More category options".
     */
@@ -514,7 +537,8 @@ object EditRound {
       // absent when no juror is chosen (round-form.js disables the select, which then sends nothing):
       // each file to all jurors, the only choice then
       "distribution" -> default(number, 0),
-      "rates" -> number,
+      // the vote type and a rating's highest rate (`voteType`, `maxRate`), or an older client's `rates`: the rates id
+      "" -> of(RatingChoice.required),
       "fileList" -> optional(text),
       "minMpx" -> text,
       "previousRound" -> seq(text),

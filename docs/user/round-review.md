@@ -1,14 +1,14 @@
-<a id="a-review"></a>
-# Reviewing a round's images
+<a id="a-review"></a><a id="reviewing-a-rounds-images"></a>
+# Reviewing a round's files
 
-A new round's files are found first and wait on the round's **review page**, so a wrong filter
-is caught before any juror gets a file. The page is step 2 of the round's setup: once the files
-are found, its heading says how many match ("12 files match (the contest has 340)") and **Distribute
+A new round's files are found first and wait on the round's **review page**, **Round files**
+(every link to it has that name), so a wrong filter is caught before any juror gets a file. The page is step 2 of the round's setup: once the files
+are found, its heading ("Round “name”: its files (before distribution)", or "Round N: …" for a round without a name) says how many match ("12 files match (the contest has 340)") and **Distribute
 to jurors** (which opens the jurors form, step 3) is its main button; while they are being found,
 or if none matches, that button is disabled and says why. The rounds list shows a round being set
-up as **Setting up – step 2 of 3: check files** (with **Check the files**) or **Setting up – step 3
+up as **Setting up – step 2 of 3: check the files** (with **Check the files**) or **Setting up – step 3
 of 3: choose jurors** (with **Distribute to jurors**) in place of Start; the round form, the
-round's statistics and its conflicts page show the same step with a link to it.
+round's statistics and its Disqualified files page show the same step with a link to it.
 
 The review page shows the round's files as the contest's files page does (tiles, pages, the place
 menu, the large view), with tabs for the files **In the round**, **Deleted on Commons** and
@@ -48,7 +48,7 @@ asked again.
 - **Distribute to jurors** opens the round's jurors form ([Choosing the jurors](round-jurors.md#a-round-jurors)).
   Until the round is distributed it is hidden from the jurors: they don't see it in their menus,
   its gallery or its large view.
-- To change the files, open **Edit the round**. While the round waits for review and has no votes,
+- To change the files, open **Edit round N** (the round form). While the round waits for review and has no votes,
   its filters (previous rounds, categories, regions, sizes, ...) can be changed and the main button
   is **Re-apply filters**: the round's files are found again. Files the filters chose before (also those
   **Distribute new files** added) that no longer pass are taken out, new matches are added, a top-N is chosen again from scratch (files you
@@ -72,7 +72,7 @@ asked again.
 
 - Once the round is distributed, the review page says so: its heading reads "its files (given
   out)", and a notice at the top has **Open the round's statistics**, where the voting is followed.
-  **Edit the round** is no longer on this page (the rounds list opens the round form).
+  **Edit round N** is no longer on this page (the rounds list opens the round form).
 - Once the round is distributed, its source and filters can still change: **Edit source and
   filters…** beside the round's source previews the change and applies it, see [Changing the files of
   a running round](round-files-running.md#a-edit-source). The page then shows the round's latest change of

@@ -4,7 +4,7 @@ import db.scalikejdbc.{Round, RoundCriterion, User}
 import play.api.i18n.Messages
 import scalikejdbc.{AutoSession, DBSession}
 import services.distribution.{RoundJobGate, RoundJobHold, RoundQuorum, SourcePreview}
-import services.jobs.{Job, JobError}
+import services.jobs.{Job, JobError, JobJdbc}
 
 /** Whether one of a round's settings can change now, and if not, why ([[RoundEditState]]). */
 sealed trait SettingLock {
@@ -74,6 +74,10 @@ object SettingLock {
   * @param hold           a job of its own holding the round, as the Rounds page shows it ([[RoundJobHold]]; on
   *                       demand). It locks nothing by itself: its job is active, so the round isn't being set up
   *                       ([[reapply]]), nor offered a change of its jurors per file
+  * @param criteriaOff    criteria turned off for new setups ([[services.CriteriaSwitch]]): no round's criteria are
+  *                       chosen or changed; a round that has some lists them read only
+  * @param ratesFacts     why its rating would be locked: the later rounds taking its files, its job, its files given out
+  *                       ([[RoundEditState.RatesFacts]]; on demand, read only when the rating is locked)
   */
 final case class RoundEditState(
     stored: Option[Round] = None,
@@ -86,7 +90,9 @@ final case class RoundEditState(
     halfApplied: Option[Job] = None,
     criterionIds: RoundEditState.OnDemand[Seq[Long]] = RoundEditState.OnDemand.now(Nil),
     scoreRuleRefusal: RoundEditState.OnDemand[Option[JobError]] = RoundEditState.OnDemand.now(None),
-    hold: RoundEditState.OnDemand[Option[RoundJobHold]] = RoundEditState.OnDemand.now(None)
+    hold: RoundEditState.OnDemand[Option[RoundJobHold]] = RoundEditState.OnDemand.now(None),
+    ratesFacts: RoundEditState.OnDemand[RoundEditState.RatesFacts] = RoundEditState.OnDemand.now(RoundEditState.RatesFacts()),
+    criteriaOff: Boolean = false
 ) {
   import RoundEditState._
   import SettingLock._
@@ -99,8 +105,11 @@ final case class RoundEditState(
     */
   def unratedRound: Boolean = stored.exists(!_.isRated) && !ratesEditable
 
-  /** A started rated round's stored criteria, listed read only. */
-  def lockedCriteria: Option[Seq[Long]] = startedCriteria
+  /** A rated round's stored criteria listed read only: a started round's, and with criteria turned off any round's. */
+  def lockedCriteria: Option[Seq[Long]] = if (criteriaOff && !isNew) Some(criterionIds.value) else startedCriteria
+
+  /** No criteria section on the form: criteria turned off, and the round has none (a new round has none). */
+  def criteriaHidden: Boolean = criteriaOff && (isNew || criterionIds.value.isEmpty)
 
   /** While a change to the round is half applied: "Leave out conflicts of interest" held at its stored value. */
   def coiHeld: Option[Boolean] = for (s <- stored; _ <- halfApplied) yield s.excludeCoi
@@ -108,9 +117,20 @@ final case class RoundEditState(
   /** Distributed: running or stopped after its first distribution ([[SourcePreview.editable]]). */
   def distributed: Boolean = stored.exists(SourcePreview.editable)
 
+  /** Being set up, in steps that each own their settings (docs/plans/2026-12-02-setup-wizard-steps.md D1): a new
+    * round, a round held in review (not distributed yet: its jurors form distributes it, also while that job runs), or
+    * one [[reapply]] takes (a list round whose creation's fill failed). Its form is step 1's, "Which files": the name,
+    * the track and what decides the files; the rating, the jurors and the texts for the jurors (directions, coordinator
+    * note, deadline) are the jurors form's, step 3. It ends exactly when the round leaves review, distributed (D4: then
+    * the full form).
+    */
+  def settingUp: Boolean = isNew || reapply || stored.exists(_.inReview)
+
   // ── the locks, a setting each (or a group of settings changed together) ─────────────────────────
 
-  /** The name, the track label, the directions, the coordinator note and the deadline: saved any time. */
+  /** The name, the track label, the directions, the coordinator note and the deadline: saved any time (the texts on
+    * the jurors form while the round is [[settingUp]]).
+    */
   def details: SettingLock = Editable
 
   /** The file source and everything that chooses the files: previous rounds and their vote filters, the cut, the
@@ -141,10 +161,24 @@ final case class RoundEditState(
     *    its files. A list round whose creation's fill failed is not in review: its jurors form shows no form (its
     *    creation's state instead), so no rating type. RoundEditStateLoadSpec pins this.
     */
-  def rates: SettingLock = if (isNew || ratesEditable) Editable else Locked(RatesLockedHelpKey)
+  def rates: SettingLock =
+    if (isNew || ratesEditable) Editable
+    else ratesReason(stored, ratesFacts.value) match { case (key, args) => Locked(key, args) }
 
-  /** A rated round's criteria: locked once it is started. */
-  def criteria: SettingLock = if (startedCriteria.isDefined) Locked(CriteriaLockedKey) else Editable
+  /** The vote type alone (the highest rate following [[rates]]): [[rates]]'s lock; else, with criteria turned off, held
+    * at Rating for a rated round that has criteria (the maintainer's decision of 2026-12-01: its criteria can't be
+    * dropped by mistake, as none could be chosen again).
+    */
+  def voteType: SettingLock =
+    if (!rates.editable) rates
+    else if (criteriaOff && stored.exists(_.isRated) && criterionIds.value.nonEmpty) Locked(VoteTypeCriteriaKey)
+    else Editable
+
+  /** A rated round's criteria: locked with criteria turned off, and once it is started. */
+  def criteria: SettingLock =
+    if (criteriaOff) Locked(CriteriaOffKey)
+    else if (startedCriteria.isDefined) Locked(CriteriaLockedKey)
+    else Editable
 
   /** The file score (V90): refused while a change to a round taking its files is half applied. Its reason is the save's
     * refusal ([[RoundJobGate.ScoreRuleKey]], "Nothing was saved: …") as a state: [[RoundEditState.ScoreRuleLockedKey]],
@@ -171,7 +205,9 @@ final case class RoundEditState(
   def jurorsPerFile: SettingLock = quorumChange match {
     case Some(true)  => Elsewhere(QuorumChangeKey)
     case Some(false) => Locked(OwnVotesKey)
-    case None        => Locked(QuorumLockedKey)
+    // not changeable here: a new round or one being set up, it is chosen on the jurors form with the jurors (its own reason, the
+    // maintainer, 2026-12-02); distributed, no "Change…" now (a later round takes its files, a change half applied…)
+    case None        => Locked(if (stored.forall(_.inReview)) QuorumSetupKey else QuorumLockedKey)
   }
 
   /** The reason under the form's jurors per file, if any: [[jurorsPerFile]]'s, but for an admin who is a juror of the
@@ -201,11 +237,23 @@ object RoundEditState {
   val FiltersSourceEditKey = "round.filters.locked.source.edit"
   val FiltersSourceNoteKey = "round.filters.locked.source.note"
   val UploadLockedKey = "round.upload.locked"
-  val RatesLockedHelpKey = "round.rates.locked.help"
+  /** The rating's lock, one reason per state (the maintainer's decision of 2026-12-01, docs/plans/2026-12-01-rating-lock-
+    * new-rounds.md): the first that holds ([[ratesReason]]).
+    */
+  val RatesLockedDistributedKey = "round.rates.locked.distributed"
+  val RatesLockedTakenKey = "round.rates.locked.taken"
+  val RatesLockedJobKey = "round.rates.locked.job"
+  val RatesLockedGivenKey = "round.rates.locked.given"
+  val RatesLockedSetupKey = "round.rates.locked.setup"
+  val RatesLockedKeys: Seq[String] =
+    Seq(RatesLockedDistributedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedGivenKey, RatesLockedSetupKey)
   val CriteriaLockedKey = "criteria.locked"
+  val CriteriaOffKey = "criteria.off"
+  val VoteTypeCriteriaKey = "round.vote.type.locked.criteria"
   val WorstMarkKey: String = EditRound.WorstMarkRatedOnly
   val CoiLockedKey = "round.half.applied.coi.locked"
   val QuorumLockedKey = "round.distribution.locked"
+  val QuorumSetupKey = "round.distribution.locked.setup"
   val QuorumChangeKey = "round.distribution.change"
   val OwnVotesKey = "round.own.votes.changes"
   /** The file score's reason as a state, not the save's refusal (its arguments: the round's number, the taking
@@ -213,9 +261,57 @@ object RoundEditState {
     */
   val ScoreRuleLockedKey: String = RoundJobGate.ScoreRuleKey + ".locked"
 
+  /** Why a round's rating would be locked, beyond its stored state: the lowest number of a later round taking its files,
+    * a job of the round queued or running, its files given out to jurors (a vote row: an unfinished distribution).
+    */
+  final case class RatesFacts(takenBy: Option[Long] = None, jobActive: Boolean = false, given: Boolean = false)
+
+  /** The facts of `roundId`, read in `session` (a save's under the round's lock, or a page's plain reads). */
+  def ratesFacts(roundId: Long, rounds: Seq[Round])(implicit session: DBSession): RatesFacts =
+    RatesFacts(
+      takenBy = rounds.filter(r => !r.id.contains(roundId) && r.deletedAt.isEmpty && r.previousIds.contains(roundId))
+        .map(_.number).minOption,
+      jobActive = JobJdbc.activeByDedupeKey(services.distribution.RoundDistributionHandler.dedupeKey(roundId)).isDefined,
+      given = db.scalikejdbc.RoundImageJdbc.hasVotes(roundId))
+
+  /** Why a locked rating can't change: the first that holds (the maintainer's decision of 2026-12-01) of
+    *  1. distributed (not `distributing`: running, stopped, or later), even before any vote;
+    *  1. a later round takes its files (the lowest such round's number);
+    *  1. a job of the round queued or running;
+    *  1. its files given out by a distribution that didn't finish;
+    *  1. else: its files not found yet (a setup that failed or was cancelled).
+    * The lock's rule itself is [[RoundEditState.ratesEditable]]'s (and the jurors form's and the saves'), unchanged.
+    */
+  def ratesReason(stored: Option[Round], facts: RatesFacts): (String, Seq[String]) =
+    if (stored.exists(!_.distributing)) RatesLockedDistributedKey -> Nil
+    else facts.takenBy match {
+      case Some(number)          => RatesLockedTakenKey -> Seq(number.toString)
+      case None if facts.jobActive => RatesLockedJobKey -> Nil
+      case None if facts.given   => RatesLockedGivenKey -> Nil
+      case None                  => RatesLockedSetupKey -> Nil
+    }
+
+  /** [[ratesReason]] of a stored round, its facts read in `session`. */
+  def ratesLockReason(stored: Round, rounds: Seq[Round])(implicit session: DBSession): (String, Seq[String]) =
+    ratesReason(Some(stored), ratesFacts(stored.getId, rounds))
+
+  /** A refusal's text: the rating's (`round.rates.locked`, "{0} Nothing was saved.") with its reason (the reason's key and
+    * arguments in `args`, translated here); any other key with its arguments as they are.
+    */
+  def refusalText(key: String, args: Seq[Any])(implicit messages: Messages): String =
+    messages(key, refusalArgs(key, args): _*)
+
+  /** A refusal's arguments as its text takes them: the rating's reason (its key and arguments) translated
+    * ([[refusalText]]); any other refusal's as they are.
+    */
+  def refusalArgs(key: String, args: Seq[Any])(implicit messages: Messages): Seq[Any] =
+    if (key == RoundController.RatesLockedKey && args.nonEmpty) Seq(messages(args.head.toString, args.tail: _*))
+    else args
+
   /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, FiltersSourceEditKey, FiltersSourceNoteKey, UploadLockedKey,
-    RatesLockedHelpKey, CriteriaLockedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumChangeKey, OwnVotesKey,
+    RatesLockedDistributedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedGivenKey, RatesLockedSetupKey,
+    CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey, OwnVotesKey,
     ScoreRuleLockedKey)
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection
@@ -225,8 +321,10 @@ object RoundEditState {
     *
     * @param rounds         the round's contest's rounds (the later rounds taking its files)
     * @param storedCriteria the round's stored criteria, if already read
+    * @param criteriaEnabled criteria offered ([[services.CriteriaSwitch]]); off: [[criteriaOff]]
     */
-  def load(user: User, stored: Round, rounds: Seq[Round], storedCriteria: Option[Seq[Long]] = None): RoundEditState = {
+  def load(user: User, stored: Round, rounds: Seq[Round], storedCriteria: Option[Seq[Long]] = None,
+      criteriaEnabled: Boolean): RoundEditState = {
     implicit val session: DBSession = AutoSession
     val id = stored.getId
     val criterionIds = OnDemand(if (stored.isRated) storedCriteria.getOrElse(RoundCriterion.idsOf(id)) else Nil)
@@ -241,9 +339,17 @@ object RoundEditState {
       halfApplied = RoundJobGate.halfApplied(id),
       criterionIds = criterionIds,
       scoreRuleRefusal = OnDemand(RoundJobGate.scoreRuleRefusal(stored, rounds)),
-      hold = OnDemand(RoundJobHold.of(Seq(stored), Map.empty[Long, Job]).get(id))
+      hold = OnDemand(RoundJobHold.of(Seq(stored), Map.empty[Long, Job]).get(id)),
+      ratesFacts = OnDemand(ratesFacts(id, rounds)),
+      criteriaOff = !criteriaEnabled
     )
   }
+
+  /** With criteria turned off, a rated round that has criteria keeps Rating as its vote type ([[voteType]]): a save, a
+    * re-apply or Distribute ignores another vote type posted for it (its highest rate may still change).
+    */
+  def voteTypeHeld(stored: Round, criteriaEnabled: Boolean): Boolean =
+    !criteriaEnabled && stored.isRated && stored.hasCriteria
 
   /** Whether a save may change the stored round's rating type (#184): being set up, no later round taking its files.
     * The form's [[RoundEditState.ratesEditable]], read for one save, before its transaction (plain reads).

@@ -8,7 +8,7 @@
     'name', 'trackLabel', 'directions', 'coordinatorNote', 'deadline', 'sourceMode', 'sourceFileList', 'previousRound', 'excludeRounds', 'minJurors', 'rejectionFilter',
     'topBinaryOrder', 'mediaType', 'categoryCombine', 'source', 'excludeCategory', 'regions',
     'monumentIds', 'minMpx', 'minSize', 'specialNomination', 'excludeCoi', 'fileList', 'jurors',
-    'distribution', 'rates', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting',
+    'distribution', 'voteType', 'maxRate', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting',
     // R6a: "Also add these files to the contest's files" beside File list and Add extra files, and the CSV
     // file: choosing one marks the form changed, but a file can't be restored (only its name is kept, and
     // the restored form shows its data-round-draft-file-again hint: choose the file again)
@@ -21,6 +21,9 @@
     // page, which echoes it itself, and a later page must not carry the override over unasked
     'uploadRule', 'uploadFirstDay', 'uploadLastDay', 'uploadSaveAnyway'
   ];
+  // Fields not sent while disabled (round-form.js disables the highest rate for a vote type other than
+  // Rating): no change of theirs counts then, so going back from Rating drops a value typed there.
+  var ignoredWhileDisabled = ['maxRate'];
   var neverRestored = ['uploadSaveAnyway', 'listToContestConfirmed', 'categoryToContestConfirmed', 'extrasToContestConfirmed'];
   var cutFields = ['topImages', 'minAvgRate', 'cutKeep', 'cutHeldRate'];
 
@@ -158,6 +161,10 @@
     if (cutBox) original.cut = cutValues(form);
 
     function collect(name) {
+      if (ignoredWhileDisabled.includes(name) && groups[name].every(function (el) { return el.disabled; })) {
+        delete changes[name];
+        return;
+      }
       var before = original[name];
       var after = name === 'cut' ? cutValues(form) : valuesOf(groups[name]);
       // A file the draft had stays in it, with its hint, until one is chosen again (or Reset or Cancel).
@@ -244,15 +251,32 @@
       persist();
     }
 
+    // Until the admin touches the form (a pointer, a key, or a change of their own in it), a change a script announces
+    // (the cut list loaded in place, a Tom Select starting, a suggestion's field normalised) is the page settling, not
+    // an edit: the field's value as it now stands becomes its original, so an untouched form never asks before leaving
+    // (the maintainer, 2026-12-02). After that, a script's change counts as the admin's (a source left clears its category).
+    var touched = false;
+    // any pointer or key in the form (no script of the page makes these)
+    function touch() { touched = true; }
+    form.addEventListener('pointerdown', touch, true);
+    form.addEventListener('keydown', touch, true);
+
     function changed(event) {
       var name = nameOf(event.target);
       if (cutFields.includes(name)) name = 'cut';
       if (!original[name]) return;
+      if (event.isTrusted) touched = true;
+      else if (!touched) {
+        original[name] = name === 'cut' ? cutValues(form) : valuesOf(groups[name]);
+        return;
+      }
       skipUnload = false;
       collect(name);
       if (isFile(name) && valuesOf(groups[name]).length) fileAgain(name, false);
       // Changing the jurors can change the distribution select at the same time.
       if (name === 'jurors' && original.distribution) collect('distribution');
+      // Changing the vote type can disable or enable the highest rate.
+      if (name === 'voteType' && original.maxRate) collect('maxRate');
       persist();
     }
     form.addEventListener('input', changed);
@@ -282,6 +306,16 @@
       });
     }
 
+    // Leaving with unsaved edits, past the browser's "Leave site?" (a reload, a link, the address bar): the admin chose
+    // to leave them, so the stored draft goes too, as the question says (the maintainer, 2026-12-02: the edits came back
+    // after "Leave"), and the form opened again starts from its saved values. Not for a save under way (its receipt
+    // clears the draft). A page the browser keeps in its back/forward cache still has the edits in its fields: coming
+    // back to it with Back saves them as the draft again (pageshow, below).
+    win.addEventListener('pagehide', function () {
+      if (submitted || skipUnload || !warning) return;
+      write(win, key, null);
+    });
+
     win.addEventListener('pageshow', function (event) {
       if (!event.persisted) return;
       skipUnload = false;
@@ -293,6 +327,9 @@
         if (!resolves) win.location.reload();
       } else if (resolves && savedLocally) {
         skipUnload = true;
+      } else if (!submitted && Object.keys(changes).length) {
+        // back from the cache after leaving with edits (pagehide dropped the stored draft): the fields still have them
+        persist();
       }
     });
   }

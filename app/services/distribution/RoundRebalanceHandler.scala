@@ -263,10 +263,10 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     if (isQuorum(job)) quorumEnd(job, ctx, cancelled = true)
     else if (fromOf(job).isDefined) reassignEnd(job, ctx, cancelled = true) else end(job, ctx, cancelled = true)
 
-  /** Releases the round if the job froze it; on Cancel, a juror the job started who wasn't
-    * active before is stopped again, only if it gave them nothing: a juror holding files the job
-    * gave stays started, so no file it moved sits with a stopped juror (to give them the rest:
-    * Stop, then "Start and give a fair share…"). The round first, then round_user, as the "stop" step.
+  /** Releases the round if the job froze it; on Cancel, a juror the job resumed who wasn't
+    * active before is paused again, only if it gave them nothing: a juror holding files the job
+    * gave stays resumed, so no file it moved sits with a paused juror (to give them the rest:
+    * Pause, then "Resume and give a fair share…"). The round first, then round_user, as the "stop" step.
     */
   private def end(job: Job, ctx: StepContext, cancelled: Boolean): JsObject = {
     implicit val session: DBSession = ctx.session
@@ -1485,7 +1485,7 @@ object RoundRebalanceHandler {
     * or stop saved meanwhile changes the saved flag ([[Round.setActiveOutcome]], F11), and [[Round.release]]
     * restores it; while it is 0 the round isn't open to its jurors (no `round_paused`, [[Round.pausedCond]]: they
     * keep `round_closed`).
-    * The stat table's "Add juror…" and "Start and give a fair share…" are offered exactly when this
+    * The stat table's "Add juror…" and "Resume and give a fair share…" are offered exactly when this
     * and [[BusyKey]] don't refuse ([[addOffered]]).
     */
   def roundRefusal(round: Round, run: RoundRun, frozenByUs: Boolean)(implicit session: DBSession): Option[JobError] = {
@@ -1501,7 +1501,7 @@ object RoundRebalanceHandler {
   def contestRetired(contestId: Long)(implicit session: DBSession): Boolean =
     sql"SELECT retired_at IS NOT NULL FROM contest_jury WHERE id = $contestId".map(_.boolean(1)).single().getOrElse(false)
 
-  /** Whether the round statistics offer "Add juror…" and a stopped juror's "Start and give a fair
+  /** Whether the round statistics offer "Add juror…" and a paused juror's "Resume and give a fair
     * share…": exactly when the add page and its POST would take a juror into this round now, as far
     * as the round decides ([[roundRefusal]], from the round as read, and no job holding its key,
     * [[BusyKey]]); plain reads. A round held in review isn't offered (its jurors are chosen on the

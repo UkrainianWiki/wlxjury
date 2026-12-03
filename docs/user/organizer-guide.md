@@ -3,7 +3,7 @@
 This guide is for the organizers of a Wiki Loves Monuments, Wiki Loves Earth or similar photo
 contest in WLX Jury: the members of the contest's organizing team who help follow the voting. As
 an organizer you read the statistics of every round, the results of all jurors, the file list, the
-CSV, the contest's files and the conflicts page, and you may comment on the files of an open
+CSV, the contest's files and the rounds' Disqualified files pages, and you may comment on the files of an open
 round. You change nothing else: the contest's admins set it up and run the judging, as the [admin
 guide](admin-guide.md) explains. Admins see everything in this guide too.
 
@@ -60,10 +60,10 @@ Now on [Results](results.md), [Scores and the worst mark](scoring.md), [The cont
 
 ## Conflicts of interest
 
-Now on [Conflicts of interest](conflicts.md):
+Now on [Conflicts of interest and disqualified files](conflicts.md):
 
 - <a id="o-conflicts"></a><a id="what-a-conflict-of-interest-is"></a>[What a conflict of interest is](conflicts.md#o-conflicts)
-- <a id="o-conflicts-page"></a><a id="the-conflicts-page"></a>[The conflicts page](conflicts.md#o-conflicts-page)
+- <a id="o-conflicts-page"></a><a id="the-conflicts-page"></a>[The Disqualified files page](conflicts.md#o-conflicts-page)
 
 ## Pages for everyone
 

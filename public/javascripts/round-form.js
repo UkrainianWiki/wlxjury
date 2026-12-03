@@ -8,9 +8,15 @@
 //   chosen;
 // - the conflicts of interest's confirmation, when saving a round with the box ticked would
 //   take files out of it (data-coi-round-files, data-coi-confirm);
+// - the rating's highest rate (#maxRate, its row #maxRate_field), shown and sent for the vote type
+//   Rating only (#voteType "rated"); without scripts it is always shown (the server ignores it then); a
+//   locked one (read only) is left to post its value, its row hidden for another vote type; its
+//   prefill (data-prefill, 5 or the chosen previous rounds' largest rated highest rate) put in an
+//   empty box when Rating is chosen, and an untouched prefill (data-prefilled, never a typed value)
+//   following the previous rounds chosen (data-previous-max: the contest's rated rounds' highest rates);
 // - a new round's criteria (#round-criteria), hidden and disabled (so not sent) for a yes/no
-//   or comments-only rating (#rates 1 or 0); an existing round's rating is fixed (its select
-//   disabled), and its criteria stay as they are; an existing yes/no or comments-only round's
+//   or comments-only vote type (#voteType "binary" or "comments"); an existing round's rating is
+//   fixed (its select disabled), and its criteria stay as they are; an existing yes/no or comments-only round's
 //   page has neither the criteria nor the worst mark (editRound.scala.html); its selects start
 //   small: the chosen ones, each with a remove button, and "Add criteria" / "Add another
 //   criterion" (initCriteriaSlots);
@@ -128,17 +134,81 @@
     });
   }
 
-  /** Shows a new round's criteria for a rated rating only; disabled selects aren't sent. */
-  function initCriteria(doc) {
-    var rates = doc.getElementById('rates');
-    var box = doc.getElementById('round-criteria');
-    if (!rates || !box || rates.disabled) return;
+  /** Whether the vote type (#voteType, a select or a new round's hidden field) is a rating. */
+  function isRated(voteType) {
+    return voteType.value === 'rated';
+  }
+
+  /** The previous rounds' highest rates (data-previous-max: a JSON object, round id to its highest
+    * rate, for the contest's rated rounds), or none. */
+  function previousMaxes(max) {
+    try {
+      var map = JSON.parse(max.getAttribute('data-previous-max') || '{}');
+      return map && typeof map === 'object' ? map : {};
+    } catch (e) {
+      return {};
+    }
+  }
+
+  /** Shows the highest rate for the vote type Rating only; hidden, it is disabled (not sent), unless
+    * read only (a locked rating, whose value is posted as it is). Its prefill (the maintainer's
+    * decisions of 2026-12-01): an empty box gets it when Rating is chosen; a prefill not touched since
+    * (no input in the box) follows the previous rounds chosen: the default (data-default-max, 5) or
+    * their largest rated highest rate. Without the previous rounds' select (the jurors form) the
+    * page's own prefill (data-prefill) stays. */
+  function initMaxRate(doc) {
+    var voteType = doc.getElementById('voteType');
+    var max = doc.getElementById('maxRate');
+    var row = doc.getElementById('maxRate_field');
+    if (!voteType || !max || !row) return;
+    var previous = doc.getElementById('previousRound');
+    var maxes = previousMaxes(max);
+    var fallback = max.getAttribute('data-prefill') || '';
+    // the box holds the page's prefill, untouched (not a value typed, nor one a draft restored)
+    var untouched = max.hasAttribute('data-prefilled') && fallback !== '' && max.value === fallback;
+
+    function prefill() {
+      if (!previous || !max.hasAttribute('data-previous-max')) return fallback;
+      var value = Number(max.getAttribute('data-default-max')) || 5;
+      Array.prototype.forEach.call(previous.selectedOptions || [], function (option) {
+        var m = Number(maxes[option.value]);
+        if (m > value) value = m;
+      });
+      return String(value);
+    }
+
     function update() {
-      var rated = Number(rates.value) > 1;
+      var rated = isRated(voteType);
+      row.hidden = !rated;
+      if (!max.readOnly) max.disabled = !rated;
+      // not into a refused box (aria-invalid: empty, or a value the browser blanked), shown as posted
+      if (rated && !max.readOnly && max.value === '' && max.getAttribute('aria-invalid') !== 'true' && prefill() !== '') {
+        max.value = prefill();
+        untouched = true;
+      }
+    }
+    max.addEventListener('input', function () { untouched = false; });
+    if (previous && !max.readOnly) previous.addEventListener('change', function () {
+      if (untouched) max.value = prefill();
+    });
+    // the previous rounds as they are now: a draft (round-form-draft.js, which runs first) may have restored others
+    // than the page's, without drafting the box that follows them (CodeRabbit on #286); a typed or restored box stays
+    if (untouched && !max.readOnly && previous && prefill() !== '') max.value = prefill();
+    if (!voteType.disabled) voteType.addEventListener('change', update);
+    update();
+  }
+
+  /** Shows a new round's criteria for a rated vote type only; disabled selects aren't sent. */
+  function initCriteria(doc) {
+    var voteType = doc.getElementById('voteType');
+    var box = doc.getElementById('round-criteria');
+    if (!voteType || !box || voteType.disabled) return;
+    function update() {
+      var rated = isRated(voteType);
       box.hidden = !rated;
       Array.prototype.forEach.call(box.querySelectorAll('select'), function (s) { s.disabled = !rated; });
     }
-    rates.addEventListener('change', update);
+    voteType.addEventListener('change', update);
     update();
   }
 
@@ -216,20 +286,24 @@
   /** Shows the worst mark's checkbox for a rated rating without criteria only (a criteria round's
     * votes are per criterion, and the server refuses the option there); disabled inputs aren't
     * sent, so a yes/no, comments-only or criteria round gets none. An existing round's rating is
-    * fixed. */
+    * fixed. A round's criteria listed read only (#round-criteria-list: started, or criteria turned
+    * off) count as chosen; with no criteria section at all (criteria turned off, the round has none)
+    * the rating alone decides. */
   function initWorstMark(doc) {
-    var rates = doc.getElementById('rates');
+    var voteType = doc.getElementById('voteType');
     var box = doc.getElementById('round-worst-mark');
-    if (!rates || !box) return;
+    if (!voteType || !box) return;
     var criteria = doc.querySelectorAll('#round-criteria select');
+    var listed = doc.querySelector('#round-criteria-list li') !== null;
     function update() {
-      var withCriteria = Array.prototype.some.call(criteria, function (s) { return !s.disabled && s.value !== ''; });
-      var shown = Number(rates.value) > 1 && !withCriteria;
+      var withCriteria = listed ||
+        Array.prototype.some.call(criteria, function (s) { return !s.disabled && s.value !== ''; });
+      var shown = isRated(voteType) && !withCriteria;
       box.hidden = !shown;
       Array.prototype.forEach.call(box.querySelectorAll('input'), function (i) { i.disabled = !shown; });
     }
     Array.prototype.forEach.call(criteria, function (s) { s.addEventListener('change', update); });
-    if (!rates.disabled) rates.addEventListener('change', update);
+    if (!voteType.disabled) voteType.addEventListener('change', update);
     update();
   }
 
@@ -249,10 +323,15 @@
   function initLazyParts() {
     $('#collapseJurors').one('show.bs.collapse', function () {
       var el = $('#round-stat-table');
-      // signed out (401) or denied (403): a short message, not the page that says so
-      if (el.length) el.load(el.data('src'), function (response, status, xhr) {
-        if (xhr.status === 401 || xhr.status === 403) el.text(el.data('error'));
-      });
+      // parsed apart from the page (jQuery.parseHTML: a detached element), then inserted: the panel is inside the
+      // round form, and an HTML parser drops a form inside a form, which left the juror's pause and resume buttons
+      // submitting the round form; inserted as nodes, they post their own forms (to setRoundUser, back to this form).
+      // Signed out (401) or denied (403): a short message, not the page that says so
+      if (el.length) $.get(el.data('src'))
+        .done(function (html) { el.empty().append($.parseHTML(html)); })
+        .fail(function (xhr) {
+          if (xhr.status === 401 || xhr.status === 403) el.text(el.data('error'));
+        });
     });
     $('#count-new-files').on('click', function () {
       var b = $(this).prop('disabled', true);
@@ -290,6 +369,7 @@
     $('#jurors').change(jurorsChanged(t.distribution || {}));
     initCoiConfirm(doc);
     initCriteriaSlots(doc);
+    initMaxRate(doc);
     initCriteria(doc);
     initWorstMark(doc);
     initScoreRuleWarning(doc);

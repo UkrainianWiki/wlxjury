@@ -107,7 +107,11 @@ list's count of files that can be taken (it exists); Category within contest fil
 its count needs the category's files from Commons. The review and rounds pages show every round's
 source, a list's with its counts (the rounds page's Images column has every round's); a round from
 before sources were recorded shows the source its settings establish (previous rounds, a category it
-takes files from) or "not recorded", with no backfill.
+takes files from) or "not recorded", with no backfill. *Changed by the maintainer, 2026-12-03:* "not recorded" read
+oddly on many older rounds; such a round (no previous rounds, no including category) now shows "all contest files",
+the only other source before V117, and its form and source edit start from it (`RoundSourceSnapshot.legacyMode`).
+Still no backfill. A source preview made before that change on such a round reads as out of date once (its settings
+hash had no source mode), so it is previewed again.
 
 **Accept when:** in a 340-file contest, a 12-file list selects exactly its 12 resolvable, eligible files. Empty, missing or unchecked inputs cannot open a round accidentally. Count, preview and fill use the same selection rules. Previous-round, category and legacy examples produce their expected sets. Duplicate submissions and retries produce one round and no duplicate assignments.
 

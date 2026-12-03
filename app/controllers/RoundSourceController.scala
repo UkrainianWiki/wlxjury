@@ -64,6 +64,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         val last = math.max(1, (count + Pager.pageSize - 1) / Pager.pageSize)
         val pager = Pager(math.min(math.max(1, page), last), count)
         val lines = RoundSourceSnapshot.linesPage(id, filter, pager.pageSize, pager.offset)
+        // All lines' count on its tab (the maintainer, 2026-12-02: without it, a page of lines read as the whole list)
+        val total = if (filter == RoundSourceSnapshot.Show.All) count else RoundSourceSnapshot.lineCount(id, RoundSourceSnapshot.Show.All)
         // the round's current version, or the version it shows while a newer Commons category reading isn't done
         // (R6b, decided 2026-11-30), or the proposed one itself (never current)
         val summary =
@@ -73,7 +75,7 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
             // a retained or older version: its own mode and counts (its Commons category title and help kept)
             .orElse(RoundSourceSnapshot.summaryOf(id, own = true))
         Secured.switchingContest(sessionUser, user)(
-          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob)))
+          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob, total)))
     }
   })
 
@@ -117,6 +119,11 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
     rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
     Round.findById(roundId).flatMap(visibleRound(sessionUser, _)) match {
       case None => notFound(sessionUser)
+      // its files being searched (a fill or a re-apply running): the export would hold the files of before, or none;
+      // refused until the search ends (the maintainer, 2026-12-02; the review page offers no link then)
+      case Some((round, user)) if services.distribution.RoundStartBlock.of(round).contains(services.distribution.RoundStartBlock.Selecting) =>
+        Conflict(views.html.errorPage(Some(user), "error.title", RoundSourceController.EntriesSearchingKey)(
+          request2Messages(request), request))
       case Some((round, _)) =>
         val source = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
         // the version the round shows: its last one read while a newer Commons category reading isn't (R6b)
@@ -143,6 +150,9 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
 }
 
 object RoundSourceController {
+
+  /** The files' CSV asked for while the round's files are being searched ([[entries]]). */
+  val EntriesSearchingKey = "round.entries.searching"
 
   /** The line report's header (R6a), in English as the other exports' are. */
   val ReportHeader: Seq[String] =

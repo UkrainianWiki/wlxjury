@@ -119,7 +119,7 @@ describe("cut-list", () => {
         for (const name of ["previousRound[]", "regions[]", "source", "excludeCategory", "categoryCombine", "mediaType",
             "minSize", "minMpx", "excludeRounds[]", "excludeCoi", "minJurors", "rejectionFilter", "rejectedBy", "rejectedMode",
             "topBinaryOrder", "monumentIds", "specialNomination"]) expect(ranks({ name })).toBe(true);
-        for (const name of ["topImages", "cutKeep", "name", "jurors[]", "distribution", "rates", "trackLabel"])
+        for (const name of ["topImages", "cutKeep", "name", "jurors[]", "distribution", "rates", "voteType", "maxRate", "trackLabel"])
             expect(ranks({ name })).toBe(false);
         expect(RANKING_FIELDS).not.toContain("topImages");
         expect(hasPrevious("previousRound%5B%5D=3&a=1")).toBe(true);
@@ -625,5 +625,198 @@ describe("cut-list", () => {
         const fetch = jest.fn();
         expect(create(document, { fetch })).toBeNull();
         expect(fetch).not.toHaveBeenCalled();
+    });
+});
+
+// The cut's control as a single-choice Tom Select (the build the pages load, tom-select.complete): made
+// after the first load and after each reload, the old one destroyed; its list in its own wrapper, below
+// the field, every cut listed; the native select kept as the form's field.
+describe("cut-list: the cut's control as a Tom Select", () => {
+    const LABELLED = (count, opts = {}) => {
+        const many = opts.many ? Array.from({ length: opts.many }, (_, i) =>
+            `<option value="${i + 20}">top ${i + 20} · score ≥ ${(5 - i / 100).toFixed(2)}</option>`).join("") : "";
+        return `<div data-cut-announce="Cuts available: ${count}" data-cut-count="${count}">
+          <label for="topImages"><span>Number of top files from the previous rounds</span></label>
+          <select class="form-select${opts.invalid ? " is-invalid" : ""}" id="topImages" name="topImages"${opts.required ? " required" : ""}
+            aria-describedby="topImages_help${opts.invalid ? " topImages_error_0" : ""}"${opts.invalid ? ' aria-invalid="true"' : ""}>
+            ${opts.placeholder !== undefined ? `<option value="${opts.placeholder}" selected>Choose N from the list</option>` : ""}
+            <option value="">No top N</option>
+            <option value="4" data-cut-href="/byrate/round/2/user/0/page/1?sort=rate&amp;cut=4#cut">top 4 · score ≥ 8</option>
+            ${opts.placeholder === "9" ? "" : '<option value="9">top 9 · score ≥ 7</option>'}${many}
+          </select>
+          <div id="topImages_help">The cuts that don't split a tie.</div>
+          ${opts.invalid ? '<div class="invalid-feedback" id="topImages_error_0">Choose a cut from the list.</div>' : ""}
+          <a id="top-n-cut-link" href="#" hidden>Show this cut in the ratings</a>
+          ${opts.extra || ""}
+        </div>`;
+    };
+    const ts = () => document.getElementById("topImages").tomselect;
+    const posted = () => new FormData(document.getElementById("round-form")).getAll("topImages");
+
+    beforeAll(() => {
+        window.wlxSelectLabels = require("../public/javascripts/select-labels");
+        window.TomSelect = require("tom-select/dist/js/tom-select.complete.js");
+    });
+    afterAll(() => {
+        delete window.TomSelect;
+        delete window.wlxSelectLabels;
+    });
+
+    test("made after the first load and again after a reload, the old one destroyed; every cut listed in order", async () => {
+        page({ prev: "1" });
+        const { fetch, calls } = deferredFetch();
+        const list = create(document, { fetch });
+        calls[0].resolve(html(LABELLED(2)));
+        await flush();
+        await flush();
+        const first = ts();
+        expect(first).toBeTruthy();
+        expect(first.wrapper.classList.contains("wlx-cut-select")).toBe(true);
+        // the list hangs in the field's own wrapper (opens below it), not from the page's body
+        expect(first.wrapper.contains(first.dropdown)).toBe(true);
+        expect(first.getValue()).toBe("");
+        const destroyed = jest.fn();
+        first.on("destroy", destroyed);
+
+        list.load();
+        calls[1].resolve(html(LABELLED(103, { many: 100 })));
+        await flush();
+        await flush();
+        expect(destroyed).toHaveBeenCalledTimes(1);
+        expect(ts()).not.toBe(first);
+        expect(document.querySelectorAll(".ts-wrapper")).toHaveLength(1);
+        ts().refreshOptions(false);
+        const shown = Array.from(ts().dropdown_content.querySelectorAll(".option")).map(o => o.getAttribute("data-value"));
+        expect(shown).toHaveLength(103);
+        expect(shown.slice(0, 4)).toEqual(["", "4", "9", "20"]);
+        // searched by typing, in the server's order
+        expect(ts().search("score ≥ 4.9").items.map(i => i.id)).toEqual(Array.from({ length: 10 }, (_, i) => String(i + 21)));
+        expect(status()).toBe("Cuts available: 103");
+    });
+
+    test("a page that came with the control has it made as the script starts", () => {
+        page({ prev: "1", loaded: true, box: LABELLED(2) });
+        create(document, { fetch: jest.fn() });
+        expect(ts()).toBeTruthy();
+    });
+
+    test("the chosen cut posts, the link follows it; emptied, the control shows No top N again", async () => {
+        page({ prev: "1" });
+        const { fetch, calls } = deferredFetch();
+        create(document, { fetch });
+        calls[0].resolve(html(LABELLED(2)));
+        await flush();
+        await flush();
+        const link = document.getElementById("top-n-cut-link");
+        const changed = jest.fn();
+        document.getElementById("round-form").addEventListener("change", e => changed(e.target.id));
+        ts().setValue("4");
+        expect(changed).toHaveBeenCalledWith("topImages");
+        expect(posted()).toEqual(["4"]);
+        expect([link.hidden, link.getAttribute("href")]).toEqual([false, "/byrate/round/2/user/0/page/1?sort=rate&cut=4#cut"]);
+        ts().setValue("9");
+        expect(posted()).toEqual(["9"]);
+        expect(link.hidden).toBe(true);
+        ts().clear();
+        expect(ts().items).toEqual([""]);
+        expect(posted()).toEqual([""]);
+    });
+
+    test("a cut picked in the control while a list loads is put back into the new list's control", async () => {
+        page({ prev: "1", loaded: true, box: LABELLED(2) });
+        const { fetch, calls } = deferredFetch();
+        const list = create(document, { fetch });
+        list.load();
+        ts().setValue("9");
+        calls[0].resolve(html(LABELLED(3)));
+        await flush();
+        await flush();
+        expect(fetch).toHaveBeenCalledTimes(1);
+        expect(ts().getValue()).toBe("9");
+        expect(posted()).toEqual(["9"]);
+    });
+
+    test("a cut the new list lacks: asked again, the control made meanwhile and after", async () => {
+        page({ prev: "1", loaded: true, box: LABELLED(2) });
+        const { fetch, calls } = deferredFetch();
+        const list = create(document, { fetch });
+        list.load();
+        ts().setValue("9");
+        const without9 = `<div data-cut-announce="Cuts available: 1"><select id="topImages" name="topImages">
+          <option value="">No top N</option><option value="4">top 4</option></select></div>`;
+        calls[0].resolve(html(without9));
+        await flush();
+        await flush();
+        expect(fetch).toHaveBeenCalledTimes(2);
+        expect(ts()).toBeTruthy();
+        calls[1].resolve(html(LABELLED(2, { placeholder: "9" })));
+        await flush();
+        await flush();
+        // a held N's placeholder posts the N: the control's choice until another is picked
+        expect(ts().getValue()).toBe("9");
+        expect(ts().options["9"].text).toBe("Choose N from the list");
+        expect(ts().options[""].text).toBe("No top N");
+        expect(posted()).toEqual(["9"]);
+    });
+
+    test("a pick needed (required): Choose… is the placeholder, No top N a choice, the select asks until one is chosen", async () => {
+        page({ prev: "1", loaded: true, box: LABELLED(2, { placeholder: "", required: true }) });
+        create(document, { fetch: jest.fn() });
+        const select = document.getElementById("topImages");
+        expect(ts().items).toEqual([]);
+        expect(ts().control_input.getAttribute("placeholder")).toBe("Choose N from the list");
+        expect(ts().focus_node.getAttribute("aria-required")).toBe("true");
+        expect(Object.keys(ts().options).sort()).toEqual(["", "4", "9"]);
+        expect(ts().options[""].text).toBe("No top N");
+        expect([select.selectedIndex, select.options[0].text]).toEqual([0, "Choose N from the list"]);
+        expect(select.checkValidity()).toBe(false);
+
+        ts().setValue("");
+        expect(select.options[select.selectedIndex].text).toBe("No top N");
+        expect(select.checkValidity()).toBe(true);
+        expect(posted()).toEqual([""]);
+        ts().setValue("4");
+        expect(select.checkValidity()).toBe(true);
+        expect(posted()).toEqual(["4"]);
+        ts().clear();
+        expect([select.selectedIndex, select.checkValidity()]).toEqual([0, false]);
+        expect(ts().items).toEqual([]);
+    });
+
+    test("named by its label, described and marked invalid as the native select; focus back without opening", async () => {
+        page({ prev: "1", loaded: true, box: LABELLED(2, { invalid: true }) });
+        const { fetch, calls } = deferredFetch();
+        const list = create(document, { fetch });
+        const node = ts().focus_node;
+        const label = document.querySelector('label[for="topImages-ts-control"]');
+        expect(label).not.toBeNull();
+        expect(node.id).toBe("topImages-ts-control");
+        expect(node.getAttribute("role")).toBe("combobox");
+        expect(node.getAttribute("aria-labelledby")).toBe(label.id);
+        expect(node.getAttribute("aria-describedby")).toBe("topImages_help topImages_error_0");
+        expect(node.getAttribute("aria-invalid")).toBe("true");
+        expect(ts().wrapper.classList.contains("is-invalid")).toBe(true);
+
+        node.focus();
+        ts().close();
+        list.load();
+        calls[0].resolve(html(LABELLED(3)));
+        await flush();
+        await flush();
+        expect(document.activeElement).toBe(ts().focus_node);
+        expect(ts().isOpen).toBe(false);
+        expect(ts().focus_node.hasAttribute("aria-invalid")).toBe(false);
+    });
+
+    test("Enter on the closed list opens it and doesn't send the form", () => {
+        page({ prev: "1", loaded: true, box: LABELLED(2) });
+        create(document, { fetch: jest.fn() });
+        const node = ts().focus_node;
+        node.focus();
+        ts().close();
+        const enter = new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true });
+        node.dispatchEvent(enter);
+        expect(enter.defaultPrevented).toBe(true);
+        expect(ts().isOpen).toBe(true);
     });
 });

@@ -41,7 +41,8 @@ class RoundJurorsController @Inject() (
 
   /** Queues the add of the posted juror (`juror`) if the round's jury is still the one the page
     * showed (`jury`, [[RoundRebalanceService.signature]]); otherwise the page again, with fresh
-    * figures. To the rounds list, whose job column shows its progress.
+    * figures. Back to the page that opened the page (its hidden fields, [[RoundOrigin]]: the round form, Round info;
+    * else the statistics) with its message, keeping the Rounds page's filter (round flow plan D1).
     */
   def add(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
@@ -56,7 +57,7 @@ class RoundJurorsController @Inject() (
                 val text =
                   if (job.isDone) messages("round.juror.add.done", name, round.number, RoundRebalanceHandler.filesGiven(job))
                   else messages("round.juror.add.queued", name, round.number)
-                Redirect(routes.RoundController.rounds(Some(round.contestId))).flashing("success" -> text)
+                Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat)).flashing("success" -> text)
               case AddedToReview =>
                 val name = User.findById(jurorId).map(_.fullname).getOrElse(jurorId.toString)
                 Redirect(routes.RoundReviewController.review(round.getId))
@@ -94,7 +95,7 @@ class RoundJurorsController @Inject() (
 
   /** Queues the reassign of the posted juror's (`juror`) unrated files to the ticked receivers, if the
     * round's jury is still the one the page showed (`jury`); otherwise the page again, with fresh
-    * figures. To the rounds list, whose job column shows its progress.
+    * figures. Back to the page that opened the page, as [[add]].
     */
   def reassign(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
@@ -120,7 +121,7 @@ class RoundJurorsController @Inject() (
                           (if (st.kept > 0) " " + messages("round.juror.reassign.done.kept", st.kept) else "")
                       else messages("round.juror.reassign.done", name, round.number, st.moved + st.asideMoved, st.waiting)
                     } else messages("round.juror.reassign.queued", name, round.number)
-                  Redirect(routes.RoundController.rounds(Some(round.contestId))).flashing("success" -> text)
+                  Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat)).flashing("success" -> text)
                 case JuryChanged => again(messages("round.juror.add.jury.changed"))
                 case Busy(_) => again(JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)).message(messages))
                 case Refused(error) => again(error.message(messages))
@@ -188,8 +189,8 @@ class RoundJurorsController @Inject() (
     "receiver" -> seq(longNumber).verifying("error.invalid", _.size <= 1000)
   ))
 
-  /** `restart`: sent by the page whose subject is a stopped juror of the round (the round statistics'
-    * "Start and give a fair share"); a stopped juror without it is refused.
+  /** `restart`: sent by the page whose subject is a paused juror of the round (the round statistics'
+    * "Resume and give a fair share"); a paused juror without it is refused.
     */
   private val addForm: Form[(Long, String, Seq[Long], Boolean)] = Form(tuple(
     "juror" -> longNumber,

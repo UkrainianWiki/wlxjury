@@ -75,8 +75,8 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
             val links = block(contentAsString(result))
             (status(result) aka s"$email $p" must_== OK) and
               (links aka s"$email $p" must contain("id=\"round-links-from\"")) and
-              (links must contain("Created from: " + link(first, "Round 1 (First)"))) and
-              (links must contain("Rounds created from it: " + link(third, "Round 3 (Third)"))) and
+              (links must contain("Created from: " + link(first, "Round “First”"))) and
+              (links must contain("Rounds created from it: " + link(third, "Round “Third”"))) and
               (links aka s"$email $p: the cancelled creation" must not(contain(s"data-round=\"${cancelled.getId}\"")))
           }
         }.reduce(_ and _)
@@ -89,8 +89,8 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
         val firstLinks = block(contentAsString(get(app, "admin@example.com", stat(first))))
         val thirdLinks = block(contentAsString(get(app, "admin@example.com", stat(third))))
         // round 2's only next round is its cancelled one: round 3 has none
-        (firstLinks must not(contain("round-links-from"))) and (firstLinks must contain(link(second, "Round 2 (Second)"))) and
-          (thirdLinks must contain(link(second, "Round 2 (Second)"))) and (thirdLinks must not(contain("round-links-next"))) and
+        (firstLinks must not(contain("round-links-from"))) and (firstLinks must contain(link(second, "Round “Second”"))) and
+          (thirdLinks must contain(link(second, "Round “Second”"))) and (thirdLinks must not(contain("round-links-next"))) and
           Seq(stat(lone), review(lone), edit(lone)).map { p =>
             contentAsString(get(app, "admin@example.com", p)) aka p must not(contain("id=\"round-links\""))
           }.reduce(_ and _)
@@ -146,8 +146,8 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
         val edited = post(app, "admin@example.com", "/admin/rounds/save", "id" -> second.getId.toString, "contest" -> contestId.toString)
         val created = post(app, "admin@example.com", "/admin/rounds/save", "id" -> "", "contest" -> contestId.toString)
         val links = block(contentAsString(edited))
-        (status(edited) === BAD_REQUEST) and (links must contain(link(first, "Round 1 (First)"))) and
-          (links must contain(link(third, "Round 3 (Third)"))) and
+        (status(edited) === BAD_REQUEST) and (links must contain(link(first, "Round “First”"))) and
+          (links must contain(link(third, "Round “Third”"))) and
           (block(contentAsString(get(app, "admin@example.com", edit(second)))) === links) and
           (status(created) === BAD_REQUEST) and (contentAsString(created) must not(contain("id=\"round-links\"")))
       }
@@ -159,7 +159,7 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
         Seq(stat(cancelled), review(cancelled)).map { p =>
           val result = get(app, "admin@example.com", p)
           val links = block(contentAsString(result))
-          (status(result) aka p must_== OK) and (links aka p must contain("Created from: " + link(second, "Round 2 (Second)"))) and
+          (status(result) aka p must_== OK) and (links aka p must contain("Created from: " + link(second, "Round “Second”"))) and
             (links aka p must not(contain("round-links-next")))
         }.reduce(_ and _)
       }

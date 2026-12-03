@@ -457,6 +457,10 @@ class RoundService @Inject() (
     * the page showed (`shownJury`, [[RoundService.jurySignature]]: a juror added since would be
     * dropped), a re-apply of its filters not finished (failed or cancelled: its files half chosen),
     * or, unless `confirmPrevChanged`, previous rounds' votes changed since the fill (D18).
+    *
+    * `details`: the texts for the jurors (directions, coordinator note, deadline) of the jurors form, written in the
+    * same transaction after the checks; with the jurors per file and the rating, in the round's settings log
+    * ([[RoundChanges.Path.Jurors]]).
     */
   def distributeReviewed(
       roundId: Long,
@@ -469,7 +473,8 @@ class RoundService @Inject() (
       averageRule: Option[org.intracer.wmua.AverageRule] = None,
       criteria: Option[Seq[Long]] = None,
       worstMark: Option[Boolean] = None,
-      shownRating: Option[String] = None
+      shownRating: Option[String] = None,
+      details: Option[RoundService.Details] = None
   ): RoundService.ReviewDistribution =
     dao.findById(roundId) match {
       case None => RoundService.ReviewDistribution.NotInReview
@@ -501,12 +506,18 @@ class RoundService @Inject() (
                     } else criteria.getOrElse(oldCriteria)
                     val changedRating = selected != current.rates
                     val changedCriteria = selectedCriteria != oldCriteria
+                    // refused with its reason, the first that holds now (RoundEditState.ratesReason): its key and
+                    // arguments, which the page translates into round.rates.locked (RoundEditState.refusalText)
+                    lazy val contestRounds = Round.findByContestIn(current.contestId)(s)
+                    def ratesRefused(): Nothing = {
+                      val (key, args) = controllers.RoundEditState.ratesLockReason(current, contestRounds)(s)
+                      throw ReviewRefused(controllers.RoundController.RatesLockedKey, key +: args)
+                    }
                     if (changedRating && (RoundImageJdbc.hasVotes(roundId)(s) ||
-                        controllers.RoundController.takenFrom(roundId, Round.findByContestIn(current.contestId)(s))))
-                      throw ReviewRefused(controllers.RoundController.RatesLockedKey, Nil)
+                        controllers.RoundController.takenFrom(roundId, contestRounds)))
+                      ratesRefused()
                     if (changedCriteria) {
-                      if (RoundImageJdbc.hasVotes(roundId)(s))
-                        throw ReviewRefused(controllers.RoundController.RatesLockedKey, Nil)
+                      if (RoundImageJdbc.hasVotes(roundId)(s)) ratesRefused()
                       org.intracer.wmua.Criterion.validationError(selectedCriteria, rated,
                         ids => db.scalikejdbc.CriterionJdbc.existing(ids)(s)).foreach(key =>
                           throw ReviewRefused(key, Seq("1", org.intracer.wmua.Criterion.MaxPerRound.toString)))
@@ -526,6 +537,9 @@ class RoundService @Inject() (
                     if (averageRule.isDefined || selectedWorst != current.worstMark)
                       Round.updateRound(roundId, current.copy(averageRule = averageRule.getOrElse(current.averageRule),
                         worstMark = selectedWorst))(s)
+                    // the texts for the jurors (the setup steps plan D2): saved with the distribution, in its
+                    // transaction under the round's lock, after the checks that refuse it (a refusal saves none)
+                    details.foreach(d => Round.setDetails(roundId, d.directions, d.coordinatorNote, d.deadline)(s))
                   })(s))
             } catch {
               case StaleRound if left > 0 => attempt(left - 1)
@@ -804,6 +818,13 @@ class RoundService @Inject() (
 
 object RoundService {
   final case class SourceRefused() extends RuntimeException
+
+  /** A round's texts for its jurors (V119) as a form posted them, as stored ([[Round.detailText]]): its directions,
+    * coordinator note and informational deadline. The jurors form saves them with its Distribute while the round is
+    * being set up ([[RoundService.distributeReviewed]], the setup steps plan D2).
+    */
+  final case class Details(directions: Option[String], coordinatorNote: Option[String],
+      deadline: Option[java.time.LocalDate])
 
   /** "Also add these files to the contest's files" (R6a, the maintainer's decision of 2026-11-30), each
     * unticked by default: `list`, the round's stored setting (V123, the workflow review's Q7a: every search for its
@@ -1125,14 +1146,14 @@ object RoundService {
     def reference: String = job.flatMap(_.failure).flatMap(_.reference).getOrElse("")
 
     def message: String =
-      s"Round ${round.number} (${round.description}) was already created from this form; " +
+      s"Round ${round.name.map(_.trim).filter(_.nonEmpty).fold(round.number.toString)(n => s"“$n”")} was already created from this form; " +
         "not creating it a second time" +
         (if (resumed) ". Its distribution was resumed."
          else if (job.exists(_.isActive)) ". Its images are still being distributed."
          else if (givenUp) s". Its distribution was stopped after repeated crashes (ref=$reference), not resumed."
          else ".")
 
-    /** [[message]] for the admin, with the round's number, its description and the given-up
+    /** [[message]] for the admin, with the round (views.RoundLabel: its quoted name, or its number) and the given-up
       * job's reference as arguments.
       */
     def messageKey: String =

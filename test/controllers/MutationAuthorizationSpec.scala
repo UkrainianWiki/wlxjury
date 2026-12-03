@@ -35,7 +35,8 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
       mock[ContestController],
       services.TestRoundServices.roundService(),
       new BlockingExecutionContext(app.actorSystem),
-      app.injector.instanceOf[FormFileParser]
+      app.injector.instanceOf[FormFileParser],
+      app.injector.instanceOf[services.CriteriaSwitch]
     )
 
   /** The round form as the edit page posts it. */
@@ -1101,11 +1102,11 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         }
 
         pauseButtons(admin)._1 === 1
-        pauseButtons(admin)._2 must contain("Start/Stop")
+        pauseButtons(admin)._2 must contain("Pause/Resume")
         pauseButtons(root)._1 === 1
         Seq(organizer, adminOfA).foreach { user =>
           pauseButtons(user)._1 === 0
-          pauseButtons(user)._2 must not(contain("Start/Stop"))
+          pauseButtons(user)._2 must not(contain("Pause/Resume"))
         }
         ok
       }

@@ -29,7 +29,11 @@ function boot(html, data = new Map()) {
     });
     init(win.document);
     const el = selector => win.document.querySelector(selector);
-    const event = (target, type) => target.dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
+    // as a person: a press on the field first (the draft counts a script's change before any as the page settling)
+    const event = (target, type) => {
+        target.dispatchEvent(new win.Event('pointerdown', { bubbles: true }));
+        return target.dispatchEvent(new win.Event(type, { bubbles: true, cancelable: true }));
+    };
     const change = (selector, value) => {
         el(selector).value = value;
         event(el(selector), "change");
@@ -163,6 +167,21 @@ describe("the directions, coordinator note and deadline", () => {
         expect(saved.warn()).toBe(false);
     });
 
+    // a round being set up's form is step 1's (the setup steps plan D1): no texts for the jurors. A draft saved
+    // with them (a form of before, another tab) restores what the form has and leaves the rest
+    test("a draft with them restores on a form without them, the form's own fields only", () => {
+        const data = new Map();
+        const both = '<input name="name" value="Semi">' + fields;
+        const first = boot(form(both), data);
+        first.change('[name="name"]', "Semi renamed");
+        first.change('[name="directions"]', "Look for the light\nand the people");
+        const step1 = boot(form('<input name="name" value="Semi">'), data);
+        expect(step1.el('[name="name"]').value).toBe("Semi renamed");
+        expect(step1.el('[name="directions"]')).toBeNull();
+        expect(step1.el("#round-draft-restored").hidden).toBe(false);
+        expect(step1.warn()).toBe(true);
+    });
+
     test("an empty deadline restores as empty", () => {
         const data = new Map();
         const first = boot(form(fields), data);
@@ -170,6 +189,72 @@ describe("the directions, coordinator note and deadline", () => {
         const reload = boot(form(fields), data);
         expect(reload.el('[name="deadline"]').value).toBe("");
         expect(reload.warn()).toBe(true);
+    });
+});
+
+describe("the vote type and the highest rate (2026-12-01)", () => {
+    const fields = '<select id="voteType" name="voteType"><option value="comments">Comments only</option>' +
+        '<option value="binary" selected>Yes/No</option><option value="rated">Rating</option></select>' +
+        '<input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1">';
+
+    test("a draft restores both, and a revert of both clears it", () => {
+        const data = new Map();
+        const first = boot(form(fields), data);
+        first.change('[name="voteType"]', "rated");
+        first.el('[name="maxRate"]').value = "7";
+        first.event(first.el('[name="maxRate"]'), "input");
+        expect(JSON.parse(data.get(slot)).changes).toEqual({
+            voteType: { before: ["binary"], after: ["rated"] },
+            maxRate: { before: [""], after: ["7"] }
+        });
+        const reload = boot(form(fields), data);
+        expect([reload.el('[name="voteType"]').value, reload.el('[name="maxRate"]').value]).toEqual(["rated", "7"]);
+        expect(reload.el("#round-draft-restored").hidden).toBe(false);
+        reload.change('[name="voteType"]', "binary");
+        reload.change('[name="maxRate"]', "");
+        expect(reload.warn()).toBe(false);
+        expect(data.has(slot)).toBe(false);
+    });
+
+    test("a locked rating (the select disabled with its hidden value, the box read only) is not drafted", () => {
+        const locked = '<select id="voteType" name="voteType" disabled><option value="rated" selected>Rating</option></select>' +
+            '<input type="hidden" name="voteType" value="rated">' +
+            '<input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1" readonly value="5">';
+        const data = new Map([[slot, JSON.stringify({ version: 1, changes: {
+            voteType: { before: ["rated"], after: ["binary"] }, maxRate: { before: ["5"], after: ["9"] } } })]]);
+        const page = boot(form(locked), data);
+        expect(page.el('input[type="hidden"][name="voteType"]').value).toBe("rated");
+        expect(page.el('[name="maxRate"]').value).toBe("5");
+        expect(page.warn()).toBe(false);
+    });
+
+    test("going back from Rating drops a maximum typed there: the disabled box is no change (review, 2026-12-01)", () => {
+        const prefilled = '<select id="voteType" name="voteType"><option value="binary" selected>Yes/No</option>' +
+            '<option value="rated">Rating</option></select>' +
+            '<input type="number" id="maxRate" name="maxRate" min="3" max="20" step="1" value="5">';
+        const data = new Map();
+        const page = boot(form(prefilled), data);
+        const box = page.el('[name="maxRate"]');
+        // round-form.js's part, by hand: the box enabled for Rating, disabled for another vote type, before the
+        // form's own listener (the draft's) sees the change
+        page.el('[name="voteType"]').addEventListener('change', (e) => { box.disabled = e.target.value !== 'rated'; });
+        page.change('[name="voteType"]', "rated");
+        box.value = "12";
+        page.event(box, "input");
+        expect(page.warn()).toBe(true);
+        page.change('[name="voteType"]', "binary");
+        expect(box.disabled).toBe(true);
+        expect(page.warn()).toBe(false);
+        expect(data.has(slot)).toBe(false);
+    });
+
+    test("an older draft holding rates (before the two controls) restores nothing and warns of nothing", () => {
+        const data = new Map([[slot, JSON.stringify({ version: 1, changes: { rates: { before: ["1"], after: ["7"] } } })]]);
+        const page = boot(form(fields), data);
+        expect([page.el('[name="voteType"]').value, page.el('[name="maxRate"]').value]).toEqual(["binary", ""]);
+        expect(page.el("#round-draft-restored").hidden).toBe(true);
+        expect(page.warn()).toBe(false);
+        expect(JSON.parse(data.get(slot) || '{"changes":{}}').changes.rates).toBeUndefined();
     });
 });
 
@@ -419,4 +504,40 @@ describe("F32: the upload period", () => {
         expect(reload.el('[name="uploadFirstDay"]').value).toBe("2026-05-01");
         expect(JSON.parse(data.get(slot)).changes.uploadRule).toBeUndefined();
     });
+});
+
+test("a script's change before the admin touches the form is the page settling: no warning; after a touch it counts [2026-12-02]", () => {
+    const page = boot(form('<input name="name" value="Original"><select name="distribution"><option value="0" selected>All</option><option value="2">2</option></select>'));
+    // a script changes a value and announces it, the form untouched (the cut list loaded in place, a Tom Select starting)
+    page.el('[name="distribution"]').value = "2";
+    page.el('[name="distribution"]').dispatchEvent(new page.win.Event("change", { bubbles: true }));
+    expect(page.warn()).toBe(false);
+    expect(page.data.has(slot)).toBe(false);
+    // the admin presses a key in the form; then a script's change (as when a source left clears its category) counts
+    page.el('[name="name"]').dispatchEvent(new page.win.Event("keydown", { bubbles: true }));
+    page.el('[name="distribution"]').value = "0";
+    page.el('[name="distribution"]').dispatchEvent(new page.win.Event("change", { bubbles: true }));
+    expect(page.warn()).toBe(true);
+});
+
+test("leaving with unsaved edits past the browser's question drops the stored draft; Back to the cached page saves it again [2026-12-02]", () => {
+    const page = boot(form('<input name="name" value="Original">'));
+    page.change('[name="name"]', "Draft");
+    expect(page.data.has(slot)).toBe(true);
+    // a reload or a link, after "Leave": the stored draft goes
+    page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    expect(page.data.has(slot)).toBe(false);
+    // the same page kept in the back/forward cache and shown again: its fields still have the edit, kept as the draft
+    page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: true }));
+    page.win.dispatchEvent(new page.win.PageTransitionEvent("pageshow", { persisted: true }));
+    expect(page.data.get(slot)).toContain("Draft");
+    expect(page.warn()).toBe(true);
+});
+
+test("a save under way keeps the draft when the page goes", () => {
+    const page = boot(form('<input name="name" value="Original"><button type="submit">Save</button>'));
+    page.change('[name="name"]', "Draft");
+    page.el("form").dispatchEvent(new page.win.Event("submit", { bubbles: true, cancelable: true }));
+    page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    expect(page.data.get(slot)).toContain("Draft");
 });

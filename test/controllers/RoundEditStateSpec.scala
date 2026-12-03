@@ -37,7 +37,7 @@ class RoundEditStateSpec extends Specification {
       (s.isNew must beTrue) and (s.filters must_== Editable) and (s.uploadDates must_== Editable) and
         (s.rates must_== Editable) and (s.criteria must_== Editable) and (s.scoreRule must_== Editable) and
         (s.worstMark must_== Editable) and (s.excludeCoi must_== Editable) and (s.details must_== Editable) and
-        (s.jurorsPerFile must_== Locked(RoundEditState.QuorumLockedKey)) and (s.unratedRound must beFalse) and
+        (s.jurorsPerFile must_== Locked(RoundEditState.QuorumSetupKey)) and (s.unratedRound must beFalse) and
         (s.coiHeld must beNone) and (s.distributed must beFalse)
     }
   }
@@ -50,14 +50,15 @@ class RoundEditStateSpec extends Specification {
     }
 
     "lock its rating type when a later round takes its files" in {
-      val s = saved(inReview).copy(reapply = true, takenFrom = true)
+      val s = saved(inReview).copy(reapply = true, takenFrom = true,
+        ratesFacts = OnDemand.now(RoundEditState.RatesFacts(takenBy = Some(3L))))
       (s.filters must_== Editable) and (s.ratesEditable must beFalse) and
-        (s.rates must_== Locked(RoundEditState.RatesLockedHelpKey)) and
+        (s.rates must_== Locked(RoundEditState.RatesLockedTakenKey, Seq("3"))) and
         (s.unratedRound must beTrue) // a yes/no round whose rating can't change: no criteria, no worst mark
     }
 
     "keep its jurors per file for the jurors form" in {
-      saved(inReview).copy(reapply = true).jurorsPerFile must_== Locked(RoundEditState.QuorumLockedKey)
+      saved(inReview).copy(reapply = true).jurorsPerFile must_== Locked(RoundEditState.QuorumSetupKey)
     }
   }
 
@@ -67,11 +68,37 @@ class RoundEditStateSpec extends Specification {
       val s = saved(inReview)
       (s.filters must_== Locked(RoundEditState.FiltersLockedKey)) and
         (s.uploadDates must_== Locked(RoundEditState.UploadLockedKey)) and
-        (s.rates must_== Locked(RoundEditState.RatesLockedHelpKey)) and (s.distributed must beFalse)
+        (s.rates must_== Locked(RoundEditState.RatesLockedSetupKey)) and (s.distributed must beFalse)
     }
 
     "lock the rating type even with no later round taking its files" in {
-      saved(open).copy(takenFrom = false).rates must_== Locked(RoundEditState.RatesLockedHelpKey)
+      saved(open).copy(takenFrom = false).rates must_== Locked(RoundEditState.RatesLockedDistributedKey)
+    }
+
+    "say why its rating is locked: the first reason that holds, in the decided order (2026-12-01)" in {
+      import RoundEditState.{RatesFacts, ratesReason}
+      val all = RatesFacts(takenBy = Some(4L), jobActive = true, given = true)
+      // 1 distributed (open, or stopped after its distribution), whatever else holds
+      (ratesReason(Some(open), all) === (RoundEditState.RatesLockedDistributedKey -> Nil)) and
+        (ratesReason(Some(binary), RatesFacts()) === (RoundEditState.RatesLockedDistributedKey -> Nil)) and
+        // 2 a later round taking its files, by its number, before a job and files given out
+        (ratesReason(Some(inReview), all) === (RoundEditState.RatesLockedTakenKey -> Seq("4"))) and
+        // 3 a job, before files given out
+        (ratesReason(Some(inReview), all.copy(takenBy = None)) === (RoundEditState.RatesLockedJobKey -> Nil)) and
+        // 4 files given out
+        (ratesReason(Some(inReview), RatesFacts(given = true)) === (RoundEditState.RatesLockedGivenKey -> Nil)) and
+        // 5 none of them: its files not found yet
+        (ratesReason(Some(inReview), RatesFacts()) === (RoundEditState.RatesLockedSetupKey -> Nil))
+    }
+
+    "read the rating's facts only when it is locked" in {
+      var reads = 0
+      val counted = OnDemand { reads += 1; RoundEditState.RatesFacts(jobActive = true) }
+      val editable = saved(inReview).copy(reapply = true, ratesFacts = counted).rates
+      val readsWhenEditable = reads
+      val locked = saved(inReview).copy(ratesFacts = counted).rates
+      (editable must_== Editable) and (readsWhenEditable === 0) and
+        (locked must_== Locked(RoundEditState.RatesLockedJobKey)) and (reads === 1)
     }
 
     "keep the details, the worst mark and the file score on the form" in {
@@ -114,6 +141,32 @@ class RoundEditStateSpec extends Specification {
 
     "be left out of a yes/no round's form" in {
       saved(binary).unratedRound must beTrue
+    }
+
+    "with criteria turned off: locked with why, a round's own listed, none offered to a round without them" in {
+      val own = saved(rated).copy(criteriaOff = true, criterionIds = RoundEditState.OnDemand.now(Seq(3L, 4L)))
+      val started = saved(rated.copy(active = true)).copy(criteriaOff = true, startedCriteria = Some(Seq(3L)),
+        criterionIds = RoundEditState.OnDemand.now(Seq(3L)))
+      val without = saved(rated).copy(criteriaOff = true)
+      val fresh = RoundEditState(criteriaOff = true)
+      (own.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (own.lockedCriteria must beSome(Seq(3L, 4L))) and
+        (own.criteriaHidden must beFalse) and
+        (started.criteria must_== Locked(RoundEditState.CriteriaOffKey)) and (started.lockedCriteria must beSome(Seq(3L))) and
+        (without.criteriaHidden must beTrue) and (fresh.criteriaHidden must beTrue) and (fresh.lockedCriteria must beNone)
+    }
+
+    "with criteria turned off: hold a rated round with criteria at Rating, the rating's own lock first" in {
+      val setUp = rated.copy(distributing = true)
+      def state(r: Round, ids: Seq[Long], off: Boolean, reapply: Boolean = true) =
+        saved(r).copy(reapply = reapply, criteriaOff = off, criterionIds = RoundEditState.OnDemand.now(ids))
+      (state(setUp, Seq(3L), off = true).voteType must_== Locked(RoundEditState.VoteTypeCriteriaKey)) and
+        (state(setUp, Seq(3L), off = true).rates must_== Editable) and
+        (state(setUp, Nil, off = true).voteType must_== Editable) and
+        (state(setUp, Seq(3L), off = false).voteType must_== Editable) and
+        (state(rated, Seq(3L), off = true, reapply = false).voteType must_== state(rated, Seq(3L), off = true, reapply = false).rates) and
+        (RoundEditState.voteTypeHeld(setUp.copy(hasCriteria = true), criteriaEnabled = false) must beTrue) and
+        (RoundEditState.voteTypeHeld(setUp.copy(hasCriteria = true), criteriaEnabled = true) must beFalse) and
+        (RoundEditState.voteTypeHeld(binary.copy(hasCriteria = true), criteriaEnabled = false) must beFalse)
     }
   }
 

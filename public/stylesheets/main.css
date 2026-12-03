@@ -114,7 +114,7 @@ body.gallery {
    third line by the chip beside it); the name's width is the cell's less the icon slot's
    (2.15em + .4em, .wlx-round-icon) */
 .wlx-round-named { flex-wrap: wrap; }
-.wlx-round-named > .round-info-link { max-width: calc(100% - 2.55em); }
+.wlx-round-named > .wlx-round-name { max-width: calc(100% - 2.55em); }
 /* a page's round tabs (snippets/roundTabs: the round statistics and the authors pages): wrapped,
    left-aligned; grouped by track, each group has its track chip before its tabs; ungrouped tabs
    have their own chips */
@@ -178,33 +178,40 @@ body.gallery {
     }
 }
 .table > tbody > tr.wlx-round-inactive > * { color: var(--bs-secondary-color); }
-/* the Rounds table (rounds.scala.html): the Number (with its edit button), File distribution,
-   Rating type, Active and Images columns as wide as their contents, on one line, so that the name
-   takes the width left (it wrapped over four or five lines beside a wide Number column: the
-   maintainer, 2026-11-19); the distribution's state a fifth. On a phone those columns wrap, except
-   the Number with its button (text-nowrap, so they stay together), and the name keeps 14rem, so it
-   reads by lines, not a word or two to a line; the table may scroll sideways in its own box
-   (table-responsive), never the page */
-.wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
+/* the Rounds table (rounds.scala.html): the Number, Actions, Active, Jurors per file, Rating type
+   and Images columns as wide as their contents, on one line, so that the name takes the width left
+   (it wrapped over four or five lines beside a wide Number column: the maintainer, 2026-11-19); the
+   distribution's state a fifth. On a phone those columns wrap, except the Actions' buttons (one
+   line, .wlx-round-actions), and the name keeps 14rem, so it reads by lines, not a word or two to a
+   line; the table may scroll sideways in its own box (table-responsive), never the page */
+.wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)) {
     width: 1%;
 }
 @media (min-width: 576px) {
-    .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6)) {
+    .wlx-rounds-table > * > tr > :is(:nth-child(1), :nth-child(3), :nth-child(4), :nth-child(5), :nth-child(6), :nth-child(7)) {
         white-space: nowrap;
     }
 }
 @media (max-width: 575.98px) {
     .wlx-rounds-table > * > tr > :nth-child(2) { min-width: 14rem; }
 }
-.wlx-rounds-table > * > tr > :nth-child(7) { width: 20%; }
-/* the edit button beside a round's number (the maintainer, 2026-12-01): an icon link with a target
-   of 24 px both ways (WCAG 2.5.8) whose margin box is no taller than the text's line, so that the
-   row keeps its height and the number its place on the name's line; the links' focus ring
-   (codex-theme.css) */
-.wlx-rounds-table .wlx-round-edit {
+.wlx-rounds-table > * > tr > :nth-child(8) { width: 20%; }
+/* the Active column of a round with a state and its button (being set up, not distributed, held by a
+   job: rounds.scala.html, the maintainer, 2026-12-02): the state wraps, at least 12rem wide so that it
+   reads by lines, and its button is on a line of its own under it, never broken; the other rows'
+   Start/Stop and Yes/No stay on one line (the rule above) */
+.wlx-rounds-table > tbody > tr > td.wlx-round-active-state { white-space: normal; }
+.wlx-rounds-table .wlx-round-active-state > .wlx-round-start-state { display: block; min-width: 12rem; }
+.wlx-rounds-table .wlx-round-next-step { display: flex; flex-wrap: wrap; gap: .25rem; white-space: nowrap; }
+/* a round's Round info, Statistics and Edit buttons (the maintainer, 2026-12-02): icon buttons in
+   a row, a target of 24 px both ways at least (WCAG 2.5.8), compact enough that the row keeps about
+   a line's height; the buttons' focus ring is Bootstrap's. The Active column's Start/Stop the same
+   size (snippets/startStop, wlx-start-stop); a juror's pause and resume on the statistics keep
+   Bootstrap's small button */
+.wlx-round-actions { display: flex; flex-wrap: nowrap; gap: .25rem; }
+.wlx-round-actions > .btn, .wlx-rounds-table .btn.wlx-start-stop {
     display: inline-flex; align-items: center; justify-content: center;
-    min-width: 24px; min-height: 24px; margin-block: -2px; margin-inline-start: .25rem;
-    vertical-align: middle; line-height: 1;
+    min-width: 24px; min-height: 24px; padding: .125rem .375rem; line-height: 1;
 }
 /* a round's setup steps (round/setupSteps.scala.html, UI-path plan §4 step 1): numbered steps in a
    row, wrapping on a phone; the page's step bold with its number filled, the steps done ticked */
@@ -646,14 +653,28 @@ div.thumb_small.wlx-thumb-failed img {
 .wlx-ext-tail { -webkit-user-select: none; user-select: none; }
 /* A help link into the user guide. */
 .help-link .bi-question-circle { font-size: .95em; }
-.help-link { position: relative; }
+/* a help link: its gap from the text before it, the same everywhere (callers put no space before it; the word
+   joiner just before it, outside the link, keeps it with the text's last word: snippets/helpLink) */
+.help-link { position: relative; margin-inline-start: .25em; }
+/* A field label followed by its help link (bs/fieldGroup): inline, so a long label's last line and the icon share a
+   line; Bootstrap's reboot makes labels inline-block, whose box filled the column and pushed the icon down */
+.wlx-label-with-help { display: inline; }
 .help-link::after { content: attr(data-tooltip); display: none; position: absolute; z-index: 10; inset-block-start: 100%; inset-inline-start: 0; width: 16rem; padding: .35rem .5rem; border-radius: .25rem; background: var(--bs-body-color); color: var(--bs-body-bg); font-size: .875rem; font-weight: normal; white-space: normal; }
 .help-link:hover::after, .help-link:focus-visible::after { display: block; }
-.navbar .help-link::after, .wlx-card-toggle-header .help-link::after { inset-inline-start: auto; inset-inline-end: 0; }
-.wlx-disclosure-help { position: absolute; inset-block-start: 0; inset-inline-end: 0; }
-.wlx-disclosure-help .help-link::after { inset-inline-start: auto; inset-inline-end: 0; }
-.wlx-card-toggle-header .wlx-card-toggle { flex: 1; }
-.wlx-card-toggle-header .help-link { margin-inline: .5rem; }
+.navbar .help-link::after { inset-inline-start: auto; inset-inline-end: 0; }
+/* a disclosure (details) and its help icon: the icon right after the summary's text, open or closed (the maintainer,
+   2026-12-02: it moved right when the options opened). The details span both columns; an invisible copy of the
+   summary sizes the first (a track spanned only with the flexible second doesn't grow for the details), the icon is
+   in the second, on the summary's line (round/edit/imageFiltering) */
+.wlx-disclosure-row { display: grid; grid-template-columns: auto 1fr; align-items: start; }
+.wlx-disclosure-row > details { grid-area: 1 / 1 / 2 / 3; min-inline-size: 0; }
+.wlx-disclosure-row > .wlx-disclosure-ghost { grid-area: 1 / 1; visibility: hidden; pointer-events: none; }
+.wlx-disclosure-ghost::after { content: attr(data-text); }
+.wlx-disclosure-help { grid-area: 1 / 2; justify-self: start; position: relative; z-index: 1; }
+/* the title's link as wide as its text, the help icon right after it, the rest of the header a second toggle
+   (snippets/collapsible) */
+.wlx-card-toggle-header .help-link { margin-inline-end: .5rem; }
+.wlx-card-toggle-rest { flex: 1; align-self: stretch; cursor: pointer; }
 .wlx-help-section { margin-top: -.25rem; }
 .wlx-ext-mark { display: inline-block; font-size: .85em; line-height: 1; text-decoration: none; }
 .wlx-ext-mark[data-site=commons], .wlx-ext-mark[data-site=wikidata] { font-size: 1em; }
@@ -708,6 +729,15 @@ div.thumb_small.wlx-thumb-failed img {
 /* its value on one line, as the text it becomes on focus: a long one wrapped (a phone) made the
    field a line taller once left, moving what is below it under a tap that leaves it (iOS) */
 :root .wlx-category-suggest.single .ts-control > .item { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* a field whose values are short (the contest's timezone): no wider than they need, so its label, the
+   field and its list read together; as wide as the column on a phone. On a select that select-search.js
+   enhances, Tom Select's wrapper takes the class with the select's others, and its list (Tom Select's
+   own, in the wrapper) is exactly as wide as the field, under it */
+.wlx-field-narrow { max-inline-size: 24rem; }
+/* a date field as wide as a date and its calendar button: full width, its button sat at the far end of the form's
+   column while the browser's calendar opened under its start (the maintainer, 2026-12-02); the contest's upload
+   period, a round's own upload days, its deadline */
+input.form-control[type="date"] { max-inline-size: 11rem; }
 
 /* a button inside a link (round stat tables): no underline under the spaces around it */
 /* stylelint-disable-next-line plugin/no-unsupported-browser-features -- cosmetic: Firefox 115-120
@@ -837,7 +867,7 @@ summary.wlx-disclosure::-webkit-details-marker { display: none; }
     text-decoration: none;
 }
 .wlx-card-toggle, .wlx-card-toggle:hover, .wlx-card-toggle:focus-visible { color: var(--bs-body-color); text-decoration: none; }
-.wlx-card-toggle:hover { background-color: var(--wlx-hover-bg); }
+.wlx-card-toggle-header:hover { background-color: var(--wlx-hover-bg); }
 
 /* raty's stars (large/raty.scala.html) and the static ones (showStar): Bootstrap Icons in the
    mode's star colour. Ten and the cancel icon fit one line of the side column; more (a 1-11 ..
@@ -1172,6 +1202,22 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
    of the form wide, wider for a longer label, so "Save and find matching files" (longer still in
    fr, ru and uk) stays on one line where there is room; a label wider than the form wraps */
 .form-action-wide { min-inline-size: 25%; }
+/* the round form's buttons (Save, Cancel, Reset, Round files): equal columns, each the widest button's width and
+   at least 10rem, within the form's width (a long label wraps inside its button); on a phone they wrap as any
+   form's row of buttons (the maintainer, 2026-12-02: Reset was the narrowest of three) */
+@media (min-width: 576px) {
+    .form-actions-equal {
+        display: inline-grid; grid-auto-flow: column; grid-auto-columns: minmax(10rem, 1fr);
+        gap: .5rem; max-inline-size: 100%;
+    }
+    .form-actions-equal > .btn { margin-inline-end: 0 !important; min-inline-size: 0; }
+}
+
+/* a rating's highest rate (round/edit/ratingChoice): a two-digit number box with its steppers, not the column's width.
+   The browsers draw the steppers inside the padding box: Bootstrap's end padding (.75rem) left a gap between them and
+   the border, so the end padding is small and the steppers sit at the end; the digits keep the start padding. A
+   refused box (.is-invalid, more specific) keeps Bootstrap's room for its icon. */
+.wlx-max-rate { max-inline-size: 7rem; padding-inline-end: .25rem; }
 
 /* a table directly in a .row (admin pages, round statistics): in line with the headings above
    it. Bootstrap's gutter padding for a row's children doesn't apply to a table with collapsed
