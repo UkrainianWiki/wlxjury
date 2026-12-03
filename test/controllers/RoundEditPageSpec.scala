@@ -408,7 +408,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         html must contain(s"/roundstat/${round.getId}/table")
         html must contain(s"/admin/rounds/newfiles?id=${round.getId}")
         html must contain("value='Round 1'").or(contain("value=\"Round 1\""))
-        html must not(contain("/thumb_urls/")) // the stat table isn't rendered
+        html must not(contain("wlx-stat-table")) // the stat table isn't rendered
         html must contain("""name="fileList"""")
       }
     }
@@ -719,8 +719,8 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val table = route(app, get(s"/roundstat/${round.getId}/table", admin)).get
         status(table) must_== OK
         contentAsString(table) must contain("juror1@example.com")
-        contentAsString(table) must contain("/thumb_urls/")
-        contentAsString(table) must contain("To download them with wget or a script, send your session cookie.")
+        contentAsString(table) must contain("wlx-stat-table")
+        contentAsString(table) must not(contain("/thumb_urls/")) // the thumbnails come through the proxy, no list
         contentAsString(table) must not(contain("<html"))
       }
     }
