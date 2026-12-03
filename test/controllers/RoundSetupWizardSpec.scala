@@ -239,8 +239,9 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
         val open = distributed(contest)
         val form = page(app, "admin@example.com", contest, formPath(contest, Some(open)))
         (Seq("textarea[name=directions]", "textarea[name=coordinatorNote]", "input[name=deadline]",
-          "input[type=hidden][name=detailsShown]", "select[name=averageRule]", "select[name=distribution]",
-          "[name=newImages]", "#round-cache-status", "#round-stat-table").filter(s => form.select(s).isEmpty) must beEmpty) and
+          "input[type=hidden][name=detailsShown]", "select[name=averageRule]",
+          // jurors per file on a distributed round: the number and Change… (RoundQuorumController)
+          "input[type=hidden][name=distribution]", "#round-quorum-form-link", "[name=newImages]", "#round-cache-status", "#round-stat-table").filter(s => form.select(s).isEmpty) must beEmpty) and
           absent(form, Seq("#round-setup-steps", "#round-setup-again", "#round-next-step"))
       }
     }
