@@ -1,7 +1,9 @@
 # The rating type's lock on rounds with no votes: the text now, the rule later
 
-**Status:** plan; the maintainer's decisions of 2026-12-01 are below. 26.11.18: the per-state text (option A), built in
-#286. After 26.11.18: the rule, rate-0 rows not counted as votes (Q2 b); B or C still open (Q1).
+**Status:** decided. The maintainer's decisions of 2026-12-01 and 2026-12-03 are below. 26.12.1 (planned as 26.11.18):
+the per-state text (option A), built in #286 and deployed. Later: the rule, rate-0 rows not counted as votes (Q2 b),
+until the first cast vote also while the round runs (Q1 c), with the change applied under the round's existing pause
+for changes instead of a new stale-page guard (2026-12-03).
 
 ## Decisions (the maintainer, 2026-12-01)
 
@@ -10,8 +12,14 @@
   are in [The texts for 26.11.18](#the-texts-for-261118-option-a).
 - **Later, after 26.11.18: the rule.** In the maintainer's words: "0 values should not be counted as votes as of now,
   they are unrated". So **Q2 is (b)**: the rate-0 rows the distribution adds are not votes for this lock; a vote is a
-  rate other than 0 or a criterion mark, in `vote` or `vote_aside`. Whether the later rule is B (until started) or C
-  (also while running, with the stale-page guard) stays open (Q1).
+  rate other than 0 or a criterion mark, in `vote` or `vote_aside`.
+- **Q1 is (c), by the pause (the maintainer, 2026-12-03).** Asked B or C, the maintainer: "aren't we already pausing
+  round for other updates, so this could pause too until first vote?" So a distributed round may change its vote type
+  and highest rate until its first cast vote, also while it runs, and the change does not get its own guard on the
+  vote path: it pauses the round as a change of its files or of its jurors per file does (`Round.paused`, the
+  Rounds page's "paused while a job changes its files", #273), checks under the round's lock that no vote was cast,
+  saves the rating, and resumes the round; a vote cast as it pauses is refused with "reload shortly" (#272), so a
+  page opened before the change can't record a vote of the old type. **Q4 is moot** (it applied to B only).
 - **Q3 is (a)**: one reason per state. **Q5 is moot**: the text goes into #286, the rule is its own PR later.
 
 ## The report
@@ -254,11 +262,13 @@ vote type and highest rate?
 
 - **26.11.18: the per-state text (A), in #286.** Built by #286's builder from the table above. Size S (about half a
   day with the four message files and the specs). No migration.
-- **After 26.11.18: the rule, rate-0 rows not counted (Q2 b); B or C open (Q1).** Its own PR, after the tag. B: M
-  (about 2 days: the shared rule, the three checks under the round's lock, row 1's and row 4's texts replaced by "stop
-  it first" (Q4) and the cast-vote reason, the guides, specs for each state and the negative cases: running, a cast
-  vote, a criterion mark only, a vote aside, a job, a later round, half applied). C on top of B: L (about 3 more days
-  with the vote path, three pages' scripts, browser tests and a gate benchmark). No migration.
+- **Later: the rule, rate-0 rows not counted (Q2 b), until the first cast vote (Q1 c), by the pause.** Its own PR.
+  About B's size plus the pause, M–L (about 2–3 days): the shared rule, the checks under the round's lock, the pause
+  and resume around the save (as the jobs that change a round's files do: the round paused, its votes refused
+  meanwhile, its earlier Start or Stop kept), the cast-vote reason in place of row 1's and row 4's texts, the guides,
+  specs for each state and the negative cases (a cast vote, a criterion mark only, a vote aside, a job, a later round,
+  half applied, a vote racing the change). The plan's first estimate for C (a new stale-page guard on the vote path,
+  three pages' scripts, a gate benchmark: about 3 more days) is not needed. No migration.
 
 ## Tests (for whichever option is chosen)
 
