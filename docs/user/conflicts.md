@@ -30,13 +30,13 @@ review page) open it at its part **Conflicts of interest in the round**.
 
 The page has:
 
-- **Conflicts of interest in the round**: the files whose author is a conflicted member now,
+- <a id="o-conflicts-in-round"></a>**Conflicts of interest in the round**: the files whose author is a conflicted member now,
   each with its author and reason.
-- **Disqualified files**: every file taken out of the round, whatever the reason (a conflict of
+- <a id="o-disqualified-files"></a>**Disqualified files**: every file taken out of the round, whatever the reason (a conflict of
   interest, a change of the round's files, by hand), with the reason and when. **Now** says whether
   a file taken out for a conflict of interest still is one; a file taken out for another reason
   shows a conflict of interest there only if it matches one now, otherwise a dash.
-- **History**: every disqualification and requalification, newest first: when, which file, the
+- <a id="o-disqualify-history"></a>**History**: every disqualification and requalification, newest first: when, which file, the
   reason, the status before and after, and who did it.
 
 <!-- Not offered yet: applying a change of a running round's files is not linked in the tool. When

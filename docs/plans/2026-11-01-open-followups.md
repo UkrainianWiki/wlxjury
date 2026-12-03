@@ -119,6 +119,26 @@ interest"), each linking where those files are listed (the conflicts page, the c
 each disqualified file where it is listed. The row's help icon (to `conflicts.md#a-disqualify` and the source change's
 removals in `round-files-running.md`) goes with the help-link pass (P3, #265 §4.3), before that.
 
+**Small UI fixes the guide's screenshots showed** (the maintainer, 2026-12-02, for 26.12.2, after the local 26.12.1
+deploy). Seen on the docs shots of P4 (#271) and while building P3 (#298):
+- **Edit source and filters → Preview the change:** its counts are printed bare ("38367"), where the other pages
+  group digits ("38,367" in English).
+- **Jurors per file's preview** (#295): the list's bullets hang outside the page's column, at the window's edge;
+  the table's caption wraps to the narrow table's width instead of the column's.
+- **A round's file list** (the results' file list): its own links to the files on Commons have no external-link mark,
+  unlike the other links that leave the tool.
+
+**Help texts that hide who does what and when** (the maintainer, 2026-12-02). The Commons category source's help said
+"They are looked up when the round's files are found", read as past and silent about the files already in the round;
+it now says "The tool reads the category when you save the round. Files added to the category or removed from it on
+Commons later don't change the round by themselves." (#298). A pass over `conf/messages.*` and the guide for other
+passives of that kind ("are found", "are looked up", "is checked"), each rewritten with its actor and moment.
+
+**A new round's number counts deleted rounds** (the maintainer, 2026-12-02: accepted for now). `RoundService.submit`
+numbers a round `Round.countByContest + 1`, and the count includes deleted rounds (`deleted_at`, hidden everywhere), so
+numbers are never reused and the list has gaps after a deletion; the docs fixture's rounds read 42–44 for that reason.
+If ever changed: the highest number + 1 (the fixture already does so), which also can't collide with a number set by hand.
+
 ## Left out as new features
 
 The Commons `refresh` mode for deleted and renamed files, with its button and periodic ticker

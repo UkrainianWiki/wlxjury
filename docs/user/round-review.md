@@ -29,7 +29,7 @@ files** ticked, the page says how many of the round's files its latest search ad
 and, if the contest switched to a file list of its own for them, which category's files it copied and how many
 ([what that does](round-files.md#a-files-to-contest)).
 
-A round with [upload dates](round-files.md#a-upload-dates) shows them here: their first and last day
+<a id="a-review-upload-dates"></a>A round with [upload dates](round-files.md#a-upload-dates) shows them here: their first and last day
 and the timezone, and whether they are the contest's dates or the round's own. Under them, the files
 the dates left out, counted apart: **uploaded before**, **uploaded after**, **with the upload time not
 checked yet** and **with no upload time on Commons** (neither counted as late). For a file list these

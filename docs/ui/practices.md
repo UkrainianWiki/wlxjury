@@ -115,6 +115,32 @@ reject, digits to rate; Up/Down, Page Up/Down, Home/End and Esc to move); each v
 path on this host, never an `http://` URL. *Why:* `Call.absoluteURL` behind the HTTPS proxy
 redirected the POST to a GET and lost the vote (`views.LargeViewControllerSpec` guards it). Back after a vote shows the stored vote (pages are `no-store`; `ui_checks.py`). Decision (the maintainer, 2026-11-24): keep `no-store`; the back/forward cache stays off for the vote pages.
 
+**4.4 Help links: every setting and every page, to the paragraph that explains exactly it.** A
+question-mark icon (`@snippets.helpLink("<topic>")`) follows each setting's label, each page's
+heading and each section's heading of the admins' and organizers' pages, and opens the user guide's
+paragraph that explains that setting or page, not its page or a wider section (the maintainer,
+2026-11-27 and decision D3 of `docs/plans/2026-11-30-release-26-11-18-docs.md`; WCAG 3.3.5 Help).
+**Round name** is the only setting without one; jurors have one **Help** in their gallery's bar. The
+topics are one table, `views.HelpLinks`: a key, its page of `docs/user` and an explicit `<a id>` there,
+inline at the start of the paragraph or list item when that is narrower than the heading (ids unique
+across the topic pages, `scripts/docs-links.py`). A field's topic also names its English label's
+message key (`field(page, anchor, label)`); a section's or a page's names none. The link's text is
+`help.more.<key>` in all four languages. On a form field the `bs` helpers place it
+(`Symbol("_helpTopic") -> "<topic>"`, also `snippets.collapsible`'s `helpTopic`); elsewhere it follows
+its title or label with no whitespace between them: the snippet puts a word joiner before the icon so
+that it never wraps alone onto a line, and the icon's gap is its own margin (`.help-link`). The joiner
+only holds between text: the icon's glyph is inline (main.css, not Bootstrap Icons' inline-block), a
+label before it is inline (`wlx-label-with-help`), and after a button or other inline-block the two
+are wrapped in `text-nowrap`, since browsers break before and after an inline-block whatever the
+characters around it.
+`HelpLinksSpec` checks that each topic's page and id exist, that the paragraph after a field's id
+(up to the next id or heading) says its label in bold, `**<label>**`, as `messages.en` has it with a
+trailing "(optional)" left out (or as a run-in heading, `**<label>.**`), that every key has its texts
+and is placed in a template, and that the templates name no other key; `HelpLinksPageSpec` checks the
+icons by role on the pages. *Why:* a help link that opens the top of a long page, or a paragraph
+about something else, is no help; the label check catches a guide that renamed a setting or a topic
+left pointing at an older section.
+
 ## 5. The screenshot harness
 
 **5.1 Shoot before and after a visible change.** `scripts/ui-shots.py shoot --label <name>
@@ -199,6 +225,7 @@ changes after the API is prepared; the patched copy stays until then
 | 3.1 theme value parsed; switch | `ThemeViewSpec`, `ThemeSwitchSpec`, `theme-switch.test.js` | enforced |
 | 3.3 form helpers | `BsFormHelpersSpec` | enforced |
 | 4.2 one h1 | `views.HeadingsViewSpec` | enforced |
+| 4.4 help links: topics, ids, labels, placed | `views.HelpLinksSpec`, `controllers.HelpLinksPageSpec` | enforced (the icon on every setting: by review) |
 | 4.3 keys vote by path | `views.LargeViewControllerSpec`, `large-view-keys.test.js` | enforced |
 | 4.1 accessible names | axe-core per page in the browser tests' tour (`pages.spec.js`, Chromium) | enforced in CI once the job runs, for serious and critical findings not triaged for that page (U19–U21); the rest a report; not yet a required check |
 | 5 zero CSP violations and console errors | the browser tests' guards (`browser-test/lib/fixtures.js`), every page of every test | enforced in CI once the job runs; not yet a required check |

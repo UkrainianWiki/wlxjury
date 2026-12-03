@@ -60,7 +60,8 @@ comments-only round and a round with criteria (and refuses it there if it is sen
 ## Criteria
 
 A rated round can ask its jurors for stars on several **criteria** instead of one rate per file,
-for example **Aesthetics**, **Technical quality** and **Usefulness for Wikipedia**.
+for example **Aesthetics**, **Technical quality** and **Usefulness for Wikipedia**. They are chosen in
+the **Criteria** section of the round's jurors form, and of its round form while they can change.
 
 <a id="a-criteria-off"></a>
 **Criteria are turned off for new rounds for now.** The round form and the jurors form have no
@@ -72,7 +73,7 @@ again); its highest rate can still change while the rating can. The
 tool's administrators can turn criteria back on; the rest of this section describes them as they
 work then.
 
-**The criteria catalogue.** The criteria come from one catalogue that the whole tool shares: the
+<a id="a-criteria-catalogue"></a>**The criteria catalogue.** The criteria come from one catalogue that the whole tool shares: the
 round forms of every contest offer the same criteria. It starts with criteria such as
 **Aesthetics**, **Technical quality**, **Usefulness**, **Usefulness for Wikipedia**, **Scientific
 value**, **Uniqueness**, **Originality of the photo**, **Caption** and **Extra points**, each

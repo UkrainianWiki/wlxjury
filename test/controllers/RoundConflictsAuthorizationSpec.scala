@@ -186,7 +186,7 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         val rounds = doc(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
         (conflicts.title must contain("Disqualified files")) and
           (conflicts.select("h1").text must startWith("Round “R”: disqualified files")) and
-          (conflicts.select("h2#coi").text === "Conflicts of interest in the round") and
+          (views.HelpLinksCheck.visibleText(conflicts.selectFirst("h2#coi")) === "Conflicts of interest in the round") and
           // the statistics' link names both, and opens the page at its top
           (stat.select("#round-conflicts-link a").text === "Disqualified files and conflicts of interest") and
           (stat.select("#round-conflicts-link a").attr("href") === s"${page(r)}?from=stat") and

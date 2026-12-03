@@ -54,7 +54,7 @@ Main there.
   (rule 4).
 
 <a id="a-track-label"></a>
-**The track label.** The round form has a field **Track label (optional)** under the round's name,
+**The track label.** The round form has an optional field **Track label** under the round's name,
 on a new round and on an existing one, at any time. Empty, it shows the track the tool picks by
 itself ("Automatic: Quality"; on a new round just "Automatic", since its track comes from its
 previous rounds once it is saved). Leave it empty to keep the automatic track.

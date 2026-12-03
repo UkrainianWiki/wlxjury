@@ -8,7 +8,7 @@
    (controllers.RoundOrigin), with the Rounds page's filter *@
 @for(rid <- roundId.flatMap(v => scala.util.Try(v.toLong).toOption)) {
 <div class="row mb-3" id="distribution_field">
-    <div class="col-md-4 col-form-label"><span class="wlx-field-label" id="distribution_label">@messages("file.distribution")</span></div>
+    <div class="col-md-4 col-form-label"><span class="wlx-field-label wlx-label-with-help" id="distribution_label">@messages("file.distribution")</span>@snippets.helpLink("distribution")</div>
     <div class="col-md-8 d-flex flex-wrap align-items-center gap-2" role="group" aria-labelledby="distribution_label">
         <input type="hidden" name="distribution" value="@stored">
         <span id="distribution_value">@if(stored > 0) {@messages("each.file.to.i.juror.s", stored)} else {@messages("each.file.to.all.jurors")}</span>

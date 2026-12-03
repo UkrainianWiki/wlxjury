@@ -22,7 +22,7 @@
         <li class="breadcrumb-item"><a href="@routes.SeriesController.list()">@Messages("series.title")</a></li>
         <li class="breadcrumb-item active" aria-current="page">@series.name</li>
     </ol></nav>
-    <h1 class="h3" id="series-name-heading">@Messages("series.of", series.name)
+    <h1 class="h3" id="series-name-heading">@Messages("series.of", series.name)@snippets.helpLink("manage-series")
         @if(series.retired) {<span class="badge text-bg-secondary align-middle">@Messages("series.retired")</span>}</h1>
     @outcome()
     <dl class="row" id="series-identity">
@@ -62,7 +62,7 @@
     }
     <p class="text-body-secondary small">@Messages("series.contests.assign.help")</p>
 
-    <h2 class="h4 mt-4" id="series-admins-heading">@Messages("series.admins")</h2>
+    <h2 class="h4 mt-4" id="series-admins-heading">@Messages("series.admins")@snippets.helpLink("series-admins")</h2>
     <p><a href="@routes.SeriesController.seriesHome(series.id)" id="series-admins-page">@Messages("series.admins.page")</a></p>
     @if(grants.isEmpty) {
         <p class="text-body-secondary" id="series-admins-none">@Messages("series.admins.none")</p>
@@ -127,7 +127,7 @@
         </ul>
     }
 
-    <h2 class="h4 mt-4" id="series-rename-heading">@Messages("series.rename")</h2>
+    <h2 class="h4 mt-4" id="series-rename-heading">@Messages("series.rename")@snippets.helpLink("series-rename")</h2>
     <form method="post" action="@routes.SeriesController.rename(series.id)" id="series-rename" class="row g-2 align-items-end" data-submit-once="true" aria-labelledby="series-rename-heading">
         @csrfField()
         <div class="col-md-6">
@@ -137,7 +137,7 @@
         <div class="col-md-2"><button type="submit" class="btn btn-primary">@Messages("series.rename.button")</button></div>
     </form>
 
-    <h2 class="h4 mt-4" id="series-retire-heading">@Messages(if (series.retired) "series.unretire" else "series.retire")</h2>
+    <h2 class="h4 mt-4" id="series-retire-heading">@Messages(if (series.retired) "series.unretire" else "series.retire")@snippets.helpLink("series-retire")</h2>
     <p class="text-body-secondary">@Messages(if (series.retired) "series.unretire.help" else "series.retire.help")</p>
     <form method="post" action="@(if (series.retired) routes.SeriesController.unretire(series.id) else routes.SeriesController.retire(series.id))" id="series-retire" class="row g-2 align-items-end" data-submit-once="true" aria-labelledby="series-retire-heading">
         @csrfField()
