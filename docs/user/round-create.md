@@ -85,7 +85,7 @@ setup:
 The rounds list, and the top of the round form, show the job under **Job**: its state,
 for example queued or running, and its progress as a number of files done out of the total.
 
-While a job runs the round is hidden from jurors, and you can't start it: the tool says that its
+While a job runs the round is hidden from jurors, and you can't start the round: the tool says that its
 files are still being found or distributed. You can leave the page and come back. When the
 distribution of step 3 has finished, the review page Distribute took you to goes on to the round's
 statistics, with a notice of how many files went to how many jurors; if it fails or is cancelled,
@@ -191,7 +191,7 @@ pages. Use it for what the jurors should look at, for example "Rate the photo, n
 fame", or how many files to select.
 
 <a id="a-coordinator-note"></a>
-**Coordinator note** is for the round's organisers: it is shown to root and the contest's admins and
+**Coordinator note** is for the contest's admins and organizers: it is shown to root and the contest's admins and
 organizers, on the round's statistics and review pages, in the galleries and the large view when they
 view them (behind the same **Directions** button there, which they see even when the round has only
 a coordinator note), and on the form that sets it. It is never shown to jurors. Use it for notes such as how the round was set up or what

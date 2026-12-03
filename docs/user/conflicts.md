@@ -79,11 +79,11 @@ contest's files, and of the round's files, are conflicts.
 
 > **For admins.**
 
-Admins do these on the [Disqualified files page](#o-conflicts-page) of the round, which
-the button **Conflicts of interest of this round** at the bottom of the round form opens, **only
-while the round is stopped**. Its **Back to …** link at the bottom goes to the page that opened it
-(the round form, the statistics, the round's info or review page, or the rounds list); with none,
-admins go to the round form and organizers to the statistics. On an open round the page offers **Stop the round**, with a
+Disqualifying and requalifying work **only while the round is stopped**. Admins do both on the
+round's [Disqualified files page](#o-conflicts-page), which the button **Conflicts of interest of
+this round** at the bottom of the round form opens. Its **Back to …** link at the bottom goes to the page that opened it
+(the round form, the statistics, the round's info or review page, or the rounds list); if no page
+opened it, the link goes to the round form for admins and to the statistics for organizers. On an open round the page offers **Stop the round**, with a
 confirmation. A round still being set up is not open: its jurors don't see it yet. The page says
 so, and that its files can't be disqualified or requalified until it has been distributed; a
 disqualify or requalify sent for such a round is refused with the same words.

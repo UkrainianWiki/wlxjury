@@ -34,7 +34,7 @@ places, the number in each country (region). Then:
 - **Worst mark** (a rated round without criteria only): lets jurors give a file the worst mark; see
   [The worst mark](scoring.md#a-worst-mark).
 - <a id="a-jurors-form-details"></a>**Directions for jurors**, **Coordinator note** and **Deadline**, all
-  optional: what the jurors read beside their files, a note for the organisers only, and a date for
+  optional: what the jurors read beside their files, a note for admins and organizers only, and a date for
   information; see [Directions, coordinator note and deadline](round-create.md#a-round-details). They
   are set here while the round is being set up, and saved when you press **Distribute to jurors**;
   once the round is distributed, they change on its form.
@@ -116,8 +116,8 @@ more files, pause them (**Pause the juror's voting**), then use **Resume and giv
   share of the others' files is nothing), the new juror still gets every waiting file they may
   take, and nothing from the others ("Y gets the 12 files waiting for a juror that they may
   take").
-- Votes already given never move: only unrated files do (in a round with criteria, a file with
-  any criterion rated counts as rated).
+- Votes already given never move: only unrated files do. In a round with criteria, a file with
+  any criterion rated has a vote and stays with its juror.
 - **No juror is given their own file**: a file whose author is the new juror's wiki account isn't
   given to them, whether it is waiting, another juror's, or (with every file to every juror) one
   they don't have yet. The page's figures already leave such files out.
@@ -125,7 +125,7 @@ more files, pause them (**Pause the juror's voting**), then use **Resume and giv
   that juror as its subject instead of the list. **Resume …** resumes them with a share
   of the others' unrated files (their own unrated files counted). They can then change their
   earlier votes in the round, as after a plain **Resume the juror's voting**.
-- A running round pauses for a few seconds while the files are given: its jurors see a page saying
+- A running round pauses while the files are given (usually a few seconds): its jurors see a page saying
   so ("Reload the page in a minute or two") and their votes are refused meanwhile; then the round is open again.
 - A stopped round stays stopped: its jurors can't vote in it, as before. When it is started again,
   every juror has their share, the new juror too.
@@ -145,7 +145,7 @@ When a juror can't go on, their unrated files can go to the round's other jurors
 **Pause/Resume** column of the [statistics page](statistics.md#o-statistics), the button with
 two arrows next to a juror's name (**Reassign files…**) opens a page with the juror's files: how
 many they have, how many are rated (a ✗ and, in a round with criteria, a file with any criterion
-rated count as rated), how many unrated, and how many set aside (files deleted on Commons or
+rated count as rated here), how many unrated, and how many set aside (files deleted on Commons or
 disqualified). The button is there only while the round is running, for a juror with unrated
 files to move, and only if enough other jurors of the round could take them, each with an active
 jury membership of the contest: in a round where each file goes to N jurors, at least N others
@@ -242,10 +242,11 @@ it and those with an unrated task of it), now and after the change. Below it the
 - the rounds created from this one: they don't change, but a later round that ranks by the sum of
   grades scales its cut by this round's jurors per file, so check its cut afterwards;
 - the effect on the scores under each rule, the round's own marked: **Average over the jurors who
-  rated** doesn't change now; **Average over the assigned jurors** rises for a file that loses an
-  unrated task and falls for a file that gets a new one, until it is rated; under **Sum** (and in a
+  rated it** doesn't change now; **Average over its assigned jurors** rises for a file that loses an
+  unrated task and falls for a file that gets a new one, until it is rated; under **Total of the rates** (and in a
   yes/no round) files with another number of jurors than the others aren't compared on equal terms.
-  A criteria vote with some criteria rated is kept: it counts as assigned, not as rated.
+  A criteria vote with only some criteria rated is never removed, but in the scores it counts as
+  an assigned file that isn't rated yet.
 
 The details:
 

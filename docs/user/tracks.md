@@ -95,7 +95,7 @@ a colour of its own; the other colours only tell the tracks apart. A region trac
 regions. A long name shows its start and its end: point at the chip for the full text. A round
 on a track named after it that no other round continues has no chip: it would only repeat the
 round's name. Chips show only when the contest's rounds are on two tracks or more besides those,
-and then on every other round; otherwise there are no chips, as in a contest whose rounds were
+and then on all the other rounds; otherwise there are no chips, as in a contest whose rounds were
 each created on their own. The **Track** menu, next to **Status** and
 **Type** on the Rounds page and the statistics, and on the authors list, shows by the same rule: **All tracks**, or one track's
 rounds, with a count for each. It lists Main first, then the tracks that lead into Main in the

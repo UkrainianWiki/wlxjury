@@ -14,9 +14,9 @@ that the person hasn't accepted an invitation yet. A badge **password expired** 
 person's password was set before version 26.11 and has stopped working: they need a link to set a
 new one. The envelope button next to the badge sends it again.
 
-A member without a wiki account whose files could be conflicts of interest shows **no wiki
-account, can't be checked for conflicts of interest**. Add their wiki account in their edit
-page.
+A member whose role makes their own photos [conflicts of interest](conflicts.md#o-conflicts), but
+who has no wiki account, shows **no wiki account, can't be checked for conflicts of interest**:
+the tool finds a person's photos by their wiki account. Add it on their edit page.
 
 <img src="images/admin-users.png" alt="The top of the users page, with the members' badges" width="1280">
 

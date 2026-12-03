@@ -46,11 +46,11 @@ open the person's edit page and press **Create a link to share**.
   reset only for an active member. The account must not be root or the admin themselves, must
   have only the roles **Juror** or **Organizer**, and every contest it belongs to, has worked in
   or is invited into must be a contest the admin administers.
-- For a person who has no email, only if they have a wiki account of their own (one no other
-  account has): it is then their login. Once Wikimedia sign-in is set up for the tool, not even
-  then: such a person signs in with Wikimedia, with their wiki account, and the page says so.
-  A link already shared with such a person then stops working too.
-  A person with neither an email nor a wiki account of their own can't get a link.
+
+A person who has no email can get a link only if they have a wiki account no other account has
+(it is their login), and only while Wikimedia sign-in is not set up for the tool. Once it is set
+up, they sign in with Wikimedia instead, the page says so, and a link already shared with them
+stops working. A person with neither an email nor a wiki account of their own can't get a link.
 
 **How it works.**
 

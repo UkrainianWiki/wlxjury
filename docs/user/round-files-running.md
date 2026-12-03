@@ -6,8 +6,8 @@ round's files are chosen is in [Choosing a round's files](round-files.md).
 <a id="a-distribute-new-files"></a>
 ## Distributing new files
 
-When files are added to the contest after a round was created, or a file list is added to it,
-the round can take them. Open the round form: the box **Distribute new files** is there, and
+When files are added to the contest after a round was created (by an import, also of a file
+list), the round can take them. Open the round form: the box **Distribute new files** is there, and
 **Count new files** shows how many files the round would take. Tick the box and press **Save** to start the
 distribution of these files to the round's jurors, by the same filters as before.
 
@@ -65,8 +65,17 @@ another admin, or root, changes the round's files); where it isn't offered, the 
    about the rounds that take files from this round (their files and votes don't change; their next
    **Distribute new files** takes only files still in this round), the rounds that leave this
    round's files out (their files don't change; their next **Distribute new files** also leaves out
-   the files added here), and the results (disqualified files' votes no longer count). Pressing
-   **Apply the change** starts a job:
+   the files added here), and the results (disqualified files' votes no longer count). Fill in
+   these two fields first:
+   - <a id="a-apply-voted"></a>**Voted files that no longer match** (asked only when there are
+     some, with nothing chosen for you): **Keep them in the round, with their votes**, or
+     **Disqualify them**: they leave the round and their cast votes are set aside, so the round's
+     results no longer count them.
+   - <a id="a-apply-reason"></a>**Reason for the change** (required, at most 255 characters): kept
+     with the change in the round's change log, with your name, and shown there as "Reason: …"
+     ([Changes to a round](statistics.md#o-round-changes)).
+
+   Pressing **Apply the change** then starts a job:
    - the round is paused for its jurors while it runs, and is open or stopped again as it was
      when it ends (if someone starts or stops it meanwhile, that choice stays);
    - <a id="a-apply-out-of-date"></a>the round is checked again first; if it changed since the
@@ -90,13 +99,6 @@ another admin, or root, changes the round's files); where it isn't offered, the 
    chose for the voted files (this can happen while the round is open again after a failure,
    before its **Retry**); then the **Distribute new files** job. An applied preview is not called out of date: its
    own change is what changed the round.
-   - <a id="a-apply-voted"></a>**Voted files that no longer match** (asked only when there are
-     some, with nothing chosen for you): **Keep them in the round, with their votes**, or
-     **Disqualify them**: they leave the round and their cast votes are set aside, so the round's
-     results no longer count them.
-   - <a id="a-apply-reason"></a>**Reason for the change** (required, at most 255 characters): kept
-     with the change in the round's change log, with your name, and shown there as "Reason: …"
-     ([Changes to a round](statistics.md#o-round-changes)).
 
 The apply is refused, with nothing changed, while the round or a round linked to it (one taking its
 files or leaving them out) has a job running, while the round's jurors couldn't take the added

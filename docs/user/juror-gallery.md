@@ -18,15 +18,15 @@ On a narrow window the groups move to a new line as a whole, the pager first.
 <a id="j-round-directions"></a>
 ## The round's directions and deadline
 
-If the organisers wrote directions for the round, or gave it a deadline, the top bar has a
+If the contest's admins wrote directions for the round, or gave it a deadline, the top bar has a
 **Directions** button, before the help icon. It opens a window with them, headed **Directions for
 jurors** (or **About this round** when the round has a deadline but no directions). The deadline is
 shown as a date, for example **Deadline: 2026-12-15**. It is for information: you can still vote
-after it, until the organisers stop the round. The × at the window's top right, or the Esc key,
+after it, until an admin stops the round. The × at the window's top right, or the Esc key,
 closes it.
 
 A dot on the button means there is something you haven't opened yet: it goes once you open the
-window, and comes back when the organisers change the directions or the deadline. The browser
+window, and comes back when an admin changes the directions or the deadline. The browser
 remembers what you opened; in a private window, or if the browser keeps no site data, the dot shows
 on every page until you open the window there. In the large view the same button is the last one in
 the row of buttons above the stars (see [The large view](juror-large-view.md)).
@@ -138,8 +138,7 @@ When your files don't fit on one page, the pager in the top bar shows which file
 example "46–60 of 5712". Use the arrows for the **First page**, **Previous page**, **Next page**
 and **Last page**.
 
-To jump to a page, click the numbers in the middle, type a page number in the box, and press
-**Go**.
+To jump to a page, click its number in the middle, or type the number in the box and press **Go**.
 
 <img src="images/juror-gallery-top-bar.png" alt="The top bar of a gallery, with the round, votes, comments, region and order menus and the pager" width="1280">
 
