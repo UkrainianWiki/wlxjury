@@ -72,11 +72,24 @@ object JobError {
   }
 
   /** Keys of a handler's refusals by its own checks, stored as they are and shown as the form
-    * shows them: the round distribution's rounds to leave out (V95).
+    * shows them: the round distribution's rounds to leave out (V95), a top N in a tie, a source preview's
+    * list gone.
     */
   val RefusalKeys: Set[String] = services.distribution.RoundDistributionHandler.ExcludeRoundsKeys ++
     // a top N cutting inside a tie, refused by the job's Rank step (the save's backstop), as the form says it
-    Set(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey)
+    Set(services.TopNCandidates.InTieKey, services.TopNCandidates.InTieUpperKey) +
+    // a list's source preview whose proposed version is no longer kept (R2b PR 2, V120)
+    services.distribution.SourcePreview.ListGoneKey +
+    // a Commons category source with no file, or over the files a version takes (R6b)
+    services.distribution.RoundDistributionHandler.CategoryEmptyKey +
+    services.distribution.RoundDistributionHandler.CategoryTooLargeKey +
+    // a Commons category source Commons failed to count or list, or whose name is no title (R6b)
+    services.distribution.RoundDistributionHandler.CategoryUnavailableKey +
+    services.distribution.RoundDistributionHandler.CategoryInvalidKey ++
+    // R4's apply of a source edit refused as it runs (its preview out of date, the round no longer editable)
+    services.distribution.RoundMembershipHandler.RefusalKeys ++
+    // R5's change of the jurors per file refused as it runs (the round finished, its N changed, too few jurors)
+    services.distribution.RoundQuorum.RefusalKeys
 
   /** A stored `job.error`; anything that isn't one of ours (an older row's exception text)
     * reads as [[UnknownKey]], so it is never shown.

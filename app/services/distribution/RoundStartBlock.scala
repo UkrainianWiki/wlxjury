@@ -9,7 +9,7 @@ import services.jobs.{Job, JobJdbc, JobStatus}
   *
   * @param reason     the state's name, in its message keys and the page's `data-state`
   * @param stateKey   the Rounds page's state text
-  * @param refusedKey a refused start's message, with the round's number and name
+  * @param refusedKey a refused start's message, with the round (views.RoundLabel: its quoted name, else its number)
   */
 sealed abstract class RoundStartBlock(val reason: String, val stateKey: String, val refusedKey: String)
 
@@ -28,7 +28,7 @@ object RoundStartBlock {
       extends RoundStartBlock("selecting", "round.start.state.selecting", "round.start.refused.selecting")
 
   /** Its creation cancelled (RoundDistributionHandler.onCancelled): no Retry for a cancelled job;
-    * the round form's "Distribute ? new files" reinstates it (RoundService.distributeNewFiles).
+    * the round form's "Distribute new files" reinstates it (RoundService.distributeNewFiles).
     */
   case object Cancelled
       extends RoundStartBlock("cancelled", "round.start.state.cancelled", "round.start.refused.cancelled")
@@ -102,20 +102,19 @@ object RoundStartBlock {
     if (!round.distributing) None
     else of(round, round.id.flatMap(id => latestJobs(Seq(id)).get(id)))
 
-  /** The latest of each round's distribution and juror-add jobs (they share the round's key): the
+  /** The latest of each round's distribution, juror-add and source-edit jobs (they share the round's key): the
     * Rounds page's jobs column and states, and a refused start's reason, from one source.
     */
   def latestJobs(roundIds: Seq[Long]): Map[Long, Job] = {
     def latest(kind: String) = JobJdbc.latestBySubjects(kind, RoundDistributionHandler.SubjectType, roundIds)
-    val distributions = latest(RoundDistributionHandler.Kind)
-    val rebalances = latest(RoundRebalanceHandler.Kind)
-    (distributions.keySet ++ rebalances.keySet).map { id =>
-      id -> (distributions.get(id).toSeq ++ rebalances.get(id)).maxBy(_.id)
+    val byKind = (RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds).map(latest)
+    byKind.flatMap(_.keySet).distinct.map { id =>
+      id -> byKind.flatMap(_.get(id)).maxBy(_.id)
     }.toMap
   }
 
   /** A refused start's message key: a cancelled or unfinished creation is finished by the round form's
-    * "Distribute ? new files", which is read only while the round has no jurors (editRound.scala.html);
+    * "Distribute new files", which is read only while the round has no jurors (editRound.scala.html);
     * and a round not in review gets none (its jurors form and a juror's add choose them in review only).
     * Without jurors, one meant to be held in review (`reviewFirst`) has "Find the matching files again"
     * in its row ([[mayFindFilesAgain]]); one meant to be distributed after its fill can't be finished
@@ -137,7 +136,7 @@ object RoundStartBlock {
 
   /** "Find the matching files again" (issue #194): a round whose setup was cancelled or didn't finish
     * ([[Cancelled]], [[Incomplete]]), meant to be held in review after its fill ([[reviewFirst]]), with
-    * no jurors. Its round form's "Distribute ? new files" is read only without jurors, but a fill held in
+    * no jurors. Its round form's "Distribute new files" is read only without jurors, but a fill held in
     * review needs none: [[services.RoundService.distributeNewFiles]] fills it again and holds it in
     * review (step 2, checking the matching files), as it reinstates a cancelled creation. The Rounds
     * page offers it, and RoundController.findFilesAgain allows it, exactly then.

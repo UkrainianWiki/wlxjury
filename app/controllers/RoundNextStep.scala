@@ -6,7 +6,7 @@ import services.jobs.Job
 
 /** The next step of a round being set up (#186, UI-path plan §0 row 7): saved, its matching files
   * being found or found, not yet distributed. Jurors can't see it yet. Shown on its Edit page and
-  * its review page with three actions: "Change the settings", "Check the files" and "Distribute
+  * its review page with three actions: "Edit round N", "Check the files" and "Distribute
   * to jurors", the last disabled with its reason ([[State.reasonKey]]) while the matching runs,
   * when no file matches, or when a re-apply didn't finish. The same states refuse Distribute
   * ([[RoundReviewController.distribute]], the jurors form), so the action is offered exactly when
@@ -34,6 +34,24 @@ final case class RoundNextStep(round: Round, state: RoundNextStep.State, block: 
     case _ if step == RoundNextStep.Jurors        => "round.setup.state.3"
     case _                                        => "round.setup.state.2"
   }
+
+  /** The Rounds page's shorter state, in its Active column, where it wraps above its button (the maintainer,
+    * 2026-12-02): "Step 3 of 3: choose jurors", "Step 2 of 3: re-applying its filters failed"; the other pages say
+    * "Setting up – …" ([[stateKey]]).
+    */
+  def shortStateKey: String = state match {
+    case RoundNextStep.Unfinished if block == RoundStartBlock.ReapplyCancelled => "round.setup.state.short.reapply.cancelled"
+    case RoundNextStep.Unfinished                                            => "round.setup.state.short.reapply.failed"
+    case _ if step == RoundNextStep.Jurors                                   => "round.setup.state.short.3"
+    case _                                                                   => "round.setup.state.short.2"
+  }
+
+  /** Whether its one-line state (round/setupState) links the review page ("Check the files"), for a viewer who may act
+    * on the round (`mayAct`: its admins) or only view the review page (`mayView`): not when it offers Distribute or
+    * Edit round N instead. A page beside it then needs no other link to the review page (round flow plan D2).
+    */
+  def linksReview(mayAct: Boolean, mayView: Boolean): Boolean =
+    !(mayAct && (distributeAllowed || state == RoundNextStep.Unfinished)) && (mayAct || mayView)
 }
 
 object RoundNextStep {

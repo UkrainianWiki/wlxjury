@@ -1,0 +1,155 @@
+// A running round's source and filters changed (R2b's preview, R4's apply; docs/user/round-files-running.md, "Changing
+// the files of a running round"), as the contest's admin: a round of two monuments set up and distributed to
+// two jurors no other test signs in as; on its review page "Edit source and filters…" opens the source edit
+// form, one monument kept, "Preview the change" lands on the preview page; once the preview's job ends, the
+// apply form (the counts, the reason) applies it, the apply's job runs and the page shows what it did; the
+// review page shows fewer files and the latest change, whose link the organizer opens read only (no apply
+// form). In Chromium an axe-core scan of the preview page with its apply form, and after the apply.
+//
+// It writes to the shared fixture: one round per engine, named after it, distributed to two of the contest's
+// jurors that no other test signs in as (as review.spec.js), its files then changed; no other test's rounds,
+// menus or votes change. The fill, the preview and the apply are background jobs: a page is reloaded until its
+// state says they are done.
+import AxeBuilder from '@axe-core/playwright';
+import { test, expect } from '../lib/fixtures.js';
+import { readServer } from '../lib/server.js';
+
+// two monuments of the fixture's contest (data/wlm-UA-images-2025.csv), then one of them
+const BOTH = '73-250-0001, 21-104-0001';
+const ONE = '73-250-0001';
+
+/** The serious or critical axe-core findings of the page (WCAG 2.1 A and AA). */
+async function serious(page) {
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  return results.violations.filter((v) => ['serious', 'critical'].includes(v.impact)).map((v) => v.id);
+}
+
+/** Reloads `path` until `locator` is visible (a background job ended and the page shows its result). */
+async function reloadUntil(page, path, locator, timeout = 120_000) {
+  await expect(async () => {
+    await page.goto(path);
+    await expect(locator).toBeVisible({ timeout: 1_000 });
+  }).toPass({ timeout, intervals: [500, 1_000, 2_000] });
+}
+
+/** Clicks a form's submit button and waits until its POST (path matching `postPath`) has answered 303 and the page
+  * it redirects to has loaded: only then may the test open a page itself. A navigation started while the POST or its
+  * redirect is in flight cancels it, and WebKit sends a form's POST later than the other engines (the apply, or the
+  * distribute, then never ran). The page's own `load` event marks the new document, also when the redirect
+  * lands on the URL already shown (the apply's preview page). */
+async function postAndLand(page, button, postPath) {
+  const answered = page.waitForResponse((r) => r.request().method() === 'POST' && postPath.test(new URL(r.url()).pathname));
+  const loaded = page.waitForEvent('load');
+  await button.click();
+  expect((await answered).status()).toBe(303);
+  await loaded;
+}
+
+/** The Filters panel opened (a collapsible). */
+async function openFiltering(page) {
+  const toggle = page.getByRole('button', { name: 'Filters', exact: true });
+  if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+  await expect(page.locator('#monumentIds')).toBeVisible();
+}
+
+test.describe('an admin', () => {
+  test.use({ role: 'admin' });
+
+  test('edits a running round\'s source and filters: previews the change, applies it, the files change; the organizer reads it',
+    { tag: ['@A-37', '@O-11'] }, async ({ page, fixture, contextAs, browserName }) => {
+      test.setTimeout(300_000);
+      const name = `Source apply ${browserName} ${Date.now()}`;
+
+      // a round of both monuments, its files found, distributed to two jurors no other test signs in as
+      await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+      await page.getByLabel('Round name (optional)').fill(name);
+      await page.getByRole('radio', { name: /^All contest files/ }).check();
+      await openFiltering(page);
+      await page.locator('#monumentIds').fill(BOTH);
+      await page.getByRole('button', { name: 'Save and find matching files' }).click();
+      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname));
+      const roundId = /^\/admin\/rounds\/(\d+)\/review$/.exec(new URL(page.url()).pathname)[1];
+      const reviewPath = `/admin/rounds/${roundId}/review`;
+      const matchHeading = page.locator('#round-review-match');
+      await reloadUntil(page, reviewPath, matchHeading, 90_000);
+      const before = Number(await matchHeading.getAttribute('data-in'));
+      expect(before).toBeGreaterThan(1);
+
+      await page.goto(`/admin/rounds/${roundId}/jurors`);
+      const signedIn = new Set(readServer().jurors.map((j) => String(j.id)));
+      const ids = await page.evaluate((taken) =>
+        Object.keys(document.getElementById('jurors').tomselect.options).filter((id) => !taken.includes(id)).slice(0, 2),
+      [...signedIn]);
+      expect(ids).toHaveLength(2);
+      await page.evaluate((chosen) => {
+        const ts = document.getElementById('jurors').tomselect;
+        ts.clear();
+        chosen.forEach((id) => ts.addItem(id));
+      }, ids);
+      await page.locator('#distribution').selectOption('1');
+      await postAndLand(page, page.getByRole('button', { name: 'Distribute to jurors' }), /\/distribute$/);
+      const state = page.locator('#round-review-state');
+      await expect(async () => {
+        await page.goto(reviewPath);
+        await expect(state).toContainText('have been given out', { timeout: 1_000 });
+      }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
+
+      // "Edit source and filters…" beside the round's source: the form, one monument kept
+      await page.getByRole('link', { name: 'Edit source and filters…' }).click();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/source/edit`);
+      await expect(page.getByRole('heading', { level: 1 })).toContainText('Source and filters of round');
+      const all = page.getByRole('radio', { name: /^All contest files/ });
+      if (!(await page.locator('input[name="sourceMode"]:checked').count())) await all.check();
+      await openFiltering(page);
+      await page.locator('#monumentIds').fill(ONE);
+      await page.getByRole('button', { name: 'Preview the change' }).click();
+      const previewPath = new RegExp(`^/admin/rounds/${roundId}/source/preview/(\\d+)$`);
+      await expect(page).toHaveURL((url) => previewPath.test(url.pathname));
+      const previewUrl = new URL(page.url()).pathname;
+
+      // the preview's job ends: the apply form, with its counts; nothing voted, so no choice for voted files
+      const applyForm = page.locator('#round-source-apply-form');
+      await reloadUntil(page, previewUrl, applyForm);
+      const leaving = Number(await page.locator('#round-source-apply-unvoted').textContent());
+      expect(leaving).toBeGreaterThan(0);
+      expect(leaving).toBeLessThan(before);
+      await expect(page.locator('input[name="voted"]')).toHaveCount(0);
+      if (browserName === 'chromium') expect(await serious(page)).toEqual([]);
+
+      // the reason is required: without it the browser keeps the form (nothing posted, no apply's job)
+      const apply = page.getByRole('button', { name: 'Apply the change' });
+      const reason = page.getByLabel('Reason for the change');
+      await apply.click();
+      expect(await reason.evaluate((el) => el.validity.valueMissing)).toBe(true);
+      await expect(page.locator('#round-source-apply-job')).toHaveCount(0);
+      await expect(applyForm).toBeVisible();
+      await reason.fill(`Only one monument (${browserName})`);
+      // its redirect lands on the URL already shown: the URL alone doesn't tell that the POST went through
+      await postAndLand(page, apply, /\/source\/apply\//);
+      await expect(page).toHaveURL((url) => url.pathname === previewUrl);
+
+      // the apply's job runs; the page shows what it did once it ends
+      const done = page.locator('#round-source-apply-done');
+      await reloadUntil(page, previewUrl, done);
+      await expect(done).toHaveAttribute('data-unvoted', String(leaving));
+      await expect(applyForm).toHaveCount(0);
+      if (browserName === 'chromium') expect(await serious(page)).toEqual([]);
+
+      // the review page: the files that left are out; the latest change, applied, links the preview
+      await page.goto(reviewPath);
+      // the tab's name, then its count, exactly (not a number that merely ends with it)
+      await expect(page.locator('#round-review-tab-in')).toHaveText(new RegExp(`[^0-9]${before - leaving}$`));
+      const change = page.locator('#round-review-source-change');
+      await expect(change).toContainText('applied');
+      await expect(change).not.toContainText('not applied');
+
+      // the organizer: the review page's line opens the preview read only, without the apply form or the link
+      const organizer = await (await contextAs('organizer')).newPage();
+      expect((await organizer.goto(reviewPath)).status()).toBe(200);
+      await expect(organizer.getByRole('link', { name: 'Edit source and filters…' })).toHaveCount(0);
+      await organizer.locator('#round-review-source-change').getByRole('link', { name: 'View the preview' }).click();
+      await expect(organizer).toHaveURL((url) => url.pathname === previewUrl);
+      await expect(organizer.locator('#round-source-apply-done')).toBeVisible();
+      await expect(organizer.locator('#round-source-apply-form')).toHaveCount(0);
+    });
+});

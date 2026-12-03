@@ -70,6 +70,11 @@ object RoundConflicts {
       */
     case object Distributing extends Outcome
 
+    /** A change of the round's files or jurors per file is half applied (R4, R5; decision Q2): its Retry would undo a
+      * requalify or a disqualify of its files. `key`: [[services.distribution.RoundJobGate.keyOf]] the job.
+      */
+    final case class HalfApplied(key: String) extends Outcome
+
     case object NotFound extends Outcome
   }
 
@@ -90,7 +95,10 @@ object RoundConflicts {
         RoundWrites.recordRounds(Seq(roundId))
         // a plain read under the round's lock (READ COMMITTED: the latest committed job)
         def jobActive = sql"SELECT 1 FROM job WHERE active_dedupe_key = $distributionKey".map(_ => ()).single().isDefined
+        // a change of its files or jurors per file half applied (its failure recorded under the round's lock)
+        def halfApplied = services.distribution.RoundJobGate.halfApplied(roundId)
         if (distributing || jobActive) Left(Outcome.Distributing)
+        else if (halfApplied.isDefined) Left(Outcome.HalfApplied(services.distribution.RoundJobGate.keyOf(halfApplied.get)))
         else if (frozen > 0) Left(Outcome.Frozen)
         else if (open) Left(Outcome.Open)
         else Right(contestId)
@@ -134,7 +142,7 @@ object RoundConflicts {
       excludeCoi: Boolean = false
   )(implicit session: DBSession): Outcome = {
     def setFlag(): Unit =
-      if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE WHERE id = $roundId".update(): Unit
+      if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE, created_at = created_at WHERE id = $roundId".update(): Unit
     gate(roundId, distributionKey) match {
       // no distribution of it is active: the flag, set under the round's lock, applies to
       // its later ones (review finding 4)
@@ -156,7 +164,7 @@ object RoundConflicts {
   def disqualifyLocked(roundId: Long, contestId: Long, by: User, only: Option[Set[Long]] = None,
       excludeCoi: Boolean = false)(implicit session: DBSession): Seq[(Long, String, CoiMembers.Member)] = {
     RoundWrites.lock(Seq(roundId)) // held already: recorded for the writes below
-    if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE WHERE id = $roundId".update()
+    if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE, created_at = created_at WHERE id = $roundId".update()
     val conflicts = CoiMembers.roundFiles(roundId, CoiMembers.forContest(contestId))
       .filter { case (pageId, _, _) => only.forall(_.contains(pageId)) }
     val pageIds = conflicts.map(_._1)

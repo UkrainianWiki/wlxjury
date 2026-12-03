@@ -19,7 +19,9 @@ class ErrorTextSpec extends Specification {
     "app/db/scalikejdbc/CriterionJdbc.scala" ->
       (1 -> "addIn: tests for the unique index on a criterion's name, answered by a message key"),
     "app/controllers/UserController.scala" ->
-      (1 -> "isDuplicateKey: tests for users.email's unique key (1062, key `email`), answered by a message key")
+      (1 -> "isDuplicateKey: tests for users.email's unique key (1062, key `email`), answered by a message key"),
+    "app/services/distribution/RoundListCsv.scala" ->
+      (1 -> "unclosedQuote: tests FastCSV's unclosed-quote failure (#258), answered by a message key with the row")
   )
 
   private val Message = """\.get(?:Localized)?Message\b""".r

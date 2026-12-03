@@ -326,7 +326,7 @@ class AuthorsSpec extends PlaySpecification with PlayTestDb {
         val (_, page) = get(app, f.organizer, authorsUrl(f, Some(f.binary)))
         val doc = Jsoup.parse(page)
         val byAuthor = rows(page).toMap
-        (doc.selectFirst("#authors-summary").text === "Round Yes-no: 5 authors, 6 files; most by one author: 1 (16.7%)") and
+        (doc.selectFirst("#authors-summary").text === "Round “Yes-no”: 5 authors, 6 files; most by one author: 1 (16.7%)") and
           // files, approved, rejected by all, not voted yet, approval rate
           // 1 yes and 2 no: approved, a third of the votes yes
           (byAuthor("Ivan") === Seq("1", "1 (100.0%)", "0 (0.0%)", "0 (0.0%)", "33.3%")) and

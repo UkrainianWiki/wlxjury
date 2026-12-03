@@ -92,7 +92,11 @@ case class Round(
     deadline: Option[java.time.LocalDate] = None,
     // its upload-date rule as applied (V121, round editing parity R3a): the window of first uploads it
     // takes, saved when the round was saved or re-applied; None: no date rule (every round before V121)
-    uploadWindow: Option[org.intracer.wmua.UploadWindow] = None
+    uploadWindow: Option[org.intracer.wmua.UploadWindow] = None,
+    // "Also add these files to the contest's files" (V123, the workflow review's Q7a): every search for its files
+    // (creation, re-apply, "Distribute new files", a source edit's follow-up) links every round file from outside the
+    // contest into the contest's files; only for a File list or a Commons category source
+    alsoToContest: Boolean = false
 ) extends HasId {
 
   /** The round's state ([[Round.Status]]): the stored one, or for a round without one (created by
@@ -448,7 +452,8 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       deadline = rs.localDateOpt(c.deadline),
       uploadWindow = org.intracer.wmua.UploadWindow.stored(rs.stringOpt(c.column("upload_rule")),
         rs.longOpt(c.column("upload_start_ms")), rs.longOpt(c.column("upload_end_ms")),
-        rs.stringOpt(c.column("upload_zone")))
+        rs.stringOpt(c.column("upload_zone"))),
+      alsoToContest = rs.booleanOpt(c.column("also_to_contest")).getOrElse(false)
     ).withFixedCategories
 
   def create(round: Round)(implicit session: DBSession = AutoSession): Round = {
@@ -505,7 +510,9 @@ object Round extends RoundRepo with CRUDMapper[Round] {
           column.column("upload_rule") -> round.uploadWindow.map(_.mode),
           column.column("upload_start_ms") -> round.uploadWindow.map(_.startMs),
           column.column("upload_end_ms") -> round.uploadWindow.map(_.endMs),
-          column.column("upload_zone") -> round.uploadWindow.map(_.zone.getId)
+          column.column("upload_zone") -> round.uploadWindow.map(_.zone.getId),
+          // "Also add these files to the contest's files" (V123), if the form ticked it
+          column.column("also_to_contest") -> round.alsoToContest
         )
     }.updateAndReturnGeneratedKey()
 
@@ -589,22 +596,29 @@ object Round extends RoundRepo with CRUDMapper[Round] {
             created_at = created_at
           WHERE id = $id""".update(): Unit
 
+  /** "Also add these files to the contest's files" (V123, the workflow review's Q7a), written in the caller's
+    * transaction under the round's lock: a re-apply's, or a source edit's commit (R4). `created_at` set to itself, as
+    * every writer of the row does (production's has ON UPDATE CURRENT_TIMESTAMP, V86).
+    */
+  def setAlsoToContest(id: Long, alsoToContest: Boolean)(implicit session: DBSession): Unit =
+    sql"UPDATE round SET also_to_contest = $alsoToContest, created_at = created_at WHERE id = $id".update(): Unit
+
   /** "Leave out conflicts of interest" written in the caller's transaction (a re-apply's, P3-5: its
     * fill leaves them out as a filter).
     */
   def writeExcludeCoi(id: Long, excludeCoi: Boolean)(implicit session: DBSession): Unit =
     sql"UPDATE round SET exclude_coi = $excludeCoi, created_at = created_at WHERE id = $id".update(): Unit
 
-  /** The round form's "Leave out conflicts of interest", for a round with none of them to
-    * take out, or to stop leaving them out ([[RoundConflicts.disqualify]] sets it for
-    * one with some).
+  /** [[writeExcludeCoi]] in its own transaction by default (tests set the flag with it; the round form writes it with
+    * its other settings, [[RoundConflicts.disqualify]] for a round with conflicts to take out).
     */
-  def setExcludeCoi(id: Long, excludeCoi: Boolean): Unit =
-    updateById(id).withAttributes("excludeCoi" -> excludeCoi): Unit
+  def setExcludeCoi(id: Long, excludeCoi: Boolean)(implicit session: DBSession = AutoSession): Unit =
+    writeExcludeCoi(id, excludeCoi)
 
   /** The round is paused for its jurors while a `round_rebalance` job moves its unrated files
-    * (docs/plans/2026-11-16-round-editing.md, §5): the job froze it while it was open
-    * (`freeze_count > 0`, `active_before_freeze = 1`) and holds its dedupe key. Its jurors keep it
+    * (docs/plans/2026-11-16-round-editing.md, §5), or a `round_membership` job applies a change of its
+    * files (R4, [[services.distribution.RoundRebalanceHandler.PausingKinds]]): held by the job ([[heldCond]]) and
+    * open again when it ends (`active_before_freeze = 1`: open when the job froze it, or started since, F11). Its jurors keep it
     * in their menus and get the "paused" page and the vote error `round_paused` instead of the
     * closed round's; a round frozen as a previous round of a distribution isn't paused. One
     * lookup of the unique `job.active_dedupe_key`.
@@ -612,11 +626,37 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * @param table the round table or its alias
     */
   def pausedCond(table: SQLSyntax): SQLSyntax =
-    sqls"""($table.freeze_count > 0 AND $table.active_before_freeze = 1 AND $table.distributing = 0
+    sqls"""(${heldCond(table)} AND $table.active_before_freeze = 1)"""
+
+  /** The round is held by a job of its own that moves its files (a juror's add or reassign, a change of its
+    * jurors per file, an apply of a change of its files: [[services.distribution.RoundRebalanceHandler.PausingKinds]]),
+    * open or stopped: frozen (`freeze_count > 0`), not being created, and such a job holds its dedupe key. The one
+    * definition of "held" (finding F11 of the round-editing workflow review): the Rounds page shows its state and
+    * offers the action for `active_before_freeze`, the state it takes when the job ends; a start or stop of it is
+    * saved there, for the job's end ([[setActiveOutcome]]: [[StartStop.SavedForJob]]). [[pausedCond]] is this for a
+    * round that opens again when the job ends. One lookup of the unique `job.active_dedupe_key`.
+    *
+    * @param table the round table or its alias
+    */
+  def heldCond(table: SQLSyntax): SQLSyntax =
+    sqls"""($table.freeze_count > 0 AND $table.distributing = 0
             AND EXISTS (SELECT 1 FROM job pj
                         WHERE pj.active_dedupe_key = CONCAT(${services.distribution.RoundDistributionHandler.Kind + ":" +
       services.distribution.RoundDistributionHandler.SubjectType + ":"}, $table.id)
-                          AND pj.kind = ${services.distribution.RoundRebalanceHandler.Kind}))"""
+                          AND pj.kind IN (${services.distribution.RoundRebalanceHandler.PausingKinds})))"""
+
+  /** Whether the round is held by a job of its own ([[heldCond]]), a plain read. */
+  def isHeldByJob(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
+    heldByJob(Seq(roundId)).contains(roundId)
+
+  /** Of `ids`, the rounds held by a job of their own ([[heldCond]]), each with the state it takes when the job ends
+    * (`active_before_freeze`: open), in one plain read.
+    */
+  def heldByJob(ids: Seq[Long])(implicit session: DBSession = AutoSession): Map[Long, Boolean] =
+    if (ids.isEmpty) Map.empty
+    else
+      sql"""SELECT id, active_before_freeze FROM round WHERE id IN (${ids.distinct}) AND ${heldCond(sqls"round")}"""
+        .map(rs => rs.long(1) -> rs.booleanOpt(2).getOrElse(false)).list().toMap
 
   /** Whether the round is frozen while open: inactive only because a job reads or moves it
     * (`freeze_count > 0`, `active_before_freeze = 1`, not being distributed), e.g. the previous
@@ -639,6 +679,54 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     if (ids.isEmpty) Set.empty
     else sql"SELECT r.id FROM round r WHERE r.id IN ($ids) AND $openToJurorsNowCond".map(_.long(1)).list().toSet
   }
+
+  /** Whether a juror's vote may be written now, read first in the vote's own transaction ([[voteGate]]). */
+  sealed trait VoteGate
+  object VoteGate {
+    /** Active and not being created: the vote goes on, the round row share-locked until it commits. */
+    case object Open extends VoteGate
+    /** Frozen by a job that moves its files ([[pausedCond]]): `round_paused`, reload shortly. */
+    case object Paused extends VoteGate
+    /** Stopped, being created, frozen as a distribution's previous round, or gone: `round_closed`. */
+    case object Closed extends VoteGate
+    /** Held for update longer than the gate waits ([[VoteGateWaitSeconds]]: an import's step, say): answered as
+      * paused (`round_paused`: the gallery's script alerts "being updated, reload the page shortly"; the large view
+      * shows the same file again, saying the vote wasn't saved); never a server error. Nothing retries it by itself.
+      */
+    case object Busy extends VoteGate
+  }
+
+  /** How long a vote's gate waits for the round's shared lock (`innodb_lock_wait_timeout` of that one statement):
+    * a few seconds, so that a long `FOR UPDATE` holder never stalls the jurors' requests.
+    */
+  val VoteGateWaitSeconds = 3
+
+  /** [[VoteGateWaitSeconds]] as SQL text (an integer constant, never input). */
+  private val GateWait: SQLSyntax = SQLSyntax.createUnsafely(VoteGateWaitSeconds.toString)
+
+  /** The airtight pause (the maintainer's decision of 2026-12-01): a juror's vote or rating clear reads its round
+    * row first in its transaction, `LOCK IN SHARE MODE`, and is written only if the round is open to jurors as
+    * committed now (active, not being created). A job's freeze ([[freeze]], under the round's `FOR UPDATE`,
+    * [[RoundWrites.lock]]) then waits for the votes in progress, and a vote that starts after it waits for the
+    * job's step to commit and reads the round paused: no vote lands in a frozen round. Votes share the lock with
+    * each other. Only the round's own columns are read under the lock: whether a closed round is paused (a job's
+    * dedupe key, [[pausedCond]]) is read after it, plainly, for the answer only (a locking read of `job` here would
+    * take `job` after `round`, against a job step's order, db practices §7.1).
+    */
+  def voteGate(roundId: Long)(implicit session: DBSession): VoteGate =
+    try {
+      // its wait bounded ([[VoteGateWaitSeconds]], a constant integer, so written into the statement: SET STATEMENT
+      // takes no bound value); a timeout (1205) rolls back this statement only
+      sql"""SET STATEMENT innodb_lock_wait_timeout = $GateWait FOR
+            SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0 FROM round WHERE id = $roundId
+            LOCK IN SHARE MODE""".tags(SqlLogging.ExpectedFailureTag).map(_.boolean(1)).single() match {
+        case Some(true)  => VoteGate.Open
+        case Some(false) => if (isPaused(roundId)) VoteGate.Paused else VoteGate.Closed
+        case None        => VoteGate.Closed
+      }
+    } catch {
+      case e: Throwable if DbErrors.isLockWaitTimeout(e) => VoteGate.Busy
+    }
 
   /** Whether the round is paused for its jurors ([[pausedCond]]), a plain read. */
   def isPaused(roundId: Long)(implicit session: DBSession = AutoSession): Boolean =
@@ -775,48 +863,94 @@ object Round extends RoundRepo with CRUDMapper[Round] {
             status = IF($writes, $to, status)"""
   }
 
-  /** An organizer starting or stopping a round. A round still being created
-    * (`distributing`) can't be started. A frozen round (a previous round of a running
-    * distribution, see [[freeze]]) stays inactive until the distribution ends; the
-    * change applies then.
+  /** What a start or stop did ([[setActiveOutcome]]). */
+  sealed trait StartStop
+  object StartStop {
+    /** Done now (or, on a round frozen only by a distribution reading it, saved for its end, as before F11). */
+    case object Done extends StartStop
+    /** Saved for the end of the job of the round's own that holds it ([[heldCond]], F11): `active_before_freeze`,
+      * which [[release]] applies.
+      */
+    case object SavedForJob extends StartStop
+    /** Not started: being created, or its contest retired. */
+    case object Refused extends StartStop
+  }
+
+  /** An organizer starting or stopping a round ([[setActiveOutcome]]).
     *
-    * @return false if the round can't be started now (it is still being distributed)
+    * @return false if the round can't be started now (it is still being distributed, or its contest is retired)
     */
-  def setActiveGuarded(id: Long, active: Boolean, by: Option[Long] = None): Boolean = {
+  def setActiveGuarded(id: Long, active: Boolean, by: Option[Long] = None): Boolean =
+    setActiveOutcome(id, active, by) != StartStop.Refused
+
+  /** An organizer starting or stopping a round. A round still being created (`distributing`) can't be started. A
+    * frozen round stays inactive until its freeze ends, and the change applies then: saved as `active_before_freeze`,
+    * which [[release]] restores. While a job of the round's own holds it ([[heldCond]], read under the round's lock),
+    * that is [[StartStop.SavedForJob]] (F11): its change log entry (path `start_during_job` or `stop_during_job`)
+    * has the state it takes when the job ends, from and to; the job goes on to its end, and its release applies it.
+    */
+  def setActiveOutcome(id: Long, active: Boolean, by: Option[Long] = None): StartStop = {
     // a round of a retired contest isn't started either (contest series plan §3.1): checked again
     // in the update, which waits for a retirement holding the round's lock (ContestSeries.retireContest)
     val refused =
       sql"""SELECT r.distributing OR c.retired_at IS NOT NULL FROM round r LEFT JOIN contest_jury c ON c.id = r.contest_id
             WHERE r.id = $id""".map(_.boolean(1)).single().getOrElse(false) && active
-    val (archived, jurorChanges) = WriteTx.write { implicit session =>
+    val (archived, jurorChanges, held) = WriteTx.write { implicit session =>
       val wasOpen = isOpen(id)
-      // the settings before, under the round's lock (isOpen), for the change log below
-      val before = by.flatMap(_ => RoundChanges.snapshot(id))
-      sql"""UPDATE round
-            SET ${statusOfStartStop(active, by)},
-                active_before_freeze = IF(freeze_count > 0, $active AND NOT distributing, active_before_freeze),
-                active = IF(freeze_count > 0, active, $active AND NOT distributing),
-                created_at = created_at
-            WHERE id = $id
-              AND NOT ($active AND EXISTS (SELECT 1 FROM contest_jury c WHERE c.id = round.contest_id AND c.retired_at IS NOT NULL))""".update()
-      val nowOpen = isOpen(id)
-      // stopped or started again by an account that judges it: logged (RoundJurorChanges)
-      val jurorChanges =
-        if (wasOpen == nowOpen) Nil
-        else RoundJurorChanges.record(
-          if (nowOpen) ContestChangeJdbc.RoundJurorReopened else ContestChangeJdbc.RoundJurorStopped, Seq(id), by)
-      // by an account that doesn't judge it (a juror's entry says it already): its state, from and
-      // to, in the round's settings log (RoundChanges); nothing if nothing changed
-      if (jurorChanges.isEmpty)
-        for ((_, b) <- before; (round, after) <- RoundChanges.snapshot(id))
-          RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), round, after, by,
-            if (active) RoundChanges.Path.Start else RoundChanges.Path.Stop)
-      // After the update, and read as of then: see ImageJdbc.lockOpenRoundsOf
-      (!wasOpen && nowOpen && ImageJdbc.archiveDeletedVotesInRound(id).nonEmpty, jurorChanges)
+      // read after the round's lock (isOpen): a job freezes and releases it under that lock; the state it takes
+      // when the job ends, before this change
+      val held = heldByJob(Seq(id)).get(id)
+      val (archived, jurorChanges) = startOrStop(id, active, by, wasOpen, held)
+      (archived, jurorChanges, held)
     }
     RoundJurorChanges.log(jurorChanges)
     if (archived) RoundImageCounts.invalidate(id)
-    !refused
+    if (refused) StartStop.Refused else if (held.isDefined) StartStop.SavedForJob else StartStop.Done
+  }
+
+  /** The change log's name of the state a held round takes when its job ends (F11), from and to. */
+  val ActiveWhenJobEndsField = "activeWhenJobEnds"
+
+  /** [[setActiveOutcome]]'s writes, with the round locked (`wasOpen`: [[isOpen]] read before; `heldOpen`: held by a
+    * job of its own, with the state it was to take when the job ends).
+    */
+  private def startOrStop(id: Long, active: Boolean, by: Option[Long], wasOpen: Boolean, heldOpen: Option[Boolean])(implicit
+      session: DBSession): (Boolean, Seq[RoundJurorChanges.Entry]) = {
+    // the settings before, under the round's lock (isOpen), for the change log below
+    val before = by.flatMap(_ => RoundChanges.snapshot(id))
+    sql"""UPDATE round
+          SET ${statusOfStartStop(active, by)},
+              active_before_freeze = IF(freeze_count > 0, $active AND NOT distributing, active_before_freeze),
+              active = IF(freeze_count > 0, active, $active AND NOT distributing),
+              created_at = created_at
+          WHERE id = $id
+            AND NOT ($active AND EXISTS (SELECT 1 FROM contest_jury c WHERE c.id = round.contest_id AND c.retired_at IS NOT NULL))""".update()
+    val nowOpen = isOpen(id)
+    // stopped or started again by an account that judges it: logged (RoundJurorChanges)
+    val jurorChanges =
+      if (wasOpen == nowOpen) Nil
+      else RoundJurorChanges.record(
+        if (nowOpen) ContestChangeJdbc.RoundJurorReopened else ContestChangeJdbc.RoundJurorStopped, Seq(id), by)
+    // by an account that doesn't judge it (a juror's entry says it already): its state, from and
+    // to, in the round's settings log (RoundChanges); nothing if nothing changed. Held by a job of its own
+    // (F11): requested during the job, with the state it takes when the job ends, from and to as read back
+    // after the update; logged also beside a juror's entry, which doesn't say it was saved for the job's end
+    val path = (heldOpen.isDefined, active) match {
+      case (true, true)   => RoundChanges.Path.StartDuringJob
+      case (true, false)  => RoundChanges.Path.StopDuringJob
+      case (false, true)  => RoundChanges.Path.Start
+      case (false, false) => RoundChanges.Path.Stop
+    }
+    val whenJobEnds = for (was <- heldOpen; now <- heldByJob(Seq(id)).get(id) if now != was)
+      yield (ActiveWhenJobEndsField, play.api.libs.json.JsBoolean(was), play.api.libs.json.JsBoolean(now))
+    // a held round's start or stop that changes nothing it takes when the job ends (a Stop of one that stays stopped)
+    // writes no entry: the Rounds page reads a saved Stop from these entries (RoundJobHold)
+    val logged = if (heldOpen.isDefined) whenJobEnds.isDefined else jurorChanges.isEmpty
+    if (logged)
+      for ((_, b) <- before; (round, after) <- RoundChanges.snapshot(id))
+        RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), round, after, by, path, actions = whenJobEnds.toSeq)
+    // After the update, and read as of then: see ImageJdbc.lockOpenRoundsOf
+    (!wasOpen && nowOpen && ImageJdbc.archiveDeletedVotesInRound(id).nonEmpty, jurorChanges)
   }
 
   /** If the round is open, moves aside its votes of files deleted on Commons, in a transaction
@@ -872,10 +1006,12 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     */
   def freeze(roundIds: Seq[Long])(implicit session: DBSession): Unit =
     roundIds.distinct.sorted.foreach { id =>
+      // created_at set to itself: production's has ON UPDATE CURRENT_TIMESTAMP (V86)
       sql"""UPDATE round
             SET active_before_freeze = IF(freeze_count = 0, COALESCE(active, 0), active_before_freeze),
                 active = 0,
-                freeze_count = freeze_count + 1
+                freeze_count = freeze_count + 1,
+                created_at = created_at
             WHERE id = $id""".update()
     }
 

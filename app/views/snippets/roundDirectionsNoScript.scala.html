@@ -1,0 +1,8 @@
+@(round: db.scalikejdbc.Round, showNote: Boolean)(implicit messages: Messages)
+@* For a browser without scripts, where the Directions button (snippets/roundDirections) may not open
+   its dialog: the same content in the page, in a closed disclosure headed as the dialog is, so that
+   it takes one line above the files. Its copy has no ids (the dialog's have them). Nothing when
+   there is nothing to show the viewer. *@
+@if(views.RoundDirections.shown(round, showNote)) {
+<noscript><details class="wlx-directions-noscript mb-2"><summary class="wlx-disclosure"><i class="bi bi-chevron-right wlx-disclosure-icon" aria-hidden="true"></i>@Messages(if (round.directions.nonEmpty) "round.directions.heading" else "round.details.heading")</summary>@roundDetails(round, showNote, disclosure = false, ids = false)</details></noscript>
+}

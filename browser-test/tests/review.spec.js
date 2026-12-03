@@ -3,9 +3,11 @@
 // §4 step 1, the maintainer's decision of 2026-11-25): the new-round form (step 1) has filters only and
 // one button, "Save and find matching files", which holds the round in review and lands on its review
 // page (step 2), "N files match (the contest has M)" once they are found; its "Distribute to jurors"
-// opens the round's jurors form (step 3), which refuses with no juror; Edit the round offers "Re-apply filters", whose narrower monument
+// opens the round's jurors form (step 3), which refuses with no juror; Edit round N offers "Re-apply filters", whose narrower monument
 // filter (ids separated by ", ") takes files out and the review page shows by how many; a comment in
-// the review's large view; two jurors picked, one per file, Distribute opens the round.
+// the review's large view; two jurors picked, one per file, Distribute opens the round and lands on its
+// statistics with a notice of the files given out (the maintainer's decision of 2026-12-01); its review
+// page then says its files were given out, links the statistics and no longer offers Edit round N.
 //
 // It writes to the shared fixture: two rounds per engine, named after it: one distributed to two of
 // the contest's jurors that no other test signs in as (server.json's jurors are the voting tests'),
@@ -27,16 +29,6 @@ async function matched(page, roundId) {
     await expect(heading).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
   return Number(await heading.getAttribute('data-in'));
-}
-
-/** Reloads the review page until its state line matches `text`; returns the line. */
-async function reviewState(page, roundId, text) {
-  const state = page.locator('#round-review-state');
-  await expect(async () => {
-    await page.goto(`/admin/rounds/${roundId}/review`);
-    await expect(state).toContainText(text, { timeout: 1_000 });
-  }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
-  return (await state.textContent()).trim();
 }
 
 /** Clicks `button` (a POST answered by a redirect to `path`) and returns the text of the page the
@@ -102,9 +94,11 @@ test.describe('an admin', () => {
       await expect(page).toHaveURL((url) => url.pathname === jurorsPath);
       await expect(page.locator('#flash-error')).toContainText('has no jurors');
 
-      // 4. Edit the round: "Re-apply filters" with one monument
+      // 4. Edit round N (the next step's box's, the page's one while the round is set up): "Re-apply filters" with one monument
       await page.goto(reviewPath);
-      await page.getByRole('link', { name: 'Edit the round' }).click();
+      await expect(page.locator('#round-review-edit')).toHaveCount(0);
+      await expect(page.locator('#round-next-settings')).toHaveText(/^Edit round \d+$/);
+      await page.locator('#round-next-settings').click();
       await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
       const reapply = page.getByRole('button', { name: 'Re-apply filters' });
       await expect(reapply).toBeVisible();
@@ -141,12 +135,24 @@ test.describe('an admin', () => {
         ts.clear();
         chosen.forEach((id) => ts.addItem(id));
       }, ids);
-      await expect(page.locator('#distribution option')).toHaveText(['Each file to all jurors', 'Each file to 1 juror(s)']);
+      await expect(page.locator('#distribution option')).toHaveText(['All jurors', '1 juror(s)']);
       await page.locator('#distribution').selectOption('1');
-      // the redirected page's message, in the page as served (a reload by the job's status script drops it)
-      expect(await postTo(page, reviewPath, page.getByRole('button', { name: 'Distribute to jurors' })))
-        .toMatch(/id="flash-success"[^>]*>[^<]*being distributed to the jurors/);
-      await reviewState(page, roundId, 'have been distributed');
+      // Distribute lands on the round's statistics once its job has ended: straight away, or from the review
+      // page (its job status, or the page itself if the job ended first), with the notice of the files given out
+      await page.getByRole('button', { name: 'Distribute to jurors' }).click();
+      await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` &&
+        /^\d+$/.test(url.searchParams.get('distributed') || ''), { timeout: 90_000 });
+      await expect(page.locator('#round-distributed-notice')).toHaveText(new RegExp(`^Round \\d+: ${after} files? given out to 2 jurors\\.$`));
+
+      // its review page now: its files given out, the statistics linked, of its edits only Edit source and filters
+      await page.goto(reviewPath);
+      await expect(page.locator('#round-review-title')).toContainText('its files (given out)');
+      await expect(page.locator('#round-review-state')).toContainText('have been given out');
+      await expect(page.locator('#round-review-edit')).toHaveCount(0);
+      await expect(page.getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
+      await page.getByRole('link', { name: "Open the round's statistics" }).click();
+      await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` && !url.search);
+      await expect(page.locator('#round-distributed-notice')).toHaveCount(0);
 
       // reassigning a juror's files in this round of one juror per file (round_rebalance), read only: the
       // other juror, active, is ticked; changing the ticks disables the confirm, with a hint, until the
@@ -163,7 +169,7 @@ test.describe('an admin', () => {
       await expect(stale).toHaveText('');
       await receivers.first().uncheck();
       await expect(confirm).toBeDisabled();
-      await expect(stale).toContainText('Show what this does');
+      await expect(stale).toContainText('Preview the change');
       await expect(confirm).toHaveAttribute('aria-describedby', 'round-juror-reassign-stale');
       await receivers.first().check();
       await expect(confirm).toBeEnabled();
@@ -191,6 +197,13 @@ test.describe('an admin', () => {
       expect(Number((await page.locator('#round-jurors-images .wlx-count').textContent()).replace(/\D/g, ''))).toBe(images);
       // nothing distributed: the round waits in review, hidden from the jurors, at step 3 on the Rounds page
       await page.locator('#round-jurors-rounds').click();
-      await expect(page.locator(`#round-${roundId} .wlx-round-start-state`)).toHaveText('Setting up – step 3 of 3: choose jurors');
+      await expect(page.locator(`#round-${roundId} .wlx-round-start-state`)).toHaveText('Step 3 of 3: choose jurors');
+      // the state wraps in its cell, its button on a line of its own under it (the maintainer, 2026-12-02)
+      const cell = await page.locator(`#round-${roundId} > td`).nth(3).evaluate((td) => ({
+        wrap: getComputedStyle(td).whiteSpace,
+        state: td.querySelector('.wlx-round-start-state').getBoundingClientRect().bottom,
+        button: td.querySelector('a.round-start-distribute').getBoundingClientRect().top }));
+      expect(cell.wrap).toBe('normal');
+      expect(cell.button, 'Distribute under the state').toBeGreaterThanOrEqual(cell.state);
     });
 });

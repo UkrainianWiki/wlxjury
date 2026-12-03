@@ -584,3 +584,10 @@ A is the recommendation as v3 wrote it.
 11. **The scratchpad scripts and `ExplainQueries.scala`.** Decided 2026-11-13: **A**.
     `scripts/perf/plans.py` absorbs the scratchpad scripts (not copied in as they are: hard-coded
     SQL and a secrets path); `test/gatling/setup/ExplainQueries.scala` is deleted in P2.
+12. **Where D runs (changed 2026-12-02 by the maintainer).** No longer on every PR: test runs had
+    grown long locally and on CI, and D is the one spec with its own MariaDB on disk. It runs only
+    with `-Dwlxjury.query-plans=true` (`build.sbt`, `Test / testGrouping`), which `ci.yml` sets on
+    master pushes, the weekly and manual runs, `release/*` PRs and PRs labelled `query-plans`;
+    other PRs, `coverage.yml` and local `sbt test` leave it out and say so. The cost: a V100-class
+    regression in an unlabelled PR is caught on master's push, before the release, not before the
+    merge. The mentions of "every PR" above describe the design as decided on 2026-11-13.

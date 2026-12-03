@@ -325,7 +325,10 @@ a new round, a resubmit and "Distribute new files"), `round_image_check`
 (`RoundImageCheckHandler`: repairs `round_image` against the votes, a round's by its admins or
 every round's and the criteria rates of no vote by root), `round_source_preview`
 (`RoundSourcePreviewHandler`: a distributed round's source or filter change previewed, read only, with
-its own dedupe key, R2b), and the import jobs. A round being
+its own dedupe key, R2b), `round_membership` (`RoundMembershipHandler`: a previewed source or filter change
+applied to a distributed round under the round's dedupe key, its round paused meanwhile, R4), `round_rebalance`
+(`RoundRebalanceHandler`: a juror's add, a reassign, and a change of the jurors per file, R5, under the round's
+dedupe key, its round paused meanwhile), and the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the
@@ -336,8 +339,12 @@ Tests run jobs inline (testing §1.3).
 
 **5.6 Blocking JDBC and the pool budget.** JDBC blocks its thread: actions with database work
 run on the blocking dispatcher (`Secured.withAuthOn(blocking)`, `blocking-dispatcher` 8
-threads; `sign-in-dispatcher` 4; job workers 2 + fetch workers 2), never on Play's default
-pool. Together they stay well under Hikari's 30 connections, so a thread waits for a lock, not
+threads; `vote-dispatcher` 4; `sign-in-dispatcher` 4; job workers 2 + fetch workers 2), never on
+Play's default pool. The votes have their own dispatcher since the airtight pause (§7.1): their
+gate may wait up to `Round.VoteGateWaitSeconds` for a structural writer of the round, and on the
+blocking dispatcher a few such waits would stall every gallery, form save and statistics page.
+The trade-off: at most 4 votes run at once, the others queue behind them (a busy round's waits
+delay the other rounds' votes, never the other pages). Together they stay well under Hikari's 30 connections, so a thread waits for a lock, not
 for a connection (`connectionTimeout = 30 seconds`, then an error). A new dispatcher or pool
 size is checked against that budget. *Today:* `ImageProxyController.scala:104` runs its lookup
 as `Future(blocking(…))` on the default execution context (§11, V9).
@@ -383,8 +390,16 @@ READ COMMITTED refuses writes. Pre-deploy: `SELECT @@log_bin, @@binlog_format;`.
 §15 and §16, write-path §8). A juror's vote whose rate changes marks its file last
 (`RoundCounts.markFile`: an upsert of its `round_image_dirty` entry, an exclusive record lock;
 not `INSERT IGNORE`, whose shared lock deadlocked votes re-inserting an entry the recompute had
-just deleted); it never locks `round` or `round_image`. The counts' recompute locks the round
-for update, then a window's `round_image` rows, then their dirty entries, and reads `vote`
+just deleted); it never locks `round` for update, nor `round_image`. **The airtight pause**
+(the maintainer's decision of 2026-12-01): the gallery's and the large view's votes and rating
+clears (`VoteJdbc.rateIfOpen`, `CriteriaRate.rateCriterionIfOpen`) read their round row first,
+`LOCK IN SHARE MODE` (`Round.voteGate`), and write only if it is open to jurors as committed now:
+`round` (shared) → `vote` → … A job's freeze, under the round's `FOR UPDATE`, waits for the votes
+in progress, and a vote after it waits for the step's commit and finds the round paused. Votes
+share the lock; the gate reads only the round's columns under it (whether a closed round is
+paused, a `job` lookup, is a plain read after it: `job` comes before `round`). The counts' recompute locks the round
+(a file window shared, `LOCK IN SHARE MODE NOWAIT`, beside the votes; a full recount for update,
+`FOR UPDATE NOWAIT`), then a window's `round_image` rows, then their dirty entries, and reads `vote`
 plainly; a bulk writer bumps its round's `counts_gen` under the round lock it holds. A
 criteria change (`RoundCriterion.update`) locks the round and its votes before writing
 `round_criterion`, so it never waits on a vote holding them. Within a table in key order:
@@ -404,10 +419,68 @@ other order, and a save and a fill of one round never run together (the round's 
 active job). Recording first uploads (the resolve step, an import, "Add files", the backfill) locks
 only `images` rows, in page order and in one set with the files the step locks anyway, before it
 inserts any, never the files' rounds: upload facts are not round membership.
-A source preview (R2b, `round_source_preview`, no list yet) writes nothing but its job: its steps
-lock only their own `job` row and read plainly; its POST cancels an earlier failed preview in its own
-transaction (`job`) and then queues in another: `round`, then the job's insert, as a distribution's
-queueing does.
+A Commons category source (R6b, V122, `commons_category`) has its files listed on Commons in the fill's (or source
+preview's) `prepare`, outside any transaction, then written as its version's lines by one step
+(`RoundDistributionHandler.intakeStep`): `job` → `round` → `round_source_input` (up to 100,000 lines in JDBC
+batches of 1,000, only while the version has none, read again under the round's lock); its lookup is then the
+list's above. That step writes all the lines in one transaction, as saving a pasted list of 100,000 lines does
+(`RoundSourceSnapshot.write`, above), and is not split across steps: a version has all its lines or none, which is
+how the next run knows whether to list the category (`DistributionSource.needsIntake`); a split would need a
+"listed completely" mark on the version. "Distribute new files" on such a round writes a new version of the same
+source in its queueing transaction, as a save does: `round` → `round_source`.
+"Also add these files to the contest's files" (R6a, `RoundDistributionHandler.alsoToContest`,
+`ImageService.linkToContest`): a fill's List step (an add's extra files, ticked) links the files it admits
+after their `images` rows and before the round's own rows: `job` → `round` → `images` → `category` (the
+contest's own, added if missing; a concurrent add's duplicate key is read again) → `category_members` (a
+switching contest's previous files copied) → `contest_jury` (the contest's row, only when it switches to its
+own category) → `category_members` (the links) → `vote` → `round_image`. The round's stored setting (V123,
+`round.also_to_contest`) is applied by the fill's `link` step after its last adding step: `job` → `round`
+(`RoundWrites`, for update) → the round's `in` files outside the contest's category, read plainly (no
+structural writer of the round runs under that lock) → `category` → `category_members` → `contest_jury` →
+`category_members` → `contest_change` (what it added, path `to_contest`, in its last chunk); it writes no `vote`
+or `round_image` row. One bounded chunk a step (§5.5b): the next `jobs.roundDistribution.linkChunk` files (5,000)
+after its keyset cursor, the first chunk also switching the contest to its own file list. Two rounds' searches may
+switch one contest at once: both copies and updates are idempotent (the same own category), and both log the switch. An import takes `images` → `category_members` too, and its queueing writes `category`
+and `contest_jury` with no round held, so neither waits on the other in the opposite order.
+A source preview (R2b, `round_source_preview`) has its own dedupe key, so it runs beside a fill of the
+round: "a save and a fill never run together" does not cover it, and its writes are only its job and
+its list's proposed version (V120, `round_source.preview_job_id`, never the round's current source).
+Its POST cancels an earlier failed preview in its own transaction (as Cancel below), then queues in
+another: `round`, then the job's insert, then `round_source` (the round's earlier proposed version
+deleted, a list's written with its lines). Its Cancel (and that cancel of the POST): `job`, `round`,
+`round_source` (the job's proposed version deleted, its lines and files by their keys); its Retry of a
+list: `job`, `round`, `round_source_file`, `round_source_input` (the lookup undone). Its `resolve`
+step (a list's lookup, the fill's code) takes the fill's order: `job` → `round` (`RoundWrites.lock`,
+briefly: it blocks no vote, which never locks the round, §7.2, but the counts' recompute, which locks
+the round for update, waits for it) → `images` → `round_source_file` → `round_source_input`. Its other
+steps lock only their own `job` row and read plainly.
+A preview's `uploads` step (a round with an upload-date rule) records first uploads as a fill's does:
+`job` → `round` → `images` (page order), and a list version's `unknown` files' dispositions.
+R4's apply of a source edit (`round_membership`, `RoundMembershipHandler`, the round's dedupe key):
+its queueing transaction locks the round, its previous rounds (stored and proposed), the rounds it
+leaves out and those leaving it out, in id order, then inserts the job. Its `uploads` step is the
+fill's. Its `pause` takes `job` → the round and the previous rounds it reads, by id (then their
+freeze). Its `commit` step: `job` → the round(s) by id → `round_source` (a new version, or a list's
+proposed one promoted) → `images` (a list's: the shared rows its fills need, inserted with their first
+uploads, `RoundSourceSnapshot.insertSharedRows`) → `contest_change` → then the first `remove` window's tables below. Each
+`remove` window: `job` → the round(s) → `images` (the window's failing files, share mode, page order)
+→ `vote` (their rows `FOR UPDATE`, by page and id) → `criteria_rate` → `vote_aside` (the votes moved
+aside) → `round_image` → `round_image_event`, as `RoundConflicts`' disqualification. Its `verify`:
+`job` → the round(s) → `round_source` (the old versions pruned) → the follow-up job's insert. Root's Abandon of
+a job failed after `commit` (`RoundMembershipService.abandon`, its own transaction): `job` → the round(s) →
+`round_source` (the versions past the three kept pruned) → `contest_change` → the job's update. The
+planned undo (docs/plans/2026-11-30-round-membership-apply.md §8) would take `job` → the round(s) →
+`images` (for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` →
+`round_image_event`, as `RoundConflicts.requalify`, then `round_source` and `contest_change`.
+R5's change of a round's jurors per file (a `round_rebalance` job of action `quorum`, the round's dedupe key,
+docs/plans/2026-11-30-round-quorum.md): its queueing transaction locks the round, reads the figures plainly,
+then inserts the job. Its `stop` (the commit): `job` → `round` (`lockRun`, then its freeze and its new N) →
+`contest_change`. Each `trim` window: `job` → `round` → `images` (the window's files, share mode, page order) →
+`vote` (all their rows `FOR UPDATE`, by id) → `criteria_rate` (share-locked, then the removed rows' rate-0
+rates deleted) → `round_image` (`syncPairs`). Each `fill` window, as the distribution's top-up (both through
+`RoundTopUp.window`): `job` → `round` → `images` (share mode, page order) → `vote` (inserted) →
+`round_image` (`addVoted`). Root's Abandon of one failed after its commit: `job` → `round` →
+`contest_change` → the job's update.
 Accounts (the account join plan's J-2): `users` (ascending id) → `user_contest`,
 `account_token` come before `round` in a transaction that holds both (an account join's step,
 `AccountJoinHandler`, and the retirement it ends with, `AccountRetirement.retireIn`): `job` →
@@ -425,7 +498,22 @@ the files' rounds (`lockForFiles`, `:89`), then the files (`lockFiles`, page ord
 The DAO's structural writers `require` the recorded locks at run time (`requireRounds`,
 `requireFiles`; `RoundWritesGuardSpec`); a raw write elsewhere fails
 `security.StructuralWritesSpec` until listed with the lock it takes. Juror votes are row-level
-and never lock the round.
+and never lock the round for update; they share-lock it (the airtight pause, §7.1), so a
+structural writer's `FOR UPDATE` waits for the votes in progress and blocks new ones until its
+commit: keep structural transactions on an open round short (one window a step). A vote's gate
+waits `Round.VoteGateWaitSeconds` at most, then answers "paused, reload shortly"
+(`VoteGate.Busy`), and the vote endpoints run on the blocking dispatcher. The counts' file
+window shares the round too (`LOCK IN SHARE MODE NOWAIT`); only the full recount takes it for
+update. The rare deadlock stays possible where a writer locks a round out of order
+(`lockMissing`, a restore's `moveVotesBack` that finds a round the lookup missed) while a vote
+holds it shared and waits on a vote row the writer holds: one is rolled back and retried
+(`WriteTx` for the vote, the job step's transient retry for the writer). The same for a counts'
+file window, which shares the round and waits on `round_image` rows such a writer holds: rolled
+back, its entries kept for the next tick. A full recount needs a moment with no vote in progress
+on the round (`FOR UPDATE NOWAIT`); under steady voting it may find the round busy at several
+ticks and runs at a later one. It is needed only after a bulk write bumped the round's
+generation, and until then the lists read the votes (`RoundCounts.cleanGeneration`), so a late
+recount costs read time, never a wrong count.
 
 **7.3 Lock by primary key, sets in key order.** A single-row write finds its id with a plain
 read and locks `WHERE id = ?` (h4, `VoteJdbc.rateIn`): locking through the secondary unique
@@ -439,7 +527,7 @@ index still meets the juror's statement), so the juror vote keeps `WriteTx`'s re
 **7.4 `FOR UPDATE` or `LOCK IN SHARE MODE`.** Under READ COMMITTED a plain read holds nothing.
 `FOR UPDATE`: rows the transaction writes, and parent rows that serialise writers (the round).
 `LOCK IN SHARE MODE`: rows read to decide that must not change until commit, while other
-readers proceed (`round_criterion` and `round_user` in a vote; the files' monument ids before
+readers proceed (the round row, `round_criterion` and `round_user` in a vote; the files' monument ids before
 building vote rows, h6; the deleted files after the round, h5). A share lock later upgraded to
 X deadlocks with a second upgrader: take `FOR UPDATE` at once if the row may be written.
 

@@ -67,8 +67,8 @@ describe("the conflicts link", () => {
     test("open conflicts and disqualified files, a 0 part left out", () => {
         const { conflicts } = page();
         applyCounts(document, { authors: 1, withoutAuthor: 0, conflicts: 3, disqualified: 2 });
-        expect(parts(conflicts)).toEqual(["Conflicts of interest of this round", " 3 files · 2 disqualified"]);
-        expect(conflicts.textContent).toBe("Conflicts of interest of this round 3 files · 2 disqualified");
+        expect(parts(conflicts)).toEqual(["Conflicts of interest of this round", " 2 disqualified · 3 files"]);
+        expect(conflicts.textContent).toBe("Conflicts of interest of this round 2 disqualified · 3 files");
         expect(enabled(conflicts)).toBe(true);
 
         const second = page().conflicts;
@@ -80,7 +80,7 @@ describe("the conflicts link", () => {
     test("the language's plural form, of the files and the disqualified", () => {
         const { conflicts } = page("uk");
         applyCounts(document, { authors: 1, withoutAuthor: 0, conflicts: 22, disqualified: 5 });
-        expect(conflicts.textContent).toBe("Конфлікт інтересів у цьому раунді 22 файли · 5 дискваліфікованих");
+        expect(conflicts.textContent).toBe("Конфлікт інтересів у цьому раунді 5 дискваліфікованих · 22 файли");
         const second = page("uk").conflicts;
         applyCounts(document, { authors: 1, withoutAuthor: 0, conflicts: 0, disqualified: 21 });
         expect(second.textContent).toBe("Конфлікт інтересів у цьому раунді 21 дискваліфікований");

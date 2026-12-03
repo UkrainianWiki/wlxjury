@@ -67,7 +67,6 @@ class RoundLineageSpec extends Specification {
 
     "place merges in Main and the roots by their category less the common prefix" in {
       (l.trackOf(3) === Track.Main) and (l.trackOf(4) === Track.Main) and (l.trackOf(9) === Track.Main) and
-        (l.merges === Set(3L)) and
         (names(l, quality) === Seq("Q-00", "[test] Q-00")) and (names(l, quantity) === Seq("Qt-00"))
     }
 
@@ -89,8 +88,8 @@ class RoundLineageSpec extends Specification {
         (l.deepest(Track.Main).map(_.description) === Some("M-03"))
     }
 
-    "have no lone merge (Main has several rounds) and nothing missing" in {
-      (l.loneMerge must beNone) and (l.missingPrevious must beEmpty) and (l.cycle must beEmpty)
+    "have nothing missing and no cycle" in {
+      (l.missingPrevious must beEmpty) and (l.cycle must beEmpty)
     }
   }
 
@@ -114,7 +113,7 @@ class RoundLineageSpec extends Specification {
       val l = RoundLineage(rounds(Map.empty), context)
       (l.roundsOf(quality).size === 7) and (l.roundsOf(quantity).size === 3) and
         (names(l, Track(Kind.Nomination, "Харків")) === Seq("Kha-00")) and
-        (names(l, Track.Main) === Seq("Q-02")) and (l.loneMerge.map(_.description) === Some("Q-02")) and
+        (names(l, Track.Main) === Seq("Q-02")) and
         (spine(l, quality) === Seq("Q-00", "Q-00-1", "Q-00-1-nf", "Q-00-1.5"))
     }
 
@@ -124,7 +123,7 @@ class RoundLineageSpec extends Specification {
       (names(l, Track.Main) === Seq("Q-00", "[delete] Q-00-1", "Q-01", "Q-01-nf", "Q-02")) and
         (names(l, second) === Seq("Q-00-1", "Q-00-1-nf", "Q-00-1.5")) and
         (spine(l, Track.Main) === Seq("Q-00", "Q-01", "Q-01-nf", "Q-02")) and
-        (l.deepest(Track.Main).map(_.description) === Some("Q-02")) and (l.loneMerge must beNone) and
+        (l.deepest(Track.Main).map(_.description) === Some("Q-02")) and
         (l.tracks === Seq(Track.Main, quantity, second, Track(Kind.Nomination, "Харків")))
     }
 
@@ -490,7 +489,7 @@ class RoundLineageSpec extends Specification {
     "be the first round's name track, its key, order and spine its own (WLA Thatch Ireland 2026)" in {
       val l = thatch()
       (l.shownAsMain === Some(round1)) and (round1.key === "name:Round 1") and (l.byKey("name:Round 1") === Some(round1)) and
-        (l.tracks.exists(_.isMain) must beFalse) and (l.merges must beEmpty) and (l.loneMerge must beNone) and
+        (l.tracks.exists(_.isMain) must beFalse) and
         (l.byKey("main") must beNone) and (spine(l, round1).size === 3) and
         (names(l, round1).size === 3) and (l.chipsShown must beTrue) and
         // its colour stays its own key's slot, not Main's

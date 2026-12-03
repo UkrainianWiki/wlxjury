@@ -112,7 +112,10 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         val (round, juror, admin) = setUp()
         val held = new CountDownLatch(1)
         val go = new CountDownLatch(1)
-        // VoteJdbc.rate in its transaction: the vote row by its primary key, then the rate
+        // the round is closed (a disqualify moves rows only then): the gallery's vote (VoteJdbc.rateIfOpen) is refused
+        // by its gate, so in production no vote is in flight here; the data-level race below, with the ungated
+        // writer in its transaction (the vote row by its primary key, then the rate), stays as robustness
+        val gated = VoteJdbc.rateIfOpen(1L, juror.getId, round, 5)
         val vote = Future(DB.localTx { implicit s =>
           val rated = VoteJdbc.rate(1L, juror.getId, round, 5)
           held.countDown()
@@ -121,7 +124,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
         val dq = Future(RoundConflicts.disqualify(round, admin, key(round)))
-        (lockWait(dq) === "LOCK WAIT") and {
+        (gated === Left(Round.VoteGate.Closed)) and (lockWait(dq) === "LOCK WAIT") and {
           go.countDown()
           (Await.result(vote, 30.seconds) === 1) and
             (Await.result(dq, 30.seconds) must beLike {
@@ -143,7 +146,9 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
     "leave a juror's vote that comes after it nothing to change" in {
       val (round, juror, admin) = setUp()
       RoundConflicts.disqualify(round, admin, key(round))
-      (VoteJdbc.rate(1L, juror.getId, round, 5) === 0) and (asideRate(round, 1L) === Some(0)) and
+      // the gallery's vote, refused in the closed round by its gate; the ungated writer finds nothing to change
+      (VoteJdbc.rateIfOpen(1L, juror.getId, round, 5) === Left(Round.VoteGate.Closed)) and
+        (VoteJdbc.rate(1L, juror.getId, round, 5) === 0) and (asideRate(round, 1L) === Some(0)) and
         (RoundImageInvariants.violations(round) must beEmpty)
     }
 

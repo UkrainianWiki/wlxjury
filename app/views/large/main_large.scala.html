@@ -16,6 +16,10 @@
         <script src="@routes.Assets.versioned("javascripts/jquery.hotkeys.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/large-keys.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/large-next-image.js")"></script>
+        @* the round's Directions button (snippets/roundDirections in navigationButtons), if it has one *@
+        @if(user != null && views.RoundDirections.shown(list.round, user.canViewOrgInfo(list.round))) {
+        <script src="@routes.Assets.versioned("javascripts/round-directions.js")"></script>
+        }
 } {
         @* the page's title, for screen readers *@
         <h1 class="visually-hidden">@Messages(list.view.name)</h1>

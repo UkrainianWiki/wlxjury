@@ -46,7 +46,7 @@ object RoundFormWait {
           .flatMap(r => RoundService.latestJob(r).map(RoundFormWait(r, _, rebalancing = false))).headOption).flatten
       def rebalancing = Option.when(keys(RoundDistributionHandler.PreviousRebalancing))(
         ids("previousRound").flatMap(id => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id))
-          .filter(_.kind == RoundRebalanceHandler.Kind).flatMap(j => roundOf(id).map(RoundFormWait(_, j, rebalancing = true))))
+          .filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind)).flatMap(j => roundOf(id).map(RoundFormWait(_, j, rebalancing = true))))
           .headOption).flatten
       busy.orElse(rebalancing)
     }

@@ -246,7 +246,7 @@ migration; that no database event is enabled; that no background job is queued o
 space; and that [the image cache folder](#the-image-cache-folder) is owned by the service user and
 not group- or world-writable.
 
-A queued or running background job (a round distribution, an image check) stops `deploy`, which
+A queued or running background job (a round distribution, a repair of a round's file list) stops `deploy`, which
 lists each with its id, kind, contest and status. Wait for them, or cancel them in the app (the
 Rounds or Edit round page, or `/admin/jobs/ID`). `--allow-running-jobs` deploys anyway with a
 warning: stopping the app puts running jobs back in the queue, and the new release continues each
@@ -541,14 +541,39 @@ A release from before round file lists ignores `round_source`: it treats a list 
 all contest files, so re-applying its filters, "Distribute new files" and any new distribution job
 of it add the contest's files (and a re-apply removes listed files from outside the contest). A job
 of it still looking its list up (phase `resolve`) fails there instead: the older release doesn't
-know the phase. One past that phase takes the contest's files when it runs or is retried. **On the new release, before restoring an older one**, let the distribution
-jobs of list rounds finish or cancel them, and don't use those actions on list rounds while the
-older release runs. If the release has V121, also let the fills of rounds with a date rule finish (or
-cancel them): a job of such a round in its `uploads` phase fails under an older release, which also
-fills such a round without its rule. Rolling back after `reopen` first removes V121 if the release has it (the
-contests' upload periods and timezones on `contest_jury` and the rounds' upload-date rules on `round`,
-with a list's `early`, `late`, `unknown` and `no_time` files made `ineligible` and the disposition check put back;
-an older release has no date rule), then V119 if the release has it (a
+know the phase. One past that phase takes the contest's files when it runs or is retried. **On the new release, before restoring an older one**:
+
+1. While the app still takes requests (before maintenance goes on), let these jobs finish or cancel each on its job
+   page, which can't be reached once maintenance is on: the distribution jobs of list rounds; with V121, the fills
+   of rounds with a date rule; with V120, the source previews queued or running; with V122, the fills and source
+   previews of rounds whose source is a Commons category (an older release reads that source as "Category within
+   contest files", and one still in phase `resolve` fails there); with V123, the fills in phase `link` (an older
+   release fails them there). One left over runs on the older
+   release: a list round's in phase `resolve` fails there and one past it takes the contest's files; a dated
+   round's in its `uploads` phase fails there and one past it fills without the rule; a source preview stays queued
+   or running (no handler for its kind) and fails with its list gone on a later new release. Don't use those
+   actions on list or dated rounds while the older release runs.
+2. Stop the app: maintenance on, then the service stopped. Maintenance only refuses new requests, and a source
+   preview's POST already past it could still commit its job and a proposed list.
+3. With V120, also when the column is kept: `DELETE FROM round_source WHERE preview_job_id IS NOT NULL;` (the
+   proposed lists, which an older release would read as the rounds' sources, their latest rows). Until then, a
+   round with only a proposed list counts as a list round in the roadmap's queries; run its list-rounds query
+   again after it.
+4. Then start the older release.
+
+Upgrading to a release with V123: first let the round fills that carry "Also add these files to the contest's files"
+(`listToContest`) finish, or cancel them, while the older release takes requests; V123 turns the setting on only from a
+round's latest fill that is done, so one queued, running or failed then leaves it off (the roadmap's "Before any
+production deploy of 26.11.18" has the query).
+
+Rolling back after `reopen` first removes V123 if the release has it (the rounds' "Also add these files to the
+contest's files" column on `round` and its history row; the files it linked stay in the contests' files, and fills in
+phase `link` are finished or cancelled before, while the app still takes requests), then V122 if the release has it (the Commons category versions read as
+`category` again and `round_source`'s mode check put back, a copy of that small table), then V121 if the release has it (the contests' upload periods and timezones
+on `contest_jury` and the rounds' upload-date rules on `round`, with a list's `early`, `late`, `unknown` and
+`no_time` files made `ineligible` and the disposition check put back; an older release has no date rule), then
+V120 if the release has it (that `DELETE`, then its foreign key, index and column, and its history row), then
+V119 if the release has it (a
 round's directions, coordinator note and deadline: three columns on `round`, and its history row;
 the older release needs nothing else for it), then V118 (the first-upload columns on
 `images` and `round_source_file`, and its history row), then drops the source tables (or keeps

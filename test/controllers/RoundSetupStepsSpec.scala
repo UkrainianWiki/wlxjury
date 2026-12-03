@@ -16,16 +16,16 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** A round set up in numbered steps (UI-path plan §4 step 1, the maintainer's decision of
-  * 2026-11-25): 1 "Which files" (the round form) → 2 "Check the matching files" (the review page)
+  * 2026-11-25): 1 "Which files" (the round form) → 2 "Check the files" (the review page)
   * → 3 "Jurors" (the jurors form) → open to jurors.
   *  - the new-round form is step 1, with one button, "Save and find matching files", and its help;
   *  - the save lands on step 2 saying "Round N is saved. Step 2 of 3: …", its step bar there, its
   *    heading "N files match (the contest has M)" by N's plural form, "Distribute to jurors" its
-  *    main action;
+  *    main action (RoundSetupWizardSpec: what each step's page has);
   *  - while its files are being matched, that action is disabled with its reason, step 3 isn't
   *    linked, and Distribute is refused (offered == allowed);
   *  - step 3's heading names the round and the step; Edit round of a round being set up has the
-  *    step bar and its current step; round statistics and the conflicts page the one-line state
+  *    step bar, which alone says its step; round statistics and the conflicts page the one-line state
   *    and a link to the current step (for an organizer the review page only, no action);
   *  - an open round has none of it, and its edit save is confirmed on the Rounds page;
   *  - a juror sees none of these pages; nothing calls the round "created" or "ready";
@@ -131,7 +131,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (steps(form) === Seq(("1", true, false, None), ("2", false, false, None), ("3", false, false, None),
             ("open", false, false, None))) and
           (form.select("#round-setup-steps li").asScala.map(_.text).toSeq === Seq("1 Which files",
-            "2 Check the matching files", "3 Jurors", "Open to jurors")) and
+            "2 Check the files", "3 Jurors", "Open to jurors")) and
           (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq("Save and find matching files")) and
           (text(form.selectFirst("#round-form-next-help")) === "The app picks the contest’s files that match these " +
             "settings, for you to check. This can take a few minutes.")
@@ -157,9 +157,10 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (text(review.selectFirst("#flash-success")) ===
             "Round 1 is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
           (review.select("#round-setup-steps").attr("data-page") === "2") and
-          (steps(review) === Seq(("1", false, true, Some(s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")),
+          // step 1's form comes back here (round flow plan D1)
+          (steps(review) === Seq(("1", false, true, Some(s"/admin/rounds/edit?id=$r&contestId=${contest.getId}&from=review")),
             ("2", true, true, None), ("3", false, false, Some(s"/admin/rounds/$r/jurors")), ("open", false, false, None))) and
-          (review.selectFirst("#round-review-title").ownText === "Round 1 (Final) – step 2 of 3: check the matching files") and
+          (review.selectFirst("#round-review-title").ownText === "Round “Final”: its files (before distribution)") and
           (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
           (review.select("#round-review-match").first().tagName === "h3") and
           (text(review.selectFirst("#round-review-match")) === "2 files match (the contest has 8)") and
@@ -191,10 +192,10 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (steps(review).find(_._1 == "3").flatMap(_._4) must beNone) and
           (review.select("#round-setup-steps").attr("data-step") === "2") and
           (review.select("#round-review-match").size === 0) and
-          (text(jurors.selectFirst("#round-jurors-title")) === "Round 1 (Semi) – step 3 of 3: jurors") and
+          (text(jurors.selectFirst("#round-jurors-title")) === "Round “Semi” – step 3 of 3: jurors") and
           (jurors.select("#round-setup-steps").attr("data-page") === "3") and
           (steps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/review")) and
-          (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Setting up – step 2 of 3: check files") and
+          (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Step 2 of 3: check the files") and
           (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
           (status(refused) === SEE_OTHER) and (flash(refused).get("error") must beSome) and
           (Round.findById(r).get.inReview must beTrue) and (RoundUser.byRoundId(r) must beEmpty)
@@ -204,7 +205,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
 
   "a round being set up" should {
 
-    "show its step bar and current step on Edit round, its state and step link on statistics and conflicts" in {
+    "show its step bar on Edit round, its step the bar's only; its state and step link on statistics and conflicts" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest)
@@ -215,10 +216,14 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         (edit.select("#round-setup-steps").attr("data-page") === "1") and
           (steps(edit).take(3) === Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/$r/review")),
             ("3", false, false, Some(s"/admin/rounds/$r/jurors")))) and
-          (text(edit.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors") and
+          // no other line on the form states a step (the setup steps plan D3): the bar's ticks say it
+          (edit.select("#round-setup-state, #round-next-step").size === 0) and
+          (edit.select("#round-setup-steps").attr("data-step") === "3") and
           (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Distribute to jurors") and
           (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors") and
-          (stat.select("#round-review-link").size === 0) and
+          // Round files on the line that says it has no votes yet (2026-12-02), the setup line linking the jurors form
+          (stat.select("#round-not-distributed #round-review-link").size === 1) and
+          (stat.select(s"a[href='/admin/rounds/$r/review']").size === 1) and
           (conflicts.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors")
       }
     }
@@ -256,7 +261,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         (text(review.selectFirst("#round-review-match")) === "0 files match (the contest has 8)") and
           (review.select("button#round-next-distribute[disabled]").size === 1) and
-          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 2 of 3: check files · Check the files") and
+          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 2 of 3: check the files · Check the files") and
           (list.select(s"tr[data-round=$r] a.round-start-check-files").attr("href") === s"/admin/rounds/$r/review")
       }
     }
@@ -314,7 +319,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
 
   "a round's state" should {
 
-    "be the same on the Rounds page, Edit round, statistics and the conflicts page, with the same action" in {
+    "be the same on the Rounds page (shorter there), Edit round, statistics and the conflicts page, with the same action" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val failedReapply = inReview(contest, "Failed re-apply")
@@ -326,17 +331,21 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         def listed(r: Round) = text(list.selectFirst(s"tr[data-round=${r.getId}] .wlx-round-start-state"))
         def onPage(path: String) = text(page(app, "admin@example.com", path).selectFirst("#round-setup-state"))
+        // the Rounds page's Active column says it shorter, its other columns telling that it is a round (2026-12-02)
         val expected = Seq(
-          failedReapply -> "Setting up – step 2 of 3: re-applying its filters failed",
-          cancelledReapply -> "Setting up – step 2 of 3: re-applying its filters was cancelled",
-          failedDistribute -> "Setting up – step 3 of 3: choose jurors")
-        foreach(expected) { case (r, state) =>
+          (failedReapply, "Setting up – step 2 of 3: re-applying its filters failed", "Step 2 of 3: re-applying its filters failed"),
+          (cancelledReapply, "Setting up – step 2 of 3: re-applying its filters was cancelled",
+            "Step 2 of 3: re-applying its filters was cancelled"),
+          (failedDistribute, "Setting up – step 3 of 3: choose jurors", "Step 3 of 3: choose jurors"))
+        foreach(expected) { case (r, state, short) =>
           val id = r.getId
           val stat = page(app, "admin@example.com", s"/roundstat/$id")
           val review = page(app, "admin@example.com", s"/admin/rounds/$id/review")
           val reapply = r.getId != failedDistribute.getId
-          (listed(r) === state) and
-            (onPage(s"/admin/rounds/edit?id=$id&contestId=${contest.getId}") === state) and
+          (listed(r) === short) and
+            // Edit round: its step bar's (the setup steps plan D3)
+            (page(app, "admin@example.com", s"/admin/rounds/edit?id=$id&contestId=${contest.getId}")
+              .select("#round-setup-steps").attr("data-step") === (if (reapply) "2" else "3")) and
             (text(stat.selectFirst("#round-setup-state")) must startWith(state)) and
             (onPage(s"/admin/rounds/$id/conflicts") must startWith(state)) and
             (stat.select("#round-setup-state-link").attr("href") must contain(
@@ -351,7 +360,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           val refused = post(failedReapply)
           val again = post(failedDistribute)
           (flash(refused).get("error") must beSome(contain("re-apply"))) and
-            (redirectLocation(again) must beSome(s"/admin/rounds/${failedDistribute.getId}/review")) and
+            // distributed again (its job runs inline): on to its statistics (the maintainer's decision of 2026-12-01)
+            (redirectLocation(again) must beSome(beMatching(s"/roundstat/${failedDistribute.getId}[?]distributed=[0-9]+"))) and
             (flash(again).get("error") must beNone)
         }
       }
@@ -378,12 +388,38 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         (review(failed) === listed(failed)) and (listed(failed) === "Not started – its distribution failed") and
           (review(unfinished) === listed(unfinished)) and
           (review(opensItself) ===
-            "The images are being distributed to the jurors. The round opens to them when it has finished.") and
+            "The files are being distributed to the jurors. The round opens to them when it has finished.") and
           (text(jurors(failed).selectFirst("#round-jurors-state")) === listed(failed)) and
           (text(jurors(unfinished).selectFirst("#round-jurors-state")) === listed(unfinished)) and
           (jurors(unfinished).select("#round-jurors-filling, meta[http-equiv=refresh]").size === 0) and
           (jurors(opensItself).select("#round-jurors-filling").size === 0) and
           (jurors(opensItself).select("#round-jurors-not-in-review").size === 1)
+      }
+    }
+  }
+
+  "the review page while its files are searched [2026-12-02]" should {
+
+    "show no files of before, nor their pager, only that the search runs" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        def draft(name: String) = roundDao.create(Round(None, 0, Some(name), contest.getId, active = false,
+          distributing = true, status = Some(Round.Status.Draft)))
+        val searching = draft("Searching")
+        scalikejdbc.DB.autoCommit { implicit s =>
+          services.jobs.JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, contest.id,
+            Some(RoundDistributionHandler.SubjectType), searching.id, Some(RoundDistributionHandler.dedupeKey(searching.getId)),
+            params = Json.obj("mode" -> RoundDistributionHandler.Mode.Fill, "distributeAfter" -> false)), owner = Some("spec"))
+        }
+        val idle = draft("Idle")
+        val busy = page(app, "admin@example.com", s"/admin/rounds/${searching.getId}/review")
+        val quiet = page(app, "admin@example.com", s"/admin/rounds/${idle.getId}/review")
+        (busy.select("#round-review-searching[role=status]").size === 1) and (busy.select("#gallery").size === 0) and
+          (quiet.select("#round-review-searching").size === 0) and (quiet.select("#gallery").size === 1) and
+          // nor the files' CSV, which would hold its header only; nor for a round with no files yet
+          (busy.select("#round-review-entries").size === 0) and (quiet.select("#round-review-entries").size === 0) and
+          // and the export itself, asked for by its URL (an old link), refused until the search ends
+          (status(get(app, "admin@example.com", s"/admin/rounds/${searching.getId}/entries")) === CONFLICT)
       }
     }
   }
@@ -428,10 +464,10 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (edit.select("#round-setup-steps, #round-setup-state, #round-next-step").size === 0) and
           (stat.select("#round-setup-state").size === 0) and
           (review.select("#round-setup-steps").size === 0) and
-          (review.selectFirst("#round-review-title").ownText === "Round 1 (Open): its images before distribution") and
+          (review.selectFirst("#round-review-title").ownText === "Round “Open”: its files (given out)") and
           (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
           (status(saved) === SEE_OTHER) and
-          (text(list.selectFirst("#flash-success")) === "Round 1 (Renamed) is saved.") and
+          (text(list.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
           (list.select(s"#set-active-form-$r").size === 1) and
           (list.select(s"tr[data-round=$r] .wlx-round-start-state").size === 0)
       }

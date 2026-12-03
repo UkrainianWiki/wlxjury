@@ -2,12 +2,17 @@
 
   import java.io.{StringWriter, Writer}
 
-  import com.github.tototoshi.csv.CSVWriter
+  import de.siegmar.fastcsv.writer.CsvWriter
   import db.scalikejdbc.{ImageJdbc, Round, User, VoteJdbc}
   import org.apache.pekko.NotUsed
   import org.apache.pekko.stream.scaladsl.Source
   import org.intracer.wmua.{BinaryOrder, CommentJdbc, CriteriaRate, CriteriaResults, ImageWithRating}
   import org.intracer.wmua.ImageWithRating.Ranks
+
+  import org.apache.pekko.util.ByteString
+  import org.apache.pekko.http.scaladsl.model.ContentTypes
+  import play.api.http.{HttpEntity, Status}
+  import play.api.mvc.{ResponseHeader, Result}
 
   import scala.concurrent.{ExecutionContext, Future}
 
@@ -22,20 +27,39 @@
       writer.getBuffer
     }
 
+    /** The exports' CSV writer (FastCSV 4.4.1, #258): `,`, `"`, CRLF, quotes only where required (a comma, a
+      * quote, a CR or an LF; a quote doubled), as scala-csv wrote them before (`CsvFormatSpec` pins the bytes).
+      * Its comment character, whose leading occurrence in a row's first cell FastCSV quotes, is set to U+0000,
+      * which no cell holds, so a first cell starting with `#` is written as it is, as before. No buffer of its
+      * own (`bufferSize(0)`): it writes into the caller's writer, so a streamed export allocates none per row.
+      */
+    private def writer(out: Writer): CsvWriter =
+      CsvWriter.builder().commentCharacter('\u0000').bufferSize(0).build(out)
+
+    /** A row's cells as the writer takes them: through [[cell]] (`forUpload`: [[uploadCell]]), so no export can
+      * write a formula; null as empty.
+      */
+    private def cells(data: Seq[Any], forUpload: Boolean = false): Seq[String] =
+      data.map(if (forUpload) uploadCell _ else cell _).map(c => if (c == null) "" else c.toString)
+
     /** One CSV line; every cell through [[cell]], so no export can write a formula. */
-    def writeRow(data: Seq[Any]): String = {
-      val writer = new StringWriter()
-      val csv = CSVWriter.open(writer)
-      csv.writeRow(data.map(cell))
-      csv.close()
-      writer.getBuffer.toString
+    def writeRow(data: Seq[Any]): String = csvLine(data, forUpload = false)
+
+    /** One CSV line of an export meant to be uploaded again as a round's file list (R6a): every cell through
+      * [[uploadCell]].
+      */
+    def uploadRow(data: Seq[Any]): String = csvLine(data, forUpload = true)
+
+    private def csvLine(data: Seq[Any], forUpload: Boolean): String = {
+      val out = new StringWriter()
+      writer(out).writeRecord(cells(data, forUpload): _*)
+      out.toString
     }
 
-    /** CSV lines; every cell through [[cell]], so no export can write a formula. */
-    def write(data: Seq[Seq[Any]], writer: Writer): Unit = {
-      val csv = CSVWriter.open(writer)
-      csv.writeAll(data.map(_.map(cell)))
-      csv.close()
+    /** CSV lines; every cell through [[cell]], so no export can write a formula. The writer is closed after. */
+    def write(data: Seq[Seq[Any]], out: Writer): Unit = {
+      val csv = writer(out)
+      try data.foreach(row => csv.writeRecord(cells(row): _*)) finally csv.close()
     }
 
     /** A cell as written: a number (by type, or a string such as `-1` or `2.5`) as it is, any
@@ -43,6 +67,12 @@
       */
     def cell(value: Any): Any = value match {
       case s: String if !Number.matches(s) => text(s)
+      case other                           => other
+    }
+
+    /** [[cell]] of an export meant to be uploaded again (R6a): any other string through [[uploadText]]. */
+    def uploadCell(value: Any): Any = value match {
+      case s: String if !Number.matches(s) => uploadText(s)
       case other                           => other
     }
 
@@ -188,13 +218,37 @@
 
     /** Text as text to a spreadsheet: one that starts with a formula character, or with
       * whitespace and then `= + - @`, gets a leading `'`. [[writeRow]] and [[write]] pass every
-      * non-numeric cell through it.
+      * non-numeric cell through it. A text that starts with `'` is written as it is (see [[uploadText]]).
       */
     def text(cell: String): String = {
       val formula = cell.headOption.exists(FormulaStarts.contains) ||
         cell.headOption.exists(_.isWhitespace) && cell.dropWhile(_.isWhitespace).headOption.exists("=+-@".contains(_))
       if (formula) "'" + cell else cell
     }
+
+    /** [[text]] for the exports meant to be uploaded again as a round's file list (R6a: a round's entries, a
+      * list's line report): a text that starts with `'` gets a leading `'` too (as Montage's guard does), so that
+      * removing one guard `'` reads every text back exactly (`services.distribution.RoundListCsv.unguard`:
+      * `'@Beach.jpg` is written `''@Beach.jpg`, not taken for a guarded `@Beach.jpg`). The other exports keep
+      * their bytes ([[text]], `CsvFormatSpec`).
+      */
+    def uploadText(cell: String): String = if (cell.startsWith("'")) "'" + cell else text(cell)
+
+    /** CSV rows as a download named `filename` (`.csv` added; ASCII without quotes, built by the caller),
+      * sent as they are read, each row through [[writeRow]] (so every cell through [[cell]]).
+      */
+    def download(lines: Source[Seq[Any], _], filename: String): Result = served(lines, filename, writeRow)
+
+    /** [[download]] of an export meant to be uploaded again as a round's file list (R6a): each row through
+      * [[uploadRow]].
+      */
+    def uploadDownload(lines: Source[Seq[Any], _], filename: String): Result = served(lines, filename, uploadRow)
+
+    private def served(lines: Source[Seq[Any], _], filename: String, rowOf: Seq[Any] => String): Result =
+      Result(
+        ResponseHeader(Status.OK, Map("Content-Disposition" -> ("attachment; filename=\"" + filename + ".csv\""))),
+        HttpEntity.Streamed(lines.map(line => ByteString(rowOf(line))), None, Some(ContentTypes.`text/csv(UTF-8)`.value))
+      )
 
     def addBom(data: Seq[Seq[String]]): Seq[Seq[String]] = {
       val BOM = "\ufeff"

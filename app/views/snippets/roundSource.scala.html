@@ -1,17 +1,47 @@
-@(source: services.distribution.RoundSourceSnapshot.Summary)(implicit messages: Messages)
+@(source: services.distribution.RoundSourceSnapshot.Summary, bare: Boolean = false)(implicit messages: Messages)
 @* A round's file source in one line (the review page, the Rounds page): a list with its counts and a
    link to its lines (RoundSourceController.browse), being checked while its fill looks them up; a round
-   from before sources were recorded, the source its settings establish, or "not recorded" *@
+   from before sources were recorded, the source its settings establish, or "not recorded"; a Commons
+   category's files (R6b) as a list's, with its counts and page, or, not listed yet, its reading's state *@
+@* a text of the line; `bare` (the Round info page's row labelled "File source"): without its "Source: " *@
+@say(key: String, args: Any*) = @{ views.RoundSourceText.text(key, args, bare) }
 @(source.mode, source.id) match {
     case (Some("list"), Some(id)) => {
         @if(source.pending > 0) {
-            <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.list.pending")</a>
+            <a href="@routes.RoundSourceController.browse(id)">@say("round.source.summary.list.pending")</a>
         } else {
-            <a href="@routes.RoundSourceController.browse(id)">@Messages("round.source.summary.list", source.eligible, source.ineligible, source.notFound)</a>
+            <a href="@routes.RoundSourceController.browse(id)">@say("round.source.summary.list", source.eligible, source.ineligible, source.notFound)@if(source.skipped > 0) {; @say("round.source.summary.skipped", source.skipped)}</a>
         }
     }
-    case (Some("all"), _) => { @Messages("round.source.summary.all") }
-    case (Some("category"), _) => { @Messages("round.source.summary.category") }
-    case (Some("previous"), _) => { @Messages("round.source.summary.previous") }
-    case _ => { @Messages("round.source.summary.legacy") }
+    case (Some("commons_category"), Some(id)) => {
+        @* not listed yet (review F51, G3): the round's last version read, if any, with its counts and page, and the
+           newest reading's state: under way, failed (its reason; Retry is beside the round's job status, for its
+           admins), or not read; no link to a page with no line *@
+        @if(source.unread) {
+            @for(shown <- source.shownId) {
+                <a href="@routes.RoundSourceController.browse(shown)">@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
+            }
+            @defining(if (source.shownId.isDefined) "round.source.summary.commons_category.newest." else "round.source.summary.commons_category.") { prefix =>
+            @source.reading match {
+                case Some(services.distribution.RoundSourceSnapshot.Reading.Failed(failure, jobId)) => {
+                    <span class="round-source-unread text-danger">@say(prefix + "failed", failure.message)</span>
+                }
+                case Some(services.distribution.RoundSourceSnapshot.Reading.Underway) => {
+                    <span class="round-source-unread">@say(prefix + "reading")</span>
+                }
+                case _ => { <span class="round-source-unread">@say(prefix + "unread")</span> }
+            }
+            }
+        } else {
+            @if(source.pending > 0) {
+                <a href="@routes.RoundSourceController.browse(id)">@say("round.source.summary.commons_category.pending")</a>
+            } else {
+                <a href="@routes.RoundSourceController.browse(id)">@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
+            }
+        }
+    }
+    case (Some("all"), _) => { @say("round.source.summary.all") }
+    case (Some("category"), _) => { @say("round.source.summary.category") }
+    case (Some("previous"), _) => { @say("round.source.summary.previous") }
+    case _ => { @say("round.source.summary.legacy") }
 }

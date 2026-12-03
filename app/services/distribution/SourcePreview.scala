@@ -1,6 +1,6 @@
 package services.distribution
 
-import db.scalikejdbc.{Round, RoundImageJdbc}
+import db.scalikejdbc.{Round, RoundImageJdbc, VoteJdbc}
 import org.intracer.wmua.{BinaryOrder, RejectedMode}
 import play.api.libs.json._
 import scalikejdbc.{AutoSession, DBSession}
@@ -29,6 +29,9 @@ object SourcePreview {
   /** A Retry refused: a newer preview of the round exists (§3, Gate). */
   val SupersededKey = "round.source.preview.retry.superseded"
 
+  /** A list preview's proposed version is no longer kept (§3, Gate): its Retry refused, its run failed. */
+  val ListGoneKey = "round.source.preview.list.gone"
+
   /** The ids kept per category (the first, ascending); counts stay exact. */
   val MaxIds = 2000
 
@@ -48,6 +51,10 @@ object SourcePreview {
     val Exceptions = "exceptions"
     val Dq = "dq"
     val Deleted = "deleted"
+    /** An `in` file failing the proposed rules whose first upload the round's date rule can't decide yet (not
+      * checked, even after the job's lookup): never removed (R4), "upload time not checked: kept".
+      */
+    val Unchecked = "unchecked"
 
     /** Sub-counts: added files that take the places of the round's disqualified files in a top-N (D17);
       * disqualified files that pass the new rules; manually added exceptions no longer matching.
@@ -57,7 +64,7 @@ object SourcePreview {
     val ExceptionsNotMatching = "exceptions_not_matching"
 
     /** The page's tabs, in order. */
-    val Tabs: Seq[String] = Seq(Added, Unvoted, Voted, Coi, Exceptions, Dq, Deleted, Unchanged)
+    val Tabs: Seq[String] = Seq(Added, Unvoted, Voted, Coi, Unchecked, Exceptions, Dq, Deleted, Unchanged)
 
     /** The categories whose digests [[matches]] compares: the removals. */
     val Removals: Seq[String] = Seq(Unvoted, Voted)
@@ -75,6 +82,9 @@ object SourcePreview {
     */
   final case class Digest(count: Long = 0L, h1: Long = 0L, h2: Long = 0L) {
     def add(id: Long): Digest = Digest(count + 1, h1 + Digest.h1(id), h2 + Digest.h2(id))
+
+    /** The digest of both digests' files together (the sums are order-independent). */
+    def plus(other: Digest): Digest = Digest(count + other.count, h1 + other.h1, h2 + other.h2)
   }
 
   object Digest {
@@ -162,7 +172,31 @@ object SourcePreview {
       preview.proposedSettings == now.proposedSettings &&
       Category.Removals.forall(c => preview.digests.getOrElse(c, Digest.empty) == now.digests.getOrElse(c, Digest.empty))
 
+  /** What differs between a preview's fingerprint and one taken now ([[matches]] false), as [[Stale]] keys, in this
+    * order: the source (either version), the settings (either hash), the votes (the removals' files the same
+    * together, moved between "no votes" and "voted"), the files (the removals' files not the same). Empty when they
+    * match. R4's apply records them when it ends out of date (it adds [[Stale.Votes]] from the votes themselves).
+    */
+  def changes(preview: Fingerprint, now: Fingerprint): Seq[String] = {
+    def removals(fp: Fingerprint) = Category.Removals.map(c => fp.digests.getOrElse(c, Digest.empty))
+    val together = Seq(preview, now).map(fp => removals(fp).foldLeft(Digest.empty)(_ plus _))
+    Seq(
+      Option.when(preview.roundId != now.roundId || preview.baseSource != now.baseSource ||
+        preview.proposedSource != now.proposedSource)(Stale.Source),
+      Option.when(preview.baseSettings != now.baseSettings || preview.proposedSettings != now.proposedSettings)(Stale.Settings),
+      Option.when(together.head == together(1) && removals(preview) != removals(now))(Stale.Votes),
+      Option.when(together.head != together(1))(Stale.Files)
+    ).flatten
+  }
+
   object Phase {
+    /** A list's proposed version looked up on Commons (R2b PR 2, V120); any other source moves on at once. */
+    val Resolve = "resolve"
+    /** The first uploads not checked yet of the candidates and the round's own files, looked up on Commons (a
+      * round with an upload-date rule, V121; as the fill's and R4's apply's `uploads`): the preview and the
+      * apply judge by the same facts.
+      */
+    val Uploads = "uploads"
     /** A top-N's rankings (with and without the round's disqualified files, and without the conflicts of interest). */
     val Rank = "rank"
     /** Pass A: the files the proposed settings would add. */
@@ -177,11 +211,14 @@ object SourcePreview {
     * @param ranked      a top-N's files, ranked as a re-apply ranks (the round's disqualified files skipped, D17), ascending
     * @param rankedPlain the same top-N ranked without skipping them, as "Count new files" ranks: the replacements' sub-count
     * @param rankedNoCoi the top-N ranked without leaving out the conflicts of interest (only with some): the COI category
+    * @param rankedUnknownPass a dated top-N ranked with the date rule passed by files not checked yet: the `unchecked` category
     * @param seen        rows and candidates read (the progress)
     * @param total       pass B's rows, for the progress
     * @param inRows      the round's rows `in` it: "before"
     * @param attemptStart when its latest Retry started it again (the database's clock, epoch millis): a fill
     *                    finished before then is in this run's result ([[staleness]]); None: since the POST
+    * @param votedCast   the cast votes (`vote.rate <> 0`) of the voted removals: the effect on the round's results
+    *                    of disqualifying them (R4)
     */
   final case class State(
       phase: String,
@@ -189,6 +226,9 @@ object SourcePreview {
       ranked: Seq[Long] = Nil,
       rankedPlain: Seq[Long] = Nil,
       rankedNoCoi: Option[Seq[Long]] = None,
+      // a top N with an upload-date rule ranked with that rule taken as passed by a file not checked yet: the
+      // members "upload time not checked: kept" must be in it (they pass every other rule)
+      rankedUnknownPass: Option[Seq[Long]] = None,
       seen: Long = 0L,
       total: Option[Long] = None,
       inRows: Long = 0L,
@@ -197,7 +237,8 @@ object SourcePreview {
       attemptStart: Option[Long] = None,
       // the candidates the round's upload-date rule (V121) left out as not checked yet: a top N's ranked ones, or
       // the files Added read; an apply (R4) looks them up first, so it may take some of them
-      unchecked: Long = 0L
+      unchecked: Long = 0L,
+      votedCast: Long = 0L
   ) {
     def before: Long = inRows
 
@@ -272,6 +313,31 @@ object SourcePreview {
   def excludeCoiOf(job: Job): Boolean = (job.params \ "excludeCoi").asOpt[Boolean].getOrElse(false)
   def filtersOf(job: Job): JsObject = (job.params \ "filters").asOpt[JsObject].getOrElse(Json.obj())
 
+  /** The edit page's "Also add these files to the contest's files" carried with the proposed change (V123, the
+    * maintainer's decision of 2026-12-02: the box is on the edit page, as on the round form): `on`, and `confirmed`,
+    * its "Yes, add them" ticked.
+    */
+  final case class ToContest(on: Boolean, confirmed: Boolean)
+
+  /** The box as the preview carries it; None for a preview posted without it (an older page or job, or another
+    * source than a File list or Commons category): its apply keeps the round's setting (another source turns it off).
+    */
+  def toContestOf(job: Job): Option[ToContest] =
+    (job.params \ "alsoToContest").asOpt[Boolean].map(on =>
+      ToContest(on, (job.params \ "alsoToContestConfirmed").asOpt[Boolean].getOrElse(false)))
+
+  /** The round's "Also add these files to the contest's files" when previewed; None for a preview from before it was
+    * kept.
+    */
+  def baseToContestOf(job: Job): Option[Boolean] = (job.params \ "baseAlsoToContest").asOpt[Boolean]
+
+  /** The round as the preview found it: `stored` with the filters and conflict-of-interest choice it was previewed
+    * against (`params.baseFilters`); None for a preview from before they were kept.
+    */
+  def baseRoundOf(job: Job, stored: Round): Option[Round] =
+    (job.params \ "baseFilters").asOpt[JsObject].map(f =>
+      withFiltersJson(stored, f, (job.params \ "baseExcludeCoi").asOpt[Boolean].getOrElse(stored.excludeCoi)))
+
   /** The round the job previews: `stored` with the job's filters and conflict-of-interest choice, canonical. */
   def proposedOf(job: Job, stored: Round): Round =
     withFiltersJson(stored, filtersOf(job), excludeCoiOf(job))
@@ -295,12 +361,18 @@ object SourcePreview {
     services.SettingsHash.of(services.RoundService.canonicalSettings(round, previous, currentMode(round)))
   }
 
+  /** The round's latest done preview, if any (a newer one running, failed or cancelled skipped). */
+  def latestDonePreview(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+    JobJdbc.latestOfSubjectWithStatus(Kind, SubjectType, roundId, services.jobs.JobStatus.Done)
+
   /** The round's latest preview job, if any. */
   def latestPreview(roundId: Long)(implicit session: DBSession = AutoSession): Option[Job] =
     JobJdbc.latestBySubjects(Kind, SubjectType, Seq(roundId)).get(roundId)
 
-  /** Why a done preview is out of date (§5), each a message key; none: current. Votes are not checked
-    * here (only at apply).
+  /** Why a done preview is out of date (§5), each a message key; none: current. Votes: a file the preview removes
+    * as having none got one since ([[votedSince]]: its first [[MaxIds]] such files, read now; the apply's recheck
+    * compares every one). A vote on a file the preview keeps, or on one it removes as voted, changes nothing it
+    * removes.
     */
   def staleness(job: Job, round: Round)(implicit session: DBSession = AutoSession): Seq[String] = {
     val roundId = round.getId
@@ -315,9 +387,18 @@ object SourcePreview {
       Option.when(JobJdbc.ranSince(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, roundId,
         RoundDistributionHandler.Mode.Distribute, stateOf(job).attemptStart.getOrElse(job.createdAt.toEpochMilli),
         newerThan = Option.when(stateOf(job).attemptStart.isEmpty)(job.id)))(Stale.Fill),
+      Option.when(votedSince(job, round))(Stale.Votes),
       // no longer distributed; a move between active and paused is not a change
       Option.when(!editable(round))(Stale.NotDistributed)
     ).flatten
+  }
+
+  /** Whether a file the preview removes as having no votes (its kept ids, the first [[MaxIds]]) has work recorded now
+    * ([[VoteJdbc.workRecorded]]: a cast vote, one set aside, or a criteria mark): the apply would no longer match.
+    */
+  def votedSince(job: Job, round: Round)(implicit session: DBSession = AutoSession): Boolean = {
+    val unvoted = stateOf(job).diff.ids(Category.Unvoted)
+    unvoted.nonEmpty && VoteJdbc.workRecorded(round.getId, unvoted, round.hasCriteria).nonEmpty
   }
 
   /** The "out of date" banner's reasons. */
@@ -326,8 +407,14 @@ object SourcePreview {
     val Source = "round.source.preview.stale.source"
     val Settings = "round.source.preview.stale.settings"
     val Fill = "round.source.preview.stale.fill"
+    /** A file the preview removes as having no votes got one since. */
+    val Votes = "round.source.preview.stale.votes"
+    /** The files the preview removes are not the same now (categories, conflicts of interest, files deleted): found
+      * by R4's apply's recheck only.
+      */
+    val Files = "round.source.preview.stale.files"
     val NotDistributed = "round.source.preview.stale.not.distributed"
-    val All: Seq[String] = Seq(Newer, Source, Settings, Fill, NotDistributed)
+    val All: Seq[String] = Seq(Newer, Source, Settings, Fill, Votes, Files, NotDistributed)
   }
 
   /** The older rows of a round (from before V84, or found missing by the image check): marked in the lists. */

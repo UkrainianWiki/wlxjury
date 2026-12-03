@@ -145,7 +145,7 @@ in no contest is joined by root only.
      access; *no role* loses to any other).
    - **Rounds:** each round of the account retired, both accounts' files, votes and votes set aside
      there, and the round's juror after (active if either was; a row where one of the two was
-     stopped is marked). Where both accounts have the same file unrated, it is one assignment: one
+     paused is marked). Where both accounts have the same file unrated, it is one assignment: one
      stays (**Assignments merged**).
    - **Collisions:** a file both accounts voted on in the same round (or one's vote and the other's
      set aside). **Any collision stops the join**: a join never drops a vote. A file only one of

@@ -7,7 +7,9 @@
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, noActiveJuror: Boolean = false,
   roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,
   lineage: Option[services.RoundLineage.Lineage] = None,
-  setupStep: Option[controllers.RoundNextStep] = None, administers: Boolean = false)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+  setupStep: Option[controllers.RoundNextStep] = None, administers: Boolean = false,
+  quorumChange: Option[Boolean] = None,
+  distributed: Option[controllers.DistributedNotice] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
 @template(key: String) = @{ Messages(key, "{0}") }
@@ -52,7 +54,21 @@
                     <a href="@statUrl(controllers.RoundsFilter.Default.withOrder(filter.order).withGroup(filter.group))" id="rounds-filter-reset">@Messages("rounds.filter.reset")</a></p>
             }
         }
+        @* the round's form, to see or change its settings, for those who may (`administers`: its
+           contest's admins, a series admin whose grant gives the Admin role there (this action opts
+           in to derived roles), root; organizers read only), keeping the filter as the Rounds page's
+           pencil buttons do (the maintainer, 2026-12-01) *@
+        @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page *@
+        @if(user.canViewOrgInfo(round)) {
+            <p class="mb-2 d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-info" href="@filter.addTo(routes.RoundInfoController.page(round.getId).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a>@if(administers) {
+                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url, controllers.RoundOrigin.Stat, filter)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>}</p>
+        }
 
+        @* landed here as the round's distribute ended (its review page's job status, or Distribute; the
+           maintainer's decision of 2026-12-01): its files given out, to how many jurors *@
+        @for(notice <- distributed) {
+            <div class="alert alert-success" role="status" id="round-distributed-notice">@notice.text</div>
+        }
         @for(text <- flash.get("error")) {
             <div class="alert alert-danger" role="alert" id="flash-error">@text</div>
         }
@@ -78,10 +94,12 @@
             @snippets.roundDetails(round, showNote = true)
         }
 
-        @* the jurors table scrolls sideways in its own box on a phone, never the page *@
+        @* the jurors table scrolls sideways in its own box on a phone, never the page; a round not yet distributed, a
+           line saying it has no votes, with Round files unless its setup line below links that page (D2) *@
         <div class="row">
             <div class="table-responsive">
-            @roundStatTable(user, round, stat)
+            @roundStatTable(user, round, stat, quorumChange, filesLink = user.canViewRoundConflicts(round.contestId) &&
+                controllers.RoundReviewController.mayOpen(user, round) && !setupStep.exists(_.linksReview(administers, mayView = true)))
             </div>
         </div>
 
@@ -103,25 +121,19 @@
             }
         }
 
-        @* the round's conflicts of interest, for its contest's admins and organizers: the
-           organizers' way there (they have no round form, the admins' other link). Its count
+        @* the round's Disqualified files page (its disqualified files and conflicts of interest), for its
+           contest's admins and organizers: the organizers' way there (they have no round form, the admins' other link). Its count
            comes after the page (roundstat-counts.js); until then, without script or if that
            fails, the link as it is *@
         @* a round being set up (UI-path plan §4 step 1, §0 row 7): its state in one line and a link to its
            current step, for its contest's admins (`administers`: "Distribute to jurors" once its files
-           matched) and organizers (its review page, D20); else a round in review (P3): its review page *@
+           matched) and organizers (its review page, D20); its Round files (a round in review, P3, too) on the line
+           in place of the jurors' table *@
         @if(user.canViewRoundConflicts(round.contestId)) {
-            @setupStep match {
-                case Some(step) => { @views.html.round.setupState(step, mayAct = administers, mayView = true) }
-                case None => {
-                    @if(round.inReview) {
-                        <p id="round-review-link"><a href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a></p>
-                    }
-                }
-            }
+            @for(step <- setupStep) { @views.html.round.setupState(step, mayAct = administers, mayView = true, here = Some(controllers.RoundOrigin.Stat), filter = filter) }
         }
         @if(user.canViewRoundConflicts(round.contestId)) {
-            <p id="round-conflicts-link"><a href="@routes.RoundConflictsController.page(round.getId)"@for(url <- countsUrl) { data-roundstat-counts="@url" data-kind="conflicts" data-lang="@messages.lang.language" data-label-count="@Messages("coi.round.link")" data-label-none="@template("coi.round.none")"@pluralTemplates("coi.round.files", "files")@pluralTemplates("coi.round.link.disqualified", "disqualified") data-history="@Messages("coi.round.history")" data-history-limit="@RoundConflicts.HistoryLimit"}>@Messages("coi.round.link")</a></p>
+            <p id="round-conflicts-link"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(round.getId).url, controllers.RoundOrigin.Stat, filter)"@for(url <- countsUrl) { data-roundstat-counts="@url" data-kind="conflicts" data-lang="@messages.lang.language" data-label-count="@Messages("coi.round.page.link")" data-label-none="@template("coi.round.none")"@pluralTemplates("coi.round.files", "files")@pluralTemplates("coi.round.link.disqualified", "disqualified") data-history="@Messages("coi.round.history")" data-history-limit="@RoundConflicts.HistoryLimit"}>@Messages("coi.round.page.link")</a></p>
         }
 
         @* the round's authors with their files and votes, for those who may see authors; its
@@ -145,14 +157,16 @@
         }
 
         @* the round's settings saved by the round form, a start or stop, or its jurors form
-           (RoundChanges), newest first: what changed, from and to, with who and when; for the same
-           viewers as the entries above *@
+           (RoundChanges), newest first: what changed, from and to, with who and when; a source edit's
+           (R4), its Abandon's and an out-of-date apply's reason, as plain text (RoundChangeText.reason; an
+           out-of-date apply by its own line, RoundChangeText.headKey); for the same viewers as
+           the entries above *@
         @if(settingChanges.nonEmpty) {
             <div id="round-setting-changes">
-                <p class="mb-1">@Messages("round.changes") @snippets.helpLink("round-changes")</p>
+                <p class="mb-1">@Messages("round.changes")@snippets.helpLink("round-changes")</p>
                 <ul class="small">
                 @for((c, name) <- settingChanges) {
-                    <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages("round.change." + c.kind, views.RoundChangeText.number(c), name)@if(views.RoundChangeText.items(c).nonEmpty) {: @roundChangeItems(c)}</li>
+                    <li class="round-setting-change" data-kind="@c.kind" data-path="@{(c.detail \ "path").asOpt[String].getOrElse("")}">@views.LinkTimes.utc(c.createdAt) — @Messages(views.RoundChangeText.headKey(c), views.RoundChangeText.number(c), name)@if(views.RoundChangeText.items(c).nonEmpty) {: @roundChangeItems(c)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</li>
                 }
                 </ul>
             </div>

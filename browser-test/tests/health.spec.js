@@ -29,13 +29,14 @@ const check = (page, code) => page.locator(`#check-${code}`);
 
 for (const mode of ['light', 'dark']) {
   test.describe(`the contest health page in ${mode} mode`, () => {
-    test(`shows the Nepal case's checks and facts, opened from the Rounds page (${mode})`, { tag: '@A-29' },
+    test(`shows the Nepal case's checks and facts, opened from the contest's import page (${mode})`, { tag: '@A-29' },
       async ({ contextAs, fixture, baseURL, browserName }, testInfo) => {
         test.skip(!fixture.healthContestId, 'the fixture has no health contest (the guides\' screenshot mode)');
         const context = await contextAs('root', { viewport: { width: 1440, height: 900 } });
         await context.addCookies([{ name: 'theme', value: mode, url: baseURL }]);
         const page = await context.newPage();
-        await page.goto(`/admin/rounds?contestId=${fixture.healthContestId}`);
+        // the link is on the contest's import page (contest_images), no longer on the Rounds page (2026-12-01)
+        await page.goto(`/contest/${fixture.healthContestId}/images`);
         await page.locator('#contest-health-link').click();
         await expect(page).toHaveURL((url) => url.pathname === `/admin/contests/${fixture.healthContestId}/health`);
         await expect(page.getByRole('heading', { level: 1 })).toHaveText('Contest health');

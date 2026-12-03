@@ -7,6 +7,14 @@ class WikiTitleSpec extends Specification {
 
   "WikiTitle.normalize" should {
 
+    "count a category's 255 bytes without its Category: prefix, as MediaWiki does (R6b, review of G3)" in {
+      val longest = "x" * 255
+      (WikiTitle.isLegalCategory("Category:" + longest) must beTrue) and (WikiTitle.isLegalCategory(longest) must beTrue) and
+        (WikiTitle.isLegalCategory("category:" + longest) must beTrue) and
+        (WikiTitle.isLegalCategory("Category:" + longest + "x") must beFalse) and
+        (WikiTitle.isLegalCategory("Category:Bad[name]") must beFalse) and (WikiTitle.isLegal("Category:" + longest) must beFalse)
+    }
+
     "take the link's brackets off" in {
       WikiTitle.normalize("[[Category:Foo]]") === "Category:Foo"
       WikiTitle.normalize("[[Category:Images from Wiki Loves Earth 2020 in Brazil - Best 115]]") ===

@@ -33,6 +33,16 @@ jobs:
     # (build.sbt, TestcontainersJavaVersion). Move deliberately, not when ubuntu-latest moves.
     runs-on: ubuntu-24.04
     timeout-minutes: 45
+    env:
+      # QueryPlanSpec (its own MariaDB on disk, ~1M seeded votes, about a minute) only where it
+      # guards a release: master pushes, the weekly and manual runs, a release PR (release/*), and a
+      # PR labelled query-plans (one that changes queries or indexes; the label counts from the next
+      # push, as a run keeps its event's labels). Other PRs and local runs leave it out (the
+      # maintainer, 2026-12-02; build.sbt, Test / testGrouping; testing practices §4.5).
+      QUERY_PLANS: >-
+        ${{ (github.event_name != 'pull_request'
+        || startsWith(github.head_ref, 'release/')
+        || contains(github.event.pull_request.labels.*.name, 'query-plans')) && 'true' || 'false' }}
     strategy:
       fail-fast: false
       matrix:
@@ -134,7 +144,8 @@ jobs:
         # -Dwlxjury.test.mariadb-image to the forked test JVM (SharedTestDb.Image).
         run: >-
           python3 scripts/agent-check.py --timeout 0 --
-          sbt -J-Xmx2g -J-Dfile.encoding=UTF-8 "-Dwlxjury.test.mariadb-image=$MARIADB_IMAGE"
+          sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 "-Dwlxjury.test.mariadb-image=$MARIADB_IMAGE"
+          "-Dwlxjury.query-plans=$QUERY_PLANS"
           'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")'
           Test/compile test
         env:
@@ -144,9 +155,14 @@ jobs:
       # the seed's times, in the job's summary, whether it passed or failed; on the 10.11 leg it
       # skips and says why (decision 9). It runs in its own forked JVM and container after the
       # other specs (build.sbt, Test / testGrouping); its catalog goes with the artifact below.
+      # Left out of this run (QUERY_PLANS above): said so, and nothing is required.
       - name: Query plan summary
         if: success() || failure()
         run: |
+          if [ "$QUERY_PLANS" != true ]; then
+            echo "QueryPlanSpec left out of this run: it runs on master pushes, the weekly and manual runs, release/* PRs and PRs labelled query-plans." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
           if [ -f target/query-plans/summary.md ]; then
             cat target/query-plans/summary.md >> "$GITHUB_STEP_SUMMARY"
           else

@@ -20,7 +20,7 @@ A role belongs to a membership: one account, one contest.
 | Role | What it can do |
 |---|---|
 | **Juror** | Votes in the rounds it is a juror of, and sees only its own files there (a monument's files too, from a [monument's page](monuments-authors.md#o-monuments)). Doesn't open the contest's files page. |
-| **Organizer** | Reads the statistics, the results of all jurors, the contest's files and the conflicts page, and may comment on the files of an open round. Changes nothing else. |
+| **Organizer** | Reads the statistics, the results of all jurors, the contest's files and the rounds' Disqualified files pages, and may comment on the files of an open round. Changes nothing else. |
 | **Admin** | Everything an organizer does, and manages the contest: its people, rounds and files. |
 | **Board**, **Audit committee**, **Staff** | No access to the contest's pages. These roles record that a person belongs to the contest, so that their own photos count as [conflicts of interest](conflicts.md#o-conflicts). |
 | **No** | A member with no role: no access. |
@@ -40,7 +40,7 @@ a different role in each contest. Roles are explained [above](#a-roles).
 | Vote | on their own files | no | no |
 | Read the statistics, the results of all jurors, the file list and the CSV | no | yes | yes |
 | See the contest's files | no (their own files, in their rounds) | yes | yes |
-| See the conflicts page | no | yes | yes |
+| See a round's Disqualified files page | no | yes | yes |
 | See the files' authors and the authors list | no | yes | yes |
 | Comment on a file of an open round | their own files | any file of the round | any file of the round |
 | Read the [comments report](comments.md#o-comments-report) | of their own files | yes | yes |

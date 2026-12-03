@@ -9,7 +9,9 @@
 // It writes to the shared fixture: one round per run, named after the engine and the time, left in
 // review (hidden from every juror), as review.spec.js's, so no other test's rounds, menus or votes
 // change. Chromium only: the control is server-rendered, the script is one engine's fetch, the divider
-// file-anchor.js's scroll, which the other engines' runs of gallery-back.spec.js cover.
+// file-anchor.js's scroll, which the other engines' runs of gallery-back.spec.js cover. The control is
+// a Tom Select over the native select (cut-list.js, 2026-12-02): its list opens below the field and is
+// searched by typing; the native select, hidden, stays the form's field and is read for the values.
 import { test, expect } from '../lib/fixtures.js';
 
 const CUT_LIST = '/admin/rounds/cut-list';
@@ -46,7 +48,9 @@ test.describe('the cut control', () => {
       expect((await first).status()).toBe(200);
 
       const control = page.locator('select#topImages');
-      await expect(control).toBeVisible();
+      // the enhanced control, named by the field's label
+      const combo = page.getByRole('combobox', { name: 'Number of top files from the previous rounds' });
+      await expect(combo).toBeVisible();
       expect(await page.evaluate(() => window.cutListMarker)).toBe(1);
       const status = page.locator('#top-n-status');
       await expect(status).toHaveAttribute('aria-live', 'polite');
@@ -65,7 +69,7 @@ test.describe('the cut control', () => {
       const refreshed = cutListAnswer(page);
       await page.locator('#excludeCoi').uncheck();
       expect((await refreshed).status()).toBe(200);
-      await expect(control).toBeVisible();
+      await expect(combo).toBeVisible();
       await expect(status).toHaveText(/^Cuts available: [\d,]+$/);
       expect(await page.evaluate(() => window.cutListMarker)).toBe(1);
       const back = cutListAnswer(page);
@@ -78,7 +82,20 @@ test.describe('the cut control', () => {
       await expect(link).toBeHidden();
       const cut = control.locator('option[value]:not([value=""])').first();
       const n = Number(await cut.getAttribute('value'));
-      await control.selectOption(String(n));
+      const cutText = await cut.textContent();
+      // chosen in the enhanced control: its list opens below the field, the cut found by typing its N
+      // the field clicked, not its input: Tom Select moves a single select's input off-screen while it
+      // holds a choice and isn't focused (input-hidden), so a click on the input never lands
+      await page.locator('#topImages_field .ts-control').click();
+      const listbox = page.locator('#topImages-ts-dropdown');
+      await expect(listbox).toBeVisible();
+      const field = await page.locator('#topImages_field .ts-control').boundingBox();
+      const list = await listbox.boundingBox();
+      expect(list.y).toBeGreaterThanOrEqual(field.y + field.height - 1);
+      await combo.pressSequentially(String(n));
+      await listbox.locator(`[role="option"][data-value="${n}"]`).click();
+      await expect(control).toHaveValue(String(n));
+      await expect(page.locator('#topImages_field .ts-control .item')).toHaveText(cutText);
       await expect(link).toBeVisible();
       await expect(link).toHaveAttribute('target', '_blank');
       await expect(link).toHaveAttribute('href',
