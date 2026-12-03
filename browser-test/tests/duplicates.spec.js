@@ -103,8 +103,11 @@ test.describe('root', () => {
     await preview.getByRole('button', { name: `Join #${joined.id} into #${kept.id}` }).click();
 
     await expect(page).toHaveURL((url) => url.pathname.startsWith('/admin/accounts/join/'));
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      `Joining ${joined.name} (#${joined.id}) into ${kept.name} (#${kept.id})`);
+    // the heading's words, then its help icon (whose name for screen readers follows them)
+    const heading = page.getByRole('heading', { level: 1 });
+    const title = `Joining ${joined.name} (#${joined.id}) into ${kept.name} (#${kept.id})`;
+    await expect(heading).toHaveText(new RegExp(`^${title.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\s*\\u2060\\s*More about`));
+    await expect(heading.locator('a.help-link[data-help-topic="join"]')).toHaveCount(1);
     // the job runs in the background; its page reloads when it is done
     await expect(page.getByRole('status').filter({ hasText: 'was joined into' })).toBeVisible({ timeout: 30000 });
     await expect(page.getByText(`${joined.name} (#${joined.id}) was joined into ${kept.name} (#${kept.id}) and retired.`))
