@@ -812,6 +812,17 @@ test('the round icons screenshots', { tag: '@A-28' }, async ({ contextAs, fixtur
 test('the Status and Type menus list no item of 0 but the chosen one and All', { tag: '@A-28' }, async ({ contextAs, fixture }) => {
   const context = await contextAs('root', { viewport: { width: 1440, height: 900 } });
   const page = await context.newPage();
+  // A page that shows a running job reloads itself when the job ends (job-status.js,
+  // data-reload-on-done), and the other tests start jobs in these contests meanwhile: such a reload
+  // destroyed page.evaluate's context in emptyItems ("Execution context was destroyed", chromium).
+  // This test reads only the server-rendered menus, so the job polls get the real answer with an
+  // ended job still shown as running (not refused: the fixture counts a failed request as a
+  // problem), and each page stays as loaded.
+  await page.route('**/admin/jobs/*', async (route) => {
+    const response = await route.fetch();
+    const job = await response.json();
+    await route.fulfill({ response, json: { ...job, status: job.status === 'queued' ? 'queued' : 'running' } });
+  });
   const MENUS = ['rounds-status-menu', 'rounds-type-menu'];
   const pages = [`/admin/rounds?contestId=${fixture.contestId}`, `/roundstat/${fixture.roundBinaryId}`];
   if (fixture.roundsContestId) pages.push(`/admin/rounds?contestId=${fixture.roundsContestId}`);
