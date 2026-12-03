@@ -253,7 +253,7 @@ Filters that use earlier rounds:
 
 Filters on the file itself:
 
-- <a id="a-media-type"></a>**Media Type**: **All**, **Video** or **Image**.
+- <a id="a-media-type"></a>**Media type**: **All**, **Video** or **Image**.
 - <a id="a-category-first"></a>**Only files in category**: a Commons category. The round takes only the contest's files
   directly in it, not files in its subcategories.
 - <a id="a-category-second"></a>**Leave out files in category**: a Commons category whose files are not taken. Fill either
