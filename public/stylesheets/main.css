@@ -656,6 +656,9 @@ div.thumb_small.wlx-thumb-failed img {
 /* a help link: its gap from the text before it, the same everywhere (callers put no space before it; the word
    joiner just before it, outside the link, keeps it with the text's last word: snippets/helpLink) */
 .help-link { position: relative; margin-inline-start: .25em; }
+/* A field label followed by its help link (bs/fieldGroup): inline, so a long label's last line and the icon share a
+   line; Bootstrap's reboot makes labels inline-block, whose box filled the column and pushed the icon down */
+.wlx-label-with-help { display: inline; }
 .help-link::after { content: attr(data-tooltip); display: none; position: absolute; z-index: 10; inset-block-start: 100%; inset-inline-start: 0; width: 16rem; padding: .35rem .5rem; border-radius: .25rem; background: var(--bs-body-color); color: var(--bs-body-bg); font-size: .875rem; font-weight: normal; white-space: normal; }
 .help-link:hover::after, .help-link:focus-visible::after { display: block; }
 .navbar .help-link::after { inset-inline-start: auto; inset-inline-end: 0; }

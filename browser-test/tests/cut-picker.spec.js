@@ -84,7 +84,9 @@ test.describe('the cut control', () => {
       const n = Number(await cut.getAttribute('value'));
       const cutText = await cut.textContent();
       // chosen in the enhanced control: its list opens below the field, the cut found by typing its N
-      await combo.click();
+      // the field clicked, not its input: Tom Select moves a single select's input off-screen while it
+      // holds a choice and isn't focused (input-hidden), so a click on the input never lands
+      await page.locator('#topImages_field .ts-control').click();
       const listbox = page.locator('#topImages-ts-dropdown');
       await expect(listbox).toBeVisible();
       const field = await page.locator('#topImages_field .ts-control').boundingBox();
