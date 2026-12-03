@@ -1,12 +1,9 @@
 package controllers
 
 import db.scalikejdbc._
-import org.apache.pekko.http.scaladsl.model.ContentTypes
 import org.apache.pekko.stream.scaladsl.Source
-import org.apache.pekko.util.ByteString
 import org.intracer.wmua._
 import play.api.Configuration
-import play.api.http.HttpEntity
 import play.api.i18n.I18nSupport
 import play.api.mvc._
 import services.GalleryService
@@ -538,50 +535,6 @@ class GalleryController @Inject() (
   /** CSV rows as a download, sent as they are read ([[Csv.rateRows]]). */
   def csvStream(lines: Source[Seq[String], _], filename: String): Result = Csv.download(lines, filename)
 
-  /** The thumbnails of the contest's or the round's files, as absolute URLs for wget or a
-    * script: those served by this server's proxy under `host` (`wlxjury.host`), the files
-    * themselves on Wikimedia.
-    */
-  def resizedImagesUrls(
-      contestId: Long,
-      roundId: Option[Long],
-      host: String
-  ): List[String] = {
-    val images =
-      roundId.fold(ImageJdbc.findByContestId(contestId))(ImageJdbc.byRound)
-    val urls =
-      for (
-        image <- images;
-        px <- Global.thumbnailWidths(image.width, image.height)
-      )
-        yield Global.resizeToPx(image, px) match {
-          case path if path.startsWith("/") && !path.startsWith("//") => host.stripSuffix("/") + path
-          case url => url
-        }
-
-    urls.sorted.distinct
-  }
-
-  def urlsStream(
-      urls: collection.immutable.Iterable[String],
-      filename: String
-  ): Result = {
-    val source = Source[String](urls).map(line => ByteString(line + "\n"))
-    Result(
-      ResponseHeader(
-        OK,
-        Map(
-          "Content-Disposition" -> ("attachment; filename=\"" + filename + ".txt\"")
-        )
-      ),
-      HttpEntity.Streamed(
-        source,
-        None,
-        Some(ContentTypes.`text/plain(UTF-8)`.value)
-      )
-    )
-  }
-
   /** The contest's files, those deleted on Commons too, marked; or only those
     * (`deleted`); or, with `round`, the round's files deleted on Commons
     * ([[ImageJdbc.roundDeletedFiles]]). All, or those of a region or of a country (the
@@ -768,24 +721,6 @@ class GalleryController @Inject() (
   /** A script request's 404: the message key as its error code (`contest_not_found`, ...). */
   private def notFoundJson(messageKey: String): Result =
     NotFound(play.api.libs.json.Json.obj("error" -> messageKey.stripPrefix("error.").replace('.', '_')))
-
-  def thumbnailUrls(contestId: Long, roundId: Option[Long]): EssentialAction =
-    withAuth(contestPermission(Set(User.ADMIN_ROLE), Some(contestId), derived = true)) { user => implicit request =>
-      // the permission is the contest's, so the round must be one of its: never another's
-      val contest = ContestJuryJdbc.findById(contestId)
-      val roundInContest = roundId.forall(id => Round.findById(id).exists(_.contestId == contestId))
-      contest.filter(_ => roundInContest).fold[Result](
-        NotFound(views.html.errorPage(Some(user), "error.title",
-          if (contest.isEmpty) "error.contest.not.found" else "error.round.not.found"))
-      ) { contest =>
-        val host = config.getOptional[String]("wlxjury.host")
-          .getOrElse((if (request.secure) "https://" else "http://") + request.host)
-        val urls = resizedImagesUrls(contestId, roundId, host)
-        val name =
-          "WLXJury_Round_Thumb_Urls" + contest.fullName.replaceAll(" ", "_")
-        urlsStream(urls, name)
-      }
-    }
 }
 
 /** What [[GalleryController.contestFiles]] shows: the contest's files, all or only those

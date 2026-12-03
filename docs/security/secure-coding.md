@@ -219,8 +219,7 @@ vote by paths, never `Call.absoluteURL` (`LargeViewUrlsSpec`).
 production"), `AccountReviewFixesSpec` (link host: forged, suffix, port), `SecuredSpec`
 (`safeLocalPath`). Planned: G10b (no `request.host`/`absoluteURL` in `app/` outside a list, S6).
 
-**Exceptions.** `LinkHost.of` (checked as above); `GalleryController.thumbnailUrls`' fallback
-to `request.host` when `wlxjury.host` is unset (never in production).
+**Exceptions.** `LinkHost.of` (checked as above).
 
 ## 8. Raw HTML and DOM sinks
 

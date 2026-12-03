@@ -1000,26 +1000,6 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "a round's thumbnail urls, listed through a contest" should {
-    "be refused for a round of another contest" in {
-      testDbApp { app =>
-        implicit val materializer: Materializer = app.materializer
-        val a = contestDao.create(None, "WLE", 2024, "Ukraine")
-        val b = contestDao.create(None, "WLM", 2024, "Poland")
-        val aRound = roundDao.create(Round(None, 1, Some("A's round"), contestId = a.getId, active = true))
-        val bRound = roundDao.create(Round(None, 1, Some("B's round"), contestId = b.getId, active = true))
-        val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = a.id))
-        val gallery = app.injector.instanceOf[GalleryController]
-        def urlsOf(round: Option[Round]) = call(gallery.thumbnailUrls(a.getId, round.map(_.getId)),
-          sessionRequest(GET, s"/thumb_urls/${a.getId}", admin.email))
-
-        status(urlsOf(Some(bRound))) === NOT_FOUND
-        status(urlsOf(Some(aRound))) === OK
-        status(urlsOf(None)) === OK
-      }
-    }
-  }
-
   "a round's organizer views" should {
     // contests A and B, B's rounds with and without the legacy jury_org_view flag (ignored)
     def setup() = {
@@ -1114,7 +1094,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
   }
 
   "an admin of both contests, with the session in A" should {
-    "be refused B's round's cache and thumbnail urls through A's contest" in {
+    "be refused B's round's image cache through A's contest" in {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val a = contestDao.create(None, "WLE", 2024, "Ukraine")
@@ -1124,7 +1104,6 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val both = userDao.create(User("Both", "both@example.com", None, Set("admin"), contestId = a.id))
         UserContestJdbc.createMembership(both.getId, b.getId, "admin")
         val images = app.injector.instanceOf[ImageController]
-        val gallery = app.injector.instanceOf[GalleryController]
         def inA(method: String, url: String) =
           FakeRequest(method, url)
             .withSession(Secured.UserName -> both.email, Secured.CurrentContestId -> a.getId.toString)
@@ -1133,15 +1112,11 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
           inA(GET, s"/contest/${a.getId}/round/${round.getId}/images/cache/status"))
         def start(round: Round) = call(images.startRoundImageCache(a.getId, round.getId),
           inA(POST, s"/contest/${a.getId}/round/${round.getId}/images/cache/start"))
-        def urlsOf(round: Round) = call(gallery.thumbnailUrls(a.getId, Some(round.getId)),
-          inA(GET, s"/thumb_urls/${a.getId}?roundId=${round.getId}"))
 
         status(statusOf(bRound)) === NOT_FOUND
         status(start(bRound)) === NOT_FOUND
-        status(urlsOf(bRound)) === NOT_FOUND
 
         status(statusOf(aRound)) === OK
-        status(urlsOf(aRound)) === OK
       }
     }
   }
