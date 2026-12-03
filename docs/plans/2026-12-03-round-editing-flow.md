@@ -81,6 +81,23 @@ Not chosen.
 found: no, "user still be prompted with jurors editing interface when he still may not be sure about correct filters
 and amount of files". The jurors section appears only after the files are found and checked (§5).
 
+**Montage** (hatnote/montage at `0ba7a974`, read 2026-12-03 for this plan; the feature comparison is the Montage
+parity plan's):
+
+- A round is one card that switches in place between a read view and an edit form; what can't change is shown as
+  text or hidden, never disabled with a pointer. Creating and editing are two components with different fields, and
+  a later round created by "advance" silently gets default settings: the drift this plan avoids with one form.
+- The first round's files are checked before the round exists ("Check source": counts and problem rows, no write,
+  a token that goes stale when the source changes; Save imports exactly what was checked). That is this plan's
+  "finding the files is the test" and its "out of date → Preview again".
+- Jurors are chosen on the creation form and saved without giving out work: tasks are made only by **Activate**
+  (§10 Q3).
+- Jurors and jurors per file change only while the round is paused; the server moves, adds or cancels open tasks,
+  keeps completed votes, and logs the counts, but shows no preview and the UI drops the counts. One request is one
+  transaction, in a fixed order (jurors per file before jurors) (§10 Q1, Q2).
+- Its only check is "Edit is disabled while the round is active"; a finalized round's form shows inputs the server
+  then refuses. The form should show each field's own rule, from the same computation the server uses (P7).
+
 ## 4. Principles
 
 - **P1. One form per round.** **Add round** and **Edit round N** open the same form, in every state; it is the only
