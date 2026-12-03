@@ -2,7 +2,11 @@
 
 **Status:** review, 2026-11-30; all eleven questions decided by the maintainer the same day
 ([Decisions](#decisions)); the [Work order](#work-order) groups the blocker and should-fix findings
-into PRs. Nothing was run: this review reads the code, templates, scripts, messages, user guide
+into PRs. **Built (2026-12-03):** every group of the work order is on master and was in 26.12.1 (deployed
+2026-12-02): G1 in #262, G2 in #261, G3 in #263, G4 #269, G5 #268, G6 #274, G7 #273, G8 #277, G9 #275 (V123),
+G10 #272; W1 #291, W2 and W3 in #294. Still open, the later findings listed at the end and, from W2/W3's PR,
+"Previous rounds" vs "Previous round(s)", the five names for one search for files, and finding 9 (finding the
+matching files again from the review page and the form); they are picked up as their own PRs, not by this file. Nothing was run: this review reads the code, templates, scripts, messages, user guide
 and the open PRs (#258, #261, #262, #263, #264).
 - Baseline: `master` at `0e312b80` (#257). The PRs at their heads of 2026-11-30; #263 at `34a8ff05`.
 - These decisions are not findings by themselves: the
