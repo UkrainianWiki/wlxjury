@@ -184,7 +184,7 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
         (admin must contain("id=\"round-jurors-form\"")) and (admin must contain("name=\"jurorsShown\"")) and
           (admin must contain("name=\"jury\" value=\"|\"")) and (admin must contain("id=\"jurors\"")) and
           (admin must contain(s"""<option value="${f.jurors.head.getId}" selected>""")) and
-          (admin must contain("""id="round-jurors-images">Images that passed the filters<span class="wlx-count"> 6</span>""")) and
+          (admin must contain("""id="round-jurors-images">Files that passed the filters<span class="wlx-count"> 6</span>""")) and
           (admin must contain("javascripts/round-form.js")) and
           (reviewAdmin must contain(s"""href="${jurorsForm(r)}"""")) and (reviewAdmin must not(contain("id=\"jurors\""))) and
           (reviewOrganizer must not(contain(jurorsForm(r)))) and
@@ -218,7 +218,8 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
           (tooMany._1 must beSome(jurorsForm(r))) and (tooMany._2 must beSome(contain("only 1 jurors"))) and
           (changed._1 must beSome(jurorsForm(r))) and (changed._2 must beSome(contain("jurors have changed"))) and
           (stillInReview must beTrue) and (roundsListBack must beSome(jurorsForm(r))) and
-          (doneBack must beSome(review(r))) and (flash(done).get("success") must beSome) and
+          // its job ran inline: on to the round's statistics (the maintainer's decision of 2026-12-01)
+          (doneBack must beSome(beMatching(s"/roundstat/$r[?]distributed=[0-9]+"))) and
           (Round.findById(r).get.openToJurors must beTrue) and (VoteJdbc.byRound(r).size === 6) and
           (after must contain("id=\"round-jurors-not-in-review\"")) and (after must not(contain("id=\"round-jurors-form\"")))
       }

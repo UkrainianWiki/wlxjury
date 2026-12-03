@@ -1,6 +1,5 @@
 package controllers
 
-import com.github.tototoshi.csv.CSVReader
 import db.scalikejdbc._
 import org.intracer.wmua._
 import org.jsoup.Jsoup
@@ -564,8 +563,7 @@ class CommentsByPersonSpec extends PlaySpecification with PlayTestDb {
         val result = get(app, f.organizer,
           s"/comments/round/${f.round.getId}/user/0/region/all/csv?scope=contest&commenter=${f.juror1.getId}")
         status(result) === OK
-        val csv = CSVReader.open(new StringReader(contentAsString(result)(defaultAwaitTimeout, app.materializer)
-          .stripPrefix("﻿"))).all()
+        val csv = CsvRows(contentAsString(result)(defaultAwaitTimeout, app.materializer))
         csv.tail.map(r => (r(1), r(3), r(6))) === List(
           ("7", "Juror 1", "j1 on seven"), ("1", "Juror 1", "j1 on one"), ("5", "Juror 1", "j1 on five"))
       }

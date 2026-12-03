@@ -78,13 +78,15 @@
 - See the [possible duplicate accounts](editing-people.md#a-duplicates) of every contest and outside them, keep
   any of them separate, and [join](editing-people.md#a-join) any two accounts (also an admin account, or one in no
   contest).
-- Run **Check every round's images**, on the rounds list: it checks that every round's list of
-  files matches its votes, and repairs any drift.
+- Run **Repair every round's file list**, on the rounds list: it checks that every round's list of
+  files matches its votes, and repairs any drift; **Repair the round's file list**, on a round's
+  [info page](rounds.md#o-round-info), does it for that round (an admin whose round's counts look wrong asks
+  for it), see [Repairing a round's file list](round-create.md#a-image-check).
 - Run **Normalize stored authors**, on the rounds list, see [below](#a-normalize-authors).
 - Run **Check first uploads**, on the rounds list, see [below](#a-first-uploads).
 - **Release** a round that the rounds list flags as held inactive with no job holding it: a job
   that paused it (a distribution, or a juror being added) ended without its cleanup. Release
-  makes it active again if it was before. **Check every round's images** lists such rounds too.
+  makes it active again if it was before. **Repair every round's file list** lists such rounds too.
 - Work in any contest without being a member of it.
 
 The first root account is made when the tool is first set up; that is in the [deployment
@@ -121,8 +123,8 @@ run changes nothing, apart from reading again any question-mark accounts Commons
 restore (it reports them as left again).
 
 After it, files whose author is a contest member are found as conflicts of interest on the
-round form and the conflicts pages. Rounds already distributed keep their files: to leave the
-new conflicts out of a round, stop it and disqualify them on its [conflicts
+round form and the rounds' Disqualified files pages. Rounds already distributed keep their files: to
+leave the new conflicts out of a round, stop it and disqualify them on its [Disqualified files
 page](conflicts.md#o-conflicts-page).
 
 <a id="a-first-uploads"></a>
@@ -145,4 +147,5 @@ shows for how many stored files the first upload time is known, for how many Com
 history without a time (unknown), and how many are still not checked. A file already checked is
 never changed by a later run.
 
-These facts are not yet a rule of any round: no round filters by upload date so far.
+A round can take or leave out files by their first upload time: see [Upload
+dates](round-files.md#a-upload-dates).

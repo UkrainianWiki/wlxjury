@@ -120,7 +120,7 @@ async function checkIcons(page, mode, scope, expected, backgrounds, what) {
 /** Checks a round's look: the active round's (`active`) icons coloured, no badge; an inactive one's
   * (`inactive`, given the inactive look) text and icons grey, its text at 4.5:1 on each background
   * it may have (`backgrounds`), its links in the link colour. */
-async function checkLook(page, mode, { active, inactive, backgrounds, link }) {
+async function checkLook(page, mode, { active, inactive, backgrounds }) {
   // no badge: the fixture's rounds are each alone on a track named after it, whose Track chip
   // would only repeat its name, so no round has one (26.11.17.2)
   await expect(active.locator('.badge')).toHaveCount(0);
@@ -139,14 +139,6 @@ async function checkLook(page, mode, { active, inactive, backgrounds, link }) {
   await checkIcons(page, mode, inactive, GREY, backgrounds, 'the inactive round');
   await slot.evaluate((el) => el.classList.remove('wlx-round-icon-inactive'));
   expect(await inactive.evaluate((el) => getComputedStyle(el).textDecorationLine), 'no strikethrough').not.toContain('line-through');
-  if (link) {
-    const linkColour = await colour(page, 'var(--bs-link-color)');
-    const a = inactive.locator('a.round-stat-link');
-    expect(await a.evaluate((el) => getComputedStyle(el).color), `${mode}: an inactive row's link keeps the link colour`).toBe(linkColour);
-    for (const bg of backgrounds) {
-      expect(contrast(linkColour, bg), `${mode}: the link on ${bg}`).toBeGreaterThanOrEqual(4.5);
-    }
-  }
 }
 
 /** An inactive round's grey icons on the selected highlight (the current item: the pager's
@@ -223,18 +215,20 @@ for (const mode of ['light', 'dark']) {
         // an active yes/no round's row: its icons; an active rated one, given the inactive look,
         // grey with its link
         const BINARY = 'Pre-screening of all the uploaded files of the national campaign, yes/no';
-        const named = (name) => page.locator('tr.round-row', { has: page.getByRole('link', { name, exact: true }) });
+        const named = (name) => page.locator('tr.round-row', { has: page.locator('.wlx-round-name').getByText(name, { exact: true }) });
         const row = named(BINARY);
         const other = named('Stars');
         expect(await slotOf(row)).toEqual({ type: 'binary', inactive: false, hidden: 'true',
           icons: ['wlx-round-yes', 'wlx-round-no'], title: 'Yes/No, Active' });
         expect(await slotOf(other)).toEqual({ type: 'rated', inactive: false, hidden: 'true',
           icons: ['wlx-round-star'], title: 'Rated, Active' });
-        await expect(row.locator('a.round-stat-link')).toHaveAccessibleName(BINARY);
+        // the name plain text (the Actions' buttons open the round's pages, the maintainer, 2026-12-02)
+        await expect(row.locator('.wlx-round-name')).toHaveText(BINARY);
+        await expect(row.locator('.wlx-round-named a')).toHaveCount(0);
         await other.evaluate((tr) => tr.classList.add('wlx-round-inactive'));
         const pageBg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
         const stripe = await colour(page, 'var(--background-color-neutral-subtle)'); // the stripes (codex-theme.css)
-        await checkLook(page, mode, { active: row, inactive: other.locator('td').nth(1), backgrounds: [pageBg, stripe], link: true });
+        await checkLook(page, mode, { active: row, inactive: other.locator('td').nth(1), backgrounds: [pageBg, stripe] });
         await other.evaluate((tr) => tr.classList.remove('wlx-round-inactive'));
 
         // the Type menu: a legend of the icons, coloured, All's slot empty
@@ -254,7 +248,7 @@ for (const mode of ['light', 'dark']) {
         await expect(legend.nth(1)).toHaveAccessibleName(/^Yes\/No\s*\d+$/);
         await page.keyboard.press('Escape');
 
-        // a choice opens the page with it; the statistics link carries it
+        // a choice opens the page with it; the row's Round info button carries it
         await status.locator('> button').click();
         await expect(status.locator('.dropdown-menu')).toBeVisible();
         await expect(status.locator('.dropdown-item.active')).toContainText('All');
@@ -262,8 +256,8 @@ for (const mode of ['light', 'dark']) {
         await Promise.all([page.waitForURL(/status=active/), status.getByRole('link', { name: /^Active/ }).click()]);
         await expect(status.locator('> button')).toHaveAccessibleName('Status: Active');
         await expect(page.locator('tr.round-row.wlx-round-inactive')).toHaveCount(0);
-        await Promise.all([page.waitForURL(/\/roundstat\/.*status=active/),
-          row.getByRole('link', { name: BINARY, exact: true }).click()]);
+        await Promise.all([page.waitForURL(/\/admin\/rounds\/\d+\/info\?.*status=active/),
+          row.getByRole('link', { name: `Info on round “${BINARY}”`, exact: true }).click()]);
         await expect(page.locator('#rounds-status-menu > button')).toHaveAccessibleName('Status: Active');
         // and back
         await page.locator('#pages-menu > button').click();
@@ -660,6 +654,8 @@ for (const [mode, width] of [['light', 1280], ['dark', 1280], ['light', 390]]) {
 
 // The Rounds table's Active column (the maintainer, 2026-11-19): the start/stop button first, its
 // Yes/No after it, so every button starts at one place whatever the word's width ("Так"/"Ні").
+// The button is as compact as the row's Actions buttons and, as they are, named for the round
+// (the maintainer, 2026-12-02).
 for (const lang of ['en', 'uk']) {
   test(`the Rounds table's start/stop buttons line up, in ${lang}`, { tag: '@A-28' }, async ({ contextAs, fixture }) => {
     test.skip(!fixture.roundsContestId, "the fixture has no round icons contest (the guides' screenshot mode)");
@@ -669,16 +665,29 @@ for (const lang of ['en', 'uk']) {
     await page.goto(`/admin/rounds?contestId=${fixture.roundsContestId}`);
     await expect(page.locator('html')).toHaveAttribute('lang', lang);
     const cells = await page.locator('tbody tr.round-row').evaluateAll((trs) => trs.map((tr) => {
-      const cell = tr.children[4];
+      const cell = tr.children[3]; // Active, after Actions
       const button = cell.querySelector('form[id^=set-active-form-] button');
       const text = cell.querySelector('.wlx-start-stop-text');
+      const size = (b) => { const r = b.getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; };
       return { button: button.getBoundingClientRect().left, text: text.getBoundingClientRect().left,
-        word: text.textContent.trim(), name: button.getAttribute('aria-label') };
+        word: text.textContent.trim(), name: button.getAttribute('aria-label'), title: button.getAttribute('title'),
+        round: tr.querySelector('.wlx-round-name').textContent.trim(), size: size(button),
+        actions: [...tr.children[2].querySelectorAll('.wlx-round-actions > .btn')].map(size) };
     }));
     expect(cells.length).toBe(30);
     const buttons = cells.map((c) => c.button);
     expect(Math.max(...buttons) - Math.min(...buttons), `the buttons at one x: ${buttons}`).toBeLessThanOrEqual(0.5);
-    for (const c of cells) expect(c.text, `${c.word} after its button`).toBeGreaterThan(c.button);
+    for (const c of cells) {
+      expect(c.text, `${c.word} after its button`).toBeGreaterThan(c.button);
+      // one size: Start/Stop as the row's icon buttons
+      for (const a of c.actions) expect(c.size, `${c.round}: Start/Stop as large as its Actions`).toEqual(a);
+      // its name and tooltip name the round
+      expect(c.name).toBe(c.title);
+      expect(c.name).toMatch(lang === 'en' ? new RegExp(`^(Start|Stop) round `) : /^(Запустити|Зупинити) раунд /);
+      // by its name in the language's quotes, or by its number if it has none (views.RoundLabel)
+      const label = /^\d+$/.test(c.round) ? c.round : (lang === 'en' ? `“${c.round}”` : `«${c.round}»`);
+      expect(c.name.endsWith(` ${label}`), `${c.name} names ${label}`).toBe(true);
+    }
     expect(new Set(cells.map((c) => c.word)).size, 'both words, active and not').toBe(2);
     await context.close();
   });
@@ -693,14 +702,17 @@ test('the Rounds table gives the names the width at 1280 px', { tag: '@A-28' }, 
     const cells = [...tr.children];
     const lines = (el) => { const s = getComputedStyle(el); return Math.round((el.getBoundingClientRect().height - parseFloat(s.paddingTop) - parseFloat(s.paddingBottom)) / parseFloat(s.lineHeight)); };
     return { number: cells[0].getBoundingClientRect().width, name: cells[1].getBoundingClientRect().width,
-      nameLines: lines(cells[1].querySelector('a.round-stat-link')),
-      oneLine: [0, 2, 3, 5].map((i) => getComputedStyle(cells[i]).whiteSpace), active: cells[4].getBoundingClientRect().height };
+      nameLines: lines(cells[1].querySelector('.wlx-round-name')),
+      // Number, Actions, Active, Jurors per file, Rating type, Images
+      oneLine: [0, 2, 3, 4, 5, 6].map((i) => getComputedStyle(cells[i]).whiteSpace), active: cells[3].getBoundingClientRect().height,
+      // a state with its button in Active (being set up, held by a job) wraps, its button under it (2026-12-02)
+      state: !!cells[3].querySelector('.wlx-round-start-state') };
   }));
   expect(rows.length).toBe(30);
   for (const r of rows) {
     expect(r.name, 'the Name column wider than Number').toBeGreaterThan(r.number * 3);
     expect(r.nameLines, 'a name on one or two lines').toBeLessThanOrEqual(2);
-    expect(r.oneLine).toEqual(['nowrap', 'nowrap', 'nowrap', 'nowrap']);
+    expect(r.oneLine).toEqual(['nowrap', 'nowrap', r.state ? 'normal' : 'nowrap', 'nowrap', 'nowrap', 'nowrap']);
   }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.reload();
@@ -708,7 +720,7 @@ test('the Rounds table gives the names the width at 1280 px', { tag: '@A-28' }, 
   expect(widths.page, "no horizontal scroll of the page at a phone's width").toBeLessThanOrEqual(widths.window);
   // on a phone the names read by lines (14rem), not a word or two to a line: the longest (85
   // characters) in four lines at most
-  const phoneLines = await page.locator('tbody tr.round-row a.round-stat-link').evaluateAll((as) => as.map((a) => {
+  const phoneLines = await page.locator('tbody tr.round-row .wlx-round-name').evaluateAll((as) => as.map((a) => {
     const s = getComputedStyle(a);
     return Math.round(a.getBoundingClientRect().height / parseFloat(s.lineHeight));
   }));
@@ -814,3 +826,48 @@ test('the Status and Type menus list no item of 0 but the chosen one and All', {
   }
   await context.close();
 });
+
+// The Rounds page's head (the maintainer, 2026-12-01, "own row, left"): the help icon right after the
+// heading's text, inside it; Add round on its own row under the heading at its start, above the list;
+// nothing at the far end of the line, on a desktop or a phone. The markup is RoundsFilterSpec's.
+for (const viewport of [{ width: 1280, height: 900 }, { width: 390, height: 844 }]) {
+  test(`the Rounds page's heading, help icon and Add round at ${viewport.width} px`, { tag: '@A-28' },
+    async ({ contextAs, fixture }) => {
+      const context = await contextAs('root', { viewport });
+      const page = await context.newPage();
+      await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
+      const heading = page.getByRole('heading', { level: 1 });
+      const help = heading.getByRole('link', { name: /^More about the rounds list/ });
+      const add = page.getByRole('link', { name: 'Add round', exact: true });
+      await expect(help).toBeVisible();
+      await expect(add).toBeVisible();
+      // the heading's text without the help link: where it starts, and the box of its last line
+      const text = await heading.evaluate((h1) => {
+        const range = document.createRange();
+        range.setStart(h1, 0);
+        range.setEndBefore(h1.lastElementChild);
+        const rects = [...range.getClientRects()].filter((r) => r.width > 0);
+        const last = rects[rects.length - 1];
+        return { left: rects[0].left, right: last.right, top: last.top, bottom: last.bottom };
+      });
+      const h1 = await heading.boundingBox();
+      const icon = await help.boundingBox();
+      const button = await add.boundingBox();
+      const table = await page.getByRole('table').boundingBox();
+      // the icon on the text's last line, after its space (the text's box ends with it), not far off
+      expect(icon.x - text.right, 'the help icon right after the heading text').toBeGreaterThanOrEqual(-1);
+      expect(icon.x - text.right, 'the help icon right after the heading text').toBeLessThan(16);
+      expect(icon.y, "the help icon on the text's last line").toBeLessThan(text.bottom);
+      expect(icon.y + icon.height, "the help icon on the text's last line").toBeGreaterThan(text.top);
+      // Add round under the heading, where its text starts (the h1's box includes the row's gutter), then the table
+      expect(button.y, 'Add round under the heading').toBeGreaterThanOrEqual(h1.y + h1.height);
+      expect(Math.abs(button.x - text.left), "Add round at the heading's start").toBeLessThanOrEqual(1);
+      expect(table.y, 'the table under Add round').toBeGreaterThanOrEqual(button.y + button.height);
+      // nothing at the far end: Add round in the line's first half
+      const widths = await page.evaluate(() => ({ page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth }));
+      expect(button.x + button.width, 'Add round not at the far end').toBeLessThan(widths.window / 2 + 60);
+      // a pixel of slack: a sub-pixel overflow elsewhere on the page rounds up in some engines
+      expect(widths.page, 'no sideways scroll of the page').toBeLessThanOrEqual(widths.window + 1);
+      await context.close();
+    });
+}

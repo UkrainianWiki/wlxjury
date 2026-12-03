@@ -152,16 +152,21 @@ GET         /admin/rounds                                                       
 GET         /admin/rounds/edit                                                      @controllers.RoundController.editRound(id: Option[Long] ?= None, contestId: Long, topImages: Option[Int] ?= None, submitToken: Option[String] ?= None)
 POST        /admin/rounds/save                                                      @controllers.RoundController.saveRound()
 GET         /admin/rounds/source/:id                                                @controllers.RoundSourceController.browse(id: Long, page: Int ?= 1, show: String ?= "all")
+# a list version's line report as CSV, and a round's entries as CSV (R6a): for those who see its review page
+GET         /admin/rounds/source/:id/report                                         @controllers.RoundSourceController.report(id: Long)
+GET         /admin/rounds/:id/entries                                               @controllers.RoundSourceController.entries(id: Long)
 # the round form's cut list (the cut picker), loaded in place by script: the cut box as an HTML fragment; saves nothing
 POST        /admin/rounds/cut-list                                                  @controllers.RoundController.cutList()
 GET         /admin/criteria                                                         @controllers.CriteriaController.list(contestId: Option[Long] ?= None)
 POST        /admin/criteria                                                         @controllers.CriteriaController.add(contestId: Option[Long] ?= None)
-# round_image_check jobs (round images against their votes): a round's, by its contest's admins; every round's, by root
+# round_image_check jobs (the repair of a round's file list from its votes): a round's and every round's, by root only
 POST        /admin/rounds/:id/check-images                                          @controllers.RoundImageCheckController.checkRound(id: Long)
 POST        /admin/round-images/check                                               @controllers.RoundImageCheckController.checkAll()
 # author_normalize job (stored wikitext authors to their accounts): root only
 POST        /admin/authors/normalize                                                @controllers.AuthorNormalizeController.start()
 POST        /admin/uploads/backfill                                                 @controllers.FirstUploadBackfillController.start()
+# a round's info, read only (round info plan, I2): its contest's admins, organizers and root; the Edit links for its admins and root
+GET         /admin/rounds/:id/info                                                  @controllers.RoundInfoController.page(id: Long)
 # a round's conflicts of interest (P1b): the page for its admins and organizers; disqualify and requalify for its admins
 GET         /admin/rounds/:id/conflicts                                             @controllers.RoundConflictsController.page(id: Long)
 POST        /admin/rounds/:id/conflicts/disqualify                                  @controllers.RoundConflictsController.disqualify(id: Long)
@@ -176,15 +181,20 @@ GET         /admin/rounds/:id/jurors                                            
 POST        /admin/rounds/:id/distribute                                            @controllers.RoundReviewController.distribute(id: Long)
 # a distributed round's source and filters previewed (R2b, round_source_preview jobs): the form and its POST by the
 # round's contest's admins (a real row or account reach) and root; the preview for them and its organizers (read only).
-# No page links here until R4 can apply the change (R2b plan, decision 2)
-GET         /admin/rounds/:id/source/edit                                           @controllers.RoundSourcePreviewController.edit(id: Long)
+# Linked from the round form and the review page ("Edit source and filters…"); the apply POST (R4 A2) for the same
+# admins, queueing a round_membership job.
+GET         /admin/rounds/:id/source/edit                                           @controllers.RoundSourcePreviewController.edit(id: Long, from: Option[String] ?= None)
 POST        /admin/rounds/:id/source/preview                                        @controllers.RoundSourcePreviewController.preview(id: Long)
 GET         /admin/rounds/:id/source/preview/:jobId                                 @controllers.RoundSourcePreviewController.page(id: Long, jobId: Long, show: String ?= "added", page: Int ?= 1)
+POST        /admin/rounds/:id/source/apply/:jobId                                   @controllers.RoundSourcePreviewController.applyChange(id: Long, jobId: Long)
 # adding a juror to a running round (round_rebalance jobs): the page and its POST, by the round's contest's admins and root
 GET         /admin/rounds/:id/add-juror                                             @controllers.RoundJurorsController.addPage(id: Long, juror: Option[Long] ?= None)
 POST        /admin/rounds/:id/add-juror                                             @controllers.RoundJurorsController.add(id: Long)
 GET         /admin/rounds/:id/reassign-juror                                        @controllers.RoundJurorsController.reassignPage(id: Long, juror: Long)
 POST        /admin/rounds/:id/reassign-juror                                        @controllers.RoundJurorsController.reassign(id: Long)
+# a running or stopped round's jurors per file (R5): the preview (organizers read only) and its POST (admins)
+GET         /admin/rounds/:id/quorum                                                @controllers.RoundQuorumController.page(id: Long, to: Option[Int] ?= None)
+POST        /admin/rounds/:id/quorum                                                @controllers.RoundQuorumController.change(id: Long)
 # root's Release of a round left frozen with no job holding it
 POST        /admin/rounds/:id/release-freeze                                        @controllers.RoundJurorsController.releaseFreeze(id: Long)
 GET         /admin/rounds/newfiles                                                  @controllers.RoundController.newFilesCount(id: Long)
@@ -231,7 +241,9 @@ POST        /admin/rounds/:id/find-files-again                                  
 POST        /round/setrounduser                                                     @controllers.RoundController.setRoundUser()
 
 GET         /roundstat                                                              @controllers.RoundController.currentRoundStat(contestId: Option[Long] ?= None)
-GET         /roundstat/:round                                                       @controllers.RoundController.roundStat(round: Long)
+# `distributed`: the distribute job that has just opened the round (its review page's job status goes here when it
+# ends): a notice of the files given out, shown only for a done distribute of this round
+GET         /roundstat/:round                                                       @controllers.RoundController.roundStat(round: Long, distributed: Option[Long] ?= None)
 GET         /roundstat/:round/table                                                 @controllers.RoundController.roundStatTable(round: Long)
 GET         /roundstat/:round/counts                                                @controllers.RoundController.roundStatCounts(round: Long)
 

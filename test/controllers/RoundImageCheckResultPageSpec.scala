@@ -8,9 +8,9 @@ import scalikejdbc._
 import services.distribution.{ImageCheckState, RoundImageCheckHandler}
 import services.jobs.{JobJdbc, JobStatus, NewJob, Progress}
 
-/** The image check job's progress and outcome on the page that started it: root's all-rounds
-  * check on the rounds page (root only), a round's on its edit page (its admin), as a
-  * summary line when done and as the polled job status otherwise.
+/** The file list repair job's progress and outcome on the page that started it, root's only: every round's on the
+  * rounds page, a round's on its Round info page (not the round form, not its contest's admins), as a summary line
+  * when done and as the polled job status otherwise.
   */
 class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
 
@@ -38,6 +38,9 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
     contentAsString(route(app, FakeRequest(GET, path)
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get)
 
+  /** A page's text, as shown (entities decoded). */
+  private def plain(html: String): String = org.jsoup.Jsoup.parse(html).text()
+
   private val root = User("root@example.com", "root@example.com", Some(1L), Set(User.ROOT_ROLE), Some("hash"))
 
   "the rounds page" should {
@@ -52,9 +55,9 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
         val cleanText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
         val running = jobWith(RoundImageCheckHandler.allJob(root), JobStatus.Running, ImageCheckState(rounds = 40L))
         val runningText = page(app, "root@example.com", s"/admin/rounds?contestId=$contestId")
-        (doneText must contain(s"Image check (job $done, ")) and
+        (plain(doneText) must contain(s"Repair of every round's file list (job $done, ")) and
           (doneText must contain("1,823 rounds checked, 5 rows added, 2 statuses fixed, 1 round skipped (distribution running)")) and
-          (cleanText must contain(s"Image check (job $clean, ")) and
+          (plain(cleanText) must contain(s"Repair of every round's file list (job $clean, ")) and
           (cleanText must contain("1,823 rounds checked, no mismatches")) and
           (runningText must contain(s"""data-src="/admin/jobs/$running"""")) and
           (runningText must not(contain("rounds checked")))
@@ -104,44 +107,60 @@ class RoundImageCheckResultPageSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "the edit round page" should {
+  "the Round info page" should {
 
-    "show the admin the round's latest check: a summary when done, the job status when running" in {
+    "show root the round's latest repair: a summary when done, the job status when running" in {
       testDbApp { app =>
         val round = setUp()
-        val path = s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}"
+        val path = s"/admin/rounds/${round.getId}/info"
         val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 1L, removed = 3L, orphansArchived = 1L))
-        val doneText = page(app, "admin@example.com", path)
+        val doneText = page(app, "root@example.com", path)
         val running = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Running,
           ImageCheckState())
-        val runningText = page(app, "admin@example.com", path)
-        (doneText must contain(s"Image check (job $done, ")) and
+        val runningText = page(app, "root@example.com", path)
+        (plain(doneText) must contain(s"Repair of the round's file list (job $done, ")) and
           (doneText must contain("3 rows removed, 1 orphaned criteria rate archived")) and
           (doneText must not(contain("rounds checked"))) and
           (runningText must contain(s"""data-src="/admin/jobs/$running"""")) and
+          (plain(runningText) must contain(s"Repair of the round's file list (job $running)")) and
           (runningText must not(contain("rows removed")))
       }
     }
 
-    "show a done round check that skipped the round" in {
+    "show a done round repair that skipped the round" in {
       testDbApp { app =>
         val round = setUp()
         val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
           ImageCheckState(rounds = 0L, skipped = Seq(round.getId)))
-        val text = page(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
-        (text must contain(s"Image check (job $done, ")) and
+        val text = page(app, "root@example.com", s"/admin/rounds/${round.getId}/info")
+        (plain(text) must contain(s"Repair of the round's file list (job $done, ")) and
           (text must contain("1 round skipped (distribution running)")) and (text must not(contain("no mismatches")))
       }
     }
 
-    "show a failed check's status with its job link" in {
+    "show a failed repair's status with its job link" in {
       testDbApp { app =>
         val round = setUp()
         val failed = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Failed,
           ImageCheckState())
-        val text = page(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
+        val text = page(app, "root@example.com", s"/admin/rounds/${round.getId}/info")
         (text must contain(s"""data-status="failed"""")) and (text must contain(s"""href="/admin/jobs/$failed""""))
+      }
+    }
+
+    "not show the contest's admin the round's repair, there or on the round form" in {
+      testDbApp { app =>
+        val round = setUp()
+        val done = jobWith(RoundImageCheckHandler.roundJob(round.getId, contestId, root), JobStatus.Done,
+          ImageCheckState(rounds = 1L, removed = 3L))
+        val info = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/info")
+        val form = page(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
+        val rootForm = page(app, "root@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
+        forall(Seq(info, form, rootForm)) { text =>
+          (text must not(contain("image-check-status"))) and (text must not(contain(s"job $done"))) and
+            (text must not(contain("rows removed")))
+        }
       }
     }
   }

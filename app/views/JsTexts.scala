@@ -32,6 +32,11 @@ object JsTexts {
     "uploadsNoTime"          -> Messages("job.count.uploads.no.time")
   )
 
+  /** select-search.js's texts (`data-select-search`): what the list says when nothing matches. */
+  def selectSearch(implicit messages: Messages): Html = apply(
+    "noResults" -> Messages("select.search.no.results")
+  )
+
   /** multi-select.js's texts, bootstrap-multiselect's before. */
   def multiSelect(implicit messages: Messages): Html = apply(
     "selectAll" -> Messages("select.all"),

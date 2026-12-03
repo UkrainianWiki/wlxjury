@@ -89,7 +89,7 @@ thumbnails still work after any restyling; the screenshots (§5) and the specs s
 
 **3.6 The sticky top bar (2026-11-23).** A gallery or list page opts in with `stickyBar = true`
 on `main` or `mainAdmin` (the body class `wlx-topbar-sticky`; on now: the galleries, by-rate, file
-list, comments report, contest files, Rounds, round statistics, Contests, Users). From 576 px wide
+list, comments report, contest files, Rounds, round statistics, Round info, Contests, Users). From 576 px wide
 its navbar is `position: sticky; top: 0` and never hides, as MediaWiki's Vector 2022 header; below
 576 px (a phone, the bar wraps to about 200 px) it scrolls away with the page. Not in the large
 views, nor on forms. `topbar.js` only keeps the bar's height in `--wlx-topbar-height` on the root,

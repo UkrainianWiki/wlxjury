@@ -161,6 +161,74 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "show a source edit's and its Abandon's reason as plain text, not another entry's comment; not to a juror of " +
+      "the open round [A-37]" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        def entry(path: String, comment: String) = scalikejdbc.DB.localTx { implicit s =>
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundFiltersReapplied,
+            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> path), comment = Some(comment))
+        }
+        entry(RoundChanges.Path.Reapply, "Not shown")
+        entry(RoundChanges.Path.SourceEdit, "<b>Only</b> 1 Mpx")
+        entry(RoundChanges.Path.SourceEditAbandoned, "Settings changed by hand")
+        def doc(email: String) = Jsoup.parse(contentAsString(page(app, email, s"/roundstat/${round.getId}")))
+        val reasons = doc("admin@example.com").select("#round-setting-changes .round-change-reason").eachText().asScala
+        val html = contentAsString(page(app, "organizer@example.com", s"/roundstat/${round.getId}"))
+        (reasons.toSeq must containTheSameElementsAs(Seq("Reason: Settings changed by hand", "Reason: <b>Only</b> 1 Mpx"))) and
+          (html must contain("&lt;b&gt;Only&lt;/b&gt; 1 Mpx")) and (html must not(contain("Not shown"))) and
+          (doc("adminj@example.com").select(".round-change-reason").size === 0)
+      }
+    }
+
+    "show an apply that ended out of date by its own line, with its reason (R4, F20)" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        scalikejdbc.DB.localTx { implicit s =>
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundFiltersReapplied,
+            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1,
+              "path" -> RoundChanges.Path.SourceEditOutOfDate, "outOfDate" -> Seq("round.source.preview.stale.votes")),
+            comment = Some("Late"))
+        }
+        val line = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
+          .select("#round-setting-changes li.round-setting-change").first
+        (line.attr("data-path") === RoundChanges.Path.SourceEditOutOfDate) and
+          (line.text must contain("Round 1: a change of files by admin@example.com was not applied")) and
+          (line.text must not(contain("filters re-applied"))) and (line.select(".round-change-reason").text === "Reason: Late")
+      }
+    }
+
+    "read a source edit, a change of the jurors per file and their Abandon by their path, not their kind (F18)" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val paths = Seq(
+          (RoundChanges.Path.Reapply, ContestChangeJdbc.RoundFiltersReapplied, "filters re-applied by"),
+          (RoundChanges.Path.SourceEdit, ContestChangeJdbc.RoundFiltersReapplied, "source and filters changed by"),
+          (RoundChanges.Path.SourceEditAbandoned, ContestChangeJdbc.RoundFiltersReapplied, "change of files abandoned by"),
+          (RoundChanges.Path.Quorum, ContestChangeJdbc.RoundChanged, "jurors per file changed by"),
+          (RoundChanges.Path.QuorumAbandoned, ContestChangeJdbc.RoundChanged, "change of jurors per file abandoned by"))
+        scalikejdbc.DB.localTx { implicit s =>
+          paths.foreach { case (path, kind, _) =>
+            ContestChangeJdbc.create(Some(contestId), None, admin.getId, kind,
+              detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> path),
+              comment = Some(s"Why $path"))
+          }
+        }
+        val lines = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
+          .select("#round-setting-changes li.round-setting-change").asScala.map(l => l.attr("data-path") -> l.text).toMap
+        forall(paths) { case (path, _, text) =>
+          (lines.get(path) aka path must beSome(contain(s"Round 1: $text admin@example.com"))) and
+            // root's reason with an Abandon, the admin's with a source edit; none with a re-apply or a quorum change
+            (lines(path).contains(s"Reason: Why $path") aka s"$path reason" must_==
+              Set(RoundChanges.Path.SourceEdit, RoundChanges.Path.SourceEditAbandoned, RoundChanges.Path.QuorumAbandoned)
+                .contains(path))
+        }
+      }
+    }
+
     "keep a juror's entry on its statistics however many settings entries follow it (a limit each)" in {
       testDbApp { app =>
         val round = setUp()

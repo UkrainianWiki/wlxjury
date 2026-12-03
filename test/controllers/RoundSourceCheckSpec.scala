@@ -13,7 +13,7 @@ import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import security.ProductionFilters
 import services.RoundService
-import services.distribution.{DistributionSource, RoundDistributionHandler}
+import services.distribution.{DistributionSource, RoundDistributionHandler, RoundSourceSnapshot}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 import services.jobs.{JobScheduler, JobStatus}
 
@@ -208,6 +208,12 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val signedOut = browse(None, contest.getId)
         (review.select(s"a[href^='$link']").size must be_>=(1)) and
           (lines("all") === Seq("found", "found", "missing")) and (lines("eligible") === Seq("found")) and
+          // All lines with its count too, also beside another tab, and what Line counts said (2026-12-02)
+          (page.select("#round-source-tab-all").text must endWith("3")) and
+          (Jsoup.parse(contentAsString(getAs(app, organizer, s"$link?show=eligible"))).select("#round-source-tab-all").text must endWith("3")) and
+          (page.select("#round-source-line-help").size === 1) and
+          // its top bar sticky, the pager in it, as on the other paged pages
+          (page.select("body.wlx-topbar-sticky").size === 1) and
           (lines("ineligible") === Seq("found")) and (lines("notfound") === Seq("missing")) and
           (page.select("img.source-thumbnail").size === 1) and
           // anyone else gets the same 404 as for a version that doesn't exist
@@ -229,8 +235,11 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         }
         refusedWith("", "round.source.list.required") and
           refusedWith("https://example.org/x", "round.source.list.required") and
-          refusedWith((1 to 1001).map(i => s"File:$i.jpg").mkString("\n"), "round.source.list.too.long", 1000, 200000) and
-          refusedWith("File:" + "a" * 200001 + ".jpg", "round.source.list.too.long", 1000, 200000) and
+          refusedWith((1 to RoundSourceSnapshot.MaxLines + 1).map(i => s"File:$i.jpg").mkString("\n"), "round.source.list.too.long",
+            RoundSourceSnapshot.MaxLines, RoundSourceSnapshot.MaxChars) and
+          // over its characters (only an uploaded file's text can be: a form's body is 2 MB)
+          (RoundSourceSnapshot.tooLong("File:" + "a" * (RoundSourceSnapshot.MaxChars + 1) + ".jpg") must beTrue) and
+          (RoundSourceSnapshot.MaxLines === 100000) and
           (Round.findByContest(contest.getId) must beEmpty)
       }
     }
@@ -434,7 +443,8 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val group = page.select("fieldset#sourceMode_field")
         (group.attr("aria-invalid") === "") and (group.attr("aria-describedby") === "sourceMode-error-0") and
           (page.select("#sourceMode-error-0").size === 1) and
-          (page.select("input[name=sourceMode][aria-invalid=true]").size === 4)
+          // all, category, Commons category (R6b), previous, list
+          (page.select("input[name=sourceMode][aria-invalid=true]").size === 5)
       }
     }
 
@@ -465,7 +475,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show an older round's source as its settings establish it, never a guessed one" in {
+    "show an older round's source as its settings establish it: previous rounds, else all contest files" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
@@ -477,7 +487,9 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val rounds = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
         def summary(r: Round) = rounds.select(s"#round-${r.getId} .round-source-summary").text
         val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${second.getId}&contestId=${contest.getId}")))
-        (summary(first) === messages("round.source.summary.legacy")) and
+        val editFirst = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${first.getId}&contestId=${contest.getId}")))
+        (summary(first) === messages("round.source.summary.all")) and
+          (editFirst.select("input[name=sourceMode][value=all][checked]").size === 1) and
           (summary(second) === messages("round.source.summary.previous")) and
           (edit.select("input[name=sourceMode][value=previous][checked]").size === 1) and
           (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single()) must beSome(0))

@@ -9,14 +9,19 @@
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* Reassigning a juror's unrated files in a running round (RoundJurorsController, round-editing plan
-   §7): the juror's files; a GET form ticking the receivers (D1: the active jurors ticked, the stopped
-   ones listed unticked and marked, a ticked stopped juror started again); what the reassign does with
+   §7): the juror's files; a GET form ticking the receivers (D1: the active jurors ticked, the paused
+   ones listed unticked and marked, a ticked paused juror resumed); what the reassign does with
    them, or why it can't be done now; and the confirm form, a POST with the CSRF token, the receivers,
    the jury as shown (`jury`, checked again under the round's lock), sent once (submit-once.js). The
    confirm carries the receivers the figures were shown for: preview-confirm.js disables it while the
-   ticks differ, until "Show what this does" (the server checks the receivers again either way). In a
+   ticks differ, until "Preview the change" (the server checks the receivers again either way). In a
    round where every file goes to every juror nothing is given: no receivers. *@
 @import helper._
+@* the page that opened this one (controllers.RoundOrigin: the round form, Round info; none, the statistics) and the
+   Rounds page's filter (round flow plan D1, D3): kept by its forms (hidden fields), and Back's target, where a done or
+   queued change comes back with its message *@
+@back = @{ controllers.RoundOrigin.back(req) }
+@backFields = {@for((name, value) <- back.fields) {<input type="hidden" name="@name" value="@value">}}
 @shares = @{ round.distribution > 0 }
 @* nothing to reassign (no unrated file, the job's count): the refusal says so, no receivers to tick *@
 @nothing = @{ p.files.unrated + p.files.unratedAside == 0 }
@@ -34,7 +39,7 @@
     @for(from <- p.from) { @defining(from.user.fullname) { name =>
     <div class="row">
         <div class="col-md-10">
-            <h1 class="h3">@Messages("round.juror.reassign.title.of", name, round.number, round.name.getOrElse("")) @snippets.helpLink("reassign-juror")</h1>
+            <h1 class="h3">@Messages("round.juror.reassign.title.of", name, views.RoundLabel.of(round))@snippets.helpLink("reassign-juror")</h1>
             <p>@Messages("round.juror.reassign.help")</p>
 
             @for(text <- notice) {
@@ -53,6 +58,7 @@
                 <form method="get" action="@routes.RoundJurorsController.reassignPage(round.getId, from.user.getId)" id="round-juror-reassign-choose">
                     <input type="hidden" name="picked" value="1">
                     <input type="hidden" name="juror" value="@from.user.getId">
+                    @backFields
                     <fieldset aria-describedby="round-juror-reassign-receivers-help">
                         <legend class="h5">@Messages("round.juror.reassign.receivers")</legend>
                         <p class="text-muted" id="round-juror-reassign-receivers-help">@Messages("round.juror.reassign.receivers.help")</p>
@@ -80,7 +86,16 @@
                 case None => {
                     <div id="round-juror-reassign-figures" data-moved="@p.moved" data-waiting="@p.waiting">
                         @if(!shares) {
-                            <p>@Messages("round.juror.reassign.all", name, p.files.unrated + p.files.unratedAside)</p>
+                            @* every unrated file kept: nothing is removed, the juror is only stopped *@
+                            @if(p.files.unrated + p.files.unratedAside - p.kept > 0) {
+                                <p id="round-juror-reassign-all">@Messages("round.juror.reassign.all", name, p.files.unrated + p.files.unratedAside - p.kept)</p>
+                            } else {
+                                <p id="round-juror-reassign-none">@Messages("round.juror.reassign.all.none", name)</p>
+                            }
+                            @* files no other active juror has stay with the juror (Q6: their author isn't given them) *@
+                            @if(p.kept > 0) {
+                                <p id="round-juror-reassign-kept" data-kept="@p.kept">@Messages("round.juror.reassign.all.kept", p.kept, name)</p>
+                            }
                         } else {
                             @if(p.files.unrated > 0) {
                                 <p id="round-juror-reassign-result">@Messages("round.juror.reassign.result", p.files.unrated, p.receivers.size,
@@ -106,6 +121,7 @@
                         @csrfField()
                         <input type="hidden" name="juror" value="@from.user.getId">
                         <input type="hidden" name="jury" value="@p.signature">
+                        @backFields
                         @for(r <- p.receivers if shares) {
                             <input type="hidden" name="receiver[]" value="@r">
                         }
@@ -114,7 +130,7 @@
                 }
             }
 
-            <p class="mt-3"><a href="@routes.RoundController.roundStat(round.getId)">@Messages("round.juror.add.back")</a></p>
+            <p class="mt-3"><a id="round-juror-reassign-back" href="@back.url(round, controllers.RoundOrigin.Stat)">@Messages(back.key(controllers.RoundOrigin.Stat))</a></p>
         </div>
     </div>
     } }

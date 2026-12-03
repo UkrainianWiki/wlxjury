@@ -79,7 +79,7 @@ class CriteriaResultsPageSpec extends PlaySpecification with PlayTestDb {
 
   /** The CSV's rows, read back as a spreadsheet would (the BOM dropped). */
   private def csvRows(result: Future[Result])(implicit mat: Materializer): Seq[Seq[String]] =
-    com.github.tototoshi.csv.CSVReader.open(new java.io.StringReader(contentAsString(result).stripPrefix("﻿"))).all()
+    CsvRows(contentAsString(result))
 
   /** The file list's table: its head, and each file's cells by title. */
   private def table(html: String): (Seq[String], Map[String, Seq[String]]) = {

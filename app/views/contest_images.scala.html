@@ -20,7 +20,7 @@
 
     @* the source's Commons suggestions (category-suggest.js) are a Tom Select control *@
     @mainAdmin("contest.files", user, user.getId, contestId = contest.id, head = snippets.tomSelectScripts()) {
-        <h1 class="h3">@Messages("contest") @contest.fullName @snippets.helpLink("import-files")</h1>
+        <h1 class="h3">@Messages("contest") @contest.fullName@snippets.helpLink("import-files")</h1>
         <p><a id="browse-files" href="@routes.GalleryController.contestFiles(contest.getId)">&larr; @Messages("contest.files")</a>
             · <a id="contest-health-link" class="text-decoration-underline" href="@routes.ContestHealthController.page(contest.getId)">@Messages("health.title")</a></p>
 
@@ -41,7 +41,8 @@
         @if(importJobs.nonEmpty) {
             <div class="card card-body p-2 mb-3" id="import-jobs">
                 @for((job, title) <- importJobs) {
-                    <div>@snippets.jobStatus(job, req.uri, label = Some(title))</div>
+                    @* back to the page's GET URL: a refused import or upload period is rendered by its POST *@
+                    <div>@snippets.jobStatus(job, views.ReturnTo.here(routes.ImageController.images(contest.getId).url), label = Some(title))</div>
                     @* a done import that kept no file, or left some out as in no country category of
                        this contest (support diagnostics plan, D-0b) *@
                     @if(ImageImportHandler.foundNoFiles(job)) {
@@ -127,7 +128,7 @@
         @* the contest's eligible upload period and timezone (V121, round editing parity R3a): a round's
            "Use contest upload dates" takes them when it is saved; a saved round keeps its window *@
         @defining(periodForm.getOrElse(ImageController.periodFormOf(contest))) { pf =>
-        <h2 class="h4" id="@ImageController.UploadPeriodSection">@Messages("contest.upload.heading") @snippets.helpLink("contest-upload-period")</h2>
+        <h2 class="h4" id="@ImageController.UploadPeriodSection">@Messages("contest.upload.heading")@snippets.helpLink("contest-upload-period")</h2>
         @flash.get(ImageController.UploadPeriodFlash).map { notice =>
             <div class="alert alert-info" id="upload-period-flash" role="status">@Messages(s"contest.upload.$notice")</div>
         }
@@ -139,11 +140,19 @@
             @bs.inputType("date", pf("uploadLastDay"), Symbol("_label") -> Messages("contest.upload.last.day"),
                 Symbol("_help") -> Messages("contest.upload.days.help"),
                 Symbol("min") -> org.intracer.wmua.UploadWindow.MinDay.toString, Symbol("max") -> org.intracer.wmua.UploadWindow.MaxDay.toString)
-            @* an IANA timezone: a free text with the known ids suggested (over 600 of them) *@
-            @bs.text(pf("timezone"), Symbol("_label") -> Messages("contest.upload.timezone"),
-                Symbol("_help") -> Messages("contest.upload.timezone.help"), Symbol("list") -> "timezone-ids",
-                Symbol("autocomplete") -> "off", Symbol("autocapitalize") -> "none", Symbol("spellcheck") -> "false")
-            <datalist id="timezone-ids">@for(z <- org.intracer.wmua.UploadWindow.ZoneIds) {<option value="@z"></option>}</datalist>
+            @* an IANA timezone, chosen from the ids java.time knows (over 600), each with its offset now and
+               short names (views.Timezones); a searchable list in the browser (select-search.js), a plain
+               select without scripts. "Choose a timezone" first only while the value is none of them (a
+               refused save of an old page's free text): the server refuses an empty or unknown id. Narrow
+               (wlx-field-narrow, also on Tom Select's wrapper, which takes the select's classes), its list
+               as wide as the field, under it *@
+            @defining(pf("timezone").value.exists(org.intracer.wmua.UploadWindow.ZoneIds.contains)) { known =>
+            @bs.select(pf("timezone"), views.Timezones.options(), Symbol("_label") -> Messages("contest.upload.timezone"),
+                Symbol("_help") -> Messages("contest.upload.timezone.help"),
+                Symbol("_default") -> (if (known) None else Messages("contest.upload.timezone.choose")),
+                Symbol("required") -> true, Symbol("maxlength") -> false, Symbol("class") -> "wlx-field-narrow",
+                Symbol("data-select-search") -> views.JsTexts.selectSearch.body)
+            }
             <button type="submit" id="upload-period-save" class="btn btn-primary">@Messages("contest.upload.save")</button>
         }
         }
@@ -154,7 +163,7 @@
            place, image-cache.spec.js); without it the button sat flush with the page's end and the status's
            line pushed it partly out *@
         <section class="pb-5" id="image-cache-section">
-        <h2 class="h4" id="@controllers.ImageController.ImageCacheSection">@Messages("local.image.cache") @snippets.helpLink("image-cache")</h2>
+        <h2 class="h4" id="@controllers.ImageController.ImageCacheSection">@Messages("local.image.cache")@snippets.helpLink("image-cache")</h2>
         <div id="cache-status" data-cache-status-url="@routes.ImageController.imageCacheStatus(contest.getId)"
              data-text-all-cached="@Messages("image.cache.all.cached", "{0}", "{1}")"
              data-text-nothing="@Messages("image.cache.nothing", "{0}")"
@@ -162,6 +171,7 @@
         @snippets.imageCacheForm(routes.ImageController.startImageCache(contest.getId), "cache-status")
         </section>
 
+        <script src="@routes.Assets.versioned("javascripts/select-search.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/cache-status.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/async-form.js")"></script>
     }

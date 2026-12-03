@@ -5,11 +5,26 @@
   var keyPattern = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
   // The editable controls only. In particular, no request tokens, hidden flags or context ids.
   var editable = [
-    'name', 'trackLabel', 'sourceMode', 'sourceFileList', 'previousRound', 'excludeRounds', 'minJurors', 'rejectionFilter',
+    'name', 'trackLabel', 'directions', 'coordinatorNote', 'deadline', 'sourceMode', 'sourceFileList', 'previousRound', 'excludeRounds', 'minJurors', 'rejectionFilter',
     'topBinaryOrder', 'mediaType', 'categoryCombine', 'source', 'excludeCategory', 'regions',
     'monumentIds', 'minMpx', 'minSize', 'specialNomination', 'excludeCoi', 'fileList', 'jurors',
-    'distribution', 'rates', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting'
+    'distribution', 'voteType', 'maxRate', 'averageRule', 'worstMark', 'criteria', 'newImages', 'topUpWaiting',
+    // R6a: "Also add these files to the contest's files" beside File list and Add extra files, and the CSV
+    // file: choosing one marks the form changed, but a file can't be restored (only its name is kept, and
+    // the restored form shows its data-round-draft-file-again hint: choose the file again)
+    'listToContest', 'extrasToContest', 'sourceFile',
+    // R6b's box beside Commons category; and V123's "Yes, add them" under each box: its tick warns, but is never
+    // restored (neverRestored): a restored draft asks for the confirmation again
+    'categoryToContest', 'listToContestConfirmed', 'categoryToContestConfirmed', 'extrasToContestConfirmed',
+    // R3a: the upload period (no rule, the contest's dates, or custom days) and, after a refused top N,
+    // "Save anyway": its tick warns, but is never restored (neverRestored): it is shown only on a refused
+    // page, which echoes it itself, and a later page must not carry the override over unasked
+    'uploadRule', 'uploadFirstDay', 'uploadLastDay', 'uploadSaveAnyway'
   ];
+  // Fields not sent while disabled (round-form.js disables the highest rate for a vote type other than
+  // Rating): no change of theirs counts then, so going back from Rating drops a value typed there.
+  var ignoredWhileDisabled = ['maxRate'];
+  var neverRestored = ['uploadSaveAnyway', 'listToContestConfirmed', 'categoryToContestConfirmed', 'extrasToContestConfirmed'];
   var cutFields = ['topImages', 'minAvgRate', 'cutKeep', 'cutHeldRate'];
 
   function nameOf(field) {
@@ -29,6 +44,8 @@
 
   function valuesOf(fields) {
     var first = fields[0];
+    if (first.type === 'file')
+      return fields.flatMap(function (el) { return Array.from(el.files || [], function (f) { return f.name; }); });
     if (first.type === 'radio' || first.type === 'checkbox')
       return fields.filter(function (el) { return el.checked; }).map(function (el) { return el.value; });
     if (first.multiple)
@@ -37,9 +54,21 @@
   }
 
   function restoreFields(fields, values) {
+    // A saved choice whose radio is now disabled or gone (the contest's upload period removed, say) is not
+    // restored: the group keeps the page's choice rather than none.
+    if (fields[0].type === 'radio' && values.length &&
+        !fields.some(function (el) { return values.includes(el.value); })) return;
     fields.forEach(function (el, i) {
+      // a browser never lets a page choose a file: the draft keeps its name only
+      if (el.type === 'file') return;
       if (el.type === 'radio' || el.type === 'checkbox') {
+        var was = el.checked;
         el.checked = values.includes(el.value);
+        // a restored box tells the page's other scripts, as a click would (the "Also add these files to the contest's
+        // files" confirmation, to-contest-confirm.js); the draft's own listener is added only after the restore
+        if (el.type === 'checkbox' && el.checked !== was) {
+          el.dispatchEvent(new el.ownerDocument.defaultView.Event('change', { bubbles: true }));
+        }
       } else if (el.multiple) {
         Array.from(el.options).forEach(function (opt) { opt.selected = values.includes(opt.value); });
       } else if (i < values.length) {
@@ -117,6 +146,8 @@
     var cutBox = form.querySelector('#top-n #top-n-box');
     var original = Object.create(null);
     var changes = Object.create(null);
+    // The file names a restored draft had, per file input, until a file is chosen again
+    var fileWanted = Object.create(null);
     var refused = !!form.querySelector('#round-form-errors');
     var reset = doc.getElementById('round-form-reset');
     var prior = read(win, key);
@@ -130,11 +161,38 @@
     if (cutBox) original.cut = cutValues(form);
 
     function collect(name) {
+      if (ignoredWhileDisabled.includes(name) && groups[name].every(function (el) { return el.disabled; })) {
+        delete changes[name];
+        return;
+      }
       var before = original[name];
       var after = name === 'cut' ? cutValues(form) : valuesOf(groups[name]);
+      // A file the draft had stays in it, with its hint, until one is chosen again (or Reset or Cancel).
+      if (fileWanted[name]) {
+        if (after.length) delete fileWanted[name];
+        else after = fileWanted[name];
+      }
       if (before.length === after.length && before.every(function (part, i) { return part === after[i]; }))
         delete changes[name];
       else changes[name] = { before: before, after: after };
+    }
+
+    /** A file input's "choose the file again" hint: shown, and describing the input, after a draft had a file. */
+    function fileAgain(name, show) {
+      var hint = form.querySelector('[data-round-draft-file-again="' + name + '"]');
+      if (!hint || !hint.id) return;
+      hint.hidden = !show;
+      groups[name].forEach(function (el) {
+        var ids = (el.getAttribute('aria-describedby') || '').split(/\s+/)
+          .filter(function (id) { return id && id !== hint.id; });
+        if (show) ids.push(hint.id);
+        if (ids.length) el.setAttribute('aria-describedby', ids.join(' '));
+        else el.removeAttribute('aria-describedby');
+      });
+    }
+
+    function isFile(name) {
+      return name !== 'cut' && groups[name][0].type === 'file';
     }
 
     function beforeUnload(event) {
@@ -163,6 +221,7 @@
     function discard() {
       discarded = true;
       changes = Object.create(null);
+      fileWanted = Object.create(null);
       persist();
     }
 
@@ -174,7 +233,14 @@
           // The server has echoed the posted values. Keep its corrections and errors on that page.
           original[name] = entry.before;
         } else if (name === 'cut') restoreCut(cutBox, entry.after);
-        else restoreFields(groups[name], entry.after);
+        else if (neverRestored.includes(name)) return;
+        else if (isFile(name)) {
+          // A browser never lets a page choose a file, so the draft can't bring one back: say so instead.
+          if (entry.after.length) {
+            fileWanted[name] = entry.after;
+            fileAgain(name, true);
+          }
+        } else restoreFields(groups[name], entry.after);
         collect(name);
       });
       if (!refused && Object.keys(changes).length) {
@@ -185,14 +251,32 @@
       persist();
     }
 
+    // Until the admin touches the form (a pointer, a key, or a change of their own in it), a change a script announces
+    // (the cut list loaded in place, a Tom Select starting, a suggestion's field normalised) is the page settling, not
+    // an edit: the field's value as it now stands becomes its original, so an untouched form never asks before leaving
+    // (the maintainer, 2026-12-02). After that, a script's change counts as the admin's (a source left clears its category).
+    var touched = false;
+    // any pointer or key in the form (no script of the page makes these)
+    function touch() { touched = true; }
+    form.addEventListener('pointerdown', touch, true);
+    form.addEventListener('keydown', touch, true);
+
     function changed(event) {
       var name = nameOf(event.target);
       if (cutFields.includes(name)) name = 'cut';
       if (!original[name]) return;
+      if (event.isTrusted) touched = true;
+      else if (!touched) {
+        original[name] = name === 'cut' ? cutValues(form) : valuesOf(groups[name]);
+        return;
+      }
       skipUnload = false;
       collect(name);
+      if (isFile(name) && valuesOf(groups[name]).length) fileAgain(name, false);
       // Changing the jurors can change the distribution select at the same time.
       if (name === 'jurors' && original.distribution) collect('distribution');
+      // Changing the vote type can disable or enable the highest rate.
+      if (name === 'voteType' && original.maxRate) collect('maxRate');
       persist();
     }
     form.addEventListener('input', changed);
@@ -222,6 +306,16 @@
       });
     }
 
+    // Leaving with unsaved edits, past the browser's "Leave site?" (a reload, a link, the address bar): the admin chose
+    // to leave them, so the stored draft goes too, as the question says (the maintainer, 2026-12-02: the edits came back
+    // after "Leave"), and the form opened again starts from its saved values. Not for a save under way (its receipt
+    // clears the draft). A page the browser keeps in its back/forward cache still has the edits in its fields: coming
+    // back to it with Back saves them as the draft again (pageshow, below).
+    win.addEventListener('pagehide', function () {
+      if (submitted || skipUnload || !warning) return;
+      write(win, key, null);
+    });
+
     win.addEventListener('pageshow', function (event) {
       if (!event.persisted) return;
       skipUnload = false;
@@ -233,6 +327,9 @@
         if (!resolves) win.location.reload();
       } else if (resolves && savedLocally) {
         skipUnload = true;
+      } else if (!submitted && Object.keys(changes).length) {
+        // back from the cache after leaving with edits (pagehide dropped the stored draft): the fields still have them
+        persist();
       }
     });
   }

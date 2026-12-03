@@ -41,7 +41,7 @@ Changes made available before version 26.11, by who notices them.
 - **Rounds are prepared in the background.** Creating a round, and **Distribute new files**,
   run as jobs with progress, **Cancel** and **Retry**. A round being created stays hidden from
   jurors until it is ready. See [The life of a round](rounds.md#a-stages) and
-  [Distributing new files](round-files.md#a-distribute-new-files).
+  [Distributing new files](round-files-running.md#a-distribute-new-files).
 - **Import files** and **Update monuments** also run in the background. See [Importing the
   contest's files](contest-files.md#a-import-files).
 - **A double submit no longer creates two rounds.**
@@ -93,7 +93,7 @@ Changes made available before version 26.11, by who notices them.
   (stars)](juror-rounds.md#j-rated).
 - **Rounds rated by criteria**: you rate each file on several criteria with stars in the large
   view. See [Rating by criteria](juror-large-view.md#j-rate-criteria).
-- **A stopped round or juror** is refused cleanly: a vote in a round that isn't open is
+- **A stopped round or a paused juror** is refused cleanly: a vote in a round that isn't open is
   refused with a message and your stored vote stays. See [Rounds you don't
   see](juror-rounds.md#j-hidden-rounds).
 - **Disqualified files** (conflicts of interest) leave your list, and come back with your vote if
@@ -129,7 +129,8 @@ Changes made available before version 26.11, by who notices them.
   previous round that didn't pass into round X. See [the
   example](round-files.md#a-leave-out-rounds).
 - **Criteria chosen from a shared catalogue** on the round form. See [Kinds of
-  rounds](rounds.md#a-round-kinds).
+  rounds](rounds.md#a-round-kinds). For now criteria are turned off for new rounds; rounds that
+  have criteria keep them ([Criteria are turned off](scoring.md#a-criteria-off)).
 - **The category filter is easier to find** on the round form: two boxes, **Only files in
   category** and **Leave out files in category**; combining two categories is under **More
   category options**. See [Choosing the round's files](round-files.md#a-choose-files).

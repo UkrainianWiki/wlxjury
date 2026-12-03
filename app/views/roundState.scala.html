@@ -17,7 +17,7 @@
         @if(commentLost) {
             <p id="round-state-comment-lost"><strong>@Messages("round.state.comment.not.saved")</strong></p>
         }
-        <p>@Messages("round.state.text." + reason, round.description)</p>
+        <p>@Messages("round.state.text." + reason, views.RoundLabel.of(round))</p>
         @for(page <- reload) {
             <p><a class="btn btn-primary" id="round-state-reload" href="@page">@Messages("round.paused.reload")</a></p>
         }

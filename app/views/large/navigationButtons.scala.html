@@ -7,8 +7,11 @@
         criteria: Seq[(org.intracer.wmua.Criterion, Double)] = Nil,
         readOnly: Boolean = true,
         viewedJuror: Option[String] = None,
-        comments: Int = 0)(
+        comments: Int = 0,
+        directions: Html = Html(""))(
         implicit flash: Flash, request: Request[Any], messages: Messages)
+@* `directions`: the round's Directions button and its dialog (snippets/roundDirections), the row's
+   last button, after the votes *@
 
 @round = @{ list.round }
 @files = @{ hood.files }
@@ -133,9 +136,11 @@
         @if(user.getId == list.asUserId && round.active && user.roles.contains("jury")) {
             @buttonSelect()
         }
+        @directions
     </div>
     @viewedName()
     } else {
+        @directions
         </div>
     @viewedName()
     @if(round.hasCriteria) {

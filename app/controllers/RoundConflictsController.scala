@@ -18,7 +18,8 @@ import javax.inject.Inject
   * The page: the round's contest's admins and organizers (organizers read only), root; the
   * round checked in its own contest ([[Secured.inContest]]), 404 if there is none. The forms:
   * its contest's admins and root, POSTs with the CSRF token, never switching the session's
-  * contest; refused while the round is open to its jurors (W7) or being distributed.
+  * contest; refused while the round is open to its jurors (W7) or being distributed, or while a change of its files or
+  * jurors per file is half applied (its Retry would undo them; decision Q2).
   */
 class RoundConflictsController @Inject() (
     cc: ControllerComponents,
@@ -128,12 +129,18 @@ class RoundConflictsController @Inject() (
       // being set up (a round in review has no job running): not "its images are being distributed"
       case RoundConflicts.Outcome.Distributing if round.distributing => messages("coi.action.setup", round.number)
       case RoundConflicts.Outcome.Distributing => messages("coi.remove.distributing", round.number)
+      // its Retry would undo the action (decision Q2): the half-applied message, its Retry first
+      case RoundConflicts.Outcome.HalfApplied(key) => messages(key, round.number)
       case _                                   => messages("error.round.not.found")
     }
     back(round).flashing("error" -> text)
   }
 
-  private def back(round: Round): Result = Redirect(routes.RoundConflictsController.page(round.getId))
+  /** Back to the page, keeping the page that opened it and the Rounds page's filter (its forms' hidden fields,
+    * [[RoundOrigin]]).
+    */
+  private def back(round: Round)(implicit request: RequestHeader): Result =
+    Redirect(RoundOrigin.back(request).addTo(routes.RoundConflictsController.page(round.getId).url))
 
   /** The ticked files (`pageId[]`, page ids) and requalify's reason (one of the codes;
     * disqualify sends none), as typed form fields (secure-coding §1).
