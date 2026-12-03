@@ -15,25 +15,63 @@ CHANGELOG.md's Unreleased (`guard --base REV`, the Changelog workflow). The form
 
 ## run-with-prod-dump.sh
 
-Dumps the production DB, restores it into a local MariaDB 10.6 Docker container on port 3307, and starts the sbt dev server against it — so you can test the current branch against real production data without touching the live database.
+Dumps the production DB, restores it into a local MariaDB 10.6 Docker container on
+`127.0.0.1:3307`, and starts the sbt dev server against it on **http://localhost:9100**
+(`--port N` for another) — so you can test the current branch against real production data
+without touching the live database. The user's to run: agents never run it against real data.
+The restored copy holds real users' emails and password hashes: the app listens on 127.0.0.1
+only and runs with `play.mailer.mock=true` (mail is logged, never sent), its thumbnail cache in
+`${XDG_CACHE_HOME:-~/.cache}/wlxjury/thumbs` (production's `/var/www/jury-images` can't be created by a user on Linux), and the copy is the triage item of
+[secure-coding](../docs/security/secure-coding.md) §22 (not anonymised).
 
-**Requirements:** Docker (the script uses `mariadb:10.6` image — no local `mysql` client needed), a `.env` file at the repo root with `WLXJURY_DB_HOST`, `WLXJURY_DB`, `WLXJURY_DB_USER`, `WLXJURY_DB_PASSWORD`.
+**Requirements:** Docker (the script uses the `mariadb:10.6` image — no local `mysql` client
+needed), sbt, and scalawiki published locally ([DEV.md](../DEV.md)).
+
+**The dump.** Production's database takes no remote logins (switched off deliberately), so the
+dump is taken on the server, with root's socket login, and copied here; the script then restores
+it with `--skip-dump`:
+
+```bash
+# the script's dump file; sudo without a password on the server (otherwise dump to a file there with
+# umask 077, scp it here, delete it there)
+dir="${XDG_CACHE_HOME:-$HOME/.cache}/wlxjury"
+# pipefail on the server: a failed mariadb-dump fails the command instead of leaving gzip's
+# truncated output; the dump replaces the old one only when it is whole
+(umask 077; mkdir -p "$dir" &&
+  ssh <server> 'set -o pipefail; sudo mariadb-dump --single-transaction --quick --triggers --routines wlxjury | gzip' \
+    > "$dir/prod.sql.gz.part" && gzip -t "$dir/prod.sql.gz.part" && mv -f "$dir/prod.sql.gz.part" "$dir/prod.sql.gz")
+./scripts/run-with-prod-dump.sh --skip-dump
+```
+
+The script's own dump step (without `--skip-dump`) is for a database that does take a remote
+login: it reads a `.env` file at the repo root (`WLXJURY_DB_HOST`, `WLXJURY_DB`,
+`WLXJURY_DB_USER`, `WLXJURY_DB_PASSWORD`) and connects through an SSH tunnel (`ssh -L
+3306:127.0.0.1:3306 <server>`). `WLXJURY_DB_HOST` is then `127.0.0.1:<port>` on Linux with Docker
+Engine, and `host.docker.internal:<port>` with Docker Desktop (Windows, macOS, Linux or WSL2 with
+Desktop).
 
 **Usage:**
 
 ```bash
-# Full flow: dump prod → restore locally → run sbt
-./scripts/run-with-prod-dump.sh
-
-# Re-use the cached dump from /tmp/wlxjury-prod.sql.gz (faster for repeat runs)
+# Restore the dump in ${XDG_CACHE_HOME:-~/.cache}/wlxjury/prod.sql.gz → run sbt on http://localhost:9100
 ./scripts/run-with-prod-dump.sh --skip-dump
+
+# Full flow, for a database that takes a remote login: dump → restore → run
+./scripts/run-with-prod-dump.sh
 
 # Dump and restore only — leave container running for manual inspection
 ./scripts/run-with-prod-dump.sh --dump-only
 
 # Skip dump and restore entirely — use the already-running local container
 ./scripts/run-with-prod-dump.sh --reuse-container
+
+# Another port for the app
+./scripts/run-with-prod-dump.sh --reuse-container --port 9200
 ```
+
+Pending migrations of the branch are applied to the copy at start (`db.default.migration.auto`).
+Sign in with your own production account; to make it root on the copy:
+`docker exec -it wlxjury-local-dev mysql wlxjury -e "UPDATE users SET is_root = TRUE WHERE id = <id>"`.
 
 The container (`wlxjury-local-dev`) is left running after the script exits. To remove it:
 

@@ -8,6 +8,10 @@
 #   ./scripts/run-with-prod-dump.sh            # full flow: dump → restore → run
 #   ./scripts/run-with-prod-dump.sh --skip-dump # re-use the existing dump
 #   ./scripts/run-with-prod-dump.sh --dump-only # dump and restore, do not start sbt
+#   ./scripts/run-with-prod-dump.sh --reuse-container --port 9000 # the restored copy, another port
+#
+# The app listens on http://localhost:9100 (--port, on 127.0.0.1 only), apart from a usual
+# `sbt run` on 9000. It sends no mail (play.mailer.mock): the copy holds real users' addresses.
 #
 # The restored dump holds the users' emails and password hashes: the dump is kept in a
 # directory of its owner's only (${XDG_CACHE_HOME:-$HOME/.cache}/wlxjury, mode 700, the file
@@ -21,9 +25,15 @@
 # mysqldump runs in a container, where 127.0.0.1 is the container itself: with Docker
 # Desktop (Windows, macOS) WLXJURY_DB_HOST is host.docker.internal:<tunnel port>; on Linux the
 # client container shares this machine's network (--network host), so it is 127.0.0.1:<port>.
-# Docker Desktop on Linux, and WSL2 with Docker Desktop, count as Linux here, but their host
-# network is the Desktop VM's: they too use host.docker.internal:<port>.
+# Docker Desktop on Linux, and WSL2 with Docker Desktop, run the engine in a VM whose host
+# network is not this machine's: the script sees it (`docker info`, "Docker Desktop") and doesn't
+# use --network host; they too use host.docker.internal:<port>.
 set -euo pipefail
+
+# The whole script is one { ...; exit; } block: bash reads it all before running any of it, so
+# editing the file (a branch switch, a merge) while sbt runs can't make the running copy read
+# shifted lines.
+{
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_DIR="$(dirname "$SCRIPT_DIR")"
@@ -37,14 +47,22 @@ Usage:
   ./scripts/run-with-prod-dump.sh --skip-dump       # re-use the existing dump (see below)
   ./scripts/run-with-prod-dump.sh --dump-only       # dump and restore, do not start sbt
   ./scripts/run-with-prod-dump.sh --reuse-container # skip dump+restore, use running container
+  --port N    the app's HTTP port (default 9100): http://localhost:N, on 127.0.0.1 only
+
+The app sends no mail (play.mailer.mock=true): the restored copy holds real users' addresses.
+
+Production's database takes no remote logins: take the dump on the server and copy it to
+the dump file below (scripts/README.md), then use --skip-dump. The dump step is for a
+database that does take one.
 
 Only the dump reads .env (WLXJURY_DB_HOST as host or host:port, WLXJURY_DB,
 WLXJURY_DB_USER, WLXJURY_DB_PASSWORD): --skip-dump and --reuse-container need none.
 The dump's connection is not encrypted by this script: it must go through an SSH tunnel
 to the DB server, or to a server that takes TLS. mysqldump runs in a container: for a
 tunnel on this machine, WLXJURY_DB_HOST is host.docker.internal:<port> with Docker
-Desktop (Windows, macOS), 127.0.0.1:<port> on Linux (the container uses --network host).
-Docker Desktop on Linux and WSL2 with Docker Desktop use host.docker.internal:<port> too.
+Desktop (Windows, macOS), 127.0.0.1:<port> on Linux with Docker Engine (the container uses
+--network host). Docker Desktop on Linux and WSL2 with Docker Desktop use
+host.docker.internal:<port> too.
 The dump is kept in ${XDG_CACHE_HOME:-$HOME/.cache}/wlxjury/prod.sql.gz (directory mode 700).
 EOF
 }
@@ -63,22 +81,38 @@ format_duration() {
 SKIP_DUMP=false
 DUMP_ONLY=false
 REUSE_CONTAINER=false
+HTTP_PORT=9100
 
-for arg in "$@"; do
-  case "$arg" in
+while [[ $# -gt 0 ]]; do
+  case "$1" in
     --skip-dump)       SKIP_DUMP=true ;;
     --dump-only)       DUMP_ONLY=true ;;
     --reuse-container) REUSE_CONTAINER=true ;;
+    --port)
+      if [[ $# -lt 2 ]]; then
+        echo "ERROR: --port takes a port number." >&2
+        exit 1
+      fi
+      HTTP_PORT="$2"
+      shift
+      ;;
+    --port=*)          HTTP_PORT="${1#--port=}" ;;
     --help|-h)
       usage
       exit 0
       ;;
     *)
-      echo "Unknown argument: $arg" >&2
+      echo "Unknown argument: $1" >&2
       exit 1
       ;;
   esac
+  shift
 done
+
+if [[ ! "$HTTP_PORT" =~ ^[0-9]{1,5}$ ]] || (( HTTP_PORT < 1 || HTTP_PORT > 65535 )); then
+  echo "ERROR: --port takes a port number (1-65535), not '$HTTP_PORT'." >&2
+  exit 1
+fi
 
 if [[ "$REUSE_CONTAINER" == true && "$DUMP_ONLY" == true ]]; then
   echo "ERROR: --reuse-container and --dump-only cannot be used together." >&2
@@ -176,6 +210,15 @@ ensure_dump_dir() {
   chmod 700 "$DUMP_DIR"
 }
 
+# The dump client's network: this machine's (--network host) on Linux with Docker Engine, so
+# that a tunnel on 127.0.0.1 is reached. Not with Docker Desktop (Windows, macOS, and Linux or
+# WSL2 with Desktop): its engine runs in a VM, whose host network isn't this machine's; there the
+# tunnel is host.docker.internal:<port> (see the header).
+use_host_network() {
+  [[ "$(uname -s)" == Linux ]] || return 1
+  [[ "$(docker info --format '{{.OperatingSystem}}' 2>/dev/null)" != *"Docker Desktop"* ]]
+}
+
 # A host path as Docker takes it: C:/... under Git Bash (MSYS), else unchanged.
 host_path() {
   if command -v cygpath >/dev/null 2>&1; then cygpath -m "$1"; else printf '%s' "$1"; fi
@@ -209,6 +252,8 @@ ensure_local_root_cnf() {
 }
 
 # ── Cleanup on exit ────────────────────────────────────────────────────────────
+# called by `trap cleanup EXIT` below, which shellcheck doesn't follow inside the script's { ...; exit; } block
+# shellcheck disable=SC2329
 cleanup() {
   local exit_code=$?
   remove_secrets
@@ -244,6 +289,7 @@ echo "    Dump file       : $DUMP_FILE"
 echo "    Skip dump       : $SKIP_DUMP"
 echo "    Dump only       : $DUMP_ONLY"
 echo "    Reuse container : $REUSE_CONTAINER"
+echo "    App URL         : http://localhost:$HTTP_PORT"
 
 if [[ "$REUSE_CONTAINER" == true ]]; then
   # ── Reuse path ──────────────────────────────────────────────────────────────
@@ -292,10 +338,8 @@ else
     # --defaults-extra-file must be the client's first option. MSYS_NO_PATHCONV:
     # Git Bash would rewrite the container paths as Windows ones. The dump is created
     # mode 600 (umask 077 in this subshell), whatever the caller's umask.
-    # On Linux the client shares this machine's network, so that a tunnel on 127.0.0.1 is
-    # reached; Docker Desktop reaches it as host.docker.internal (see the header).
     local network=()
-    if [[ "$(uname -s)" == Linux ]]; then network=(--network host); fi
+    if use_host_network; then network=(--network host); fi
     (
       umask 077
       MSYS_NO_PATHCONV=1 docker run --rm ${network[@]+"${network[@]}"} \
@@ -393,7 +437,8 @@ else
   # ── Phase 3: Restore dump ───────────────────────────────────────────────────
   echo "==> Restoring dump into local container..."
   restore_start=$SECONDS
-  zcat < "$DUMP_FILE" \
+  # gzip -dc, not zcat: macOS's zcat reads only .Z files
+  gzip -dc < "$DUMP_FILE" \
     | docker exec -i \
         "$CONTAINER_NAME" \
         mysql \
@@ -420,11 +465,26 @@ fi
 # ── Phase 4: Run dev server ────────────────────────────────────────────────────
 echo "==> Starting sbt dev server against local prod dump..."
 echo "    DB  : jdbc:mariadb://${LOCAL_BIND}:${LOCAL_PORT}/${LOCAL_DB}"
-echo "    Stop: Ctrl-C  (container '$CONTAINER_NAME' remains; remove: docker rm -f $CONTAINER_NAME)"
+echo "    App : http://localhost:${HTTP_PORT}  (compiled on the first request; mail is mocked)"
+echo "    Stop: Ctrl-D, or Ctrl-C  (container '$CONTAINER_NAME' remains; remove: docker rm -f $CONTAINER_NAME)"
 echo ""
 
+# The thumbnail cache (LocalImageCacheService) in this user's cache directory: its default is production's
+# /var/www/jury-images, which a user can't create on Linux (Windows made it on the current drive), so every
+# thumbnail write failed with a warning. Public Commons images, kept outside the repository.
+THUMBS_DIR="$DUMP_DIR/thumbs"
+( umask 077 && mkdir -p "$THUMBS_DIR" )
+echo "    Thumbs: $THUMBS_DIR"
+
+# The copy holds real users' data: the app listens on the loopback interface only
+# (http.address), as the container does, and play.mailer.mock keeps a dev run from mailing any
+# of them (an invitation, a password reset, the notice of a changed email): mails are only logged.
 WLXJURY_DB_HOST="${LOCAL_BIND}:${LOCAL_PORT}" \
 WLXJURY_DB="$LOCAL_DB" \
 WLXJURY_DB_USER="$LOCAL_USER" \
 WLXJURY_DB_PASSWORD="$LOCAL_PASSWORD" \
-  sbt -Ddb.default.migration.auto=true run
+  sbt -Ddb.default.migration.auto=true -Dplay.mailer.mock=true -Dhttp.address="$LOCAL_BIND" \
+    "-Dwlxjury.thumbs.local-path=$THUMBS_DIR" "run $HTTP_PORT"
+
+exit
+}

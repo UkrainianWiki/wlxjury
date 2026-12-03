@@ -50,7 +50,13 @@ sbt "testOnly db.scalikejdbc.*"                       # Run all DB tests
 
 Run checks through `python scripts/agent-check.py -- COMMAND`: it saves full output under `target/checks/`, prints a bounded summary, preserves the exit code, stops a stalled run after `--timeout` (default 1200 s, exit 124) and takes the sbt lock with `--lock`. Run a check longer than the Bash tool's 600 s foreground limit with `run_in_background`. Details (the lock's `owner` file, time limits, waits, models and effort): [workflow](docs/workflow/practices.md) §4.2 and §9, [testing](docs/testing/practices.md) §8.1a.
 
-Compile changed Scala/tests before a costly run. On Windows use UTF-8 and the direct sbt launcher, since `sbt.bat` can strip quotes from `set ... Seq(...)` commands. Run it from Git Bash (the Bash tool): Windows PowerShell 5.1 splits `-Dfile.encoding=UTF-8` at the dot and drops the inner double quotes of the `set` argument when passing them to a native program.
+Compile changed Scala/tests before a costly run. Where `python` isn't installed (current Linux distributions), run the scripts with `python3`. On Linux and macOS run sbt itself:
+
+```bash
+python3 scripts/agent-check.py --lock -- env -u COMMONS_USER -u COMMONS_PASSWORD -u SCALAWIKI_LOGIN -u SCALAWIKI_PASSWORD sbt -J-Xmx3g -J-Dfile.encoding=UTF-8 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.ContestFilesPageSpec'
+```
+
+On Windows use UTF-8 and the direct sbt launcher, since `sbt.bat` can strip quotes from `set ... Seq(...)` commands. Run it from Git Bash (the Bash tool): Windows PowerShell 5.1 splits `-Dfile.encoding=UTF-8` at the dot and drops the inner double quotes of the `set` argument when passing them to a native program.
 
 ```bash
 python scripts/agent-check.py --lock -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.ContestFilesPageSpec'
