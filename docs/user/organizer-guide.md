@@ -2,20 +2,33 @@
 
 This guide is for the organizers of a Wiki Loves Monuments, Wiki Loves Earth or similar photo
 contest in WLX Jury: the members of the contest's organizing team who help follow the voting. As
-an organizer you read the statistics of every round, the results of all jurors, the file list, the
-CSV, the contest's files and the rounds' Disqualified files pages, and you may comment on the files of an open
-round. You change nothing else: the contest's admins set it up and run the judging, as the [admin
-guide](admin-guide.md) explains. Admins see everything in this guide too.
+an organizer you read:
 
-Labels in **bold** are the ones the tool shows in English. Terms: a **contest** is one competition,
-a **file** is one photo or video, a **yes/no round** is a round with the rating type **Yes/No**, and
-the roles are **Juror**, **Organizer** and **Admin**. Jurors have their own guide, the
-[juror guide](juror-guide.md); read its sections on the gallery and the large view to know what
-the jurors see.
+- the statistics of every round;
+- the results of all jurors;
+- the file list;
+- the CSV;
+- the contest's files;
+- the rounds' Disqualified files pages.
 
-The guide is now a set of short topic pages. This page lists them in the order an organizer needs
+You may also comment on the files of an open round. You change nothing else: the contest's admins
+set the contest up and run the judging, as the [admin guide](admin-guide.md) explains. Admins see
+everything in this guide too.
+
+Labels in **bold** are the ones the tool shows in English. Terms used in this guide:
+
+- contest: one competition;
+- file: one photo or video;
+- yes/no round: a round with the rating type **Yes/No**;
+- roles: **Juror**, **Organizer** and **Admin**, a member's role in the contest;
+- root: the tool's own administrators, who can do what an admin can, in every contest.
+
+Jurors have their own guide, the [juror guide](juror-guide.md); read its sections on the gallery
+and the large view to know what the jurors see.
+
+The guide is a set of short topic pages. This page lists them in the order an organizer needs
 them, section by section, each entry a link to the section's page. A link to a section of the old,
-single-page guide lands on its entry here.
+single-page guide opens its entry here.
 
 <a id="o-who-can-do-what"></a>
 ## Who can do what
