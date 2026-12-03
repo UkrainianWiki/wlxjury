@@ -71,7 +71,7 @@ file of the list as it is (its comments scope, juror, votes choice and region): 
 pre-screeners and organizers, each with the number of their comments there, the most first. Choosing a person shows the report with only the
 files that person commented on, by their comments of the choice above (**This round** or **All
 rounds of the contest**); the **Comments** button then shows their name after its words
-(**Comments list · Olena**), and **Everyone** shows everyone's comments again. Each file then shows that person's comments, with the file's other comments folded under
+(**Comments list · Name**), and **Everyone** shows everyone's comments again. Each file then shows that person's comments, with the file's other comments folded under
 them (**N other comments on this file**, click to open). **Latest comment first** is then by that
 person's latest comment; the counts, the pages, the **Comments CSV** (only their comments) and the
 large view's previous and next follow it, together with the juror, votes choice, region and order.

@@ -227,7 +227,7 @@ the job ends**. The job finishes its change first; its jurors can't vote until i
 stop they see the round stopped at once. The round's change log records the choice as
 made during the job.
 
-A job that is still waiting to run doesn't hold the round yet: the Stop button stops it at once.
+A job that is still waiting to run doesn't hold the round yet: the Stop button stops the round at once.
 The message then warns that the waiting job, if it needs a started round (reassigning a juror's
 files does), will be refused when it runs; start the round again and retry the job from its row.
 

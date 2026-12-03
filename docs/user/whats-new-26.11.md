@@ -116,8 +116,8 @@ Changes made available before version 26.11, by who notices them.
 <a id="w-admins"></a>
 ### For admins
 
-- **A choice of the file score** for rated rounds: average over the jurors who rated it,
-  average over the assigned jurors, or the total of the rates, with a warning when you change it.
+- **A choice of the file score** for rated rounds: a file's score is the average over the jurors who rated it,
+  the average over its assigned jurors, or the total of the rates, with a warning when you change it.
   See [The file score](scoring.md#a-score-rule).
 - **Yes/no rounds:** a next round can take files **Selected by at least X jurors**. See
   [Choosing the round's files](round-files.md#a-choose-files).

@@ -181,7 +181,7 @@
    (`commentsBy`, commentsReport.scala.html) a second section, "Comments by": everyone's or one
    author's comments (the maintainer's decision of 2026-11-15, one menu for the comments, not two
    speech bubbles side by side); filtered by one, the button adds their name ("Recent comments
-   list · Olena", `commentsByName`, cut short, whole in its title) *@
+   list · Name", `commentsByName`, cut short, whole in its title) *@
 @commentsMenu(l: RoundList) = {
     @if(list.isDefined && (commented.isDefined || l.view.comments)) {
     @defining(if (l.view.comments) "list" else if (l.comments) "on" else "off") { state =>
