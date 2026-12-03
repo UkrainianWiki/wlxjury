@@ -1,7 +1,9 @@
 # Test build cost: specs2 vs ScalaTest vs MUnit, a module split, and sbt caching
 
-Status: stage 1 (static reading, counting and research) done; stage 2 (measurements) not started.
-Nothing here is decided. Date: 2026-11-30.
+Status: stage 1 (static reading, counting and research) done; stage 2 (measurements) not started. **Decided
+(the maintainer, 2026-12-03): §9's recommended defaults, Q1–Q10, as written there.** The quick wins of §0 went
+in with #293 (`QueryPlanSpec` only with `-Dwlxjury.query-plans=true`: master pushes, the weekly and manual runs,
+release PRs and PRs labelled `query-plans`). Date: 2026-11-30.
 
 **Goal.** Lower the test compile's memory and time and the test run's time. The levers compared
 are: a framework change (§4); cheaper fixes that keep specs2 (§5.1); an sbt module split of the app (§5.2);
@@ -394,7 +396,9 @@ time** in idle batches, not half a day.
    earlier as ordinary refactoring.
 7. sbt 2 after Play 3.1 is final and two weeks old, with Gatling upgraded.
 
-## 9. Open questions for the maintainer (recommended defaults)
+## 9. Questions for the maintainer: decided as the recommended defaults (2026-12-03)
+
+Each question's *Default* below is the decision.
 
 - **Q1.** Raise CI's sbt heap from 2g? *Default: no, while CI passes; revisit after A3.*
 - **Q2.** Is §7's target (pass at 2g, ≤ 150 s cold) right? *Default: yes.*
