@@ -1,6 +1,9 @@
 <a id="j-settings"></a>
 # Your settings
 
+Change the theme, the interface language and your profile, and check which browsers the tool
+supports.
+
 <a id="j-theme"></a>
 ## Light, dark or system theme
 
@@ -19,8 +22,9 @@ or Українська) and press **Save**.
 <a id="j-profile"></a>
 ## Your profile
 
-Your profile page is headed **Edit user**. It also has your **Full name**, your **Email** and a new password. To change
-your password or email, type your **Current password** too.
+Your profile page is headed **Edit user**. It also lets you change your **Full name**, your
+**Email** and your password. To change your password or email, type your **Current password**
+too.
 
 A new email address takes effect once you follow the link sent to it.
 

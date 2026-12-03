@@ -103,7 +103,7 @@ Now on [Common problems](troubleshooting.md):
 - <a id="this-page-has-expired-or-you-were-signed-out"></a>["This page has expired or you were signed out"](troubleshooting.md#j-expired)
 - <a id="access-denied-and-its-reference"></a>["Access denied" and its reference](troubleshooting.md#j-access-denied)
 - <a id="when-you-are-signed-out"></a>[When you are signed out](troubleshooting.md#j-signed-out)
-- <a id="other-errors"></a>[Other errors](troubleshooting.md#j-other-errors)
+- <a id="other-errors"></a>[Other error messages](troubleshooting.md#j-other-errors)
 
 ## All the pages
 

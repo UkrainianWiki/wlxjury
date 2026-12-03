@@ -10,7 +10,7 @@ listed, and how admins leave conflicts out of a round, disqualify files and requ
 A file is a conflict of interest when its author is a member of the contest in a role that
 gives a conflict of interest (Juror, Organizer, Admin, and the Board, Audit committee and Staff
 roles), or a root user. The tool recognises the files by the members' **Wiki account**. The tool
-can't check a member without one. An admin sets the wiki account, see [People](people.md#a-users).
+can't check a member without one. An admin sets the wiki account, see [The contest's people](people.md#a-users).
 
 The admins can leave these files out of a round, and disqualify them from a stopped round,
 keeping their votes aside, see [Leaving conflicts of interest out of a

@@ -147,7 +147,7 @@ The changes in version 26.11, grouped by who notices them.
 - **Disqualifying and requalifying files**: on the conflicts page, while a round is stopped; the
   votes are kept. See [Disqualifying and requalifying](conflicts.md#a-disqualify).
 - **Invitations**: the only way to add people, with a list of invitations not yet accepted, to
-  send again or cancel. See [Invitations](invitations.md#a-invitations).
+  send again or cancel. See [Inviting people](invitations.md#a-invitations).
 - **Shareable set-password links**: you pass them on yourself, instead of mailing them. See
   [Sharing a link instead of mailing it](invitations.md#a-share-link).
 
@@ -167,7 +167,7 @@ The changes in version 26.11, grouped by who notices them.
   password**); a contest's admins can do it only for the contest's jurors and organizers. It now
   signs the person out everywhere and marks their email unverified, as a shared link does once
   they use it. An admin can also copy an invitation or reset link and pass it on in person. See
-  [Passwords](signing-in.md#a-passwords).
+  [Setting another person's password](signing-in.md#a-passwords).
 - **Old passwords**: an account whose password was stored in the old format keeps signing in
   with it for three months after the release; after that it needs a password reset.
 - **Accounts that shared one wiki account**: they sign in by email, not by the wiki account.
