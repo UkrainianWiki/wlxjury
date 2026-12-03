@@ -143,7 +143,18 @@ the Translate extension: short paragraphs, headings that stand alone, the interf
 `conf/messages.en`. The guides link to each other and to their screenshots (`<img>`) with
 relative links, which the release step rewrites for the wiki. A screenshot not made yet is an
 HTML comment, `<!-- screenshot to add: … -->`, and a section not offered yet is a comment too.
-What updates it is in §3. The UI findings made while writing it are UI practices §9 (U3–U17). The
+What updates it is in §3. The UI findings made while writing it are UI practices §9 (U3–U17).
+
+**Writing guidelines.** A review of the guide's prose, and of the tool's help texts in
+`conf/messages.en`, can use the `writing-guidelines` skill (`.claude/skills/writing-guidelines`
+and `.agents/skills/writing-guidelines`, the same files): Vercel's writing rules, pinned as
+`rules.md`, with a project note on which of them apply here. Its findings are proposals; this
+section's and §4's rules win where they differ. To update: read the upstream `command.md` and
+`SKILL.md` at the new commits, copy them to both folders (`command.md` as `rules.md`), keep the
+project note and the pinned reading, and update the commits in the note and in NOTICE. Never
+read the rules from `main`.
+
+The
 English source lives in the repository and is reviewed with the code. A release step publishes it
 to a wiki page and marks it for translation, and translations happen there with the Translate
 extension. Interface messages are to go through translatewiki (planned; [UI](ui/practices.md) §1.4).
