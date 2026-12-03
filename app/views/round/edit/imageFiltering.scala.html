@@ -45,7 +45,7 @@
             case Some(url) => {
                 <div class="mb-3" id="round-filters-source-edit-row">
                     <span class="visually-hidden" id="round-filters-locked">@Messages(lockedKey)</span>
-                    <a class="btn btn-outline-secondary" id="round-filters-source-edit" href="@url"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")
+                    <span class="text-nowrap"><a class="btn btn-outline-secondary" id="round-filters-source-edit" href="@url"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")</span>
                 </div>
             }
             case None => {

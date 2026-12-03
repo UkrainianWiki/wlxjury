@@ -10,7 +10,7 @@
    form's Filters section's of the same page (the setup steps plan D6) *@
 @state match {
     case Some(SourceEditState.Offered) => {
-        <a class="ms-2@if(asButton) { btn btn-outline-secondary}" id="@idPrefix-source-edit" href="@controllers.RoundOrigin.ofIdPrefix(idPrefix).fold(routes.RoundSourcePreviewController.edit(roundId).url)(here => controllers.RoundOrigin.link(routes.RoundSourcePreviewController.edit(roundId).url, here, filter))"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")
+        <span class="text-nowrap"><a class="ms-2@if(asButton) { btn btn-outline-secondary}" id="@idPrefix-source-edit" href="@controllers.RoundOrigin.ofIdPrefix(idPrefix).fold(routes.RoundSourcePreviewController.edit(roundId).url)(here => controllers.RoundOrigin.link(routes.RoundSourcePreviewController.edit(roundId).url, here, filter))"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")</span>
     }
     case Some(h: SourceEditState.HalfApplied) => {
         <span class="d-block alert alert-warning py-2 mt-2 mb-0" id="@idPrefix-source-half-applied" role="status" data-job="@h.job.id">@defining(h.message(roundNumber)) { m => @Messages(m._1, m._2: _*) }</span>

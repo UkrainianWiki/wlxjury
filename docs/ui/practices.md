@@ -128,7 +128,11 @@ message key (`field(page, anchor, label)`); a section's or a page's names none. 
 `help.more.<key>` in all four languages. On a form field the `bs` helpers place it
 (`Symbol("_helpTopic") -> "<topic>"`, also `snippets.collapsible`'s `helpTopic`); elsewhere it follows
 its title or label with no whitespace between them: the snippet puts a word joiner before the icon so
-that it never wraps alone onto a line, and the icon's gap is its own margin (`.help-link`).
+that it never wraps alone onto a line, and the icon's gap is its own margin (`.help-link`). The joiner
+only holds between text: the icon's glyph is inline (main.css, not Bootstrap Icons' inline-block), a
+label before it is inline (`wlx-label-with-help`), and after a button or other inline-block the two
+are wrapped in `text-nowrap`, since browsers break before and after an inline-block whatever the
+characters around it.
 `HelpLinksSpec` checks that each topic's page and id exist, that the paragraph after a field's id
 (up to the next id or heading) says its label in bold, `**<label>**`, as `messages.en` has it with a
 trailing "(optional)" left out (or as a run-in heading, `**<label>.**`), that every key has its texts

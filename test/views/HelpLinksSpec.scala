@@ -163,6 +163,10 @@ class HelpLinksSpec extends Specification {
         (a.select(".visually-hidden .visually-hidden").asScala.map(_.text).toSeq === Seq("(guide in English)", "(opens in a new tab)"))
     }
 
+    "start with its word joiner, no white space before it (a space there is where browsers break, 2026-12-03)" in {
+      views.html.snippets.helpLink("tracks").body must startWith("<span class=\"wlx-help-joiner\"")
+    }
+
     "render nothing for a topic not in the table" in {
       views.html.snippets.helpLink("no-such-topic").body.trim must beEmpty
     }
