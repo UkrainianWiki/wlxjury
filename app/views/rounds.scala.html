@@ -81,11 +81,11 @@
                             <th>@Messages("number") </th>
                             <th>@Messages("name") </th>
                             <th>@Messages("rounds.actions")</th>
-                            <th>@Messages("active")</th>
-                            <th>@Messages("file.distribution") </th>
-                            <th>@Messages("rating.type") </th>
+                            <th>@Messages("active")@snippets.helpLink("start-stop")</th>
+                            <th>@Messages("file.distribution")@snippets.helpLink("distribution")</th>
+                            <th>@Messages("rating.type")@snippets.helpLink("rating-type")</th>
                             <th>@Messages("files")</th>
-                            <th>@Messages("job.status")</th>
+                            <th>@Messages("job.status")@snippets.helpLink("distribution-job")</th>
                         </tr>
                     </thead>
 
@@ -177,7 +177,7 @@
                                           class="mt-1 round-membership-abandon" data-job="@job.id">
                                         @csrfField()
                                         <input type="hidden" name="returnTo" value="@req.uri" />
-                                        <label for="abandon-reason-@job.id" class="form-label small mb-1">@Messages("round.membership.abandon.reason")</label>
+                                        <label for="abandon-reason-@job.id" class="form-label small mb-1">@Messages("round.membership.abandon.reason")</label>@if(services.distribution.RoundJobGate.quorumAbandonOffered(job)) {@snippets.helpLink("abandon-quorum")} else {@snippets.helpLink("abandon-change")}
                                         <input type="text" id="abandon-reason-@job.id" name="reason" class="form-control form-control-sm mb-1"
                                                required maxlength="255" aria-describedby="abandon-help-@job.id" />
                                         <p class="small text-body-secondary mb-1" id="abandon-help-@job.id">@Messages(if (services.distribution.RoundJobGate.quorumAbandonOffered(job)) "round.quorum.abandon.help" else "round.membership.abandon.help")</p>

@@ -63,7 +63,7 @@ read before the Wikidata items were stored get theirs the next time it runs. It 
 background, with its progress. **Download images locally**, further down the page, fills the
 tool's [local image cache](#a-image-cache).
 
-**Contest health**, under the contest's name, opens a read-only report on the contest: its
+<a id="a-contest-health"></a>**Contest health**, under the contest's name, opens a read-only report on the contest: its
 files and import sources, and checks of its rounds (for example empty, frozen or being
 created, and which are open to jurors). Only the contest's admins and root see the link and the
 page.

@@ -39,7 +39,8 @@ for (const mode of ['light', 'dark']) {
         await page.goto(`/contest/${fixture.healthContestId}/images`);
         await page.locator('#contest-health-link').click();
         await expect(page).toHaveURL((url) => url.pathname === `/admin/contests/${fixture.healthContestId}/health`);
-        await expect(page.getByRole('heading', { level: 1 })).toHaveText('Contest health');
+        // its help link's hidden words follow the title (docs/ui/practices.md §4.4)
+        await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Contest health/);
 
         await expect(check(page, 'H1').locator('.health-outcome')).toHaveText('Warning');
         await expect(check(page, 'H1')).toContainText('Import sources that name another contest type, year or country than this contest: 3');

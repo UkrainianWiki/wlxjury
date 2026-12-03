@@ -21,7 +21,7 @@ places, the number in each country (region). Then:
   with so many files that each juror takes a part. The files are shared out so that each file goes
   to the number of jurors you chose. Once the files are given out, the round form shows the number
   locked, with **Change…** while it can change (see [Changing the jurors per file](#a-jurors-per-file)).
-- **Vote type**: **Comments only**, **Yes/No** or **Rating**; for **Rating**, **Highest rate**
+- <a id="a-rating-type"></a>**Vote type**: **Comments only**, **Yes/No** or **Rating**; for **Rating**, **Highest rate**
   is the top of its scale, a number from 3 to 20: rates go from 1 to it (5 makes a 1-5 rating). It starts at 5, or at the
   highest rate of a rated previous round if that is more. The two together are the round's rating
   type; see [Kinds of rounds](rounds.md#a-round-kinds).
@@ -165,7 +165,7 @@ one. Opened directly, the page says why there is nothing to do.
   figures for the jurors ticked, the confirm button is greyed out, with a note to show them first.
   A juror whose jury membership of the contest isn't active is listed unticked and marked **no
   active membership**: they can't receive files.
-- Files that every ticked juror already has, or that only their author among the ticked jurors
+- <a id="a-waiting-files"></a>Files that every ticked juror already has, or that only their author among the ticked jurors
   lacks, can't move: the page says how many. They stay in the round **waiting for a juror**,
   counted under the statistics table while the round is running. A file that every active juror of
   the round but its author already has, and its author can't take, is counted there apart, as such,
@@ -268,7 +268,7 @@ The details:
   its files, **Distribute new files**, **Disqualify** and **Requalify** on the Disqualified files page) are
   refused until it is retried. A round form save that changes **Leave out conflicts of interest**,
   or the file score of a round whose files this round takes, is refused as a whole; other saves
-  (the name, the directions, the coordinator note, the deadline and the other details) go through. If it can't be retried (the
-  round was finished meanwhile), root can **Abandon** it: the new number stays, with the tasks as
+  (the name, the directions, the coordinator note, the deadline and the other details) go through. <a id="a-abandon-quorum"></a>If it can't be retried (the
+  round was finished meanwhile), root can **Abandon the change**: the new number stays, with the tasks as
   the job left them.
 - Organizers see the page and its figures, without the button.

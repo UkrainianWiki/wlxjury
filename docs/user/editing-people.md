@@ -17,7 +17,7 @@ The pencil opens the page **Edit user**. An admin can change, for members of the
   sent to it. They are signed out everywhere. If the old address was verified, it gets a short
   email saying that you changed it (the new address partly hidden). The email can't be changed
   to another account's address, nor removed from an account that has a password;
-- **Send an invitation email**, unticked by default: ticked, the person gets an invitation at the
+- <a id="a-edit-send-invitation"></a>**Send an invitation email**, unticked by default: ticked, the person gets an invitation at the
   (new) address; unticked, nothing is mailed to it. An account that can sign in (with a password,
   or with Google or Wikimedia) and whose address an admin set gets an invitation (also **Send the
   invitation again**, or an add to another contest) only from someone who may set its password, as
@@ -27,7 +27,7 @@ The pencil opens the page **Edit user**. An admin can change, for members of the
   when you left the field as it was, and refuses an edit of it: reload the page;
 - the **Password**, with **Set password**, where you may: see [Passwords](signing-in.md#a-passwords). Set it
   and change the email in separate saves;
-- a **Comment for the log**, optional: it is shown with this save's changes under
+- <a id="a-change-comment"></a>a **Comment for the log**, optional: it is shown with this save's changes under
   [Account changes](#a-account-changes).
 
 An account that also works in other contests can't be changed by an admin of one of them: the

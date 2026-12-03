@@ -61,7 +61,8 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
   private def page(app: Application, email: String, path: String): Document =
     Jsoup.parse(contentAsString(get(app, email, path)))
 
-  private def text(e: Element): String = Option(e).fold("")(_.text)
+  /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
+  private def text(e: Element): String = views.HelpLinksCheck.visibleText(e)
 
   /** The round's vote views: its gallery, by rate and file list, of all the jurors' votes. */
   private def voteViews(r: Long): Seq[String] =

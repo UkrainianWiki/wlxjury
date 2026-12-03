@@ -141,7 +141,7 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
   private def steps(doc: Document): Seq[(String, Boolean, Boolean, Option[String])] =
     doc.select("#round-setup-steps li").asScala.toSeq.map { li =>
       (li.attr("data-step"), li.attr("aria-current") == "step", li.hasClass("wlx-setup-done"),
-        Option(li.selectFirst("a")).map(_.attr("href")))
+        Option(li.selectFirst("a:not(.help-link)")).map(_.attr("href")))
     }
 
   /** The settings of step 3 and of a distributed round, none of which a round being set up's form has. */

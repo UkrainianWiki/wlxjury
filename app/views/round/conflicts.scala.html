@@ -88,7 +88,7 @@
                 <div class="alert alert-warning" id="coi-round-open">@Messages("coi.disqualify.frozen", round.number)</div>
             }
 
-            <h2 class="h4 mt-4" id="coi">@Messages("coi.round.matches")</h2>
+            <h2 class="h4 mt-4" id="coi">@Messages("coi.round.matches")@snippets.helpLink("conflicts-in-round")</h2>
             @if(review.matches.isEmpty) {
                 <p id="coi-matches-none">@Messages("coi.round.matches.none")</p>
             } else {
@@ -123,7 +123,7 @@
                 }
             }
 
-            <h2 class="h4 mt-4">@Messages("coi.round.disqualified")</h2>
+            <h2 class="h4 mt-4">@Messages("coi.round.disqualified")@snippets.helpLink("disqualified-files")</h2>
             @if(review.disqualified.isEmpty) {
                 <p id="coi-disqualified-none">@Messages("coi.round.disqualified.none")</p>
             } else {
@@ -166,7 +166,7 @@
                         @backFields
                         <div class="row g-2 align-items-end">
                             <div class="col-auto">
-                                <label class="form-label" for="coi-requalify-reason">@Messages("coi.requalify.reason")</label>
+                                <label class="form-label" for="coi-requalify-reason">@Messages("coi.requalify.reason")</label>@snippets.helpLink("disqualify")
                                 <select class="form-select" name="reason" id="coi-requalify-reason" required>
                                     <option value="">—</option>
                                     @for(r <- reasons) {
@@ -183,7 +183,7 @@
                 }
             }
 
-            <h2 class="h4 mt-4">@Messages("coi.history")</h2>
+            <h2 class="h4 mt-4">@Messages("coi.history")@snippets.helpLink("disqualify-history")</h2>
             @if(review.history.isEmpty) {
                 <p id="coi-history-none">@Messages("coi.history.none")</p>
             } else {
