@@ -59,9 +59,11 @@
            in to derived roles), root; organizers read only), keeping the filter as the Rounds page's
            pencil buttons do (the maintainer, 2026-12-01) *@
         @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page *@
+        @* then Add juror… and the round's jurors per file (round/statActions), above the jurors table, not under it
+           (the maintainer, 2026-12-03) *@
         @if(user.canViewOrgInfo(round)) {
             <p class="mb-2 d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-info" href="@filter.addTo(routes.RoundInfoController.page(round.getId).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a>@if(administers) {
-                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url, controllers.RoundOrigin.Stat, filter)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>}</p>
+                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url, controllers.RoundOrigin.Stat, filter)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>}@views.html.round.statActions(user, round, quorumChange)</p>
         }
 
         @* landed here as the round's distribute ended (its review page's job status, or Distribute; the
@@ -99,7 +101,7 @@
         <div class="row">
             <div class="table-responsive">
             @roundStatTable(user, round, stat, quorumChange, filesLink = user.canViewRoundConflicts(round.contestId) &&
-                controllers.RoundReviewController.mayOpen(user, round) && !setupStep.exists(_.linksReview(administers, mayView = true)))
+                controllers.RoundReviewController.mayOpen(user, round) && !setupStep.exists(_.linksReview(administers, mayView = true)), actions = false)
             </div>
         </div>
 
