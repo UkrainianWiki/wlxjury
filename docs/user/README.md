@@ -15,7 +15,9 @@ it needs, in order:
 Labels in **bold** are the ones the tool shows in English. The pages are in English; in the tool,
 the same buttons and menus are in the same places in every language.
 
-**Help in the tool.** A question-mark icon beside a page's heading or a setting opens this guide
+## Help in the tool
+
+A question-mark icon beside a page's heading or a setting opens this guide
 at the section that explains it; pointing at the icon says what it explains, for example "More
 about tracks". The guide opens in English, in a new tab, so a form you are filling in stays as it
 was, and it is the guide of the tool's version that your contest's server runs. Jurors have one
@@ -24,7 +26,7 @@ guide](juror-guide.md).
 
 ## All the pages
 
-**For everyone**
+### For everyone
 
 - [Signing in](signing-in.md): invitations, passwords, signing out and sessions; for admins,
   setting another person's password; for root, API tokens.
@@ -33,7 +35,7 @@ guide](juror-guide.md).
 - [Common problems](troubleshooting.md): expired pages, "Access denied", being signed out, other
   errors.
 
-**For jurors**
+### For jurors
 
 - [Finding your rounds](juror-rounds.md): what you see after signing in, rounds you don't see,
   several contests, and the kinds of rounds.
@@ -44,7 +46,7 @@ guide](juror-guide.md).
 - [What you can and can't see](juror-visibility.md): your own votes only, conflicts of interest,
   disqualified files.
 
-**For organizers and admins**
+### For organizers and admins
 
 - [Accounts and roles](accounts.md): one account per person, the roles, who can do what, the
   current contest.
@@ -59,10 +61,11 @@ guide](juror-guide.md).
   the local image cache.
 - [Monuments and authors](monuments-authors.md): a monument's page, the files' authors and the
   authors list.
-- [Conflicts of interest and disqualified files](conflicts.md): what conflicts of interest are, a round's Disqualified files page; for admins, leaving
-  them out of a round and disqualifying files.
+- [Conflicts of interest and disqualified files](conflicts.md): what conflicts of interest are, a
+  round's Disqualified files page; for admins, leaving them out of a round and disqualifying
+  files.
 
-**For admins**
+### For admins
 
 - [The contest's people](people.md): the users page, adding people one by one, from a list or from another
   contest.
@@ -85,7 +88,7 @@ guide](juror-guide.md).
   a juror's unrated files.
 - [Tracks](tracks.md): how the tool finds a round's track, and the track label.
 
-**For root**
+### For root
 
 - [What only root can do](root.md): contests, series, every account, and normalizing stored
   authors.
