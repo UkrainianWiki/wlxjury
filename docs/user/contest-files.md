@@ -1,24 +1,32 @@
 <a id="o-contest-files"></a>
 # The contest's files
 
-**Contest files**, in the pages menu at the start of the top bar (on the statistics, where you start, and on a gallery) or a link there on a page without filters, shows all the files of the contest in a gallery, with the region
-menu of a monuments contest, and a large view of each file. It has three tabs, each with its
-number of files after its name (the conflicts of interest's for those who may see authors):
+This page covers the contest's files page and, for admins, importing the files, the upload
+period and the local image cache.
+
+**Contest files** shows all the files of the contest in a gallery, with the region menu of a
+monuments contest, and a large view of each file. It is in the pages menu at the start of the top
+bar, on the statistics page (where you start) and on a gallery; on a page without filters, the top
+bar has a link to it instead.
+
+The page has three tabs, each with its number of files after its name (the **Conflicts of
+interest** count shows only to those who may see authors):
 
 - **All files**;
 - **Deleted on Commons**: the files that were deleted on Commons;
-- **Conflicts of interest**: the contest's files that are conflicts of interest, each with
-  whose it is, see [What a conflict of interest is](conflicts.md#o-conflicts); above them the people whose
-  files they are, each with their role and number of files.
+- **Conflicts of interest**: the contest's files that are conflicts of interest, each with the
+  person whose file it is (see [What a conflict of interest is](conflicts.md#o-conflicts)).
+  Above them are the people whose files they are, each with their role and number of files.
 
-The **Import and cache** button next to the contest's name is only for admins, who bring the
-files in with it, see [Importing the contest's files](#a-import-files).
+The **Import and cache** button next to the contest's name is only for admins, who import the
+files with it (see [Importing the contest's files](#a-import-files)).
 
 <img src="images/organizer-contest-files.png" alt="The contest's files as an organizer sees them, with the three tabs and no import button" width="1280">
 
-Jurors don't open this page: it is for the contest's admins and organizers. A juror who follows
-an old link to it gets the "no access" page, which suggests their round's gallery. Jurors reach
-a monument's files in their own round instead (see [Monuments](monuments-authors.md#o-monuments)).
+Jurors can't open this page: it is for the contest's admins and organizers. A juror who follows
+an old link to it gets the "no access" page, which suggests their round's gallery. Jurors reach a
+monument's files in their own round instead (see [A monument's
+page](monuments-authors.md#o-monuments)).
 
 <a id="a-import-files"></a>
 ## Importing the contest's files
@@ -26,49 +34,63 @@ a monument's files in their own round instead (see [Monuments](monuments-authors
 > **For admins and root.**
 
 Admins bring files into the contest with **Import and cache** on the [contest files
-page](#o-contest-files); root also from the **Files source** link of the
-contest (**Set the source**, if it has none) on the contests page. The page's **Files source**
-takes a Commons category or a page, or a pasted list of files in **Or file list**, and **Import
-files** adds them.
-Imports only add: no file is removed, and all the contest's rounds choose from these files.
+page](#o-contest-files). Root can also use the contest's **Files source** link (**Set the
+source** if it has none) on the contests page. The page's **Files source** takes a Commons
+category or a page, or a pasted list of files in **Or file list**, and **Import files** adds
+them. Imports only add: no file is removed, and all the contest's rounds choose from these files.
 
-**A name without `Category:`.** A source that starts with `Category:` or `Template:` (or another
-namespace, such as `Commons:`) is read as it is, and so is a pasted list. A name without any such
-prefix, for example `Images from Wiki Loves Monuments 2026 in Nepal`, is checked on Commons first,
-for **Import files** and **Update monuments** alike, before anything starts:
+<a id="a-import-name"></a>
+### A source name without `Category:`
+
+A source that starts with `Category:` or `Template:` (or another namespace, such as `Commons:`)
+is read as it is, and so is a pasted list. A name without any such prefix, for example `Images
+from Wiki Loves Monuments 2026 in Nepal`, is checked on Commons first, for **Import files** and
+**Update monuments** alike, before anything starts:
 
 - if Commons has only a page of that name, or only the category `Category:<name>`, the import
   uses that one (a category is saved as the contest's source with its `Category:` prefix);
 - if it has both, the page asks which one you mean and shows each one's file count, with a link
-  to look at it on Commons. The category is chosen, as it usually is the one meant; check that
-  the names and counts are what you expected (a page of the same name may exist by chance, or the
-  name may have been copied from the wrong place), change the choice if needed, and press the
-  button again;
+  to look at it on Commons. The tool preselects the category, usually the one you mean. Check
+  that the names and counts are what you expected: a page of the same name may exist by chance,
+  or the name may have been copied from the wrong place. Change the choice if needed and press
+  the button again;
 - if it has neither, nothing starts, and the page says so: check the name, or add `Category:` in
   front of a category's name;
-- if Commons can't be reached to check it (within a few seconds), nothing starts and the page
+- if Commons can't be reached to check it (within 5 seconds), nothing starts and the page
   says so, keeping the name: the import needs Commons anyway. Try again later, or add
   `Category:` in front of a category's name yourself.
 
-**An import that found nothing.** When a finished import added no file (its source gave none, or
-only files that are missing on Commons or in none of the contest's country categories), the page
-says so under the import, so that you can check the name. When an import from a page left files
-out as in no country category of this contest, it says how many: the page is likely another
-contest's or another year's.
+<a id="a-import-nothing"></a>
+### An import that found nothing
 
-For monuments contests **Update monuments** refreshes the files' monument ids, and for Ukrainian
-contests reads the monument lists on Wikipedia: each monument's name, place, Commons category
-and Wikidata item, which the [monument's page](monuments-authors.md#o-monuments) shows. Monuments
-read before the Wikidata items were stored get theirs the next time it runs. It runs in the
-background, with its progress. **Download images locally**, further down the page, fills the
-tool's [local image cache](#a-image-cache).
+When a finished import added no file (its source gave none, or only files that are missing on
+Commons or in none of the contest's country categories), the page says so under the import, so
+that you can check the name. When an import from a page skipped files that are in none of this
+contest's country categories, the page says how many: the page probably belongs to another
+contest or year.
 
-<a id="a-contest-health"></a>**Contest health**, under the contest's name, opens a read-only report on the contest: its
-files and import sources, and checks of its rounds (for example empty, frozen or being
-created, and which are open to jurors). Only the contest's admins and root see the link and the
-page.
+<a id="a-update-monuments"></a>
+### Updating monuments and the image cache
+
+For monuments contests **Update monuments** refreshes the files' monument ids. For Ukrainian
+contests it also reads the monument lists on Wikipedia: each monument's name, place, Commons
+category and Wikidata item, which the [monument's page](monuments-authors.md#o-monuments) shows.
+Monuments read before the Wikidata items were stored get theirs the next time it runs. It runs in
+the background, with its progress.
+
+**Download images locally**, further down the page, fills the tool's [local image
+cache](#a-image-cache).
 
 <img src="images/admin-contest-images.png" alt="The page for importing the contest's files" width="1280">
+
+<a id="a-contest-health"></a>
+## The contest health report
+
+> **For admins and root.**
+
+**Contest health**, under the contest's name, opens a read-only report on the contest: its files
+and import sources, and checks of its rounds (for example empty, frozen or being created, and
+which are open to jurors). Only the contest's admins and root see the link and the page.
 
 <a id="a-upload-period"></a>
 ## The upload period
@@ -76,13 +98,14 @@ page.
 > **For admins and root.** The section **Upload period** is on the page for importing the
 > contest's files, below the import.
 
-The **upload period** is the days on which the contest's files had to be first uploaded to Commons:
-a **First day** and a **Last day**, both included, and the contest's **Timezone**, in which the days
-start and end at midnight (`Europe/Kyiv` by default). The timezone is chosen from a list of the
-timezone names, each with its current offset from UTC and its abbreviations, such as
-`Europe/Kyiv (UTC+02:00, EET/EEST)`: type a city, an offset or an abbreviation (`Kyiv`, `+02`,
-`EEST`) to find it. Fill both days, or leave both empty for no period; the last day can't be before
-the first. **Save upload period** saves them.
+The upload period is the days on which the contest's files had to be first uploaded to Commons:
+a **First day** and a **Last day**, both included, and the contest's **Timezone**, in which the
+days start and end at midnight (`Europe/Kyiv` by default).
+
+You choose the timezone from a list of timezone names, each with its current offset from UTC and
+its abbreviations, such as `Europe/Kyiv (UTC+02:00, EET/EEST)`. Type a city, an offset or an
+abbreviation (`Kyiv`, `+02`, `EEST`) to find it. Fill both days, or leave both empty for no
+period; the last day can't be before the first. **Save upload period** saves them.
 
 A round uses the period only when its [Upload dates](round-files.md#a-upload-dates) are set to
 **Use contest upload dates**, and takes it when the round is saved. Changing the period or the
@@ -96,17 +119,17 @@ is held in review, takes the new values. Contests created before this setting ha
 > contest's files and of an existing round's form.
 
 The tool shows the files' thumbnails from its own server, not straight from Wikimedia Commons. The
-first time a thumbnail is needed, the tool fetches it from Commons and keeps a copy: the **local
-image cache**. Later views of the gallery come from that copy, so they are faster and don't depend
+first time a thumbnail is needed, the tool fetches it from Commons and keeps a copy: the local
+image cache. Later views of the gallery come from that copy, so they are faster and don't depend
 on Commons answering at that moment. The large view's big images are not kept: they would take most
 of the disk.
 
-The cache is set up by the tool's operators on the server (where it is kept and how fast it may
+The tool's operators set up the cache on the server (where it is kept and how fast it may
 download from Commons). Admins don't have to do anything for it to work: a gallery fills it as it is
 viewed. **Download images locally** fills it ahead, so that the jurors' first views are fast too:
 
 - on the page for **importing the contest's files**, for all the contest's files;
-- on an **existing round's form**, for that round's files only, for example just before you start
+- on an **existing round's form**, for that round's files only, for example before you start
   the round.
 
 Press the button once: the download runs in the background and the page stays where it is. The
@@ -116,10 +139,10 @@ deleted on Commons, and other errors. A renamed file is fetched again under its 
 leave the page; the download goes on, and the line shows its state when you come back. Pressing the
 button again while a download runs doesn't start a second one.
 
-When there is **nothing to fetch**, the line says why, with the time it checked: "All 4800 images
-are already cached (checked …)" or "No images to download (checked …)", the second when the
-contest or round has no images to cache (no files yet, or only videos and other files without a
-thumbnail of their own). A download that also found files already cached adds how many ("– 300
+When there is nothing to fetch, the line says why, with the time it checked: "All 4800 images
+are already cached (checked …)" or "No images to download (checked …)". The second one means the
+contest or round has no images to cache: no files yet, or only videos and other files without a
+thumbnail of their own. A download that also found files already cached adds how many ("– 300
 already cached"). **Download failed** means the download couldn't run: try again, and if it fails
 again, tell the tool's administrators.
 
