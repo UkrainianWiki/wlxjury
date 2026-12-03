@@ -153,7 +153,7 @@ a guide or a test needs them.
 | S-02 | A state-changing POST without the CSRF token is refused | – | |
 | S-03 | Every page runs under the production CSP, without violations or other hosts | – | every browser test checks it (`lib/fixtures.js`); the policy itself in `ContentSecurityPolicySpec`, a guard |
 | S-04 | Every page has one `h1` and no untriaged serious accessibility finding | – | the axe scan in Chromium only |
-| S-05 | A missing resource is the 404 page; a server error the error page with a reference | [Other errors](../user/troubleshooting.md#other-errors) | |
+| S-05 | A missing resource is the 404 page; a server error the error page with a reference | [Other error messages](../user/troubleshooting.md#other-error-messages) | |
 | S-06 | A vote in a round not open to jurors (stopped, frozen, distributing) is refused and the stored vote stays | [Rounds you don't see](../user/juror-rounds.md#rounds-you-dont-see) | *Part:* a stopped round and a paused juror only |
 | S-07 | A vote from someone not a juror of the round, or of another contest, is refused and changes nothing | – | |
 | S-08 | A vote outside the round's rates (2 in a yes/no round, 6 in a 1–5 round) is refused | – | |

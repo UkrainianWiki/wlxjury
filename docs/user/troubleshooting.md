@@ -1,6 +1,8 @@
 <a id="j-problems"></a>
 # Common problems
 
+What the tool's error pages and messages mean, and what to do about them.
+
 <a id="j-expired"></a>
 ## "This page has expired or you were signed out"
 
@@ -34,15 +36,15 @@ files.
 <a id="j-signed-out"></a>
 ## When you are signed out
 
-By default, you are signed out after 30 days without using the tool, and a year after you
-signed in at most. Without **Keep me signed in**, closing the browser signs you out.
+By default, you are signed out after 30 days without using the tool, and at the latest a year
+after you signed in. Without **Keep me signed in**, closing the browser signs you out.
 
 When you open a page while signed out, the tool asks you to sign in and then takes you back
 to that page. A vote from the gallery says **You have been signed out. Sign in again and
 reload the page.** and opens the sign-in page.
 
 <a id="j-other-errors"></a>
-## Other errors
+## Other error messages
 
 **Something went wrong on our side.** comes with a reference. If it happens again, send that
 reference to your contest admin.

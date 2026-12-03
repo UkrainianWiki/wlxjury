@@ -25,13 +25,13 @@ single-page guide lands on its entry here.
 Now on [Accounts and roles](accounts.md):
 
 - <a id="a-one-account"></a><a id="one-account-per-person"></a>[One account per person](accounts.md#a-one-account)
-- <a id="a-roles"></a><a id="roles"></a>[Roles](accounts.md#a-roles)
+- <a id="a-roles"></a><a id="roles"></a>[Roles in a contest](accounts.md#a-roles)
 - <a id="a-current-contest"></a><a id="the-current-contest"></a>[The current contest](accounts.md#a-current-contest)
 
 <a id="a-users"></a>
 ## People
 
-Now on [People](people.md) and [Changing people's accounts](editing-people.md):
+Now on [The contest's people](people.md) and [Changing people's accounts](editing-people.md):
 
 - <a id="a-users-page"></a><a id="the-users-page"></a>[The users page](people.md#a-users-page)
 - <a id="a-add-person"></a><a id="adding-a-person"></a>[Adding a person](people.md#a-add-person)
@@ -39,7 +39,7 @@ Now on [People](people.md) and [Changing people's accounts](editing-people.md):
 - <a id="a-find-account"></a><a id="finding-an-existing-account"></a>[Finding an existing account](people.md#a-find-account)
 - <a id="a-mass-import"></a><a id="adding-many-people"></a>[Adding many people](people.md#a-mass-import)
 - <a id="a-add-from-contest"></a><a id="adding-people-from-another-of-your-contests"></a>[Adding people from another of your contests](people.md#a-add-from-contest)
-- <a id="a-edit-person"></a><a id="changing-a-person"></a>[Changing a person](editing-people.md#a-edit-person)
+- <a id="a-edit-person"></a><a id="changing-a-person"></a>[Changing a person's account](editing-people.md#a-edit-person)
   - <a id="a-wiki-account-taken"></a><a id="a-wiki-account-another-account-has"></a>[A wiki account another account has](editing-people.md#a-wiki-account-taken)
 - <a id="a-account-changes"></a><a id="account-changes"></a>[Account changes](editing-people.md#a-account-changes)
 - <a id="a-duplicates"></a><a id="possible-duplicate-accounts"></a>[Possible duplicate accounts](editing-people.md#a-duplicates)
@@ -48,7 +48,7 @@ Now on [People](people.md) and [Changing people's accounts](editing-people.md):
 <a id="a-invitations"></a>
 ## Invitations
 
-Now on [Invitations](invitations.md):
+Now on [Inviting people](invitations.md):
 
 - <a id="a-invitation-email"></a><a id="the-invitation-email"></a>[The invitation email](invitations.md#a-invitation-email)
 - <a id="a-pending"></a><a id="the-invitations-list"></a>[The invitations list](invitations.md#a-pending)
@@ -61,14 +61,14 @@ Now on [Invitations](invitations.md):
 Now on [Signing in](signing-in.md):
 
 - <a id="a-password"></a><a id="password"></a>[Password](signing-in.md#a-password)
-- <a id="a-wikimedia-google"></a><a id="a-passwords"></a><a id="passwords-setting-another-persons"></a>[Passwords: setting another person's](signing-in.md#a-passwords)
-- <a id="a-sessions"></a><a id="sessions"></a>[Sessions](signing-in.md#a-sessions)
+- <a id="a-wikimedia-google"></a><a id="a-passwords"></a><a id="passwords-setting-another-persons"></a>[Setting another person's password](signing-in.md#a-passwords)
+- <a id="a-sessions"></a><a id="sessions"></a>[How long a session lasts](signing-in.md#a-sessions)
 - <a id="a-api-tokens"></a><a id="api-tokens"></a>[API tokens](signing-in.md#a-api-tokens)
 
 <a id="a-contest"></a>
 ## The contest
 
-Now on [The contest](contest.md):
+Now on [Contests and series](contest.md):
 
 - <a id="a-contest-settings"></a><a id="contest-settings"></a>[Contest settings](contest.md#a-contest-settings)
 - <a id="a-series"></a><a id="series"></a>[Series](contest.md#a-series)
