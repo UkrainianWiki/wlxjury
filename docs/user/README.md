@@ -67,13 +67,13 @@ guide](juror-guide.md).
 
 ### For admins
 
-- [People](people.md): the users page, adding people one by one, from a list or from another
+- [The contest's people](people.md): the users page, adding people one by one, from a list or from another
   contest.
 - [Changing people's accounts](editing-people.md): changing a person, the account changes, possible
   duplicate accounts and joining two accounts.
-- [Invitations](invitations.md): the invitation email, the invitations list, links to share, the
+- [Inviting people](invitations.md): the invitation email, the invitations list, links to share, the
   greeting.
-- [The contest](contest.md): contest settings, series and series admins, several admins.
+- [Contests and series](contest.md): contest settings, series and series admins, several admins.
 - [Running the judging](rounds.md): a contest's rounds, the kinds of rounds, the life of a round,
   the rounds list, starting and stopping, what jurors see.
 - [Creating and changing a round](round-create.md): the round form, the distribution of files,

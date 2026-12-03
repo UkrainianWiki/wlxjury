@@ -110,7 +110,7 @@ period; the last day can't be before the first. **Save upload period** saves the
 A round uses the period only when its [Upload dates](round-files.md#a-upload-dates) are set to
 **Use contest upload dates**, and takes it when the round is saved. Changing the period or the
 timezone later doesn't change a saved round: a new round, or re-applying a round's filters while it
-is held in review, takes the new values. Contests created before this setting have no period.
+is waiting for review, takes the new values. Contests created before this setting have no period.
 
 <a id="a-image-cache"></a>
 ## The local image cache

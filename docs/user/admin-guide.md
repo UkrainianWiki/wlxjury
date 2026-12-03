@@ -25,13 +25,13 @@ single-page guide opens its entry here.
 On [Accounts and roles](accounts.md):
 
 - <a id="a-one-account"></a><a id="one-account-per-person"></a>[One account per person](accounts.md#a-one-account)
-- <a id="a-roles"></a><a id="roles"></a>[Roles](accounts.md#a-roles)
+- <a id="a-roles"></a><a id="roles"></a>[Roles in a contest](accounts.md#a-roles)
 - <a id="a-current-contest"></a><a id="the-current-contest"></a>[The current contest](accounts.md#a-current-contest)
 
 <a id="a-users"></a>
 ## People
 
-On [People](people.md) and [Changing people's accounts](editing-people.md):
+On [The contest's people](people.md) and [Changing people's accounts](editing-people.md):
 
 - <a id="a-users-page"></a><a id="the-users-page"></a>[The users page](people.md#a-users-page)
 - <a id="a-add-person"></a><a id="adding-a-person"></a>[Adding a person](people.md#a-add-person)
@@ -39,7 +39,7 @@ On [People](people.md) and [Changing people's accounts](editing-people.md):
 - <a id="a-find-account"></a><a id="finding-an-existing-account"></a>[Finding an existing account](people.md#a-find-account)
 - <a id="a-mass-import"></a><a id="adding-many-people"></a>[Adding many people](people.md#a-mass-import)
 - <a id="a-add-from-contest"></a><a id="adding-people-from-another-of-your-contests"></a>[Adding people from another of your contests](people.md#a-add-from-contest)
-- <a id="a-edit-person"></a><a id="changing-a-person"></a>[Changing a person](editing-people.md#a-edit-person)
+- <a id="a-edit-person"></a><a id="changing-a-person"></a>[Changing a person's account](editing-people.md#a-edit-person)
   - <a id="a-wiki-account-taken"></a><a id="a-wiki-account-another-account-has"></a>[A wiki account another account has](editing-people.md#a-wiki-account-taken)
 - <a id="a-account-changes"></a><a id="account-changes"></a>[Account changes](editing-people.md#a-account-changes)
 - <a id="a-duplicates"></a><a id="possible-duplicate-accounts"></a>[Possible duplicate accounts](editing-people.md#a-duplicates)
@@ -48,7 +48,7 @@ On [People](people.md) and [Changing people's accounts](editing-people.md):
 <a id="a-invitations"></a>
 ## Invitations
 
-On [Invitations](invitations.md):
+On [Inviting people](invitations.md):
 
 - <a id="a-invitation-email"></a><a id="the-invitation-email"></a>[The invitation email](invitations.md#a-invitation-email)
 - <a id="a-pending"></a><a id="the-invitations-list"></a>[The invitations list](invitations.md#a-pending)
@@ -61,14 +61,14 @@ On [Invitations](invitations.md):
 On [Signing in](signing-in.md):
 
 - <a id="a-password"></a><a id="password"></a>[Password](signing-in.md#a-password)
-- <a id="a-wikimedia-google"></a><a id="a-passwords"></a><a id="passwords-setting-another-persons"></a>[Passwords: setting another person's](signing-in.md#a-passwords)
-- <a id="a-sessions"></a><a id="sessions"></a>[Sessions](signing-in.md#a-sessions)
+- <a id="a-wikimedia-google"></a><a id="a-passwords"></a><a id="passwords-setting-another-persons"></a>[Setting another person's password](signing-in.md#a-passwords)
+- <a id="a-sessions"></a><a id="sessions"></a>[How long a session lasts](signing-in.md#a-sessions)
 - <a id="a-api-tokens"></a><a id="api-tokens"></a>[API tokens](signing-in.md#a-api-tokens)
 
 <a id="a-contest"></a>
 ## The contest
 
-On [The contest](contest.md):
+On [Contests and series](contest.md):
 
 - <a id="a-contest-settings"></a><a id="contest-settings"></a>[Contest settings](contest.md#a-contest-settings)
 - <a id="a-series"></a><a id="series"></a>[Series](contest.md#a-series)
@@ -99,8 +99,10 @@ Their sections:
 - <a id="a-rounds-list"></a><a id="the-rounds-list"></a>[The rounds list](rounds.md#a-rounds-list)
 - <a id="o-round-info"></a>[A round's info page](rounds.md#o-round-info)
 - <a id="a-create-round"></a><a id="creating-a-round"></a>[Creating a round](round-create.md#a-create-round)
-- <a id="a-choose-files"></a><a id="choosing-the-rounds-files"></a>[Choosing the round's files](round-files.md#a-choose-files)
-  - <a id="a-leave-out-rounds"></a>[Example: the files of the previous round that didn't pass into round X](round-files.md#a-leave-out-rounds)
+- <a id="a-choose-files"></a><a id="choosing-the-rounds-files"></a>[Choosing the file source](round-files.md#a-choose-files)
+- <a id="a-round-filters"></a>[Narrowing the files with filters](round-files.md#a-round-filters)
+- <a id="a-upload-dates"></a>[Taking files by upload date](round-files.md#a-upload-dates)
+- <a id="a-leave-out-rounds"></a>[Example: leaving out the files of another round](round-files.md#a-leave-out-rounds)
 - <a id="a-top-files"></a>[The top files (the cut)](round-files.md#a-top-files)
 - <a id="a-rejection-filter"></a><a id="the-rejection-filter"></a>[The rejection filter](round-files.md#a-rejection-filter)
 - <a id="a-add-files"></a><a id="adding-files-by-name"></a>[Adding files by name](round-files.md#a-add-files)

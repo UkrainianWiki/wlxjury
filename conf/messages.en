@@ -230,7 +230,7 @@ comments.report.others.other = {0} other comments on this file
 comments.report.empty.commenter.round = No file in this list has a comment by {0} written in this round.
 comments.report.empty.commenter.contest = No file in this list has a comment by {0} in this contest.
 
-media.type = Media Type
+media.type = Media type
 files = Files
 images = Images
 image = Image

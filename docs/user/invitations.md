@@ -1,31 +1,41 @@
 <a id="a-invitations"></a>
-# Invitations
+# Inviting people
 
-If the email doesn't arrive, create a [link to share](#a-share-link) and pass it on yourself.
+How invitations work, how to see and resend them, how to share a link yourself, and the contest's
+greeting. If the email doesn't arrive, create a [link to share](#a-share-link) and pass it on
+yourself.
 
 <a id="a-invitation-email"></a>
 ## The invitation email
 
-A new member gets an email, **Invitation to the … jury**, with a link that is valid for a few
-days. When the contest uses its own **greeting message**, the email is **Welcome to … jury**
-instead, with the greeting's text and the link, see [The greeting](#a-greeting). The person opens the link, chooses a password on the page **Set your
-password**, and is signed in. The email address is their login. The role applies once the
-invitation is accepted. See [Accepting your invitation](signing-in.md#j-invitation).
+A new member gets an email, **Invitation to the … jury**, with a link that is valid for 7 days.
+When the contest uses its own greeting message, the email is **Welcome to … jury** instead, with
+the greeting's text and the link (see [The greeting](#a-greeting)).
+
+The person opens the link, chooses a password on the page **Set your password**, and is signed
+in. The email address is their login. The role applies once the invitation is accepted. See
+[Accepting your invitation](signing-in.md#j-invitation).
 
 <a id="a-pending"></a>
 ## The invitations list
 
-Under the users table, **Invitations** lists each person's latest invitation into the contest,
-if it is still live or is from the last 30 days: the **Email**, the **Role**, how it was **Sent**
-(**By email** or **Link to share**) and its **Status** (**active**, **used**, **expired** or
-**revoked**, with the time). So you can see whether the person got it. For a live one:
+Under the users table, **Invitations** lists each person's latest invitation into the contest, if
+it is still active or is from the last 30 days. It shows:
+
+- the **Email** and the **Role**;
+- how it was **Sent**: **By email** or **Link to share**;
+- its **Status**: **active**, **used**, **expired** or **revoked**, with the time, so you can see
+  whether the person got it.
+
+For an active invitation:
 
 - **Send the invitation again** mails a new link;
-- **Create a link to share** makes a link to pass on yourself, see [Sharing a
-  link](#a-share-link), where you may;
+- **Create a link to share** makes a link to pass on yourself, if you may (see [Sharing a
+  link](#a-share-link));
 - **Cancel** cancels it: the link stops working.
 
-A person whose link expired asks you to send it again.
+If a person's link expired, send it again with **Send the invitation again**, the envelope button
+next to the person in the users table.
 
 <img src="images/admin-invitations.png" alt="The list of invitations, with a link to share and its status" width="1280">
 
@@ -35,39 +45,49 @@ A person whose link expired asks you to send it again.
 When an email doesn't arrive, or you prefer to pass the link on yourself, you can create a link
 to set a password and give it to the person directly, for example in a message.
 
-**Where.** For an invitation not yet accepted, press **Create a link to share** on the users page
-(in the list **Invitations**, or next to the person). For a reset of a password,
-open the person's edit page and press **Create a link to share**.
+<a id="a-share-link-where"></a>
+### Where to create a link
 
-**Who can create one.**
+For an invitation not yet accepted, press **Create a link to share** on the users page (in the
+list **Invitations**, or next to the person). To reset a password, open the person's edit page
+and press **Create a link to share**.
+
+<a id="a-share-link-who"></a>
+### Who can create a link
 
 - **Root**, for any account.
-- **A contest admin**, in their contest: for a member or a person invited into it, and for a
-  reset only for an active member. The account must not be root or the admin themselves, must
-  have only the roles **Juror** or **Organizer**, and every contest it belongs to, has worked in
-  or is invited into must be a contest the admin administers.
+- **A contest admin**, in their contest, if all of these hold:
+  - the account is a member or a person invited into the contest; for a reset, an active member;
+  - the account is not root or the admin themselves, and has only the roles **Juror** or
+    **Organizer**;
+  - every contest the account belongs to, has worked in or is invited into is a contest the admin
+    administers.
 
 A person who has no email can get a link only if they have a wiki account no other account has
 (it is their login), and only while Wikimedia sign-in is not set up for the tool. Once it is set
 up, they sign in with Wikimedia instead, the page says so, and a link already shared with them
 stops working. A person with neither an email nor a wiki account of their own can't get a link.
 
-**How it works.**
+<a id="a-share-link-how"></a>
+### How a shared link works
 
-- The link is **single-use**: it works once, for the account it was made for. It expires like a
+- The link is single-use: it works once, for the account it was made for. It expires like a
   mailed one, and the page shows **Expires**.
-- It is **shown once**, on the page **A link to set the password**, with a **Copy** button.
+- It is shown once, on the page **A link to set the password**, with a **Copy** button.
   Reloading or resubmitting that page creates a new link and the one you copied stops working. If
   you lose a link, create another.
-- Creating a link makes the account's earlier unused links of the same kind stop working, the
-  mailed ones too. So an account has one active link at a time.
-- The status of each link is shown as **active**, **used**, **expired** or **revoked**, with
-  whether it was sent **By email** or is a **Link to share**: in the invitations list, and on
-  the person's edit page.
-- Mailing the invitation or the reset stays available.
+- Creating a link cancels the account's earlier unused links of the same kind, mailed ones too,
+  so an account has one active link at a time.
+- The invitations list and the person's edit page show each link's status (**active**, **used**,
+  **expired** or **revoked**) and whether it was sent **By email** or is a **Link to share**.
+- You can still mail the invitation or the reset link.
 
-**What using the link does.** The person chooses a password and is signed in. For a reset, it
-signs out every other session of the account, and the old password works until the link is used.
+<a id="a-share-link-use"></a>
+### What using the link does
+
+The person chooses a password and is signed in. For a reset, it signs out every other session of
+the account, and the old password works until the link is used.
+
 A shared link doesn't prove that the person owns the email, because anyone who has it could use
 it. So using it **marks the email and the wiki account unverified**: if another contest then adds
 the person, they get an invitation by email first. Accepting a mailed link verifies the address
