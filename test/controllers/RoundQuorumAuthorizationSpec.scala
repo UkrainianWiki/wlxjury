@@ -13,6 +13,7 @@ import services.TestRoundServices
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** Changing a round's jurors per file ([[RoundQuorumController]], R5, docs/plans/2026-11-30-round-quorum.md §5)
   * through the router (jobs run inline): the preview for the round's contest's admins, organizers (figures only, no
@@ -147,6 +148,34 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
   }
 
   "the jurors per file page's texts" should {
+
+    "say first what the change does, then one table of jurors per file, with no second table (2026-12-02)" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        // 4 files, 3 jurors, 2 per file, nothing rated
+        val lowerHtml = contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(1))))
+        val lower = Jsoup.parse(lowerHtml)
+        val raise = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(3)))))
+        val all = Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), page(r, Some(0)))))
+        def summary(d: org.jsoup.nodes.Document) = d.select("#round-quorum-summary > li").asScala.map(_.id).toSeq
+        val (summaryAt, tableAt) = (lowerHtml.indexOf("id=\"round-quorum-summary\""), lowerHtml.indexOf("id=\"round-quorum-files\""))
+        (lower.getElementById("round-quorum-now").text ===
+          "The round has 3 jurors; 3 of them can get files now (active in the round and in the contest's jury). Each file now goes to 2 jurors.") and
+          (summary(lower) === Seq("added", "removed", "votes", "at").map("round-quorum-summary-" + _)) and
+          (lower.getElementById("round-quorum-summary-removed").text ===
+            "4 unrated tasks are removed, from jurors who have not voted on those files.") and
+          (lower.getElementById("round-quorum-summary-at").text === "After the change, 4 files have 1 juror.") and
+          (summaryAt must be_>(0)) and (tableAt must be_>(summaryAt)) and
+          (lower.select("#round-quorum-files thead th").asScala.map(_.text).toSeq === Seq("Jurors per file", "Files now", "Files after")) and
+          (lower.select("#round-quorum-files tbody tr").asScala.map(_.attr("data-jurors")).toSeq === Seq("1", "2")) and
+          (lower.getElementById("round-quorum-files-caption").text must contain("those who voted on it and those with an unrated task")) and
+          (lower.select("#round-quorum-above-table, #round-quorum-above").size === 0) and
+          (raise.getElementById("round-quorum-summary-added").text must startWith("4 tasks are added")) and
+          (raise.getElementById("round-quorum-summary-at").text === "After the change, 4 files have 3 jurors.") and
+          (summary(all).last === "round-quorum-summary-all")
+      }
+    }
 
     "word the number, the stale hint and paused jurors' tasks, the Reassign hint only on a running round (F35–F37)" in {
       testDbApp { app =>

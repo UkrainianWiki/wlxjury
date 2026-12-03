@@ -11,9 +11,9 @@
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* Changing a running or a stopped round's jurors per file (RoundQuorumController, docs/plans/2026-11-30-round-quorum.md
-   §4): the round's N and its eligible jurors; a GET form choosing the new N (0: every file to all jurors, else up to
-   the eligible jurors); what the change does, computed on request (files by jurors before and after, tasks added and
-   removed, files above or short of N, files set aside, paused and former jurors' open tasks, the rounds created from this one,
+   §4): the round's jurors, those who can take files, and its N; a GET form choosing the new N (0: every file to all
+   jurors, else up to the eligible jurors); what the change does, computed on request (in words first: tasks added and
+   removed, votes kept, files at, above or short of N; then the files by jurors before and after, files set aside, paused and former jurors' open tasks, the rounds created from this one,
    the effect on the scores per rule, the round's own highlighted), or why it can't be done now; and for the
    contest's admins the confirm form, a POST with the CSRF token, the N shown before and chosen, the jury and the
    plan's outcome as shown (checked again under the round's lock: changed, the page again), sent once
@@ -48,8 +48,8 @@
                 <div class="alert alert-info" role="status">@Messages("round.paused.staff")</div>
             }
 
-            <p id="round-quorum-now" data-distribution="@round.distribution" data-eligible="@p.eligible.size">
-                @Messages("round.quorum.now", round.distribution) @Messages("round.quorum.eligible", p.eligible.size)
+            <p id="round-quorum-now" data-distribution="@round.distribution" data-jurors="@p.jurors" data-eligible="@p.eligible.size">
+                @Messages("round.quorum.jurors", p.jurors, p.eligible.size) @Messages("round.quorum.now", round.distribution)
             </p>
 
             <form method="get" action="@routes.RoundQuorumController.page(round.getId, None)" id="round-quorum-choose" class="mb-3">
@@ -74,9 +74,20 @@
                     @for(plan <- p.plan) {
                     <div id="round-quorum-figures" data-added="@plan.added" data-removed="@plan.removed"
                          data-above="@plan.aboveFiles" data-short="@plan.shortFiles" data-uneven="@plan.uneven">
+                        @* what the change does, in words first (views.QuorumSummary): tasks added and removed, votes
+                           kept, then the files afterwards; the table after it. Files above N keep only their votes, so
+                           the table's "after" column above N already shows them by votes kept: no second table *@
+                        <h2 class="h5" id="round-quorum-summary-heading">@Messages("round.quorum.summary")</h2>
+                        <ul id="round-quorum-summary" aria-labelledby="round-quorum-summary-heading">
+                            @for(line <- views.QuorumSummary.lines(plan)) {
+                                <li id="round-quorum-summary-@line.id">@views.QuorumSummary.text(line)</li>
+                            }
+                        </ul>
+
                         <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-quorum-files-caption">
                             <table class="table table-sm w-auto" id="round-quorum-files">
-                                <caption id="round-quorum-files-caption" class="caption-top">@Messages("round.quorum.files.caption")</caption>
+                                <caption id="round-quorum-files-caption" class="caption-top">@Messages("round.quorum.files.caption")
+                                    <span class="d-block small text-body-secondary">@Messages("round.quorum.files.caption.note")</span></caption>
                                 <thead><tr>
                                     <th scope="col">@Messages("round.quorum.files.jurors")</th>
                                     <th scope="col" class="text-end">@Messages("round.quorum.files.now")</th>
@@ -85,36 +96,13 @@
                                 <tbody>
                                 @for(k <- (plan.before.keySet ++ plan.after.keySet).toSeq.sorted) {
                                     <tr data-jurors="@k"><th scope="row">@k</th>
-                                        <td class="text-end">@plan.before.getOrElse(k, 0L)</td>
-                                        <td class="text-end">@plan.after.getOrElse(k, 0L)</td></tr>
+                                        <td class="text-end">@views.Count.format(plan.before.getOrElse(k, 0L))</td>
+                                        <td class="text-end">@views.Count.format(plan.after.getOrElse(k, 0L))</td></tr>
                                 }
                                 </tbody>
                             </table>
                         </div>
 
-                        <p id="round-quorum-tasks">@Messages("round.quorum.tasks", plan.added, plan.removed, plan.removedDeparted)</p>
-
-                        @if(plan.aboveFiles > 0) {
-                            <p id="round-quorum-above">@Messages("round.quorum.above", plan.aboveFiles, plan.to)</p>
-                            <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-quorum-above-caption">
-                                <table class="table table-sm w-auto" id="round-quorum-above-table">
-                                    <caption id="round-quorum-above-caption" class="caption-top">@Messages("round.quorum.above.caption")</caption>
-                                    <thead><tr>
-                                        <th scope="col">@Messages("round.quorum.above.votes")</th>
-                                        <th scope="col" class="text-end">@Messages("files")</th>
-                                    </tr></thead>
-                                    <tbody>
-                                    @for((k, n) <- plan.above.toSeq.sortBy(_._1)) {
-                                        <tr data-kept="@k"><th scope="row">@k</th><td class="text-end">@n</td></tr>
-                                    }
-                                    </tbody>
-                                </table>
-                            </div>
-                        }
-                        @if(plan.shortFiles > 0) {
-                            <p id="round-quorum-short" data-jurors="@plan.shortBy(RoundQuorum.Reason.Jurors)" data-author="@plan.shortBy(RoundQuorum.Reason.Author)">
-                                @Messages("round.quorum.short", plan.shortFiles, plan.to, plan.shortBy(RoundQuorum.Reason.Jurors), plan.shortBy(RoundQuorum.Reason.Author))</p>
-                        }
                         @if(p.aside > 0) {
                             <p class="text-muted" id="round-quorum-aside">@Messages("round.quorum.aside", p.aside)</p>
                         }

@@ -198,25 +198,34 @@ one. Opened directly, the page says why there is nothing to do.
 A running or a stopped round's number of jurors per file can change. Under the jurors' table of the
 [statistics page](statistics.md#o-statistics), the line **Jurors per file: N** has **Change…**; so
 has the round form, under its locked **Jurors per file**, and the round's info page. It opens, in
-the same tab, a page with the round's number
-now and how many of its jurors can take new files (active in the round, with an active jury
-membership of the contest). Choose the new number (or **All jurors**) and **Preview
-the change**: nothing changes until you confirm. If you change the number after showing the
+the same tab, a page with the round's jurors, how many of them can take new files now (active in
+the round and in the contest's jury), and the round's number now. Choose the new number (or
+**All jurors**) and **Preview the change**: nothing changes until you confirm. If you change the number after showing the
 figures, the confirm button is greyed out until you show them again.
 
 An admin who is also a juror of a running round sees only their own votes in it, so they get no
 **Change…**: the line says that another admin, or root, changes its jurors per file.
 
-The page shows:
+The page first says, under **What the change does**, in plain words:
 
-- the round's files by their number of jurors, now and after the change;
-- how many tasks are added and how many removed (and how many of those removed are paused or
-  former jurors');
-- files that keep more jurors than the new number, by their votes: **votes already given are never
-  removed**, so a file rated by more jurors than the new number keeps all of them;
-- files that can't reach the new number, and why: too few jurors who could take them (they wait
-  for a juror), or only their author, a juror of the round, could take them (**no juror is given
-  their own file**, also in rounds that keep conflicts of interest);
+- how many tasks are added (files go to more of the jurors who can take files, never to their
+  author) and how many unrated tasks are removed (from jurors who haven't voted on those files; how
+  many of them were paused or former jurors'), or that nothing changes for the jurors;
+- that **votes already given are never removed**;
+- how the files end up: how many have the new number of jurors; how many keep more, because all
+  their jurors have voted on them (a file rated by more jurors than the new number keeps all of
+  them); and how many can't reach the new number, and why: too few jurors who could take them (they
+  wait for a juror), or only their author, a juror of the round, could take them (**no juror is
+  given their own file**, also in rounds that keep conflicts of interest). To every juror, it says
+  that each file goes to every juror who can take files, except its author.
+
+For example, lowering a round where every file went to all 13 jurors and every file already has 8 to
+13 votes to 1 juror per file adds no task and removes no vote: it only takes the unrated tasks away
+from the jurors who hadn't voted on those files, and the files keep their 8 to 13 jurors.
+
+Then a table counts the round's files by their number of jurors (a file's jurors: those who voted on
+it and those with an unrated task of it), now and after the change. Below it the page shows:
+
 - files set aside (deleted on Commons or disqualified): they stay as they are;
 - open tasks of paused jurors and of former jurors (no longer active jury members of the contest):
   a lower number removes their unrated tasks first; the remaining ones stay with them and count
