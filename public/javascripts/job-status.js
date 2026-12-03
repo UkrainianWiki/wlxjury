@@ -12,11 +12,32 @@
  * pollJobStatus(el)  – the fetch/poll loop for one element; shows the Retry button of a
  *                      failed job and the Cancel button of an active or failed one, and
  *                      reloads the page when a job finishes (data-reload-on-done), so its
- *                      results (image counts, the round's state) show. On 401 or 403
+ *                      results (image counts, the round's state) show; a page rendered by a
+ *                      POST (a refused form) is opened at its GET URL instead
+ *                      (data-reload-url, reloadTarget), never posted again; a page that
+ *                      names where to go when the job is done goes there instead
+ *                      (data-done-url, doneTarget: a round's distribute, to its statistics);
+ *                      a failed or cancelled job stays on the page. On 401 or 403
  *                      (signed out, or no access to the job) it stops and shows the
  *                      element's data-denied-text; on other failures it retries, slower.
+ * reloadTarget(el)   – pure: the element's data-reload-url if it is a path of this site
+ *                      ("/…", not "//…"), else null (a plain reload).
+ * doneTarget(el)     – pure: the element's data-done-url if it is a path of this site, else
+ *                      reloadTarget(el).
  * initJobStatuses()  – starts pollJobStatus for every .job-status element.
  */
+
+function localPath(url) {
+    return typeof url === "string" && url.charAt(0) === "/" && url.charAt(1) !== "/" && url.charAt(1) !== "\\" ? url : null;
+}
+
+function reloadTarget(el) {
+    return localPath(el.getAttribute("data-reload-url"));
+}
+
+function doneTarget(el) {
+    return localPath(el.getAttribute("data-done-url")) || reloadTarget(el);
+}
 
 function formatCount(n) {
     return Number(n).toLocaleString("en-US");
@@ -101,7 +122,13 @@ function isActiveJob(p) {
 function pollJobStatus(el, options) {
     var opts = options || {};
     var interval = opts.interval || 3000;
-    var reload = opts.reload || function () { window.location.reload(); };
+    // a page a POST rendered: its GET URL, the history entry replaced (a reload would post the form again);
+    // a page that names where to go when the job is done: there (doneTarget)
+    var reload = opts.reload || function () {
+        var target = doneTarget(el);
+        if (target) window.location.replace(target);
+        else window.location.reload();
+    };
     var wasActive = el.getAttribute("data-status") === "queued" || el.getAttribute("data-status") === "running";
     // the partial shows a label (the job's title, or the page's name for it) above the text
     var labelled = el.getAttribute("data-labelled") === "true";
@@ -172,6 +199,8 @@ if (typeof module !== "undefined") {
         formatJobProgress: formatJobProgress,
         formatJobCounts: formatJobCounts,
         pollJobStatus: pollJobStatus,
+        reloadTarget: reloadTarget,
+        doneTarget: doneTarget,
         initJobStatuses: initJobStatuses
     };
 }

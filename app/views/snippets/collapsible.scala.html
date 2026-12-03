@@ -2,12 +2,16 @@
 @* A collapsible card (the round form's sections): the whole header is the toggle for Bootstrap's
    collapse, with a chevron before the title, pointing right while closed and down while open
    (main.css, .wlx-disclosure), so a closed section doesn't read as a plain heading. Bootstrap
-   keeps aria-expanded and `collapsed` in step when the section is opened or closed. *@
+   keeps aria-expanded and `collapsed` in step when the section is opened or closed. The title's link is as wide
+   as its text, so the help icon follows the title (the maintainer, 2026-12-02: it sat at the header's far end);
+   the rest of the header is a second, mouse-only toggle (hidden from screen readers, out of the tab order: the
+   title's link is the control), so the whole header still opens and closes the section. *@
 <div class="card mb-3">
     <div class="card-header wlx-card-toggle-header" id="@headingId">
         <h2 class="h6 mb-0 d-flex align-items-center">
             <a role="button" class="wlx-disclosure wlx-card-toggle@if(!open) { collapsed}" data-bs-toggle="collapse" href="#@collapsibleId" aria-expanded="@open" aria-controls="@collapsibleId"><i class="bi bi-chevron-right wlx-disclosure-icon" aria-hidden="true"></i>@Messages(titleKey)</a>
             @for(key <- helpTopic) {@helpLink(key)}
+            <span class="wlx-card-toggle-rest" data-bs-toggle="collapse" data-bs-target="#@collapsibleId" aria-hidden="true"></span>
         </h2>
     </div>
 

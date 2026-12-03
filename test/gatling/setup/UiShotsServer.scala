@@ -82,9 +82,9 @@ object UiShotsServer {
     if (sys.props.get("ui.images").contains("docs"))
       sql"UPDATE users SET email_verified_at = NOW() WHERE id = $jurorId".update()
     // and the binary round has a conflict of interest: its last file is by Juror 12 (its author
-    // that juror's wiki account), so that its statistics page's "Conflicts of interest of this
-    // round" stays a link with a count (with none, roundstat-counts.js makes it plain text) and
-    // the conflicts page the organizer guide shows next lists the file. In this run's container
+    // that juror's wiki account), so that its statistics page's "Disqualified files and conflicts
+    // of interest" stays a link with a count (with none, roundstat-counts.js makes it plain text)
+    // and the Disqualified files page the organizer guide shows next lists the file. In this run's container
     // only; the browser tests' rounds have no conflicts
     if (sys.props.get("ui.images").contains("docs")) {
       val (coiEmail, coiAccount) = ("juror12@gatling.test", "Juror 12")
@@ -97,7 +97,7 @@ object UiShotsServer {
     }
     // the rated round's directions for jurors, coordinator note and informational deadline (V119): the
     // browser tests' pages of it (the accessibility tour's large view, large-side.spec.js's organizer
-    // view, the galleries) render their section. Not for the guides' screenshots, which show the
+    // view, the galleries) have its Directions button and dialog. Not for the guides' screenshots, which show the
     // rounds as before
     if (!sys.props.get("ui.images").contains("docs"))
       db.scalikejdbc.Round.setDetails(f.roundRatingId,

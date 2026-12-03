@@ -22,6 +22,7 @@ class GalleryController @Inject() (
     galleryService: GalleryService,
     cc: ControllerComponents,
     blocking: BlockingExecutionContext,
+    votes: modules.VoteExecutionContext,
     config: Configuration = Configuration.empty
 ) extends Secured(cc)
     with I18nSupport {
@@ -186,16 +187,23 @@ class GalleryController @Inject() (
         viewAsRefused(user, round, refusal, json = false)
       case _ =>
         view.fold[Result](NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))) { view =>
-          ContestJuryJdbc.findById(round.contestId).fold[Result](
-            NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
-          ) { contest =>
-            val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
-            at.fold(
-              page => galleryOf(user, list, page, rounds, contest).withCookies(RoundList.remembered(list, user, sessionSecure).toSeq: _*),
-              // the page with the file, or where it would be if the filter now leaves it out
-              pageId => Redirect(list.position(pageId).fold(list.pageUrl(1))(p =>
-                list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
-            )
+          // a round not yet distributed has no votes: its gallery, by rate and file list would only be empty, so a
+          // request of one (an old bookmark, a typed URL) goes to its files, Round files, for those who may open that
+          // page (the maintainer, 2026-12-02); nobody may see more than before (its jurors don't get here: refusal)
+          RoundReviewController.filesPageFor(user, round, view).filterNot(_ => Secured.isScriptRequest(request)) match {
+            case Some(files) => Redirect(files, SEE_OTHER)
+            case None =>
+              ContestJuryJdbc.findById(round.contestId).fold[Result](
+                NotFound(views.html.errorPage(Some(user), "error.title", "error.contest.not.found"))
+              ) { contest =>
+                val list = RoundList.of(round, user, asUserId, region, view).withCountsRead(countsRead)
+                at.fold(
+                  page => galleryOf(user, list, page, rounds, contest).withCookies(RoundList.remembered(list, user, sessionSecure).toSeq: _*),
+                  // the page with the file, or where it would be if the filter now leaves it out
+                  pageId => Redirect(list.position(pageId).fold(list.pageUrl(1))(p =>
+                    list.pageUrl(Pager.pageOf(p, list.pageSize)) + RoundList.fileFragment(pageId)))
+                )
+              }
           }
         }
     }
@@ -345,7 +353,8 @@ class GalleryController @Inject() (
     * without an account (`user_id` 0). One query per author on the page.
     */
   private def jurorGalleries(comments: Seq[org.intracer.wmua.Comment], rounds: Seq[Round]): Set[(Long, Long)] = {
-    val visible = rounds.flatMap(_.id).toSet
+    // not a round not yet distributed: its galleries are empty (the maintainer, 2026-12-02)
+    val visible = rounds.filterNot(_.distributing).flatMap(_.id).toSet
     comments.filter(c => c.userId > 0 && visible.contains(c.roundId))
       .groupMap(_.userId)(_.roundId).toSeq
       .flatMap { case (userId, roundIds) => User.roundsJuredIn(userId, roundIds.distinct).map(_ -> userId) }
@@ -481,13 +490,15 @@ class GalleryController @Inject() (
     // a tile's vote, sent by script: JSON answers (401, 403 with the denial's reference, 409,
     // 400 for a rate the round doesn't take, a criteria round's vote without its criterion or
     // another round's with one) that the gallery explains (vote-errors.js). It changes only the
-    // juror's own selection of the file in the round (VoteJdbc.rate), or its rate of a criterion
-    // (CriteriaRate.updateRate, as the large view's: the stars of a round of one criterion,
+    // juror's own selection of the file in the round (VoteJdbc.rateIfOpen), or its rate of a criterion
+    // (CriteriaRate.rateCriterionIfOpen, as the large view's: the stars of a round of one criterion,
     // TileStars): a file not assigned to them, or a criterion the round hasn't, changes nothing
     // and is a 404. Only a
     // juror of the round's contest votes (Secured.VotePermission): an organizer, admin or root
-    // without that role is a 403.
-    withAuthJson(Secured.VotePermission(roundId)) { user => implicit request =>
+    // without that role is a 403. On the votes' own dispatcher (modules.VoteExecutionContext): the vote's gate may wait
+    // (Round.VoteGateWaitSeconds at most) for a structural writer of the round, never holding the default
+    // dispatcher's threads nor the blocking one's (galleries, form saves).
+    withAuthJsonOn(votes)(Secured.VotePermission(roundId)) { user => implicit request =>
     val round = Round.findById(roundId)
     // Votes only in a round open to its jurors: not in a stopped round, a previous round
     // frozen while a distribution reads its votes, or a round still being distributed; and only
@@ -501,31 +512,31 @@ class GalleryController @Inject() (
     // its criteria (only a round of one criterion has stars on its files, which rate it)
     else if (!round.exists(r => r.acceptsRate(select) && r.hasCriteria == criteria.isDefined))
       BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
-    else if (!criteria.fold(VoteJdbc.rate(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select) > 0) {
-        criterion => VoteJdbc.findBy(pageId, user.getId, roundId).exists(v => CriteriaRate.updateRate(v.getId, criterion, select))
-      })
-      NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
-    else
-      Ok("success")
+    else {
+      // the vote checks the round again in its own transaction, share-locked (the airtight pause, Round.voteGate):
+      // a job's freeze that came after the checks above refuses it here, never lets it land in a frozen round
+      val voted: Either[Round.VoteGate, Boolean] = criteria match {
+        case None => VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select).map(_ > 0)
+        case Some(criterion) =>
+          VoteJdbc.findBy(pageId, user.getId, roundId).fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
+            CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, select).map(_.isDefined))
+      }
+      voted match {
+        // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
+        case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+        case Left(_)                                           => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+        // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
+        // above, not "not found"
+        case Right(false) if RoundUser.isStopped(roundId, user.getId) =>
+          Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+        case Right(false) => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
+        case Right(true)  => Ok("success")
+      }
+    }
   }
 
   /** CSV rows as a download, sent as they are read ([[Csv.rateRows]]). */
-  def csvStream(lines: Source[Seq[String], _], filename: String): Result = {
-    val source = lines.map(line => ByteString(Csv.writeRow(line)))
-    Result(
-      ResponseHeader(
-        OK,
-        Map(
-          "Content-Disposition" -> ("attachment; filename=\"" + filename + ".csv\"")
-        )
-      ),
-      HttpEntity.Streamed(
-        source,
-        None,
-        Some(ContentTypes.`text/csv(UTF-8)`.value)
-      )
-    )
-  }
+  def csvStream(lines: Source[Seq[String], _], filename: String): Result = Csv.download(lines, filename)
 
   /** The thumbnails of the contest's or the round's files, as absolute URLs for wget or a
     * script: those served by this server's proxy under `host` (`wlxjury.host`), the files

@@ -133,19 +133,100 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
       }
     }
 
+    "go back to the page that opened it, with the filter: the round form by default for its admin, the statistics for its organizer [D1, 2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        def back(email: String, query: String = "") = {
+          val doc = org.jsoup.Jsoup.parse(contentAsString(get(app, email, page(r) + query)))
+          Option(doc.getElementById("coi-round-back")).map(a => a.attr("href") -> a.text)
+        }
+        val form = s"/admin/rounds/edit?id=$r&contestId=$contestId"
+        val adminDoc = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", page(r) + "?from=info&status=active")))
+        // a disqualify keeps them (the form's hidden fields) on its way back to the page
+        val dq = post(app, Some("admin@example.com"), disqualify(r), (both ++ Seq("from" -> "info", "status" -> "active")): _*)
+        (back("admin@example.com") must beSome(form -> "Back to the round form")) and
+          (back("organizer@example.com") must beSome(s"/roundstat/$r" -> "Back to the round's statistics")) and
+          (back("admin@example.com", "?from=stat&status=active") must beSome(s"/roundstat/$r?status=active" -> "Back to the round's statistics")) and
+          (back("admin@example.com", "?from=info&order=newest") must beSome(s"/admin/rounds/$r/info?order=newest" -> "Back to Round info")) and
+          (back("admin@example.com", "?from=rounds&status=active") must beSome(s"/admin/rounds?contestId=$contestId&status=active" -> "Back to Rounds")) and
+          (back("admin@example.com", "?from=review") must beSome(s"/admin/rounds/$r/review" -> "Back to Round files")) and
+          // an organizer can't open the form: the statistics instead
+          (back("organizer@example.com", "?from=form") must beSome(s"/roundstat/$r" -> "Back to the round's statistics")) and
+          // only those names, never a URL
+          (back("admin@example.com", "?from=%2F%2Fevil.example") must beSome(form -> "Back to the round form")) and
+          (adminDoc.select("#coi-disqualify input[name=from]").attr("value") === "info") and
+          (adminDoc.select("#coi-disqualify input[name=status]").attr("value") === "active") and
+          (redirectLocation(dq) must beSome(s"${page(r)}?from=info&status=active"))
+      }
+    }
+
     "be linked from the round's statistics for its organizer and admin, never for a juror" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val stat = s"/roundstat/${round.getId}"
-        val link = s"""id="round-conflicts-link"><a href="${page(round.getId)}""""
+        // its way back is the statistics (RoundOrigin, round flow plan D1)
+        val link = s"""id="round-conflicts-link"><a href="${page(round.getId)}?from=stat""""
         (contentAsString(get(app, "organizer@example.com", stat)) must contain(link)) and
           (contentAsString(get(app, "admin@example.com", stat)) must contain(link)) and
           (contentAsString(get(app, "juror@example.com", stat)) must not(contain(page(round.getId))))
       }
     }
+
+    "be named Disqualified files, its conflicts of interest a section (#coi) that the links about them open [2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        def doc(path: String, flash: (String, String)*) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, path).withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withFlash(flash: _*).withCSRFToken).get))
+        val conflicts = doc(page(r))
+        val stat = doc(s"/roundstat/$r")
+        val review = doc(s"/admin/rounds/$r/review")
+        val rounds = doc(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
+        (conflicts.title must contain("Disqualified files")) and
+          (conflicts.select("h1").text must startWith("Round “R”: disqualified files")) and
+          (conflicts.select("h2#coi").text === "Conflicts of interest in the round") and
+          // the statistics' link names both, and opens the page at its top
+          (stat.select("#round-conflicts-link a").text === "Disqualified files and conflicts of interest") and
+          (stat.select("#round-conflicts-link a").attr("href") === s"${page(r)}?from=stat") and
+          // the review page's count of conflicts of interest opens their section
+          (review.select("#round-review-conflicts a").attr("href") === s"${page(r)}?from=review#coi") and
+          // the Rounds page's flash after "Leave out conflicts of interest" on an open round: where to disqualify them
+          (rounds.select("#flash-coi-round").text === "Disqualified files and conflicts of interest") and
+          (rounds.select("#flash-coi-round").attr("href") must endWith("#coi"))
+      }
+    }
   }
 
   "disqualifying and requalifying [A-10]" should {
+
+    "say of a file disqualified for another reason that it is or isn't a conflict now, never \"no longer\" [2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        // left out by a change of the round's files (R4's apply, "disqualify" for voted files), not a conflict
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
+        }
+        val now = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", page(r))))
+          .select("tr[data-dq=3] td").last().text
+        (now must not(contain("No longer"))) and (now must beOneOf("—") or startWith("A conflict of interest: ")) and (now must not(contain("Not a conflict")))
+      }
+    }
+
+    "be linked from Round files' Disqualified tab, which says why there, and from no other tab [2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
+        }
+        def tab(status: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/review?status=$status")))
+        (tab("dq").select("#round-review-dq-why a").attr("href") must startWith(s"/admin/rounds/$r/conflicts?from=review")) and
+          (tab("in").select("#round-review-dq-why").size === 0)
+      }
+    }
 
     "work for its contest's admin and root, in the round's contest, with the reason shown" in {
       testDbApp { app =>
@@ -263,6 +344,28 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
           (draft.select("#coi-round-setup .wlx-round-start-state").attr("data-state") === "incomplete") and
           (draft.select("#coi-round-setup .wlx-round-start-state").text === "Not started – its creation didn't finish") and
           (draftHtml must not(contain("is open to its jurors")))
+      }
+    }
+
+    "be refused while a change of its files or jurors per file is half applied (Q2), saying so, nothing written" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        status(post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1")) === SEE_OTHER
+        // a source edit failed after saving its change: its Retry would undo a requalify or a disqualify
+        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${services.distribution.RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
+            ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""},
+            '{"phase": "remove", "committed": true}')""".update())
+        // each awaited before the next is sent
+        val more = post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "2")
+        val moreCode = status(more)
+        val back = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
+        val backCode = status(back)
+        (moreCode === SEE_OTHER) and (backCode === SEE_OTHER) and
+          forall(Seq(more, back))(res => (redirectLocation(res) must beSome(page(r))) and
+            (flash(res).get("error") must beSome(contain("is half applied")))) and
+          (disqualified(round) === Seq(1L)) and (voted(round) === Set(2L, 3L))
       }
     }
 

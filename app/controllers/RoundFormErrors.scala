@@ -45,6 +45,7 @@ object RoundFormErrors {
     case "round.source.list.required"                     => Some("sourceFileList")
     case "round.source.list.too.long" | "round.source.list.unused" => Some("sourceFileList")
     case "round.source.all.category"                      => Some("sourceMode")
+    case EditRound.CommonsCategoryRequiredKey             => Some("source")
     case "round.source.previous.unused"                   => Some("previousRound")
     case k if Criterion.ErrorKeys(k)                      => Some("criteria")
     case k if ExcludeRoundsKeys(k)                        => Some("excludeRounds")
@@ -52,12 +53,16 @@ object RoundFormErrors {
   }
 
   /** Place errors on the visible fields, including submissions of the old rejection fields. */
-  def placed[T](form: Form[T]): Form[T] =
-    form.copy(errors = form.errors.map(e => fieldOf(e).fold(e)(field => e.copy(key = field))))
+  def placed[T](form: Form[T]): Form[T] = {
+    // an older client's `rates` shown in the vote type and the box (RatingChoice), its errors at the vote type
+    val shown = RatingChoice.withLegacyFields(form)
+    shown.copy(errors = shown.errors.map(e => fieldOf(e).fold(e)(field => e.copy(key = field))))
+  }
 
   private def fieldOf(error: FormError): Option[String] = error.key match {
     case ""                            => fieldOfKey(FormRefusal.messageKey(error))
     case "rejectedMode" | "rejectedBy"  => Some("rejectionFilter")
+    case RatingChoice.LegacyField      => Some(RatingChoice.VoteTypeField)
     case key                           => Some(key)
   }
 
@@ -102,10 +107,14 @@ object RoundFormErrors {
     case "sourceMode"        => Some("round.source.heading")
     case "sourceFileList"    => Some("round.source.list.input")
     case "distribution"      => Some("file.distribution")
-    case "rates"             => Some("rating.type")
+    // the vote type and a rating's highest rate (RatingChoice); an older client's `rates`, at the vote type
+    case "voteType" | "rates" => Some("round.vote.type")
+    case "maxRate"           => Some("round.max.rate")
     case "averageRule"       => Some("round.average.rule")
     case "worstMark"         => Some("round.worst.mark")
     case "criteria"          => Some("criteria")
+    // "Yes, add them" under "Also add these files to the contest's files" (V123, the workflow review's Q9)
+    case "listToContestConfirmed" | "categoryToContestConfirmed" | "extrasToContestConfirmed" => Some("round.to.contest")
     case _                   => None
   }
 
@@ -118,6 +127,7 @@ object RoundFormErrors {
     case "worstMark"                          => Some("round-worst-mark")
     // the threshold has no field of its own: it is the cut control's (round/edit/topN)
     case "minAvgRate"                         => Some("topImages_field")
+    case "rates"                              => Some("voteType_field")
     case f if labelKeyKnown(f)                => Some(f + "_field")
     case _                                    => None
   }
@@ -127,12 +137,20 @@ object RoundFormErrors {
 
   /** Which of the form's fields the page shows ([[onPage]]): the previous rounds' fields only
     * when the contest has rounds, the regions' with regions, the nomination with nominations, the
-    * criteria and the worst mark unless the round is an existing unrated one.
+    * criteria and the worst mark unless the round is an existing unrated one; none of step 3's settings (the texts for
+    * the jurors, the rating, the jurors per file: [[StepThree]]) while the round is being set up (`setup`: they are on
+    * its jurors form, the setup steps plan D1, D2; an older page may still post them).
     */
-  final case class Shown(rounds: Boolean, regions: Boolean, nominations: Boolean, unrated: Boolean)
+  final case class Shown(rounds: Boolean, regions: Boolean, nominations: Boolean, unrated: Boolean,
+      setup: Boolean = false)
+
+  /** The round form's fields that a round being set up sets on its jurors form, step 3 (the setup steps plan D1). */
+  val StepThree: Set[String] = Set("directions", "coordinatorNote", "deadline", "voteType", "rates", "maxRate",
+    "averageRule", "worstMark", "criteria", "distribution")
 
   /** Whether the page has the field's element to link to (a crafted post may name another). */
   def onPage(field: String, form: Form[_], shown: Shown): Boolean = base(field) match {
+    case f if shown.setup && StepThree(f) => false
     case "previousRound" | "minJurors" | "rejectionFilter" | "minAvgRate" | "excludeRounds" => shown.rounds
     // the top N's row is on the page with the previous rounds' fields (round/edit/topN)
     case "topImages" => shown.rounds

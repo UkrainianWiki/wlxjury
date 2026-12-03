@@ -110,3 +110,22 @@ rated round with the worst mark, -1 is the worst mark.
 
 The file is named **WLXJury_Round_** with the round's name. Cells that start with a character
 that a spreadsheet would read as a formula are changed so that they don't run as one.
+
+<a id="o-round-entries"></a>
+## The round's files as CSV
+
+A round's review page has **Download the round's files (CSV)**, for the contest's admins and
+organizers. It has a row for each file in the round, also those deleted on Commons and those
+disqualified, and no votes: **filename** and **file_id** (the file's name and its Commons page id,
+which stays the same when a file is renamed), **title**, **status** (`in`, `deleted`, `dq`),
+**added_how** (`fill` by the round's source and filters, `list` from a pasted list, `new_files` by
+Distribute new files, `manual`, `repair`, `legacy` from before this was recorded), **added_by_job** and
+**added_at_utc**, the round's source (**source_version** and **source_mode**; empty if not recorded),
+for a file list the file's **list_line** and **list_status** there, and a disqualification's
+**dq_reason** and **dq_at_utc**. Times are in UTC.
+
+The file can be uploaded as another round's [file list](round-files.md#a-file-list-csv): its filename and
+file_id columns are read, and only the files with status `in` are taken. The others (`dq`, `deleted`) are
+listed in the new round's line report as not taken, with their status in the exported round; the file
+itself keeps every file of the round. Cells that start with a character that a spreadsheet
+would read as a formula, or with `'`, get a `'` in front, which an upload removes again.

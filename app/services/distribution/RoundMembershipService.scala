@@ -30,13 +30,17 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     * `keep` whatever is given.
     *
     * @param voted [[RoundMembershipHandler.Voted]]: what happens to the voted files that leave
+    * @param alsoToContest the round's "Also add these files to the contest's files" (V123, the workflow review's Q7a)
+    *              as the apply form posts it, saved with the change (on only for a File list or a Commons category
+    *              source); None: kept as it is
     */
-  def applySourceEdit(user: User, roundId: Long, previewJobId: Long, voted: Option[String], reason: String): Outcome = {
+  def applySourceEdit(user: User, roundId: Long, previewJobId: Long, voted: Option[String], reason: String,
+      alsoToContest: Option[Boolean] = None): Outcome = {
     val text = Option(reason).map(_.trim).getOrElse("")
     if (text.isEmpty || text.length > ReasonMaxLength) return Refused(ReasonKey)
     if (voted.exists(v => !Voted.All.contains(v))) return Refused(VotedChoiceKey)
     try {
-      val (job, summary) = WriteTx.write { implicit session => queue(user, roundId, previewJobId, voted, text) }
+      val (job, summary) = WriteTx.write { implicit session => queue(user, roundId, previewJobId, voted, text, alsoToContest) }
       // ids and counts only: never the reason
       logger.info(s"round_membership_queued roundId=$roundId jobId=${job.id} previewJobId=$previewJobId " +
         s"accountId=${user.getId} $summary")
@@ -63,38 +67,68 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     try {
       val job = WriteTx.write { implicit session =>
         def refuse(key: String, args: Seq[String] = Nil): Nothing = throw RefusedBy(Refused(key, args))
-        val job = JobJdbc.lock(jobId).filter(RoundMembershipHandler.abandonOffered).getOrElse(refuse(AbandonNotKey))
-        val st = RoundMembershipHandler.stateOf(job)
-        val roundId = RoundMembershipHandler.roundIdOf(job)
-        Round.lock((st.frozen :+ roundId).distinct.sorted)
-        val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey))
-        // a last resort whatever a Retry would find: a failure that repeats (its final check, a step that crashes,
-        // a job given up after its attempts)
-        if (!RoundMembershipHandler.lastResort(job) && RoundMembershipHandler.retryPossible(job, round))
-          refuse(AbandonRetryKey, Seq(round.number.toString))
-        // nothing frozen, normally: its failure released the rounds
-        Round.release(st.frozen, close = false)
-        // the versions its Done would have pruned (round, then `round_source`)
-        RoundSourceSnapshot.retain(roundId)
-        val extra = play.api.libs.json.JsObject(Seq("job" -> play.api.libs.json.JsNumber(job.id),
-          "abandoned" -> play.api.libs.json.JsBoolean(true), "left" -> play.api.libs.json.JsNumber(st.counts.left)))
-        RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundFiltersReapplied,
-          RoundChanges.Path.SourceEditAbandoned, extra = extra, comment = Some(text))(())
-        JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
-          Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
+        val job = JobJdbc.lock(jobId).filter(RoundJobGate.abandonOffered).getOrElse(refuse(AbandonNotKey))
+        if (job.kind != Kind) abandonQuorum(user, job, text)(session, refuse)
+        else {
+          val st = RoundMembershipHandler.stateOf(job)
+          val roundId = RoundMembershipHandler.roundIdOf(job)
+          Round.lock((st.frozen :+ roundId).distinct.sorted)
+          val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey))
+          // a last resort whatever a Retry would find: a failure that repeats (its final check, a step that crashes,
+          // a job given up after its attempts)
+          if (!RoundMembershipHandler.lastResort(job) && RoundMembershipHandler.retryPossible(job, round))
+            refuse(AbandonRetryKey, Seq(round.number.toString))
+          // nothing frozen, normally: its failure released the rounds
+          Round.release(st.frozen, close = false)
+          // the versions its Done would have pruned (round, then `round_source`)
+          RoundSourceSnapshot.retain(roundId)
+          val extra = play.api.libs.json.JsObject(Seq("job" -> play.api.libs.json.JsNumber(job.id),
+            "abandoned" -> play.api.libs.json.JsBoolean(true), "left" -> play.api.libs.json.JsNumber(st.counts.left)))
+          RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundFiltersReapplied,
+            RoundChanges.Path.SourceEditAbandoned, extra = extra, comment = Some(text))(())
+          // the lists only its "remove" read trimmed to their counts, as at Done: an abandoned job never runs again
+          JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
+            Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id, removals = Removals(count = st.removals.count),
+              unvotedAtCommit = Removals(count = st.unvotedAtCommit.count),
+              recheck = st.recheck.copy(ranked = Nil, rankedPlain = Nil, rankedNoCoi = None, rankedUnknownPass = None))),
+            JobScheduler.progressOf(job), job.error)
+        }
         job
       }
-      jobs.handler(Kind).foreach(_.forget(jobId))
-      logger.info(s"round_membership_abandoned roundId=${RoundMembershipHandler.roundIdOf(job)} jobId=$jobId " +
-        s"accountId=${user.getId}")
+      jobs.handler(job.kind).foreach(_.forget(jobId))
+      val what = if (job.kind == Kind) "round_membership_abandoned" else "round_quorum_abandoned"
+      logger.info(s"$what roundId=${job.subjectId.getOrElse(0L)} jobId=$jobId accountId=${user.getId}")
       Started(JobJdbc.findById(jobId).getOrElse(job))
     } catch {
       case RefusedBy(outcome) => outcome
     }
   }
 
-  private def queue(user: User, roundId: Long, previewJobId: Long, voted: Option[String], reason: String)(implicit
-      session: DBSession): (Job, String) = {
+  /** [[abandon]] of a quorum change (R5, docs/plans/2026-11-30-round-quorum.md §3): refused while its Retry is
+    * possible ([[RoundRebalanceHandler.quorumRetryPossible]]) unless its failure would repeat
+    * ([[RoundRebalanceHandler.quorumLastResort]], the source edit's rule); else Cancelled with
+    * `abandonedBy`, and a change log entry (path `quorum_abandoned`, the reason its comment): the new N stays saved,
+    * the tasks as the job left them. Lock order: `job` (held), the round, `contest_change`.
+    */
+  private def abandonQuorum(user: User, job: Job, text: String)(implicit session: DBSession,
+      refuse: (String, Seq[String]) => Nothing): Unit = {
+    val st = RoundRebalanceHandler.quorumStateOf(job)
+    val roundId = RoundRebalanceHandler.roundIdOf(job)
+    Round.lock((st.frozen :+ roundId).distinct.sorted)
+    val round = Round.findById(roundId).getOrElse(refuse(AbandonNotKey, Nil))
+    // the source edit's last-resort rule ([[RoundRebalanceHandler.quorumLastResort]])
+    if (!RoundRebalanceHandler.quorumLastResort(job) && RoundRebalanceHandler.quorumRetryPossible(job, round))
+      refuse(RoundQuorum.AbandonRetryKey, Seq(round.number.toString))
+    Round.release(st.frozen, close = false)
+    val extra = Json.obj("job" -> job.id, "abandoned" -> true, "added" -> st.added, "removed" -> st.removed)
+    RoundChanges.logged(roundId, user.id, db.scalikejdbc.ContestChangeJdbc.RoundChanged, RoundChanges.Path.QuorumAbandoned,
+      extra = extra, comment = Some(text))(())
+    JobJdbc.update(job.id, services.jobs.JobStatus.Cancelled,
+      Json.toJsObject(st.copy(frozen = Nil, abandonedBy = user.id)), JobScheduler.progressOf(job), job.error)
+  }
+
+  private def queue(user: User, roundId: Long, previewJobId: Long, voted: Option[String], reason: String,
+      alsoToContest: Option[Boolean])(implicit session: DBSession): (Job, String) = {
     def refuse(key: String, args: Seq[String] = Nil): Nothing = throw RefusedBy(Refused(key, args))
     val round = Round.findById(roundId).getOrElse(refuse(PreviewKey))
     val pv = JobJdbc.findById(previewJobId).filter(_.subjectId.contains(roundId)).getOrElse(refuse(PreviewKey))
@@ -107,7 +141,7 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
     val fresh = Round.findById(roundId).getOrElse(refuse(PreviewKey))
     val preview = JobJdbc.findById(previewJobId).getOrElse(refuse(PreviewKey))
     // its latest source edit failed after saving its change: that one is retried first
-    RoundMembershipHandler.halfApplied(roundId).foreach(_ => refuse(HalfAppliedKey, Seq(fresh.number.toString)))
+    RoundJobGate.halfApplied(roundId).foreach(j => refuse(RoundJobGate.keyOf(j), Seq(fresh.number.toString)))
     RoundMembershipHandler.refusal(fresh, preview, SourcePreview.proposedOf(preview, fresh), stale = true)
       .foreach(e => refuse(e.key, e.args))
     val st = SourcePreview.stateOf(preview)
@@ -119,6 +153,11 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       catch { case _: IllegalArgumentException => refuse(JuryKey, Seq(fresh.number.toString)) }
     // no voted removal: nothing to disqualify, whatever was posted
     val choice = if (votedRemovals == 0) Voted.Keep else voted.getOrElse(Voted.Keep)
+    // "Also add these files to the contest's files" (V123) as saved with the change: on only for the proposed source a
+    // File list or a Commons category; turned on now, the follow-up's search links the round's files already in it
+    val toContest = alsoToContest.map(_ && SourcePreview.sourceModeOf(preview).exists(RoundSourceSnapshot.Checked))
+    val toContestParams = toContest.fold(Json.obj())(on => Json.obj(AlsoToContestParam -> on,
+      AlsoToContestOnParam -> (on && !fresh.alsoToContest)))
     val job = jobs.enqueue(NewJob(
       kind = Kind,
       contestId = Some(fresh.contestId),
@@ -126,7 +165,7 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       subjectId = Some(roundId),
       dedupeKey = Some(RoundDistributionHandler.dedupeKey(roundId)),
       params = Json.obj("roundId" -> roundId, "previewJobId" -> previewJobId, "action" -> Action.SourceEdit,
-        "voted" -> choice, "reason" -> reason),
+        "voted" -> choice, "reason" -> reason) ++ toContestParams,
       state = Json.toJsObject(MembershipState()),
       progress = Progress(unit = Some("images")),
       createdBy = user.id
@@ -135,7 +174,8 @@ class RoundMembershipService @Inject() (jobs: JobScheduler) extends Logging {
       case Left(_)      => refuse(BusyKey, Seq(fresh.number.toString))
     }
     (job, s"before=${st.before} unvoted=${st.diff.count(SourcePreview.Category.Unvoted)} voted=$votedRemovals " +
-      s"votedChoice=$choice added=${st.diff.count(SourcePreview.Category.Added)}")
+      s"votedChoice=$choice added=${st.diff.count(SourcePreview.Category.Added)}" +
+      toContest.fold("")(on => s" alsoToContest=$on"))
   }
 }
 

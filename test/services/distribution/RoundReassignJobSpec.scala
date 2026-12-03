@@ -294,6 +294,41 @@ class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with
       (waiting must beSome(1L)) and (RoundReassign.waitingCount(Round.findById(r).get) must beSome(1L))
     }
 
+    "never give a receiver a file they authored (Q6): another receiver takes it, or it waits" in {
+      def authoredBy(juror: User, account: String, pages: Seq[Long]): Unit = {
+        sql"UPDATE users SET wiki_account = $account WHERE id = ${juror.getId}".update()
+        sql"UPDATE images SET author = ${CoiMembers.normalize(account)} WHERE page_id IN ($pages)".update()
+      }
+      // x's first two files are a's own, the third b's; ticked: a alone, then a and b
+      def run(both: Boolean) = {
+        SharedTestDb.truncateAll()
+        val (round, js, admin) = setUp(12, 1, jurors = 3)
+        val r = round.getId
+        val Seq(x, a, b) = js
+        val xs = rows(r, x.getId).map(_._1)
+        val (ofA, ofB) = (xs.take(2), xs.slice(2, 3))
+        authoredBy(a, "Juror_A", ofA)
+        authoredBy(b, "Juror_B", ofB)
+        implicit val (service, _) = inline(new Hooks(chunkRows = 100))
+        val to = (if (both) Seq(a, b) else Seq(a)).map(_.getId)
+        val preview = service.reassignPreview(round, x.getId, Some(to))
+        val job = queued(service.reassign(round, x.getId, admin, signature(round), to))
+        val waiting = RoundReassign.waitingSplit(Round.findById(r).get)
+        (preview.waiting, stateOf(job.id).waiting, rows(r, a.getId).map(_._1), rows(r, b.getId).map(_._1), ofA, ofB,
+          waiting, JobJdbc.findById(job.id).get.status, pairsUnique(r), RoundImageInvariants.violations(r).isEmpty)
+      }
+      val (pw1, w1, a1, _, ofA1, ofB1, split1, status1, unique1, clean1) = run(both = false)
+      val (pw2, w2, a2, b2, ofA2, ofB2, split2, status2, unique2, clean2) = run(both = true)
+      // a alone: their own two wait (b, active, could take them), b's goes to a
+      (status1 === JobStatus.Done) and (pw1 === 2L) and (w1 === 2L) and (a1.filter(ofA1.contains) must beEmpty) and
+        (a1 must containAllOf(ofB1)) and (split1 must beSome(RoundReassign.Waiting(2L, 0L))) and (unique1 must beTrue) and
+        (clean1 must beTrue) and
+        // a and b: each one's own file goes to the other, nothing waits
+        (status2 === JobStatus.Done) and (pw2 === 0L) and (w2 === 0L) and (a2.filter(ofA2.contains) must beEmpty) and
+        (b2.filter(ofB2.contains) must beEmpty) and (b2 must containAllOf(ofA2)) and (a2 must containAllOf(ofB2)) and
+        (split2 must beSome(RoundReassign.Waiting(0L, 0L))) and (unique2 must beTrue) and (clean2 must beTrue)
+    }
+
     "give their unrated rows set aside to receivers, so a restore or requalify brings the file to the receiver" in {
       val (round, js, admin) = setUp(10, 1, jurors = 3)
       val r = round.getId
@@ -363,6 +398,63 @@ class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with
         (rows(r, a.getId) === aBefore) and (roundUser(r, x.getId) must beSome(false)) and
         (RoundReassign.waitingCount(Round.findById(r).get) must beNone) and
         (roundFiles(r).forall(_._2 == "in") must beTrue) and (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "leave with the juror a file no other active juror has (Q6: its author wasn't given it), in vote and aside" in {
+      val (round, js, admin) = setUp(6, 0, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      // a authored files 2 and 3 and lacks them (an added juror isn't given their own files); b is paused, so of the
+      // active jurors only x has them; file 3 is deleted on Commons, its rows set aside
+      sql"UPDATE users SET wiki_account = 'Juror_A' WHERE id = ${a.getId}".update()
+      sql"UPDATE images SET author = 'Juror A' WHERE page_id IN (2, 3)".update()
+      DB.localTx { implicit autoSession =>
+        RoundWrites.lock(Seq(r))
+        sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN (2, 3)".update()
+        ImageJdbc.moveVotesAsideInRound(r, Seq(3L))
+        sql"UPDATE images SET deleted_at = NOW() WHERE page_id = 3".update()
+        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 3".update()
+        RoundImageJdbc.syncPairs(Seq(r -> 2L))
+      }
+      sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = ${b.getId}".update()
+      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      val preview = service.reassignPreview(round, x.getId)
+      val job = queued(service.reassign(round, x.getId, admin, signature(round), Nil))
+      val st = stateOf(job.id)
+      (JobJdbc.findById(job.id).get.status === JobStatus.Done) and (preview.refusal must beNone) and
+        (preview.kept === 2L) and (st.kept === 2L) and (st.removed === 4L) and (st.asideRemoved === 0L) and
+        (rows(r, x.getId).map(_._1) === Seq(2L)) and (asideRows(r, x.getId) === Seq(3L)) and
+        // x's and the paused b's tasks of file 2 stay
+        (perPage(r).get(2L) must beSome(2)) and (roundUser(r, x.getId) must beSome(false)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "pass the aside rows it keeps: three set aside, the two lowest ids kept, two a window, the job ends" in {
+      val (round, js, admin) = setUp(6, 0, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      // files 1-3 deleted on Commons, their rows set aside; b paused
+      DB.localTx { implicit autoSession =>
+        RoundWrites.lock(Seq(r))
+        ImageJdbc.moveVotesAsideInRound(r, Seq(1L, 2L, 3L))
+        sql"UPDATE images SET deleted_at = NOW() WHERE page_id IN (1, 2, 3)".update()
+        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id IN (1, 2, 3)".update()
+      }
+      sql"UPDATE round_user SET active = FALSE WHERE round_id = $r AND user_id = ${b.getId}".update()
+      // the files of x's two lowest aside ids: a's own, a's rows of them gone (only x of the active jurors has them)
+      val xAside = sql"SELECT page_id FROM vote_aside WHERE round_id = $r AND jury_id = ${x.getId} ORDER BY id"
+        .map(_.long(1)).list()
+      val kept = xAside.take(2)
+      sql"UPDATE users SET wiki_account = 'Juror_A' WHERE id = ${a.getId}".update()
+      sql"UPDATE images SET author = 'Juror A' WHERE page_id IN ($kept)".update()
+      sql"DELETE FROM vote_aside WHERE round_id = $r AND jury_id = ${a.getId} AND page_id IN ($kept)".update()
+      implicit val (service, _) = inline(new Hooks(chunkRows = 2))
+      val job = queued(service.reassign(round, x.getId, admin, signature(round), Nil))
+      val st = stateOf(job.id)
+      (xAside.size === 3) and (JobJdbc.findById(job.id).get.status === JobStatus.Done) and
+        (st.kept === 2L) and (st.asideRemoved === 1L) and (st.removed === 3L) and
+        (asideRows(r, x.getId) === kept.sorted) and (rows(r, x.getId) must beEmpty) and
+        (RoundImageInvariants.violations(r) must beEmpty)
     }
   }
 
@@ -589,6 +681,74 @@ class RoundReassignJobSpec extends Specification with TestDb with BeforeAll with
   }
 
   private def waitingNow(r: Long): Long = RoundReassign.waitingCount(Round.findById(r).get).getOrElse(0L)
+
+  "a Stop saved while the reassign holds the round [F11]" should {
+
+    "be saved for the job's end: the reassign finishes, and the round ends stopped" in {
+      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      val xUnrated = unrated(r, Seq(x.getId)).getOrElse(x.getId, 0L)
+      val h = new Hooks(chunkRows = 2)
+      val outcomes = mutable.Buffer.empty[Round.StartStop]
+      // after the first move committed, the round held by the job: the Rounds page's Stop
+      h.afterStep = Some(RoundRebalanceHandler.Phase.Move -> (() => outcomes += Round.setActiveOutcome(r, active = false, admin.id)))
+      implicit val (service, _) = inline(h)
+      val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
+      val done = JobJdbc.findById(job.id).get
+      val st = RoundRebalanceHandler.reassignStateOf(done)
+      (done.status === JobStatus.Done) and (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and
+        (h.moves.get must be_>(1)) and (st.moved + st.waiting === xUnrated) and
+        (unrated(r, Seq(x.getId)).getOrElse(x.getId, 0L) === 0L) and (roundUser(r, x.getId) must beSome(false)) and
+        (flags(r) === (false -> 0)) and (Round.findById(r).flatMap(_.status) must beSome(Round.Status.Paused)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+  }
+
+  "a Stop while the reassign is queued or cancelled [F11]" should {
+
+    "keep a Stop saved while it holds the round when it is cancelled meanwhile, the round ending stopped" in {
+      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      val h = new Hooks(chunkRows = 2)
+      val outcomes = mutable.Buffer.empty[Round.StartStop]
+      implicit val (service, scheduler) = inline(h)
+      h.afterStep = Some(RoundRebalanceHandler.Phase.Move -> (() => {
+        outcomes += Round.setActiveOutcome(r, active = false, admin.id)
+        scheduler.cancel(sql"SELECT id FROM job WHERE kind = ${RoundRebalanceHandler.Kind}".map(_.long(1)).single().get)
+      }))
+      val job = queued(service.reassign(Round.findById(r).get, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
+      (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Cancelled)) and
+        (outcomes.toSeq === Seq(Round.StartStop.SavedForJob)) and (flags(r) === (false -> 0)) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "apply a Stop at once while it is queued, not yet holding the round: it is then refused as not running, and its Retry runs once started" in {
+      val (round, js, admin) = setUp(20, 1, jurors = 3)
+      val r = round.getId
+      val Seq(x, a, b) = js
+      val h = new Hooks(chunkRows = 10)
+      val outcomes = mutable.Buffer.empty[(Round.StartStop, (Boolean, Int))]
+      // queued, before its first step locks and freezes the round: the Rounds page's Stop, committed on its own
+      h.beforeStep = Some(RoundRebalanceHandler.Phase.Stop -> (() =>
+        outcomes += (Round.setActiveOutcome(r, active = false, admin.id) -> flags(r))))
+      implicit val (service, runner) = inline(h)
+      val job = queued(service.reassign(round, x.getId, admin, signature(round), Seq(a.getId, b.getId)))
+      val failed = JobJdbc.findById(job.id).get
+      val failedState = (roundUser(r, x.getId), flags(r))
+      require(Round.setActiveGuarded(r, active = true))
+      runner.retry(job.id)
+      val Seq((stopped, stoppedFlags)) = outcomes.toSeq
+      (stopped === Round.StartStop.Done) and (stoppedFlags === (false -> 0)) and
+        (failed.status === JobStatus.Failed) and
+        (failed.failure.map(_.key) must beSome(RoundRebalanceHandler.ReassignNotRunningKey)) and
+        // nothing changed by the refused job
+        (failedState === ((Some(true), (false, 0)))) and
+        (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and (roundUser(r, x.getId) must beSome(false)) and
+        (flags(r) === (true -> 0))
+    }
+  }
 
   "the round form's “Also give out the files waiting for a juror”" should {
 

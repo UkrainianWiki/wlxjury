@@ -1,0 +1,156 @@
+@import db.scalikejdbc.{Round, User}
+@import org.intracer.wmua.AverageRule
+@import services.distribution.RoundQuorum
+@(
+        user: User,
+        round: Round,
+        p: RoundQuorum.Preview,
+        mayChange: Boolean,
+        notice: Option[String],
+        paused: Boolean
+)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+
+@* Changing a running or a stopped round's jurors per file (RoundQuorumController, docs/plans/2026-11-30-round-quorum.md
+   §4): the round's jurors, those who can take files, and its N; a GET form choosing the new N (0: every file to all
+   jurors, else up to the eligible jurors); what the change does, computed on request (in words first: tasks added and
+   removed, votes kept, files at, above or short of N; then the files by jurors before and after, files set aside, paused and former jurors' open tasks, the rounds created from this one,
+   the effect on the scores per rule, the round's own highlighted), or why it can't be done now; and for the
+   contest's admins the confirm form, a POST with the CSRF token, the N shown before and chosen, the jury and the
+   plan's outcome as shown (checked again under the round's lock: changed, the page again), sent once
+   (submit-once.js). preview-confirm.js disables it while the select differs from the figures shown. Organizers see
+   the figures only. *@
+@import helper._
+@* the round runs (not stopped): its jurors' "Reassign files…" is offered (roundStatTable), and the job pauses it *@
+@running = @{ services.distribution.RoundRebalanceHandler.isRunning(round) }
+@* the page that opened this one (controllers.RoundOrigin: the round form, Round info; none, the statistics) and the
+   Rounds page's filter (round flow plan D1, D3): kept by the choose form (hidden fields) and the confirm form (in its
+   action: its own `from` is the N shown), and Back's target, where a change queued comes back with its message *@
+@back = @{ controllers.RoundOrigin.back(req) }
+@ownRule = @{ if (round.isBinary) "binary" else round.averageRule.param }
+@rule(key: String, text: String) = {
+    <li data-rule="@key" @if(ownRule == key || (key == "sum" && ownRule == "binary")) {class="fw-semibold" aria-current="true"}>@text
+        @if(ownRule == key || (key == "sum" && ownRule == "binary")) { <span class="badge text-bg-secondary">@Messages("round.quorum.scores.own")</span>}</li>
+}
+@scripts = {
+    <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
+    <script src="@routes.Assets.versioned("javascripts/preview-confirm.js")"></script>
+}
+@mainAdmin("round.quorum.title", user, user.getId, contestId = Some(round.contestId), head = scripts) {
+    <div class="row">
+        <div class="col-md-10">
+            <h1 class="h3">@Messages("round.quorum.title.of", views.RoundLabel.of(round))@snippets.helpLink("jurors-per-file")</h1>
+            <p>@Messages("round.quorum.help")</p>
+
+            @for(text <- notice) {
+                <div class="alert alert-warning" role="alert" id="round-quorum-notice">@text</div>
+            }
+            @if(paused) {
+                <div class="alert alert-info" role="status">@Messages("round.paused.staff")</div>
+            }
+
+            <p id="round-quorum-now" data-distribution="@round.distribution" data-jurors="@p.jurors" data-eligible="@p.eligible.size">
+                @Messages("round.quorum.jurors", p.jurors, p.eligible.size) @Messages("round.quorum.now", round.distribution)
+            </p>
+
+            <form method="get" action="@routes.RoundQuorumController.page(round.getId, None)" id="round-quorum-choose" class="mb-3">
+                @for((name, value) <- back.fields) {<input type="hidden" name="@name" value="@value">}
+                <label for="round-quorum-to" class="form-label">@Messages("round.quorum.to")</label>
+                <div class="d-flex flex-wrap gap-2 align-items-start">
+                    <select id="round-quorum-to" name="to" class="form-select w-auto">
+                        <option value="0" @if(p.to.contains(0)) {selected}>@Messages("each.file.to.all.jurors")</option>
+                        @for(n <- 1 to math.max(p.eligible.size, round.distribution)) {
+                            <option value="@n" @if(p.to.contains(n)) {selected}>@n</option>
+                        }
+                    </select>
+                    <button type="submit" class="btn btn-outline-secondary">@Messages("round.quorum.show")</button>
+                </div>
+            </form>
+
+            @p.refusal match {
+                case Some(error) => {
+                    <div class="alert alert-danger" role="alert" id="round-quorum-refused">@error.message</div>
+                }
+                case None => {
+                    @for(plan <- p.plan) {
+                    <div id="round-quorum-figures" data-added="@plan.added" data-removed="@plan.removed"
+                         data-above="@plan.aboveFiles" data-short="@plan.shortFiles" data-uneven="@plan.uneven">
+                        @* what the change does, in words first (views.QuorumSummary): tasks added and removed, votes
+                           kept, then the files afterwards; the table after it. Files above N keep only their votes, so
+                           the table's "after" column above N already shows them by votes kept: no second table *@
+                        <h2 class="h5" id="round-quorum-summary-heading">@Messages("round.quorum.summary")</h2>
+                        <ul id="round-quorum-summary" aria-labelledby="round-quorum-summary-heading">
+                            @for(line <- views.QuorumSummary.lines(plan)) {
+                                <li id="round-quorum-summary-@line.id">@views.QuorumSummary.text(line)</li>
+                            }
+                        </ul>
+
+                        <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-quorum-files-caption">
+                            <table class="table table-sm w-auto" id="round-quorum-files">
+                                <caption id="round-quorum-files-caption" class="caption-top">@Messages("round.quorum.files.caption")
+                                    <span class="d-block small text-body-secondary">@Messages("round.quorum.files.caption.note")</span></caption>
+                                <thead><tr>
+                                    <th scope="col">@Messages("round.quorum.files.jurors")</th>
+                                    <th scope="col" class="text-end">@Messages("round.quorum.files.now")</th>
+                                    <th scope="col" class="text-end">@Messages("round.quorum.files.after")</th>
+                                </tr></thead>
+                                <tbody>
+                                @for(k <- (plan.before.keySet ++ plan.after.keySet).toSeq.sorted) {
+                                    <tr data-jurors="@k"><th scope="row">@k</th>
+                                        <td class="text-end">@views.Count.format(plan.before.getOrElse(k, 0L))</td>
+                                        <td class="text-end">@views.Count.format(plan.after.getOrElse(k, 0L))</td></tr>
+                                }
+                                </tbody>
+                            </table>
+                        </div>
+
+                        @if(p.aside > 0) {
+                            <p class="text-muted" id="round-quorum-aside">@Messages("round.quorum.aside", p.aside)</p>
+                        }
+                        @* paused jurors' and former jurors' open tasks; the hint to reassign them only where "Reassign
+                           files…" is offered, on a running round (F35 of the workflow review) *@
+                        @if(plan.openDeparted > 0) {
+                            <p id="round-quorum-departed">@Messages("round.quorum.departed", plan.openDeparted)@if(mayChange && running) { <span id="round-quorum-departed-reassign">@Messages("round.quorum.departed.reassign")</span>}</p>
+                        }
+                        @if(p.next.nonEmpty) {
+                            <div class="alert alert-warning" role="note" id="round-quorum-next">@Messages("round.quorum.next", p.next.map(views.RoundLabel.of(_)).mkString(", "))</div>
+                        }
+
+                        <h2 class="h5">@Messages("round.quorum.scores")</h2>
+                        <ul id="round-quorum-scores">
+                            @rule(AverageRule.Rated.param, Messages("round.quorum.scores.rated"))
+                            @rule(AverageRule.Assigned.param, Messages("round.quorum.scores.assigned", plan.trimmedScored, plan.filledScored))
+                            @rule(AverageRule.Sum.param, Messages("round.quorum.scores.sum", plan.uneven))
+                            @if(plan.partlyKept > 0) {
+                                <li data-rule="partly">@Messages("round.quorum.scores.partly", plan.partlyKept)</li>
+                            }
+                        </ul>
+                        @* running: the job pauses it for its jurors; stopped: it stays stopped (as the add page) *@
+                        @if(running) {
+                            <p class="text-muted" id="round-quorum-pause">@Messages("round.juror.add.pause")</p>
+                        } else {
+                            <p class="text-muted" id="round-quorum-stopped">@Messages("round.juror.add.stopped.round", round.number)</p>
+                        }
+                    </div>
+                    @if(mayChange) {
+                        <p class="text-muted" id="round-quorum-stale" role="status" data-stale-text="@Messages("round.quorum.preview.stale", Messages("round.quorum.show"))"></p>
+                        @form(Call("POST", back.addTo(routes.RoundQuorumController.change(round.getId).url)), Symbol("id") -> "round-quorum-form",
+                            Symbol("data-submit-once") -> "true", Symbol("data-preview-form") -> "round-quorum-choose",
+                            Symbol("data-preview-hint") -> "round-quorum-stale") {
+                            @csrfField()
+                            <input type="hidden" name="from" value="@round.distribution">
+                            <input type="hidden" name="to" value="@plan.to">
+                            <input type="hidden" name="jury" value="@p.signature">
+                            <input type="hidden" name="outcome" value="@plan.outcome">
+                            <button type="submit" class="btn btn-primary">@Messages("round.quorum.confirm", plan.to)</button>
+                        }
+                    } else {
+                        <p class="text-muted" id="round-quorum-organizer">@Messages("round.quorum.organizer")</p>
+                    }
+                    }
+                }
+            }
+
+            <p class="mt-3"><a id="round-quorum-back" href="@back.url(round, controllers.RoundOrigin.Stat)">@Messages(back.key(controllers.RoundOrigin.Stat))</a></p>
+        </div>
+    </div>
+}

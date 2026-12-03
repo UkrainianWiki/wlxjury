@@ -1382,6 +1382,114 @@ class FlywayUpgradeSpec extends Specification with BeforeAll with AfterAll {
     }
   }
 
+  /** V122's rollback SQL after reopen (the script's last comment): the Commons category versions read as
+    * `category`, the mode check put back.
+    */
+  private val v122Rollback = Seq(
+    "UPDATE round_source SET mode = 'category' WHERE mode = 'commons_category'",
+    "ALTER TABLE round_source DROP CONSTRAINT IF EXISTS round_source_mode_chk, " +
+      "ADD CONSTRAINT round_source_mode_chk CHECK (BINARY mode IN ('all', 'category', 'previous', 'list'))",
+    "DELETE FROM flyway_schema_history WHERE version = '122'")
+
+  "V122's Commons category source mode" should {
+    "run after the migration before it, keep the sources, take the new mode and refuse others, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "122").last
+      emptyDb("fw_v122_prev")
+      flyway("fw_v122_prev", production.copy(target = Some(before))).migrate()
+      emptyDb("fw_v122")
+      flyway("fw_v122", production.copy(target = Some(before))).migrate().success must beTrue
+      Using.resource(connect("fw_v122"))(c => run(c, Seq(
+        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
+        "INSERT INTO round (id, number, contest_id, name) VALUES (1, 1, 1, 'R1')",
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (1, 1, 1, 7, 'list')")))
+      val refusedBefore = scala.util.Try(Using.resource(connect("fw_v122"))(c => run(c, Seq(
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')"))))
+      flyway("fw_v122", production.copy(target = Some("122"))).migrate().success must beTrue
+      val once = schema("fw_v122")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      def modes = Using.resource(connect("fw_v122"))(c => rows(c, "SELECT id, mode FROM round_source ORDER BY id")(rs =>
+        rs.getLong(1) -> rs.getString(2)))
+      Using.resource(connect("fw_v122"))(c => run(c, Seq(
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (2, 1, 1, 7, 'commons_category')")))
+      val stored = modes
+      val refusesOther = scala.util.Try(Using.resource(connect("fw_v122"))(c => run(c, Seq(
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode) VALUES (3, 1, 1, 7, 'Commons_category')"))))
+      (refusedBefore must beFailedTry) and (history("fw_v122").map(_.split(" \\| ")(1)) === upTo("122")) and
+        (stored === List(1L -> "list", 2L -> "commons_category")) and (refusesOther must beFailedTry) and
+        {
+          Using.resource(connect("fw_v122"))(c => run(c, statements("V122__Round_source_commons_category.sql")))
+          tablesOnly(schema("fw_v122")) === tablesOnly(once)
+        } and {
+          Using.resource(connect("fw_v122"))(c => run(c, v122Rollback))
+          (history("fw_v122").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (modes === List(1L -> "list", 2L -> "category")) and
+            (tablesOnly(schema("fw_v122")) === tablesOnly(schema("fw_v122_prev"))) and
+            (flyway("fw_v122", production.copy(target = Some("122"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v122")) === tablesOnly(once))
+        }
+    }
+  }
+
+  /** V123's rollback SQL after reopen (the script's last comment): the setting's column dropped. */
+  private val v123Rollback = Seq(
+    "ALTER TABLE round DROP COLUMN IF EXISTS also_to_contest",
+    "DELETE FROM flyway_schema_history WHERE version = '123'")
+
+  "V123's round setting \"Also add these files to the contest's files\"" should {
+    "run after the migration before it, turn it on for the list and Commons category rounds whose latest done fill had it, keep the rest off, rerun as a no-op, and roll back" in {
+      val before = versions.takeWhile(_ != "123").last
+      emptyDb("fw_v123_prev")
+      flyway("fw_v123_prev", production.copy(target = Some(before))).migrate()
+      emptyDb("fw_v123")
+      flyway("fw_v123", production.copy(target = Some(before))).migrate().success must beTrue
+      // the latest fill (mode 'fill') decides, done and with the choice, and the current applied source:
+      // 1: a list round whose fill had it (a distribute queued after, without it); 2: a Commons category round whose fill
+      // had it; 3: one whose fill had it while a list round, then changed to all contest files; 4: no source, no job;
+      // 5: a list round whose fill with it was superseded by a fill without; 6: a list round whose latest fill with it
+      // failed; 7: a list round whose fill had it, with a newer preview's proposed version (another mode) left out
+      def fill(id: Int, round: Int, status: String, ticked: Boolean, mode: String = "fill") = {
+        val params = play.api.libs.json.Json.obj("roundId" -> round, "mode" -> mode) ++
+          (if (ticked) play.api.libs.json.Json.obj("listToContest" -> true) else play.api.libs.json.Json.obj())
+        s"($id, 'round_distribution', '$status', 'round', $round, '${play.api.libs.json.Json.stringify(params)}', '{}')"
+      }
+      Using.resource(connect("fw_v123"))(c => run(c, Seq(
+        "INSERT INTO contest_jury (id, name, year, country) VALUES (1, 'WLE', 2026, 'Ukraine')",
+        "INSERT INTO round (id, number, contest_id, name, created_at) VALUES " +
+          (1 to 7).map(i => s"($i, $i, 1, 'R$i', '2020-01-02 03:04:05')").mkString(", "),
+        "INSERT INTO job (id, kind, status, subject_type, subject_id, params, state) VALUES " + Seq(
+          fill(1, 1, "done", ticked = true), fill(2, 1, "done", ticked = false, mode = "distribute"),
+          fill(3, 2, "done", ticked = true), fill(4, 3, "done", ticked = true),
+          fill(5, 5, "done", ticked = true), fill(6, 5, "done", ticked = false),
+          fill(7, 6, "done", ticked = false), fill(8, 6, "failed", ticked = true),
+          fill(9, 7, "done", ticked = true)).mkString(", "),
+        "INSERT INTO job (id, kind, status, params, state) VALUES (10, 'round_source_preview', 'done', '{}', '{}')",
+        "INSERT INTO round_source (id, round_id, contest_id, checked_by, mode, preview_job_id) VALUES " +
+          "(1, 1, 1, 7, 'list', NULL), (2, 2, 1, 7, 'commons_category', NULL), (3, 3, 1, 7, 'list', NULL), " +
+          "(4, 3, 1, 7, 'all', NULL), (5, 5, 1, 7, 'list', NULL), (6, 6, 1, 7, 'list', NULL), (7, 7, 1, 7, 'list', NULL), " +
+          "(8, 7, 1, 7, 'all', 10)")))
+      flyway("fw_v123", production.copy(target = Some("123"))).migrate().success must beTrue
+      val once = schema("fw_v123")
+      def tablesOnly(s: String) = s.split(";\n\n").filterNot(_.matches("(?s)^\\w+: \\d+ rows.*")).mkString(";\n\n")
+      def rounds = Using.resource(connect("fw_v123"))(c =>
+        rows(c, "SELECT id, also_to_contest, created_at FROM round ORDER BY id")(rs => (rs.getLong(1), rs.getInt(2), rs.getString(3))))
+      val migrated = rounds
+      (statements("V123__Round_also_to_contest.sql").count(_.contains("ALGORITHM=INSTANT, LOCK=NONE")) === 1) and
+        (history("fw_v123").map(_.split(" \\| ")(1)) === upTo("123")) and
+        (migrated.map(r => r._1 -> r._2) === List(1L -> 1, 2L -> 1, 3L -> 0, 4L -> 0, 5L -> 0, 6L -> 0, 7L -> 1)) and
+        (migrated.map(_._3).distinct === List("2020-01-02 03:04:05")) and
+        {
+          Using.resource(connect("fw_v123"))(c => run(c, statements("V123__Round_also_to_contest.sql")))
+          (tablesOnly(schema("fw_v123")) === tablesOnly(once)) and (rounds === migrated)
+        } and {
+          Using.resource(connect("fw_v123"))(c => run(c, v123Rollback))
+          (history("fw_v123").map(_.split(" \\| ")(1)) === upTo(before)) and
+            (tablesOnly(schema("fw_v123")) === tablesOnly(schema("fw_v123_prev"))) and
+            (flyway("fw_v123", production.copy(target = Some("123"))).migrate().success must beTrue) and
+            (tablesOnly(schema("fw_v123")) === tablesOnly(once))
+        }
+    }
+  }
+
   /** V96's rollback SQL after reopen (CHANGELOG, the account change log): the live unsent
     * invitations revoked first, since an older release would show one as mailed; the log dropped.
     */

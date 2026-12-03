@@ -387,6 +387,39 @@ class SourcePreviewSpec extends Specification with TestDb with BeforeAll with Be
 
   "the out-of-date signals" should {
 
+    "tell a vote since on a file the preview removes as having none; not one on a voted removal or a kept file" in {
+      val (contest, jurors) = setUp(8)
+      val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
+      VoteJdbc.rate(2L, jurors.head.getId, r, 1)
+      val job = previews.start(proposed(round(r), _.copy(minMpx = Some(1))), "all", Some(1L))
+        .asInstanceOf[SourcePreviewService.Started].job
+      def stale() = SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r))
+      val fresh = stale()
+      VoteJdbc.rate(2L, jurors(1).getId, r, -1) // another vote on the voted removal
+      VoteJdbc.rate(6L, jurors.head.getId, r, 1) // a kept file
+      val otherVotes = stale()
+      VoteJdbc.rate(3L, jurors.head.getId, r, 1) // an unvoted removal
+      (SourcePreview.stateOf(JobJdbc.findById(job.id).get).diff.ids(Category.Unvoted) === Seq(1L, 3L, 4L)) and
+        (fresh must beEmpty) and (otherVotes must beEmpty) and (stale() === Seq(SourcePreview.Stale.Votes))
+    }
+
+    "name what differs between two fingerprints: the source, the settings, votes (the removals moved between no votes " +
+      "and voted) or the files" in {
+      import SourcePreview.{Digest, Fingerprint, Stale}
+      val fp = Fingerprint(1L, Some(2L), Some(3L), None, "base", "proposed",
+        Map(Category.Unvoted -> Digest.of(Seq(1L, 3L, 4L)), Category.Voted -> Digest.of(Seq(2L))))
+      val voted = fp.copy(digests = Map(Category.Unvoted -> Digest.of(Seq(1L, 4L)), Category.Voted -> Digest.of(Seq(2L, 3L))))
+      val files = fp.copy(digests = Map(Category.Unvoted -> Digest.of(Seq(1L, 3L, 4L, 6L)), Category.Voted -> Digest.of(Seq(2L))))
+      (SourcePreview.changes(fp, fp) must beEmpty) and
+        (SourcePreview.changes(fp, fp.copy(baseSource = Some(9L))) === Seq(Stale.Source)) and
+        (SourcePreview.changes(fp, fp.copy(proposedSource = Some(9L))) === Seq(Stale.Source)) and
+        (SourcePreview.changes(fp, fp.copy(baseSettings = "other")) === Seq(Stale.Settings)) and
+        (SourcePreview.changes(fp, fp.copy(proposedSettings = "other")) === Seq(Stale.Settings)) and
+        (SourcePreview.changes(fp, voted) === Seq(Stale.Votes)) and (SourcePreview.matches(fp, voted) must beFalse) and
+        (SourcePreview.changes(fp, files) === Seq(Stale.Files)) and
+        (SourcePreview.changes(fp, files.copy(baseSettings = "other")) === Seq(Stale.Settings, Stale.Files))
+    }
+
     "tell a source changed since" in {
       val (contest, jurors) = setUp(4)
       val r = service.createNewRound(newRound(contest, "Open"), jurors.map(_.getId)).getId
@@ -397,9 +430,9 @@ class SourcePreviewSpec extends Specification with TestDb with BeforeAll with Be
         RoundSourceSnapshot.write(r, contest.getId, jurors.head.getId, "all", None)
       }
       (fresh must beEmpty) and
-        // a new version, of another mode than none recorded: the settings' hash (with the source mode) changed too
-        (SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r)) ===
-          Seq(SourcePreview.Stale.Source, SourcePreview.Stale.Settings))
+        // a new version of the mode the round already had ("all": what an older round with no previous rounds or
+        // category counts as, RoundSourceSnapshot.legacyMode): the source changed, the settings' hash did not
+        (SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r)) === Seq(SourcePreview.Stale.Source))
     }
 
     "not count a fill finished before a Retry started the preview again; count one after" in {

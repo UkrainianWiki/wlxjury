@@ -71,7 +71,7 @@
     <div contenteditable="true">
 
         <h2 class="h5">@{Seq(
-            round.map(r => s"${Messages("round")} ${r.description}"),
+            round.map(r => s"${Messages("round")} ${views.RoundLabel.of(r)}"),
             Some(Option(asUser).fold(Messages("jurors.all"))(u => s"${Messages("juror")}: ${u.fullname}")),
             KOATUU.regions.get(region).map(name => s"${Messages("region.menu")}: $name")
         ).flatten.mkString(" · ")}</h2>

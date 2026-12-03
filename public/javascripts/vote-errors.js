@@ -12,8 +12,8 @@
  *                                              juror made an organizer, who votes no more
  *                                              (Secured.VotePermission); with the reference
  *     409 {error: "round_closed"}              the round is not open for voting
- *     409 {error: "round_paused"}              the round is paused for a few seconds while a
- *                                              job moves its files (a juror being added)
+ *     409 {error: "round_paused"}              the round is paused while a job moves its files
+ *                                              (seconds for a juror added, minutes for a source change)
  *     400 {error: "invalid_rate"}              a rate the round doesn't take (a page from
  *                                              before the round's rates changed)
  *     404 {error: "not_found"}                 a file the juror has no selection for in the
@@ -47,7 +47,7 @@ function voteErrorTexts(el) {
         signedOut: text("signed-out", "You have been signed out. Sign in again and reload the page."),
         expired: text("expired", "This page has expired. Reload it and vote again."),
         closed: text("closed", "This round is closed for voting."),
-        paused: text("paused", "Files are being updated in this round; this takes a few seconds. Reload the page shortly."),
+        paused: text("paused", "Files are being updated in this round; this may take a few minutes. Reload the page in a minute or two."),
         invalidRate: text("invalid-rate", "This round doesn't take that rate. Reload the page and vote again."),
         notFound: text("not-found", "This file is no longer assigned to you. Reload the page."),
         forbidden: text("forbidden", "You can no longer vote in this round. Reload the page."),

@@ -6,7 +6,7 @@ import play.api.Logging
 import play.api.data.Form
 import play.api.data.Forms._
 import play.api.i18n.{I18nSupport, Messages}
-import play.api.mvc.{ControllerComponents, EssentialAction}
+import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader, Result}
 
 import javax.inject.Inject
 
@@ -16,36 +16,47 @@ import javax.inject.Inject
   * contest, so any contest's admin may add to it. Nobody changes or removes an entry here:
   * rounds of every contest and their rates refer to it. A criterion added gets a message key
   * of its own ([[Criterion.customKey]]), shown by its fallback text until translated.
+  *
+  * Criteria turned off ([[services.CriteriaSwitch]]): both answer 404 to those the permission lets in (the others
+  * as before: the sign-in page, 403), and nothing is added.
   */
-class CriteriaController @Inject() (cc: ControllerComponents) extends Secured(cc) with I18nSupport with Logging {
+class CriteriaController @Inject() (cc: ControllerComponents, criteriaSwitch: services.CriteriaSwitch)
+    extends Secured(cc) with I18nSupport with Logging {
 
   import CriteriaController.addForm
 
   def list(contestId: Option[Long] = None): EssentialAction =
     withAuth(contestPermission(User.ADMIN_ROLES, contestId, derived = true)) { user => implicit request =>
-      Ok(views.html.criteriaCatalogue(user, CriterionJdbc.all(), addForm, contestId.orElse(user.currentContest)))
+      if (!criteriaSwitch.enabled) turnedOff(user)
+      else Ok(views.html.criteriaCatalogue(user, CriterionJdbc.all(), addForm, contestId.orElse(user.currentContest)))
     }
 
   def add(contestId: Option[Long] = None): EssentialAction =
     withAuth(contestPermission(User.ADMIN_ROLES, contestId, derived = true)) { user => implicit request =>
-      val pageContest = contestId.orElse(user.currentContest)
-      val catalogue = CriterionJdbc.all()
-      def refused(form: Form[String]) =
-        BadRequest(views.html.criteriaCatalogue(user, catalogue, form, pageContest))
-      addForm.bindFromRequest().fold(
-        refused,
-        name =>
-          if (CriteriaController.named(catalogue, name))
-            refused(addForm.fill(name).withError("name", CriterionJdbc.AddRefusal.Exists.messageKey))
-          else
-            CriterionJdbc.add(name, user.id) match {
-              case Left(refusal) => refused(addForm.fill(name).withError("name", refusal.messageKey))
-              case Right(criterion) =>
-                logger.info(s"Criterion ${criterion.id} added to the catalogue by user ${user.getId}")
-                Redirect(routes.CriteriaController.list(contestId)).flashing("success" -> criterion.id.toString)
-            }
-      )
+      if (!criteriaSwitch.enabled) turnedOff(user) else {
+        val pageContest = contestId.orElse(user.currentContest)
+        val catalogue = CriterionJdbc.all()
+        def refused(form: Form[String]) =
+          BadRequest(views.html.criteriaCatalogue(user, catalogue, form, pageContest))
+        addForm.bindFromRequest().fold(
+          refused,
+          name =>
+            if (CriteriaController.named(catalogue, name))
+              refused(addForm.fill(name).withError("name", CriterionJdbc.AddRefusal.Exists.messageKey))
+            else
+              CriterionJdbc.add(name, user.id) match {
+                case Left(refusal) => refused(addForm.fill(name).withError("name", refusal.messageKey))
+                case Right(criterion) =>
+                  logger.info(s"Criterion ${criterion.id} added to the catalogue by user ${user.getId}")
+                  Redirect(routes.CriteriaController.list(contestId)).flashing("success" -> criterion.id.toString)
+              }
+        )
+      }
     }
+
+  /** Criteria turned off: the catalogue is not found. */
+  private def turnedOff(user: User)(implicit request: RequestHeader): Result =
+    NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))
 }
 
 object CriteriaController {

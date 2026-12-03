@@ -164,6 +164,14 @@ object JobJdbc {
         .flatMap(j => j.subjectId.map(_ -> j))
         .toMap
 
+  /** The subject's failed jobs of the kind, the newest first (the job subject index): few, as a failure waits for its
+    * Retry or its Abandon.
+    */
+  def failedOfSubject(kind: String, subjectType: String, subjectId: Long)(implicit
+      session: DBSession = AutoSession): Seq[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND status = ${JobStatus.Failed} ORDER BY id DESC""".map(extract).list()
+
   /** The subject's latest job of the kind whose params have this `mode`, and this `sourceVersion` if given
     * (the job subject index).
     */
@@ -173,6 +181,47 @@ object JobJdbc {
     sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
           AND JSON_VALUE(params, '$$.mode') = $mode $version ORDER BY id DESC LIMIT 1""".map(extract).single()
   }
+
+  /** The subject's latest job of the kind whose state's `sourceVersion` is `sourceVersion` (R4's source edit, the
+    * version it saved), on the job subject index.
+    */
+  def latestOfSubjectWithStateVersion(kind: String, subjectType: String, subjectId: Long, sourceVersion: Long)(implicit
+      session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND JSON_VALUE(state, '$$.sourceVersion') = ${sourceVersion.toString} ORDER BY id DESC LIMIT 1"""
+      .map(extract).single()
+
+  /** The subject's first done job of the kind whose params have this `mode` and `sourceVersion` (the job subject
+    * index): a Commons category version's fill that read it (R6b, "Count new files"' time).
+    */
+  def firstDoneOfSubjectWithMode(kind: String, subjectType: String, subjectId: Long, mode: String,
+      sourceVersion: Long)(implicit session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND JSON_VALUE(params, '$$.mode') = $mode AND JSON_VALUE(params, '$$.sourceVersion') = ${sourceVersion.toString}
+          AND status = ${JobStatus.Done} ORDER BY id LIMIT 1""".map(extract).single()
+
+  /** The subject's latest job of the kind whose params' `previewJobId` is `previewJobId` (a source preview's apply,
+    * R4), on the job subject index.
+    */
+  def latestOfSubjectForPreview(kind: String, subjectType: String, subjectId: Long, previewJobId: Long)(implicit
+      session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND JSON_VALUE(params, '$$.previewJobId') = ${previewJobId.toString} ORDER BY id DESC LIMIT 1"""
+      .map(extract).single()
+
+  /** The subject's latest job of the kind in `status` (the source preview's latest done one), on the job subject index. */
+  def latestOfSubjectWithStatus(kind: String, subjectType: String, subjectId: Long, status: String)(implicit
+      session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND status = $status ORDER BY id DESC LIMIT 1""".map(extract).single()
+
+  /** The subject's latest job of the kind whose params' `action` is `action` (R4's `round_membership`: `source_edit`),
+    * on the job subject index.
+    */
+  def latestOfSubjectWithAction(kind: String, subjectType: String, subjectId: Long, action: String)(implicit
+      session: DBSession = AutoSession): Option[Job] =
+    sql"""SELECT $columns FROM job WHERE subject_type = $subjectType AND subject_id = $subjectId AND kind = $kind
+          AND JSON_VALUE(params, '$$.action') = $action ORDER BY id DESC LIMIT 1""".map(extract).single()
 
   /** Whether the subject has a job of the kind whose params' `mode` isn't `exceptMode` (none counts) that ran
     * after `sinceMillis` (epoch milliseconds, the database's clock): created after then, queued or running now

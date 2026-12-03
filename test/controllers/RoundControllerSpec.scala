@@ -46,7 +46,9 @@ class RoundControllerSpec extends PlaySpecification {
         Helpers.stubControllerComponents(),
         mock[ContestController],
         mock[RoundService],
-        mock[BlockingExecutionContext]
+        mock[BlockingExecutionContext],
+        mock[FormFileParser],
+        services.CriteriaSwitch.of(enabled = true)
       )
 
       val editRound = EditRound(round, Nil, None, newImages = true)

@@ -12,9 +12,9 @@
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* Adding a juror to a running or a stopped round (RoundJurorsController): a GET form to choose the juror (only the
-   contest's jurors outside the round; the server refuses an active juror of the round). A stopped juror
-   of the round, reached by the round statistics' "Start and give a fair share…" (`?juror=`), is the
-   page's fixed subject instead of the select, and its confirm sends `restart` (a stopped juror without
+   contest's jurors outside the round; the server refuses an active juror of the round). A paused juror
+   of the round, reached by the round statistics' "Resume and give a fair share…" (`?juror=`), is the
+   page's fixed subject instead of the select, and its confirm sends `restart` (a paused juror without
    it is refused). An active juror reached by `?juror=`: the refusal names them, the select shows no one
    chosen. And, in a round where each file goes to N jurors, the donors (D1: the active jurors ticked, the
    stopped ones listed unticked and marked); then for the juror chosen the figures and the confirm
@@ -24,9 +24,14 @@
    does" (the server checks them again either way). In a round of N > 0 jurors per file the files
    waiting for a juror go to the new juror first, within their share. *@
 @import helper._
+@* the page that opened this one (controllers.RoundOrigin: the round form, Round info; none, the statistics) and the
+   Rounds page's filter (round flow plan D1, D3): kept by its forms (hidden fields), and Back's target, where a done or
+   queued change comes back with its message *@
+@back = @{ controllers.RoundOrigin.back(req) }
+@backFields = {@for((name, value) <- back.fields) {<input type="hidden" name="@name" value="@value">}}
 @shares = @{ round.distribution > 0 }
 @chosen = @{ preview.flatMap(_.juror).flatMap(_.id) }
-@* a stopped juror of the round chosen: started again, the page's subject *@
+@* a paused juror of the round chosen: resumed, the page's subject *@
 @subject = @{ preview.filter(_.restart).flatMap(_.juror) }
 @ticked(id: Long) = @{ preview.fold(jury.jurors.exists(r => r.active && r.user.id.contains(id)))(_.donors.contains(id)) }
 @nameOf(id: Long) = @{ jury.jurors.find(_.user.id.contains(id)).fold(id.toString)(_.user.fullname) }
@@ -37,7 +42,7 @@
 @mainAdmin("round.juror.add.title", user, user.getId, contestId = Some(round.contestId), head = scripts) {
     <div class="row">
         <div class="col-md-10">
-            <h1 class="h3">@Messages("round.juror.add.title.of", round.number, round.name.getOrElse("")) @snippets.helpLink("add-juror")</h1>
+            <h1 class="h3">@Messages("round.juror.add.title.of", views.RoundLabel.of(round))@snippets.helpLink("add-juror")</h1>
             <p>@Messages("round.juror.add.help")</p>
 
             @for(text <- notice) {
@@ -50,12 +55,13 @@
                their files change only when they are distributed again *@
             @if(createdFrom.nonEmpty) {
                 <p class="text-muted" id="round-juror-add-next">@Messages("round.juror.add.next")
-                    @for((next, i) <- createdFrom.zipWithIndex) {@if(i > 0) {, }<a href="@routes.RoundController.roundStat(next.getId)" data-round="@next.getId">@Messages("round.juror.add.next.round", next.number)@for(name <- next.name.filter(_.trim.nonEmpty)) { (@name)}</a>}.
+                    @for((next, i) <- createdFrom.zipWithIndex) {@if(i > 0) {, }<a href="@routes.RoundController.roundStat(next.getId)" data-round="@next.getId">@Messages("round.juror.add.next.round", views.RoundLabel.of(next))</a>}.
                     @Messages("round.juror.add.next.votes")</p>
             }
 
             <form method="get" action="@routes.RoundJurorsController.addPage(round.getId, None)" id="round-juror-add-choose">
                 <input type="hidden" name="picked" value="1">
+                @backFields
                 <fieldset @if(shares) {aria-describedby="round-juror-add-donors-help"}>
                 <legend class="h5">@Messages("round.juror.add.jury")</legend>
                 @if(shares) { <p class="text-muted" id="round-juror-add-donors-help">@Messages("round.juror.add.donors.help")</p> }
@@ -178,6 +184,7 @@
                                 @csrfField()
                                 <input type="hidden" name="juror" value="@juror.getId">
                                 <input type="hidden" name="jury" value="@signature">
+                                @backFields
                                 @for(d <- p.donors if shares) {
                                     <input type="hidden" name="donor[]" value="@d">
                                 }
@@ -193,7 +200,7 @@
                 }
             }
 
-            <p class="mt-3"><a href="@routes.RoundController.roundStat(round.getId)">@Messages("round.juror.add.back")</a></p>
+            <p class="mt-3"><a id="round-juror-add-back" href="@back.url(round, controllers.RoundOrigin.Stat)">@Messages(back.key(controllers.RoundOrigin.Stat))</a></p>
         </div>
     </div>
 }

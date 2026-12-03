@@ -103,7 +103,7 @@ class RoundStatePageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Busy one"), contestId = c, active = true))
         RoundUser.setActive(f.round.getId, f.juror.getId, active = false)
-        statePages(app, f, "juror_stopped", "has stopped your voting in round “Busy one”")
+        statePages(app, f, "juror_stopped", "has paused your voting in round “Busy one”")
       }
     }
 

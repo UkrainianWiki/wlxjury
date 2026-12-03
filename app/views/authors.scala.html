@@ -24,7 +24,7 @@
 @main("authors.list", user, user.getId, rounds = page.visibleRounds, contestId = page.contest.id,
     roundFilter = Some(controllers.RoundsFilterBar(page.filter, page.filterUrl, page.visibleRounds, page.lineage, trackOnly = true))) {
     <div class="container-fluid mt-2" id="authors">
-        <h1 class="h4">@Messages("authors.list"): @page.contest.fullName @snippets.helpLink("authors-list")</h1>
+        <h1 class="h4">@Messages("authors.list"): @page.contest.fullName@snippets.helpLink("authors-list")</h1>
 
         @* the contest, or one of its rounds: the round tabs (snippets/roundTabs, as the round
            statistics'), "Whole contest" first *@
@@ -33,7 +33,7 @@
         @* how diverse the authors are: how many, of how many files, and the most of one author *@
         <p id="authors-summary">
             @Messages("authors.summary",
-                page.round.fold(Messages("contest"))(r => Messages("round") + " " + r.description),
+                page.round.fold(Messages("contest"))(r => Messages("round") + " " + views.RoundLabel.of(r)),
                 Messages(s"authors.count.${views.Plural.form(page.authors, messages.lang.language)}", page.authors),
                 Messages(s"authors.files.count.${views.Plural.form(page.files, messages.lang.language)}", page.files))@for((n, share) <- page.largest) {; @Messages("authors.largest", n, AuthorsPage.percent(share, messages.lang.locale))}
         </p>
@@ -78,9 +78,10 @@
                     <td>@{index + 1}</td>
                     @* a round's authors: the name opens the round's list of all the jurors' votes with
                        only the author's files (default order), an icon the contest files page with
-                       them; the contest's: the contest files page *@
+                       them; the contest's, and a round's not yet distributed (no votes: its list would be
+                       empty, 2026-12-02): the contest files page *@
                     <td>@for(author <- row.author) {@snippets.authorLinks(author, page.contest.getId,
-                        page.round.map(r => RoundList(r, 0).withAuthor(Some(author)).pageUrl(1)), listTitleKey = "author.files.round.gallery.title")}</td>
+                        page.round.filterNot(_.distributing).map(r => RoundList(r, 0).withAuthor(Some(author)).pageUrl(1)), listTitleKey = "author.files.round.gallery.title")}</td>
                     <td class="author-files-count">@row.files</td>
                     @if(page.binaryVotes) {
                         <td class="author-approved">@ofFiles(row.approved, row.files)</td>

@@ -15,6 +15,13 @@ it needs, in order:
 Labels in **bold** are the ones the tool shows in English. The pages are in English; in the tool,
 the same buttons and menus are in the same places in every language.
 
+**Help in the tool.** A question-mark icon beside a page's heading or a setting opens this guide
+at the section that explains it; pointing at the icon says what it explains, for example "More
+about tracks". The guide opens in English, in a new tab, so a form you are filling in stays as it
+was, and it is the guide of the tool's version that your contest's server runs. Jurors have one
+such icon, **Help**, in their gallery's top bar after the pager; it opens the [juror
+guide](juror-guide.md).
+
 ## All the pages
 
 **For everyone**
@@ -52,7 +59,7 @@ the same buttons and menus are in the same places in every language.
   the local image cache.
 - [Monuments and authors](monuments-authors.md): a monument's page, the files' authors and the
   authors list.
-- [Conflicts of interest](conflicts.md): what they are, the conflicts page; for admins, leaving
+- [Conflicts of interest and disqualified files](conflicts.md): what conflicts of interest are, a round's Disqualified files page; for admins, leaving
   them out of a round and disqualifying files.
 
 **For admins**
@@ -67,10 +74,12 @@ the same buttons and menus are in the same places in every language.
 - [Running the judging](rounds.md): a contest's rounds, the kinds of rounds, the life of a round,
   the rounds list, starting and stopping, what jurors see.
 - [Creating and changing a round](round-create.md): the round form, the distribution of files,
-  changing a round, checking a round's images.
+  changing a round, repairing a round's file list.
 - [Choosing a round's files](round-files.md): the filters, earlier rounds' votes, the top files,
-  the rejection filter, adding files by name, distributing new files.
-- [Reviewing a round's images](round-review.md): checking a new round's files before the jurors
+  the rejection filter, adding files by name.
+- [A running round's files](round-files-running.md): distributing new files, and changing the
+  files of a running round.
+- [Reviewing a round's files](round-review.md): checking a new round's files before the jurors
   get them.
 - [A round's jurors](round-jurors.md): choosing them, pausing a juror, adding a juror, reassigning
   a juror's unrated files.

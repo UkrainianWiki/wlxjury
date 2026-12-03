@@ -28,6 +28,11 @@ manual disqualify and requalify. Line references are to `master` at `6d7c6cb8` (
    ended by root alone, as Cancelled: the change stays partly applied, the files it removed stay `dq` (`source`) with
    their votes aside (PR B's "Put back the files change N removed" brings them back), and a change log entry with
    path `source_edit_abandoned` and root's reason records it. Admins keep "Cancel only before the change is saved".
+6. **Out of date is its own outcome** (maintainer, 2026-11-30, F20 of the workflow review): an apply that finds
+   at `commit` (or `pause`) that the preview no longer matches ends as "out of date", not as a failed job:
+   nothing is changed, the round is reopened (or left stopped) as it was, the page says the round changed since
+   the preview and offers only **Preview again** (no Retry), and votes cast since the preview count as a stale
+   reason.
 
 ## 1. Job kind `round_membership`
 
@@ -85,8 +90,8 @@ then the rest (§7).
   :179) is extracted into `classifyWindow`, shared by the preview, the recheck and `remove`.
   `computeAll` stays, for specs only.
 - **`commit`, one transaction:**
-  1. `SourcePreview.matches(preview.fingerprint, recheck)`; if false the job fails with
-     `round.source.apply.stale` (the page links to a new preview), nothing changed.
+  1. `SourcePreview.matches(preview.fingerprint, recheck)`; if false the job ends out of date (decision 6, As
+     built A2), nothing changed.
   2. `Round.updateFilters` (:577) with `SourcePreview.proposedOf`.
   3. The source. A list's proposed version is promoted, `UPDATE round_source SET preview_job_id =
      NULL WHERE preview_job_id = :previewJob`; any other source is written with
@@ -104,7 +109,11 @@ then the rest (§7).
   - no work recorded: the file leaves;
   - work recorded: with `voted = keep` it stays `in`; with `voted = disqualify` it leaves, its votes
     set aside;
-  - a vote that lands after the recheck is never lost, and is counted as "voted after the check";
+  - a vote that lands after the recheck is never lost, and is counted as "voted after the check": a file with no
+    work at `commit` (`state.unvotedAtCommit`) that has some under the lock got its first vote since, and stays `in`
+    whatever the voted choice (decision Q1 of the review, 2026-11-30); the job's result lists such files
+    (`state.votedAfter`). With the airtight pause (G10) that can only happen while the round is open again after a
+    failure, before a Retry;
   - a member whose first upload is still not checked after `uploads` is never removed ("upload time
     not checked: kept").
 - **What "leaves" means:** `ImageJdbc.moveVotesAsideInRound`, then `RoundImageJdbc.disqualify`
@@ -238,12 +247,21 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
 - **Abandon (decision 5):** `RoundMembershipService.abandon`, `POST /admin/jobs/:id/abandon`
   (`RoundMembershipJobController`, root only, CSRF, a reason, logged with ids), offered to root beside such a job on
   the Rounds page; refused while `RoundMembershipHandler.retryPossible` holds, unless the failure would repeat
-  (`RoundMembershipHandler.lastResort`: failed in `verify`, its attempts exhausted, or a step crashed again after a
+  (`RoundMembershipHandler.lastResort`, by the failure's key, not the phase it stopped in: its final check failed
+  (`job.error.membership.verify` or the invariants' keys), its attempts exhausted, or a step crashed again after a
   Retry following `commit`, counted in `state.retriesAfterCommit`: a single crash is usually finished by a Retry,
   so root tries Retry first, as the Abandon form says). It prunes the
   source versions past the three kept, as Done would have. The
-  job's state records `abandonedBy`. While a change is half applied the round form's save and a re-apply are refused
-  too, so its settings can't change under it.
+  job's state records `abandonedBy`. While a change is half applied the round form refuses only what its Retry reads
+  (decision Q2 of the review, 2026-11-30): a re-apply; a save changing "Leave out conflicts of interest" (the
+  checkbox shown locked) or the score rule of a round whose files a half-applied round takes (that round's settings
+  hash reads it: `RoundLineage.links(..).next`), each refused as a whole with a key naming the field
+  (`round.half.applied.coi`, `.score.rule`); "Distribute new files" and a pasted list after a save, refused by the
+  saved form ("Round N is saved. Its new files weren't distributed:"); the conflicts page's Disqualify and
+  Requalify (`RoundConflicts.Outcome.HalfApplied`), which its Retry would undo. The name, rating, track,
+  directions, coordinator note and deadline save normally. The
+  change log reads such entries by their path: "source and filters changed", "change of files abandoned"
+  (`RoundChangeText.headKey`, `logKey`).
 - **Rounds it leaves out:** the refusals also check that no round in `excludeRounds` (stored or proposed) is
   being distributed (`round.membership.refused.excluded.busy`).
 - **Upload not checked:** a member is kept as "upload time not checked" only if it passes every other rule, the
@@ -277,3 +295,115 @@ the rebalance specs, `SourcePreviewSpec` and `RoundSourcePreviewSpec`.
   `round.source.preview.tab.unchecked`, `round.source.preview.about.unchecked`; the paused texts say "being
   updated"; `error.previous.round.rebalancing` names a change of files too. The refusal keys a job can fail with
   are in `JobError.RefusalKeys`.
+
+## As built (A2, `feature/round-membership-apply-form`)
+
+- **POST** `/admin/rounds/:id/source/apply/:jobId` (`RoundSourcePreviewController.applyChange`): the preview POST's
+  gate (`withAdminRound`: `Secured.realAdminOf` and other jurors' votes visible; an organizer 403, a juror of the open
+  round and anyone else 404), the job a preview of the round in its contest (404), CSRF. `reason` (trimmed, 1 to 255)
+  and `voted` (required with voted removals) are checked first (400), then `RoundMembershipService.applySourceEdit`
+  (its refusals 409; the reason and the choice 400). A refusal renders the preview page with its message, logged as
+  `form_refused` (form `round_source_apply`, its key and field only). Success redirects to the preview page.
+- **The preview page** (`round/applyForm`): to those who may apply (`RoundSourcePreviewController.mayEditSource`),
+  while the preview is done and current and no apply of it holds (one cancelled doesn't): the counts (added,
+  unvoted, voted with `votedCast`, unchanged, COI, exceptions, unchecked), §5's warnings (`RoundLineage.links(..).next`,
+  `excluders`, the results), the voted files' choice (radios, none checked, `required`) and the reason
+  (`maxlength` 255), posted once. Out of date: "Preview again", a form posting the preview's own filters
+  (`againFields`) to the preview POST. Once applied: the apply's job (status, Retry and Cancel as
+  `RoundMembershipHandler.cancellable`; organizers its state), then its counts, the files voted after the check
+  and its "Distribute new files" job.
+- **The link** "Edit source and filters…" (`RoundSourcePreviewController.sourceEditOffered`: `SourcePreview.editable`,
+  the contest not retired, `mayEditSource`) beside the source on the round form (`RoundFormState.source`) and the
+  review page, with the help link `edit-source`. The review page's "latest change of source and filters" line
+  (`latestChange`: the round's latest apply's preview, else its latest done preview) for viewers who see other
+  jurors' votes: organizers open the preview read only there.
+- **Guide:** round-files.md "Changing the files of a running round" (`a-edit-source`, `a-apply-source`,
+  `a-apply-voted`, `a-apply-reason`); round-review.md, round-create.md and statistics.md link it.
+- **List previews (after #256):** the apply takes a list preview as any other (A1's service and job promote its
+  proposed version); "Preview again" posts the preview's id (`againPreview`), not its lines: the POST reads the
+  proposed version's lines on the server (`RoundSourceSnapshot.versionInput`, a preview of the same round in its
+  contest only), so a list longer than the form may be (#258's limit) previews again too; it is not offered once a
+  newer preview replaced that version (a POST naming it is refused with `round.source.preview.again.replaced`). A
+  refused Preview again of a list preview (another preview running, the round busy, a cut inside a tie, Commons
+  unavailable, a cut inside a tie, the settings refused) shows that preview's page again with the refusal
+  (`round-source-preview-again-error`) and "Edit source and filters…" beside it, never the form, which couldn't
+  carry a long list back (`RoundSourcePreviewController.Again`); its "Preview again" stays only for a refusal that
+  passes by itself (`AgainRetryKeys`). A POST naming a list preview that was applied (its version promoted) says so
+  (`round.source.preview.again.applied`) instead of "replaced". A half-applied round refuses the apply
+  (`round.membership.half.applied`, A1's service), shown on the preview page.
+- **Review of #262:** an abandoned apply shows as such on the review page's line and holds the preview (no form
+  again); the form is held back, with the half-applied message, while the round's latest source edit is half
+  applied; the apply and the review page's line find their job by its params (`JobJdbc.latestOfSubjectForPreview`,
+  `latestOfSubjectWithAction`), so a later action of the kind (PR B) never hides it; the reason shows in the
+  round's change list on the statistics page (`RoundChangeText.reason`, `source_edit` and `source_edit_abandoned`
+  entries, as plain text, to those who see that list).
+- **Out of date (decision 6, F20 of the workflow review):** `pause` (its refusal `round.source.apply.stale`, from
+  `SourcePreview.staleness`) and `commit` (the recheck's fingerprint no longer matching, checked before its first
+  write) end the job through `RoundMembershipHandler.endOutOfDate`: the rounds it froze released as they were
+  (`Round.release`), a change log entry (kind `round_filters_reapplied`, path `source_edit_out_of_date`, detail
+  `{job, preview, outOfDate}`, the admin's reason as its comment; `RoundChangeText.headKey` gives it its own line,
+  `round.change.source.edit.out.of.date`), and **Done** with `state.outOfDate`, what changed as `SourcePreview.Stale`
+  keys (never empty). Done, not Failed: no Retry (`job.retry.not.failed`), no Cancel, not half applied
+  (`halfApplied` reads failed jobs only), no follow-up; the job's poll reloads the preview page as for any Done.
+  `RoundMembershipHandler.outOfDate(job)` tells it apart; the status JSON's `details.outOfDate` too.
+- **What changed:** `SourcePreview.changes(preview, now)` compares the fingerprints: `stale.source` (either version),
+  `stale.settings` (either hash), `stale.votes` (the removals' files the same together, moved between "no votes"
+  and "voted": the digests are additive, `Digest.plus`), `stale.files` (the removals' files not the same); `commit`
+  adds `stale.votes` when a kept unvoted id has work recorded now. `stale.files` when nothing else is known.
+- **Votes as a stale reason:** `SourcePreview.staleness` adds `stale.votes` (`SourcePreview.votedSince`: a file of
+  the preview's kept "Leaving, no votes" ids, the first 2000, with work recorded now: a cast vote, one set aside, a
+  criteria mark), so the page shows the banner and "Preview again" before an apply, the service refuses the apply,
+  and `pause` ends out of date. Past the first 2000 such files only the recheck finds a vote. A vote on a kept file
+  or on a voted removal is no reason.
+- **The page:** an out-of-date apply holds no form and no apply's job controls: its card says
+  `round.source.apply.state.out.of.date` (nothing changed, the round as it was), and the "out of date" banner lists
+  its recorded reasons with the preview's own ones now, with "Preview again" (`againFields`, the preview's POST:
+  `withAdminRound`, CSRF), or "Edit source and filters…" when a list's proposed version is gone (`editAgain`). The
+  review page's line says `round.review.source.change.out.of.date`; the Rounds page's jobs column says
+  `round.source.apply.state.out.of.date.short` instead of the job's "Done". The upload facts an `uploads` step
+  recorded before stay (facts about Commons files, as on Cancel).
+- **An applied preview (F21):** the "out of date" banner and "Preview again" show only while no apply of the preview
+  holds (running, failed, done or abandoned): its own change wrote the round's source and settings and its
+  "Distribute new files" added files, so the job's card says what it did instead.
+- **Another account's running preview (F22):** the preview POST (and so "Preview again") shows the viewer's own
+  queued or running preview of the round, as before, but refuses one started while another account's runs:
+  the form again with `round.source.preview.other.running` (400, `form_refused`), never that account's change
+  shown as the viewer's.
+- **Half applied, where the admin looks (F23, Q4):** `RoundSourcePreviewController.sourceEditState` (a
+  `SourceEditState`) decides what the round form and the review page show beside the source
+  (`round/sourceEditNote`): the link, or, while the round's latest source edit is half applied, no link but
+  `round.membership.half.applied.state` with the job's number and its failure's reference: Retry it, else ask the
+  tool's administrators (Abandon stays root's, Q4; one text for every viewer, so no root check here). The preview page
+  says `.here` beside the job's Retry, and `.state` where it holds the form back for another preview's half-applied
+  change; the refusals' `round.membership.half.applied` asks the tool's administrators instead of "root".
+- **A newer preview after an apply (F24):** `latestChange` gives the latest apply's preview and, when the round's
+  latest done preview is newer, that one too (`SourceChange.newer`): the review page links it on a line of its own,
+  `round.review.source.change.newer`.
+- **The locked Filters (F25):** on the round form of a distributed round whose source the viewer may edit, the
+  Filters' lock line says `round.filters.locked.source.edit` (change them with "Edit source and filters…" above)
+  instead of `round.filters.locked` (only while waiting for review), which other locked forms keep.
+- **An admin who is a juror of the open round (F26, the source link):** `sourceEditState` gives them
+  `SourceEditState.Juror`: in place of the link, `round.own.votes.changes` (another admin, or root, changes its source
+  and filters and its jurors per file: one sentence with #261's quorum reason, merged when #261 took master in). The rule (own votes only) is unchanged; the quorum link's half is #261's (G2).
+- **G1's review:** a job's number goes into the messages as digits (`SourceEditState.HalfApplied.message`: MessageFormat
+  would group a `Long`, "12,345", and the admin passes it on to root); a failure without a reference uses the
+  `.noref` keys instead of "(reference -)"; the out-of-date apply's "Preview the change again below"
+  (`round.source.apply.state.out.of.date.again`, or `.edit` for "Edit source and filters…") only when the banner
+  offers it; the locked Filters of a half-applied round, or of an admin who is a juror of the open round, point to the
+  note beside the source (`round.filters.locked.source.note`).
+- **CodeRabbit's review of #262:** `commit` reads the recheck's removals' work again on every run
+  (`changedSinceRecheck`: the removals without work now, as a digest, against the recheck's unvoted digest), so a vote
+  written after the recheck's `members` (a request that passed the pause check before `pause`) ends the job out of
+  date (Q3, `stale.votes`; a voted removal that lost its work, `stale.files`). Since the airtight pause (#272,
+  `Round.voteGate`) no vote is written while the job holds the round frozen, so this read is a safety net; a vote can
+  land on a removal only while the round is open again after a failure, before a Retry, and a `remove` window counts
+  it as voted after the check (§3) and keeps it whatever the voted choice (decision Q1, G6); the preview keeps the round's filters as it found them
+  (`params.baseFilters`, `baseExcludeCoi`) and its page's settings diff starts from them
+  (`SourcePreview.baseRoundOf`; older previews: the live round), so an applied preview still shows its change; the
+  review page's line falls back to the latest done preview (`SourcePreview.latestDonePreview`), whatever newer one
+  runs or failed.
+- **After the airtight pause** (`fix/airtight-round-pause`, the maintainer's decision of 2026-12-01: votes and rating
+  clears share-lock the round row and recheck it in their transaction, so a job's freeze waits for the votes in
+  progress and none lands while the round is frozen; `docs/plans/2026-12-01-airtight-round-pause.md`): the job's own
+  rechecks (`changedSinceRecheck`, the outcome check at commit) stay as a safety net; they no longer
+  race a vote that passed the pause check before the freeze.

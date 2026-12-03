@@ -14,16 +14,21 @@ import scalikejdbc._
 
 import java.time.LocalDate
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** A round's directions for jurors, coordinator note and informational deadline (V119, round editing
-  * parity plan R2's first item): saved on the round form for a new round and for a distributed one
-  * while its jurors vote (the round stays open, its votes kept), each change in the round change log
+  * parity plan R2's first item): saved on the round form (also posted for a new round or a re-apply, as an older page
+  * posts them; a round being set up's form sets them on its jurors form, RoundSetupWizardSpec) and for a distributed
+  * one while its jurors vote (the round stays open, its votes kept), each change in the round change log
   * with who and the old and new values; kept by a client without the fields; limited (the texts'
   * length as a textarea counts it, line breaks normalized; the deadline a date in range), a refusal
   * saving nothing; refused, unchanged, to another contest's admin, an organizer, a juror, an inactive
   * membership and the signed out, and without the CSRF token. Shown as plain text (a `<script>` as
   * text): directions and deadline to the round's jurors (galleries, large view) and its staff; the
-  * coordinator note only to those who see its organisation info, never to a juror.
+  * coordinator note only to those who see its organisation info, never to a juror. In the galleries
+  * and the large view, behind a Directions button and its dialog (the maintainer's decision of
+  * 2026-12-01; javascript-test/round-directions.test.js has its unread dot), with no box above the
+  * files or section of the large view's column; the statistics and review pages show them in place.
   */
 class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
 
@@ -96,6 +101,40 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
     sql"SELECT page_id, rate FROM vote WHERE round_id = ${r.getId} ORDER BY page_id".map(rs => rs.long(1) -> rs.int(2)).list()
   }
 
+  /** The Directions dialog of a gallery or large view: its button, the dialog, and the inline copy
+    * for a browser without scripts; checks how they are wired, and that nothing else shows the details.
+    */
+  private def directions(doc: Document) = {
+    val button = doc.getElementById("round-directions-button")
+    val dialog = doc.getElementById("round-directions-dialog")
+    (button must not(beNull)) and (dialog must not(beNull)) and
+      (button.tagName === "button") and (button.attr("type") === "button") and
+      (button.attr("command") === "show-modal") and (button.attr("commandfor") === "round-directions-dialog") and
+      (button.attr("aria-haspopup") === "dialog") and
+      // the unread mark hidden as rendered: round-directions.js shows it
+      (button.select("[data-directions-unread][hidden] .wlx-unread-dot[aria-hidden=true]").size === 1) and
+      (button.select("[data-directions-unread] .visually-hidden").text === "(new)") and
+      (button.ownText.trim === "Directions") and
+      (dialog.tagName === "dialog") and (dialog.hasAttr("open") must beFalse) and
+      (dialog.attr("aria-labelledby") === "round-directions-title") and
+      (dialog.select("> .wlx-directions-dialog-head > h2#round-directions-title").size === 1) and
+      (dialog.select("form[method=dialog] button.btn-close[aria-label=Close][autofocus]").size === 1) and
+      (doc.select("head script[src*=round-directions.js]").size === 1) and
+      // no box above the files nor section of the large view's column: the details in the dialog,
+      // a copy without ids only for a browser without scripts
+      (doc.select(".round-details").asScala.count(e =>
+        !e.parents.asScala.exists(p => p.tagName == "dialog" || p.tagName == "noscript")) === 0) and
+      (doc.select("noscript details.wlx-directions-noscript:not([open])").size === 1) and
+      (doc.select("noscript [id]").size === 0) and
+      (doc.getElementById("large-round-details") must beNull) and (doc.select("[data-large-section-transient]").size === 0)
+  }
+
+  /** A page with no Directions button, dialog, copy or box. */
+  private def noDirections(doc: Document) =
+    (doc.getElementById("round-directions-button") must beNull) and (doc.getElementById("round-directions-dialog") must beNull) and
+      (doc.select(".round-details, .wlx-directions-noscript, #large-round-details").size === 0) and
+      (doc.select("head script[src*=round-directions.js]").size === 0)
+
   private def entries(f: Fixture, r: Round): Seq[ContestChange] =
     ContestChangeJdbc.findByRound(f.contest.getId, r.getId, 50, ContestChangeJdbc.RoundSettingKinds)
 
@@ -167,7 +206,7 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be offered on the form with their limits and help links" in {
+    "be offered on a distributed round's form with their limits and help links, not on a new round's" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.binary.getId}", f.contest.getId)
@@ -180,9 +219,15 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
             endWith("/docs/user/round-create.md#a-round-directions")) and
           (doc.select("#coordinatorNote_field a[data-help-topic=coordinator-note]").size === 1) and
           (doc.select("#deadline_field a[data-help-topic=round-deadline]").size === 1) and
-          // the new-round form has them too
+          // with the jurors (the setup steps plan D7): after the Jurors panel and the jurors per file, before the rating,
+          // no longer by the name; in the form, saved with it (above)
+          (doc.select("#headingJurors, #name_field, #distribution_field, #directions_field, #coordinatorNote_field, " +
+            "#deadline_field, #voteType_field").asScala.map(_.id).toSeq === Seq("name_field", "headingJurors",
+            "distribution_field", "directions_field", "coordinatorNote_field", "deadline_field", "voteType_field")) and
+          (doc.select("#round-form #directions").size === 1) and
+          // a new round's are set on its jurors form, step 3 (the setup steps plan D2; RoundSetupWizardSpec)
           (page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}", f.contest.getId)
-            .getElementById("directions") must not(beNull))
+            .getElementById("directions") must beNull)
       }
     }
 
@@ -257,13 +302,20 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         val rated = page(app, f.juror, s"/gallery/round/${f.rated.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val large = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         forall(Seq(binary, rated, large)) { doc =>
-          (doc.select("#round-directions").text === "Look closely. Take your time.") and
+          directions(doc) and
+            (doc.select("#round-directions-dialog #round-directions").text === "Look closely. Take your time.") and
             (doc.getElementById("round-directions").wholeText === "Look closely.\nTake your time.") and
-            (doc.select("#round-deadline time").attr("datetime") === "2026-12-15") and
+            (doc.select("#round-directions-dialog #round-deadline time").attr("datetime") === "2026-12-15") and
+            (doc.select("#round-directions-dialog #round-deadline").text must contain("for information")) and
+            (doc.getElementById("round-directions-title").text === "Directions for jurors") and
             (doc.getElementById("round-coordinator-note") must beNull) and
             (doc.outerHtml must not(contain("Organisers only")))
-        } and (large.select("#large-round-details #round-directions").size === 1) and
-          (binary.select("details.round-directions[open] > summary").text === "Directions for jurors")
+        } and
+          // in the navbar of the galleries, before the help link; in the large view's row of buttons
+          (binary.select("nav .wlx-nav-help > li#nav-directions + li#nav-help").size === 1) and
+          (rated.select("nav .wlx-nav-help > li#nav-directions > #round-directions-button").size === 1) and
+          (large.select(".large-nav > #round-directions-button").size === 1) and
+          (large.select(".large-nav > #round-directions-button").hasClass("btn") must beTrue)
       }
     }
 
@@ -279,7 +331,12 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
           (doc.select("#round-coordinator-note").text === "Organisers only") and
             (doc.select("#round-directions").text === "Look closely.") and
             (doc.select("#round-deadline time").text === "2026-12-15")
-        } and (rounds.select(s".round-deadline[data-round=${f.binary.getId}] time").text === "2026-12-15") and
+        } and directions(gallery) and
+          // the statistics and review pages keep the details in place, with no button
+          forall(Seq(stat, review)) { doc =>
+            (doc.select("#round-details details.round-directions[open]").size === 1) and
+              (doc.getElementById("round-directions-button") must beNull) and (doc.select("dialog").size === 0)
+          } and (rounds.select(s".round-deadline[data-round=${f.binary.getId}] time").text === "2026-12-15") and
           (rounds.select(s".round-deadline[data-round=${f.rated.getId}]").size === 0)
       }
     }
@@ -294,14 +351,15 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         val deadlineLarge = page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         Round.setDetails(f.rated.getId, Some("Look closely."), None, None)
         val directionsLarge = page(app, f.juror, s"/large/round/${f.rated.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
-        def toggle(doc: Document) = doc.selectFirst("[aria-controls=large-round-details]")
-        (none.getElementById("round-details") must beNull) and (noneLarge.getElementById("large-round-details") must beNull) and
-          (deadlineOnly.select("#round-deadline").size === 1) and (deadlineOnly.select("details.round-directions").size === 0) and
-          // the large view's section: headed by what it has, open, its state never kept (large-sections.js)
-          (toggle(deadlineLarge).text === "About this round") and (toggle(directionsLarge).text === "Directions for jurors") and
-          (toggle(deadlineLarge).hasAttr("data-large-section-transient") must beTrue) and
-          (deadlineLarge.select("#large-round-details.show").size === 1) and
-          (noneLarge.select("[data-large-section-transient]").size === 0)
+        def title(doc: Document) = doc.getElementById("round-directions-title").text
+        noDirections(none) and noDirections(noneLarge) and directions(deadlineOnly) and directions(deadlineLarge) and
+          directions(directionsLarge) and
+          (deadlineOnly.select("#round-directions-dialog #round-deadline").size === 1) and
+          (deadlineOnly.getElementById("round-directions") must beNull) and
+          // the dialog headed by what it has
+          (title(deadlineOnly) === "About this round") and (title(deadlineLarge) === "About this round") and
+          (title(directionsLarge) === "Directions for jurors") and
+          (deadlineOnly.select("noscript summary").text === "About this round")
       }
     }
 
@@ -326,10 +384,12 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         Round.setDetails(f.binary.getId, None, Some("Organisers only"), None)
         val organizer = page(app, f.organizer, s"/large/round/${f.binary.getId}/user/0/pageid/1", f.contest.getId)
         val juror = page(app, f.juror, s"/large/round/${f.binary.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
-        (organizer.select("#large-round-details #round-coordinator-note").text === "Organisers only") and
-          (organizer.selectFirst("[aria-controls=large-round-details]").text === "About this round") and
-          // a note alone is nothing to show a juror: no section
-          (juror.getElementById("large-round-details") must beNull) and (juror.outerHtml must not(contain("Organisers only")))
+        (organizer.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only") and
+          (organizer.select("#round-directions-dialog #round-coordinator-note-label").text ===
+            "Coordinator note (not shown to jurors)") and
+          (organizer.getElementById("round-directions-title").text === "About this round") and directions(organizer) and
+          // a note alone is nothing to show a juror: no button
+          noDirections(juror) and (juror.outerHtml must not(contain("Organisers only")))
       }
     }
 
@@ -348,8 +408,47 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         (code === SEE_OTHER) and (RoundCriterion.idsOf(criteria.getId) === Seq(6L, 7L)) and
           (stored(criteria) === ((Some("Rate each criterion."), Some("Two criteria"), Some(LocalDate.of(2026, 12, 20))))) and
           (gallery.select("#round-directions").text === "Rate each criterion.") and
-          (large.select("#large-round-details #round-directions").text === "Rate each criterion.") and
+          (large.select("#round-directions-dialog #round-directions").text === "Rate each criterion.") and
           (gallery.getElementById("round-coordinator-note") must beNull)
+      }
+    }
+
+    "have a Directions button only with something to show the viewer, its note only to the organisers [J-39] [O-09]" in {
+      testDbApp { app =>
+        val f = fixture()
+        def gallery(viewer: User, asUser: Long) =
+          page(app, viewer, s"/gallery/round/${f.binary.getId}/user/$asUser/page/1", f.contest.getId)
+        def large(viewer: User, asUser: Long) =
+          page(app, viewer, s"/large/round/${f.binary.getId}/user/$asUser/pageid/1", f.contest.getId)
+        def version(doc: Document) = doc.getElementById("round-directions-button").attr("data-directions-version")
+        // a note only: for the organisers, not the juror
+        Round.setDetails(f.binary.getId, None, Some("Organisers only"), None)
+        val noteJuror = Seq(gallery(f.juror, f.juror.getId), large(f.juror, f.juror.getId))
+        val noteOrganizer = Seq(gallery(f.organizer, 0), large(f.organizer, 0), gallery(f.admin, 0))
+        // directions: for everyone; the note to the organisers beside them
+        Round.setDetails(f.binary.getId, Some("Look closely."), Some("Organisers only"), None)
+        val juror1 = gallery(f.juror, f.juror.getId)
+        val organizer1 = gallery(f.organizer, 0)
+        // another note: the juror's version is the same, the organizer's changes
+        Round.setDetails(f.binary.getId, Some("Look closely."), Some("Another note"), None)
+        val juror2 = gallery(f.juror, f.juror.getId)
+        val organizer2 = gallery(f.organizer, 0)
+        // other directions: both change
+        Round.setDetails(f.binary.getId, Some("Look again."), Some("Another note"), None)
+        val juror3 = large(f.juror, f.juror.getId)
+        forall(noteJuror)(noDirections) and
+          forall(noteJuror)(doc => doc.outerHtml must not(contain("Organisers only"))) and
+          forall(noteOrganizer)(doc => directions(doc) and
+            (doc.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only")) and
+          directions(juror1) and (juror1.getElementById("round-coordinator-note") must beNull) and
+          (organizer1.select("#round-directions-dialog #round-coordinator-note").text === "Organisers only") and
+          (version(juror1) must beMatching("[0-9a-f]{8}")) and (version(juror2) === version(juror1)) and
+          (version(organizer1) !== version(juror1)) and (version(organizer2) !== version(organizer1)) and
+          (version(juror3) !== version(juror1)) and
+          (juror1.getElementById("round-directions-button").attr("data-directions-round") === f.binary.getId.toString) and
+          // the unread mark's storage per account: the viewer's own id
+          (juror1.getElementById("round-directions-button").attr("data-directions-account") === f.juror.getId.toString) and
+          (organizer1.getElementById("round-directions-button").attr("data-directions-account") === f.organizer.getId.toString)
       }
     }
 
