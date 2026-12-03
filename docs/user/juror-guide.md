@@ -4,18 +4,22 @@ Other guides: the [organizer guide](organizer-guide.md), the [admin guide](admin
 [what's new in 2026](whats-new-26.11.md).
 
 This guide is for jurors of a Wiki Loves Monuments, Wiki Loves Earth or similar photo contest
-who judge its files in WLX Jury. It explains how to sign in, find your rounds, vote,
-and what to do when something goes wrong.
+who judge its files in WLX Jury. It explains how to sign in, find your rounds and vote, and what
+to do when something goes wrong.
 
 Labels in **bold** are the ones the tool shows in English. If you use the tool in another
 language, the same buttons and menus are in the same places.
 
-Terms: a **contest** is one competition, a **file** is one photo or video, a **yes/no round** is
-a round where you select or reject files, and a **juror** has the role **Juror**.
+Terms used in this guide:
 
-The guide is now a set of short topic pages. This page lists them in the order a juror needs them,
+- contest: one competition;
+- file: one photo or video;
+- yes/no round: a round where you select or reject files;
+- juror: a member of the contest with the role **Juror**.
+
+The guide is a set of short topic pages. This page lists them in the order a juror needs them,
 section by section, each entry a link to the section's page. A link to a section of the old,
-single-page guide lands on its entry here.
+single-page guide opens its entry here.
 
 <a id="signing-in-to-the-jury-tool"></a>
 ## Signing in to WLX Jury

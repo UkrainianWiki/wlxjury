@@ -45,7 +45,7 @@ a guide or a test needs them.
 | J-11 | A juror in several contests switches contest from the contest menu (juror-only contests without an open round left out), or by a link | [Taking part in several contests](../user/juror-rounds.md#taking-part-in-several-contests) | |
 | J-12 | The gallery's votes menu (all, unrated, selected, rejected) shows its files and counts, the region kept | [The votes menu](../user/juror-gallery.md#the-votes-menu) | browser: the page tour opens the galleries and the menu, `navbar.spec.js` uses it by keyboard |
 | J-13 | A juror sorts the gallery | [Sorting your files](../user/juror-gallery.md#sorting-your-files) | |
-| J-14 | A juror filters the gallery by region | [Regions](../user/juror-gallery.md#regions) | |
+| J-14 | A juror filters the gallery by region | [Showing one region's files](../user/juror-gallery.md#showing-one-regions-files) | |
 | J-15 | A juror pages through the gallery | [The pager](../user/juror-gallery.md#the-pager) | |
 | J-16 | A juror selects or rejects a file in a yes/no round's gallery | [Voting in a yes/no round's gallery](../user/juror-gallery.md#voting-in-a-yesno-rounds-gallery) | |
 | J-17 | A juror rates a file in a rated round's gallery | [Rating in a rated round's gallery](../user/juror-gallery.md#rating-in-a-rated-rounds-gallery) | |
