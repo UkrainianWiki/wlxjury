@@ -405,6 +405,20 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "show the number as text with Change…, not a disabled select with a note pointing elsewhere (2026-12-03)" in {
+      testDbApp { app =>
+        val f = setUp()
+        val r = f.round.getId
+        val doc = org.jsoup.Jsoup.parse(contentAsString(get(app, f, Some("admin@example.com"), form(r, f.now))))
+        val field = doc.getElementById("distribution_field")
+        (field.select("select").size === 0) and
+          (field.select(s"input[type=hidden][name=distribution][value=${f.round.distribution}]").size === 1) and
+          (field.getElementById("distribution_value").text must not(beEmpty)) and
+          (field.select("a#round-quorum-form-link.btn").attr("href") must startWith(s"/admin/rounds/$r/quorum")) and
+          (field.text must not(contain("this number changes on its own page")))
+      }
+    }
+
     "read the viewer in the round's own contest: an admin of two contests, the session in the other, gets the link, no juror reason" in {
       testDbApp { app =>
         val f = setUp()
