@@ -509,8 +509,12 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         (doc.getElementById("round-filters-locked").hasClass("visually-hidden") must beTrue) and
           (doc.select("#round-filters-locked a").size === 0) and
           (doc.select(".wlx-locked-reason#round-filters-locked").size === 0)
-        // the source line at the form's top: the same button look
-        doc.getElementById("round-form-source-edit").hasClass("btn-outline-secondary") must beTrue
+        // the source line at the form's top: the same button look; a row as the fields below, both buttons in the
+        // fields' input column, aligned with the inputs (2026-12-03)
+        (doc.getElementById("round-form-source-edit").hasClass("btn-outline-secondary") must beTrue) and
+          (doc.select("#round-form-source.row > .col-md-8 #round-form-source-edit").size === 1) and
+          (doc.select("#round-form-source.row > .col-md-4 #round-form-source-label").text === "File source") and
+          (doc.select("#round-filters-source-edit-row.row > .col-md-8.offset-md-4 #round-filters-source-edit").size === 1)
 
         // the multiple selects: hidden and disabled, their selected options listed, or None
         forall(Seq("previousRound", "excludeRounds", "regions")) { id =>
