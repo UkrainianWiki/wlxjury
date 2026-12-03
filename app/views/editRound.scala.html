@@ -347,16 +347,17 @@
                            file may have set to as many as the round's jurors *@
                         @if(!setup) {
                         @defining(editRoundForm("distribution").value.flatMap(v => scala.util.Try(v.toInt).toOption).getOrElse(0)) { stored =>
+                        @edit.jurorsPerFile match {
+                            case controllers.SettingLock.Elsewhere(_) => {@round.edit.quorumChange(editRoundForm("id").value, stored, roundsFilter)}
+                            case lock => {
                         @bs.select(editRoundForm("distribution"),
                             Seq(("0", Messages("each.file.to.all.jurors"))) ++
                                     (1 until math.max(numJurors, stored + 1)).map(x => (x.toString, Messages("each.file.to.i.juror.s", x))),
                             Symbol("_label") -> Messages("file.distribution"),
-                            Symbol("_help") -> (edit.jurorsPerFile match {
-                                case controllers.SettingLock.Elsewhere(_) => round.edit.quorumChange(editRoundForm("id").value, roundsFilter)
-                                case _ if edit.jurorsPerFileSaidBesideSource => ""
-                                case lock => lock.text
-                            }),
+                            Symbol("_help") -> (if (edit.jurorsPerFileSaidBesideSource) "" else lock.text),
                             Symbol("readonly") -> (noEdit || numJurors == 0), Symbol("_locked") -> (noEdit || numJurors == 0))
+                            }
+                        }
                         }
                         @* the round's directions for jurors, its coordinator note and its informational deadline
                            (V119, round editing parity plan R2), with the jurors as on the jurors form (the setup steps

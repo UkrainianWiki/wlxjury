@@ -1,8 +1,18 @@
-@(roundId: Option[String], filter: controllers.RoundsFilter = controllers.RoundsFilter.Default)(implicit messages: Messages)
-@* The round form's help under its locked jurors per file, on a running or stopped round whose number can change
-   (RoundQuorum.offered) for an admin who sees the other jurors' votes: "Change…" to the jurors per file page
-   (RoundQuorumController), with its guide link (F33 of the round-editing workflow review). In the same tab, as the
+@(roundId: Option[String], stored: Int, filter: controllers.RoundsFilter = controllers.RoundsFilter.Default)(implicit messages: Messages)
+@* The round form's jurors per file on a running or stopped round whose number can change (RoundQuorum.offered) for
+   an admin who sees the other jurors' votes: the number as text and "Change…" to the jurors per file page
+   (RoundQuorumController), which first shows what a change does; no disabled select with a note pointing elsewhere
+   (the maintainer, 2026-12-03). The stored number is posted as before, in a hidden input. In the same tab, as the
    form's other links to the round's own pages (round flow plan D2): the form's draft keeps its unsaved changes and
    asks before leaving (round-form-draft.js); the page's Back and its success come back to the form
    (controllers.RoundOrigin), with the Rounds page's filter *@
-@for(rid <- roundId.flatMap(v => scala.util.Try(v.toLong).toOption)) {@messages("round.distribution.change") <a href="@controllers.RoundOrigin.link(controllers.routes.RoundQuorumController.page(rid, None).url, controllers.RoundOrigin.Form, filter)" id="round-quorum-form-link">@messages("round.quorum.change")</a>@snippets.helpLink("jurors-per-file")}
+@for(rid <- roundId.flatMap(v => scala.util.Try(v.toLong).toOption)) {
+<div class="row mb-3" id="distribution_field">
+    <div class="col-md-4 col-form-label"><span class="wlx-field-label" id="distribution_label">@messages("file.distribution")</span></div>
+    <div class="col-md-8 d-flex flex-wrap align-items-center gap-2" role="group" aria-labelledby="distribution_label">
+        <input type="hidden" name="distribution" value="@stored">
+        <span id="distribution_value">@if(stored > 0) {@messages("each.file.to.i.juror.s", stored)} else {@messages("each.file.to.all.jurors")}</span>
+        <span class="text-nowrap"><a class="btn btn-outline-secondary btn-sm" href="@controllers.RoundOrigin.link(controllers.routes.RoundQuorumController.page(rid, None).url, controllers.RoundOrigin.Form, filter)" id="round-quorum-form-link">@messages("round.quorum.change")</a>@snippets.helpLink("jurors-per-file")</span>
+    </div>
+</div>
+}
