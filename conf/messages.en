@@ -2380,7 +2380,7 @@ round.source.list.too.long=The list is too long: at most {0} files and {1} chara
 
 round.source.local.diff=Shared file information differs from this check.
 round.source.line=Line
-round.source.line.help=Line: the line''s number in the typed list, or its row in the uploaded file (row 1 is the header, so the first file is row 2).
+round.source.line.help=Line: the line''s number in the typed list, or its row in the uploaded file. With a header, row 1 is the header and the first file is row 2; without one, the first file is row 1.
 round.source.outcome.found=Found
 round.source.outcome.renamed=Renamed
 round.source.outcome.duplicate=Duplicate

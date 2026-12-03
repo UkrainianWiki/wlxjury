@@ -2364,7 +2364,7 @@ round.source.list.too.long=La liste est trop longue : au plus {0} fichiers et {1
 
 round.source.local.diff=Les informations partagées diffèrent de cette vérification.
 round.source.line=Ligne
-round.source.line.help=Ligne : le numéro de la ligne dans la liste telle que saisie, ou sa ligne dans le fichier téléversé (la ligne 1 est l’en-tête, donc le premier fichier est à la ligne 2).
+round.source.line.help=Ligne : le numéro de la ligne dans la liste telle que saisie, ou sa ligne dans le fichier téléversé. Avec un en-tête, la ligne 1 est l’en-tête et le premier fichier est à la ligne 2 ; sans en-tête, le premier fichier est à la ligne 1.
 round.source.outcome.found=Trouvé
 round.source.outcome.renamed=Renommé
 round.source.outcome.duplicate=Doublon
