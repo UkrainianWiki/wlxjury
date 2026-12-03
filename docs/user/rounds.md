@@ -93,8 +93,8 @@ Under a round's name:
   list](round-files.md#a-file-list) **Source: file list (N eligible, N not eligible, N lines not
   found)**, or **Source: file list (being checked)** while its lines are looked up; a file list's
   line links to the list's lines (see [File source](round-files.md#a-file-source)). A round made
-  before the tool recorded sources shows the source its settings give, or **Source: not recorded
-  (the round's filters chose its files)**;
+  before the tool recorded sources shows the source its settings give: previous rounds if it has
+  them, a category if it takes files only from one, otherwise **Source: all contest files**;
 - its deadline, if it has one: **Deadline:** and the date. It is for information only; see
   [Deadline](round-create.md#a-round-deadline).
 

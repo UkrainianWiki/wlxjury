@@ -17,7 +17,7 @@ object RoundSourceSnapshot {
   /** The round's source on the review and rounds pages: a list's files eligible and not, its lines not
     * found (missing, unresolved, unreadable), and its lines still to look up. A round from before sources
     * were recorded has no version (`id` None): its mode is what its settings establish
-    * ([[legacyMode]]), or None.
+    * ([[legacyMode]]).
     */
   final case class Summary(id: Option[Long], mode: Option[String], eligible: Int = 0, ineligible: Int = 0,
       notFound: Int = 0, pending: Int = 0, early: Int = 0, late: Int = 0, unknown: Int = 0, noTime: Int = 0,
@@ -117,12 +117,14 @@ object RoundSourceSnapshot {
     rule.first.isDefined && rule.operation != CategoryOperation.Exclude && rule.operation != CategoryOperation.Unrestricted
   }
 
-  /** The source a round's stored settings establish when none was recorded: its previous rounds, or a
-    * category it only takes files from; else None (its files were chosen from the contest's by its
-    * filters, which no setting records as a choice).
+  /** The source a round's stored settings establish when none was recorded (a round from before V117): its
+    * previous rounds, a category it only takes files from, else all the contest's files, which its filters chose
+    * from. Before V117 those were the only sources (file lists and Commons categories came with it), so this is
+    * the source the round had; the maintainer, 2026-12-03, in place of "not recorded" for the last case. Nothing
+    * is written: a round's first recorded version is still made by a save or a source change. Always Some.
     */
   def legacyMode(round: Round): Option[String] =
-    if (round.previousIds.nonEmpty) Some("previous") else if (includesCategory(round)) Some("category") else None
+    Some(if (round.previousIds.nonEmpty) "previous" else if (includesCategory(round)) "category" else "all")
 
   /** The rounds' sources: each recorded one's latest version with a list's counts, else what the round's
     * settings establish.

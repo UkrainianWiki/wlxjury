@@ -147,7 +147,7 @@ class RoundController @Inject() (
       val jurors = withTopImages.id.fold(User.loadJurors(contestId))(User.findRoundJurors).sorted
       val sourceList = withTopImages.id.flatMap(services.distribution.RoundSourceSnapshot.inputOf)
       // its recorded source; a round from before sources were recorded, the one its settings establish
-      // (previous rounds, an including category), none otherwise: never a guess
+      // (previous rounds, an including category, else all contest files: RoundSourceSnapshot.legacyMode)
       val sourceMode = withTopImages.id.flatMap(services.distribution.DistributionSource.currentSource).map(_._2)
         .orElse(withTopImages.id.flatMap(_ => services.distribution.RoundSourceSnapshot.legacyMode(withTopImages)))
       // a saved list too long to post back in the form (R6a, 100,000 lines): kept on the server, not shown

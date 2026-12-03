@@ -469,7 +469,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show an older round's source as its settings establish it, never a guessed one" in {
+    "show an older round's source as its settings establish it: previous rounds, else all contest files" in {
       val images = (1L to 3L).map(id => Image(id, s"File:F$id.jpg", None, None, 1000, 800))
       testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(Nil))) { implicit app =>
         val (contest, admin) = contestWithFiles(images)
@@ -481,7 +481,9 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val rounds = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds?contestId=${contest.getId}")))
         def summary(r: Round) = rounds.select(s"#round-${r.getId} .round-source-summary").text
         val edit = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${second.getId}&contestId=${contest.getId}")))
-        (summary(first) === messages("round.source.summary.legacy")) and
+        val editFirst = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/edit?id=${first.getId}&contestId=${contest.getId}")))
+        (summary(first) === messages("round.source.summary.all")) and
+          (editFirst.select("input[name=sourceMode][value=all][checked]").size === 1) and
           (summary(second) === messages("round.source.summary.previous")) and
           (edit.select("input[name=sourceMode][value=previous][checked]").size === 1) and
           (DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM round_source".map(_.int(1)).single()) must beSome(0))

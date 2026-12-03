@@ -430,9 +430,9 @@ class SourcePreviewSpec extends Specification with TestDb with BeforeAll with Be
         RoundSourceSnapshot.write(r, contest.getId, jurors.head.getId, "all", None)
       }
       (fresh must beEmpty) and
-        // a new version, of another mode than none recorded: the settings' hash (with the source mode) changed too
-        (SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r)) ===
-          Seq(SourcePreview.Stale.Source, SourcePreview.Stale.Settings))
+        // a new version of the mode the round already had ("all": what an older round with no previous rounds or
+        // category counts as, RoundSourceSnapshot.legacyMode): the source changed, the settings' hash did not
+        (SourcePreview.staleness(JobJdbc.findById(job.id).get, round(r)) === Seq(SourcePreview.Stale.Source))
     }
 
     "not count a fill finished before a Retry started the preview again; count one after" in {
