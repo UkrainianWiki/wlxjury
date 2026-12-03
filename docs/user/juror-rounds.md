@@ -13,6 +13,8 @@ assigned to you in it.
 The bar at the top shows the round's name. If you are in more than one open round, the
 round's name is a menu instead: choose another round there.
 
+<img src="images/juror-round-menu.png" alt="A juror's round menu open: their rounds with their type icons, a paused one in grey" width="189">
+
 If no round is open for you in the current contest but one is in a newer contest of yours (for
 example this year's, while you were still in last year's), the tool opens that one. Otherwise it
 says **No round configured yet. Please wait until contest admin configures the tool.**, with a
@@ -59,6 +61,8 @@ Unlike an admin pausing your own voting, this keeps the round in your menu, but 
 large view show the page **Round paused** ("Files of round N are being updated; this may take a few
 minutes. Reload the page in a minute or two.") with a **Reload** button. Wait a minute or two and
 press it.
+
+<img src="images/juror-round-paused.png" alt="The page Round paused, with its message and the Reload button" width="1280">
 
 A vote you give meanwhile is refused with "Files are being updated in this round; this may take a
 few minutes. Reload the page in a minute or two.": it is not saved, so give it again after the

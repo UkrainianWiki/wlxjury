@@ -50,7 +50,7 @@ Root is the tool's own administrator account, not a role in a contest. Only root
   account, and the last root can't be taken away. Change **Root (every contest)** and the email in
   separate saves. Changing the person's role in a contest leaves root as it is.
 
-  <img src="images/admin-user-edit-root.png" alt="The checkbox Root (every contest) on the Edit user page, above the role and its help" width="427">
+  <img src="images/admin-user-edit-root.png" alt="The checkbox Root (every contest) on the Edit user page, above the role and its help" width="426">
 
 - Edit an account that is in contests the admin doesn't administer, its email included (at
   once, as an admin does, see [Changing a person's account](editing-people.md#a-edit-person)).

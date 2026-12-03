@@ -108,6 +108,8 @@ columns for each round:
 - **Files**: the number of files
 - **Job**: the state of its distribution or another job of the round
 
+<img src="images/admin-rounds-actions.png" alt="The rounds list's Number, Name, Actions and Active columns for two rounds: the type icon and the Source line under each name, the info, statistics and edit buttons, and the stop button" width="704">
+
 Under a round's name:
 
 - its **Source:** line, where its files come from:
@@ -130,6 +132,8 @@ on a line under it, the button for that step: **Step 2 of 3: check the files** w
 files** (the review page, **Round files**), or **Step 3 of 3: choose jurors** with **Distribute to
 jurors** (the jurors form). The round's other pages say the same step as **Setting up – step 2 of
 3: check the files**.
+
+<img src="images/admin-rounds-list.png" alt="The rounds list: the Status, Type and Order menus in the top bar, Add round, and four rounds with their sources and deadlines; the last one, being set up, shows Step 3 of 3: choose jurors with Distribute to jurors" width="1280">
 
 If a re-apply of its filters failed or was cancelled, the column says so, with **Edit round N**
 (the round form). A round whose creation was cancelled or didn't finish says so too, for example
@@ -157,6 +161,8 @@ colour for a started round and in grey for a stopped one; pointing at them shows
 state. The **Type** menu shows the same icons as a legend. A stopped round's row is in grey; its
 links still work.
 
+<img src="images/admin-rounds-type-menu.png" alt="The Type menu open: All, Yes/No with a tick and a cross, Rated with a star, each with its count" width="172">
+
 To narrow or order a long list, use the menus in the top bar:
 
 - **Status:** **All**, **Active** or **Not active** rounds.
@@ -177,8 +183,6 @@ opened them. With no choice made the list is all rounds, oldest first.
 **Add round**, on its own row under the contest's name and above the list, creates a new round.
 The question mark right after the contest's name opens this section of the guide.
 
-<img src="images/admin-rounds-list.png" alt="The rounds list, with the Status, Type and Order menus in the top bar, each round's type icon before its name and the Active column" width="1280">
-
 <a id="o-round-info"></a>
 ## A round's info page
 
@@ -191,6 +195,8 @@ from the round form. The contest's admins and organizers, and root, see it; juro
 At the top: the round's number and name, its type, whether it is **Active**, its track, and for a
 round being set up its step. **Statistics** and **Round files** open the round's other pages;
 admins also have **Edit round N** (the round form).
+
+<img src="images/admin-round-info.png" alt="The top of a round's info page: its title, type and Active, the buttons Statistics, Round files and Edit round 3, and the groups Round and About the round, each with Edit" width="1280">
 
 The settings are in groups, in the order of the round form:
 
@@ -237,6 +243,8 @@ or criteria that can no longer change say why under their value; the worst mark 
 applies (a rated round without criteria). Organizers see the values without the Edit links and
 the reasons; beside the jurors per file they also have **Change…**, as on the statistics, which
 shows them the change's figures only.
+
+<img src="images/admin-round-info-rating.png" alt="The Rating and Jurors groups of a round's info page: the rating type and the criteria locked, with their reasons, the file score, the worst mark, Add juror…, and Jurors per file with Change…" width="1280">
 
 Root also has, at the bottom, **Repair the round's file list**, see [Repairing a round's file
 list](round-create.md#a-image-check).

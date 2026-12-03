@@ -162,6 +162,21 @@ they enforce the restore by DOMContentLoaded, and the first-frame check is `fixm
 in Safari, category suggestions against live Commons) are in the
 [release checklist](../deployment.md#release-checklist), with what the browser tests cover.
 
+**5.4 The user guide's screenshots** (`docs/user/images/`, [docs README](../README.md) §5) are made
+on one platform, CI's, since text rendering differs between operating systems: `gh workflow run
+browser.yml --ref <branch> -f docs_screenshots=true` runs `docs-screenshots.spec.js` on the
+browser-tests runner (`ubuntu-24.04`, the pinned Playwright and its Chromium) and uploads the
+images as the artifact `docs-screenshots-attempt-<n>`; the job commits nothing. Download it (`gh run
+download <run> -n docs-screenshots-attempt-<n> -D <new empty folder>`), look at each image, copy the
+ones whose content changed into `docs/user/images/` and update its README's platform line. A local
+run only checks selectors and crops; its images are not committed.
+
+- **A UI PR** that changes a page the guide shows regenerates that page's shots this way, or lists
+  in its body the shots it affects, for the release step.
+- **Every release** regenerates every shot and commits each one whose content changed (the
+  [release checklist](../deployment.md#release-checklist)), so that the guide at the release's tag,
+  which the help links open, shows that release.
+
 ## 6. Supported browsers
 
 **6.1 Desktop** (the user, 2026-11-03): supported are the current and previous major versions of

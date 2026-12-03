@@ -145,6 +145,21 @@ relative links, which the release step rewrites for the wiki. A screenshot not m
 HTML comment, `<!-- screenshot to add: … -->`, and a section not offered yet is a comment too.
 What updates it is in §3. The UI findings made while writing it are UI practices §9 (U3–U17).
 
+**Screenshots.** A shot is `<img src="images/<role>-<page>-<what>.png" alt="…" width="…">`, its
+`width` the PNG's width halved (the shots are made at device scale 2):
+
+1. **One shot supports one paragraph,** directly under it; its alt text says what the shot shows.
+2. **Crop to the control or area the paragraph explains,** with its label and help; a whole page
+   only where the paragraph is about the page's layout.
+3. **No two shots in a row** without text between them; a second state of the same control is one
+   shot when both fit, else the second goes under its own paragraph.
+4. **Show a filled, realistic state,** not empty fields: a typed category, a chosen source, a
+   preview with counts, a deadline set.
+5. **Regenerate all shots together** on the set's platform, CI's (UI practices §5.4), and commit
+   every shot whose content changed, not only those of the change at hand; a shot whose only
+   differences are dates, a link's token or palette noise is kept as it was.
+   [images/README.md](user/images/README.md) records the run.
+
 **Writing guidelines.** A review of the guide's prose, and of the tool's help texts in
 `conf/messages.en`, can use the `writing-guidelines` skill (`.claude/skills/writing-guidelines`
 and `.agents/skills/writing-guidelines`, the same files): Vercel's writing rules, pinned as

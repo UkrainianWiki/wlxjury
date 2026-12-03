@@ -54,6 +54,8 @@ rounds; point at a round to see its track. **Group by track** at the end of the 
 turns the groups off and on; ungrouped, each round has its track's badge after its name. The
 **Track** menu next to **Status** and **Type** narrows the row to one track's rounds.
 
+<img src="images/organizer-round-tabs.png" alt="The row of rounds grouped by track: Main, Quality, Quantity and a region, each badge before its rounds" width="1264">
+
 A round alone on a track named after it gets no group label and no item in the menu, as it would
 only repeat its name. The groups and the **Track** menu appear only when at least two tracks are
 left after these one-round tracks, so a contest whose rounds were each created on their own has
@@ -107,6 +109,8 @@ Above the table, the round's own information, when it has any:
   root, see. Click the section's heading to close it. Admins set all three on the round form, see
   [Directions, coordinator note and deadline](round-create.md#a-round-details).
 
+<img src="images/organizer-round-details.png" alt="Above the table: the deadline, the directions for jurors under their heading, and the coordinator note, not shown to jurors" width="1280">
+
 **Statistics** shows a row for each juror of the round, with these columns:
 
 - **N**, **Juror name** and **Email**;
@@ -117,6 +121,8 @@ Above the table, the round's own information, when it has any:
 
 The icons next to the counts open the juror's gallery or file list, or only their selected,
 unrated or rejected files.
+
+<img src="images/organizer-round-statistics.png" alt="The statistics page: the Status, Type and Order menus in the top bar, the row of rounds with their type icons, Round info, Jurors per file with Change…, and the first three jurors' rows with their counts and icons" width="1280">
 
 The **Voting** column shows **Active**, or **Paused** when the admins have paused the juror's
 voting in this round: the round is then hidden from that juror, and their votes are kept.
@@ -179,7 +185,7 @@ Under the table:
 A link whose number is 0 is plain text. The numbers of the conflicts and authors links appear
 a moment after the page loads; until then, the links work without them.
 
-<img src="images/organizer-round-statistics.png" alt="The statistics page: the Status, Type and Order menus in the top bar, the row of rounds with their type icons, and a row for each juror, with the Voting column" width="1280">
+<img src="images/organizer-stat-under-table.png" alt="Under the statistics table: the Total row, Comments on the round's files 4, Disqualified files and conflicts of interest 1 conflict, and Authors of this round 267" width="1280">
 
 <a id="o-round-changes"></a>
 ## Changes to a round

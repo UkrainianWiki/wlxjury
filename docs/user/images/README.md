@@ -16,35 +16,26 @@ juror and six of their files, the first rated on every criterion, for the juror 
 view of a round with criteria. Being the contest's latest round, it is the third round on the
 rounds list and the statistics, and the new round form starts with its criteria.
 
-**Platform of the current set:** Windows 11 Pro (10.0.26200), Playwright 1.64.1 with its bundled
-Chromium (156), the app's own font stack, 2026-11-17, all 28 regenerated together for the Codex
-restyle (`stack/184`); the same day, on the same platform, the four that show the docs fixture's
-conflict of interest (below) again: `organizer-round-statistics-link`, `organizer-conflicts`,
-`organizer-contest-files` and `admin-new-round-form`; on 2026-11-18, on the same platform, the two
-whose bar and round menu the rounds' Status, Type and Order menus and badges changed (`stack/187`):
-`admin-rounds-list` and `organizer-round-statistics`; on 2026-11-20, on the same platform, all 28
-regenerated together with the new `juror-large-view-criteria` (`stack/207`), keeping the 18 whose
-only differences were dates, the share link's token or palette noise, and replacing the 10 the UI
-changed: `admin-contests` (its Type, Country, Year and Order menus), `admin-rounds-list` and
-`organizer-round-statistics` (type icons, and the docs fixture's criteria round as a third round),
-`organizer-round-statistics-link`, `admin-contest-images` (the contest health link),
-`admin-new-round-form` (the criteria section, from that latest round), `organizer-contest-files`
-and the three large views (the icon after **Full resolution**); on 2026-11-30, on the same platform,
-all regenerated and the two that round file sources changed kept: `admin-new-round-form` (the File
-source choices, Filters and Add extra files) and `admin-rounds-list` (each round's source); later
-that day, on the same platform, `admin-new-round-form` again (its directions, coordinator note and
-deadline fields, V119), the other admin shots regenerated with it and kept; later that day, on the same
-platform, all regenerated and the two that upload dates changed kept: `admin-new-round-form` (its
-Upload dates choice, V121) and `admin-contest-images` (the contest's Upload period); later that day,
-on the same platform, all regenerated and the same two kept: the round form's longer Upload dates help,
-and the room below the contest files page's image cache. Text rendering depends on the
-operating system, so regenerate all the images together on one platform and update this line.
+Docs mode also adds the states of `docs/plans/2026-11-30-release-26-11-18-docs.md` §3.3: the
+criteria round's directions, coordinator note and deadline (F1); the contest's upload period and a
+round waiting at step 2, "Regional selection" (F2); a file-list round whose lines have each status
+(F3); a round paused for its jurors (F6); comments by two jurors (F7); and the tracks contest (F8).
+The spec writes last: it previews a change of the yes/no round's files without applying it (F4, F5)
+and runs root's repair of a round's file list. Each shot is cropped to the control or area its
+paragraph explains ([docs README](../../README.md) §5).
 
-**Size:** 29 images, about 5.0 MiB in all. The largest are the two galleries (about 700 and 610
-KiB), the contest's files (about 650 KiB) and the by-rate results (about 720 KiB); the four large views (yes/no, rated, worst mark, criteria) are cropped to the controls
-column and the top of the photo (about 320 to 410 KiB each), with the comment box in its own small shot;
-the others stay small. The profile, user-edit, share-link and score-rule shots are cropped to
-their forms, below the navbar, and the root user-edit shot to its Root and Role fields. Photos make 2x PNGs large, so
+**Platform of the current set:** CI, the browser-tests runner (`ubuntu-24.04`), Playwright 1.64.1
+with its bundled Chromium, from the `docs_screenshots` run of `browser.yml` ([UI](../../ui/practices.md)
+§5.4), 2026-12-03, all 71 made together for release 26.12.2: the earlier set, made on Windows 11,
+replaced, the whole-page `admin-new-round-form` and `admin-contest-images` removed, and their parts
+cropped under their own paragraphs. Text rendering depends on the operating system, so regenerate
+all the images together on CI and update this line.
+
+**Size:** 71 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
+contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two
+galleries' two tiles each (about 290 and 200 KiB) and a file list's lines (about 180 KiB); the other
+large views are cropped to the controls column, and the rest are crops of a control or a few rows,
+most under 100 KiB. Photos make 2x PNGs large, so
 `browser-test/docs-optimize-png.py` reduces each image to a 256-colour palette after the spec
 (dithered where there are photos, so that skies show no bands), and the shots of galleries and
 results show only the top of the page; the device scale stays 2.
@@ -83,6 +74,11 @@ and short. The file names shown on the shots are numbered examples ("Example pho
 which the spec writes.
 
 ## Regenerating the shots
+
+The committed set is made on CI ([UI](../../ui/practices.md) §5.4): `gh workflow run browser.yml
+--ref <branch> -f docs_screenshots=true`, then download the artifact `docs-screenshots-attempt-<n>`
+into a new empty folder and copy the images whose content changed. A local run, as below, checks
+selectors and crops; its images are not committed.
 
 ```bash
 pip install pillow                                    # once
