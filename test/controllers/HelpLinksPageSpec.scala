@@ -90,14 +90,19 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "give an existing round's new files, image cache and image check their help links" in {
+    "give an existing round's new files and image cache their help links, and no repair of its file list (root's, on Round info)" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.round.getId}")
-        // the tool's own pages the form opens in a new tab: the review page and the jurors per file change (F33)
-        (topics(doc) must containAllOf(Seq("create-round", "distribute-new-files", "image-cache", "image-check"))) and
+        // an existing round's heading opens "Changing a round" (round flow plan D2); the round's own pages (the review
+        // page, the jurors per file change, F33) open in the same tab, the form's draft keeping its changes
+        (topics(doc) must containAllOf(Seq("edit-round", "distribute-new-files", "image-cache"))) and
+          (topics(doc) must not(contain("image-check"))) and
+          (topics(doc) must not(contain("create-round"))) and
+          (doc.select("h1 a.help-link").attr("data-help-topic") === "edit-round") and
           (doc.select("#round-form #round-quorum-form-link").size === 1) and
-          linksRight(doc, doc.select("#round-form #round-review-link, #round-form #round-quorum-form-link").asScala.toSet)
+          (doc.select("#round-form #round-review-link[target], #round-form #round-quorum-form-link[target]").size === 0) and
+          linksRight(doc)
       }
     }
   }
@@ -128,6 +133,8 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
           // the name has none (D3's exception)
           (org.select("dt[data-field=name] a.help-link").size === 0) and
           (admin.select("dt[data-field=excludeCoi] a.help-link").attr("data-help-topic") === "leave-out-conflicts") and
+          // the repair of the round's file list is root's (its own test below)
+          (topics(admin) must not(contain("image-check"))) and
           linksRight(org) and linksRight(admin)
       }
     }
@@ -176,17 +183,19 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show root the Contests, Series and image check topics" in {
+    "show root the Contests, Series and file list repair topics" in {
       testDbApp { app =>
         val f = fixture()
         val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         val contests = page(app, root, "/contests")
         val series = page(app, root, "/admin/series")
         val rounds = page(app, root, s"/admin/rounds?contestId=${f.contest.getId}")
+        val info = page(app, root, s"/admin/rounds/${f.round.getId}/info")
         (topics(contests) must contain("contest-settings")) and
+          (info.select("#round-info-repair-heading a.help-link").attr("data-help-topic") === "image-check") and
           (topics(series) must contain("root")) and
           (topics(rounds) must containAllOf(Seq("image-check", "normalize-authors"))) and
-          linksRight(contests) and linksRight(series) and linksRight(rounds)
+          linksRight(contests) and linksRight(series) and linksRight(rounds) and linksRight(info)
       }
     }
   }

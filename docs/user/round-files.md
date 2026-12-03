@@ -14,10 +14,13 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 - **All contest files** starts with the contest's current files; the choice shows their count. It
   can't be combined with a category the round only takes files from: choose the next one then.
 - **Category within contest files** starts with contest files in the category you enter in
-  **Only files in category**, under **Filters**. A category used only to leave files out is a filter
-  on **All contest files**.
+  **Category**, right under the choice, with its **More category options** (a second category).
+  (Without scripts in the browser, the box is **Only files in category**, under **Filters**.) A
+  category used only to leave files out is a filter on **All contest files**. If you then choose
+  another source, the category and its options are cleared, so that they don't stay behind as a
+  filter; choosing a category source again brings them back.
 - <a id="a-commons-category"></a>**Commons category (all its files)** starts with every file that is
-  directly in the category you enter in **Only files in category**, under **Filters**, as Commons has
+  directly in the category you enter in **Category**, right under the choice, as Commons has
   it, including files that are not among the contest's files. Files in its subcategories are not taken, as with **Category within contest
   files**. With **Either category** under **More category options**, the files of both categories are
   taken; with the other options the second category filters them as it does for any source. A category
@@ -71,12 +74,26 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   file instead of typed lines: up to 100,000 rows that name a file, in a file of at most 10 MB (100,000
   rows of file name and file_id are about 7 MB). The file is one of:
 
-  - a table whose first row names its columns: a **filename** column (or **img_name**), with the file
-    name with or without `File:`, a Commons link too, and optionally **file_id**, the file's Commons
-    page id. Other columns are ignored. Columns are separated by commas, semicolons or tabs; quoted
-    cells may hold those, quotes and line breaks. The round's export (see
-    [The round's files as CSV](results.md#o-round-entries)) is such a file;
-  - one file name or Commons link per line, with no header row, as typed in the box.
+  - one file name or Commons link per line, with no header row, as typed in the box (a name may hold
+    a comma);
+  - a table, with or without a header row: the tool finds the column of file names by what it holds,
+    whatever its name. Among the first 200 rows, the column most of whose cells name a file (a name
+    ending in an extension such as `.jpg`, a name with `File:`, or a Commons link) is the list; the
+    first row is a header if its cell in that column names no file. A column named **file_id** in the
+    header, the file's Commons page id, is read too; other columns are ignored. A column named
+    **filename** (or **img_name**) is the list whatever it holds. Columns are separated by commas,
+    semicolons or tabs; quoted cells may hold those, quotes and line breaks. The round's export (see
+    [The round's files as CSV](results.md#o-round-entries)) is such a file.
+
+  For example, both of these give the list `Castle.jpg`, `File:Tower.png`:
+
+  ```
+  Castle.jpg                      photo,author,year
+  File:Tower.png                  Castle.jpg,Anna,2024
+                                  File:Tower.png,Petro,2025
+  ```
+
+  A file none of whose columns names files, mostly, is refused.
 
   Save it as UTF-8: in Excel, **Save as** and choose **CSV UTF-8** (a plain "CSV" from a Cyrillic Excel
   is Windows-1251); a file in another encoding is refused, with that advice, rather than read wrongly. A
@@ -92,8 +109,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   so that its files not in that round stay not taken).
 
   A saved list too long to show stays as it is when the round's form is saved again. Its box can't be
-  typed into then, since typed lines would replace the whole list: upload a new file to change it. The
-  distributed round's source edit page can't replace such a list.
+  typed into then, since typed lines would replace the whole list: upload a new file to change it, on the round
+  form or on a distributed round's source edit page.
 
   A row's **file_id** is checked: if Commons gives the row's file name another page id (a file deleted
   and uploaded again under the same name, a wrong row), the line is listed under **Not found** as
@@ -109,8 +126,9 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   **Commons category (all its files)**, a box, unticked by default, decides where the round's files from outside
   the contest end up. It is a setting of the round: the form of a new round, or of one being re-applied, shows the box
   ticked once it is on; a running or stopped round's form shows it read only beside the round's source ("Also add
-  these files to the contest's files: Yes" or "No"), and the apply form of
-  [**Edit source and filters…**](round-files-running.md#a-edit-source) shows the box and lets you change it with the change. Unticked, the files the round takes stay the round's only, as before. Ticked, every search for the
+  these files to the contest's files: Yes" or "No"), and its page
+  [**Edit source and filters…**](round-files-running.md#a-edit-source) shows the box, as the round form does, and the
+  change applied saves it. Unticked, the files the round takes stay the round's only, as before. Ticked, every search for the
   round's files (saving the round, **Re-apply filters**, **Distribute new files**, and the search after an
   applied change of source) adds every file of the round from outside the contest to the contest's files,
   those already in the round too, as an import adds files: the contest files page and its counts show them,

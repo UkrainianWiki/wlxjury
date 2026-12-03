@@ -1131,14 +1131,14 @@ object RoundService {
     def reference: String = job.flatMap(_.failure).flatMap(_.reference).getOrElse("")
 
     def message: String =
-      s"Round ${round.number} (${round.description}) was already created from this form; " +
+      s"Round ${round.name.map(_.trim).filter(_.nonEmpty).fold(round.number.toString)(n => s"“$n”")} was already created from this form; " +
         "not creating it a second time" +
         (if (resumed) ". Its distribution was resumed."
          else if (job.exists(_.isActive)) ". Its images are still being distributed."
          else if (givenUp) s". Its distribution was stopped after repeated crashes (ref=$reference), not resumed."
          else ".")
 
-    /** [[message]] for the admin, with the round's number, its description and the given-up
+    /** [[message]] for the admin, with the round (views.RoundLabel: its quoted name, or its number) and the given-up
       * job's reference as arguments.
       */
     def messageKey: String =

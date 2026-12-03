@@ -16,7 +16,6 @@
         coi: Option[controllers.CoiCounts] = None,
         criteria: Seq[org.intracer.wmua.Criterion] = Nil,
         scoreRuleWarning: Option[controllers.RoundController.ScoreRuleWarning] = None,
-        imageCheckJob: Option[services.jobs.Job] = None,
         state: controllers.RoundFormState = controllers.RoundFormState()
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* the form's state (RoundFormState: a template takes at most 22 parameters, implicits included); which settings
@@ -72,19 +71,29 @@
     <script src="@routes.Assets.versioned("javascripts/round-form-wait.js")"></script>
 }
 
-@* the Rounds page's filter, from its round number link (RoundsFilter): kept in the form's action,
-   so that a save, a failed one's form again and Cancel come back to the same list *@
-@roundsFilter = @{ controllers.RoundsFilter.fromRequest(req) }
+@* the page that opened the form (controllers.RoundOrigin: Rounds, statistics, Round info, the review page; none, the
+   Rounds page) and the Rounds page's filter (RoundsFilter), from its link: kept in the form's action, so that a save,
+   a failed one's form again and Cancel come back to the same page and list (round flow plan D1, D3). The form itself
+   is never its own origin *@
+@back = @{ controllers.RoundOrigin.back(req).without(controllers.RoundOrigin.Form) }
+@roundsFilter = @{ back.filter }
+@* a link from the form to another of the round's pages (jurors per file, Add juror, Conflicts, the source edit):
+   its way back is the form, with the filter *@
+@fromForm(url: String) = @{ controllers.RoundOrigin.link(url, controllers.RoundOrigin.Form, roundsFilter) }
 @* the section a link of the Round info page opens (controllers.RoundInfo.formUrl): `files` the filters, `rating` the
    criteria; its fragment scrolls to it *@
 @openSection = @{ req.getQueryString("section").filter(controllers.RoundInfo.Sections) }
 @draftKey = @{ contestId.flatMap(cid => controllers.RoundFormDraft.key(user.getId, cid,
     editRoundForm("id").value.flatMap(_.toLongOption), submitToken)) }
-@saveUrl = @{ roundsFilter.addTo(routes.RoundController.saveRound().url +
+@saveUrl = @{ back.addTo(routes.RoundController.saveRound().url +
     (if (newRound) controllers.RoundFormDraft.initialTopImages(req).fold("")(n => s"?topImages=$n") else "")) }
 @resetUrl = @{ resolveUrl.orElse(contestId.map(cid =>
-    roundsFilter.addTo(routes.RoundController.editRound(editRoundForm("id").value.flatMap(_.toLongOption),
+    back.addTo(routes.RoundController.editRound(editRoundForm("id").value.flatMap(_.toLongOption),
         cid, controllers.RoundFormDraft.initialTopImages(req)).url))) }
+@* Cancel: back to the page that opened the form, else the Rounds page *@
+@cancelUrl = @{ editRoundForm("contest").value.flatMap(_.toLongOption).orElse(contestId).fold(
+    roundsFilter.addTo(routes.RoundController.rounds(None).url))(cid =>
+    back.url(cid, editRoundForm("id").value.flatMap(_.toLongOption), controllers.RoundOrigin.Rounds)) }
 
 @* an existing round's track without its own label (round lineage slice A), named in the track
    field's help *@
@@ -93,6 +102,8 @@
    automatic name isn't typed again as a label (a second track of the same name) *@
 @inheritsTrack = @{ editRoundForm("id").value.flatMap(_.toLongOption).flatMap(id => rounds.find(_.id.contains(id)))
     .exists(_.previousIds.exists(p => rounds.exists(_.id.contains(p)))) }
+@* the criteria catalogue, a reference page of its own, opens in a new tab (round flow plan D2: the round's own pages
+   in the same tab, the form's draft keeping its unsaved changes) *@
 @newTabHint = {<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i><span class="visually-hidden"> (@Messages("link.new.tab"))</span>}
 
 @* the track field, "Main" shown as the page names the Main track (saved back as "Main") *@
@@ -103,7 +114,7 @@
     })("trackLabel")
 }
 
-@mainAdmin("edit.round", user, user.getId, contestId = contestId, head = formScripts) {
+@mainAdmin(if (newRound) "add.round" else "edit.round", user, user.getId, contestId = contestId, head = formScripts) {
     <script type="application/json" id="round-form-texts">{"multiSelect": @views.JsTexts.multiSelect, "distribution": @views.JsTexts(
         "all" -> Messages("each.file.to.all.jurors"),
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>
@@ -112,9 +123,10 @@
 
 
             @if(newRound) {
-                <h1 class="h3">@Messages("create.round") @snippets.helpLink("create-round")</h1>
+                <h1 class="h3">@Messages("add.round")@snippets.helpLink("create-round")</h1>
             } else {
-                <h1 class="h3">@Messages("edit.round") @snippets.helpLink("create-round")</h1>
+                @* an existing round's help: "Changing a round" (round flow plan D2) *@
+                <h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse(""))@snippets.helpLink("edit-round")</h1>
                 @* its info page, the settings read only (round info plan Q5) *@
                 @for(rid <- editRoundForm("id").value.flatMap(_.toLongOption)) {
                     <p class="mb-2"><a id="round-form-info" href="@roundsFilter.addTo(routes.RoundInfoController.page(rid).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a></p>
@@ -133,12 +145,12 @@
                 @for((sourceRoundId, source) <- state.source) {
                     <p id="round-form-source">
                         <span class="fw-semibold">@Messages("round.source.heading"):</span> @snippets.roundSource(source)
-                        @views.html.round.sourceEditNote(sourceRoundId, rounds.find(_.id.contains(sourceRoundId)).fold(0L)(_.number), edit.sourceEdit, "round-form")
+                        @views.html.round.sourceEditNote(sourceRoundId, rounds.find(_.id.contains(sourceRoundId)).fold(0L)(_.number), edit.sourceEdit, "round-form", roundsFilter)
                     </p>
                     @* "Also add these files to the contest's files" (V123, Q7a), read only for a list or Commons category
                        source: changed with the source, on the apply page of "Edit source and filters…" *@
                     @if(source.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) {
-                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@if(edit.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@routes.RoundSourcePreviewController.edit(sourceRoundId)">@Messages("round.to.contest.state.change")</a>}</p>
+                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@if(edit.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@fromForm(routes.RoundSourcePreviewController.edit(sourceRoundId).url)">@Messages("round.to.contest.state.change")</a>}</p>
                     }
                 }
             }
@@ -146,10 +158,10 @@
             @* a round's setup in numbered steps (UI-path plan §4 step 1): a new round's form is step 1;
                a round being set up shows its step bar and its current step here too *@
             @if(newRound) {
-                @round.setupSteps(controllers.RoundNextStep.WhichFiles, None, mayAct = true)
+                @round.setupSteps(controllers.RoundNextStep.WhichFiles, None, mayAct = true, filter = roundsFilter)
             } else {
                 @for(step <- nextStep) {
-                    @round.setupSteps(controllers.RoundNextStep.WhichFiles, Some(step), mayAct = true)
+                    @round.setupSteps(controllers.RoundNextStep.WhichFiles, Some(step), mayAct = true, filter = roundsFilter)
                 }
             }
 
@@ -159,9 +171,13 @@
             @flash.get("error").map { err =>
                 <div class="alert alert-danger">@err</div>
             }
+            @* a juror paused or resumed in the Jurors panel with a warning (RoundController.setRoundUser, DG10) *@
+            @for(text <- flash.get(controllers.RoundController.WarningFlash)) {
+                <div class="alert alert-warning" role="status" id="flash-warning">@text</div>
+            }
 
             @for(step <- nextStep) {
-                @round.nextStep(step, onReviewPage = false, mayAct = true)
+                @round.nextStep(step, onReviewPage = false, mayAct = true, filter = roundsFilter)
             }
 
             @* refused to wait for another round's job (Q7): its live progress, outside the form *@
@@ -261,7 +277,7 @@
                            juror of the open round, the note beside the source says why *@
                         @round.edit.imageFiltering(editRoundForm, rounds, regions, user, !filtersLock.editable, specialNominations,
                             state.cutPicker, routes.RoundController.cutList().url, withPrevious = !filtersLock.editable, open = openSection.contains("files"),
-                            headingKey = if (filtersLock.editable) "round.filters" else "media.filtering",
+                            headingKey = "round.filters",
                             lockedKey = filtersLock.reason.fold(controllers.RoundEditState.FiltersLockedKey)(_._1))
                     }
 
@@ -319,7 +335,7 @@
                             @snippets.collapsible("jurors", "headingJurors", "collapseJurors") {
                                 @* loaded when the panel is opened (round-form.js) *@
                                 @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption)) {
-                                    <div id="round-stat-table" data-src="@routes.RoundController.roundStatTable(rid)" data-error="@messages("round.stat.table.failed")">…</div>
+                                    <div id="round-stat-table" data-src="@fromForm(routes.RoundController.roundStatTable(rid).url)" data-error="@messages("round.stat.table.failed")">…</div>
                                 }
                             }
                         }
@@ -337,7 +353,7 @@
                                     (1 until math.max(numJurors, stored + 1)).map(x => (x.toString, Messages("each.file.to.i.juror.s", x))),
                             Symbol("_label") -> Messages("file.distribution"),
                             Symbol("_help") -> (edit.jurorsPerFile match {
-                                case controllers.SettingLock.Elsewhere(_) => round.edit.quorumChange(editRoundForm("id").value)
+                                case controllers.SettingLock.Elsewhere(_) => round.edit.quorumChange(editRoundForm("id").value, roundsFilter)
                                 case _ if edit.jurorsPerFileSaidBesideSource => ""
                                 case lock => lock.text
                             }),
@@ -517,22 +533,22 @@
                 @if(newRound) {
                     <p class="form-text" id="round-form-next-help">@Messages("round.form.save.find.help")</p>
                 }
-                <div class="form-actions mt-2">
+                @* one width for its buttons, the widest's (main.css, .form-actions-equal) *@
+                <div class="form-actions form-actions-equal mt-2">
                     @if(newRound) {
                         <button type="submit" class="btn btn-primary form-action-wide me-2" id="round-form-save-find">@Messages("round.form.save.find")</button>
                     } else {
                     @snippets.submit(if (reapply) "round.form.reapply" else "save")
                     }
-                    <a id="round-form-cancel" class="btn btn-outline-secondary form-action-wide"
-                       href="@roundsFilter.addTo(routes.RoundController.rounds(editRoundForm("contest").value.map(_.toLong)).url)">@Messages("cancel")</a>
+                    <a id="round-form-cancel" class="btn btn-outline-secondary form-action-wide" href="@cancelUrl">@Messages("cancel")</a>
                     @for(url <- resetUrl) {
-                        <button type="button" class="btn btn-outline-secondary" id="round-form-reset" hidden
+                        <button type="button" class="btn btn-outline-secondary form-action-wide" id="round-form-reset" hidden
                                 data-reset-url="@url" data-reset-confirm="@Messages("round.form.draft.reset.confirm")">@Messages("round.form.draft.reset")</button>
                     }
-                    @* a round waiting for review: its review page *@
-                    @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption) if !newRound) {
-                        <a id="round-review-link" class="btn btn-outline-secondary" href="@routes.RoundReviewController.review(rid)"
-                           target="_blank" rel="noopener">@Messages("round.review")@newTabHint</a>
+                    @* its review page, in the same tab (round flow plan D2); one link to it: a round being set up has it
+                       in its step bar instead *@
+                    @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption) if !newRound && nextStep.isEmpty) {
+                        <a id="round-review-link" class="btn btn-outline-secondary" href="@routes.RoundReviewController.review(rid)">@Messages("round.review")</a>
                     }
                 </div>
             </div>
@@ -549,28 +565,19 @@
               rid    <- scala.util.Try(ridStr.toLong).toOption
             ) {
               <hr/>
-              <h2 class="h4" id="@controllers.ImageController.RoundImageCacheSection">@Messages("local.image.cache") @snippets.helpLink("image-cache")</h2>
+              <h2 class="h4" id="@controllers.ImageController.RoundImageCacheSection">@Messages("local.image.cache")@snippets.helpLink("image-cache")</h2>
               <div id="round-cache-status" data-cache-status-url="@routes.ImageController.roundImageCacheStatus(cid, rid)"
                    data-text-all-cached="@Messages("image.cache.all.cached", "{0}", "{1}")"
                    data-text-nothing="@Messages("image.cache.nothing", "{0}")"
                    data-text-also-cached="@Messages("image.cache.also.cached", "{0}")"></div>
-              @snippets.imageCacheForm(routes.ImageController.startRoundImageCache(cid, rid), "round-cache-status")
+              @* its redirect (without scripts) back to this form as it was opened (RoundOrigin, the filter) *@
+              @snippets.imageCacheForm(Call("POST", back.addTo(routes.ImageController.startRoundImageCache(cid, rid).url)), "round-cache-status")
 
               <script src="@routes.Assets.versioned("javascripts/cache-status.js")"></script>
               <script src="@routes.Assets.versioned("javascripts/async-form.js")"></script>
 
               <hr/>
               <h2 class="h4">@Messages("coi.files")</h2>
-              @snippets.button(routes.RoundConflictsController.page(rid), "coi.round.link")
-
-              <hr/>
-              <h2 class="h4">@Messages("round.images.check.title") @snippets.helpLink("image-check")</h2>
-              <form method="post" action="@routes.RoundImageCheckController.checkRound(rid)">
-                @csrfField()
-                <button type="submit" class="btn btn-outline-secondary">@Messages("round.images.check")</button>
-              </form>
-              @for(job <- imageCheckJob) {
-                @snippets.imageCheckStatus(job, formReturnTo)
-              }
+              @snippets.button(Call("GET", fromForm(routes.RoundConflictsController.page(rid).url + "#coi")), "coi.round.link")
             }
 }

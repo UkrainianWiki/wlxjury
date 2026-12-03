@@ -39,7 +39,7 @@ configured yet**.
   **Statistics** here) opens the other pages: **Contest files** opens the contest's files, and
   **Statistics**, on every page of the contest, the statistics of the round you are looking at,
   or else of the latest open round (once the contest has a round).
-- On a page whose bar has no filters, order or pages (a round's conflicts page) these pages
+- On a page whose bar has no filters, order or pages (a round's Disqualified files page) these pages
   are links in the top bar instead, the page you are on highlighted, from a window 1280 pixels
   wide. The statistics, the galleries and the contest files have filters, so their pages are in
   the pages menu.
@@ -47,7 +47,7 @@ configured yet**.
 
 There is no **Rounds** or **Users** menu for you: those are the admins'. The admins create the
 rounds, give their files to the jurors, start them and stop them; a round being prepared is
-hidden from the jurors until all its files are given. Admins also have **Edit round** under the
+hidden from the jurors until all its files are given. Admins also have **Edit round N** under the
 row of rounds, which opens the round's form.
 
 <a id="o-statistics"></a>
@@ -85,6 +85,12 @@ The last row, **Total**, sums up all the jurors, with links to the results of al
 [Results](results.md). In a yes/no round a file with votes of two kinds is counted in each, so the
 columns of the totals can add up to more than the files.
 
+A round not yet distributed to its jurors (being set up, or waiting in review) has no votes: instead of the
+table, a line says so, for example **Not distributed to its jurors yet, so it has no votes.**,
+with the link **Round files** to its [review page](round-review.md#a-review) (unless its setup step below
+links that page already). Its galleries and file lists aren't linked until then; an old link to one of
+them opens **Round files**.
+
 Under the table:
 
 - in a round where each file goes to a set number of jurors, **N files are waiting for a juror**
@@ -104,17 +110,17 @@ Under the table:
   number of comments written in this round on its files. When the round's files also have
   comments from other rounds of the contest, **all rounds M** follows with all of them, and
   opens the report with **All rounds of the contest**;
-- for a round still being set up, its step, for example **Setting up – step 2 of 3: check files**,
+- for a round still being set up, its step, for example **Setting up – step 2 of 3: check the files**,
   with a link to that step: **Check the files** (its [review page](round-review.md#a-review)), or for
-  admins **Distribute to jurors** once its files are found (**Change the settings** after a re-apply
+  admins **Distribute to jurors** once its files are found (**Edit round N** after a re-apply
   of its filters failed or was cancelled); while a reviewed round's files are being given out to its
-  jurors, the link **Review images**. The review page shows the round's files as they will go to the jurors, by
+  jurors, the link **Round files** (on the line that says it has no votes yet). The review page shows the round's files as they will go to the jurors, by
   status (in the round, deleted on Commons, disqualified), read only to organizers; an admin
   distributes them;
-- the link **Conflicts of interest of this round**, see [The conflicts page](conflicts.md#o-conflicts-page),
-  with the number of the round's files that are conflicts of interest now and of its
-  disqualified files, for example "3 files · 2 disqualified". With neither it says "none",
-  and while the round has a history of disqualified and requalified files, "none · history N"
+- the link **Disqualified files and conflicts of interest**, see [The Disqualified files
+  page](conflicts.md#o-conflicts-page), with the number of the round's disqualified files and of
+  its files that are conflicts of interest now, for example "2 disqualified · 3 conflicts". With
+  neither it says "none", and while the round has a history of disqualified and requalified files, "none · history N"
   (500+ when it has more than the 500 latest events the page lists);
 - the link **Authors of this round**, see [The authors list](monuments-authors.md#o-authors-list), with the number of
   authors the list shows and of the files without a stored author, for example "148 · 12 files

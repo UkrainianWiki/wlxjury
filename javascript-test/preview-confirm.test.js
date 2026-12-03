@@ -14,9 +14,9 @@ function page() {
             <select name="juror"><option value="1">A</option><option value="2" selected>B</option></select>
             <input type="checkbox" name="receiver" value="3" checked>
             <input type="checkbox" name="receiver" value="4">
-            <button type="submit">Show what this does</button>
+            <button type="submit">Preview the change</button>
         </form>
-        <p id="hint" role="status" data-stale-text="Show what this does first"></p>
+        <p id="hint" role="status" data-stale-text="Preview the change first"></p>
         <form id="confirm" method="post" data-preview-form="choose" data-preview-hint="hint">
             <input type="hidden" name="receiver[]" value="3"><button type="submit">Reassign</button>
         </form>`;
@@ -55,7 +55,7 @@ describe("preview-confirm", () => {
         unticked.checked = true;
         change(unticked);
         expect(p.button.disabled).toBe(true);
-        expect(p.hint.textContent).toBe("Show what this does first");
+        expect(p.hint.textContent).toBe("Preview the change first");
         expect(p.button.getAttribute("aria-describedby")).toBe("hint");
         expect(submit(p.confirm).defaultPrevented).toBe(true);
         unticked.checked = false;
@@ -96,7 +96,7 @@ describe("preview-confirm", () => {
         Object.defineProperty(restored, "persisted", { value: true });
         window.dispatchEvent(restored);
         expect(p.button.disabled).toBe(true);
-        expect(p.hint.textContent).toBe("Show what this does first");
+        expect(p.hint.textContent).toBe("Preview the change first");
         // a plain load's pageshow (not persisted) leaves it to the load's own check
         p.button.disabled = false;
         window.dispatchEvent(new Event("pageshow"));

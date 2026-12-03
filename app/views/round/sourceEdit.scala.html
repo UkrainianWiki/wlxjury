@@ -9,13 +9,19 @@
         specialNominations: Seq[SpecialNomination],
         cutPicker: Option[services.CutPicker],
         contestFileCount: Option[Long],
-        hidden: Seq[(String, String)]
+        hidden: Seq[(String, String)],
+        back: controllers.RoundOrigin.Back,
+        cancel: String,
+        toContest: controllers.RoundController.ToContestView
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* A distributed round's File source and filters (R2b, RoundSourcePreviewController.edit): the round form's
    File source (round/edit/sourceChoice) and Filters, posted to the preview, which changes nothing. Its
    other settings (conflicts of interest, extras, jurors) keep their own actions; they and the rest of
    the stored round are carried hidden, as the cut list (cut-list.js) posts the whole form. Linked as "Edit
-   source and filters…" from the round form and the review page (R4 A2, RoundSourcePreviewController.sourceEditOffered). *@
+   source and filters…" from the round form and the review page (R4 A2, RoundSourcePreviewController.sourceEditOffered).
+   As on the round form (the maintainer's decision of 2026-12-02): a multipart form, the File list's CSV file, and
+   "Also add these files to the contest's files" with its "Yes, add them" in the File list and Commons category panels,
+   carried by the preview to its apply. *@
 @formScripts = {
     @snippets.multiSelectScripts()
     <script src="@routes.Assets.versioned("javascripts/round-form.js")"></script>
@@ -27,26 +33,35 @@
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>
     <div class="row justify-content-center">
         <div class="col-md-8">
-            <h1 class="h3" id="round-source-edit-title">@Messages("round.source.edit.heading", round.number, round.description) @snippets.helpLink("file-source")</h1>
+            <h1 class="h3" id="round-source-edit-title">@Messages("round.source.edit.heading", views.RoundLabel.of(round))@snippets.helpLink("file-source")</h1>
             <p id="round-source-edit-help">@Messages("round.source.edit.help")</p>
 
             @bs.form(routes.RoundSourcePreviewController.preview(round.getId), Symbol("id") -> "round-form",
-                Symbol("autocomplete") -> "off",
+                Symbol("autocomplete") -> "off", Symbol("enctype") -> "multipart/form-data",
                 Symbol("data-csrf-token") -> play.filters.csrf.CSRF.getToken(req).fold("")(_.value)) {
                 @csrfField()
                 @views.html.round.edit.errorSummary(editRoundForm, controllers.RoundFormErrors.Shown(rounds = rounds.nonEmpty,
                     regions = regions.nonEmpty, nominations = specialNominations.nonEmpty, unrated = false))
                 @* the cut list's posts come from this page: RoundController.cutList takes a distributed round then *@
                 <input type="hidden" name="sourcePreview" value="true">
+                @* the page has the box: the preview carries its value (RoundSourcePreviewController.ToContestShownField) *@
+                <input type="hidden" name="@controllers.RoundSourcePreviewController.ToContestShownField" value="true">
                 @for((name, value) <- hidden) {
                     <input type="hidden" name="@name" value="@value">
                 }
-                @views.html.round.edit.sourceChoice(editRoundForm, rounds, previousLocked = false, cutPicker, contestFileCount)
+                @* the page that opened this one and the Rounds page's filter (controllers.RoundOrigin), kept for Cancel
+                   when the form comes back refused, and for the preview's own way back *@
+                @for((name, value) <- back.fields) {
+                    <input type="hidden" name="@name" value="@value">
+                }
+                @views.html.round.edit.sourceChoice(editRoundForm, rounds, previousLocked = false, cutPicker, contestFileCount,
+                    fileUpload = true, toContest = Some(toContest))
                 @views.html.round.edit.imageFiltering(editRoundForm, rounds, regions, user, noEdit = false, specialNominations,
                     cutPicker, routes.RoundController.cutList().url, withPrevious = false, headingKey = "round.filters")
                 <div class="d-flex flex-wrap gap-2 mt-3">
                     <button type="submit" class="btn btn-primary" id="round-source-preview-submit">@Messages("round.source.preview.submit")</button>
-                    <a class="btn btn-outline-secondary" id="round-source-edit-cancel" href="@routes.RoundReviewController.review(round.getId)">@Messages("cancel")</a>
+                    @* back to the page that opened this one: the round form, its info or its review page *@
+                    <a class="btn btn-outline-secondary" id="round-source-edit-cancel" href="@cancel">@Messages("cancel")</a>
                 </div>
             }
         </div>

@@ -669,7 +669,9 @@ actions, which carry a file list (`RoundSourceController.MaxFormBytes`, 2 MB, th
 typed or pasted within the 2 MB). The
 body is read before the session is checked, as for every action: such a request needs a valid CSRF
 token (the filter runs first) but not a signed-in account, so up to 2 MB is buffered for it. The round form is
-multipart (its CSV file, R6a), and `FormFileParser` bounds it before and while it is read:
+multipart (its CSV file, R6a), as is a distributed round's source edit page (its preview POST,
+`/admin/rounds/<id>/source/preview`, with the same CSV file, 2026-12-02), and `FormFileParser` bounds both before and
+while they are read:
 - **signed in first:** a multipart body whose signed session names no account, or is past its
   lifetime (`Secured.signedInSession`, from the cookie, no database read), is refused at once with
   the sign-in redirect, its body not read: a signed-out request holds no file in memory;
@@ -682,7 +684,8 @@ multipart (its CSV file, R6a), and `FormFileParser` bounds it before and while i
   than a url-encoded form. Every `ErrorHandler.onClientError` page of the round form's save
   (`/admin/rounds/save`: its 400, 413 and 503; not a CSRF refusal or the sign-in redirect) links back to the form
   it came from, only a same-host `/admin/rounds/edit` `Referer`'s path and query
-  (`ErrorHandler.formBack`, §7). *Accepted
+  (`ErrorHandler.formBack`, §7); the source preview's POST gets the same pages, linking back only a same-host
+  `/admin/rounds/<id>/source/edit` `Referer` (`ErrorHandler.isSourcePreviewPost`). *Accepted
   (#258):* a signed-in session of any role can hold both permits by sending two slow large bodies until
   the server's idle timeout; then only large uploads get the 503, nothing else waits on them;
 - **per request:** its fields at most 2 MB, its file at most `FormFileParser.MaxFileBytes` (10 MB,

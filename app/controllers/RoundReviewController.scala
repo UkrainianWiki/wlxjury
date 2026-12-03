@@ -54,8 +54,7 @@ class RoundReviewController @Inject() (
 
   import RoundReviewController._
 
-  private def mayView(user: User, round: Round): Boolean =
-    contestPermission(ViewRoles, Some(round.contestId))(user)
+  private def mayView(user: User, round: Round): Boolean = RoundReviewController.mayOpen(user, round)
 
   private def mayDistribute(user: User, round: Round): Boolean = Secured.administersRound(user, round)
 
@@ -325,8 +324,11 @@ class RoundReviewController @Inject() (
           val bound = posted.fold(_ => None, Some(_))
           val choice = bound.getOrElse(DistributeChoice())
           val toReview = Redirect(routes.RoundReviewController.review(round.getId))
+          // the Rounds page's filter, from the jurors form's action (round flow plan D3): kept to the statistics and
+          // back to the form
+          val filter = RoundOrigin.filterOf(request)
           // a refusal: always the jurors form, which says why (with or without the picker)
-          val back = Redirect(routes.RoundReviewController.jurors(round.getId, 0))
+          val back = Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId, 0).url))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           // the vote type or the highest rate refused (RatingChoice), while they can be chosen: the form again, as
           // posted, its errors at the top and at their fields; logged as a refused form
@@ -357,7 +359,7 @@ class RoundReviewController @Inject() (
             case RoundService.ReviewDistribution.Started(job) =>
               Round.findById(round.getId).flatMap(distributedJob(_, job.id)) match {
                 case Some(done) if user.canViewOrgInfo(round) =>
-                  Redirect(routes.RoundController.roundStat(round.getId, Some(done.id)))
+                  Redirect(filter.addTo(routes.RoundController.roundStat(round.getId, Some(done.id)).url))
                 case _ =>
                   toReview.flashing("success" -> messages("round.review.distribute.started", round.number),
                     DistributeFlash -> job.id.toString)
@@ -412,6 +414,24 @@ object RoundReviewController {
 
   /** Who may open the review pages, in the round's contest (D20): its admins and organizers. */
   val ViewRoles: Set[String] = User.ADMIN_ROLES ++ User.ORG_COM_ROLES
+
+  /** Whether `user` (in the round's contest, `Secured.inContest`) may open the round's review page, Round files: the
+    * page's own check, for the links to it on other pages.
+    */
+  def mayOpen(user: User, round: Round): Boolean =
+    Secured.ContestPermission(ViewRoles, Some(round.contestId))(user)
+
+  /** The views of a round's votes that are empty until it is distributed: its gallery, by rate and file list. */
+  val VoteViews: Set[GalleryView] = Set(GalleryView.Gallery, GalleryView.ByRate, GalleryView.FileList)
+
+  /** Where a link to the round's `view` goes for `user` while the round is not yet distributed (`distributing`: in
+    * review or being set up; the maintainer, 2026-12-02): its Round files, for those who may open that page, as one of
+    * the [[VoteViews]] would only be empty. None: the view's own page (a distributed round, another view, or someone
+    * who may not open Round files).
+    */
+  def filesPageFor(user: User, round: Round, view: GalleryView): Option[String] =
+    Option.when(round.distributing && VoteViews.contains(view) && mayOpen(user, round))(
+      routes.RoundReviewController.review(round.getId).url)
 
   /** The flash key by which Distribute tells the review page its job (the id): if it has ended by the time the
     * page is opened, the page goes on to the round's statistics.
@@ -569,6 +589,17 @@ final case class RoundReview(
   def distributed: Boolean = !round.distributing
 
   def count(status: String): Int = statusCounts.getOrElse(status, 0)
+
+  /** Its files being searched now (a fill or a re-apply running: RoundStartBlock.Selecting): the files of before, and
+    * anything made of them (the page's gallery, its files' CSV), are not shown until the search ends.
+    */
+  def searching: Boolean =
+    services.distribution.RoundStartBlock.of(round, job).contains(services.distribution.RoundStartBlock.Selecting)
+
+  /** Its files' CSV is offered: the round has files and none are being searched (the maintainer, 2026-12-02: offered
+    * during a search, it downloaded its header only).
+    */
+  def entriesOffered: Boolean = !searching && statusCounts.values.exists(_ > 0)
 }
 
 /** The comments of a review list's file (its large view): the contest's on it, the names of the

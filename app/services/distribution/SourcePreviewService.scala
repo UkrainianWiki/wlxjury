@@ -26,15 +26,18 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
   import SourcePreviewService._
 
   /** Queues the preview of `proposed` (the stored round with the posted filters, canonical and
-    * validated) with the source `sourceMode` (a list's text `list`, validated), by `by`.
+    * validated) with the source `sourceMode` (a list's text `list`, validated), by `by`. `toContest`: the edit page's
+    * "Also add these files to the contest's files" for a File list or Commons category, carried with the proposed
+    * change (its apply saves it; None: the round's setting kept).
     */
-  def start(proposed: Round, sourceMode: String, by: Option[Long], list: Option[String] = None): Outcome = {
+  def start(proposed: Round, sourceMode: String, by: Option[Long], list: Option[String] = None,
+      toContest: Option[SourcePreview.ToContest] = None): Outcome = {
     val roundId = proposed.getId
     // step 2: the round's earlier failed preview cancelled (its own transaction, its proposed list deleted by
     // its Cancel); the one write a POST refused in step 3 may leave
     SourcePreview.latestPreview(roundId).filter(_.isFailed).foreach(j => jobs.cancelOrRefuse(j.id, by))
     try {
-      val job = WriteTx.write { implicit session => queue(proposed, sourceMode, by, list) }
+      val job = WriteTx.write { implicit session => queue(proposed, sourceMode, by, list, toContest) }
       logger.info(s"Round $roundId: source preview queued (job ${job.id}) by user ${by.getOrElse("-")}")
       jobs.started(job.id)
       Started(JobJdbc.findById(job.id).getOrElse(job))
@@ -47,8 +50,8 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
     * preview queued or running (read plainly before the insert, so that the insert never waits on a
     * running job's row through the unique key), then the job.
     */
-  private def queue(proposed: Round, sourceMode: String, by: Option[Long], list: Option[String])(implicit
-      session: DBSession): Job = {
+  private def queue(proposed: Round, sourceMode: String, by: Option[Long], list: Option[String],
+      toContest: Option[SourcePreview.ToContest])(implicit session: DBSession): Job = {
     val roundId = proposed.getId
     Round.lock(Seq(roundId))
     val fresh = Round.findById(roundId).filter(SourcePreview.editable).getOrElse(throw Refused(NotEditable))
@@ -83,8 +86,10 @@ class SourcePreviewService @Inject() (jobs: JobScheduler) extends Logging {
         // the round's own filters and conflict-of-interest choice when previewed: the page's settings diff, which
         // must still say what the preview proposed once the round changed (an apply of it, a later edit)
         "baseFilters" -> SourcePreview.filtersJson(fresh),
-        "baseExcludeCoi" -> fresh.excludeCoi
-      ),
+        "baseExcludeCoi" -> fresh.excludeCoi,
+        // "Also add these files to the contest's files" (V123): the round's when previewed, and the one proposed
+        "baseAlsoToContest" -> fresh.alsoToContest
+      ) ++ toContest.fold(Json.obj())(t => Json.obj("alsoToContest" -> t.on, "alsoToContestConfirmed" -> t.confirmed)),
       state = Json.toJsObject(RoundSourcePreviewHandler.initialState),
       progress = Progress(unit = Some("images")),
       createdBy = by

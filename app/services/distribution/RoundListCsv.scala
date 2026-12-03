@@ -23,8 +23,12 @@ import scala.util.control.NonFatal
   *    cells after it (a spreadsheet's stray columns) is read as columns.
   *  - **Without one:** one file name or Commons link per line, as pasted; a line that is one quoted CSV
   *    cell is that cell, and one whose opening quote is never closed is refused ([[UnclosedKey]], its row).
-  *    A first line with several cells that is no file name (no extension at its end) is refused: it looks
-  *    like a header without a `filename` column.
+  *  - **Columns named otherwise, or none named** (the maintainer, 2026-12-02: a filename column was a rule
+  *    nobody could guess): when the first line has several cells and is no file name, or names file_id but
+  *    no file name column, the column of file names is found by what its cells hold ([[byContent]]: a file
+  *    extension, `File:`, a Commons link), over the file's first [[SampleRows]] rows; the first row is a
+  *    header when its cell there is no file name (a file_id column then named by it is read too). No such
+  *    column: [[NoColumnKey]].
   *
   * A cell that starts with `'` before a character the formula guard protects (a formula's, or `'`) has that
   * one `'` removed, so that a CSV this tool wrote (`controllers.Csv.uploadText`, Montage's downloads alike) reads
@@ -73,6 +77,9 @@ object RoundListCsv {
   /** The separators a header row is read with, in this order. */
   val Delimiters: Seq[Char] = Seq(',', ';', '\t')
 
+  /** The rows [[byContent]] looks at to find the column of file names. */
+  val SampleRows = 200
+
   /** The reader's limits, set rather than left at FastCSV's defaults: columns a row may have, and characters a
     * cell (and a row) may hold: more than a 10 MB file decodes to, so a file within the upload limit is never
     * refused by them, and its unclosed quote is reported as such.
@@ -112,7 +119,7 @@ object RoundListCsv {
           val out = new ListText
           header(line) match {
             case Some((separator, columns)) => withHeader(text, start, blank + 1, separator, columns, lines, out)
-            case None                       => withoutHeader(blank, line, lines, out)
+            case None                       => withoutHeader(text, start, blank, line, lines, out)
           }
       }
     }
@@ -190,7 +197,8 @@ object RoundListCsv {
   private def withHeader(text: String, start: Int, headerRow: Int, separator: Char, columns: Seq[String], lines: Lines,
       out: ListText): Either[Refused, String] =
     NameColumns.map(columns.indexOf).find(_ >= 0) match {
-      case None => Left(Refused(NoNameKey))
+      // a file_id column but no file name column by its name: the file names by what the cells hold
+      case None => byContent(text, start, headerRow - 1, separator).getOrElse(Left(Refused(NoNameKey)))
       // a header of one cell: its rows as a list's lines (an unquoted name with a comma stays whole)
       case Some(_) if columns.size == 1 =>
         (1 to headerRow).foreach(_ => out.add(""))
@@ -199,18 +207,68 @@ object RoundListCsv {
         val idAt = Some(columns.indexOf(IdColumn)).filter(_ >= 0)
         // an entries export (Q8): its rows' status, a row not `in` the round not taken
         val statusAt = Some(columns.indexOf(StatusColumn)).filter(_ >= 0 && columns.contains(AddedHowColumn))
-        records(text, start, separator) { (row, cells) =>
-          if (row <= headerRow) out.add("")
-          else {
-            val name = cellText(cells.lift(nameAt).getOrElse(""))
-            val id = idAt.flatMap(cells.lift).map(cellText).getOrElse("")
-            val skipped = statusAt.map(at => cellText(cells.lift(at).getOrElse("")))
-              .filter(status => name.nonEmpty && status != db.scalikejdbc.RoundImageJdbc.Status.In)
-              .fold("")(status => RoundSourceSnapshot.SkippedMarker + RoundSourceSnapshot.skippedCode(status))
-            out.add((if (id.isEmpty) name else name + RoundSourceSnapshot.GivenIdMarker + id) + skipped)
-          }
-        }.map(_ => out.result)
+        withColumns(text, start, headerRow, separator, nameAt, idAt, statusAt, out)
     }
+
+  /** A file's rows read as columns: up to `headerRow` (blank rows and its header; 0 for none) as empty lines, then
+    * each row's file name (column `nameAt`) with its file_id and, for an entries export, its status.
+    */
+  private def withColumns(text: String, start: Int, headerRow: Int, separator: Char, nameAt: Int, idAt: Option[Int],
+      statusAt: Option[Int], out: ListText): Either[Refused, String] =
+    records(text, start, separator) { (row, cells) =>
+      if (row <= headerRow) out.add("")
+      else {
+        val name = cellText(cells.lift(nameAt).getOrElse(""))
+        val id = idAt.flatMap(cells.lift).map(cellText).getOrElse("")
+        val skipped = statusAt.map(at => cellText(cells.lift(at).getOrElse("")))
+          .filter(status => name.nonEmpty && status != db.scalikejdbc.RoundImageJdbc.Status.In)
+          .fold("")(status => RoundSourceSnapshot.SkippedMarker + RoundSourceSnapshot.skippedCode(status))
+        out.add((if (id.isEmpty) name else name + RoundSourceSnapshot.GivenIdMarker + id) + skipped)
+      }
+    }.map(_ => out.result)
+
+  /** The file's column of file names found by what its cells hold, its rows from `blank` blank ones on: the
+    * column, of the first [[SampleRows]] rows after the first, whose most non-empty cells look like a file
+    * ([[looksLikeFile]]), at least half of them (a tie: the leftmost); the first row a header unless its cell
+    * there looks like a file, and then a file_id column named in it read too. None: no such column, or the
+    * sample can't be read (the reading proper then says why).
+    */
+  private def byContent(text: String, start: Int, blank: Int, separator: Char): Option[Either[Refused, String]] = {
+    val sample: Option[Vector[Seq[String]]] =
+      try {
+        val in = new java.io.StringReader(text)
+        in.skip(start.toLong)
+        val csv = reader(separator).maxBufferSize(MaxFieldChars).build(handler(), in)
+        try Some(csv.iterator().asScala.slice(blank, blank + SampleRows).map(_.getFields.asScala.toSeq).toVector)
+        finally csv.close()
+      } catch { case NonFatal(_) => None }
+    sample.filter(_.nonEmpty).flatMap { rows =>
+      val first = rows.head
+      val rest = rows.tail
+      val width = rows.map(_.size).max
+      val scored = (0 until width).map { at =>
+        val filled = rest.flatMap(_.lift(at)).map(_.trim).filter(_.nonEmpty)
+        (at, filled.count(looksLikeFile), filled.size)
+      }
+      // a file of one data row: its first row decides
+      val best = if (rest.isEmpty) (0 until width).find(at => first.lift(at).exists(looksLikeFile)).map(at => (at, 1, 1))
+        else scored.filter { case (_, files, filled) => files > 0 && files * 2 >= filled }.sortBy(c => (-c._2, c._1)).headOption
+      best.map { case (nameAt, _, _) =>
+        val headed = !first.lift(nameAt).exists(looksLikeFile)
+        val keys = first.map(key)
+        val idAt = Some(keys.indexOf(IdColumn)).filter(at => headed && at >= 0 && at != nameAt)
+        val statusAt = Some(keys.indexOf(StatusColumn)).filter(at => headed && at >= 0 && keys.contains(AddedHowColumn))
+        withColumns(text, start, blank + (if (headed) 1 else 0), separator, nameAt, idAt, statusAt, new ListText)
+      }
+    }
+  }
+
+  /** A cell that names a file as a list's line would ([[services.imports.FileTitles.title]]: a name with or without
+    * its namespace, a link to its page or to the file itself, full size or a thumbnail, a wiki link or gallery
+    * line), the name ending in a file extension.
+    */
+  private def looksLikeFile(cell: String): Boolean =
+    services.imports.FileTitles.title(unguard(cell.trim)).exists(name => FileExtension.findFirstIn(name.trim).isDefined)
 
   /** The file's records from its start, each given to `take` with its row (a record's number: a quoted cell's
     * line breaks are inside one row), false to stop (over the list's limits); or the refusal: an unclosed
@@ -263,9 +321,13 @@ object RoundListCsv {
     refused.toLeft(out.result)
   }
 
-  private def withoutHeader(blank: Int, firstLine: String, lines: Lines, out: ListText): Either[Refused, String] = {
-    val severalCells = Seq(',', ';').exists(s => cells(firstLine, s).exists(_.count(_.trim.nonEmpty) > 1))
-    if (severalCells && !looksLikeFileName(firstLine)) Left(Refused(NoColumnKey))
+  private def withoutHeader(text: String, start: Int, blank: Int, firstLine: String, lines: Lines, out: ListText)
+      : Either[Refused, String] = {
+    // the separator giving the first line the most non-empty cells (a tab's too), if more than one
+    val split = Delimiters.flatMap(s => cells(firstLine, s).map(c => s -> c.count(_.trim.nonEmpty)))
+      .filter(_._2 > 1).sortBy(-_._2).headOption.map(_._1)
+    if (split.isDefined && !looksLikeFileName(firstLine))
+      byContent(text, start, blank, split.get).getOrElse(Left(Refused(NoColumnKey)))
     else {
       (1 to blank).foreach(_ => out.add(""))
       listLines(Some(firstLine), lines, out)

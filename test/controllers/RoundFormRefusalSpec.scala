@@ -498,7 +498,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val formPage = doc(get(app, "admin@example.com", s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"))
         val draftKey = formPage.select("#round-form").attr("data-round-draft-key")
         val saved = save(app, "admin@example.com", edit(round, "name" -> "Renamed"): _*)
-        (status(saved) === SEE_OTHER) and (flash(saved).get("success") must beSome("Round 1 (Renamed) is saved.")) and
+        (status(saved) === SEE_OTHER) and (flash(saved).get("success") must beSome("Round “Renamed” is saved.")) and
           (formPage.select("#round-form-reset").attr("data-reset-url") ===
             s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}") and
           (draftKey must not(beEmpty)) and (flash(saved).get(RoundFormDraft.Saved) must beSome(draftKey))
@@ -519,10 +519,18 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         (editPage.select("#round-next-step").attr("data-state") === "ready") and
           (editPage.select("#round-next-step-text").text must contain("Jurors can’t see this round yet")) and
           (editPage.select("a#round-next-distribute").attr("href") === jurors) and
-          (editPage.select("#round-next-files").attr("href") === s"/admin/rounds/${round.getId}/review") and
+          // on the form, one link to the review page (its step bar) and none to the form itself (round flow plan D2)
+          (editPage.select("#round-next-files, #round-next-settings, #round-review-link").size === 0) and
+          (editPage.select(s"#round-setup-steps a[href='/admin/rounds/${round.getId}/review']").size === 1) and
           (review.select("#round-next-step").attr("data-state") === "ready") and
           (review.select("a#round-review-distribute-link").attr("href") === jurors) and
+          // the form's Cancel and Save back to the review page (D1)
           (review.select("#round-next-settings").attr("href") must contain(s"id=${round.getId}")) and
+          (review.select("#round-next-settings").attr("href") must endWith("&from=review")) and
+          // round flow plan D4: the form is Edit round N, the review page's step and its button Check the files
+          (review.select("#round-next-settings").text === s"Edit round ${round.number}") and
+          (review.select("#round-next-files").text === "Check the files") and
+          (review.select("#round-review-title").first.ownText === s"Round “${round.description}”: its files (before distribution)") and
           (organizer.select("#round-next-step-text").size === 1) and (organizer.select(".round-next-distribute").size === 0)
       }
     }

@@ -208,6 +208,12 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val signedOut = browse(None, contest.getId)
         (review.select(s"a[href^='$link']").size must be_>=(1)) and
           (lines("all") === Seq("found", "found", "missing")) and (lines("eligible") === Seq("found")) and
+          // All lines with its count too, also beside another tab, and what Line counts said (2026-12-02)
+          (page.select("#round-source-tab-all").text must endWith("3")) and
+          (Jsoup.parse(contentAsString(getAs(app, organizer, s"$link?show=eligible"))).select("#round-source-tab-all").text must endWith("3")) and
+          (page.select("#round-source-line-help").size === 1) and
+          // its top bar sticky, the pager in it, as on the other paged pages
+          (page.select("body.wlx-topbar-sticky").size === 1) and
           (lines("ineligible") === Seq("found")) and (lines("notfound") === Seq("missing")) and
           (page.select("img.source-thumbnail").size === 1) and
           // anyone else gets the same 404 as for a version that doesn't exist

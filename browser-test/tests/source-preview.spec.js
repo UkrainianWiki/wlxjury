@@ -1,6 +1,7 @@
 // A distributed round's source preview (R2b, docs/plans/2026-11-30-round-source-preview.md), reached by
 // its routes (the review page's "Edit source and filters…" and the apply: source-apply.spec.js). As the contest's admin: the
-// source edit form (the round form's File source and Filters), "Preview the change" queues a preview
+// source edit form (the round form's File source and Filters, with the File list's CSV file and "Also add these files to
+// the contest's files"), "Preview the change" queues a preview
 // job and lands on its page, which shows its progress, then the counts before and after, the settings
 // and the categories' tabs (links, aria-current on the one shown); the organizer sees the same page
 // read only, without the job's buttons. In Chromium an axe-core scan of both pages.
@@ -29,6 +30,11 @@ test.describe('an admin', () => {
       await page.goto(`/admin/rounds/${roundId}/source/edit`);
       await expect(page.getByRole('heading', { level: 1 })).toContainText(`Source and filters of round`);
       if (browserName === 'chromium') expect(await serious(page)).toEqual([]);
+      // as on the round form (2026-12-02): a multipart form, the File list's CSV file and "Also add these files to the
+      // contest's files" in its panel (shown once File list is chosen)
+      await expect(page.locator('#round-form')).toHaveAttribute('enctype', 'multipart/form-data');
+      await expect(page.locator('#source-panel-list input[type="file"][name="sourceFile"]')).toHaveCount(1);
+      await expect(page.locator('#source-panel-list input[type="checkbox"][name="listToContest"]')).toHaveCount(1);
       const all = page.getByRole('radio', { name: /^All contest files/ });
       if (!(await page.locator('input[name="sourceMode"]:checked').count())) await all.check();
       await page.getByRole('button', { name: 'Preview the change' }).click();

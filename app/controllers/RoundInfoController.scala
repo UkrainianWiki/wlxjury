@@ -1,13 +1,13 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, Round, RoundChanges, RoundCriterion, RoundUser, User}
+import db.scalikejdbc.{ContestJuryJdbc, Round, RoundChanges, RoundCriterion, RoundImageJdbc, RoundUser, User}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.Criterion
 import play.api.i18n.Messages
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
 import scalikejdbc.AutoSession
 import services.RoundService
-import services.distribution.{RoundRebalanceHandler, RoundSourceSnapshot}
+import services.distribution.{RoundImageCheckHandler, RoundRebalanceHandler, RoundSourceSnapshot}
 import services.jobs.JobError
 
 import javax.inject.Inject
@@ -20,7 +20,8 @@ import javax.inject.Inject
   * statistics: a juror, an inactive membership and another contest's member get the 403 page (logged on
   * `security.authz`), a missing round the 404 page. The check runs as the user in the round's contest
   * ([[Secured.inContest]]); the page, a GET, switches the session to it. The links that change something are for the
-  * contest's admins and root only ([[Secured.administersRound]]); the page itself changes nothing (no form).
+  * contest's admins and root only ([[Secured.administersRound]]); the page itself changes nothing, but for root's
+  * "Repair the round's file list" ([[RoundImageCheckController.checkRound]], root only: [[RoundInfo.repair]]).
   */
 class RoundInfoController @Inject() (
     cc: ControllerComponents,
@@ -64,6 +65,8 @@ class RoundInfoController @Inject() (
   * @param visible     the contest's rounds the viewer may see (the tabs, the Status, Type and Order menus)
   * @param snapshot    the round's settings as the change log stores them, its criteria by name in the viewer's
   *                    language ([[views.RoundInfoRows.snapshot]])
+  * @param repair      root only (none for anyone else): "Repair the round's file list", with the round's latest repair
+  *                    job if any ([[RoundImageCheckController.checkRound]], the maintainer's decision of 2026-12-02)
   */
 final case class RoundInfo(
     round: Round,
@@ -79,18 +82,28 @@ final case class RoundInfo(
     addJuror: Boolean,
     addJurorRefusal: Option[JobError],
     visible: Seq[Round],
-    snapshot: RoundChanges.Snapshot
+    snapshot: RoundChanges.Snapshot,
+    repair: Option[Option[services.jobs.Job]] = None,
+    /** Its files by their state in the round (`round_image`: in, dq, deleted), the Files group's count (the maintainer,
+      * 2026-12-02: the page said nothing about how many files the round has).
+      */
+    files: Map[String, Int] = Map.empty,
+    /** The viewer may open Round files (the review page), linked from the count. */
+    filesLink: Boolean = false,
+    /** Its files being searched now: the count of before is not shown. */
+    searching: Boolean = false
 ) {
 
   /** The round tabs' rounds: those the filter keeps, and this round, in the filter's order (as the statistics). */
   lazy val listed: Seq[Round] = filter.sort(visible.filter(r => filter.matches(r) || r.id == round.id))
 
   /** The round form at `fragment` (a field's wrapper or a section's heading), its `section` opened
-    * ([[RoundInfo.Sections]]), keeping the Rounds page's filter, as the Rounds page's pencil does.
+    * ([[RoundInfo.Sections]]), keeping the Rounds page's filter, as the Rounds page's pencil does; its Cancel and Save
+    * back here ([[RoundOrigin.Info]], round flow plan D1).
     */
   def formUrl(fragment: String, section: Option[String] = None): String =
-    filter.addTo(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url +
-      section.filter(RoundInfo.Sections).fold("")(s => s"&section=$s")) + "#" + fragment
+    RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url +
+      section.filter(RoundInfo.Sections).fold("")(s => s"&section=$s"), RoundOrigin.Info, filter) + "#" + fragment
 
   /** The round's previous rounds (the source's and the vote filters'), in the order stored, those still there. */
   def previous: Seq[Round] = round.previousIds.flatMap(p => rounds.find(_.id.contains(p)))
@@ -132,7 +145,13 @@ object RoundInfo {
           round.freezeCount, activeBeforeFreeze = false), frozenByUs = false)(AutoSession)
           .getOrElse(JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)))),
       visible = rounds.filter(user.canViewOrgInfo),
-      snapshot = RoundChanges.values(round, criteria.map(_.name))
+      snapshot = RoundChanges.values(round, criteria.map(_.name)),
+      files = RoundImageJdbc.statusCounts(round.getId),
+      filesLink = RoundReviewController.mayOpen(Secured.inContest(sessionUser, round.contestId), round),
+      searching = services.distribution.RoundStartBlock.of(round).contains(services.distribution.RoundStartBlock.Selecting),
+      // root's only, as the repair itself (RoundImageCheckController.checkRound) and its job's controls (mayManage)
+      repair = Option.when(sessionUser.isRoot)(services.jobs.JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind,
+        RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))
     )
   }
 }

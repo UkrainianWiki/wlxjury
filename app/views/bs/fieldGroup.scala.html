@@ -1,8 +1,11 @@
 @* A field's wrapper for the bs helpers: label, the input, help and errors, laid out by the layout *@
 @(f: FieldView)(input: Html)(implicit layout: Layout)
 @labelTag(cls: String) = {
-@* a locked multiple select's label names its visible list (aria-labelledby), not the hidden select *@
-@for(l <- f.label) {@if(f.helpTopic.isEmpty) {@if(f.lockedList) {<label class="@cls wlx-field-label@if(f.labelHidden){ visually-hidden}" id="@f.labelId"><span>@l</span></label>} else {<label class="@cls wlx-field-label@if(f.labelHidden){ visually-hidden}" for="@f.id"><span>@l</span></label>}} else {<div class="@cls">@if(f.lockedList) {<label class="wlx-field-label@if(f.labelHidden){ visually-hidden}" id="@f.labelId"><span>@l</span></label>} else {<label class="wlx-field-label@if(f.labelHidden){ visually-hidden}" for="@f.id"><span>@l</span></label>}@for(link <- f.helpTopic) { @link}</div>}}
+@* a locked multiple select's label names its visible list (aria-labelledby), not the hidden select; a help link
+   joined to the label by a word joiner, so it wraps with the label's last word, never alone on a line; such a label
+   is inline (main.css, .wlx-label-with-help), not Bootstrap's inline-block: a long label wrapping inside its own box
+   took the column's whole width and pushed the icon onto the next line ("Leave out files that are in round(s)") *@
+@for(l <- f.label) {@if(f.helpTopic.isEmpty) {@if(f.lockedList) {<label class="@cls wlx-field-label@if(f.labelHidden){ visually-hidden}" id="@f.labelId"><span>@l</span></label>} else {<label class="@cls wlx-field-label@if(f.labelHidden){ visually-hidden}" for="@f.id"><span>@l</span></label>}} else {<div class="@cls">@if(f.lockedList) {<label class="wlx-field-label wlx-label-with-help@if(f.labelHidden){ visually-hidden}" id="@f.labelId"><span>@l</span></label>} else {<label class="wlx-field-label wlx-label-with-help@if(f.labelHidden){ visually-hidden}" for="@f.id"><span>@l</span></label>}@for(link <- f.helpTopic) {@link}</div>}}
 }
 @layout.horizontal match {
 case Some(h) => {

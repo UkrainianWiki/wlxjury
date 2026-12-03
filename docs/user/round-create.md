@@ -7,7 +7,7 @@ files](round-files.md), its jurors in [A round's jurors](round-jurors.md).
 <a id="a-create-round"></a>
 ## Creating a round
 
-Press **Add round**. The page **Create round** has these parts, from the top:
+Press **Add round**. The page **Add round** has these parts, from the top:
 
 - **Round name (optional)**: a name for the round next to its number.
 - **Track label (optional)**: usually left empty; see [Tracks](tracks.md#a-tracks).
@@ -26,21 +26,25 @@ they are chosen with the jurors, on the round's jurors form (step 3, [Choosing t
 jurors](round-jurors.md#a-round-jurors)).
 
 A new round is set up in numbered steps, shown in a step bar at the top of each page:
-**1 Which files** (this form), **2 Check the matching files** (the round's review page),
+**1 Which files** (this form), **2 Check the files** (the round's review page, **Round files**),
 **3 Jurors** (its jurors form), then **Open to jurors**. The form has no jurors: nothing goes to
 the jurors until you choose them on the round's **jurors form** and distribute it
 ([Choosing the jurors](round-jurors.md#a-round-jurors)). The form ends with one button, **Save and find matching
 files**: the tool picks the contest's files that match the settings, for you to check, which can
 take a few minutes. You land on the round's review page (step 2), which says "Round N is saved.
 Step 2 of 3: its matching files are being found." The round waits there, hidden from the jurors:
-see [Reviewing a round's images](round-review.md#a-review).
+see [Reviewing a round's files](round-review.md#a-review).
 
 Reference links such as **Show this cut in the ratings** open in a new tab, keeping your draft in
-the form tab. With unsaved edits, your browser can warn you before you reload or leave. Reopening
-the form in the same tab can restore those edits and shows a notice when it does. A browser
+the form tab. Links to the round's own pages (its review page, its jurors per file, its conflicts,
+**Edit source and filters…**) open in the same tab: the form keeps your unsaved edits as a draft.
+With unsaved edits, your browser warns you before you reload or leave; choosing to leave drops
+them. The draft brings them back where you weren't asked: going back to the form with the
+browser's Back button, or a save the tool refused; the form shows a notice when it restores them. A browser
 can't restore a chosen CSV file, so the form asks you to choose it again. **Reset form**
 asks for confirmation, then discards the draft and brings back the form’s starting values.
-**Cancel** discards the draft and returns to the rounds list.
+**Cancel** discards the draft and returns to the page you opened the form from (the rounds list,
+when you came from there).
 
 If you press Save twice, or send the form again from the browser's Back button, the tool makes
 one round, not two, and tells you.
@@ -64,12 +68,12 @@ setup:
 
 1. **Save and find matching files** (step 1) starts a job that finds the files matching the
    round's settings. Nothing goes to a juror yet: when it has finished, the files wait on the
-   round's review page (step 2, [Reviewing a round's images](round-review.md#a-review)).
+   round's review page (step 2, [Reviewing a round's files](round-review.md#a-review)).
 2. **Distribute to jurors** on the jurors form (step 3, [Choosing the
    jurors](round-jurors.md#a-round-jurors)) starts the job that gives each juror their share of the
    files. The round opens to its jurors by itself when it has finished.
 
-The rounds list, and the top of the round form, show the job under **Distribution**: its state,
+The rounds list, and the top of the round form, show the job under **Job**: its state,
 for example queued or running, and its progress as a number of files done out of the total.
 
 While a job runs the round is hidden from jurors, and you can't start it: the tool says that its
@@ -110,9 +114,12 @@ What a cancelled or stopped job leaves depends on the step:
 <a id="a-edit-round"></a>
 ## Changing a round
 
-Open the round from the rounds list (the pencil button beside its number), with **Edit round**
-on its statistics, or from its [info page](rounds.md#o-round-info), whose groups each open the form
-at their fields. On an existing round you can change:
+Open the round's form from the rounds list (the pencil button, **Edit round N**, among the round's
+**Actions**), with **Edit round N** on its statistics, or from its [info page](rounds.md#o-round-info),
+whose groups each open the form at their fields. The question mark beside the form's heading opens
+this section. **Save** and **Cancel** go back to the page you opened the form from: the rounds
+list, the statistics, the info page or the review page, with the rounds list's choices (Status,
+Type, Track, Order) kept and, after **Save**, its message. On an existing round you can change:
 
 - the round's name;
 - the track label, at any time, see [Tracks](tracks.md#a-tracks);
@@ -129,19 +136,22 @@ at their fields. On an existing round you can change:
 The rest of the form is shown but can't be changed here: the files' filters, the rating type and the
 jurors per file. Before a new round is distributed (while it waits at step 2 or 3 with no votes),
 its form still changes its source and filters, with **Re-apply filters** ([Reviewing a round's
-images](round-review.md#a-review)), its rating type, unless a later round already takes its files,
+files](round-review.md#a-review)), its rating type, unless a later round already takes its files,
 and its criteria, which lock only once the round is started or has votes. A distributed round's source and filters are changed with **Edit source and
 filters…** beside its source, which previews the change first, see [Changing the files of a running
 round](round-files-running.md#a-edit-source); on a running or stopped round, the jurors per file's **Change…**
 opens [their own page](round-jurors.md#a-jurors-per-file). To start over, create another round. The panel **Jurors** shows each
-juror's counts, as the [statistics page](statistics.md#o-statistics) does.
+juror's counts, as the [statistics page](statistics.md#o-statistics) does; pausing or resuming a juror
+there, and the pages its **Change…**, **Add juror…** and **Reassign files…** open, come back to the form.
+A round being set up links its review page from its step bar; another round, with **Round files**
+at the bottom of the form.
 
-**Cancel** leaves without saving anything.
+**Cancel** leaves without saving anything, back to the page that opened the form.
 
 At the bottom of the form of an existing round there are also **Download images locally**, which
-fills the [local image cache](contest-files.md#a-image-cache) with this round's files, the button
-**Conflicts of interest of this round**, and **Check round images**, see [Checking a round's
-images](#a-image-check).
+fills the [local image cache](contest-files.md#a-image-cache) with this round's files, and the button
+**Conflicts of interest of this round**, which opens that part of the round's [Disqualified files
+page](conflicts.md#o-conflicts-page).
 
 <a id="a-round-details"></a>
 ## Directions, coordinator note and deadline
@@ -178,21 +188,22 @@ behind the **Directions** button of their gallery and of the large view; the rou
 under the round's name, and the statistics and review pages at the top. Leave it empty for none.
 
 <a id="a-image-check"></a>
-## Checking a round's images
+## Repairing a round's file list
 
 For each round the tool keeps a list of its files, with each file's state in the round (given to
 jurors, deleted on Commons, disqualified), next to the jurors' votes on them. The two should
 always agree. They can drift apart after an upgrade of the tool that changes how the list is kept,
-or after the tool ran an older version for a while; the tool's administrators then say when a check
-is needed. You can also run it when a round's counts look wrong, for example a file that has votes
-but isn't counted in the round.
+or after the tool ran an older version for a while. This is needed almost never, and only the tool's
+administrators (root) run the repair. **If a round's counts look wrong** to you, for example a file
+that has votes but isn't counted in the round, ask the tool's administrators to repair its file list.
 
-**Check round images**, at the bottom of an existing round's form, checks that round. It runs in the
-background as a job: the page says "Image check queued (job N)", and shows the job's state under the
-button, with a link to the job, until it is done. While a check of the round is queued or running,
-pressing the button again only says so ("An image check is already queued or running").
+**Root:** **Repair the round's file list**, at the bottom of the round's [info page](rounds.md#o-round-info),
+repairs that round. It runs in the background as a job: the page says "Repair of the round's file list
+queued (job N)", and shows the job's state under the button, with a link to the job, until it is done.
+While a repair of the round is queued or running, pressing the button again only says so ("A repair of
+the round's file list is already queued or running").
 
-The check compares every file of the round with its votes, and **repairs** what it can:
+The repair compares every file of the round with its votes, and **repairs** what it can:
 
 - a file that has votes in the round but is missing from its list is added;
 - a file whose state doesn't match its votes gets the right state;
@@ -204,17 +215,17 @@ disqualified file with votes (it stays disqualified; [requalify](conflicts.md#a-
 take it back). A file with no votes yet is never removed from the list: it is a file given to the
 round and not voted on yet.
 
-When the check is done, its result stays under the button in one line, for example "Image check
-(job 29, 2026-11-12): no mismatches", or the numbers of what it fixed and reported, such as "2 rows
-added, 1 status fixed, 1 row with a mismatch not repaired (reported)". Votes are never changed or
-lost.
+When the repair is done, its result stays under the button in one line, for example "Repair of the
+round's file list (job 29, 2026-11-12): no mismatches", or the numbers of what it fixed and reported,
+such as "2 rows added, 1 status fixed, 1 row with a mismatch not repaired (reported)". Votes are never
+changed or lost.
 
 A round whose files are being distributed at that moment (its distribution queued or running) is
 **skipped**, because the distribution writes the same list: the result says "1 round skipped
-(distribution running)". Check it again once the distribution has finished.
+(distribution running)". Repair it again once the distribution has finished.
 
-**Root:** **Check every round's images**, on the rounds page, checks every round of every contest,
-one after another, and then also archives criteria rates that belong to no vote ("orphaned criteria
-rates archived"). Its result counts the rounds checked ("1,823 rounds checked, no mismatches"), and
-shows on the rounds page for root.
+**Root:** **Repair every round's file list**, under the list on the rounds page, repairs every round of
+every contest, one after another, and then also archives criteria rates that belong to no vote
+("orphaned criteria rates archived"). Its result counts the rounds checked ("1,823 rounds checked, no
+mismatches"), and shows on the rounds page for root.
 

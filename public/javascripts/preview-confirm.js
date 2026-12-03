@@ -4,7 +4,7 @@
 // shown for, not the boxes as they are now. While the choice differs from the one the page was rendered
 // with (the boxes' and options' default state), its submit buttons are disabled and its hint
 // (data-preview-hint: a status, always in the page, empty) gets its text (data-stale-text) and
-// describes them (aria-describedby, only then): "Show what this does" first. A status filled in is
+// describes them (aria-describedby, only then): "Preview the change" first. A status filled in is
 // announced; one shown from hidden may not be. The server checks the posted choice again
 // either way. A page brought back from the back-forward cache, its boxes as left, is checked again.
 (function () {

@@ -33,8 +33,9 @@ test.describe('an admin', () => {
   test('opens a round\'s form from the rounds list, with its jurors\' table', { tag: '@A-02' }, async ({ page, fixture }) => {
     await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Contest');
-    // the row's pencil button, named for the round (the number is plain text since 2026-12-01)
-    await page.getByRole('row', { name: /Yes\/No Round/ }).getByRole('link', { name: 'Edit round 1', exact: true }).click();
+    // the row's pencil button, named for the round by its name in quotes (views.RoundLabel, 2026-12-02; the number
+    // is plain text since 2026-12-01)
+    await page.getByRole('row', { name: /Yes\/No Round/ }).getByRole('link', { name: 'Edit round “Yes/No Round”', exact: true }).click();
     await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
 
@@ -43,6 +44,12 @@ test.describe('an admin', () => {
     await page.getByRole('button', { name: 'Jurors', exact: true }).click();
     expect((await table).status()).toBe(200);
     await expect(page.getByRole('cell', { name: fixture.accounts.juror.login, exact: true })).toBeVisible();
+    // its pause and resume are forms of their own inside the round form (inserted as nodes: a parser drops a form
+    // nested in a form), posting back to this form (from=form; round flow plan, finding 1)
+    const pause = page.locator('#round-stat-table form[id^="set-active-form-"]').first();
+    await expect(pause).toHaveAttribute('action', '/round/setrounduser');
+    await expect(pause.locator('input[name="from"]')).toHaveValue('form');
+    expect(await pause.evaluate((f) => f.querySelector('button[type="submit"]').form === f)).toBe(true);
   });
 
   test('changes a round\'s name, cancels, and the round keeps its name', { tag: '@A-02' }, async ({ page, fixture }) => {
@@ -96,7 +103,7 @@ test.describe('an admin', () => {
 
   test('opens the new round form, whose fields follow the choices', { tag: '@A-01' }, async ({ page, fixture }) => {
     await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
-    await expect(page.getByRole('heading', { level: 1, name: 'Create round' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Add round' })).toBeVisible();
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('');
     await expect(page.getByLabel('Vote type')).toHaveCount(0);
     await expect(page.getByLabel('Highest rate')).toHaveCount(0);

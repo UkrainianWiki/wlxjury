@@ -59,8 +59,9 @@ object ImageCheckState {
 /** Checks and repairs rounds' `round_image` rows (V84) against their votes, as a [[Job]] of
   * kind `round_image_check` (docs/plans/2026-11-02-round-images-two-step.md, §5): after a
   * deploy of a release that changes how they are written, or after running an older release
-  * (which ignores the table) and coming back. Queued by a round's admin (one round,
-  * `params.roundId`) or by root (every round, then the criteria rates of no vote: `params.all`).
+  * (which ignores the table) and coming back. Queued by root only, "Repair the round's file list" (one round, from
+  * its Round info page, `params.roundId`) or "Repair every round's file list" (every round, then the criteria rates
+  * of no vote: `params.all`); its status, Cancel and Retry are root's too ([[mayManage]]).
   *
   * Each step is one short transaction: a window of the round's page ids (up to
   * [[WindowRows]] rows of each of vote, vote_aside and round_image), brought in line with the
@@ -94,7 +95,12 @@ class RoundImageCheckHandler(windowRows: Int, orphanWindow: Int) extends JobHand
   val kind: String = Kind
 
   override def title(job: Job): String =
-    roundOf(job).fold("Checking every round's images")(r => s"Checking the images of round $r")
+    roundOf(job).fold("Repairing every round's file list")(r => s"Repairing the file list of round $r")
+
+  /** Root's job, a round's too (the maintainer's decision of 2026-12-02): its status, Cancel and Retry are root's, not
+    * the round's contest's admins'.
+    */
+  override def mayManage(job: Job, user: User): Boolean = user.isRoot
 
   override def details(job: Job): JsObject = {
     val st = stateOf(job)

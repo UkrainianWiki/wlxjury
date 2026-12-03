@@ -15,8 +15,8 @@ import scala.concurrent.Future
 
 /** A round not yet distributed to its jurors has no Start on the Rounds page: its state instead,
   * and, being set up (UI-path plan §4 step 1), its step's action: waiting in review with its files
-  * matched, "Setting up – step 3 of 3: choose jurors" and a link to its jurors form, where it is
-  * distributed; with none matched or its files being matched, "… step 2 of 3: check files" and its
+  * matched, "Step 3 of 3: choose jurors" and a link to its jurors form, where it is
+  * distributed; with none matched or its files being matched, "… step 2 of 3: check the files" and its
   * review page. A start posted
   * anyway is refused with a message that says why (in review: not distributed; a job running:
   * being distributed or selected; a creation that didn't finish), and nothing changes. An open or
@@ -108,10 +108,13 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         val distributes = row(html, review).select(s"a[href='/admin/rounds/${review.getId}/jurors']")
 
         (hasStart(html, review) must beFalse) and
-          (stateOf(html, review) must beSome("not.distributed" -> "Setting up – step 3 of 3: choose jurors")) and
+          (stateOf(html, review) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (row(html, review).selectFirst(".wlx-round-start-state").attr("data-step") === "3") and
           (link.attr("href") === s"/admin/rounds/${review.getId}/jurors") and
           (link.text() === "Distribute to jurors") and
+          // the state wraps in its cell, the button on a line of its own under it (the maintainer, 2026-12-02)
+          (row(html, review).select("> td.wlx-round-active-state > .wlx-round-start-state + .wlx-round-next-step > a.round-start-distribute")
+            .size() === 1) and
           (distributes.size() === 1) and
           (row(html, review).select(s"#round-review-${review.getId} a").size() === 1) and
           (html must not(contain("waiting for distribution")))
@@ -129,7 +132,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
 
         foreach(Seq(none -> "not.distributed", selecting -> "selecting")) { case (r, state) =>
           (hasStart(html, r) must beFalse) and
-            (stateOf(html, r) must beSome(state -> "Setting up – step 2 of 3: check files")) and
+            (stateOf(html, r) must beSome(state -> "Step 2 of 3: check the files")) and
             (check(r).attr("href") === s"/admin/rounds/${r.getId}/review") and (check(r).text() === "Check the files") and
             (row(html, r).select("a.round-start-distribute").isEmpty must beTrue) and
             (row(html, r).select(s"a[href='/admin/rounds/${r.getId}/review']").size() === 1)
@@ -159,7 +162,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
           (stateOf(html, failed) must beSome("failed" -> "Not started – its distribution failed")) and
           (stateOf(html, unfinished).map(_._1) must beSome("incomplete")) and
           (stateOf(html, distributing) must beSome(
-            "distributing" -> "Images are being distributed. The round starts by itself when done.")) and
+            "distributing" -> "Its files are being distributed. The round starts by itself when done.")) and
           (stateOf(html, selecting).map(_._1) must beSome("selecting")) and
           (stateOf(html, distributeAfter).map(_._1) must beSome("distributing")) and
           (row(html, distributing).select("a.round-start-distribute").isEmpty must beTrue)
@@ -203,7 +206,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
 
         (status(result) === SEE_OTHER) and
           (flash(result).get("error") must beSome(
-            "Round 2 (Round 2) hasn't been distributed to jurors yet: it is still being set up. Its row shows the next " +
+            "Round “Round 2” hasn't been distributed to jurors yet: it is still being set up. Its row shows the next " +
               "step: “Check the files”, then “Distribute to jurors”.")) and
           unchanged(review)
       }
@@ -229,20 +232,20 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         def error(r: Round) = flash(setRound(app, f.admin, r, active = true)).get("error")
 
         (error(distributing) must beSome(
-          "Round 1 (Round 1) can't be started yet: its images are still being distributed. " +
+          "Round “Round 1” can't be started yet: its files are still being distributed. " +
             "It starts by itself once its distribution has finished.")) and
-          (error(selecting) must beSome(contain("its images are still being selected for review"))) and
+          (error(selecting) must beSome(contain("its files are still being selected for review"))) and
           (error(failed) must beSome(
-            "Round 3 (Round 3) can't be started: its distribution failed. Retry its job in its row.")) and
+            "Round “Round 3” can't be started: its distribution failed. Retry its job in its row.")) and
           // no Retry for a cancelled job: the round form's "Distribute new files" reinstates it
           (error(cancelledOne) must beSome(
-            "Round 4 (Round 4) can't be started: its creation was cancelled. To create it after all, edit the round, " +
+            "Round “Round 4” can't be started: its creation was cancelled. To create it after all, edit the round, " +
               "tick “Distribute new files” and save.")) and
           (error(cancelledOne) must beSome(not(contain("Retry")))) and
           // no jurors: the form's box is read only; meant to be distributed after its fill, nothing finishes
           // it (a new round instead); meant for review, "Find the matching files again" does (#194)
           (error(cancelledNoJurors) must beSome(
-            "Round 6 (Round 6) can't be started: its setup was cancelled before it had jurors, and it was meant to be " +
+            "Round “Round 6” can't be started: its setup was cancelled before it had jurors, and it was meant to be " +
               "distributed right after its files were found, which needs jurors. Set up a new round instead.")) and
           (error(unfinished) must beSome(contain("its setup didn't finish, and it has no jurors yet. " +
             "Use “Find the matching files again” in its row"))) and
@@ -278,7 +281,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         val result = setRound(app, root, stopped, active = true)
 
         (status(result) === SEE_OTHER) and
-          (flash(result).get("error") must beSome("Round 2 (Stopped) can't be started: its contest is retired.")) and
+          (flash(result).get("error") must beSome("Round “Stopped” can't be started: its contest is retired.")) and
           (Round.findById(stopped.getId).map(_.active) must beSome(false))
       }
     }
@@ -307,7 +310,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
     val reapply = Seq[(String, play.api.libs.json.Json.JsValueWrapper)]("mode" -> RoundDistributionHandler.Mode.Fill,
       "distributeAfter" -> false, "fromReview" -> true, "reapply" -> true)
 
-    "show a failed or cancelled re-apply at step 2 with Change the settings, a failed or cancelled distribute at step 3 with Distribute (CodeRabbit #192)" in {
+    "show a failed or cancelled re-apply at step 2 with Edit round N, a failed or cancelled distribute at step 3 with Distribute (CodeRabbit #192)" in {
       testDbApp { implicit app =>
         val f = fixture()
         val failedReapply = inReview(f, 1)
@@ -330,14 +333,16 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
 
         (all.map(hasStart(html, _)) === Seq.fill(4)(false)) and
           (stateOf(html, failedReapply) must beSome(
-            "reapply.failed" -> "Setting up – step 2 of 3: re-applying its filters failed")) and
+            "reapply.failed" -> "Step 2 of 3: re-applying its filters failed")) and
           (stateOf(html, cancelledReapply) must beSome(
-            "reapply.cancelled" -> "Setting up – step 2 of 3: re-applying its filters was cancelled")) and
-          (stateOf(html, failedDistribute) must beSome("not.distributed" -> "Setting up – step 3 of 3: choose jurors")) and
-          (stateOf(html, cancelledDistribute) must beSome("not.distributed" -> "Setting up – step 3 of 3: choose jurors")) and
+            "reapply.cancelled" -> "Step 2 of 3: re-applying its filters was cancelled")) and
+          (stateOf(html, failedDistribute) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
+          (stateOf(html, cancelledDistribute) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (all.map(distribute) === Seq(false, true, false, true)) and
           (settings(failedReapply) must beSome(contain(s"/admin/rounds/edit?id=${failedReapply.getId}"))) and
           (settings(cancelledReapply) must beSome(contain(s"/admin/rounds/edit?id=${cancelledReapply.getId}"))) and
+          // round flow plan D4: the form's link names it, Edit round N
+          (row(html, failedReapply).selectFirst("a.round-start-settings").text === s"Edit round ${failedReapply.number}") and
           // a failed job's Retry in its row
           (row(html, failedReapply).select(".job-status[data-status=failed] form.job-retry").size === 1)
       }
@@ -353,10 +358,10 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         def error(r: Round) = flash(setRound(app, f.admin, r, active = true)).get("error")
 
         (error(failedReapply) must beSome(
-          "Round 1 (Round 1) can't be started: re-applying its filters failed, so its images are only partly selected. " +
+          "Round “Round 1” can't be started: re-applying its filters failed, so its files are only partly selected. " +
             "Retry its job in its row, or edit the round and re-apply its filters, then choose its jurors and distribute it.")) and
           (error(cancelledReapply) must beSome(
-            "Round 2 (Round 2) can't be started: re-applying its filters was cancelled, so its images are only partly " +
+            "Round “Round 2” can't be started: re-applying its filters was cancelled, so its files are only partly " +
               "selected. Edit the round and re-apply its filters, then choose its jurors and distribute it.")) and
           unchanged(failedReapply) and unchanged(cancelledReapply)
       }

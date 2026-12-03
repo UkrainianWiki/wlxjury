@@ -20,7 +20,7 @@
             @for((round, reason) <- closedRounds) {
                 <li class="mb-3" data-round="@round.getId" data-reason="@reason">
                     <div class="fw-semibold">@round.description: @Messages("round.state.title." + reason)</div>
-                    <div>@Messages("round.state.text." + reason, round.description)</div>
+                    <div>@Messages("round.state.text." + reason, views.RoundLabel.of(round))</div>
                 </li>
             }
             </ul>

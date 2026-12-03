@@ -39,6 +39,9 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
       adminB: User
   )
 
+  /** How the page names a round (views.RoundLabel): its name in quotes, or its number. */
+  private def label(r: Round): String = r.name.map(_.trim).filter(_.nonEmpty).fold(r.number.toString)(n => s"“$n”")
+
   private def fixture(): Fixture = {
     val a = contestDao.create(None, "WLM", 2026, "Ukraine")
     val b = contestDao.create(None, "WLE", 2026, "Ukraine")
@@ -78,7 +81,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
 
   /** The Rounds table's rounds, by name, in order. */
   private def rows(doc: Document): Seq[String] =
-    doc.select("tbody tr.round-row .round-info-link").asScala.toSeq.map(_.text)
+    doc.select("tbody tr.round-row .wlx-round-name").asScala.toSeq.map(_.text)
 
   /** The statistics page's round menu, by name, in order. */
   private def statMenu(doc: Document): Seq[String] =
@@ -155,8 +158,9 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         spoken(row(f.fin)) === ", Yes/No, Active"
         spoken(row(f.pre)) === ", Yes/No"
         spoken(row(f.comments)) === ", Active"
-        // the slot before the name, the name its statistics link; no "Active" badge any more
-        row(f.fin).selectFirst(".wlx-round-named > .wlx-round-icon + a.round-info-link") must not(beNull)
+        // the slot before the name, the name plain text (the Actions open its pages); no "Active" badge any more
+        row(f.fin).selectFirst(".wlx-round-named > .wlx-round-icon + span.wlx-round-name") must not(beNull)
+        row(f.fin).select(".wlx-round-named a").size === 0
         doc.select("tbody .badge:not(.wlx-track)").size === 0
         Seq(f.pre, f.criteria).forall(r => row(r).hasClass("wlx-round-inactive")) must beTrue
         Seq(f.stars, f.comments, f.fin).exists(r => row(r).hasClass("wlx-round-inactive")) must beFalse
@@ -164,8 +168,8 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         doc.select("tbody s, tbody del, tbody .text-decoration-line-through").size === 0
         row(f.pre).selectFirst("a.round-edit-link").attr("href") ===
           s"/admin/rounds/edit?id=${f.pre.getId}&contestId=${f.a.getId}"
-        // the rating type column unchanged
-        row(f.criteria).select("td").get(3).text === "1-10 rating"
+        // the rating type column, after Active and Jurors per file
+        row(f.criteria).select("td").get(5).text === "1-10 rating"
       }
     }
 
@@ -182,6 +186,8 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         active.select("#menu-rounds").attr("href") === s"/admin/rounds?contestId=${f.a.getId}&status=active"
         active.select("a.round-info-link").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
         active.select("a.round-edit-link").asScala.forall(_.attr("href").endsWith("&status=active")) must beTrue
+        active.select("a.round-stat-link").size === 3
+        active.select("a.round-stat-link").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
         active.select("form[id^=set-active-form-] input[name=status]").asScala.map(_.attr("value")).toSet === Set("active")
         // a menu's choice keeps the other menus'
         NavMenus.items(active, "rounds-type-menu").find(_.name == "Rated").flatMap(_.href) ===
@@ -289,7 +295,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "have Add round above the list, the number as text with an edit button beside it, the name to the statistics, no health link or track note [2026-12-01]" in {
+    "have Add round above the list, number and name as text, the Actions' buttons and Start/Stop after the name, no health link or track note [2026-12-02]" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, rounds(f))
@@ -302,24 +308,38 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         doc.select("#contest-health-link").size === 0
         doc.select(s"a[href=/admin/contests/${f.a.getId}/health]").size === 0
         doc.select("#rounds-main-hint").size === 0
-        // each row: the number plain text, an icon button that opens the form, named and with the same tooltip
+        // the columns: the round's pages and its Start/Stop after its name, then its settings
+        // (the maintainer, 2026-12-02)
+        doc.select("table.wlx-rounds-table thead th").asScala.map(_.text.trim).toList ===
+          List("Number", "Name", "Actions", "Active", "Jurors per file", "Rating type", "Files", "Job")
+        // each row: number and name plain text; the Actions cell's icon buttons, Round info, Statistics
+        // and Edit round N, each named for the round (its name, else its number) and with the same
+        // tooltip, the filter kept (none here) (the maintainer, 2026-12-02)
         forall(Seq(f.pre, f.stars, f.criteria, f.comments, f.fin)) { r =>
           val row = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
-          val number = row.selectFirst("td")
-          number.selectFirst(".wlx-round-number").text === r.number.toString
-          number.select("a").size === 1
-          // the number and the button side by side, no whitespace between them (the gap is the button's margin)
-          number.childNodeSize === 2
-          val edit = number.selectFirst("a.round-edit-link.wlx-round-edit")
-          edit.attr("aria-label") === s"Edit round ${r.number}"
-          edit.attr("title") === s"Edit round ${r.number}"
-          edit.attr("href") === s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}"
-          edit.select("i.bi.bi-pencil[aria-hidden=true]").size === 1
-          edit.text === ""
-          // the name opens the round's info (round info plan Q5)
-          val name = row.selectFirst("a.round-info-link")
-          name.text === r.description
-          name.attr("href") === s"/admin/rounds/${r.getId}/info"
+          val cells = row.select("> td")
+          val buttons = cells.get(2).select(".wlx-round-actions > a.btn").asScala.toList
+          // Start or Stop in the Active column, right after the buttons, named for the round as they are and of their
+          // size (wlx-start-stop, main.css)
+          val startStop = cells.get(3).selectFirst("form[id^=set-active-form-] button")
+          val name = s"${if (r.active) "Stop" else "Start"} round ${label(r)}"
+          (cells.get(0).text === r.number.toString) and
+            (cells.get(0).hasClass("wlx-round-number") must beTrue) and
+            (cells.get(0).select("a").size === 0) and
+            (cells.get(1).selectFirst(".wlx-round-name").text === r.description) and
+            (cells.get(1).select(".wlx-round-named a").size === 0) and
+            (buttons.map(b => (b.className.split(' ').last, b.attr("aria-label"), b.attr("title"), b.attr("href"), b.selectFirst("i").className, b.text)) === List(
+              ("round-info-link", s"Info on round ${label(r)}", s"Info on round ${label(r)}", s"/admin/rounds/${r.getId}/info", "bi bi-info-circle", ""),
+              ("round-stat-link", s"Statistics of round ${label(r)}", s"Statistics of round ${label(r)}", s"/roundstat/${r.getId}", "bi bi-bar-chart", ""),
+              ("round-edit-link", s"Edit round ${label(r)}", s"Edit round ${label(r)}", s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}", "bi bi-pencil", ""))) and
+            (buttons.forall(_.selectFirst("i").attr("aria-hidden") == "true") must beTrue) and
+            (cells.get(3).select("form[id^=set-active-form-]").size === 1) and
+            ((startStop.attr("aria-label"), startStop.attr("title")) === (name -> name)) and
+            (startStop.hasClass("wlx-start-stop") must beTrue) and
+            // Start/Stop and Yes/No on one line: no state in the cell
+            (cells.get(3).hasAttr("class") must beFalse) and
+            // the jurors per file without the "Each file to" of the form's choices
+            (cells.get(4).text === (if (r.distribution == 0) "All jurors" else if (r.distribution == 1) "1 juror" else s"${r.distribution} jurors"))
         }
       }
     }
@@ -587,11 +607,12 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         val edit = page(app, f.admin, s"/roundstat/${f.stars.getId}").selectFirst("a#round-stat-edit")
         edit must not(beNull)
-        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+        // its Cancel and Save back to the statistics (RoundOrigin, round flow plan D1)
+        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
         edit.text === s"Edit round ${f.stars.number}"
         edit.select("i.bi.bi-pencil[aria-hidden=true]").size === 1
         page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst("a#round-stat-edit")
-          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&status=active&order=newest"
+          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat&status=active&order=newest"
         // and the form opens for them
         status(get(app, f.admin, edit.attr("href"))) === OK
         // an organizer reads the statistics, without the button (the form refuses them too)
@@ -602,7 +623,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // root: the button too, and the form
         val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         page(app, root, s"/roundstat/${f.stars.getId}").selectFirst("a#round-stat-edit").attr("href") ===
-          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
         status(get(app, root, edit.attr("href"))) === OK
         // a juror, another contest's admin and an admin of B whose membership in A is inactive (no
         // role) have no statistics page of it at all, nor its form

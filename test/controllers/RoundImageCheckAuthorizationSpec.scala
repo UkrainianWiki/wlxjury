@@ -12,9 +12,11 @@ import services.distribution.RoundImageCheckHandler
 
 import scala.concurrent.Future
 
-/** Queuing round_image_check jobs: a round's by its contest's admins (checked in the round's
-  * contest), every round's by root; refused to jurors, organizers, another contest's admins,
-  * the signed out, and without the CSRF token. Nothing is queued when refused.
+/** Queuing round_image_check jobs, the repair of a round's file list: a round's and every round's by root only (the
+  * maintainer's decision of 2026-12-02); refused to the round's contest's own admin, another contest's admin, an
+  * organizer, a juror, an inactive membership, the signed out, and without the CSRF token, each refusal logged on
+  * `security.authz`. Nothing is queued when refused. The round's job's status and controls are root's too; the button
+  * is on Round info for root only, never on the round form.
   */
 class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
@@ -25,8 +27,8 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
   private def member(email: String, role: String, contest: Long = contestId): User =
     User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest)))
 
-  /** Contest 10 with a round of two files, its juror, organizer and admin; contest 20 with its
-    * own admin and round; root.
+  /** Contest 10 with a round of two files, its juror, organizer, admin and an inactive member (role "no"); contest 20
+    * with its own admin and round; root.
     */
   private def setUp(): (Round, Round) = {
     createContests(contestId, 20)
@@ -34,6 +36,7 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
     val juror = member("juror@example.com", "jury")
     member("organizer@example.com", "organizer")
     member("admin@example.com", "admin")
+    member("inactive@example.com", "no")
     member("other-admin@example.com", "admin", contest = 20)
     User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = true))
@@ -55,32 +58,64 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
       .withCSRFToken).get
   }
 
+  private def jobIds(): Seq[Long] = DB.readOnly { implicit s =>
+    sql"SELECT id FROM job WHERE kind = ${RoundImageCheckHandler.Kind} ORDER BY id".map(_.long(1)).list()
+  }
+
   private def checkRound(round: Long) = s"/admin/rounds/$round/check-images"
   private val checkAll = "/admin/round-images/check"
 
-  "checking a round's images [A-11]" should {
+  /** `f`'s result and the denials logged on security.authz meanwhile. */
+  private def withAuthzLog[T](f: => T): (T, Seq[String]) = {
+    val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
+    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
+    appender.start()
+    logger.addAppender(appender)
+    try {
+      val result = f
+      import scala.jdk.CollectionConverters._
+      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
+    } finally logger.detachAppender(appender)
+  }
 
-    "be queued for its contest's admin and root, in the round's contest, and run" in {
+  "repairing a round's file list [A-11]" should {
+
+    "be queued for root only, in the round's contest, and run; back to Round info with the filter" in {
       testDbApp { app =>
         val (round, other) = setUp()
         val r = round.getId
-        (status(post(app, Some("admin@example.com"), checkRound(r))) === SEE_OTHER) and
-          (status(post(app, Some("other-admin@example.com"), checkRound(other.getId))) === SEE_OTHER) and
-          (status(post(app, Some("root@example.com"), checkRound(r))) === SEE_OTHER) and
-          (jobs() === Seq(Some(contestId) -> Some(r), Some(20L) -> Some(other.getId), Some(contestId) -> Some(r))) and
+        val fromInfo = route(app, FakeRequest(POST, checkRound(r))
+          .withFormUrlEncodedBody("from" -> "info", "status" -> "active")
+          .withSession(Secured.UserName -> "root@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withCSRFToken).get
+        (status(fromInfo) === SEE_OTHER) and
+          (redirectLocation(fromInfo) must beSome(s"/admin/rounds/$r/info?status=active")) and
+          (flash(fromInfo).get("success") must beSome(s"Repair of the round's file list queued (job ${jobIds().last})")) and
+          (status(post(app, Some("root@example.com"), checkRound(other.getId))) === SEE_OTHER) and
+          (jobs() === Seq(Some(contestId) -> Some(r), Some(20L) -> Some(other.getId))) and
           (DB.readOnly(implicit s => sql"SELECT DISTINCT status FROM job".map(_.string(1)).list()) === List("done"))
       }
     }
 
-    "be refused to a juror, an organizer, another contest's admin (also for this contest's round), and a missing round" in {
+    "be refused, logged, to the contest's own admin, another contest's admin, an organizer, a juror and an inactive membership" in {
       testDbApp { app =>
         val (round, other) = setUp()
         val r = round.getId
-        (status(post(app, Some("juror@example.com"), checkRound(r))) === FORBIDDEN) and
-          (status(post(app, Some("organizer@example.com"), checkRound(r))) === FORBIDDEN) and
-          (status(post(app, Some("other-admin@example.com"), checkRound(r))) === FORBIDDEN) and
-          (status(post(app, Some("admin@example.com"), checkRound(other.getId))) === FORBIDDEN) and
-          (status(post(app, Some("admin@example.com"), checkRound(99999L))) === NOT_FOUND) and
+        val refused = Seq("admin@example.com", "other-admin@example.com", "organizer@example.com", "juror@example.com",
+          "inactive@example.com")
+        val (statuses, log) = withAuthzLog(refused.map(e => e -> status(post(app, Some(e), checkRound(r)))) ++
+          Seq("other-admin@example.com" -> status(post(app, Some("other-admin@example.com"), checkRound(other.getId)))))
+        forall(statuses) { case (e, s) => s aka e must_== FORBIDDEN } and
+          (log.count(_.contains(s"/admin/rounds/$r/check-images")) === refused.size) and
+          (jobs() must beEmpty)
+      }
+    }
+
+    "answer root 404 for a missing round, and refuse anyone else before the lookup" in {
+      testDbApp { app =>
+        setUp()
+        (status(post(app, Some("root@example.com"), checkRound(99999L))) === NOT_FOUND) and
+          (status(post(app, Some("admin@example.com"), checkRound(99999L))) === FORBIDDEN) and
           (jobs() must beEmpty)
       }
     }
@@ -92,15 +127,30 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
           (status(post(app, None, checkAll)) must not(beEqualTo(OK))) and (jobs() must beEmpty)
       }
     }
+
+    "keep its job's status, Cancel and Retry root's: the round's contest's admin gets the 404" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val root = User.findByEmail("root@example.com").head
+        val id = DB.localTx(implicit s => services.jobs.JobJdbc.insert(RoundImageCheckHandler.roundJob(round.getId, contestId, root), None))
+        def as(email: String, method: String, path: String) = route(app, FakeRequest(method, path)
+          .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get
+        (status(as("admin@example.com", GET, s"/admin/jobs/$id")) === NOT_FOUND) and
+          (status(as("admin@example.com", POST, s"/admin/jobs/$id/cancel")) === NOT_FOUND) and
+          (status(as("root@example.com", GET, s"/admin/jobs/$id")) === OK) and
+          (DB.readOnly(implicit s => sql"SELECT status FROM job WHERE id = $id".map(_.string(1)).single()) must beSome("queued"))
+      }
+    }
   }
 
-  "checking every round's images [A-11]" should {
+  "repairing every round's file list [A-11]" should {
 
     "be queued for root only, with no contest" in {
       testDbApp { app =>
         setUp()
         (status(post(app, Some("admin@example.com"), checkAll)) === FORBIDDEN) and
           (status(post(app, Some("organizer@example.com"), checkAll)) === FORBIDDEN) and
+          (status(post(app, Some("inactive@example.com"), checkAll)) === FORBIDDEN) and
           (jobs() must beEmpty) and
           (status(post(app, Some("root@example.com"), checkAll)) === SEE_OTHER) and
           (jobs() === Seq(None -> None))
@@ -119,22 +169,30 @@ class RoundImageCheckAuthorizationSpec extends PlaySpecification with PlayTestDb
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString, "csrfToken" -> sessionToken)
             .withFormUrlEncodedBody(body: _*)).get
-        (status(send(checkRound(round.getId), "admin@example.com")) === FORBIDDEN) and
-          (status(send(checkRound(round.getId), "admin@example.com", "csrfToken" -> "forged")) === FORBIDDEN) and
+        (status(send(checkRound(round.getId), "root@example.com")) === FORBIDDEN) and
+          (status(send(checkRound(round.getId), "root@example.com", "csrfToken" -> "forged")) === FORBIDDEN) and
           (status(send(checkAll, "root@example.com")) === FORBIDDEN) and
           (jobs() must beEmpty) and
-          (status(send(checkRound(round.getId), "admin@example.com", "csrfToken" -> sessionToken)) === SEE_OTHER) and
+          (status(send(checkRound(round.getId), "root@example.com", "csrfToken" -> sessionToken)) === SEE_OTHER) and
           (jobs().size === 1)
       }
     }
 
-    "show the buttons: a round's on its edit page to its admin, every round's on the rounds page to root only" in {
+    "show the buttons to root only: a round's on its Round info page, never on the round form; every round's on the rounds page" in {
       testDbApp { app =>
         val (round, _) = setUp()
         def page(email: String, path: String) = contentAsString(route(app, FakeRequest(GET, path)
           .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString).withCSRFToken).get)
-        (page("admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}") must
-          contain(checkRound(round.getId))) and
+        val form = s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}"
+        val info = s"/admin/rounds/${round.getId}/info"
+        (page("admin@example.com", form) must not(contain(checkRound(round.getId)))) and
+          (page("root@example.com", form) must not(contain(checkRound(round.getId)))) and
+          (page("root@example.com", form) must not(contain("round-info-repair"))) and
+          (page("root@example.com", info) must contain(s"""action="${checkRound(round.getId)}"""")) and
+          (org.jsoup.Jsoup.parse(page("root@example.com", info)).select("#round-info-repair-button").text() ===
+            "Repair the round's file list") and
+          (page("admin@example.com", info) must not(contain(checkRound(round.getId)))) and
+          (page("organizer@example.com", info) must not(contain(checkRound(round.getId)))) and
           (page("admin@example.com", s"/admin/rounds?contestId=$contestId") must not(contain(checkAll))) and
           (page("root@example.com", s"/admin/rounds?contestId=$contestId") must contain(checkAll))
       }

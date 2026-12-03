@@ -23,6 +23,8 @@ class FileListViewSpec extends PlaySpecification {
   implicit val msgs: play.api.i18n.Messages = LargeViewRenders.messages(req)
 
   private val round = binaryRound.copy(name = Some("Round <one>"))
+  /** The round as the heading names it ([[RoundLabel]]: its name in quotes, through the stub's messages here). */
+  private def label = RoundLabel.of(round)
   private val jurors = Seq(1L, 2L).map(id => User(s"Juror $id", s"j$id@example.org", id = Some(id)))
 
   private val files = Seq(301L, 302L).map { pageId =>
@@ -49,7 +51,7 @@ class FileListViewSpec extends PlaySpecification {
         val heading = copy.child(0)
         (copy.parent.hasClass("col-12") must beTrue) and (copy.parent.parent.hasClass("row") must beTrue) and
           (heading.tagName must_== "h2") and (heading.hasClass("h5") must beTrue) and
-          (heading.text must_== s"round Round <one> · ${Option(asUser).fold("jurors.all")(u => s"juror: ${u.fullname}")}") and
+          (heading.text must_== s"round ${label} · ${Option(asUser).fold("jurors.all")(u => s"juror: ${u.fullname}")}") and
           (Option(heading.nextElementSibling).forall(_.tagName != "br") must beTrue) and
           // text, never markup: no comment node, no tag from the names
           (copy.getAllElements.asScala.flatMap(_.childNodes.asScala).collect { case c: Comment => c } must beEmpty) and
@@ -62,7 +64,7 @@ class FileListViewSpec extends PlaySpecification {
     "name the region in its heading when it has one" in {
       if (controllers.KOATUU.regions.isEmpty) controllers.KOATUU.load()
       block(render(null, wrapInTable = true, region = "80")).child(0).text must_==
-        s"round Round <one> · jurors.all · region.menu: ${controllers.KOATUU.regions("80")}"
+        s"round ${label} · jurors.all · region.menu: ${controllers.KOATUU.regions("80")}"
     }
 
     "show all the jurors' votes as a table, its header and footer as wide as its rows" in {
@@ -116,7 +118,7 @@ class FileListViewSpec extends PlaySpecification {
       (copy.select("td, table").size must_== 0) and
         (copy.select("a").asScala.map(_.text) must_== files.map(_.title)) and
         // no megapixels or votes between the files
-        (copy.text must_== s"round Round <one> · juror: ${juror.fullname} File:Image 301.jpg File:Image 302.jpg")
+        (copy.text must_== s"round ${label} · juror: ${juror.fullname} File:Image 301.jpg File:Image 302.jpg")
     }
   }
 }
