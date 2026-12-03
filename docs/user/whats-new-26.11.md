@@ -52,7 +52,7 @@ The changes released before version 26.11, grouped by who notices them.
   - category filters: only the files in a category, leaving a category's files out, and, under
     **More category options**, files in both or in either of two categories.
 
-  See [Choosing the round's files](round-files.md#a-choose-files).
+  See [Choosing the file source](round-files.md#a-choose-files).
 - **Adding files by name**: add files to a round from a pasted list. See [Adding files by
   name](round-files.md#a-add-files).
 - **Conflicts of interest**: a round can leave out files by the contest's members, with a count
@@ -127,7 +127,7 @@ The changes in version 26.11, grouped by who notices them.
   jurors who rated it, the average over its assigned jurors, or the total of the rates, with a
   warning when you change it. See [The file score](scoring.md#a-score-rule).
 - **Yes/no rounds**: a later round can take files **Selected by at least X jurors**. See
-  [Choosing the round's files](round-files.md#a-choose-files).
+  [Choosing the file source](round-files.md#a-choose-files).
 - **The worst mark and the rejection filter**: the worst mark is a round option, and the
   rejection filter lets a later round exclude files rejected by at least X, or take only those.
   See [The worst mark](scoring.md#a-worst-mark) and [The rejection
@@ -140,7 +140,7 @@ The changes in version 26.11, grouped by who notices them.
   have criteria keep them ([Criteria are turned off](scoring.md#a-criteria-off)).
 - **The category filter as two boxes**: on the round form, **Only files in category** and
   **Leave out files in category**; combining two categories is under **More category options**.
-  See [Choosing the round's files](round-files.md#a-choose-files).
+  See [Choosing the file source](round-files.md#a-choose-files).
 - **Clearer rating type names**: on the round form and the rounds list, **+/-** is now
   **Yes/No**, and **1-0 rating** (a comments-only round) is now **Comments only**. See [Kinds of
   rounds](rounds.md#a-round-kinds).

@@ -102,7 +102,7 @@ an admin of every contest it is in. Only root can retire an admin's account. Nob
 their own account.
 
 If a round in one of its contests is running a job (getting its files or adding a juror), wait for
-the job to finish. A round held in review doesn't block retiring.
+the job to finish. A round waiting for review doesn't block retiring.
 
 If the account you were editing has another wiki account, the panel says that the
 conflict-of-interest filter will check the added account's wiki account instead. The account
@@ -205,7 +205,7 @@ in no contest is joined by root only.
      - an account in another join;
      - a juror being added to a round of theirs;
      - a round of theirs being distributed;
-     - a round of theirs held in review (finish or cancel the review first);
+     - a round of theirs waiting for review (finish or cancel the review first);
      - a round job in a contest of the account retired;
      - the account retired is an admin (only root can join it), is your own, or is not a member of
        this contest (start from the report of a contest it is in).

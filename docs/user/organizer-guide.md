@@ -47,7 +47,7 @@ See [Kinds of rounds](rounds.md#o-round-kinds) on the page [Running the judging]
 
 ## Following the voting
 
-Now on [Following the voting](statistics.md):
+On [Following the voting](statistics.md):
 
 - <a id="o-statistics"></a><a id="statistics"></a>[Statistics](statistics.md#o-statistics)
 - <a id="o-round-info"></a>[A round's info page](rounds.md#o-round-info)
@@ -55,7 +55,7 @@ Now on [Following the voting](statistics.md):
 
 ## Results
 
-Now on [Results](results.md), [Scores and the worst mark](scoring.md), [The contest's files](contest-files.md) and [Monuments and authors](monuments-authors.md):
+On [Results](results.md), [Scores and the worst mark](scoring.md), [The contest's files](contest-files.md) and [Monuments and authors](monuments-authors.md):
 
 - <a id="o-results"></a><a id="reading-the-results"></a>[Reading the results](results.md#o-results)
   - <a id="o-comments-filter"></a>[Files with comments](comments.md#o-comments-filter)
@@ -67,13 +67,13 @@ Now on [Results](results.md), [Scores and the worst mark](scoring.md), [The cont
 - <a id="o-large-view"></a><a id="the-large-view-for-all-jurors"></a>[The large view for all jurors](results.md#o-large-view)
 - <a id="o-csv"></a><a id="the-csv"></a>[The CSV](results.md#o-csv)
 - <a id="o-contest-files"></a><a id="the-contests-files"></a>[The contest's files](contest-files.md#o-contest-files)
-- <a id="o-monuments"></a><a id="monuments"></a>[Monuments](monuments-authors.md#o-monuments)
-- <a id="o-authors"></a><a id="authors"></a>[Authors](monuments-authors.md#o-authors)
+- <a id="o-monuments"></a><a id="monuments"></a>[A monument's page](monuments-authors.md#o-monuments)
+- <a id="o-authors"></a><a id="authors"></a>[Who took a file: authors](monuments-authors.md#o-authors)
 - <a id="o-authors-list"></a><a id="the-authors-list"></a>[The authors list](monuments-authors.md#o-authors-list)
 
 ## Conflicts of interest
 
-Now on [Conflicts of interest and disqualified files](conflicts.md):
+On [Conflicts of interest and disqualified files](conflicts.md):
 
 - <a id="o-conflicts"></a><a id="what-a-conflict-of-interest-is"></a>[What a conflict of interest is](conflicts.md#o-conflicts)
 - <a id="o-conflicts-page"></a><a id="the-conflicts-page"></a>[The Disqualified files page](conflicts.md#o-conflicts-page)

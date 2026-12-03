@@ -225,7 +225,7 @@ Admins see beside each group's heading the one place where it changes now:
   once its files are given out, **Edit source and filters…** (see [Changing the files of a running
   round](round-files-running.md#a-edit-source)); the upload dates can't be changed then, as the
   line with a lock under them says
-- the jurors: **Edit** opens the jurors form while the round is held for review; then **Add juror…**
+- the jurors: **Edit** opens the jurors form while the round is waiting for review; then **Add juror…**
   (or why a juror can't be added now), and **Change…** beside the jurors per file (see [A round's
   jurors](round-jurors.md#a-round-jurors)).
 

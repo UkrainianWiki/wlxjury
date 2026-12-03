@@ -24,7 +24,7 @@ single-page guide opens its entry here.
 <a id="signing-in-to-the-jury-tool"></a>
 ## Signing in to WLX Jury
 
-Now on [Signing in](signing-in.md):
+On [Signing in](signing-in.md):
 
 - <a id="accepting-your-invitation"></a>[Accepting your invitation](signing-in.md#j-invitation)
 - <a id="signing-in-with-wikimedia-or-google"></a><a id="when-one-wiki-name-has-several-jury-accounts"></a><a id="signing-in-with-your-password"></a>[Signing in with your password](signing-in.md#j-password)
@@ -32,7 +32,7 @@ Now on [Signing in](signing-in.md):
 
 ## Finding your rounds
 
-Now on [Finding your rounds](juror-rounds.md):
+On [Finding your rounds](juror-rounds.md):
 
 - <a id="what-you-see-after-signing-in"></a>[What you see after signing in](juror-rounds.md#j-after-sign-in)
 - <a id="rounds-you-dont-see"></a>[Rounds you don't see](juror-rounds.md#j-hidden-rounds)
@@ -40,7 +40,7 @@ Now on [Finding your rounds](juror-rounds.md):
 
 ## Kinds of rounds
 
-Now on [Finding your rounds](juror-rounds.md):
+On [Finding your rounds](juror-rounds.md):
 
 - <a id="yesno-rounds-select-or-reject"></a>[Yes/no rounds (select or reject)](juror-rounds.md#j-yes-no)
 - <a id="rated-rounds-stars"></a>[Rated rounds (stars)](juror-rounds.md#j-rated)
@@ -49,7 +49,7 @@ Now on [Finding your rounds](juror-rounds.md):
 
 ## The gallery
 
-Now on [The gallery](juror-gallery.md):
+On [The gallery](juror-gallery.md):
 
 - <a id="the-top-bar"></a>[The top bar](juror-gallery.md#j-top-bar)
 - <a id="j-round-directions"></a>[The round's directions and deadline](juror-gallery.md#j-round-directions)
@@ -66,7 +66,7 @@ Now on [The gallery](juror-gallery.md):
 
 ## The large view
 
-Now on [The large view](juror-large-view.md):
+On [The large view](juror-large-view.md):
 
 - <a id="opening-a-file-in-the-large-view"></a>[Opening a file in the large view](juror-large-view.md#j-open-large-view)
 - <a id="the-monuments-page"></a>[The monument's page](juror-large-view.md#j-monument-page)
@@ -78,7 +78,7 @@ Now on [The large view](juror-large-view.md):
 
 ## What you can and can't see
 
-Now on [What you can and can't see](juror-visibility.md):
+On [What you can and can't see](juror-visibility.md):
 
 - <a id="your-own-votes-only"></a>[Your own votes only](juror-visibility.md#j-own-votes)
 - <a id="conflicts-of-interest"></a>[Conflicts of interest](juror-visibility.md#j-conflicts)
@@ -86,7 +86,7 @@ Now on [What you can and can't see](juror-visibility.md):
 
 ## Your settings
 
-Now on [Your settings](settings.md):
+On [Your settings](settings.md):
 
 - <a id="light-dark-or-system-theme"></a>[Light, dark or system theme](settings.md#j-theme)
 - <a id="interface-language"></a>[Interface language](settings.md#j-language)
@@ -98,7 +98,7 @@ See [Supported browsers](settings.md#j-browsers) on the page [Your settings](set
 
 ## Common problems
 
-Now on [Common problems](troubleshooting.md):
+On [Common problems](troubleshooting.md):
 
 - <a id="this-page-has-expired-or-you-were-signed-out"></a>["This page has expired or you were signed out"](troubleshooting.md#j-expired)
 - <a id="access-denied-and-its-reference"></a>["Access denied" and its reference](troubleshooting.md#j-access-denied)

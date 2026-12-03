@@ -286,7 +286,7 @@ The details:
   the most unrated files. Going up (or to every juror), a file gets the jurors who don't have it
   yet (also not set aside), the least loaded first.
 - The new number can't be above the number of jurors who can take new files: add a juror first
-  (**Add juror…**). A round held in review sets it on its jurors form; a finished or cancelled
+  (**Add juror…**). A round waiting for review sets it on its jurors form; a finished or cancelled
   round, or one of a retired contest, can't change it.
 - The round pauses while the job changes the tasks, as when a juror is added; a stopped round
   stays stopped. Confirming goes back, with a message, to the page that opened this one (the
