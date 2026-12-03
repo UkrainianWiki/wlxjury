@@ -52,6 +52,12 @@ Development files in the repository (not in the release)
   CLI version and to add a project note. Its guide text is CC-BY 4.0 (author: the Modern Web
   Guidance contributors); none is copied. Rule: when a guide's text or code is copied, credit it
   with a source link where it is copied and add an entry here (docs/ui/review-checklist.md).
+- Writing Guidelines skill (.claude/skills/writing-guidelines/ and
+  .agents/skills/writing-guidelines/): SKILL.md from https://github.com/vercel-labs/agent-skills
+  (commit 5a37a6329fbad3666c3207392a6a7c0110e92efb), MIT (its README), by Vercel, changed to read its
+  rules from the pinned copy and to add a project note; rules.md is command.md from
+  https://github.com/vercel-labs/writing-guidelines (commit
+  83e2316b034cf572400513538e4e4da01c4cc742), MIT, Copyright (c) 2026 Vercel Labs, unchanged.
 
 
 WebJars served by the app

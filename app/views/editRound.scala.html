@@ -151,15 +151,19 @@
                    link of the tool in the same tab: the form's unsaved changes are kept by its draft
                    (round-form-draft.js, which also asks before leaving) *@
                 @for((sourceRoundId, source) <- state.source) {
-                    <p id="round-form-source">
-                        <span class="fw-semibold">@Messages("round.source.heading"):</span> @snippets.roundSource(source)
+                    @* a row as the form's fields below: the label in their label column, the source and its button
+                       in their input column, aligned with the inputs (the maintainer, 2026-12-03) *@
+                    <div class="row mb-3" id="round-form-source">
+                        <div class="col-md-4 col-form-label"><span class="wlx-field-label" id="round-form-source-label">@Messages("round.source.heading")</span></div>
+                        <div class="col-md-8 col-form-label" role="group" aria-labelledby="round-form-source-label">@snippets.roundSource(source)
                         @views.html.round.sourceEditNote(sourceRoundId, rounds.find(_.id.contains(sourceRoundId)).fold(0L)(_.number), edit.sourceEdit, "round-form", roundsFilter, asButton = true)
-                    </p>
-                    @* "Also add these files to the contest's files" (V123, Q7a), read only for a list or Commons category
-                       source: changed with the source, on the apply page of "Edit source and filters…" *@
-                    @if(source.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) {
-                        <p id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@snippets.helpLink("files-to-contest")@if(edit.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@fromForm(routes.RoundSourcePreviewController.edit(sourceRoundId).url)">@Messages("round.to.contest.state.change")</a>}</p>
-                    }
+                        @* "Also add these files to the contest's files" (V123, Q7a), read only for a list or Commons
+                           category source: changed with the source, on the apply page of "Edit source and filters…" *@
+                        @if(source.mode.exists(services.distribution.RoundSourceSnapshot.Checked)) {
+                            <p class="mt-2 mb-0" id="round-form-to-contest">@Messages("round.to.contest.state", Messages(if (state.toContest.exists(_.storedOn)) "yes" else "no"))@snippets.helpLink("files-to-contest")@if(edit.sourceEdit.contains(controllers.SourceEditState.Offered)) { <a class="ms-2" id="round-form-to-contest-edit" href="@fromForm(routes.RoundSourcePreviewController.edit(sourceRoundId).url)">@Messages("round.to.contest.state.change")</a>}</p>
+                        }
+                        </div>
+                    </div>
                 }
             }
 

@@ -8,7 +8,7 @@ import collections, datetime, glob, gzip, hashlib, re, sys
 JURY = re.compile(r"^(jury\.[^:\s]+)")
 LINE = re.compile(r'^(\S+) (\S+) \S+ \S+ \[([^\]]+)\] "(?:GET|POST) (\S+)[^"]*" (\d{3}) \S+ "[^"]*" "([^"]*)"')
 # pages that answer 200 only to a signed-in user (signed out they redirect to the login page)
-SIGNED_IN = re.compile(r"^/(gallery|large|byrate|rounds?|roundstat|jury|users|contests?|admin|filelist|thumb_urls|criteria)")
+SIGNED_IN = re.compile(r"^/(gallery|large|byrate|rounds?|roundstat|jury|users|contests?|admin|filelist|criteria)")
 BOT = re.compile(r"bot|crawl|spider|slurp|curl|wget|python|java/|go-http|okhttp|monitor|headless|preview|scan", re.I)
 TIME = "%d/%b/%Y:%H:%M:%S %z"  # Apache's %t, e.g. 13/Nov/2026:10:00:00 +0200 (English month names)
 
