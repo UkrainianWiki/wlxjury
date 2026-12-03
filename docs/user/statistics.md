@@ -54,7 +54,14 @@ row of rounds, which opens the round's form.
 ## Statistics
 
 **Round info**, at the top, opens the round's [info page](rounds.md#o-round-info): all its
-settings, read only. Admins also have **Edit round N** there, the round form.
+settings, read only. Admins also have **Edit round N** there, the round form. On the same row:
+
+- for admins, on a running or stopped round, **Add juror…** (see [Adding a juror to a
+  round](round-jurors.md#a-add-juror));
+- once the round is distributed, **Jurors per file: N** (or **Jurors per file: all**), with
+  **Change…** while the number can change: it opens the page that shows what a change does, where
+  admins confirm it (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)). An
+  admin who is a juror of the round sees, instead, that another admin or root changes it.
 
 Above the table, the round's own information, when it has any:
 
@@ -99,12 +106,6 @@ Under the table:
   them out with the round form's **Also give out the N files waiting for a juror**, and adding a
   juror gives them to the new juror first; files that only their author could take are counted on a
   line of their own (no juror is given their own file);
-- once the round is distributed, **Jurors per file: N** (or **Jurors per file: all**), with
-  **Change…** while the number can change: it opens the page that shows what a change does, where
-  admins confirm it (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)). An
-  admin who is a juror of the round sees, instead, that another admin or root changes it;
-- for admins, on a running or stopped round, **Add juror…** (see [Adding a juror to a
-  round](round-jurors.md#a-add-juror));
 - for a rated round, the round's **File score** rule, see [The score](scoring.md#o-score);
 - **Comments on the round's files N**, the [comments report](comments.md#o-comments-report): N is the
   number of comments written in this round on its files. When the round's files also have

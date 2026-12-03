@@ -384,6 +384,22 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "have Add juror… and the jurors per file beside Round info, above the jurors table, also in the form's panel" in {
+      testDbApp { app =>
+        val f = setUp()
+        val stat = page(app, "admin@example.com", s"/roundstat/${f.running.getId}")
+        val row = stat.getElementById("round-stat-info").parent
+        val panel = page(app, "admin@example.com", s"/roundstat/${f.running.getId}/table?from=form")
+        val above = panel.getElementById("round-stat-table-actions")
+        (row.select("#round-stat-edit, #round-juror-add-link, #round-quorum-line").size === 3) and
+          (stat.select("#round-stat-table-actions").size === 0) and
+          (stat.select("#round-juror-add-link, #round-quorum-line").size === 2) and
+          (above.select("#round-juror-add-link, #round-quorum-line").size === 2) and
+          (above.nextElementSibling.is("table.wlx-stat-table") must beTrue) and
+          (above.select("#round-juror-add-link").attr("href") must contain("from=form"))
+      }
+    }
+
     "open the round form's section a Round info link names" in {
       testDbApp { app =>
         val f = setUp()

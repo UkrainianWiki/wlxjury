@@ -80,8 +80,8 @@ files being reassigned), these buttons are refused with a message: try again whe
 <a id="a-add-juror"></a>
 ## Adding a juror to a round
 
-Under the jurors' table of the [statistics page](statistics.md#o-statistics) (and of the
-round form's jurors panel), **Add juror…** opens a page listing the round's jurors (paused ones
+At the top of the [statistics page](statistics.md#o-statistics), beside **Round info** (and above
+the jurors' table of the round form's jurors panel), **Add juror…** opens a page listing the round's jurors (paused ones
 marked **paused**). Its list of people to add has only the contest's jurors who aren't in the
 round. Choose one and **Preview the change**: the page says how many files they get, or why they
 can't be added now. **Add** queues the work and goes back, with a message, to the page you opened
@@ -202,9 +202,10 @@ one. Opened directly, the page says why there is nothing to do.
 <a id="a-jurors-per-file"></a>
 ## Changing the jurors per file
 
-A running or a stopped round's number of jurors per file can change. Under the jurors' table of the
-[statistics page](statistics.md#o-statistics), the line **Jurors per file: N** has **Change…**; so
-has the round form, under its locked **Jurors per file**, and the round's info page. It opens, in
+A running or a stopped round's number of jurors per file can change. At the top of the
+[statistics page](statistics.md#o-statistics), beside **Round info**, and above the jurors' table
+of the round form's jurors panel, the line **Jurors per file: N** has **Change…**; so has the round
+form, under its locked **Jurors per file**, and the round's info page. It opens, in
 the same tab, a page with the round's jurors, how many of them can take new files now (active in
 the round and in the contest's jury), and the round's number now. Choose the new number (or
 **All jurors**) and **Preview the change**: nothing changes until you confirm. If you change the number after showing the
