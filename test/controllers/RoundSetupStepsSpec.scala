@@ -134,7 +134,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (form.select("#round-setup-steps li").asScala.map(text).toSeq === Seq("1 Which files",
             "2 Check the files", "3 Jurors", "Open to jurors")) and
           (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq("Save and find matching files")) and
-          (text(form.selectFirst("#round-form-next-help")) === "The app picks the contest’s files that match these " +
+          (text(form.selectFirst("#round-form-next-help")) === "The tool picks the contest's files that match these " +
             "settings, for you to check. This can take a few minutes.")
       }
     }
