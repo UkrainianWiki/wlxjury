@@ -1,7 +1,8 @@
 # One editing flow for a round: one form, edit in place, preview on save
 
-**Status:** design, for the maintainer's review. The approach (A, below) and the staged setup were chosen by the
-maintainer on 2026-12-03; the rest is proposed. Written against master `ca4759c6`. Nothing is built yet.
+**Status:** design, **postponed until after 26.12.2** (the maintainer, 2026-12-03: the rework and the plan's
+decisions, §10, come after that release). The approach (A, below) and the staged setup were chosen by the maintainer
+on 2026-12-03; the rest is proposed. Written against master `ca4759c6`. Nothing is built yet.
 
 ## 1. Why
 
