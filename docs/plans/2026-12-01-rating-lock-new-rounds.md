@@ -16,7 +16,7 @@ for changes instead of a new stale-page guard (2026-12-03).
 - **Q1 is (c), by the pause (the maintainer, 2026-12-03).** Asked B or C, the maintainer: "aren't we already pausing
   round for other updates, so this could pause too until first vote?" So a distributed round may change its vote type
   and highest rate until its first cast vote, also while it runs, and the change does not get its own guard on the
-  vote path: it pauses the round as a change of its files or of its jurors per file does (`Round.paused`, the
+  vote path: it pauses the round as a change of its files or of its jurors per file does (the freeze: `Round.freeze`, `Round.pausedCond`; the
   Rounds page's "paused while a job changes its files", #273), checks under the round's lock that no vote was cast,
   saves the rating, and resumes the round; a vote cast as it pauses is refused with "reload shortly" (#272), so a
   page opened before the change can't record a vote of the old type. **Q4 is moot** (it applied to B only).
