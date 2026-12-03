@@ -181,7 +181,7 @@
    (`commentsBy`, commentsReport.scala.html) a second section, "Comments by": everyone's or one
    author's comments (the maintainer's decision of 2026-11-15, one menu for the comments, not two
    speech bubbles side by side); filtered by one, the button adds their name ("Recent comments
-   list · Olena", `commentsByName`, cut short, whole in its title) *@
+   list · Name", `commentsByName`, cut short, whole in its title) *@
 @commentsMenu(l: RoundList) = {
     @if(list.isDefined && (commented.isDefined || l.view.comments)) {
     @defining(if (l.view.comments) "list" else if (l.comments) "on" else "off") { state =>
@@ -585,7 +585,7 @@
 
 @* The help link of a round's list (help plan §6): the jurors' Help (their contents page of the guide)
    in the juror's bar, the guide's results section in the organisers' (not on the comments report,
-   whose page has its own); nothing elsewhere *@
+   whose page has its own), by rate's and the file list's own section on those views; nothing elsewhere *@
 @helpGroup = {
     @if(user != null && list.isDefined) {
     @for(round <- selectedRound.toSeq) {
@@ -593,7 +593,12 @@
             <li class="nav-item small" id="nav-help">@snippets.helpLink("guide")</li>
         } else {
             @if(staffBar(round) && !list.exists(_.view.comments)) {
-                <li class="nav-item small" id="nav-help">@snippets.helpLink("results")</li>
+                @* the section of the view shown: by rate and the file list have their own (help links P3) *@
+                <li class="nav-item small" id="nav-help">@list.map(_.view) match {
+                    case Some(GalleryView.ByRate) => {@snippets.helpLink("by-rate")}
+                    case Some(GalleryView.FileList) => {@snippets.helpLink("file-list-results")}
+                    case _ => {@snippets.helpLink("results")}
+                }</li>
             }
         }
     }

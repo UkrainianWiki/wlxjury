@@ -14,13 +14,14 @@ configured yet**.
   point at the icon for its type and state. With many rounds, the **Status** (**All**, **Active**, **Not active**), **Type**
   (**All**, **Yes/No**, **Rated**) and **Order** (**Oldest first**, **Newest first**, **Active
   first**) menus in the top bar narrow and order this row; each item shows in grey how many rounds
-  it would list. A choice that leaves out the round you are looking at opens the first round it
-  lists, in the chosen order (the oldest, the newest or the first active), so a choice that lists
-  only one round opens it; a choice that keeps the round stays on it. If no round matches, the
-  page stays on the round and says so, with a link to all rounds. **Statistics** in the pages menu,
-  with choices made on the **Rounds** page, opens the round it would open otherwise if the
-  choices keep it, else the first round they list, else the round itself, which says none match.
-  A round opened from a saved or shared link whose choices leave it out still shows in the row,
+  it would list. When you make a choice:
+  - if it keeps the round you are looking at, the page stays on it;
+  - if it leaves that round out, the first round it lists opens, in the chosen order (the oldest,
+    the newest or the first active);
+  - if no round matches, the page stays on the round and says so, with a link to all rounds.
+
+  **Statistics** in the pages menu applies the choices made on the **Rounds** page the same way,
+  starting from the round it opens (the open round, or the latest). A round opened from a saved or shared link whose choices leave it out still shows in the row,
   selected, with a dashed outline: point at it for **Not in the chosen filter**. The choices stay
   in the page's address and when you switch round. The round menu of the galleries shows the same icons and grey names, without these menus, and groups the rounds by track as the row does, each track's name as a heading.
 - When the contest's rounds are on two tracks or more, each round belongs to a **track**, the line
@@ -54,7 +55,14 @@ row of rounds, which opens the round's form.
 ## Statistics
 
 **Round info**, at the top, opens the round's [info page](rounds.md#o-round-info): all its
-settings, read only. Admins also have **Edit round N** there, the round form.
+settings, read only. Admins also have **Edit round N** there, the round form. On the same row:
+
+- for admins, on a running or stopped round, **Add juror…** (see [Adding a juror to a
+  round](round-jurors.md#a-add-juror));
+- once the round is distributed, **Jurors per file: N** (or **Jurors per file: all**), with
+  **Change…** while the number can change: it opens the page that shows what a change does, where
+  admins confirm it (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)). An
+  admin who is a juror of the round sees, instead, that another admin or root changes it.
 
 Above the table, the round's own information, when it has any:
 
@@ -99,12 +107,6 @@ Under the table:
   them out with the round form's **Also give out the N files waiting for a juror**, and adding a
   juror gives them to the new juror first; files that only their author could take are counted on a
   line of their own (no juror is given their own file);
-- once the round is distributed, **Jurors per file: N** (or **Jurors per file: all**), with
-  **Change…** while the number can change: it opens the page that shows what a change does, where
-  admins confirm it (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)). An
-  admin who is a juror of the round sees, instead, that another admin or root changes it;
-- for admins, on a running or stopped round, **Add juror…** (see [Adding a juror to a
-  round](round-jurors.md#a-add-juror));
 - for a rated round, the round's **File score** rule, see [The score](scoring.md#o-score);
 - **Comments on the round's files N**, the [comments report](comments.md#o-comments-report): N is the
   number of comments written in this round on its files. When the round's files also have

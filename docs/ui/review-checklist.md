@@ -42,6 +42,10 @@ Modern Web Guidance skill first (below).
 
 - [ ] Every control has an accessible name; a field has its `<label for>` (practices §4.1).
 - [ ] One `h1` per page (practices §4.2); heading levels do not skip.
+- [ ] A new setting or page comes with its help icon, its topic in `views.HelpLinks` (a field's with
+  its label key), an `<a id>` at the guide paragraph that explains exactly it and says the label in
+  bold, and `help.more.<key>` in all four languages; the icon follows its label or heading with no
+  space before it (practices §4.4).
 - [ ] Everything works by keyboard alone, with a visible focus indicator; the large view's keys
   still vote and move (practices §4.3). Keys are read as `key` or `code`.
 - [ ] Contrast and state do not rely on colour alone; both theme modes checked

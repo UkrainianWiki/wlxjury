@@ -7,7 +7,7 @@
    (copy-field.js, which the page loads in its head: editUser). *@
 <section class="card" id="api-tokens" aria-labelledby="api-tokens-title">
     <div class="card-body">
-        <h2 class="h5 card-title" id="api-tokens-title">@Messages("api.tokens")</h2>
+        <h2 class="h5 card-title" id="api-tokens-title">@Messages("api.tokens")@snippets.helpLink("api-tokens")</h2>
         <p class="text-body-secondary small">@Messages("api.tokens.help")</p>
 
         @for(token <- card.newToken) {

@@ -408,7 +408,7 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         html must contain(s"/roundstat/${round.getId}/table")
         html must contain(s"/admin/rounds/newfiles?id=${round.getId}")
         html must contain("value='Round 1'").or(contain("value=\"Round 1\""))
-        html must not(contain("/thumb_urls/")) // the stat table isn't rendered
+        html must not(contain("wlx-stat-table")) // the stat table isn't rendered
         html must contain("""name="fileList"""")
       }
     }
@@ -509,8 +509,12 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         (doc.getElementById("round-filters-locked").hasClass("visually-hidden") must beTrue) and
           (doc.select("#round-filters-locked a").size === 0) and
           (doc.select(".wlx-locked-reason#round-filters-locked").size === 0)
-        // the source line at the form's top: the same button look
-        doc.getElementById("round-form-source-edit").hasClass("btn-outline-secondary") must beTrue
+        // the source line at the form's top: the same button look; a row as the fields below, both buttons in the
+        // fields' input column, aligned with the inputs (2026-12-03)
+        (doc.getElementById("round-form-source-edit").hasClass("btn-outline-secondary") must beTrue) and
+          (doc.select("#round-form-source.row > .col-md-8 #round-form-source-edit").size === 1) and
+          (doc.select("#round-form-source.row > .col-md-4 #round-form-source-label").text === "File source") and
+          (doc.select("#round-filters-source-edit-row.row > .col-md-8.offset-md-4 #round-filters-source-edit").size === 1)
 
         // the multiple selects: hidden and disabled, their selected options listed, or None
         forall(Seq("previousRound", "excludeRounds", "regions")) { id =>
@@ -719,8 +723,8 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         val table = route(app, get(s"/roundstat/${round.getId}/table", admin)).get
         status(table) must_== OK
         contentAsString(table) must contain("juror1@example.com")
-        contentAsString(table) must contain("/thumb_urls/")
-        contentAsString(table) must contain("To download them with wget or a script, send your session cookie.")
+        contentAsString(table) must contain("wlx-stat-table")
+        contentAsString(table) must not(contain("/thumb_urls/")) // the thumbnails come through the proxy, no list
         contentAsString(table) must not(contain("<html"))
       }
     }

@@ -1,84 +1,95 @@
 <a id="a-review"></a><a id="reviewing-a-rounds-images"></a>
 # Reviewing a round's files
 
-A new round's files are found first and wait on the round's **review page**, **Round files**
-(every link to it has that name), so a wrong filter is caught before any juror gets a file. The page is step 2 of the round's setup: once the files
-are found, its heading ("Round “name”: its files (before distribution)", or "Round N: …" for a round without a name) says how many match ("12 files match (the contest has 340)") and **Distribute
-to jurors** (which opens the jurors form, step 3) is its main button; while they are being found,
-or if none matches, that button is disabled and says why. The rounds list shows a round being set
-up as **Setting up – step 2 of 3: check the files** (with **Check the files**) or **Setting up – step 3
-of 3: choose jurors** (with **Distribute to jurors**) in place of Start; the round form, the
-round's statistics and its Disqualified files page show the same step with a link to it.
+A new round's files are found first and wait on the round's review page, **Round files** (every
+link to it has that name), so a wrong filter is caught before any juror gets a file.
+
+The page is step 2 of the round's setup. Once the files are found, its heading says how many match,
+for example "12 files match (the contest has 340)". The heading reads "Round “name”: its files
+(before distribution)", or "Round N: …" for a round without a name. The page's main button is
+**Distribute to jurors**, which opens the jurors form (step 3). While the files are being found,
+or if none matches, that button is disabled and says why.
+
+The rounds list shows a round being set up as **Setting up – step 2 of 3: check the files** (with
+**Check the files**) or **Setting up – step 3 of 3: choose jurors** (with **Distribute to
+jurors**) in place of Start. The round form, the round's statistics and its Disqualified files
+page show the same step with a link to it.
 
 The review page shows the round's files as the contest's files page does (tiles, pages, the place
 menu, the large view), with tabs for the files **In the round**, **Deleted on Commons** and
-**Disqualified**, each with its number of files after its name. Above them: how the files were added (by the round's filters, from a pasted
-list, ...), the round's conflicts of interest, if it has any, and its jurors. Under the heading, as on
-the round's statistics: the rounds it was created from (**Created from:**), its deadline, its
-directions for jurors and, for the contest's admins and organizers, its coordinator note
-([Directions, coordinator note and deadline](round-create.md#a-round-details)).
+**Disqualified**, each with its number of files after its name. Above them are how the files were
+added (for example by the round's filters or with **Add extra files**), the round's conflicts of
+interest, if it has any, and its jurors. Under the heading, as on the round's statistics, are the
+rounds it was created from (**Created from:**), its deadline, its directions for jurors and, for
+the contest's admins and organizers, its coordinator note ([Directions, coordinator note and
+deadline](round-create.md#a-round-details)).
 
-The round's source is shown on this page and on the rounds page. For a
-[file list](round-files.md#a-file-list), its counts link the list's lines, read only and paged: all
-of them, or the eligible, not eligible or not found ones. Organizers can open it as they open the
-review page. The checked files the latest search for files left out (deleted on Commons, no longer
-eligible, or in a round this round leaves out) are listed here too. **Download the round's files (CSV)** downloads every file of the
-round with its page id, source, how it was added and its disqualification
-([The round's files as CSV](results.md#o-round-entries)). With **Also add these files to the contest's
-files** ticked, the page says how many of the round's files its latest search added to the contest's files,
-and, if the contest switched to a file list of its own for them, which category's files it copied and how many
-([what that does](round-files.md#a-files-to-contest)).
+The round's source is shown on this page and on the rounds page. For a [file
+list](round-files.md#a-file-list), its counts link the list's lines, read only and paged: all of
+them, or the eligible, not eligible or not found ones. Organizers can open it as they open the
+review page. The page also lists the checked files that the latest search left out (deleted on
+Commons, no longer eligible, or in a round this round leaves out). **Download the round's files
+(CSV)** downloads every file of the round with its page id, source, how it was added and its
+disqualification ([The round's files as CSV](results.md#o-round-entries)).
 
-A round with [upload dates](round-files.md#a-upload-dates) shows them here: their first and last day
-and the timezone, and whether they are the contest's dates or the round's own. Under them, the files
-the dates left out, counted apart: **uploaded before**, **uploaded after**, **with the upload time not
-checked yet** and **with no upload time on Commons** (neither counted as late). For a file list these
-are its lines' statuses; for any other round, the latest search for files counted them, and the first
-files not checked yet are listed by name. A later search for files ("Distribute new files",
-re-applying the filters) asks Commons about those again; files with no upload time on Commons are not
-asked again.
+With **Also add these files to the contest's files** ticked, the page says how many of the
+round's files its latest search added to the contest's files. If the contest switched to a file
+list of its own for them ([what that does](round-files.md#a-files-to-contest)), the page also says
+which category's files it copied and how many.
+
+<a id="a-review-upload-dates"></a>A round with [upload dates](round-files.md#a-upload-dates) shows
+them here: their first and last day and the timezone, and whether they are the contest's dates or
+the round's own. Under them, the files the dates left out are counted apart: **uploaded before**,
+**uploaded after**, **with the upload time not checked yet** and **with no upload time on
+Commons** (neither counted as late). For a file list these are its lines' statuses. For any other
+round, the latest search for files counted them, and the first files not checked yet are listed by
+name. A later search for files ("Distribute new files", re-applying the filters) asks Commons
+about those again; files with no upload time on Commons are not asked again.
 
 - The **place menu** in the bar lists the contest's places with the files of the tab shown in each:
   the countries of an international contest (by the contest's country categories), the regions of
   a national one. Open it to check that each country (region) has the number of files it should;
   choosing a place shows only its files.
 - In a file's large view you and the contest's organizers can write **comments**. They are the
-  round's ordinary comments: jurors see them once the round is distributed, not before (also
-  the jurors of other rounds with the same file).
-- **Distribute to jurors** opens the round's jurors form ([Choosing the jurors](round-jurors.md#a-round-jurors)).
-  Until the round is distributed it is hidden from the jurors: they don't see it in their menus,
-  its gallery or its large view.
-- To change the files, open **Edit round N** (the round form). While the round waits for review and has no votes,
-  its filters (previous rounds, categories, regions, sizes, ...) can be changed and the main button
-  is **Re-apply filters**: the round's files are found again. Files the filters chose before (also those
-  **Distribute new files** added) that no longer pass are taken out, new matches are added, a top-N is chosen again from scratch (files you
+  round's ordinary comments. Jurors see them only once the round is distributed, and so do the
+  jurors of other rounds that have the same file.
+- **Distribute to jurors** opens the round's jurors form ([Choosing the
+  jurors](round-jurors.md#a-round-jurors)). Until the round is distributed it is hidden from the
+  jurors: they don't see it in their menus, its gallery or its large view.
+- To change the files, open **Edit round N** (the round form). While the round waits for review
+  and has no votes, you can change its filters (such as previous rounds, categories, regions and
+  sizes), and the form's main button is **Re-apply filters**: the round's files are found again.
+  Files the filters chose before (also those **Distribute new files** added) that no longer pass
+  are taken out, and new matches are added. A top-N is chosen again from scratch (files you
   disqualified don't take a place in it). A file list is looked up again, so files that were not
-  eligible are considered again.
-  Files added as extras and disqualified files stay as
-  they are. The review page then shows how many files were added and removed, and the first
-  removed files by name. Check the files again, and re-apply again if needed. If a re-apply fails or
-  is cancelled, the review page says so and **Distribute to jurors** waits until you re-apply the
-  filters again or retry its job. The other settings of the form (its name, ...) are saved only with a
-  re-apply that starts.
+  eligible are considered again. Files added as extras and disqualified files stay as they are.
+- After a re-apply, the review page shows how many files were added and removed, and the first
+  removed files by name. Check the files again, and re-apply again if needed. If a re-apply fails
+  or is cancelled, the review page says so, and **Distribute to jurors** stays disabled until you
+  re-apply the filters or retry the job. Other changes on the form, such as the name, are saved
+  only when a re-apply starts.
 - If votes in the previous round(s) change after the files were found, the review page and the
   jurors form warn you. Re-apply the filters to select by the current votes, or tick **Distribute
   anyway** on the jurors form to give out the files as they are.
 - A file deleted on Commons while the round waits is never given to a juror.
-- If you cancel the job that finds a new round's files (step 1), the round's setup is cancelled: the
-  rounds list shows **Not started – its creation was cancelled**, with **Find the matching files
-  again** in its row, which finds its files again; the round then waits on this page again. A
-  cancelled or failed distribution (step 3) leaves the round at step 3, with **Distribute to
+- If you cancel the job that finds a new round's files (step 1), the round's setup is cancelled.
+  The rounds list shows **Not started – its creation was cancelled**, with **Find the matching
+  files again** in its row, which finds its files again; the round then waits on this page again.
+  A cancelled or failed distribution (step 3) leaves the round at step 3, with **Distribute to
   jurors** again. See [The distribution of files](round-create.md#a-distribution).
 
-- Once the round is distributed, the review page says so: its heading reads "its files (given
-  out)", and a notice at the top has **Open the round's statistics**, where the voting is followed.
-  **Edit round N** is no longer on this page (the rounds list opens the round form).
-- Once the round is distributed, its source and filters can still change: **Edit source and
-  filters…** beside the round's source previews the change and applies it, see [Changing the files of
-  a running round](round-files-running.md#a-edit-source). The page then shows the round's latest change of
-  source and filters (previewed, being applied, applied, failed, cancelled, not applied because the
-  round had changed since its preview, or left partly applied and abandoned by root), with **View
-  the preview**; a change previewed after it and not applied has a line and a link of its own.
+Once the round is distributed:
+
+- The review page says so: its heading reads "its files (given out)", and a notice at the top has
+  **Open the round's statistics**, where the voting is followed. **Edit round N** is no longer on
+  this page (the rounds list opens the round form).
+- Its source and filters can still change: **Edit source and filters…** beside the round's source
+  previews the change and applies it (see [Changing the files of a running
+  round](round-files-running.md#a-edit-source)).
+- The page then shows the round's latest change of source and filters, its state, and **View the
+  preview**. The state is one of: previewed, being applied, applied, failed, cancelled, not applied
+  because the round had changed since its preview, or left partly applied and abandoned by root. A
+  change previewed after it and not applied has a line and a link of its own.
 
 The contest's organizers see the review page too, without the Distribute button; they can't
 open the jurors form or re-apply the filters. They open the latest change's preview read only,

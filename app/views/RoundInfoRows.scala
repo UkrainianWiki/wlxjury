@@ -43,7 +43,12 @@ object RoundInfoRows {
     "category" -> "categories", "excludeCategory" -> "category-second", "categoryClause" -> "category-options",
     "excludeRounds" -> "leave-out-rounds", "uploadDates" -> "upload-dates", AlsoToContestField -> "files-to-contest",
     "excludeCoi" -> "leave-out-conflicts", "averageRule" -> "score-rule",
-    "worstMark" -> "worst-mark", "criteria" -> "criteria", "distribution" -> "jurors-per-file")
+    "worstMark" -> "worst-mark", "criteria" -> "criteria", "distribution" -> "jurors-per-file",
+    // help links P3: every setting (decision D3)
+    "previous" -> "previous-rounds", "prevSelectedBy" -> "selected-by", "prevRejectedMode" -> "rejection-filter",
+    "prevMinAvgRate" -> "top-files", "topBinaryOrder" -> "top-files-binary", "regions" -> "regions",
+    "monuments" -> "regions", "minImageSize" -> "min-size", "minMpx" -> "min-size", "mediaType" -> "media-type",
+    "specialNomination" -> "special-nomination", "rates" -> "rating-type")
 
   /** The file source row's topic. */
   val SourceTopic = "file-source"

@@ -113,10 +113,11 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
   private def steps(doc: Document): Seq[(String, Boolean, Boolean, Option[String])] =
     doc.select("#round-setup-steps li").asScala.toSeq.map { li =>
       (li.attr("data-step"), li.attr("aria-current") == "step", li.hasClass("wlx-setup-done"),
-        Option(li.selectFirst("a")).map(_.attr("href")))
+        Option(li.selectFirst("a:not(.help-link)")).map(_.attr("href")))
     }
 
-  private def text(e: Element): String = Option(e).fold("")(_.text)
+  /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
+  private def text(e: Element): String = views.HelpLinksCheck.visibleText(e)
 
   /** "created" or "ready" as a word: a round being set up is neither until it opens to jurors. */
   private val CreatedOrReady = "(?i).*\\b(created|ready)\\b.*"
@@ -130,10 +131,10 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         (form.select("#round-setup-steps").attr("data-page") === "1") and
           (steps(form) === Seq(("1", true, false, None), ("2", false, false, None), ("3", false, false, None),
             ("open", false, false, None))) and
-          (form.select("#round-setup-steps li").asScala.map(_.text).toSeq === Seq("1 Which files",
+          (form.select("#round-setup-steps li").asScala.map(text).toSeq === Seq("1 Which files",
             "2 Check the files", "3 Jurors", "Open to jurors")) and
           (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq("Save and find matching files")) and
-          (text(form.selectFirst("#round-form-next-help")) === "The app picks the contest’s files that match these " +
+          (text(form.selectFirst("#round-form-next-help")) === "The tool picks the contest's files that match these " +
             "settings, for you to check. This can take a few minutes.")
       }
     }
@@ -236,7 +237,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val review = page(app, "organizer@example.com", s"/admin/rounds/$r/review")
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
         val conflicts = page(app, "organizer@example.com", s"/admin/rounds/$r/conflicts")
-        (review.select("#round-setup-steps").size === 1) and (review.select("#round-setup-steps a").size === 0) and
+        (review.select("#round-setup-steps").size === 1) and (review.select("#round-setup-steps a:not(.help-link)").size === 0) and
           (review.select(".round-next-distribute").size === 0) and
           (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Check the files") and
           (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and

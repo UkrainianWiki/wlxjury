@@ -14,9 +14,9 @@ that the person hasn't accepted an invitation yet. A badge **password expired** 
 person's password was set before version 26.11 and has stopped working: they need a link to set a
 new one. The envelope button next to the badge sends it again.
 
-A member without a wiki account whose files could be conflicts of interest shows **no wiki
-account, can't be checked for conflicts of interest**. Add their wiki account in their edit
-page.
+A member whose role makes their own photos [conflicts of interest](conflicts.md#o-conflicts), but
+who has no wiki account, shows **no wiki account, can't be checked for conflicts of interest**:
+the tool finds a person's photos by their wiki account. Add it on their edit page.
 
 <img src="images/admin-users.png" alt="The top of the users page, with the members' badges" width="1280">
 
@@ -30,7 +30,7 @@ under the table recalls which roles make the person's own photos conflicts of in
 
 <img src="images/admin-add-person.png" alt="The add row at the bottom of the users table, with the text about the roles and the Send an invitation email checkbox under it" width="1280">
 
-- **Send an invitation email**, under the table, is unticked by default: nothing is mailed. The
+- <a id="a-send-invitation"></a>**Send an invitation email**, under the table, is unticked by default: nothing is mailed. The
   person then gets in with a [link to share](invitations.md#a-share-link) that you pass on, or a password you
   [set for them](signing-in.md#a-passwords); the envelope button next to them sends the invitation later. Tick
   it to mail the invitation (and, to someone who already has an account, the contest's greeting).

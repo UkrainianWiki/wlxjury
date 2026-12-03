@@ -44,7 +44,7 @@ class SeriesReachGuardSpec extends Specification {
       "Edit links by Secured.administersRound"),
     "app/controllers/ImageController.scala" -> (8, "imports, the image cache and the upload period (V121)"),
     "app/controllers/CriteriaController.scala" -> (2, "the criteria catalogue (404 while criteria are turned off: CriteriaSwitch)"),
-    "app/controllers/GalleryController.scala" -> (9, "galleries and contest files (votes stay VotePermission)"),
+    "app/controllers/GalleryController.scala" -> (8, "galleries and contest files (votes stay VotePermission)"),
     "app/controllers/LargeViewController.scala" -> (2, "the large view (votes stay VotePermission)"),
     "app/controllers/MonumentController.scala" -> (2, "monuments (galleries)"),
     "app/controllers/ImageDiscussionController.scala" -> (1, "comments (an Organizer comments)"),

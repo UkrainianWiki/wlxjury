@@ -43,7 +43,7 @@
 
 
             @if(!editUserForm("id").value.contains("0")) {
-                <h1 class="h3">@Messages("edit.user") @if(othersAccount) {@snippets.helpLink("edit-person")}</h1>
+                <h1 class="h3">@Messages("edit.user")@if(othersAccount) {@snippets.helpLink("edit-person")}</h1>
             } else {
                 <h1 class="h3">@Messages("create.user")@snippets.helpLink("add-person")</h1>
             }
@@ -208,7 +208,7 @@
                         <input type="hidden" name="emailWas" value="@editUserForm("emailWas").value.getOrElse(editedAccount.map(_.emailLo).getOrElse(""))">
                         <p class="form-text email-change-admin">@Messages("email.change.admin.explain")</p>
                         @bs.checkbox(editUserForm("sendInvitation"), Symbol("_label") -> Messages("invitation.send.email"),
-                            Symbol("_help") -> Messages("invitation.send.email.edit.help"))
+                            Symbol("_help") -> Messages("invitation.send.email.edit.help"), Symbol("_helpTopic") -> "edit-send-invitation")
                     }
 
                     @* root is the account's (users.is_root), not a contest role: root's own checkbox, with
@@ -218,7 +218,7 @@
                         @if(ownProfile) {
                             @bs.checkbox(editUserForm("root"), Symbol("_label") -> Messages("root.flag"), Symbol("disabled") -> true, Symbol("checked") -> true)
                         } else {
-                            @bs.checkbox(editUserForm("root"), Symbol("_label") -> Messages("root.flag"))
+                            @bs.checkbox(editUserForm("root"), Symbol("_label") -> Messages("root.flag"), Symbol("_helpTopic") -> "make-root")
                             <input type="hidden" name="root" value="false">
                             @* the account's root as this page first showed it (kept when the form is shown again
                                after a refusal): only a toggle of it is saved, so a page loaded before another
@@ -230,7 +230,7 @@
                     @if(user.hasAnyRole(User.ADMIN_ROLES)) {
                         @bs.select(editUserForm("roles"),
                             User.FORM_ROLES.map(x => (x, Messages("role." + x))),
-                            Symbol("_label") -> Messages("role"),
+                            Symbol("_label") -> Messages("role"), Symbol("_helpTopic") -> "roles",
                             Symbol("_help") -> Messages("coi.role.help"))
                     }
 
@@ -275,7 +275,7 @@
                     } else {
                         @if(maySetPassword && !editUserForm("id").value.contains("0")) {
                         <div class="mb-3" id="set-password">
-                            <label for="password" class="form-label">@Messages("password.set.by.admin")</label>
+                            <label for="password" class="form-label">@Messages("password.set.by.admin")</label>@snippets.helpLink("set-password")
                             @defining(editUserForm("password").errors) { passwordErrors =>
                             <input type="password" class="form-control @if(passwordErrors.nonEmpty){is-invalid}" id="password" name="password" autocomplete="new-password" value="" aria-describedby="password_help@if(passwordErrors.nonEmpty){ password_error}" @if(passwordErrors.nonEmpty){aria-invalid="true"}>
                             <div class="form-text" id="password_help">@Messages("password.set.by.admin.help")</div>
@@ -301,7 +301,7 @@
 
                     @* optional, with this save's entries in the account change log *@
                     @if(othersAccount) {
-                        @bs.text(editUserForm("comment"), Symbol("_label") -> Messages("account.change.comment.field"),
+                        @bs.text(editUserForm("comment"), Symbol("_label") -> Messages("account.change.comment.field"), Symbol("_helpTopic") -> "change-comment",
                             Symbol("maxlength") -> db.scalikejdbc.AccountChangeJdbc.CommentMaxLength,
                             Symbol("_help") -> Messages("account.change.comment.help"))
                     }
@@ -342,7 +342,7 @@
                (a password link as root's mailed reset, shown once) where this user may create one *@
             @if(!ownProfile && (mayShareLink || passwordLinks.nonEmpty || signsInWithWikimedia.nonEmpty)) {
             <section class="mt-4" id="password-links" aria-labelledby="password-links-title">
-                <h2 class="h5" id="password-links-title">@Messages("links.title")</h2>
+                <h2 class="h5" id="password-links-title">@Messages("links.title")@snippets.helpLink("share-link")</h2>
                 @for(name <- signsInWithWikimedia) {
                     <p class="form-text signs-in-wikimedia">@Messages("share.link.wikimedia.note", name)</p>
                 }
@@ -387,7 +387,7 @@
                those made in this contest *@
             @if(!ownProfile && changes.nonEmpty) {
             <section class="mt-4" id="account-changes" aria-labelledby="account-changes-title">
-                <h2 class="h5" id="account-changes-title">@Messages("account.changes.title")</h2>
+                <h2 class="h5" id="account-changes-title">@Messages("account.changes.title")@snippets.helpLink("account-changes")</h2>
                 @accountChangeTable(changes, showAccount = false)
             </section>
             }

@@ -71,7 +71,7 @@ class RoundExcludeRoundsFormSpec extends PlaySpecification with PlayTestDb {
         (options === Seq(first.getId.toString -> "Round 1", second.getId.toString -> "Round 2")) and
           (selected must beEmpty) and (disabled must beFalse) and
           (doc.text must contain("Leave out files that are in round(s)")) and
-          (doc.text must contain("however it was voted there")) and
+          (doc.text must contain("whatever its votes there")) and
           (doc.select("select#excludeRounds[name=excludeRounds[]][multiple]").size === 1)
       }
     }

@@ -97,8 +97,8 @@ Under a round's name:
   list](round-files.md#a-file-list) **Source: file list (N eligible, N not eligible, N lines not
   found)**, or **Source: file list (being checked)** while its lines are looked up; a file list's
   line links to the list's lines (see [File source](round-files.md#a-file-source)). A round made
-  before the tool recorded sources shows the source its settings give, or **Source: not recorded
-  (the round's filters chose its files)**;
+  before the tool recorded sources shows the source its settings give: previous rounds if it has
+  them, a category if it takes files only from one, otherwise **Source: all contest files**;
 - its deadline, if it has one: **Deadline:** and the date. It is for information only; see
   [Deadline](round-create.md#a-round-deadline).
 
@@ -227,7 +227,7 @@ the job ends**. The job finishes its change first; its jurors can't vote until i
 stop they see the round stopped at once. The round's change log records the choice as
 made during the job.
 
-A job that is still waiting to run doesn't hold the round yet: the Stop button stops it at once.
+A job that is still waiting to run doesn't hold the round yet: the Stop button stops the round at once.
 The message then warns that the waiting job, if it needs a started round (reassigning a juror's
 files does), will be refused when it runs; start the round again and retry the job from its row.
 

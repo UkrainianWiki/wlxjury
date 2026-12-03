@@ -82,7 +82,8 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
       Seq("jurorsShown" -> "true", "jurors[0]" -> jurorIds.head.toString, "jurors[1]" -> jurorIds(1).toString,
         "distribution" -> "0"))).get
 
-  private def text(e: Element): String = Option(e).fold("")(_.text)
+  /** Its words as shown, without a help link's hidden words (views.HelpLinksCheck). */
+  private def text(e: Element): String = views.HelpLinksCheck.visibleText(e)
 
   private val DistributedText = "The round's files have been given out to its jurors. Follow the voting on its statistics."
 

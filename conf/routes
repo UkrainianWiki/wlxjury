@@ -273,7 +273,6 @@ GET         /contest/:id/images/cache/status                                    
 POST        /contest/:id/round/:rid/images/cache/start                              @controllers.ImageController.startRoundImageCache(id: Long, rid: Long)
 GET         /contest/:id/round/:rid/images/cache/status                             @controllers.ImageController.roundImageCacheStatus(id: Long, rid: Long)
 
-GET         /thumb_urls/:contestId                                                  controllers.GalleryController.thumbnailUrls(contestId: Long, roundId: Option[Long] ?= None)
 
 # The REST API (api.Api): personal API tokens (Authorization: Bearer) or the session; Swagger UI at /api/docs
 ->          /api                                                                    api.ApiRouter

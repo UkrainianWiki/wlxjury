@@ -30,13 +30,13 @@ review page) open it at its part **Conflicts of interest in the round**.
 
 The page has:
 
-- **Conflicts of interest in the round**: the files whose author is a conflicted member now,
+- <a id="o-conflicts-in-round"></a>**Conflicts of interest in the round**: the files whose author is a conflicted member now,
   each with its author and reason.
-- **Disqualified files**: every file taken out of the round, whatever the reason (a conflict of
+- <a id="o-disqualified-files"></a>**Disqualified files**: every file taken out of the round, whatever the reason (a conflict of
   interest, a change of the round's files, by hand), with the reason and when. **Now** says whether
   a file taken out for a conflict of interest still is one; a file taken out for another reason
   shows a conflict of interest there only if it matches one now, otherwise a dash.
-- **History**: every disqualification and requalification, newest first: when, which file, the
+- <a id="o-disqualify-history"></a>**History**: every disqualification and requalification, newest first: when, which file, the
   reason, the status before and after, and who did it.
 
 <!-- Not offered yet: applying a change of a running round's files is not linked in the tool. When
@@ -79,11 +79,11 @@ contest's files, and of the round's files, are conflicts.
 
 > **For admins.**
 
-Admins do these on the [Disqualified files page](#o-conflicts-page) of the round, which
-the button **Conflicts of interest of this round** at the bottom of the round form opens, **only
-while the round is stopped**. Its **Back to …** link at the bottom goes to the page that opened it
-(the round form, the statistics, the round's info or review page, or the rounds list); with none,
-admins go to the round form and organizers to the statistics. On an open round the page offers **Stop the round**, with a
+Disqualifying and requalifying work **only while the round is stopped**. Admins do both on the
+round's [Disqualified files page](#o-conflicts-page), which the button **Conflicts of interest of
+this round** at the bottom of the round form opens. Its **Back to …** link at the bottom goes to the page that opened it
+(the round form, the statistics, the round's info or review page, or the rounds list); if no page
+opened it, the link goes to the round form for admins and to the statistics for organizers. On an open round the page offers **Stop the round**, with a
 confirmation. A round still being set up is not open: its jurors don't see it yet. The page says
 so, and that its files can't be disqualified or requalified until it has been distributed; a
 disqualify or requalify sent for such a round is refused with the same words.

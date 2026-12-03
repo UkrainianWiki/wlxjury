@@ -131,6 +131,9 @@
     var settings = {
       allowEmptyOption: true,
       maxOptions: null,
+      // the list closed by the pick itself (a single select also closes once full, but that path left it open
+      // over "Show this cut in the ratings" on a slow CI run)
+      closeAfterSelect: true,
       sortField: [{ field: '$order' }, { field: '$score' }],
       onInitialize: function () {
         var node = this.focus_node;

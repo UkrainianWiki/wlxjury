@@ -28,7 +28,7 @@
     play.api.libs.json.Json.stringify(play.api.libs.json.Json.toJson(previousMaxes.map { case (id, max) => id.toString -> max }))) }
 @bs.select(form(controllers.RatingChoice.VoteTypeField),
     controllers.RatingChoice.VoteTypes.map { case (value, key) => (value, messages(key)) },
-    Symbol("_label") -> messages("round.vote.type"),
+    Symbol("_label") -> messages("round.vote.type"), Symbol("_helpTopic") -> "rating-type",
     Symbol("_help") -> voteLock.text,
     Symbol("readonly") -> typeLocked, Symbol("_locked") -> typeLocked)
 @bs.inputType("number", maxField,

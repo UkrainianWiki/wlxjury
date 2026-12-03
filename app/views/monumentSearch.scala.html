@@ -5,7 +5,7 @@
    table of the first 20 monuments, which nothing linked. *@
 @main("monument.search.title", user) {
     <div class="container mt-3" id="monument-search">
-        <h1 class="h4">@Messages("monument.search.title")</h1>
+        <h1 class="h4">@Messages("monument.search.title")@if(user.hasAnyRole(db.scalikejdbc.User.ADMIN_ROLES ++ db.scalikejdbc.User.ORG_COM_ROLES)) {@snippets.helpLink("monument-search")}</h1>
         <form method="get" action="@routes.MonumentController.list()" class="d-flex gap-2 align-items-end" role="search">
             <div>
                 <label for="monument-id" class="form-label">@Messages("monument.search.label")</label>

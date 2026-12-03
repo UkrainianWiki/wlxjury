@@ -31,10 +31,10 @@
             @v.nextStep match {
                 case Some(step) => {
                     @setupSteps(controllers.RoundNextStep.Jurors, Some(step), mayAct = true, filter = filter)
-                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.setup.heading", views.RoundLabel.of(v.round))</h1>
+                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.setup.heading", views.RoundLabel.of(v.round))@snippets.helpLink("round-jurors")</h1>
                 }
                 case None => {
-                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.heading", views.RoundLabel.of(v.round))</h1>
+                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.heading", views.RoundLabel.of(v.round))@snippets.helpLink("round-jurors")</h1>
                 }
             }
 
@@ -108,7 +108,7 @@
                             @bs.select(v.form("jurors"),
                                 v.contestJurors.map(u => (u.getId.toString, u.description)),
                                 Symbol("_label") -> Messages("jurors"), Symbol("multiple") -> true,
-                                Symbol("_help") -> Messages("round.review.jurors.help"))
+                                Symbol("_help") -> Messages("round.review.jurors.help"), Symbol("_helpTopic") -> "round-jurors")
                             @defining(v.form("jurors").indexes.size) { chosen =>
                                 @bs.select(v.form("distribution"),
                                     Seq(("0", Messages("each.file.to.all.jurors"))) ++

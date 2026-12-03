@@ -38,14 +38,17 @@
 @snippets.collapsible(headingKey, "headingImageFiltering", "collapseImageFiltering",
     open = open || categoryView.hasCategory || controllers.RoundFormErrors.inMediaFiltering(editRoundForm) || (withPrevious && cutPicker.isDefined), helpTopic = Some("choose-files")) {
     @* locked: its reason line; a distributed round whose source edit is offered, instead, "Edit source and filters…"
-       at the section's top (the setup steps plan D6), its reason the fields' description only, apart from the link
-       (a description reads no link) *@
+       at the section's top (the setup steps plan D6), in the fields' input column, aligned with the inputs below (the
+       maintainer, 2026-12-03), its reason the fields' description only, apart from the link (a description reads no
+       link) *@
     @if(noEdit) {
         @sourceEditUrl match {
             case Some(url) => {
-                <div class="mb-3" id="round-filters-source-edit-row">
+                <div class="row mb-3" id="round-filters-source-edit-row">
+                    <div class="col-md-8 offset-md-4">
                     <span class="visually-hidden" id="round-filters-locked">@Messages(lockedKey)</span>
-                    <a class="btn btn-outline-secondary" id="round-filters-source-edit" href="@url"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")
+                    <span class="text-nowrap"><a class="btn btn-outline-secondary" id="round-filters-source-edit" href="@url"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("round.source.edit.link")</a>@snippets.helpLink("edit-source")</span>
+                    </div>
                 </div>
             }
             case None => {
@@ -77,7 +80,7 @@
     @bs.select(
         editRoundForm("mediaType"),
         MediaType.mediaTypes.map(x => (x, Messages(x))),
-        Symbol("_label") -> Messages("media.type"),
+        Symbol("_label") -> Messages("media.type"), Symbol("_helpTopic") -> "media-type",
         Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
     )
 
@@ -145,14 +148,14 @@
         @bs.select(
             editRoundForm("regions"),
             regions.map { case (k, v) => (k, Messages(k)) }.toSeq.sortBy(_._1),
-            Symbol("_label") -> Messages("regions"),
+            Symbol("_label") -> Messages("regions"), Symbol("_helpTopic") -> "regions",
             Symbol("multiple") -> true,
             Symbol("disabled") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
         )
 
         @bs.text(
             editRoundForm("monumentIds"),
-            Symbol("_label") -> Messages("monument.ids.comma.separated"),
+            Symbol("_label") -> Messages("monument.ids.comma.separated"), Symbol("_helpTopic") -> "regions",
             Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
         )
     }
@@ -160,14 +163,14 @@
     @bs.select(
         editRoundForm("minMpx"),
         Seq("No", "1", "2", "3", "4").map(x => (x, Messages(x.toLowerCase))),
-        Symbol("_label") -> Messages("minimum.megapixels"),
+        Symbol("_label") -> Messages("minimum.megapixels"), Symbol("_helpTopic") -> "min-size",
         Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
     )
 
     @bs.select(
         editRoundForm("minSize"),
         Seq("No", "1", "2").map(x => (x, Messages(x.toLowerCase))),
-        Symbol("_label") -> Messages("minimum.megabytes"),
+        Symbol("_label") -> Messages("minimum.megabytes"), Symbol("_helpTopic") -> "min-size",
         Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
     )
 
@@ -175,7 +178,7 @@
         @bs.select(
             editRoundForm("specialNomination"),
             Seq(("no.filter", Messages("no.filter"))) ++ specialNominations.map(sn => (sn.name, Messages(sn.name))),
-            Symbol("_label") -> Messages("special.nomination"),
+            Symbol("_label") -> Messages("special.nomination"), Symbol("_helpTopic") -> "special-nomination",
             Symbol("readonly") -> noEdit, Symbol("_locked") -> noEdit, Symbol("aria-describedby") -> lockedBy
         )
     }

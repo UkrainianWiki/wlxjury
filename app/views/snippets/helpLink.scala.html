@@ -8,5 +8,5 @@
    before it either; its gap from the text before is its own margin (main.css, .help-link), the same everywhere, and
    a word joiner (U+2060) just before it keeps it on the line of the text's last word, never alone on a line (the
    maintainer, 2026-12-02). The joiner is outside the link, hidden from screen readers, so the link's text and
-   accessible name start with its own words *@
-@for(url <- views.HelpLinks.url(key)) {<span class="wlx-help-joiner" aria-hidden="true">&#8288;</span><a class="help-link" href="@url" target="_blank" rel="noopener noreferrer" data-help-topic="@key" data-tooltip="@messages(views.HelpLinks.messageKey(key))"><i class="bi bi-question-circle" aria-hidden="true"></i><span class="visually-hidden">@views.HelpLinks.content(key, url)</span></a>}
+   accessible name start with its own words. The template's first output is that joiner, with no newline before it
+   (this comment's end runs into the @for): a newline there is a space before the joiner, where browsers do break *@@for(url <- views.HelpLinks.url(key)) {<span class="wlx-help-joiner" aria-hidden="true">&#8288;</span><a class="help-link" href="@url" target="_blank" rel="noopener noreferrer" data-help-topic="@key" data-tooltip="@messages(views.HelpLinks.messageKey(key))"><i class="bi bi-question-circle" aria-hidden="true"></i><span class="visually-hidden">@views.HelpLinks.content(key, url)</span></a>}
