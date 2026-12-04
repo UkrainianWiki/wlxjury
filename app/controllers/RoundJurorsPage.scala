@@ -63,12 +63,6 @@ object RoundJurorsPage {
     Option.when(actions.get(TextsSave).contains(Availability.Offered))(
       RoundFormDraft.textsKey(actor, round.contestId, round.getId))
 
-  /** The page's address, with the Rounds page's `filter`: where the texts' save comes back to, and what the texts'
-    * Reset form loads again (the page itself, not a link to another page).
-    */
-  def url(round: Round, filter: RoundsFilter): String =
-    filter.addTo(routes.RoundReviewController.jurors(round.getId).url)
-
   /** Pause/Resume's action in `flow.RoundActions`. */
   val Pause = "round-juror-pause"
 

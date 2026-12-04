@@ -463,6 +463,8 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val step = page(app, c.admin, ready)
         (form.attr("data-round-draft-key") === RoundFormDraft.textsKey(c.admin.getId, c.id, open.getId)) and
           (form.hasAttr("data-round-draft-keep") must beTrue) and
+          // the draft owns the values across navigation: no browser restores them on its own
+          (form.attr("autocomplete") === "off") and
           (d.select("script[src*=round-form-draft.js]").size === 1) and
           (form.select("#round-draft-restored[hidden][role=status]").size === 1) and
           (reset must not(beNull)) and (reset.hasAttr("hidden") must beTrue) and

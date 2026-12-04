@@ -61,6 +61,7 @@ object AsBuilt {
       Unmodelled("roundReviewHead", Seq("RoundController.editRound"), "\"Edit round N\" under the tabs: only for a round neither being set up nor given out (its creation failed or was cancelled), a state the pilot leaves out"),
       Unmodelled("editRound", Seq("RoundController.editRound", "RoundController.rounds"), "the form's own URL (Reset) and the Rounds page's as the default of Cancel and of its jobs' return: Cancel is modelled as a Back"),
       Unmodelled("roundStat", Seq("RoundController.roundStat"), "the page's own URL for its filter bar and round menu"),
+      Unmodelled("round/jurors/texts", Seq("RoundReviewController.jurors"), "the page's own URL (the texts' Reset form)"),
       Unmodelled("rounds", Seq("RoundController.rounds"), "the page's own URL for its filter bar and its jobs' return")
     ),
     pages = Seq(

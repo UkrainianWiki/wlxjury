@@ -253,7 +253,7 @@ class RoundReviewController @Inject() (
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
-          val page = RoundJurorsPage.url(round, RoundOrigin.filterOf(request))
+          val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
           lazy val refused = Redirect(page).flashing("error" -> messages(TextsRefusedKey, round.number))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           // offered means allowed: the page's Save, as flow.RoundActions offers it

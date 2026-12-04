@@ -9,10 +9,12 @@
    draft guard, under this form's own key, controllers.RoundFormDraft.textsKey): the browser asks before the page is
    left, and the page shown again (after Pause/Resume, a preview, a reload) has the typed values, the round form's
    notice and its Reset form. The draft is kept past the browser's question (data-round-draft-keep), and forgotten
-   at the receipt of a save that succeeded (layout.scala.html). A refused save echoes the posted values itself. *@
+   at the receipt of a save that succeeded (layout.scala.html). A refused save echoes the posted values itself. As on
+   the round form, the draft owns the values across navigation (autocomplete="off"): a browser that put the typed text
+   back itself on a reload would make it the form's original, and the draft, the note and the question would go. *@
 @form = @{ page.texts }
 @errors = @{ form.errors.filter(e => controllers.EditRound.DetailFields(e.key)) }
-<form method="post" action="@filter.addTo(routes.RoundReviewController.saveTexts(page.round.getId).url)" id="round-texts-save" aria-labelledby="round-jurors-texts-title round-jurors-deadline-title" data-submit-once@for(key <- page.textsDraft) { data-round-draft-key="@key" data-round-draft-keep}>
+<form method="post" action="@filter.addTo(routes.RoundReviewController.saveTexts(page.round.getId).url)" id="round-texts-save" aria-labelledby="round-jurors-texts-title round-jurors-deadline-title" data-submit-once@for(key <- page.textsDraft) { autocomplete="off" data-round-draft-key="@key" data-round-draft-keep}>
     @csrfField()
     @if(page.textsDraft.isDefined) {
         <div class="alert alert-info" role="status" id="round-draft-restored" hidden>@Messages("round.form.draft.restored")</div>
@@ -39,7 +41,7 @@
         <button type="submit" class="btn btn-primary" id="round-texts-save-button">@Messages("save")</button>
         @if(page.textsDraft.isDefined) {
             <button type="button" class="btn btn-outline-secondary ms-2" id="round-texts-reset" hidden data-round-draft-reset
-                    data-reset-url="@controllers.RoundJurorsPage.url(page.round, filter)"
+                    data-reset-url="@filter.addTo(routes.RoundReviewController.jurors(page.round.getId).url)"
                     data-reset-confirm="@Messages("round.form.draft.reset.confirm")">@Messages("round.form.draft.reset")</button>
         }
     }

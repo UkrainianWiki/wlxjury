@@ -53,11 +53,13 @@ test.describe('an admin', () => {
   });
 
   // the texts' draft on Jurors and voting (round-form-draft.js under the texts' own key; docs/plans/
-  // 2026-12-04-jurors-and-voting.md, Review Focus 2): typed directions survive another section's button. This
-  // engine's fresh juror is paused and resumed at once (no other engine touches their row); the directions typed
-  // are this engine's, saved, then the round's own saved back, so that its jurors' pages keep what they had
-  test("keeps the directions typed on Jurors and voting through a juror's Pause and Resume, until Save", { tag: '@A-32' },
+  // 2026-12-04-jurors-and-voting.md, Review Focus 2): typed directions survive a reload and another section's button.
+  // What it changes on the shared binary round, and puts back: this engine's pause juror (fixture.pauseJuror, whom no
+  // spec signs in as or reads, one for each engine) is paused and resumed; the directions are saved as this engine's
+  // text, then as the round's own again
+  test("keeps the directions typed on Jurors and voting through a reload and a juror's Pause and Resume, until Save", { tag: '@A-32' },
     async ({ page, fixture, browserName }) => {
+      expect(fixture.pauseJuror, 'server.json lists a juror to pause: restart the fixture').toBeTruthy();
       await page.goto(`/admin/rounds/${fixture.roundBinaryId}/jurors`);
       const directions = page.locator('#directions');
       const restored = page.locator('#round-draft-restored');
@@ -65,34 +67,43 @@ test.describe('an admin', () => {
       const before = await directions.inputValue();
       const typed = `Look at the light, not the monument (${browserName})`;
       const dialogs = [];
+      const asked = () => dialogs.filter((type) => type === 'beforeunload').length;
       page.on('dialog', (dialog) => { dialogs.push(dialog.type()); dialog.accept(); });
       await expect(restored).toBeHidden();
       await directions.click();
       await directions.fill(typed);
 
-      // Pause: the browser asks before the page is left; accepted, the page comes back with the typed directions
-      const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: fixture.freshJuror.login, exact: true }) });
-      await row.getByRole('button', { name: "Pause the juror's voting" }).click();
-      await expect(row.getByRole('button', { name: "Resume the juror's voting" })).toBeVisible();
-      expect(dialogs).toContain('beforeunload');
+      // a reload: the browser asks; accepted, the page has the typed directions from the draft, says so, and asks again
+      // before it is left (the form's autocomplete="off": no browser puts the text back as the form's own)
+      await page.reload();
+      expect(asked()).toBe(1);
       await expect(directions).toHaveValue(typed);
       await expect(restored).toBeVisible();
       await expect(restored).toHaveText('Restored your unsaved changes from this tab.');
 
+      // Pause: the browser asks again; accepted, the page comes back with the typed directions
+      const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: fixture.pauseJuror.login, exact: true }) });
+      await row.getByRole('button', { name: "Pause the juror's voting" }).click();
+      await expect(row.getByRole('button', { name: "Resume the juror's voting" })).toBeVisible();
+      expect(asked()).toBe(2);
+      await expect(directions).toHaveValue(typed);
+      await expect(restored).toBeVisible();
+
       // Resume (the fixture's state again): still kept
       await row.getByRole('button', { name: "Resume the juror's voting" }).click();
       await expect(row.getByRole('button', { name: "Pause the juror's voting" })).toBeVisible();
+      expect(asked()).toBe(3);
       await expect(directions).toHaveValue(typed);
       await expect(restored).toBeVisible();
 
       // Save: no question, the draft gone, the value stored
-      const asked = dialogs.length;
       await save.click();
       await expect(page.locator('#flash-success')).toContainText('are saved');
-      expect(dialogs.length).toBe(asked);
+      expect(asked()).toBe(3);
       await expect(restored).toBeHidden();
       await expect(directions).toHaveValue(typed);
       await page.reload();
+      expect(asked()).toBe(3);
       await expect(directions).toHaveValue(typed);
       await expect(restored).toBeHidden();
 
