@@ -441,9 +441,15 @@ test.describe('the guides\' screenshots', () => {
       margin: 0, // the cells only: a margin shows the next column and row
       prepare: async (page) => {
         await expect(page.locator(`${roundsTable} thead th`).nth(2)).toHaveText('Actions');
-        // a round given out: Round info, Statistics, Edit round and Jurors and voting
-        await expect(page.locator('.wlx-round-actions').first().locator('a')).toHaveCount(4);
-        await expect(page.locator('.wlx-round-actions').first().locator('a.round-jurors-link')).toHaveCount(1);
+        // the first two rows are the fixture's yes/no and rated rounds (oldest first, the default order), both given
+        // out: Round info, Statistics, Edit round and Jurors and voting
+        const firstTwo = await page.locator('.wlx-round-actions').evaluateAll((ds) => ds.slice(0, 2).map((d) => Number(d.dataset.round)));
+        expect(firstTwo.sort(), 'the first two rows are the rounds given out').toEqual([fixture.roundBinaryId, fixture.roundRatingId].sort());
+        for (const id of firstTwo) {
+          const actions = page.locator(`.wlx-round-actions[data-round="${id}"]`);
+          await expect(actions.locator('a')).toHaveCount(4);
+          await expect(actions.locator('a.round-jurors-link')).toHaveCount(1);
+        }
       },
     });
     // the contest's files page as three crops, each under its section (contest-files.md)

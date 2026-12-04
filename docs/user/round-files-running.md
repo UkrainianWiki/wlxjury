@@ -59,8 +59,9 @@ page tells them so. Another admin, or root, changes the round's files then. Wher
 offered, the **Filters** section says why.
 
 1. **Edit.** The page shows the round's **File source** and **Filters**, as for a new round.
-   Change them and press **Preview the change**. The round's other settings (its name, conflicts
-   of interest, extra files, jurors) keep their own controls on the round form.
+   Change them and press **Preview the change**. The round's other settings keep their own
+   controls: its name, conflicts of interest and extra files on the round form; its jurors on
+   [Jurors and voting](round-jurors.md#a-jurors-and-voting).
 
    You can also choose or change a [file list](round-files.md#a-file-list): type or paste it, or
    use **Or upload a CSV file** ([A CSV file as the list](round-files.md#a-file-list-csv), with the
