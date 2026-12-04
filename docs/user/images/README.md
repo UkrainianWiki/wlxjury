@@ -26,7 +26,7 @@ paragraph explains ([docs README](../../README.md) §5).
 
 **Platform of the current set:** CI, the browser-tests runner (`ubuntu-24.04`), Playwright 1.64.1
 with its bundled Chromium, from the `docs_screenshots` run of `browser.yml` ([UI](../../ui/practices.md)
-§5.4), 2026-12-03, all 71 made together for release 26.12.2: the earlier set, made on Windows 11,
+§5.4), 2026-12-04 (the run after #316; 2026-12-03 the first), all 71 made together for release 26.12.2: the earlier set, made on Windows 11,
 replaced, the whole-page `admin-new-round-form` and `admin-contest-images` removed, and their parts
 cropped under their own paragraphs. Text rendering depends on the operating system, so regenerate
 all the images together on CI and update this line.
