@@ -308,4 +308,5 @@ The details:
   the other details) go through. <a id="a-abandon-quorum"></a>If it can't be retried (the round was
   finished meanwhile), root can **Abandon the change**: the new number stays, with the tasks as the
   job left them.
-- Organizers see the page and its figures, without the button.
+- Organizers see the round's jurors per file on the statistics page, without **Change…**. The
+  page itself, opened by its address, shows them its figures, without the button.
