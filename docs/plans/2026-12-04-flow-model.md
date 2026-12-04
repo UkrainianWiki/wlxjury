@@ -216,6 +216,11 @@ as model files, checked by the same rules and compared by `flow.py compare`. Not
 - **Jurors is the home of every jury change** (pause and resume, Add juror…, Reassign files…, jurors per file).
   Statistics repeats one of them in place, as a helper: pause and resume, beside the juror's votes.
 - **The Rounds page links Jurors and "Edit source and filters…"** for a round given out, one click from the list.
+- **What the jurors are told is edited where the jury is changed, on Jurors:** the directions, the coordinator note
+  and the deadline. The maintainer's reasons: they are about people; how many files each juror gets is known only
+  once the jurors and the jurors per file are chosen; and a change of the distribution (a juror added, files
+  reassigned, the jurors per file) changes that number, so what the jurors were told may need changing with it.
+  Today that means another page: the jury changes come back to Statistics, the texts are on the round form.
 
 These hold in all four designs below.
 
@@ -249,13 +254,13 @@ step bar is part of it).
 |---|---|---|---|---|---|
 | Pages | 14 | 13 | 8 | 3 | 3 |
 | Views (a page's tabs counted each) | 14 | 13 | 8 | 7 | 7 |
-| Controls (a round menu's links counted once) | 121 | 68 | 51 | 48 | 48 |
+| Controls (a round menu's links counted once) | 121 | 69 | 52 | 49 | 48 |
 | of them links | 87 | 36 | 22 | 21 | 21 |
-| of them buttons | 18 | 18 | 18 | 17 | 18 |
+| of them buttons | 18 | 19 | 19 | 18 | 18 |
 | Different actions behind the buttons | 13 | 13 | 13 | 13 | 13 |
 | Pages with a Back to the page that opened them | 8 | 7 | 3 | 2 | 2 |
 | Links that must carry the way back | 45 | 11 | 4 | 4 | 4 |
-| Most controls an admin sees on one page | 19 (Edit round N) | 10 (Edit round N) | 10 (Round info) | 11 (Jurors) | 12 (Jurors) |
+| Most controls an admin sees on one page | 19 (Edit round N) | 11 (Jurors) | 11 (Jurors) | 12 (Jurors) | 12 (Jurors) |
 | Findings | 39 | 0 | 0 | 0 | 0 |
 | Findings accepted with a reason | 0 | 2 | 2 | 1 | 1 |
 | **Clicks from Rounds to the button, with it** |  |  |  |  |  |
@@ -273,7 +278,7 @@ How to read it:
 - **B and C are almost the same flow.** They differ by three controls. What C adds is presentation (tabs, one
   header) and what it costs: every round URL, the guide, the help links, the screenshots and the browser tests
   change at once. B can be reached from A one merge at a time.
-- **A removes 53 controls and merges only a file list's lines into a tab.** The rules that report 39 findings today report none on A; two are
+- **A removes 52 controls and merges only a file list's lines into a tab.** The rules that report 39 findings today report none on A; two are
   accepted with a reason (the setup step's own "Next: jurors" beside the menu's step 3; "Edit source and filters…"
   again from a preview, whose Cancel leaves the whole change).
 - **Clicks hardly change.** B and C save one on each jury change (no separate page for it) and cost one on a
@@ -298,7 +303,7 @@ What each design changes beyond links, to be checked before it is chosen:
   type, the criteria once it has started, and the jurors. Round info already shows all of these as read, with the
   reason of each lock, so the merged page needs edit fields for the first list only. A round being set up can change
   everything: its step 1 stays the full form, as a second mode of the page.
-- B, C: with each jury change's preview in place, Jurors has 10 (B) or 11 (C) controls for an admin of an open round.
+- B, C: with each jury change's preview in place and the texts' section, Jurors has 11 (B) or 12 (C) controls for an admin of an open round.
 
 - D: Round info, built as the page that shows a round's settings as read (the Round info plan, decided 2026-12-01),
   goes as a page; what it shows moves into the form's sections.
@@ -307,7 +312,7 @@ What each design changes beyond links, to be checked before it is chosen:
   the model they stay on the Jurors tab for the round's whole life, split as the setup steps split them: Settings
   has what decides the round's files, Jurors what is about the jurors and their voting (the maintainer, 2026-12-04:
   the directions and the deadline are about people too). The Jurors tab is then the longest page: the jury and its
-  changes, the rating, the texts (12 controls for an admin of an open round).
+  changes, the rating, the texts (12 controls for an admin of an open round, as in C).
 - D: a tab with sections of different buttons (Save here, "Preview the change" there) needs each section's button
   beside its fields, not one Save for the page.
 

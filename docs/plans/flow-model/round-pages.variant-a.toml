@@ -193,6 +193,7 @@ controls = [
   { id = "round-jurors-form", label = "round.review.distribute", post = "RoundReviewController.distribute", ok = "stat", refused = "jurors", carries = "filter", states = ["ready"], becomes = "open" },
   { id = "round-jurors-invite", label = "round.review.jurors.invite", to = "users", carries = "", states = ["ready"], if = "the contest has no jurors" },
   { id = "criteria-catalogue", label = "criteria.catalogue", to = "catalogue", tab = "new", carries = "", states = ["ready"] },
+  { id = "round-voting-save", label = "save", generic = true, post = "RoundController.saveRound", ok = "jurors", refused = "jurors", carries = "filter", states = "given", if = "the section of the directions, coordinator note and deadline" },
   { id = "round-juror-pause", label = "juror.pause.resume", post = "RoundController.setRoundUser", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },
   { id = "round-juror-add-link", label = "round.juror.add", to = "addjuror", carries = "filter", states = "given" },
   { id = "round-juror-share", label = "round.juror.share", to = "addjuror", carries = "filter", states = "given", variant = "restart", if = "a paused juror" },
