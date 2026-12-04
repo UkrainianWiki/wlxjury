@@ -317,8 +317,13 @@ What each design changes beyond links, to be checked before it is chosen:
    one home per task), then B's merges one at a time, each as its own plan with the model changed first. D's one way
    of editing does not need C's tabs: it can be B's merged page too (the form, with no read mode).
 10. **For D: where the rating and the texts for the jurors live** for the round's whole life. The maintainer's
-    view (2026-12-04): with the jurors, on the Jurors tab, as at setup step 3. To confirm: the rating too, and
-    whether the tab is then named for both ("Jurors and voting").
+    view (2026-12-04): with the jurors, on the Jurors tab, as at setup step 3: the directions and the deadline are
+    about people, and how many files each juror gets is known only once the jurors and the jurors per file are
+    chosen, which is what a deadline is set by. To confirm: the rating too, and whether the tab is then named for
+    both ("Jurors and voting").
+    A gap this shows on today's jurors form: it has the matching files' count, the jurors, the jurors per file and
+    the deadline, but not the number they give, the files each juror gets. A line with it (files × jurors per file ÷
+    jurors, updated as the two are chosen) above the deadline is a small change of its own, in any design.
 8. **The round menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form?
 9. **The Rounds page's row** would have five links for a round given out in A (Round info, Statistics, Edit round N,
    Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The
