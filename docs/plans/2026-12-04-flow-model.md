@@ -249,13 +249,13 @@ step bar is part of it).
 |---|---|---|---|---|---|
 | Pages | 14 | 13 | 8 | 3 | 3 |
 | Views (a page's tabs counted each) | 14 | 13 | 8 | 7 | 7 |
-| Controls (a round menu's links counted once) | 121 | 68 | 51 | 48 | 47 |
+| Controls (a round menu's links counted once) | 121 | 68 | 51 | 48 | 48 |
 | of them links | 87 | 36 | 22 | 21 | 21 |
-| of them buttons | 18 | 18 | 18 | 17 | 17 |
+| of them buttons | 18 | 18 | 18 | 17 | 18 |
 | Different actions behind the buttons | 13 | 13 | 13 | 13 | 13 |
 | Pages with a Back to the page that opened them | 8 | 7 | 3 | 2 | 2 |
 | Links that must carry the way back | 45 | 11 | 4 | 4 | 4 |
-| Most controls an admin sees on one page | 19 (Edit round N) | 10 (Edit round N) | 10 (Round info) | 11 (Jurors) | 11 (Jurors) |
+| Most controls an admin sees on one page | 19 (Edit round N) | 10 (Edit round N) | 10 (Round info) | 11 (Jurors) | 12 (Jurors) |
 | Findings | 39 | 0 | 0 | 0 | 0 |
 | Findings accepted with a reason | 0 | 2 | 2 | 1 | 1 |
 | **Clicks from Rounds to the button, with it** |  |  |  |  |  |
@@ -303,8 +303,11 @@ What each design changes beyond links, to be checked before it is chosen:
 - D: Round info, built as the page that shows a round's settings as read (the Round info plan, decided 2026-12-01),
   goes as a page; what it shows moves into the form's sections.
 - D: one way of editing also asks for one place per setting. Today the texts for the jurors and the rating are on
-  setup step 3 (the jurors form) before distribution and on the round form after it (the setup steps plan, D1).
-  Either they stay on the Jurors tab for the round's whole life, or they are on the Settings tab from the start.
+  setup step 3 (the jurors form) before distribution and on the round form after it (the setup steps plan, D1). In
+  the model they stay on the Jurors tab for the round's whole life, split as the setup steps split them: Settings
+  has what decides the round's files, Jurors what is about the jurors and their voting (the maintainer, 2026-12-04:
+  the directions and the deadline are about people too). The Jurors tab is then the longest page: the jury and its
+  changes, the rating, the texts (12 controls for an admin of an open round).
 - D: a tab with sections of different buttons (Save here, "Preview the change" there) needs each section's button
   beside its fields, not one Save for the page.
 
@@ -313,8 +316,9 @@ What each design changes beyond links, to be checked before it is chosen:
 7. **Which design is the target:** A, B, C or D? Recommended: B as the target, built as A first (its rules: one menu,
    one home per task), then B's merges one at a time, each as its own plan with the model changed first. D's one way
    of editing does not need C's tabs: it can be B's merged page too (the form, with no read mode).
-10. **For D: where the rating and the texts for the jurors live** for the round's whole life, the Jurors tab or the
-    Settings tab.
+10. **For D: where the rating and the texts for the jurors live** for the round's whole life. The maintainer's
+    view (2026-12-04): with the jurors, on the Jurors tab, as at setup step 3. To confirm: the rating too, and
+    whether the tab is then named for both ("Jurors and voting").
 8. **The round menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form?
 9. **The Rounds page's row** would have five links for a round given out in A (Round info, Statistics, Edit round N,
    Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The

@@ -9,6 +9,10 @@
 # - A section's button says what it does in the round's state: Save; "Save and find matching files" or "Re-apply
 #   filters" before distribution; "Preview the change" for the source and filters of a round given out.
 # - A new round is the same tab before the round exists: setup step 1.
+# - One place per setting for the round's whole life, split as the setup steps split them: the Settings tab has what
+#   decides the round's files (name, track, source, filters, upload dates, conflicts of interest); the Jurors tab
+#   has what is about the jurors and their voting (the jurors, the jurors per file, the rating, and the directions,
+#   coordinator note and deadline: the maintainer, 2026-12-04, "directions and deadline is also about people").
 
 [meta]
 title = "Variant D: one page per round, one form"
@@ -142,6 +146,7 @@ controls = [
   { id = "round-jurors-form", label = "round.review.distribute", post = "RoundReviewController.distribute", ok = "stat", refused = "jurors", carries = "filter", states = ["ready"], becomes = "open" },
   { id = "round-jurors-invite", label = "round.review.jurors.invite", to = "users", carries = "", states = ["ready"], if = "the contest has no jurors" },
   { id = "criteria-catalogue", label = "criteria.catalogue", to = "catalogue", tab = "new", carries = "", states = ["ready"] },
+  { id = "round-voting-save", label = "save", generic = true, post = "RoundController.saveRound", ok = "jurors", refused = "jurors", carries = "filter", states = "given", if = "the section of the directions, coordinator note, deadline and rating" },
   { id = "round-juror-pause", label = "juror.pause.resume", post = "RoundController.setRoundUser", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },
   { id = "round-juror-add-choose", label = "round.juror.add", generic = true, self = true, states = "given", if = "Add juror…, or a paused juror's Resume and give a fair share…: its preview opens in place" },
   { id = "round-juror-add-form", after = "round-juror-add-choose", label = "round.juror.add.confirm", post = "RoundJurorsController.add", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },
@@ -165,7 +170,7 @@ roles = ["admin", "organizer"]
 states = "any"
 controls = [
   { id = "round-form-reapply", label = "round.form.reapply", post = "RoundController.saveRound", ok = "files", refused = "info", carries = "filter", roles = ["admin"], states = "setup", becomes = "matching" },
-  { id = "round-form-save", label = "save", generic = true, post = "RoundController.saveRound", ok = "info", refused = "info", carries = "filter", roles = ["admin"], states = "given" },
+  { id = "round-form-save", label = "save", generic = true, post = "RoundController.saveRound", ok = "info", refused = "info", carries = "filter", roles = ["admin"], states = "given", if = "the section of the name, track and conflicts of interest" },
   { id = "round-source-preview-submit", label = "round.source.preview.submit", post = "RoundSourcePreviewController.preview", ok = "preview", refused = "info", carries = "origin+filter", roles = ["admin"], states = "given", if = "the source and filters section" },
   { id = "round-info-files-dq-link", label = "round.info.files.dq", text = "N disqualified", generic = true, to = "files", carries = "filter", if = "disqualified files" },
   { id = "round-cache-start", label = "local.image.cache", generic = true, post = "ImageController.startRoundImageCache", ok = "info", refused = "info", carries = "filter", roles = ["admin"], states = "given" },
