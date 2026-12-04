@@ -87,22 +87,30 @@ object RoundJurorsPage {
       else Some(math.min(files.toLong, math.round(files.toDouble * perFile / active)))
   }
 
+  /** Those the page is for: the round's admins and root (the controller lets in only them; checked here again). */
+  val Viewers: Set[Viewer] = Set(Viewer.Admin, Viewer.Root)
+
+  /** Who `sessionUser` is to the round, if the page is for them ([[Viewers]]). */
+  private def viewerOf(sessionUser: User, round: Round): Option[Viewer] =
+    RoundViewers.of(sessionUser, round).filter(Viewers)
+
   /** Whether `flow.RoundActions` offers the round's `action` to `sessionUser` now (the user as the action's [[Secured]]
-    * builder passes them): what a POST of the page checks before it does it.
+    * builder passes them): what the texts' save checks before it does it. False for anyone but the round's admins
+    * and root.
     */
   def offered(sessionUser: User, round: Round, action: String): Boolean =
-    RoundViewers.of(sessionUser, round).exists(viewer =>
+    viewerOf(sessionUser, round).exists(viewer =>
       RoundActions.of(RoundPhases.read(round), viewer, RoundActionFacts.read(sessionUser, round)).get(action)
         .contains(Availability.Offered))
 
   /** The page of `round` for `sessionUser`, the user as the action's [[Secured]] builder passes them: None for a
-    * round not given out (the page shows its setup step or its state) or for someone who is nobody to it.
+    * round not given out (the page shows its setup step or its state) or for anyone but the round's admins and root.
     */
   def load(sessionUser: User, round: Round, roundsService: RoundService, criteriaEnabled: Boolean)(implicit
       messages: Messages): Option[RoundJurorsPage] = {
     val phase = RoundPhases.read(round)
     for {
-      viewer <- RoundViewers.of(sessionUser, round) if Phases(phase)
+      viewer <- viewerOf(sessionUser, round) if Phases(phase)
     } yield {
       val rounds   = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil

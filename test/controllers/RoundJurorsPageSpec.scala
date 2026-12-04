@@ -28,7 +28,9 @@ import scala.jdk.CollectionConverters._
   *  - the texts' save stores what was typed, in the round's change log, back on the page with a message; a refused
   *    save shows the page again with the typed values and the error; refused, unchanged, to another contest's admin,
   *    an organizer, a juror, an inactive membership, the signed out and without the CSRF token; never switching the
-  *    session's contest.
+  *    session's contest; an unknown round's is a 404;
+  *  - an admin who judges the round sees only their own votes in its table while it is open or held open;
+  *  - the page and its actions (`RoundJurorsPage.load`, `offered`) are for the round's admins and root only.
   */
 class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -337,6 +339,114 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (liveForms(d, textsPath(round)).map(_.id) === Seq("round-texts-save")) and
           (d.getElementById("round-quorum-link") must beNull) and
           (text(d, "round-quorum-own-juror") must contain("You are a juror of this round"))
+      }
+    }
+
+    "hide the other jurors' votes from an admin who judges the round while it is open or held open, and show them once it is stopped" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val open = roundIn(c, Phase.Open)
+        val held = roundIn(c, Phase.HeldOpen)
+        // a vote of each kind cast by the first juror, so that the cells have something to hide
+        Seq(open, held).foreach(r => DB.autoCommit { implicit s =>
+          sql"UPDATE vote SET rate = 1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+          sql"UPDATE vote SET rate = -1 WHERE round_id = ${r.getId} AND jury_id = ${c.jurors.head.getId} AND rate = 0 ORDER BY page_id LIMIT 1".update()
+        })
+        def cells(d: Document, css: String) = d.select(s"#round-jurors-jurors $css").eachText().asScala.toSeq
+        def links(d: Document, juror: Long) = d.select(s"#round-jurors-jurors table a[href*=/user/$juror/]").size
+        def hidden(d: Document) = {
+          val rows = d.select("#round-jurors-jurors table.wlx-stat-table tbody tr").size
+          (rows === 2) and
+            (cells(d, "td.juror-selected") === Seq.fill(rows)("—")) and
+            (cells(d, "td.juror-rejected") === Seq.fill(rows)("—")) and
+            (c.jurors.map(j => links(d, j.getId)) === Seq(0, 0)) and (links(d, 0) === 0) and
+            (cells(d, "th.round-total-rate") === Seq("—", "—", "—"))
+        }
+        val whileOpen = hidden(page(app, c.adminJuror, open))
+        val whileHeld = hidden(page(app, c.adminJuror, held))
+        Round.setActiveOutcome(open.getId, active = false, c.admin.id)
+        val stopped = page(app, c.adminJuror, open)
+        whileOpen and whileHeld and
+          (cells(stopped, "td.juror-selected") must not(contain("—"))) and
+          (cells(stopped, "td.juror-selected").exists(_.contains("1")) must beTrue) and
+          (cells(stopped, "td.juror-rejected").exists(_.contains("1")) must beTrue) and
+          (links(stopped, c.jurors.head.getId) must be_>(0)) and (links(stopped, 0) must be_>(0)) and
+          (cells(stopped, "th.round-total-rate") must beEmpty)
+      }
+    }
+
+    "answer 404 to the texts' save of an unknown round, saving nothing" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val unknown = round.copy(id = Some(round.getId + 1000))
+        (status(post(app, Some(c.admin), unknown, texts("Lost", "", ""))) === NOT_FOUND) and
+          (stored(round) === ((None, None, None)))
+      }
+    }
+
+    "clear a stored text with an empty field, and leave an open round open with its votes as they were" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        Round.setDetails(round.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        def votes = DB.readOnly { implicit s =>
+          sql"SELECT id, page_id, jury_id, rate FROM vote WHERE round_id = ${round.getId} ORDER BY id"
+            .map(rs => (rs.long(1), rs.long(2), rs.long(3), rs.int(4))).list()
+        }
+        val before = votes
+        val result = post(app, Some(c.admin), round, texts("", "Kept note", ""))
+        val code = status(result)
+        val after = roundDao.findById(round.getId).get
+        (code === SEE_OTHER) and (stored(round) === ((None, Some("Kept note"), None))) and
+          (before must not(beEmpty)) and (votes === before) and
+          (after.active must beTrue) and (after.lifecycle === Round.Status.Active) and
+          (controllers.RoundPhases.read(after) === Phase.Open)
+      }
+    }
+
+    "save the texts of a round a job holds and of one left frozen, as RoundActions offers it" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val saved = Seq(Phase.HeldOpen, Phase.LeftFrozen).map { phase =>
+          val round = roundIn(c, phase)
+          val result = post(app, Some(c.admin), round, texts(s"In ${phase.id}", "", "2026-12-20"))
+          (phase.id, status(result), redirectLocation(result), stored(round)) ->
+            ((phase.id, SEE_OTHER, Some(s"/admin/rounds/${round.getId}/jurors#round-jurors-texts"),
+              (Some(s"In ${phase.id}"), None, Some(LocalDate.of(2026, 12, 20)))))
+        }
+        saved.map(_._1) === saved.map(_._2)
+      }
+    }
+
+    "show an open round with a job on its key that does not hold it with Pause/Resume's reason and no live pause form" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        job(c, round, services.distribution.RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
+        val d = page(app, c.admin, round)
+        (controllers.RoundPhases.read(roundDao.findById(round.getId).get) === Phase.Open) and
+          (liveForms(d, "/round/setrounduser") must beEmpty) and
+          (text(d, "round-juror-pause-refused") must contain("has a job running")) and
+          (d.select("td.juror-voting").size === 2)
+      }
+    }
+
+    "give the page and its actions to the round's admins and root only, also when called directly" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        implicit val messages: play.api.i18n.Messages =
+          play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+        val service = services.TestRoundServices.roundService()
+        def load(u: User) = RoundJurorsPage.load(sessionOf(u, c.id), round, service, criteriaEnabled = false)
+        def offered(u: User) = Seq(RoundJurorsPage.Pause, RoundJurorsPage.TextsSave).map(a =>
+          RoundJurorsPage.offered(sessionOf(u, c.id), round, a))
+        (load(c.admin).map(_.viewer) must beSome(flow.Viewer.Admin: flow.Viewer)) and
+          (load(c.root).map(_.viewer) must beSome(flow.Viewer.Root: flow.Viewer)) and
+          (offered(c.admin) === Seq(true, true)) and
+          (load(c.organizer) must beNone) and (load(c.jurors.head) must beNone) and
+          (offered(c.organizer) === Seq(false, false)) and (offered(c.jurors.head) === Seq(false, false))
       }
     }
 
