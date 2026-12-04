@@ -306,8 +306,13 @@ later round takes its files.
   the highest rate), the server compares it with the round's, and a difference is refused with a message key that
   tells the juror to reload (four files), storing nothing. A request that names no rating (a page opened before
   this release) is refused the same way once the round's rating has been changed after it was given out. The
-  gallery's and the large view's vote requests both; the criteria's marks too. Specs: each vote endpoint, a page
-  of the old vote type and one of the old highest rate; a browser test of a page left open across a change.
+  gallery's and the large view's vote requests both; the criteria's marks too. **The comparison and the store are
+  not separable by a change's commit:** the round's rating is read for the comparison in the vote's own
+  transaction, after the vote gate's shared lock on the round's row (`Round.voteGate`,
+  `app/db/scalikejdbc/Round.scala`), which the change's `FOR UPDATE` waits for; never before the gate or in an
+  earlier transaction. Specs: each vote endpoint, a page of the old vote type and one of the old highest rate; a
+  vote that reads the round before the change and would store after it (it waits for the gate, then is refused);
+  a browser test of a page left open across a change.
 - [ ] Then the save and the section. `testOnly security.*`.
 
 ### Task 9: guide, texts, changelog
