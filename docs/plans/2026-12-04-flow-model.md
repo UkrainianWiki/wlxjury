@@ -1,12 +1,19 @@
 # Flow model: the round pages' navigation as data, drawn and checked
 
-**Status:** draft, 2026-12-04; nothing decided. Written from the maintainer's question of the same day: the round
-pages' navigation was changed many times, flows and controls are still illogical or contradict each other, and is
-there a way to model the user's flows while planning, show them for approval, and check them for consistency. A pilot
-is in [flow-model/](flow-model/): a model of the round pages as built on master at `4e8bc6da`, a script that checks
-and draws it, and its findings (§4). §10 uses the model for a second question of the same day: three simpler designs of the
-round pages, modelled and compared with today's. No application code, test or CI step is changed. The questions are in
-§8 and §10.4.
+**Status:** decided, 2026-12-04, in the course of the day it was written; the pilot is built, nothing else. It
+began from the maintainer's question: the round pages' navigation was changed many times, flows and controls are
+still illogical or contradict each other, and is there a way to model the user's flows while planning, show them
+for approval, and check them for consistency. A pilot is in [flow-model/](flow-model/): a model of the round pages
+as built on master at `4e8bc6da`, a script that checks and draws it, and its findings (§4). No application code,
+test or CI step is changed.
+
+Where the decisions are:
+
+- **The model is adopted,** and it moves into Scala as a small module, with the round's states as types and the
+  `RoundActions` matrix as its function (§8, §11, §12).
+- **The round pages are redesigned** as design D, one page per round with four tabs (§10; four designs were
+  modelled and compared).
+- **How D is built** is its own plan: [the round pages, design D](2026-12-04-round-pages-d.md).
 
 ## 1. The problem
 
@@ -175,24 +182,23 @@ piece: fixtures for six round states and two roles.
    and controllers read them, and the data file is exported from the code or replaced by it.
 5. **Other areas,** if it proves useful: users and invitations, the contest pages, the juror's gallery and large view.
 
-## 8. Questions for the maintainer
+## 8. The questions of this plan's first draft, as decided (the maintainer, 2026-12-04)
 
-1. **Adopt the model for changes to the round pages (§5)?** Recommended: yes, from step 2 on.
-2. **Where the model lives.** (a) The data file, checked by a script (the pilot), until step 4; (b) Scala from the
-   start, the diagram and walker exported from it. Recommended: (a), since the shape of the model will still change
-   while the rules are triaged.
-3. **The rules.** Are the fourteen of §3.2 the project's rules? In particular D1: does a setup step's link (the step
-   bar, the next-step box, a setup line) replace a page's permanent link to the same page, as on the round form and
-   Statistics, or may both show?
-4. **The findings of §4:** which to fix, which to accept.
-5. **The walker.** Generated locally to `target/` (the pilot), or also published with a PR that changes the model, so
-   that it can be opened without a checkout?
-6. **The states left out (§3.4):** added with step 3, or before the first use in a plan?
+1. **The model is adopted for changes to the round pages (§5):** each PR of design D's series changes the model
+   first (its build plan, §6).
+2. **Where the model lives:** in Scala, a module of its own (§12.4); the pilot's data file and script go when the
+   module gives the same findings.
+3. **The rules:** the fourteen of §3.2. For "one link per target on a page", a setup step's own Next button beside
+   the tabs is accepted in the model with its reason.
+4. **The findings of §4:** none is fixed apart on today's pages; each goes with the step of D that rebuilds its
+   page.
+5. **The walker:** written under `target/` by the tool that holds the model; not published.
+6. **The states left out (§3.4):** modelled in the module before anything is built on it (D's build plan, §4).
 
 ## 9. Not in this PR
 
 No application code, test, CI step or practices doc changes. The practices docs (UI, testing, workflow) get their
-rule in the PR that puts the check into CI (step 2).
+rule in the PR that makes the model a rule (step 0 of design D's series).
 
 ## 10. Simpler designs, modelled
 
@@ -330,8 +336,9 @@ What each design changes beyond links, to be checked before it is chosen:
 
 7. **Decided (the maintainer, 2026-12-04): D is the target.** (The recommendation before the day's decisions was B,
    built as A first; most of them describe D.) How it is built is §11.
-8. **The round menu:** D has it as its tabs. Open only as the Rounds page's popup (question 9).
-9. **The Rounds page's row** would have five links for a round given out in A (Round info, Statistics, Edit round N,
+8. **The round menu:** D has it as its tabs, and the Rounds page has it as each round's popup (question 9).
+9. **Decided in D's build plan (its §9, 1): a popup menu and the round's name as a link.** As asked: the Rounds
+   page's row would have five links for a round given out in A (Round info, Statistics, Edit round N,
    Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The
    maintainer's idea (2026-12-04): all of them in one popup menu per round. It would be the round menu itself, the
    same names in the same order, shown as a popup on the Rounds row and as a row of links on the round's pages. Open:
@@ -447,9 +454,10 @@ keeps its own list of what exists. The model can give them that list.
 
 12. **Decided (the maintainer, 2026-12-04): way 3,** the model in Scala as a small module of its own, written with
     the `RoundActions` refactor (§12.4), the round's states as a sealed family (§12.6).
-13. **Stories as paths in the model** (§11.3): with D's build plan, or later?
-14. **D's build plan** is written: [the round pages, design D](2026-12-04-round-pages-d.md), on this branch (its
-    question 7 asks whether to split it out).
+13. **Decided (the maintainer, 2026-12-04): stories as paths in the model** (§11.3) with each step of D, for the
+    stories it touches.
+14. **D's build plan** is written: [the round pages, design D](2026-12-04-round-pages-d.md), on this branch; the two plans
+    stay in one PR.
 
 ## 12. Tying the matrix and the model: the ways compared; state-machine libraries
 

@@ -1,9 +1,10 @@
 # Round pages, design D: the build plan
 
-**Status:** draft, 2026-12-04. Decided by the maintainer the same day, in the
+**Status:** decided, 2026-12-04; not started. Decided by the maintainer that day, in the
 [flow model plan](2026-12-04-flow-model.md): design D and its names and rules (its §10.2, §10.4), the `RoundActions`
 matrix as the first step (§11.1), and the model in Scala as a module of its own (§12.4). This file says how D is
-built, as a series of PRs. Nothing of it is built. Its questions are in §9.
+built, as a series of PRs, and records the maintainer's decisions on its own questions (§9). Nothing of it is
+built; the next step is the series' step 0.
 
 The design as a model: [round-pages.variant-d.toml](flow-model/round-pages.variant-d.toml), with its generated
 [report](flow-model/round-pages.variant-d.md) (the diagrams and every page's controls).
@@ -26,7 +27,7 @@ One page per round, "Round N", with four tabs in the order of a round's setup, a
   filters" before distribution; "Preview the change" for the source and filters of a round given out, and for a
   change of the jury.
 - **The header:** the round's name and state, Start and Stop, and the tabs, numbered as steps while the round is set
-  up.
+  up. The bar of rounds that Statistics has today stays above it.
 - Beside Rounds and Round N, one more page: the preview of a file change (a job with its own lists), then Apply.
 
 Against today, by the model: 14 pages and 121 controls become 3 pages (7 views) and 48 controls, with the same 13
@@ -49,11 +50,11 @@ actions (flow model plan §10.3).
 
 | Today | In D | Its address |
 |---|---|---|
-| Rounds | stays; a round's row: its name, one menu of its tabs, its next step, Start and Stop | unchanged |
-| Add round, Edit round N (the round form) | the File rules tab (its sections), and the rating and texts' section of Jurors and voting | new; the old one redirects |
+| Rounds | stays; a round's row: its name (a link to Statistics, or to its current step while it is set up), one popup menu of its tabs, its next step, Start and Stop | unchanged |
+| Add round, Edit round N (the round form) | the File rules tab (its sections), and the rating and texts' section of Jurors and voting | `…/rounds/{id}/rules`; the old one redirects |
 | Round info | goes: what it shows is in the tabs' sections, with each lock's reason | redirects to File rules |
 | Statistics | the Statistics tab, without Add juror, Reassign and the jurors per file's link | unchanged (jurors and bookmarks use it) |
-| Round files ("Check the files" at setup) | the Matching files tab | kept or renamed (§9, 3) |
+| Round files ("Check the files" at setup) | the Matching files tab | `…/rounds/{id}/files`; the old one redirects |
 | Disqualified files (the conflicts page) | the Disqualified tab of Matching files, with Disqualify and Requalify | redirects to the tab |
 | A file list's lines | a tab of Matching files, and of the preview | redirects |
 | The jurors form (setup step 3) | Jurors and voting, for the round's whole life | unchanged |
@@ -152,7 +153,7 @@ templates only to delete them.
 | 3 | **The round's tabs and header:** one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the name "Matching files"; these templates' conditions moved to `RoundActions` | one menu everywhere; fewer links | L |
 | 4 | **Matching files:** Disqualified files and a list's lines as its tabs; the Rounds page's filter carried through it | one page for a round's files | M |
 | 5 | **File rules:** the round form as the tab, its sections open or locked with a reason; the source and filters of a round given out changed there, then previewed; Round info and the source edit page removed | one way of editing; two pages fewer | L |
-| 6 | **The Rounds page's row** (the menu of a round's tabs, §9, 1) and the clean-up: `RoundOrigin` kept only for the preview, the message keys and help topics no page uses, the guide's contents pages | a shorter row | M |
+| 6 | **The Rounds page's row** (the round's name as a link, the popup menu of its tabs, §9, 1) and the clean-up: `RoundOrigin` kept only for the preview, the message keys and help topics no page uses, the guide's contents pages | a shorter row | M |
 
 Why this order:
 
@@ -211,28 +212,31 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
 | "Edit source and filters…" as a page of its own | the round editing parity and source preview plans | a section of File rules; its preview stays a page |
 | A round given out has no "Edit round N" on its files page | the maintainer, 2026-12-01 | moot: File rules is a tab beside it |
 
-## 9. Questions for the maintainer
+## 9. Decisions on this plan's questions (the maintainer, 2026-12-04)
 
-1. **The Rounds page's row.** One popup menu of the round's tabs (the maintainer's idea, flow model plan §10.4, 9):
-   does the round's name stay a direct link, and to which tab? Proposed: yes, to Statistics for a round given out
-   and to its current step for one being set up.
-2. **Two bars.** Statistics and the authors page already have "round tabs" (`views.RoundTabs`): one tab per round,
-   to move between rounds. D adds the round's own four tabs. Proposed: the rounds' bar stays as it is, above; the
-   round's tabs are the header's, below it; in code the new one is not called "round tabs". Or the rounds' bar
-   becomes the dropdown the galleries have.
-3. **Addresses.** Proposed: Statistics and Jurors and voting keep theirs; the other tabs get `…/rounds/{id}/rules`
-   and `…/rounds/{id}/files`; every address of a page that goes redirects to its tab. Or keep every existing
-   address and only change what it shows.
-4. **"Which files" and "Check the files"** as each tab's heading or help line, now that they are no names (flow
-   model plan §10.4, 11)?
-5. **Root's buttons** on the Rounds page and Round info (the file list's repair, the checks of all rounds, a left
-   freeze's release): on the tabs they belong to, for root only, or a tab of root's own?
-6. **Releases.** The series spans several. Steps 0 and 1 can ship at any time; 2 to 6 each change what admins see
-   during a contest's rounds. Is there a period to avoid?
-7. **This plan's home.** It is in the flow model plan's PR. Split it out, or keep the two together?
-8. **Decided (the maintainer, 2026-12-04): the series first.** The move to Scala 3 will be soon, but what users
-   see matters more. The module is written in what 2.13 and 3 share (§4.1) and moves with the rest of the build;
-   nothing of this series waits for the move.
+1. **The Rounds page's row:** one popup menu of the round's four tabs, and the round's name a direct link: to
+   Statistics for a round given out, to its current step for one being set up. Its next step's button and Start
+   and Stop stay in the row.
+2. **Two bars:** the rounds' bar (`views.RoundTabs`, one tab per round) stays as it is, above; the round's own four
+   tabs are in the round's header, below it. In code the new one is not called "round tabs".
+3. **Addresses:** Statistics and Jurors and voting keep theirs; File rules is `…/rounds/{id}/rules` and Matching
+   files `…/rounds/{id}/files`; the address of every page that goes redirects to its tab.
+4. **"Which files" and "Check the files"** stay as help lines under the tabs' titles: "Which files this round
+   takes" on File rules; on Matching files, while the round is set up, "Check the matching files, then go on to
+   the jurors".
+5. **Root's buttons** are on the tab of what they fix, shown to root only: the file list's repair on Matching
+   files; a left freeze's release and a failed job's abandon in the round's header, beside its state; the checks
+   of all rounds stay on the Rounds page.
+6. **Releases:** each step ships in the next release after it is merged, with its guide page and changelog line.
+   No period is set aside.
+7. **Today's findings** (flow model plan §4): none is fixed apart on today's pages; each goes with the step that
+   rebuilds its page.
+8. **The series comes before the move to Scala 3.** The move will be soon, but what users see matters more. The
+   module is written in what 2.13 and 3 share (§4.1) and moves with the rest of the build.
+9. **Stories as paths in the model** (flow model plan §11.3): with each step, for the stories it touches.
+
+Not the maintainer's, settled here: both plans stay in one PR; the walker's page is written by the module's task
+under `target/`, as the pilot's is.
 
 ## 10. Risks
 
