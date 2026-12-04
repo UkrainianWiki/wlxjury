@@ -6,7 +6,7 @@ import play.api.Configuration
 import play.api.i18n.I18nSupport
 import play.api.mvc.{ControllerComponents, EssentialAction, Result}
 import scalikejdbc.DB
-import services.jobs.{Job, JobScheduler}
+import services.jobs.{Job, JobJdbc, JobScheduler}
 import services.series.{ReuseReport, ReuseScanHandler}
 
 import javax.inject.Inject
@@ -14,7 +14,8 @@ import javax.inject.Inject
 /** Root's reuse dry-run report (contest series plan §4.3, CY-0): `/admin/contests/reuse`, the
   * latest finished `contest_reuse_scan` job's results (cached in its state) with its totals and the
   * contests it reports, the latest scan's progress, and "Scan every contest" (a POST with the CSRF
-  * token, queuing the job; one at a time); and one contest's report, `/admin/contests/:id/reuse`,
+  * token, queuing the job; one at a time: the button is disabled with its reason while a scan is
+  * queued or running, and a send all the same is refused); and one contest's report, `/admin/contests/:id/reuse`,
   * read now (one contest: bounded) with the latest finished scan's eras. The pages read in
   * `DB.readOnly` sessions; the scan's only write is its own job row. Nothing is moved, whatever it
   * proposes (CY-4). Root only: everyone else is denied (403, logged on `security.authz`); signed
@@ -29,10 +30,12 @@ class ReuseReportController @Inject() (cc: ControllerComponents, blocking: Block
   private val settings = ReuseReport.Settings(config)
 
   def list(): EssentialAction = withAuthOn(blocking)(root) { user => implicit request =>
-    val (scan, done, series) = DB.readOnly { implicit s =>
-      (ReuseScanHandler.latest(), ReuseScanHandler.latestDone(), SeriesJdbc.findAll().map(x => x.id -> x.name).toMap)
+    // `active`: the scan that holds the button, by its dedupe key (a retried older scan is not the latest)
+    val (scan, done, series, active) = DB.readOnly { implicit s =>
+      (ReuseScanHandler.latest(), ReuseScanHandler.latestDone(), SeriesJdbc.findAll().map(x => x.id -> x.name).toMap,
+        JobJdbc.activeByDedupeKey(ReuseScanHandler.DedupeKey))
     }
-    Ok(views.html.series.reuseReport(user, scan, done, done.map(ReuseScanHandler.stateOf), series))
+    Ok(views.html.series.reuseReport(user, scan, done, done.map(ReuseScanHandler.stateOf), series, active))
       .withHeaders(CACHE_CONTROL -> "no-store")
   }
 

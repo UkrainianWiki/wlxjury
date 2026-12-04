@@ -2,14 +2,18 @@ package controllers
 
 import db.scalikejdbc.{PlayTestDb, User}
 import org.intracer.wmua.{ContestJury, Image}
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.Application
 import play.api.inject.bind
+import play.api.libs.json.Json
 import play.api.mvc.Result
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
+import services.diagnostics.HealthFixtures
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile, FakeMonumentListSource, ImageImportHandler,
-  MonumentListImportHandler, MonumentListSource, NameProbe}
-import services.jobs.JobJdbc
+  ImportState, MonumentImportState, MonumentListImportHandler, MonumentListSource, NameProbe}
+import services.jobs.{JobJdbc, JobStatus, Progress}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -252,6 +256,142 @@ class ImportSourceCheckSpec extends PlaySpecification with PlayTestDb {
         status(script) === UNAUTHORIZED
         probed(commons) must beEmpty
         jobs(contest) === 0
+      }
+    }
+  }
+
+  "Update monuments while the contest's import or its monument lists' update runs [A-09]" should {
+
+    /** The jobs of a kind, of any contest. */
+    def jobsOf(kind: String): Int = {
+      import scalikejdbc._
+      DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = $kind".map(_.int(1)).single()).getOrElse(0)
+    }
+
+    def update(job: Long, status: String, state: play.api.libs.json.JsObject): Unit =
+      scalikejdbc.DB.localTx(implicit s => JobJdbc.update(job, status, state, Progress(), None))
+
+    def filesPage(app: Application, contest: ContestJury, user: User): Document =
+      Jsoup.parse(contentAsString(route(app, FakeRequest(GET, s"/contest/${contest.getId}/images")
+        .withSession(Secured.UserName -> user.email).withCSRFToken).get))
+
+    /** The button, which the page must have, and the ids of the reasons it is disabled for (none: usable). */
+    def heldBy(doc: Document, id: String): Seq[String] = {
+      doc.select(s"#$id").size === 1
+      val button = doc.select(s"#$id").first
+      val reasons = button.attr("aria-describedby").split(" ").toSeq.filter(_.nonEmpty)
+      button.hasAttr("disabled") === reasons.nonEmpty
+      // every reason is on the page and names the button
+      reasons.foreach { reason =>
+        doc.select(s"#$reason[data-job-wait]").size === 1
+        doc.select(s"#$reason").attr("data-buttons").split(" ").toSeq must contain(id)
+      }
+      reasons
+    }
+
+    /** Whether the reason's "reload the page" line shows from the start (a job the page can't follow). */
+    def saysReload(doc: Document, reason: String): Boolean = {
+      doc.select(s"#$reason [data-job-wait-unknown]").size === 1
+      doc.select(s"#$reason [data-job-wait-unknown]").first.text must contain("reload the page to check")
+      !doc.select(s"#$reason [data-job-wait-unknown]").first.hasAttr("hidden")
+    }
+
+    "be disabled with its reason while either is queued or running, also for another contest's update of the same lists" in {
+      withCommons(new FakeCommonsSource(Seq(file), names = names)) { implicit app =>
+        val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
+        // another year's contest: the same list template, so the same lists
+        val otherYear = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine")
+        val lists = app.injector.instanceOf[MonumentListImportHandler]
+
+        val idle = filesPage(app, contest, admin)
+        heldBy(idle, "update-monuments-btn") must beEmpty
+        heldBy(idle, "import-btn") must beEmpty
+        idle.select("[data-job-wait]").size === 0
+
+        val listJob = scalikejdbc.DB.localTx(implicit s => JobJdbc.insert(lists.newJob(otherYear, None).get, None))
+        forall(Seq(JobStatus.Queued, JobStatus.Running)) { held =>
+          update(listJob, held, Json.toJsObject(MonumentImportState()))
+          val doc = filesPage(app, contest, admin)
+          heldBy(doc, "update-monuments-btn") === Seq("import-busy-lists")
+          heldBy(doc, "import-btn") must beEmpty // an import doesn't touch the lists
+          val why = doc.select("#import-busy-lists").first
+          why.text must contain("The monument lists are being updated.")
+          why.attr("data-status") === held
+          // another contest's job, which this contest's admin may not read (JobController answers 404
+          // and logs a denial): not polled, its id not on the page, and the page says from the start
+          // to reload it
+          why.hasAttr("data-src") must beFalse
+          doc.html must not(contain(s"/admin/jobs/$listJob"))
+          saysReload(doc, "import-busy-lists") must beTrue
+          doc.select("script[src*=javascripts/job-wait]").size === 1
+        }
+
+        // the contest's own import as well: both buttons, the update's for both reasons
+        val fileJob = HealthFixtures.importJob(contest, "Category:Nepal", ImportState(), status = JobStatus.Running)
+        val both = filesPage(app, contest, admin)
+        heldBy(both, "import-btn") === Seq("import-busy-files")
+        heldBy(both, "update-monuments-btn") === Seq("import-busy-files", "import-busy-lists")
+        both.select("#import-busy-files").attr("data-src") === s"/admin/jobs/$fileJob"
+        saysReload(both, "import-busy-files") must beFalse
+
+        // each ended, in any way: its reason is gone
+        update(listJob, JobStatus.Cancelled, Json.toJsObject(MonumentImportState()))
+        val filesOnly = filesPage(app, contest, admin)
+        heldBy(filesOnly, "import-btn") === Seq("import-busy-files")
+        heldBy(filesOnly, "update-monuments-btn") === Seq("import-busy-files")
+        forall(Seq(JobStatus.Failed, JobStatus.Cancelled, JobStatus.Done)) { ended =>
+          update(fileJob, ended, Json.toJsObject(ImportState()))
+          val doc = filesPage(app, contest, admin)
+          heldBy(doc, "update-monuments-btn") must beEmpty
+          heldBy(doc, "import-btn") must beEmpty
+        }
+
+        // the contest's own update of the lists: its admin's page polls it
+        val ownLists = scalikejdbc.DB.localTx(implicit s => JobJdbc.insert(lists.newJob(contest, None).get, None))
+        val own = filesPage(app, contest, admin)
+        heldBy(own, "update-monuments-btn") === Seq("import-busy-lists")
+        own.select("#import-busy-lists").attr("data-src") === s"/admin/jobs/$ownLists"
+        saysReload(own, "import-busy-lists") must beFalse
+      }
+    }
+
+    "start neither job when the monument lists are being updated already, and say what is running" in {
+      withCommons(new FakeCommonsSource(Seq(file), names = names)) { implicit app =>
+        val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
+        val otherYear = contestDao.create(None, "Wiki Loves Monuments", 2025, "Ukraine")
+        val lists = app.injector.instanceOf[MonumentListImportHandler]
+        val listJob = scalikejdbc.DB.localTx(implicit s => JobJdbc.insert(lists.newJob(otherYear, None).get, None))
+
+        val refused = send(app, contest, admin, "source" -> "Category:Nepal", "action" -> "update.monuments")
+        status(refused) === SEE_OTHER
+        flash(refused).get("error") must beSome(contain("Already running: Updating the monument lists of"))
+        // no import of the contest's files was queued or run beside the refusal
+        jobs(contest) === 0
+        jobsOf(ImageImportHandler.Kind) === 0
+        jobsOf(MonumentListImportHandler.Kind) === 1
+        JobJdbc.findById(listJob).map(_.status) must beSome(JobStatus.Queued)
+      }
+    }
+
+    "start neither job when an import of the contest runs already, and say what is running" in {
+      withCommons(new FakeCommonsSource(Seq(file), names = names)) { implicit app =>
+        val (contest, admin) = fixture("Wiki Loves Monuments", "Ukraine")
+        val fileJob = HealthFixtures.importJob(contest, "Category:Other", ImportState(), status = JobStatus.Queued)
+
+        val refused = send(app, contest, admin, "source" -> "Category:Nepal", "action" -> "update.monuments")
+        status(refused) === SEE_OTHER
+        flash(refused).get("error") must beSome(contain("Already running: Importing files from Category:Other"))
+        // the lists' update was not queued or run beside the refusal
+        jobsOf(MonumentListImportHandler.Kind) === 0
+        jobs(contest) === 1
+        JobJdbc.findById(fileJob).map(_.status) must beSome(JobStatus.Queued)
+
+        // the control: once the import has ended, both start (jobs run inline in the tests)
+        update(fileJob, JobStatus.Cancelled, Json.toJsObject(ImportState()))
+        val started = send(app, contest, admin, "source" -> "Category:Nepal", "action" -> "update.monuments")
+        flash(started).get("error") must beNone
+        jobsOf(MonumentListImportHandler.Kind) === 1
+        jobs(contest) === 3
       }
     }
   }

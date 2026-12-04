@@ -3,13 +3,17 @@
         scan: Option[services.jobs.Job],
         done: Option[services.jobs.Job],
         state: Option[services.series.ReuseScanState],
-        series: Map[Long, String]
+        series: Map[Long, String],
+        // the queued or running scan, which holds "Scan every contest"
+        active: Option[services.jobs.Job] = None
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @import services.series.ReuseReport.{Action, Kind, Verdict}
 @* Root's reuse dry-run report (contest series plan §4.3, CY-0; ReuseReportController.list): the
    latest scan's progress (`scan`), and the latest finished scan's (`done`, its `state`) totals and
-   the contests it reports, each linked to its own report; "Scan every contest" queues the scan.
-   Nothing here moves a round *@
+   the contests it reports, each linked to its own report; "Scan every contest" queues the scan,
+   sent once (submit-once.js), and is disabled with its reason while one is queued or running
+   (`active`, by the scan's dedupe key): job-wait.js loads the page again when that scan has ended
+   in any way, with its status, its results and the button back. Nothing here moves a round *@
 @verdictClass(v: String) = @{ v match {
     case Verdict.Choose => "text-bg-warning"
     case Verdict.Move => "text-bg-primary"
@@ -30,7 +34,7 @@
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="reuse-scan">
         <form method="post" action="@routes.ReuseReportController.scan()" data-submit-once="true">
             @csrfField()
-            <button type="submit" class="btn btn-primary" id="reuse-scan-button"><i class="bi bi-search" aria-hidden="true"></i> @Messages("reuse.scan")</button>
+            <button type="submit" class="btn btn-primary" id="reuse-scan-button"@if(active.nonEmpty) { disabled aria-describedby="reuse-scan-busy"}><i class="bi bi-search" aria-hidden="true"></i> @Messages("reuse.scan")</button>
         </form>
         <span class="text-body-secondary" id="reuse-scan-status">@scan match {
             case None => {@Messages("reuse.scan.none")}
@@ -42,7 +46,15 @@
         @for(d <- done; if !scan.exists(_.id == d.id)) {
             <span class="text-body-secondary" id="reuse-scan-results">@Messages("reuse.scan.results", d.id.toString, d.finishedAt.map(services.diagnostics.ContestHealth.time).getOrElse(""))</span>
         }
+        @* its own line of the row, under the button *@
+        @for(job <- active) {
+            <div class="w-100">@snippets.jobWait(job, "reuse-scan-busy", Seq("reuse-scan-button"), Messages("reuse.scan.busy"), reload = true)</div>
+        }
     </div>
+    @if(active.nonEmpty) {
+        <script src="@routes.Assets.versioned("javascripts/job-wait.js")"></script>
+    }
+    <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
 
     @for(st <- state; if st.scanned > 0) {
         @defining(st.contests) { reported =>

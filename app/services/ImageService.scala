@@ -76,18 +76,36 @@ class ImageService @Inject() (
     * source's files from their text and, for a Ukrainian contest, updating its monument
     * lists: two jobs, independent of each other (a file's monument id is the id in its
     * text; the galleries look the monument up by it).
-    * @return the jobs, each as [[importFiles]]; none without a monument id template
+    *
+    * Both or neither: when either's key is held already (an import of the contest, of either
+    * mode; an update of the same monument lists, also another contest's), neither is queued, so
+    * the page never says "already running" while it started the other half. Checked before
+    * anything is queued, in the transaction that queues them. Another request that takes one
+    * of the keys between that check and the inserts is not seen by it: the unique key then
+    * refuses that half, and the other is still queued.
+    * @return the new jobs (Right), or the jobs that are running already (Left) with nothing
+    *         started; none without a monument id template
     */
   def updateMonuments(contest: ContestJury, source: String, createdBy: Option[Long] = None): Seq[Either[Job, Job]] =
     ContestKind.monumentIdTemplate(contest).toSeq.flatMap { template =>
       val params = ImportParams(contest.getId, Mode.MonumentIds, source, monumentIdTemplate = Some(template))
       val created = DB.localTx { implicit session =>
-        monumentLists.newJob(contest, createdBy).map(jobs.enqueue).toSeq :+
-          jobs.enqueue(imageImport.newJob(params, createdBy))
+        val both = monumentLists.newJob(contest, createdBy).toSeq :+ imageImport.newJob(params, createdBy)
+        val running = both.flatMap(_.dedupeKey).flatMap(JobJdbc.activeByDedupeKey(_))
+        if (running.nonEmpty) running.map(Left(_)) else both.map(jobs.enqueue)
       }
       created.foreach(_.foreach(j => jobs.started(j.id)))
       created
     }
+
+  /** The queued or running jobs that hold what the files page's buttons start, by their dedupe keys
+    * (not [[latestJobs]]: an update of the same monument lists may be another contest's).
+    */
+  def busy(contest: ContestJury)(implicit session: DBSession = AutoSession): ImageService.Busy =
+    ImageService.Busy(
+      files = JobJdbc.activeByDedupeKey(ImageImportHandler.dedupeKey(contest.getId)),
+      lists = MonumentListImportHandler.dedupeKeyOf(contest).flatMap(JobJdbc.activeByDedupeKey(_))
+    )
 
   /** The contest's latest job of each import kind, the newest first. */
   def latestJobs(contestId: Long): Seq[Job] =
@@ -107,6 +125,16 @@ class ImageService @Inject() (
 }
 
 object ImageService {
+
+  /** What holds the files page's buttons ([[ImageService.busy]]): `files`, the contest's import
+    * (of either mode: adding files, or setting their monument ids), which holds "Import files" and
+    * "Update monuments"; `lists`, the update of its monument lists (this contest's or another's
+    * with the same lists), which holds "Update monuments".
+    */
+  final case class Busy(files: Option[Job] = None, lists: Option[Job] = None) {
+    def importFiles: Seq[Job] = files.toSeq
+    def updateMonuments: Seq[Job] = files.toSeq ++ lists
+  }
 
   /** What an import did with the contest's previous list of files ([[ImageService.importFilesWithList]]). */
   sealed trait ListCopy

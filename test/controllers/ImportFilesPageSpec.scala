@@ -2,12 +2,16 @@ package controllers
 
 import db.scalikejdbc.{PlayTestDb, User}
 import org.intracer.wmua.ContestJury
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
 import play.api.Configuration
+import play.api.libs.json.Json
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
-import scalikejdbc.AutoSession
-import services.imports.{FakeCommonsSource, ImageImportHandler, ImportParams}
-import services.jobs.{JobJdbc, JobStatus}
+import scalikejdbc.{AutoSession, DB}
+import services.diagnostics.HealthFixtures
+import services.imports.{FakeCommonsSource, ImageImportHandler, ImportParams, ImportState}
+import services.jobs.{JobJdbc, JobStatus, Progress}
 
 /** The contest files page: its imports start background jobs and show their status. Over
   * Commons (a category that doesn't exist: nothing to import).
@@ -91,6 +95,56 @@ class ImportFilesPageSpec extends PlaySpecification with PlayTestDb {
         flash(result).get("error") must beSome(contain("Already running: Importing files from Category:Other"))
         JobJdbc.findById(running).map(_.status) must beSome(JobStatus.Queued)
         contestDao.findById(contest.getId).get.images must beNone // the source is unchanged
+      }
+    }
+
+    "disable Import files, with the reason beside it, while an import of the contest is queued or running, and only then" in {
+      testDbApp { implicit app =>
+        val (contest, admin) = fixture()
+        // another contest's import holds its own button, never this contest's
+        val other = contestDao.create(None, "WLE", 2024, "Armenia")
+        HealthFixtures.importJob(other, source, ImportState(), status = JobStatus.Running)
+
+        def page(): Document = Jsoup.parse(contentAsString(route(app, filesPage(contest.getId, admin)).get))
+        def setStatus(job: Long, status: String): Unit =
+          DB.localTx(implicit s => JobJdbc.update(job, status, Json.toJsObject(ImportState()), Progress(), None))
+        def usable(doc: Document) = {
+          doc.select("#import-btn").size === 1
+          val button = doc.select("#import-btn").first
+          (button.hasAttr("disabled") must beFalse) and (button.hasAttr("aria-describedby") must beFalse) and
+            (doc.select("[data-job-wait]").size === 0)
+        }
+
+        usable(page())
+        forall(Seq(JobStatus.Done, JobStatus.Failed, JobStatus.Cancelled)) { ended =>
+          HealthFixtures.importJob(contest, source, ImportState(), status = ended)
+          usable(page())
+        }
+
+        val job = HealthFixtures.importJob(contest, source, ImportState(), status = JobStatus.Queued)
+        forall(Seq(JobStatus.Queued, JobStatus.Running)) { held =>
+          setStatus(job, held)
+          val doc = page()
+          doc.select("#import-btn").size === 1
+          val button = doc.select("#import-btn").first
+          button.hasAttr("disabled") must beTrue
+          // the reason, tied to the button, and what job-wait.js polls to give the button back
+          button.attr("aria-describedby") === "import-busy-files"
+          doc.select("#import-busy-files").size === 1
+          val why = doc.select("#import-busy-files").first
+          why.text must contain("An import of this contest is queued or running.")
+          why.hasAttr("data-job-wait") must beTrue
+          why.attr("data-src") === s"/admin/jobs/$job"
+          why.attr("data-status") === held
+          why.attr("data-buttons").split(" ").toSeq must contain("import-btn")
+          why.hasAttr("data-reload") must beFalse // the form stays as typed
+          doc.select("script[src*=javascripts/job-wait]").size === 1
+        }
+
+        forall(Seq(JobStatus.Failed, JobStatus.Cancelled, JobStatus.Done)) { ended =>
+          setStatus(job, ended)
+          usable(page())
+        }
       }
     }
   }
