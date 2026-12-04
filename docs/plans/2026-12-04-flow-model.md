@@ -449,3 +449,113 @@ keeps its own list of what exists. The model can give them that list.
 13. **Stories as paths in the model** (§11.3): with D's build plan, or later?
 14. **D's build plan** (§11.4 step 3): written next, on this branch or its own?
 
+## 12. Tying the matrix and the model: the ways compared; state-machine libraries
+
+An investigation asked for by the maintainer (2026-12-04) after §11.2. Read in the repository on `4e8bc6da`; the
+libraries' state checked on the web the same day (sources at the end).
+
+### 12.1 What the repository gives and limits
+
+- **Specs that read repository files exist** (`test/security/SourceScan.scala` and the guards built on it,
+  `AssetDigestSpec`, `WebJarsSpec`): a spec reading the model is an established pattern.
+- **One generator exists in the build** (`deploymentManifest`, a resource generator); no source generator. sbt
+  1.9.6.
+- **Compiler warnings are not errors** (`scalacOptions` has only the encoding and `-release:17`): a `match` on a
+  sealed type that misses a case warns and compiles, unless that is turned into an error for it
+  (`-Wconf:cat=other-match-analysis:error`).
+- **A dependency must be at least 14 days old, maintained and used** (dependencies §1.1, §1.3), also a test-scope
+  one.
+- **One sbt at a time, across all worktrees** (workflow §4.2): whatever needs sbt while a design is being planned
+  waits for the lock and a compile.
+- **Play's reverse routes are typed calls,** not strings: a control's address can't come from data alone. Some Scala
+  function maps a control to its `Call`.
+- **No fixture gives "a round in state X" by name** (a search of `test/` found none): the six states' fixtures are
+  to be built in every way below, and are the larger part of the work.
+- **The conditions are code in every way:** they read the round's jobs, votes and jurors. The model's states and
+  roles are their coarse shape; a data condition ("a paused juror", "a juror with unrated files") is checked only
+  where a fixture has it.
+
+### 12.2 What each way guarantees
+
+| A fact of the model | Way 1: a spec reads the model | Way 2: Scala generated from the model | Way 3: Scala is the source |
+|---|---|---|---|
+| The control is on its page | test (rendered page against the model) | test; and a round's view can only render a control through the model's helper | as way 2 |
+| Its target, what it carries, its tab, its label | test | by construction: the helper takes them from the generated constants | by construction |
+| When it is offered (state, role) | test | test; and compile time for "every control has a condition", if that warning is an error | test; or by construction if the condition's function is the model's field |
+| Where its button lands | test | test, or by construction if the controllers ask the model | as way 2 |
+| Found when | at test time | at compile time for a missing or removed control, else at test time | as way 2 |
+| Hand-written copies of one fact | two, with a test between | one for the static columns | one |
+| A design variant (as §10's four) | a data file, checked in seconds without sbt | the same | a Scala file: a compile under the sbt lock for each look |
+
+### 12.3 Ways to build each
+
+**Way 1.**
+
+- **1a The model exported as JSON, committed** (`flow.py export`; CI checks it is fresh, as for the generated
+  reports); the spec reads it with play-json. No dependency. One generated file in the repository.
+- **1b The spec parses the TOML** with a test-scope parser. No generated file; a dependency to choose and keep.
+- **1c The model in a format both read natively.** JSON: no comments, and a control per line is harder to keep
+  readable. HOCON: Scala reads it with the config library Play brings, Python has no standard parser. Neither is
+  better than 1a.
+- **1d The other direction:** the spec writes what it saw (pages rendered per state and role) under `target/`, and
+  `flow.py` compares. All the rules stay in one place; but the gate is a step after `sbt test`, not the test's own
+  red or green.
+- In each: **`RoundActions` as a pure function of a small facts record** (the state, the role, the counts it
+  needs), filled from the database by its caller. The matrix spec then needs no database and runs in seconds; only
+  the rendered-page spec needs fixtures.
+
+**Way 2.**
+
+- **2a An sbt source generator** reading the JSON export (sbt has a JSON parser; the TOML would need one on the
+  build's classpath). Always fresh. Build logic in `build.sbt`, a generator's error stops every compile, IDE
+  support for generated sources varies.
+- **2b `flow.py` writes the Scala file, committed,** CI checks it is fresh. No build logic, the generated code is
+  read in review. Python emits Scala.
+- Generated: each control as a case object with its static columns, and the pages. Hand-written: the condition and
+  the address of each control, as exhaustive matches; a Twirl helper that renders a link or a button from a control.
+  A source scan (as `SourceScan`'s guards) refuses a round view that links a round page without the helper.
+- The model then leaves `docs/plans`: the application's build reads it (`conf/` or a folder of its own).
+
+**Way 3.**
+
+- **3a The model as Scala values, an sbt task exporting JSON** for `flow.py`'s rules and drawings.
+- **3b The same, and the rules and drawings ported to Scala** (a spec, a task): no Python in this at all; about
+  750 lines to rewrite.
+- **3c A Scala script outside sbt** (scala-cli): a new tool for the repository.
+- In 3a and 3b, changing the model while planning needs sbt: the lock, a compile, minutes where the data file takes
+  seconds. In this repository that is the deciding cost.
+
+### 12.4 Recommendation
+
+**1a now, 2b when it pays.** `RoundActions` is written with the model's ids, state names and roles and as a pure
+function (§12.3); a spec loops over the export. That is the smallest step and it closes the gap of §3.3. If, while
+D's tabs are built, the static columns written twice (a link's target and label in the model and in a template) turn
+out to drift or to annoy, 2b replaces those copies: the ids already agree, so the switch is the generator and the
+helper. Not 3: it trades the planning speed that made §10 possible for one language.
+
+### 12.5 State-machine and matrix libraries
+
+Asked (2026-12-04): are there libraries for a state machine or its matrix, and are they appropriate here?
+
+| Library | What it gives | Here |
+|---|---|---|
+| Pekko's classic FSM (already on the classpath) | an actor that holds a state and reacts to messages | not appropriate: a round's state is rows and jobs in the database, derived by `RoundStartBlock` and `RoundNextStep`; an actor would be a second holder of it |
+| stateless4j (Java) | states, triggers, guards, "the triggers permitted now", a graph export: the matrix's shape | not appropriate: no release after 2.6.0 and no activity for about six years, against dependencies §1.3; it would replace about fifty lines of Scala |
+| Scala state-machine libraries | typed transitions | none found that is maintained |
+| GraphWalker | test paths generated from a graph model, with coverage criteria | the Java version was archived in October 2026; its successor is a Rust command-line tool taking a JSON model. Possible later for browser journeys, as a downloaded tool (dependencies §4); `flow.py` can generate paths covering every edge itself |
+| XState with its editor (JavaScript) | statecharts, a visual editor, test paths | §2: a JavaScript toolchain as the source of a server-rendered Scala application's pages |
+| Decision-table and policy engines (DMN, Casbin, OPA) | a role × state → allowed table, evaluated | not checked today. Heavy for 13 actions; a policy engine would stand beside `Secured`, the project's one way of authorizing, which is a change of the security design, not of the round pages |
+
+Why none is needed: a round is not a machine this change has to run. The services and jobs already move it, under
+its lock. What is needed is a description to plan with, check and draw (the model), and a pure function from the
+round's state, the viewer's role and a few facts to "offered, refused with a reason, or hidden" (`RoundActions`).
+That is a table and a match. What is worth taking from those libraries is their vocabulary: a trigger permitted in
+a state, behind a guard that has a description. The model has it as a control's states, roles, `if` and, for a
+button, `becomes`.
+
+Sources: [stateless4j](https://github.com/stateless4j/stateless4j);
+[GraphWalker](https://github.com/graphwalker), [its releases](https://github.com/GraphWalker/graphwalker-project/releases)
+and [its site](https://graphwalker.github.io/); [Pekko classic FSM](https://pekko.apache.org/docs/pekko/1.1/fsm.html);
+[scala-fsm](https://github.com/anduintransaction/scala-fsm),
+[simple-state-machine](https://index.scala-lang.org/driangle/simple-state-machine).
+
