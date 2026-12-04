@@ -28,7 +28,8 @@ object Fixtures {
       Page(List, "list", "Rounds.list", takesFilter = true, inTopMenu = true, viewers = Set(Viewer.Admin), controls = Seq(
         Link("open-files", Label("files"), Files2, Carries.Filter),
         Link("open-form", Label("form"), Form, Carries.Filter))),
-      Page(Files2, "files", "Rounds.files", takesFilter = true, views = Seq("files"), controls = Seq(
+      Page(Files2, "files", "Rounds.files", also = Seq("step.2"), takesFilter = true, views = Seq("files"),
+        inTopMenu = true, controls = Seq(
         Stay("tabs", Label("tabs", text = Some("its tabs"), generic = true)))),
       Page(Form, "form", "Rounds.form", takesFilter = true, viewers = Set(Viewer.Admin), controls = Seq(
         Button("save", Label("save", generic = true), "Rounds.save", Landing.On(Form), Landing.On(Form), Carries.Filter)))))
