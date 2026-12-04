@@ -1,0 +1,69 @@
+package flow
+
+/** What is wrong with a model as written, before any rule looks at it: a row that points nowhere, a control nobody
+  * sees, words that don't exist. Each error names its page and its control.
+  */
+object Validation {
+
+  def errors(model: FlowModel, texts: Texts): Seq[String] = {
+    val ids = model.pages.map(_.id).toSet
+    def lost(id: PageId): Boolean = !ids(id)
+
+    val places =
+      model.entry.toSeq.collect { case (viewer, id) if lost(id) => s"the entry of ${viewer.id} is ${id.id}, which is no page" } ++
+        model.next.toSeq.collect { case (phase, id) if lost(id) => s"the next step of ${phase.id} is ${id.id}, which is no page" } ++
+        model.menu.toSeq.flatMap(_.items).collect {
+          case item if lost(item.to) => s"the round menu links ${item.to.id}, which is no page"
+        }
+
+    val perPage = model.pages.flatMap { p =>
+      val at = p.id.id
+      val name =
+        if (p.title.isEmpty && !texts.has(p.name)) Seq(s"$at: its name ${p.name} is no message key, and it has no title")
+        else Nil
+      val backs = (p.defaultBack.toSeq ++ p.defaultBackFor.values).distinct.collect {
+        case id if lost(id) => s"$at: its default Back is ${id.id}, which is no page"
+      }
+      val controls = p.controls.flatMap { c =>
+        val where = s"$at/${c.id}"
+        val target = c match {
+          case l: Link if lost(l.to) => Seq(s"$where: links ${l.to.id}, which is no page")
+          case b: Button =>
+            Seq(b.done, b.refused).distinct.collect {
+              case Landing.On(id) if lost(id) => s"$where: lands on ${id.id}, which is no page"
+            } ++ b.after.filterNot(first => p.controls.exists(_.id == first)).map(first =>
+              s"$where: comes after $first, which is no control of its page")
+          case _ => Nil
+        }
+        val unseen =
+          if (c.shown.viewers.exists(v => (v intersect p.viewers).isEmpty) ||
+            c.shown.phases.exists(ph => (ph intersect p.phases).isEmpty))
+            Seq(s"$where: nobody ever sees it: its viewers or phases share nothing with its page's")
+          else Nil
+        val words =
+          if (c.label.text.isEmpty && c.label.key != Texts.BackKey && !texts.has(c.label.key))
+            Seq(s"$where: its label ${c.label.key} is no message key, and it has no text")
+          else Nil
+        target ++ unseen ++ words
+      }
+      name ++ backs ++ controls
+    }
+
+    val found = places ++ perPage
+    // the menu is laid over the pages only when every row points somewhere
+    if (found.nonEmpty) found else found ++ twice(model.resolved)
+  }
+
+  /** Two controls of one page with one id that show together: a click by id would not know which. */
+  private def twice(resolved: FlowModel): Seq[String] =
+    resolved.pages.flatMap { p =>
+      p.controls.groupBy(_.id).toSeq.sortBy(_._1).collect {
+        case (id, same) if same.combinations(2).exists { pair =>
+              val a = pair.head.shown
+              val b = pair.last.shown
+              (a.viewers.get intersect b.viewers.get).nonEmpty && (a.phases.get intersect b.phases.get).nonEmpty
+            } =>
+          s"${p.id.id}/$id: two controls of this id show together"
+      }
+    }
+}
