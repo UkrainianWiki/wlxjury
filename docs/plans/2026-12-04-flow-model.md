@@ -466,7 +466,11 @@ libraries' state checked on the web the same day (sources at the end).
 - **A dependency must be at least 14 days old, maintained and used** (dependencies §1.1, §1.3), also a test-scope
   one.
 - **One sbt at a time, across all worktrees** (workflow §4.2): whatever needs sbt while a design is being planned
-  waits for the lock and a compile.
+  waits for the lock and a compile. This is a symptom, not a property of the project (the maintainer, 2026-12-04):
+  the lock came from the machine's memory and the test compile's appetite for it, both to be resolved (the
+  [test build cost plan](2026-11-30-test-framework-evaluation.md): the out-of-memory is in sbt's own JVM, where the
+  one module's test sources compile; its levers include a module split). And a change is compiled and tested in any
+  case. So the lock is not weighed against a way below.
 - **Play's reverse routes are typed calls,** not strings: a control's address can't come from data alone. Some Scala
   function maps a control to its `Call`.
 - **No fixture gives "a round in state X" by name** (a search of `test/` found none): the six states' fixtures are
@@ -485,7 +489,8 @@ libraries' state checked on the web the same day (sources at the end).
 | Where its button lands | test | test, or by construction if the controllers ask the model | as way 2 |
 | Found when | at test time | at compile time for a missing or removed control, else at test time | as way 2 |
 | Hand-written copies of one fact | two, with a test between | one for the static columns | one |
-| A design variant (as §10's four) | a data file, checked in seconds without sbt | the same | a Scala file: a compile under the sbt lock for each look |
+| A design variant (as §10's four) | a data file, checked without a build | the same | a Scala value: a compile of a small module for each look |
+| A plan's PR that changes the model | documents only | documents and a generated file | compiles: no longer a documents-only change |
 
 ### 12.3 Ways to build each
 
@@ -522,16 +527,32 @@ libraries' state checked on the web the same day (sources at the end).
 - **3b The same, and the rules and drawings ported to Scala** (a spec, a task): no Python in this at all; about
   750 lines to rewrite.
 - **3c A Scala script outside sbt** (scala-cli): a new tool for the repository.
-- In 3a and 3b, changing the model while planning needs sbt: the lock, a compile, minutes where the data file takes
-  seconds. In this repository that is the deciding cost.
+- **As a module of its own in each:** the model, the round's phases (§12.6) and the rules need nothing of Play or
+  the database. A small sbt module without dependencies, which the application depends on, compiles in a small
+  heap and in seconds once sbt is up, and is a first, cycle-free module for the test build cost plan's split.
+- **Proposed designs beside the live one:** a variant is a value of the same types in the module that the
+  application does not use; a plan's PR adds or changes it, the build's PR makes it the live model. §5's order
+  (the model first, then the build) stays.
+- **The move is mostly mechanical:** `flow.py` can write the TOML models out as Scala values once; the rules are
+  about 300 lines to port, the report and the walker's page keep their templates. Parity is checkable: the same
+  39 findings on the pages as built, none on the variants.
 
 ### 12.4 Recommendation
 
-**1a now, 2b when it pays.** `RoundActions` is written with the model's ids, state names and roles and as a pure
-function (§12.3); a spec loops over the export. That is the smallest step and it closes the gap of §3.3. If, while
-D's tabs are built, the static columns written twice (a link's target and label in the model and in a template) turn
-out to drift or to annoy, 2b replaces those copies: the ids already agree, so the switch is the generator and the
-helper. Not 3: it trades the planning speed that made §10 possible for one language.
+Revised on the maintainer's point about the lock (§12.1). The first version of this section chose 1a now and 2b
+later, and set way 3 aside for needing sbt while planning. Without that argument:
+
+**Way 3, as a module of its own (3b), written with the `RoundActions` refactor.** `RoundActions` and the round's
+phases are new Scala in any case; writing them against a JSON export first and joining them to the model later
+would be the same work twice. In Scala the three things asked for today are one: the model's states are the sealed
+phases (§12.6), its controls are values the views and controllers use (targets, labels and what is carried by
+construction), and the matrix is a total function over them. Nothing is exported, generated or kept fresh between
+two languages.
+
+What it costs, apart from the lock: the port (once; the Python script goes when the Scala rules give the same
+findings); a plan that changes the model is no longer a documents-only change; a look at a variant is a compile of
+the module. If that turns out slower than wanted before the build's memory is dealt with, 1a remains the fallback
+that needs no build.
 
 ### 12.5 State-machine and matrix libraries
 
