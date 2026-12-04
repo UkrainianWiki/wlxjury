@@ -162,6 +162,9 @@ one page only) and 12 (a help topic), which the model has no fields for.
 
 ## 5. How a plan would use it
 
+(Written for the pilot. Since the flow module the model is `flow/src/main/scala/flow/models/AsBuilt.scala` and the
+tool `flow.FlowTool`: UI practices §3.7.)
+
 1. A plan that adds, removes or moves a link, a button, a Back or a page changes `round-pages.toml` in its own
    draft PR. The diff is the proposed flow: one line per control.
 2. `flow.py check` passes, or each finding is accepted in the model with its reason. `flow.py render` gives the
@@ -177,6 +180,8 @@ The pilot took one session: reading 14 pages' templates and their controllers' r
 piece: fixtures for six round states and two roles.
 
 ## 7. Steps (proposed, each its own PR)
+
+(The first proposal. What was decided instead is §11 and §12, and design D's build plan.)
 
 1. **This PR:** the plan and the pilot, as documents. Nothing runs in CI.
 2. **Triage and rules:** the maintainer's classes for §4; the fixes as their own PRs; accepted findings recorded in

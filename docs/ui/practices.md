@@ -102,7 +102,8 @@ within reach on long pages (`topbar.test.js`, `topbar.spec.js`).
 **3.7 The round pages follow a model.** Which round page offers which link, button, Back or Cancel, to whom and in
 which state of the round, where it leads and what it carries, is written down in
 `flow/src/main/scala/flow/models/AsBuilt.scala`. A change of a round page's links, buttons or their targets changes
-that model in the same PR, and its report is written again (`sbt "flow/runMain flow.FlowTool render"`). The module's
+that model in the same PR, and its report and the specs' expected files are written again (`sbt "flow/runMain
+flow.FlowTool render"`, then `expected`; testing §4.6). The module's
 rules then check the change (one name per page, the same tab, the filter kept, a way back, one link per target), and
 its view scan fails when a round template and the model no longer list the same links and forms. *Why:* the round
 pages contradicted each other in ways no single page's review saw

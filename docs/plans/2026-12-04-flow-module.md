@@ -4,7 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** built on `feature/flow-module` (2026-12-04), task by task as written; the maintainer chose to have it
-built in one session with one review of the whole branch. What was decided on the way is in its PR.
+built in one session with one review of the whole branch. What was decided on the way, what the review found and
+what is left open are at the end, in "As built".
 
 **Goal:** Move the round pages' flow model from the pilot (a TOML file checked by a Python script) into a small
 Scala module of the build, with the same findings, and remove the script.
@@ -464,3 +465,58 @@ class ModelsSpec extends org.specs2.mutable.Specification {
 - The phases the pilot left out, the viewers beyond two, and `RoundPhase.of`: step 1.
 - The views and controllers using the model's values: from step 2 on, page by page.
 - A compiler flag that makes a missed case an error: step 1, with `RoundActions`' total match.
+
+## As built (2026-12-04)
+
+The eight tasks as written, 87 examples in the module's specs. The module's tool and the pilot's script gave the
+same findings for both models before the script was removed: 39 on today's pages, none on design D and its one
+accepted. The reports the tool writes differ from the pilot's in one line each, the one that says what wrote them.
+The module's main sources also compile with the Scala 3.9.0 compiler (no error, 8 warnings).
+
+**Decided while building** (where the plan was wrong or silent):
+
+- **P1, "every form says where it lands", has no check:** a button's type has both its landings, so a model that
+  breaks the rule does not compile. Its title stays in the reports.
+- **"Of them links" counts the round menu's buttons among the links** (design D: 21, one of them the header's
+  Start and Stop), as the pilot did: the plan asked for the pilot's table line for line. For the maintainer:
+  correct the count?
+- **The specs share a small model** (`Fixtures.scala`), which keeps every rule, so that each rule's example shows
+  what it adds.
+- **The walker was tried in a headless browser with two clicks** on design D (Rounds, the round's name, File
+  rules): the Rounds page of a round at its step 3 does not offer File rules, which the plan's one click assumed.
+- **`CLAUDE.md` is not changed.** Its "Layer structure" has no line for `flow/`: the maintainer's to ask for.
+
+**What the review of the whole branch found, and what was done** (one reviewer, fresh, after task 8):
+
+- **`Phase.given` is a word Scala 3 reserves** (this plan's own name, task 1): renamed `Phase.givenOut`.
+  `Scala3WordsSpec` now fails on a name of the module that Scala 3 reserves.
+- **A model's errors did not look at the round menu:** a menu link's or button's label without words, and a menu
+  button no menu page would show, are named now; also a viewer with no first page, and two pages of one id.
+- **The module's jar had an identity of its own and was outside the release's dirty check:** it takes the
+  application's organization and version, and `flow` is among `BuildIdentity.SourcePaths` (its message, its spec
+  and `docs/deployment.md` with it).
+- **The files the specs compare with were not pinned to LF:** `.gitattributes` pins them.
+- **The docs said `findings` and `compare` write the expected files, which they only print:** `FlowTool expected`
+  writes them, and a spec fails when they are not as the tool writes them.
+
+**Left as they are, for a later step or the maintainer** (the review's smaller points):
+
+- A rule or a count asked of a model with an error throws from a lookup; the tool checks a model's errors first,
+  the specs call the rules directly. Step 1 could have the rules refuse such a model by name.
+- `FlowModel.resolved` must not run on its own result (a comment says so; nothing calls it twice).
+- A missing `app/views` fails the scan with the file system's exception, not the scan's own; an empty folder and a
+  folder without routes have the scan's.
+- The report's own spec says only that a report differs, not which, nor to run `render`.
+- `FlowTool check` with a name it does not know prints nothing.
+- Under Scala 3 the eight warnings are `: _*` (five in `Walker.scala`) and an ordering passed by hand (three in
+  `ViewScan.scala`).
+- `Fixtures.List` and `Carries.Nothing` shadow Scala's own names.
+- `ViewScanSpec` leaves its temporary folders.
+- `ignoreRoutes` and `unmodelled` are lists nothing checks for entries no template uses any more.
+- The specs2 version in `build.sbt` is written beside Play's, not taken from it.
+- The forked tests' base folder is the repository's root; a narrower way would set only the working folder.
+- A page that takes an origin and has no default Back gets a finding that ends without a page.
+- The folder's README names "the plans' PR" for the pilot's script, not a commit: there is none on `master` yet.
+- Not ported, by the plan: the pilot's `extract` command and `check --strict`; variants A to C can no longer be
+  rendered. Not run: the coverage job with the new project; `sbt dist`.
+
