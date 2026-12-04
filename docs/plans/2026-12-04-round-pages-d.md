@@ -1,0 +1,202 @@
+# Round pages, design D: the build plan
+
+**Status:** draft, 2026-12-04. Decided by the maintainer the same day, in the
+[flow model plan](2026-12-04-flow-model.md): design D and its names and rules (its §10.2, §10.4), the `RoundActions`
+matrix as the first step (§11.1), and the model in Scala as a module of its own (§12.4). This file says how D is
+built, as a series of PRs. Nothing of it is built. Its questions are in §9.
+
+The design as a model: [round-pages.variant-d.toml](flow-model/round-pages.variant-d.toml), with its generated
+[report](flow-model/round-pages.variant-d.md) (the diagrams and every page's controls).
+
+## 1. D in one screen
+
+One page per round, "Round N", with four tabs in the order of a round's setup, and a shared header:
+
+| Tab | Holds | While the round is set up |
+|---|---|---|
+| **File rules** | the round's name and track; what decides its files: the source, the filters, the upload dates, the conflicts of interest | step 1 |
+| **Matching files** | the files, by status (in the round, deleted on Commons, disqualified with why and the conflicts of interest, a file list's lines); no votes | step 2 |
+| **Jurors and voting** | the jurors, the jurors per file, the files each juror gets, the rating, the directions and coordinator note, the deadline; every change of the jury | step 3 |
+| **Statistics** | the votes of each juror, the totals, the galleries and lists, the history; pause and resume beside a juror | after distribution |
+
+- **One way of editing,** the same when a round is created and when it is changed: a section's fields are open
+  where the round's state allows a change, and shown with the reason where it does not. No read page, no "Edit"
+  click.
+- **A section's button says what it does in the round's state:** Save; "Save and find matching files" or "Re-apply
+  filters" before distribution; "Preview the change" for the source and filters of a round given out, and for a
+  change of the jury.
+- **The header:** the round's name and state, Start and Stop, and the tabs, numbered as steps while the round is set
+  up.
+- Beside Rounds and Round N, one more page: the preview of a file change (a job with its own lists), then Apply.
+
+Against today, by the model: 14 pages and 121 controls become 3 pages (7 views) and 48 controls, with the same 13
+actions (flow model plan §10.3).
+
+## 2. Decisions carried in
+
+| Decision | Where recorded |
+|---|---|
+| "Jurors and voting" is the home of every jury change, of the rating, and of what the jurors are told; its order; its name | flow model plan §10.2, §10.4 (10) |
+| Statistics is a page to read; it repeats pause and resume in place | §10.2 |
+| The Rounds page links "Jurors and voting" and the file rules of a round given out, one click from the list | §10.2 |
+| After a jury change: "Each juror's share changed. Check the directions and the deadline below." | §10.2 |
+| "File rules" and "Matching files": the rules and their result, one name each for the round's whole life | §10.4 (11) |
+| D is the target | §10.4 (7) |
+| The matrix now, as the first step and a refactor | §11.1 |
+| The model in Scala, a module of its own, the round's states as a sealed family | §12.4, §12.6 |
+
+## 3. Today's pages and what becomes of them
+
+| Today | In D | Its address |
+|---|---|---|
+| Rounds | stays; a round's row: its name, one menu of its tabs, its next step, Start and Stop | unchanged |
+| Add round, Edit round N (the round form) | the File rules tab (its sections), and the rating and texts' section of Jurors and voting | new; the old one redirects |
+| Round info | goes: what it shows is in the tabs' sections, with each lock's reason | redirects to File rules |
+| Statistics | the Statistics tab, without Add juror, Reassign and the jurors per file's link | unchanged (jurors and bookmarks use it) |
+| Round files ("Check the files" at setup) | the Matching files tab | kept or renamed (§9, 3) |
+| Disqualified files (the conflicts page) | the Disqualified tab of Matching files, with Disqualify and Requalify | redirects to the tab |
+| A file list's lines | a tab of Matching files, and of the preview | redirects |
+| The jurors form (setup step 3) | Jurors and voting, for the round's whole life | unchanged |
+| Add juror, Reassign, Jurors per file | sections of Jurors and voting: the choice, its preview in place, the confirm button | redirect to the tab |
+| Edit source and filters… | the File rules tab's source and filters section of a round given out, its button "Preview the change" | redirects to the tab |
+| The preview of a file change | stays a page; Back to File rules | unchanged |
+
+The 13 actions keep their POST routes and their services; what changes is where each lands afterwards.
+
+## 4. The module
+
+A small sbt module without dependencies (working name `flow`), which the application depends on. It needs nothing
+of Play or the database, so it compiles in a small heap, and it is a first, cycle-free module for the
+[test build cost plan](2026-11-30-test-framework-evaluation.md)'s split (its §5.2).
+
+- **The round's phases:** a sealed family, one case per state, made by one function from a round, its latest job
+  and the counts it needs. It must be total over what exists, which is more than the pilot's six: from
+  `RoundStartBlock` the states before distribution (its files being found; found and waiting; none matched; a
+  re-apply failed or cancelled; being distributed; its creation failed, cancelled or unfinished), then open and
+  stopped, a round a job holds (`RoundJobHold`, open or stopped behind it), one left frozen, and the stored
+  `cancelled` and `finalized`. The states the pilot left out (flow model plan §3.4) are modelled here first.
+- **The viewers:** root, an admin, a series admin, an organizer, a juror of the round (who sees Statistics, and
+  there only their own votes), and no one.
+- **The model:** pages, tabs and controls as values, with their label keys, targets, what a link carries, and the
+  phases and viewers they are offered to. The live model is the one the application uses; a proposed design is
+  another value beside it that nothing uses (flow model plan §12.3).
+- **The rules** of the flow model plan §3.2, as the module's tests; the report and the walker's page written from
+  the model by a task.
+- **The move from the pilot:** `flow.py` writes the TOML models out as Scala values once. Parity before the script
+  goes: the same findings on the pages as built, none on D beyond its accepted one.
+
+## 5. `RoundActions`
+
+One function from a phase, a viewer and a few facts (the jurors with unrated files, whether a vote was cast, the
+running job) to, for every control of the model: offered, refused with its reason, or hidden.
+
+- **A total match over the phases,** with the compiler's missing-case warning made an error for it.
+- **Pure:** its caller reads the facts; the matrix's spec runs over every phase and viewer without a database.
+- **What it gathers, unchanged:** `RoundEditState` and `SettingLock` (the settings), `RoundNextStep` (the setup
+  step), `RoundRebalanceHandler.addOffered`, `RoundReassign.reassignableJurors`, `RoundQuorum.offered`,
+  `RoundJobGate` (the jury's and the files' changes), and the conditions written in the round templates.
+- **An action's service method asks for its phase** as its argument's type, classified under the round's lock, in
+  the transaction that acts. The refusals under the lock stay where they are (UI-path plan §3 a).
+- **The views and controllers read it:** a template shows what it offers, a controller refuses what it does not,
+  from the same value.
+
+## 6. The series
+
+Each PR changes the model first (the module's live model, or for the first two the pilot's), keeps the tool
+usable and releasable, and carries its own messages, guide pages, help links, stories and tests (§7). A step's
+size is a guess: S a day or two, M several days, L a week or more.
+
+| # | PR | What changes for a user | Size |
+|---|---|---|---|
+| 0 | **The module:** the phases, the model's types, today's pages as the live model (from the pilot), the rules as its tests, the report and walker from it; the script removed at parity | nothing | M |
+| 1 | **`RoundActions`** on today's pages, the templates' and controllers' conditions moved to it unchanged; the matrix's spec; a rendered-page spec with a fixture round per phase; the "offered means available" finding fixed (Round info's link to the jurors form) | nothing but that fix | L |
+| 2 | **The round's tabs and header on today's pages** (the flow model plan's variant A): one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the names "Matching files" and "Jurors and voting" | one menu everywhere; two pages renamed; fewer links | L |
+| 3 | **Jurors and voting for the round's whole life:** every jury change there, each with its preview in place; the rating and the texts' section; the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume | the jury is changed in one place | L |
+| 4 | **Matching files:** Disqualified files and a list's lines as its tabs; the Rounds page's filter carried through it | one page for a round's files | M |
+| 5 | **File rules:** the round form as the tab, its sections open or locked with a reason; the source and filters of a round given out changed there, then previewed; Round info and the source edit page removed | one way of editing; two pages fewer | L |
+| 6 | **The Rounds page's row** (the menu of a round's tabs, §9, 1) and the clean-up: `RoundOrigin` kept only for the preview, the message keys and help topics no page uses, the guide's contents pages | a shorter row | M |
+
+Why this order: steps 0 and 1 change nothing a user sees and make every later step checkable. Step 2 puts the frame
+up while the pages inside are still today's, so each later step moves content into a tab that already exists and
+removes a page, and none leaves two ways to the same thing. Step 3 comes first of the merges because it is the most
+decided and touches the fewest other pages.
+
+## 7. What every PR of the series carries
+
+The repository's rules, as they fall on this work:
+
+- **Authorization:** every action stays behind its `Secured` builder and permission. A tab is a page GET, so it may
+  switch the session's contest; a POST and a section loaded by script never do (`Secured.inContest`). Negative
+  tests come from the model's rows: for each button, each viewer the model does not list is refused (another
+  contest's admin, an organizer, a juror, an inactive membership, signed out).
+- **Own votes:** Statistics for a juror shows only their own votes, and the other tabs are not theirs: a 404, not
+  an empty tab.
+- **CSRF and errors:** every button is a POST with the token; a refusal is a message key with its reference, shown
+  at its section.
+- **Messages:** new and changed keys in all four `conf/messages.*` files; the Ukrainian, Russian and French words
+  for "File rules", "Matching files" and "Jurors and voting" are settled in the PR that introduces each, by
+  translation review.
+- **Front end:** the Modern Web Guidance skill before each template, script or stylesheet change, within the
+  browser floor; the UI review checklist; screenshots of the tabs at 1366 and 390 px wide for review.
+- **Guide, help links, stories, screenshots:** in the same PR as the page they describe (`docs/user/rounds.md`,
+  `round-create.md`, `round-review.md`, `round-files.md`, `round-files-running.md`, `round-jurors.md`,
+  `statistics.md`, `conflicts.md`; `views.HelpLinks`; `docs/testing/stories.md`; the screenshots' spec). The
+  guide's stable anchors stay on the sections as they move.
+- **Tests:** the affected specs first (about 50 controller specs are named for a round page, and the browser tests
+  `review`, `organizer`, `source-preview`, `source-apply`, `round-form-back`, `rounds-filter`); the full suite once
+  at the release boundary.
+- **Practices docs:** the UI, testing and workflow practices get the model's rule in the PR that makes it one
+  (step 0 for "a changed control changes the model").
+- **A changelog fragment** for each PR a user notices (2 to 6).
+
+## 8. What D takes back
+
+Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
+
+| Decided | In | D |
+|---|---|---|
+| Round info, a page that shows a round's settings as read, the hub of its pages | the Round info plan, 2026-12-01 | no such page: the tabs' sections show the settings, open or locked |
+| Back and Cancel go to the page the user came from (`RoundOrigin`, five origins) | the round flow plan, D1 | the tabs need no origin; only the preview keeps a Back |
+| Setup steps "Which files", "Check the files", "Jurors" | UI-path plan §4; the setup steps plan | "File rules", "Matching files", "Jurors and voting", the tabs' names |
+| The rating and the texts for the jurors on the round form once a round is given out | the setup steps plan, D1, D2 | on Jurors and voting for the round's whole life |
+| Add juror… and the jurors per file above Statistics' table | the maintainer, 2026-12-03 | on Jurors and voting; Statistics keeps pause and resume |
+| The Rounds page's actions after the name (Round info, Statistics, Edit round N) | the round flow plan's PR | the round's name and one menu (§9, 1) |
+| Every page that shows a round being set up carries its state's line and a link to its step | UI-path plan §4 | the header says the state; the tabs are the steps |
+| "Edit source and filters…" as a page of its own | the round editing parity and source preview plans | a section of File rules; its preview stays a page |
+| A round given out has no "Edit round N" on its files page | the maintainer, 2026-12-01 | moot: File rules is a tab beside it |
+
+## 9. Questions for the maintainer
+
+1. **The Rounds page's row.** One popup menu of the round's tabs (the maintainer's idea, flow model plan §10.4, 9):
+   does the round's name stay a direct link, and to which tab? Proposed: yes, to Statistics for a round given out
+   and to its current step for one being set up.
+2. **Two bars.** Statistics and the authors page already have "round tabs" (`views.RoundTabs`): one tab per round,
+   to move between rounds. D adds the round's own four tabs. Proposed: the rounds' bar stays as it is, above; the
+   round's tabs are the header's, below it; in code the new one is not called "round tabs". Or the rounds' bar
+   becomes the dropdown the galleries have.
+3. **Addresses.** Proposed: Statistics and Jurors and voting keep theirs; the other tabs get `…/rounds/{id}/rules`
+   and `…/rounds/{id}/files`; every address of a page that goes redirects to its tab. Or keep every existing
+   address and only change what it shows.
+4. **"Which files" and "Check the files"** as each tab's heading or help line, now that they are no names (flow
+   model plan §10.4, 11)?
+5. **Root's buttons** on the Rounds page and Round info (the file list's repair, the checks of all rounds, a left
+   freeze's release): on the tabs they belong to, for root only, or a tab of root's own?
+6. **Releases.** The series spans several. Steps 0 and 1 can ship at any time; 2 to 6 each change what admins see
+   during a contest's rounds. Is there a period to avoid?
+7. **This plan's home.** It is in the flow model plan's PR. Split it out, or keep the two together?
+
+## 10. Risks
+
+- **Step 1 is a refactor of the conditions of about fifteen templates and eight controllers.** A condition moved
+  wrongly shows or hides an action. The rendered-page spec per phase and viewer is its safety net, and it is the
+  larger part of the step: no fixture gives "a round in phase X" by name today.
+- **The phases must be right before anything is built on them:** a state the family misses is a page that fails for
+  a real round. The module's list (§4) is checked against the rounds of the maintainer's local copy
+  of production (their status, flags and latest job) before step 1 merges.
+- **Step 5 is the largest change for admins:** the form they know becomes a tab, and Round info goes a few weeks
+  after it came. The guide and the changelog say so in that release.
+- **Jurors and voting becomes the longest page** (12 controls for an admin of an open round, against 19 on today's
+  round form). Its sections need the order of §1 and a way to reach one directly (the anchors the help links
+  already use).
+- **The series is long.** Between its steps the tool is consistent (§6), but a plan that changes the round pages
+  meanwhile has to change the model too. That is the point of the model, and it is also a cost for every such PR.

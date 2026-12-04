@@ -445,10 +445,11 @@ keeps its own list of what exists. The model can give them that list.
 
 ### 11.5 Questions for the maintainer
 
-12. **How the matrix and the model are tied** (§11.2, compared in §12): way 1, 2 or 3? Recommended after §12's
-    investigation: way 3 as a module of its own (§12.4), with way 1's export as the fallback.
+12. **Decided (the maintainer, 2026-12-04): way 3,** the model in Scala as a small module of its own, written with
+    the `RoundActions` refactor (§12.4), the round's states as a sealed family (§12.6).
 13. **Stories as paths in the model** (§11.3): with D's build plan, or later?
-14. **D's build plan** (§11.4 step 3): written next, on this branch or its own?
+14. **D's build plan** is written: [the round pages, design D](2026-12-04-round-pages-d.md), on this branch (its
+    question 7 asks whether to split it out).
 
 ## 12. Tying the matrix and the model: the ways compared; state-machine libraries
 
