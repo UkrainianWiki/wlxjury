@@ -82,6 +82,9 @@ lazy val flow =
       organization := (LocalRootProject / organization).value,
       version      := (LocalRootProject / version).value,
       scalaVersion := (LocalRootProject / scalaVersion).value,
+      // a `match` that misses a case is an error here: RoundActions names every phase for every action, so a phase
+      // added later does not compile until each action says what it is there
+      scalacOptions += "-Wconf:cat=other-match-analysis:error",
       libraryDependencies += "org.specs2" %% "specs2-core" % "4.20.9" % Test,
       Test / fork          := true,
       Test / baseDirectory := (LocalRootProject / baseDirectory).value,
