@@ -60,7 +60,7 @@ for each juror." Paused jurors don't count. In a round where every file goes to 
 "Every juror gets every file" with the number of files; with no active juror, that nobody votes in
 the round now.
 
-<!-- screenshot to add: admin-jurors-page-share.png (docs-screenshots.spec.js makes it), the Jurors per file and Files for each juror sections of Jurors and voting for a round given out, under their headings -->
+<img src="images/admin-jurors-page-share.png" alt="Jurors and voting of a round given out: under Jurors per file, 'Jurors per file: all' with the Change… link; under Files for each juror, 'Every juror gets every file (38,367).'" width="1066">
 
 <a id="a-round-jurors"></a>
 ## Choosing the jurors
@@ -148,7 +148,7 @@ on. The round disappears from that juror's view while they are paused; their vot
 the juror's files stay assigned to them. Organizers don't have the buttons: their column, **Voting**,
 shows each juror as **Active** or **Paused**.
 
-<img src="images/admin-pause-juror.png" alt="The Pause/Resume column of Jurors and voting, with the pause button in each juror's row" width="629">
+<img src="images/admin-pause-juror.png" alt="The Pause/Resume column of Jurors and voting, with the pause button in each juror's row" width="522">
 
 While a background job holds the round (its distribution, a juror being added, or a juror's
 files being reassigned), a juror can't be paused or resumed. **Jurors and voting** shows no buttons

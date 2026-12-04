@@ -398,7 +398,9 @@ wave:
 - The "files for each juror" line divides by the active jurors, so with a paused juror who keeps their files it can
   differ from the table above it.
 - The jurors per file page (`…/quorum`) is still open to an organizer by its address, with no link to it.
-- The guide's images are made by a manual CI run (`docs-screenshots.spec.js`) and are out of date until it is run.
+- The guide's images were made again by the manual CI run (`docs-screenshots.spec.js`, 2026-12-04): six changed and
+  `admin-jurors-page-share` is new. `admin-rounds-type-menu` was left: the menu is the same, and the new crop
+  shows a corner of the Actions heading, which moved left with the row's fourth button.
 - The rating is read only; its editing moves to the page in part 3.
 - An organizer's "Change…" on Round info is gone (above).
 - Round info no longer says why a juror can't be added (a legacy round with no list of jurors, for one); the page

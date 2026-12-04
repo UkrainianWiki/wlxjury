@@ -28,10 +28,14 @@ paragraph explains ([docs README](../../README.md) §5).
 with its bundled Chromium, from the `docs_screenshots` run of `browser.yml` ([UI](../../ui/practices.md)
 §5.4), 2026-12-04 (the run after #316; 2026-12-03 the first), all 71 made together for release 26.12.2: the earlier set, made on Windows 11,
 replaced, the whole-page `admin-new-round-form` and `admin-contest-images` removed, and their parts
-cropped under their own paragraphs. Text rendering depends on the operating system, so regenerate
-all the images together on CI and update this line.
+cropped under their own paragraphs. Seven were made again by the same job on 2026-12-04, for the
+**Jurors and voting** page (#327): the six whose content it changes (`admin-round-steps`,
+`admin-rounds-list`, `admin-rounds-actions`, `admin-review-head`, `admin-round-info-rating`,
+`admin-pause-juror`) and the new `admin-jurors-page-share`; the others of that run differed only in
+clock times and invitation tokens and were not copied. Text rendering depends on the operating
+system, so regenerate all the images together on CI and update this line.
 
-**Size:** 71 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
+**Size:** 72 images, about 4.4 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two
 galleries' two tiles each (about 290 and 200 KiB) and a file list's lines (about 180 KiB); the other
 large views are cropped to the controls column, and the rest are crops of a control or a few rows,
