@@ -556,15 +556,19 @@ or a Google/Wikimedia identity, tombstones included) whose address a non-root ad
 from who may hand it a set-password link (`UserService.invitationRefused`,
 `ShareLinkService.handOverRefusal`). Every change an admin or root makes to another person's
 account is in the account change log (`account_change`, V96; `services.AccountChangeLog`, in the
-change's transaction where there is one), read only by the contest's admins and root
-(`AccountChangeController`, the edit page); the change log is history, never a control. Root's
-"reset password" mails a link. Every refused link shows the same 404 page (N7). The first root of
+change's transaction where there is one), and so is a set-password link's use, by the account
+itself, in the use's transaction and in the contest the link's creation was logged in
+(`AccountChangeLog.linkUsed`: the link's kind and whether it was mailed, never the token or its
+hash), read only by the contest's admins and root (`AccountChangeController`, the edit page); the
+change log is history, never a control. The users page lists each person's latest invitation and
+New password link only as the viewer sees that link on the person's edit page, never a link of
+another contest (`UserController.passwordLinksListed`). Root's "reset password" mails a link. Every refused link shows the same 404 page (N7). The first root of
 an empty database comes from `/setup` with `wlxjury.setup.token` (P20).
 
 **Guards.** `AccountInvitationSpec`, `ShareLinkSpec`, `AdminSetPasswordSpec`, `OwnAccountSpec`,
 `AccountReviewFixesSpec`, `SetupSpec`, `db.AccountVerificationMigrationSpec`, `MultiContestUserSpec`,
 `UserControllerSpec`, `AccountSearchSpec`, `WikiTakenPanelSpec`, `RetireAccountSpec`,
-`DuplicateAccountsSpec`, `AccountJoinSpec`, `WikiConfirmSpec`.
+`DuplicateAccountsSpec`, `AccountJoinSpec`, `WikiConfirmSpec`, `PasswordLinksListSpec`.
 
 **Exceptions.** N5 (postponed): the greeting and invitation are sent "From" the inviter. Duplicate
 wiki accounts are refused at sign-in, not merged; root or an admin joins them after the preview.

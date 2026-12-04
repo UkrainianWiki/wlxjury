@@ -5,16 +5,19 @@ import scalikejdbc._
 import java.time.Instant
 
 /** One entry of the account change log (table `account_change`, V96): a change an admin or root
-  * made to another person's account. It holds email addresses: only the contest's admins and root
+  * made to another person's account, or the password a set-password link set. It holds email addresses: only the contest's admins and root
   * read it ([[controllers.AccountChangeController]], the edit page).
   *
   * @param userId    whose account
-  * @param actorId   who changed it
+  * @param actorId   who changed it; the account itself for a password a link set
+  *                  ([[services.AccountChangeLog.linkUsed]])
   * @param contestId the contest it was changed in (None: by root outside a contest)
   * @param field     what changed, one of [[AccountChangeJdbc.Fields]]
+  * @param newValue  for a password a link set, the link's kind (`invitation`, `password_reset`)
   * @param mailSent  whether the change mailed someone (None: no mail applies; for an invitation,
   *                  not known: its flag is set after the mail, and that write failed, or the mail
-  *                  is still going out)
+  *                  is still going out); for a password a link set, whether that link was mailed
+  *                  (false: shared)
   * @param comment   the editor's optional comment for the log
   */
 final case class AccountChange(

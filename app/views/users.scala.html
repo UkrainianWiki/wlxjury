@@ -9,6 +9,7 @@
         pending: Seq[db.scalikejdbc.AccountToken] = Nil,
         accounts: Map[Long, db.scalikejdbc.User] = Map.empty,
         shareable: Set[Long] = Set.empty,
+        passwordShareable: Set[Long] = Set.empty,
         wikimediaSignIn: Boolean = false,
         usersBar: Option[controllers.UsersFilterBar] = None,
         commonsLinks: services.CommonsLinks = services.CommonsLinks.default,
@@ -344,52 +345,70 @@
                 </section>
             }
 
-            @* each account's latest invitation into the contest, live or of the last 30 days, with its
-               status, so that the admin sees whether the person got it. One that waits to give a role
-               (O2): the role applies once it is accepted. A live one: send it by email again, create a
-               link to share instead (where this admin may), or cancel it *@
+            @* each account's latest invitation into the contest and, as its edit page shows it to this
+               viewer, its latest New password link (UserController.passwordLinksListed), live or of the
+               last 30 days, with its kind and status, so that the admin sees whether the person got a
+               link and used it. An invitation that waits to give a role (O2): the role applies once it
+               is accepted. A live invitation: send it by email again, create a link to share instead
+               (where this admin may), or cancel it. A live New password link: a new link to share,
+               where the edit page offers one; every New password row opens the person's edit page,
+               where its other actions are *@
             @for(contest <- contestOpt; contestId <- contest.id; if pending.nonEmpty) {
-                <h2 class="h5">@Messages("invitations.recent")@snippets.helpLink("invitations")</h2>
+                <h2 class="h5" id="invitations-title">@Messages("invitations.recent")@snippets.helpLink("invitations")</h2>
                 <div class="table-responsive position-relative">
                 <table class="table table-sm pending-invitations">
                     <thead>
                         <tr>
-                            <th>@Messages("email")</th>
-                            <th>@Messages("role")</th>
-                            <th>@Messages("link.sent")</th>
-                            <th>@Messages("link.status")</th>
-                            <th></th>
+                            <th scope="col">@Messages("email")</th>
+                            <th scope="col">@Messages("role")</th>
+                            <th scope="col">@Messages("link.purpose")</th>
+                            <th scope="col">@Messages("link.sent")</th>
+                            <th scope="col">@Messages("link.status")</th>
+                            <th scope="col"></th>
                         </tr>
                     </thead>
                     <tbody>
-                    @for(invitation <- pending) {
-                        @defining(accounts.get(invitation.userId)) { account =>
-                        <tr class="invitation-@invitation.status.key">
-                            <td>@if(invitation.email.nonEmpty) { @invitation.email } else { @account.flatMap(_.wikiAccount).getOrElse(account.map(_.fullname).getOrElse("")) }</td>
-                            <td>@invitation.role.map(r => Messages("role." + r)).getOrElse(account.map(_.contestRoles.toSeq.sorted.map(r => Messages("role." + r)).mkString(", ")).getOrElse(""))</td>
-                            <td>@Messages(invitation.sentKey)</td>
-                            <td>@linkStatus(invitation)</td>
+                    @for(link <- pending) {
+                        @defining(accounts.get(link.userId)) { account =>
+                        @defining(link.purpose == db.scalikejdbc.AccountTokenJdbc.Invitation) { invitation =>
+                        <tr class="link-purpose-@link.purpose @if(invitation) {invitation}else{password-link}-@link.status.key">
+                            <td>@if(link.email.nonEmpty) { @link.email } else { @account.flatMap(_.wikiAccount).getOrElse(account.map(_.fullname).getOrElse("")) }</td>
+                            <td>@link.role.map(r => Messages("role." + r)).getOrElse(account.map(_.contestRoles.toSeq.sorted.map(r => Messages("role." + r)).mkString(", ")).getOrElse(""))</td>
+                            <td>@Messages("link.purpose." + link.purpose)</td>
+                            <td>@Messages(link.sentKey)</td>
+                            <td>@linkStatus(link)</td>
                             <td>
-                                @if(invitation.live) {
-                                    @if(invitation.email.nonEmpty) {
-                                        <form action="@routes.UserController.reinvite(invitation.userId, contestId)" method="post" class="d-inline">
+                                @if(invitation) {
+                                    @if(link.live) {
+                                        @if(link.email.nonEmpty) {
+                                            <form action="@routes.UserController.reinvite(link.userId, contestId)" method="post" class="d-inline">
+                                                @csrfField()
+                                                <button type="submit" class="btn btn-outline-secondary btn-sm reinvite">@Messages(if (link.unsent) "invitation.send.now" else "invitation.send")</button>
+                                            </form>
+                                        }
+                                        @if(shareable.contains(link.userId)) {
+                                            <form action="@routes.UserController.shareInvitation(link.userId, contestId)" method="post" class="d-inline">
+                                                @csrfField()
+                                                <button type="submit" class="btn btn-outline-secondary btn-sm share-link">@Messages("share.link.create")</button>
+                                            </form>
+                                        }
+                                        <form action="@routes.UserController.cancelInvitation(link.userId, contestId)" method="post" class="d-inline">
                                             @csrfField()
-                                            <button type="submit" class="btn btn-outline-secondary btn-sm reinvite">@Messages(if (invitation.unsent) "invitation.send.now" else "invitation.send")</button>
+                                            <button type="submit" class="btn btn-outline-danger btn-sm cancel-invitation">@Messages("invitation.cancel")</button>
                                         </form>
                                     }
-                                    @if(shareable.contains(invitation.userId)) {
-                                        <form action="@routes.UserController.shareInvitation(invitation.userId, contestId)" method="post" class="d-inline">
+                                } else {
+                                    @if(link.live && passwordShareable.contains(link.userId)) {
+                                        <form action="@routes.UserController.sharePasswordLink(link.userId, Some(contestId))" method="post" class="d-inline">
                                             @csrfField()
                                             <button type="submit" class="btn btn-outline-secondary btn-sm share-link">@Messages("share.link.create")</button>
                                         </form>
                                     }
-                                    <form action="@routes.UserController.cancelInvitation(invitation.userId, contestId)" method="post" class="d-inline">
-                                        @csrfField()
-                                        <button type="submit" class="btn btn-outline-danger btn-sm cancel-invitation">@Messages("invitation.cancel")</button>
-                                    </form>
+                                    <a href="@routes.UserController.editUser(link.userId, Some(contestId))" class="btn btn-outline-secondary btn-sm edit-user-link">@Messages("edit.user")</a>
                                 }
                             </td>
                         </tr>
+                        }
                         }
                     }
                     </tbody>

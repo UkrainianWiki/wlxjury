@@ -148,7 +148,9 @@ object AccountTokenService {
 
   /** Accepts an invitation or a password link, in one transaction, the link's row locked:
     * the password becomes `passwordHash` (the old one stops working), and what accepting a link
-    * proves follows ([[proveEmail]]; a shared link proves no email). The account, as stored now.
+    * proves follows ([[proveEmail]]; a shared link proves no email), and the account change log
+    * gets its "Password set" entry, by the account itself ([[AccountChangeLog.linkUsed]]). The
+    * account, as stored now.
     */
   def acceptPasswordLink(token: String, passwordHash: String, wikimediaSignIn: Boolean = false)
       : Either[Refusal, (AccountToken, User)] =
@@ -242,7 +244,10 @@ object AccountTokenService {
     if (!AccountTokenJdbc.markUsed(link.id)) refused(NotLive, Some(link))
     else {
       val proof = applyProof(user, Some(link.id), link.createdBy, pending, passwordHash, emailProven)
-      val by = if (passwordHash.isEmpty) "provider" else if (link.shared) "shared_link" else "link"
+      // the account change log, in the same transaction: the password a link set (a provider's
+      // sign-in sets none), by the account itself
+      if (passwordHash.nonEmpty) AccountChangeLog.linkUsed(link, user.getId)
+      val by =if (passwordHash.isEmpty) "provider" else if (link.shared) "shared_link" else "link"
       val line =
         s"account_link_accepted purpose=${link.purpose} tokenId=${link.id} accountId=${user.getId} by=$by " +
           s"emailProven=$emailProven ${proof.counts}"

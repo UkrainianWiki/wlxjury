@@ -126,6 +126,8 @@ object HelpLinks {
     "authors-list"         -> HelpTopic("monuments-authors.md", "o-authors-list"),
     // jurors: the gallery's Help, their contents page
     "guide"                -> HelpTopic("juror-guide.md", ""),
+    // everyone: one's own profile (the edit page of one's own account)
+    "own-profile"          -> HelpTopic("settings.md", "j-profile"),
     // root
     "contest-settings"     -> HelpTopic("contest.md", "a-contest-settings"),
     "manage-series"        -> HelpTopic("root.md", "a-manage-series"),

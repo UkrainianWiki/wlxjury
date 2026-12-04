@@ -61,15 +61,21 @@ class UserController @Inject()(cc: ControllerComponents,
             invitations.filter(_.live).map(_.userId)).toSeq.distinct.flatMap(accounts.get)
           val shareable = ShareLinkService.mayCreateFor(user, candidates, AccountTokenJdbc.Invitation, Some(contestId),
             oauthSettings.wikimediaConfigured)
+          val passwordLinks = passwordLinksListed(user, contestId, members.keySet, accounts.keySet)
+          // a new password link to share on a live one's row, where the edit page offers it
+          val passwordShareable = ShareLinkService.mayCreateFor(user,
+            passwordLinks.filter(_.live).map(_.userId).distinct.flatMap(accounts.get), AccountTokenJdbc.PasswordReset,
+            Some(contestId), oauthSettings.wikimediaConfigured)
 
           Ok(
             views.html.users(user,
                              withWiki,
                              editUserForm.copy(data = Map("roles" -> "jury")),
                              Some(contest),
-                             pending = invitations,
+                             pending = (invitations ++ passwordLinks).sortBy(-_.id),
                              accounts = accounts,
                              shareable = shareable,
+                             passwordShareable = passwordShareable,
                              wikimediaSignIn = oauthSettings.wikimediaConfigured,
                              commonsLinks = commonsLinks,
                              seriesAdmins = {
@@ -412,6 +418,24 @@ class UserController @Inject()(cc: ControllerComponents,
       .filter(t => user.hasRole(User.ROOT_ROLE) || t.purpose == AccountTokenJdbc.PasswordReset ||
         t.contestId.exists(adminOf.contains))
       .take(UserController.LinksShown)
+  }
+
+  /** The password links the users page of `contestId` lists next to its invitations (the
+    * maintainer, 2026-12-05): each account's latest one, live or of the last 30 days, only where
+    * `user` sees that link on the account's edit page ([[passwordLinksShown]], whose page
+    * [[editableUser]] opens), and nothing of another contest. Root: any account of the contest,
+    * a member or invited (`listed`), and its links of any contest, as root's edit page. An admin:
+    * the contest's members only (an admin's edit page opens a member of their contest, and the
+    * page switched the session to this one), and only the links created in this contest or in
+    * none (root's mailed reset): a link created in another contest, which the edit page shows,
+    * is that contest's. Never the viewer's own account: their own profile shows no links.
+    */
+  private def passwordLinksListed(user: User, contestId: Long, members: Set[Long], listed: Set[Long])
+      : Seq[db.scalikejdbc.AccountToken] = {
+    val root = user.hasRole(User.ROOT_ROLE)
+    val accounts = (if (root) listed else members).filterNot(user.id.contains)
+    AccountTokenJdbc.latestPasswordLinks(accounts.toSeq, if (root) None else Some(contestId),
+      UserController.InvitationsShownDays)
   }
 
   /** The account change log's entries for another account's edit page (V96): root sees all of

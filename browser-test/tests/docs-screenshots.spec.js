@@ -519,8 +519,8 @@ test.describe('the guides\' screenshots', () => {
     await page.screenshot({ path: path.join(OUT_DIR, 'admin-add-person.png'), fullPage: true,
       clip: { x: 0, y: lastMember.y + addScrollY - 2, width: VIEWPORT.width,
         height: sendHelp.y + sendHelp.height - lastMember.y + 14 } });
-    // the heading over the invitations' table, named Invitations (its name ends with the help link's
-    // hidden text, #243)
+    // the heading over the invitations' table, named Invitations and password links (its name ends
+    // with the help link's hidden text, #243)
     const heading = await page.getByRole('heading', { name: /^Invitations/ })
       .and(page.locator('h2:has(+ .table-responsive table.pending-invitations)')).boundingBox();
     const table = await page.locator('table.pending-invitations').boundingBox();

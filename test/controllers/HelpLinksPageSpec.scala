@@ -16,7 +16,7 @@ import scala.jdk.CollectionConverters._
   * admins' round form with its field and section links; the statistics' guide link for organizers
   * and admins, its pausing a juror for the round's admins only; a juror's gallery with the jurors'
   * Help and no results link, an organizer's gallery of all jurors with the results link and no
-  * Help; changing a person for an admin, not on one's own profile. Each link leaves the tool as
+  * Help; changing a person for an admin, one's own profile to its own section. Each link leaves the tool as
   * every off-site link does (views.ExternalLinksCheck).
   */
 class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
@@ -240,14 +240,19 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
   }
 
   "the account form" should {
-    "link changing a person for an admin, not on one's own profile" in {
+    "link changing a person for an admin, and one's own profile to the guide's section about it" in {
       testDbApp { app =>
         val f = fixture()
         val admin = page(app, f.admin, s"/users/edit/${f.juror.getId}?contestId=${f.contest.getId}")
         val own = page(app, f.juror, s"/users/edit/${f.juror.getId}?contestId=${f.contest.getId}")
         val users = page(app, f.admin, s"/admin/users?contestId=${f.contest.getId}")
         (topics(admin) must containAllOf(Seq("edit-person", "roles", "edit-send-invitation", "change-comment"))) and
-          (topics(own) must beEmpty) and
+          (admin.select("h1 a.help-link").attr("data-help-topic") === "edit-person") and
+          // one's own profile: the heading's link to "Your profile", nothing of the admins' guide
+          (topics(own) === Seq("own-profile")) and
+          (own.select("h1 a.help-link").attr("data-help-topic") === "own-profile") and
+          (own.select("h1 a.help-link").attr("href") must endWith("settings.md#j-profile")) and
+          linksRight(own) and
           (topics(users) must containAllOf(Seq("add-person", "roles", "send-invitation", "find-account"))) and
           linksRight(admin) and linksRight(users)
       }

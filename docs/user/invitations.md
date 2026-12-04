@@ -1,8 +1,8 @@
 <a id="a-invitations"></a>
 # Inviting people
 
-How invitations work, how to see and resend them, how to share a link yourself, and the contest's
-greeting. If the email doesn't arrive, create a [link to share](#a-share-link) and pass it on
+How invitations work, how to see and resend them and the other links that set a password, how to
+share a link yourself, and the contest's greeting. If the email doesn't arrive, create a [link to share](#a-share-link) and pass it on
 yourself.
 
 <a id="a-invitation-email"></a>
@@ -17,12 +17,15 @@ in. The email address is their login. The role applies once the invitation is ac
 [Accepting your invitation](signing-in.md#j-invitation).
 
 <a id="a-pending"></a>
-## The invitations list
+## The invitations and password links list
 
-Under the users table, **Invitations** lists each person's latest invitation into the contest, if
-it is still active or is from the last 30 days. It shows:
+Under the users table, **Invitations and password links** lists each person's latest invitation
+into the contest and their latest **New password** link, if it is still active or is from the
+last 30 days. A **New password** link is root's mailed **Reset password**, or a link made with
+**Create a link to share** on the person's edit page. The list shows:
 
 - the **Email** and the **Role**;
+- the **Link**: **Invitation** or **New password**;
 - how it was **Sent**: **By email** or **Link to share**;
 - its **Status**: **active**, **used**, **expired** or **revoked**, with the time, so you can see
   whether the person got it.
@@ -34,10 +37,20 @@ For an active invitation:
   link](#a-share-link));
 - **Cancel** cancels it: the link stops working.
 
+For a **New password** link, **Edit user** opens the person's edit page, which has the other
+actions. An active one also has **Create a link to share**, if you may.
+
+As an admin, you see the **New password** links of your contest's members that were made in your
+contest, or by root outside any contest: the same links as on their edit page, without those of
+other contests. Root sees the latest **New password** link of every member and invited person.
+
+When the person uses a link, their [Account changes](editing-people.md#a-account-changes) show
+**Password set**.
+
 If a person's link expired, send it again with **Send the invitation again**, the envelope button
 next to the person in the users table.
 
-<img src="images/admin-invitations.png" alt="The list of invitations, with a link to share and its status" width="1280">
+<img src="images/admin-invitations.png" alt="The list of invitations and password links, with each link's kind, how it was sent and its status" width="1280">
 
 <a id="a-share-link"></a>
 ## Sharing a link instead of mailing it
@@ -49,8 +62,9 @@ to set a password and give it to the person directly, for example in a message.
 ### Where to create a link
 
 For an invitation not yet accepted, press **Create a link to share** on the users page (in the
-list **Invitations**, or next to the person). To reset a password, open the person's edit page
-and press **Create a link to share**.
+list **Invitations and password links**, or next to the person). To reset a password, open the
+person's edit page and press **Create a link to share**, or press it on the person's active **New
+password** link in that list.
 
 <a id="a-share-link-who"></a>
 ### Who can create a link
@@ -78,15 +92,18 @@ stops working. A person with neither an email nor a wiki account of their own ca
   you lose a link, create another.
 - Creating a link cancels the account's earlier unused links of the same kind, mailed ones too,
   so an account has one active link at a time.
-- The invitations list and the person's edit page show each link's status (**active**, **used**,
-  **expired** or **revoked**) and whether it was sent **By email** or is a **Link to share**.
+- The list **Invitations and password links** and the person's edit page show each link's status
+  (**active**, **used**, **expired** or **revoked**) and whether it was sent **By email** or is a
+  **Link to share**.
 - You can still mail the invitation or the reset link.
 
 <a id="a-share-link-use"></a>
 ### What using the link does
 
 The person chooses a password and is signed in. For a reset, it signs out every other session of
-the account, and the old password works until the link is used.
+the account, and the old password works until the link is used. The person's [Account
+changes](editing-people.md#a-account-changes) then show **Password set**, by the person, with the
+kind of link.
 
 A shared link doesn't prove that the person owns the email, because anyone who has it could use
 it. So using it **marks the email and the wiki account unverified**: if another contest then adds
