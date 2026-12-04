@@ -114,7 +114,6 @@ the original checkout's packages through a junction; a copied fixture dump measu
 
 **4.2 sbt and test JVMs run in the slots of one lock, across all worktrees.** A run is admitted
 when a slot is free and memory allows it; a host with one slot runs one sbt or test JVM at a time.
-The questions the maintainer still decides are at the end of this section.
 
 *The slots.* The lock is the directory `.sbt-jvm.lock` in the folder that holds the repository and
 its worktrees, the same for every worktree:
@@ -126,12 +125,15 @@ offset), `timeout=` (seconds, 0 for none), `cwd=` and `command=`, one per line, 
 number of slots it counted) if the run shares the lock.
 
 *How many.* `agent-check.py` counts the slots on the host it runs on: as many runs of 5 GB as fit
-the total memory less 8 GB, one for every 4 cores, at most 3 and at least 1 (`default_slots`).
-`--slots N` or `AGENT_CHECK_SLOTS` sets the number instead; `--run-gb` or `AGENT_CHECK_RUN_GB`
-and `--reserve-gb` or `AGENT_CHECK_RESERVE_GB` change the two memory figures. The memory is read
-from Linux's `/proc/meminfo`. macOS and Windows have none, and there the test database's memory is
-the Docker VM's, not the host's: one slot, unless `AGENT_CHECK_SLOTS` says otherwise, and then the
-slots alone count.
+the total memory less 8 GB, one for every 4 cores, at most 2 and at least 1 (`default_slots`).
+`--slots N` or `AGENT_CHECK_SLOTS` sets the number instead (`AGENT_CHECK_SLOTS=1`: one run at a
+time on that host); `--run-gb` or `AGENT_CHECK_RUN_GB` and `--reserve-gb` or
+`AGENT_CHECK_RESERVE_GB` change the two memory figures. The memory is read from Linux's
+`/proc/meminfo`. macOS and Windows have none, and there the test database's memory is the Docker
+VM's, not the host's: one slot, unless `AGENT_CHECK_SLOTS` says otherwise, and then the slots
+alone count. The cap of 2, the two memory figures and the full suite's running alone are
+provisional: they are set again from the measurement of two runs side by side
+([test build cost plan](../plans/2026-11-30-test-framework-evaluation.md), §6 H).
 
 *Admission.* A run that shares the lock takes the lowest free slot. Before it does, memory must
 allow it (`memory_refusal`): beside a held slot, the held slots and this run, at 5 GB each, fit
@@ -152,8 +154,11 @@ is admitted while slot 0 has no `slots=` line, whoever wrote it: such a run, a h
 - the live specs (`-Dintegration=true`, `-Ddocker.tests=true`): two runs double the anonymous
   requests to Wikimedia from one address, and `LocalImageCacheServiceDockerSpec` writes one
   directory under `/tmp`;
-- a lock taken by hand, the browser tests' fixture server included (testing §10.6);
-- the full suite (`sbt test`), until the maintainer decides otherwise.
+- the fixture server (`UiShotsServer`), however it is started: with the lock taken by hand for
+  the browser tests (testing §10.6), by hand or with `--exclusive` when `scripts/ui-shots.py
+  --start-server` runs through the script; it also takes §4.7's heavy-run slot;
+- any other lock taken by hand;
+- the full suite (`sbt test`).
 
 *Taking it.* Prefer `python scripts/agent-check.py --lock --owner <name> -- <sbt command>`: it
 takes a slot, writes `owner` (its own PID: the process that holds the slot for the whole run),
@@ -180,23 +185,12 @@ container may still hold its memory.
 *A copy of `agent-check.py` without slots* (a branch that hasn't merged the master that has them)
 knows slot 0 only. While its run holds slot 0 nobody else is admitted, and it waits for a held
 slot 0; but it doesn't wait for the numbered slots to empty, and it checks no memory. Merge
-`origin/master` into a worktree before its next run; until every worktree in use has, set
-`AGENT_CHECK_SLOTS=1` on the host.
-
-*For the maintainer to decide* (the figures and rules above are the proposal of
-[the slots plan](../plans/2026-12-04-sbt-run-slots.md), which has the reasons and what was not
-verified):
-
-- the cap of 3 slots, and one slot for every 4 cores;
-- 5 GB a run (§4.7's figure for a fresh worktree's first test compile) and the 8 GB reserve;
-- whether the full suite still runs alone;
-- whether sbt runs leave §4.7's heavy-run slot, which still keeps two builders' runs one at a time;
-- no two full runs have been run side by side yet: the time limits of testing §8.1a and the specs
-  that measure time are tuned for a run that is alone.
+`origin/master` into a worktree before its next run.
 
 *Why:* the one-run rule was memory: two test JVMs didn't fit the laptop and its Docker VM. A host
 with more runs several, but only what memory allows, and not the runs that measure time or write
-what others read. A lock removed by a chained command that failed halfway is held forever or
+what others read; the reasons for each figure, and what two runs share, are in
+[the slots plan](../plans/2026-12-04-sbt-run-slots.md). A lock removed by a chained command that failed halfway is held forever or
 released for someone else's run; and a lock without an owner, left by an agent that stopped while
 its host slept, had others waiting all night with nobody to ask.
 
@@ -234,8 +228,8 @@ java.exe`) would have killed a parallel batch's run.
 **4.7 Free memory, and two builders.** Before a heavy run (sbt, the fixture server, Playwright),
 check free RAM: about 5 GB when it includes a fresh worktree's first test compile, about 3.5 GB
 otherwise. On Linux `agent-check.py --lock` makes the 5 GB check itself for a run that shares the
-lock (§4.2); a run that is alone, a run on macOS or Windows and a run without the script are
-checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
+lock (§4.2); a run that is alone (one slot, `--exclusive`), a run on macOS or Windows and a run
+without the script are checked by hand. That compile needs sbt's own heap, the launcher's `-Xmx`, at `-Xmx3g` (CLAUDE.md,
 "Running checks as an agent"): a process of about 3.5–4 GB, plus the 768m forked test JVM and
 MariaDB. scalac runs in sbt's JVM, so an `OutOfMemoryError` in its typer needs a larger launcher
 heap, not a larger `Test / javaOptions`. CI's test jobs, the browser tests' fixture server and
@@ -243,17 +237,20 @@ heap, not a larger `Test / javaOptions`. CI's test jobs, the browser tests' fixt
 
 The heavy-run slot is the file `.heavy-run.lock` in the folder that holds the repository and its
 worktrees, next to §4.2's `.sbt-jvm.lock`
-(`SLOT="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.heavy-run.lock"`); it covers sbt,
-fixture-server and Playwright runs. Read it before writing; create it only if absent, atomically
+(`SLOT="$(cd "$(git rev-parse --git-common-dir)/../.." && pwd)/.heavy-run.lock"`). It covers the
+heavy work that §4.2's lock doesn't admit by memory: the browser tests' fixture server and the
+Playwright runs against it (testing §10.6), and `scripts/ui-shots.py` (its server and its shots).
+The fixture server holds both: the sbt lock alone (§4.2) and this slot, from its start to its
+stop. Any other sbt or test run under §4.2's lock doesn't take the heavy-run slot: the lock's
+slots and its memory check admit it, or it runs alone after the free-RAM check above. Read it before
+writing; create it only if absent, atomically
 (`set -o noclobber; printf '%s %s\n' <branch> "$(date -u -Iseconds)" > "$SLOT"`), with the branch
 name and the UTC time; delete it after the run, a failed one too, and only if its text is yours.
 One older than 90 minutes is reported to the orchestrator, not deleted. Two builders
-(implementers, §2.1) work at once and share the slot: one heavy run at a time, while the other
-codes or writes (decided 2026-11-30). The heavy-run slot is apart from §4.2's slots and narrower:
-a builder's sbt run holds both, so two builders' runs still go one at a time whatever §4.2 would
-admit, and §4.2's slots admit other runs (a reviewer's, the orchestrator's, the maintainer's)
-beside a builder's. Whether sbt runs leave the heavy-run slot is the maintainer's to decide
-(§4.2). A builder opens its draft PR early, once the affected specs
+(implementers, §2.1) work at once: their sbt runs go side by side when §4.2 admits them, and they
+share the heavy-run slot, one fixture-server or Playwright run at a time, while the other codes,
+writes or runs sbt checks that the lock admits (none while a fixture server holds it alone). A
+builder opens its draft PR early, once the affected specs
 pass locally, so CI runs the full suite and all three browsers; locally it runs the affected specs
 plus `security.*`, and Playwright on Chromium only. *Why:* several heavy runs at once made the
 host kill processes (2026-11-16/17), and builders that wrote the lock without reading it

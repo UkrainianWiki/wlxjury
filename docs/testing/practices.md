@@ -301,10 +301,10 @@ during it: its `Thread.sleep` doesn't count the host's sleep, its elapsed time d
 are not compared or recorded as results; rerun it (`WallTimeCheckSpec`).
 
 **8.2 sbt runs take a slot of the shared lock** across worktrees and agents
-([workflow](../workflow/practices.md) §4.2): as many runs at once as the host's memory and cores
+([workflow](../workflow/practices.md) §4.2): two runs at once where the host's memory and cores
 allow, one on a small host, on macOS and on Windows. A benchmark, a load test, the live specs
-(§5.3) and the full suite run alone (`agent-check.py --lock --exclusive`); whether the full suite
-stays so is the maintainer's to decide (workflow §4.2).
+(§5.3), the fixture server (§10.6) and the full suite run alone (`agent-check.py --lock
+--exclusive`, or the lock taken by hand).
 
 **8.3 CI on every PR.** `ci.yml`: the full sbt suite and Jest on MariaDB 10.6.22 (10.11.14 on
 master pushes and weekly), about 5½ minutes; `QueryPlanSpec` only on master pushes, weekly and
@@ -514,7 +514,8 @@ findings go to `target/browser-test/a11y/<page>.json` and the test's attachments
 [UI](../ui/practices.md) §9): the same rule on another page fails.
 
 **10.6 Run it locally** (Git Bash; Docker running; the shared sbt lock, taken by hand and so alone,
-[workflow](../workflow/practices.md) §4.2, held while the server runs):
+[workflow](../workflow/practices.md) §4.2, and the heavy-run slot, workflow §4.7, both held while
+the server runs):
 
 ```bash
 cd browser-test

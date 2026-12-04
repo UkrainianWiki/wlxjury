@@ -91,11 +91,11 @@ STALE_LOCK_SECONDS = 3600
 POLL_SECONDS = 2.0
 LOCK_POLL_SECONDS = 15.0  # between two looks at a held slot or at memory
 
-# Slots (docs/workflow/practices.md §4.2). The figures are proposed, not measured with two runs
-# side by side (docs/plans/2026-12-04-sbt-run-slots.md).
+# Slots (docs/workflow/practices.md §4.2). The cap and the two memory figures are provisional:
+# two runs side by side haven't been measured yet (docs/plans/2026-12-04-sbt-run-slots.md).
 DEFAULT_RUN_GB = 5.0      # one sbt run with its test JVM and MariaDB (workflow practices §4.7)
 DEFAULT_RESERVE_GB = 8.0  # kept for everything else on the host
-DEFAULT_MAX_SLOTS = 3     # the cap on the slots counted from memory and cores
+DEFAULT_MAX_SLOTS = 2     # the cap on the slots counted from memory and cores
 CORES_PER_RUN = 4         # sbt and scalac, the forked test JVM, MariaDB, Jest's workers
 YOUNG_SECONDS = 600       # a run this young may not have reached its memory yet (a cold compile)
 MEMINFO = "/proc/meminfo"

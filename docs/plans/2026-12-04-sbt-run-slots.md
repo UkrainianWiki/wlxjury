@@ -1,7 +1,10 @@
 # sbt run slots: several sbt and test runs at once when memory allows
 
-Status: drafted, not decided. The script, its tests and the practices text are on the branch
-`feature/sbt-run-slots`; the open questions are §6, what was not verified is §7. Date: 2026-12-04.
+Status: **decided (the maintainer, 2026-12-04): §6**, with defaults that are provisional. The cap,
+the two memory figures and whether the full suite runs alone are set again from measurements when
+the [test build cost plan](2026-11-30-test-framework-evaluation.md) is implemented (its §6 H: two
+runs side by side). The script, its tests and the practices text are in PR #319 (branch
+`feature/sbt-run-slots`); what was not verified is §7. Date: 2026-12-04.
 
 **Goal.** Until now exactly one sbt or test JVM ran at a time across all worktrees
 ([workflow practices](../workflow/practices.md) §4.2, `scripts/agent-check.py --lock`). The rule
@@ -17,10 +20,10 @@ tests and the docs.
 - **Slots.** Slot 0 is the lock directory `.sbt-jvm.lock` itself, slot N the directory
   `.sbt-jvm.lock.N` beside it. A slot is taken with `mkdir` and holds one `owner` file with the
   fields the lock had; a run that shares the lock adds a `slots=` line.
-- **How many.** `default_slots`: `min(3, cores // 4, floor((MemTotal − 8 GB) / 5 GB))`, at least
+- **How many.** `default_slots`: `min(2, cores // 4, floor((MemTotal − 8 GB) / 5 GB))`, at least
   1. `--slots` or `AGENT_CHECK_SLOTS` sets the number; `--run-gb` or `AGENT_CHECK_RUN_GB` and
   `--reserve-gb` or `AGENT_CHECK_RESERVE_GB` change the two memory figures. On the 62 GB, 12-core
-  host that is 3; on a 16 GB host it is 1.
+  host that is 2; on a 16 GB host it is 1.
 - **Memory** is read from Linux's `/proc/meminfo`. On macOS and Windows it is unknown: 1 slot,
   unless `AGENT_CHECK_SLOTS` says more, and then only the slots count. The reason is not only the
   missing file: the test database runs in Docker's VM there, whose memory limit the host's figures
@@ -42,8 +45,8 @@ tests and the docs.
 ## 2. Where it differs from the first sketch, and why
 
 - **A cores bound** (`cores // 4`) beside the memory bound: a host with much memory and few cores
-  would otherwise get three runs, and the specs that measure time are the risk §4 could not rule
-  out.
+  would otherwise get as many runs as the cap, and the specs that measure time are the risk §4
+  could not rule out.
 - **Young slots count twice in the available-memory check.** `MemAvailable` doesn't show yet what
   a run that started a minute ago will take, so three runs starting together on a host with 14 GB
   available would all pass a plain "5 GB available" check.
@@ -72,14 +75,15 @@ slot 0 only:
   take the lowest free slot, so slot 0 is usually held while any run is going; the gap opens when
   the run in slot 0 ends before the others.
 
-Migration: merge `origin/master` into each worktree in use before its next run; until then, set
-`AGENT_CHECK_SLOTS=1` on the host, which is the old behaviour for every copy. Both orders were
-tried with the two copies on a temporary lock directory, the gap included. Workflow §4.2's
-paragraph on copies without slots leaves the practices doc once no such worktree is left.
+Migration (decision 7, §6): the gap is accepted. Open worktrees merge `origin/master` before
+their next run; `AGENT_CHECK_SLOTS=1` on a host is the way back to one run at a time there, for
+every copy. Both orders were tried with the two copies on a temporary lock directory, the gap
+included. Workflow §4.2's paragraph on copies without slots leaves the practices doc once no such
+worktree is left.
 
-`CLAUDE.md` states the old rule in two places ("Rules that are never broken" and "Running checks
-as an agent") and gives the full suite's command line. It is not changed on this branch: an agent
-doesn't change it without the maintainer's word. Its text follows the decisions of §6.
+`CLAUDE.md` states the rule in two places ("Rules that are never broken" and "Running checks as
+an agent") and gives the full suite's command line. An agent doesn't change it: the reviewer of
+PR #319 applies that text.
 
 ## 4. What else two runs from different worktrees share
 
@@ -92,7 +96,7 @@ Line numbers are of this branch's base.
 | The test database's memory | counted in the 5 GB: 1 GB tmpfs cap, 128M buffer pool, about 350 MB in use | `test/db/scalikejdbc/SharedTestDb.scala:71`, `:59`–`:68` |
 | `QueryPlanSpec`'s own MariaDB | safe: a second container of the same run, only with `-Dwlxjury.query-plans=true` | `test/plans/PlanDb.scala:67`; `build.sbt:413` |
 | Play test servers | safe, with a small race: the port is found free, closed, then bound, so two runs can in theory pick the same one | `test/security/SecurityHeadersSpec.scala:289`; `test/gatling/setup/GatlingTestFixture.scala:268` |
-| The fixture server (`UiShotsServer`, browser tests, `ui-shots.py`) | safe across worktrees: a free port, and its state file under the worktree's `target/`; heavy, and under the heavy-run slot | `test/gatling/setup/GatlingTestFixture.scala:73`; `test/gatling/setup/UiShotsServer.scala:40`; `browser-test/lib/server.js:9` |
+| The fixture server (`UiShotsServer`, browser tests, `ui-shots.py`) | safe across worktrees: a free port, and its state file under the worktree's `target/`; heavy, with a larger database than a test run's and Playwright beside it: **alone** under the sbt lock, and under the heavy-run slot (decisions 4 and 6) | `test/gatling/setup/GatlingTestFixture.scala:73`; `test/gatling/setup/UiShotsServer.scala:40`; `browser-test/lib/server.js:9` |
 | Gatling, fixture mode | no shared port or file (a free port; the dump cache under the worktree's `data/cache`), but **alone**: a load test's numbers | `test/gatling/setup/GatlingDbCache.scala:23`; `docs/performance/practices.md:115` |
 | Gatling, external target | **unsafe** together: one target at fixed ports | `test/resources/gatling-perf.conf:100`, `:102` |
 | Benchmarks, JMH, the stress harness | **alone**: "no tests while a benchmark runs" | `docs/performance/practices.md:114`–`:115` |
@@ -103,8 +107,8 @@ Line numbers are of this branch's base.
 | Build output, logs, coverage | safe: under each worktree's `target/` | `scripts/agent-check.py` (`target/checks`); `build.sbt:11` |
 | The live specs (`-Dintegration=true`, `-Ddocker.tests=true`) | **alone**: twice the anonymous requests from one address; and one fixed directory | `docs/testing/practices.md:193`–`:196`; `test/services/LocalImageCacheServiceDockerSpec.scala:38` |
 | `sbt run` (the dev server) | **unsafe** two at once: port 9000; not a check, and not under the lock by this change | `DEV.md:41` |
-| The heavy-run slot (`.heavy-run.lock`) | unchanged, and it limits the gain: it covers sbt runs, so two builders' runs still go one at a time | `docs/workflow/practices.md` §4.7 |
-| Cores | not verified: one run uses several (sbt, the forked test JVM, MariaDB, Jest's workers, Playwright's 3); hence one slot for every 4 cores | `build.sbt:398`, `:430`; `javascript-test/package.json:5`; `browser-test/playwright.config.js:23` |
+| The heavy-run slot (`.heavy-run.lock`) | as found it covered every sbt run, so two builders' runs went one at a time whatever the lock admitted; since decision 4 it covers the fixture server, Playwright and `ui-shots.py` only | `docs/workflow/practices.md` §4.7 |
+| Cores | not verified: one run uses several (sbt, the forked test JVM, MariaDB, Jest's workers, Playwright's 3); hence one slot for every 4 cores, and the cap of 2 | `build.sbt:398`, `:430`; `javascript-test/package.json:5`; `browser-test/playwright.config.js:23` |
 | Specs that measure time | not verified: a bound of the wait plus 2 s, sleeps of 500 ms before an assertion, Playwright's 10 s expectations | `test/db/scalikejdbc/VotePauseLockSpec.scala:232`; `test/controllers/RetireAccountSpec.scala:486`; `browser-test/playwright.config.js:18`–`:19` |
 | Time limits of a run | not verified: 1200 s and 1800 s were set for a run that is alone | `docs/testing/practices.md:270`–`:272`; `test/db/TestDocker.scala:17`, `:22` |
 
@@ -114,36 +118,54 @@ is a rule for the caller, as taking the lock at all is.
 
 ## 5. The defaults, and why
 
-- **3 slots at most.** On the 62 GB host memory alone would allow ten. Three keeps each run about
-  4 cores of 12, and nothing has shown yet that the specs that measure time pass beside other
-  runs.
+All four are provisional: they are set again from the test build cost plan's measurement of two
+runs side by side.
+
+- **2 slots at most.** On the 62 GB, 12-core host memory would allow ten and the cores three.
+  Nothing has been measured with runs side by side (CPU contention, the specs that measure time,
+  the run time limits), and the step from 2 to 3 gains little.
 - **5 GB a run.** §4.7's figure for a run with a fresh worktree's first test compile: sbt at
   `-Xmx3g` is a process of 3.5–4 GB, plus the 768m test JVM and MariaDB.
 - **8 GB kept free** for the desktop, the IDE, a browser, a dev server and Docker. A guess.
 - **10 minutes** during which a held slot counts as not yet using its memory: a cold test compile
   takes 3–8 minutes (testing §8.1a).
 
-## 6. For the maintainer to decide
+## 6. Decisions
 
-1. The cap (3) and the cores rule (one slot for every 4 cores).
-2. The reservation (5 GB) and the reserve (8 GB).
-3. Whether the full suite runs alone (drafted: yes, `--exclusive`), or shares like any run.
-4. Whether sbt runs leave the heavy-run slot of §4.7. While they are under it, two builders still
-   run one at a time, and the slots only admit other runs beside a builder's.
-5. Whether a run that shares should be the default of `--lock` (drafted: yes, and the runs that
-   must be alone pass `--exclusive`), or the other way round: `--lock` alone as before and a flag
-   for runs that may share. The second forgets safely; the first needs no change to the commands
-   in use.
-6. Whether the fixture server (a lock taken by hand, so alone) should get a way to hold a slot
-   that shares: while it is up, no sbt run is admitted, as before this change.
-7. The transition of §3: `AGENT_CHECK_SLOTS=1` on the host until the open worktrees have merged
-   master, or accept the gap.
+Each was an open question of the draft, decided as the reviewing session recommended.
+
+1. **The cap is 2 slots** by default, with one slot for every 4 cores and at least 1 (the
+   maintainer, 2026-12-04). Reason: §5.
+2. **The memory figures stay:** 5 GB a run, 8 GB reserve (the maintainer, 2026-12-04).
+3. **The full suite runs alone** (`--exclusive`), until measured (the maintainer, 2026-12-04).
+4. **An sbt or test run under the sbt lock no longer takes the heavy-run slot** of workflow §4.7:
+   the lock's slots and its memory check do that job. The heavy-run slot stays for the heavy work
+   the lock doesn't admit by memory: the browser tests' fixture server and the Playwright runs
+   against it, and `scripts/ui-shots.py` (the maintainer, 2026-12-04). Two notes from applying it:
+   - A run that is alone (one slot, `--exclusive`, macOS, Windows, a lock taken by hand) gets no
+     memory check from the script. What covers it is the lock held alone, which keeps every other
+     sbt run and the fixture server out, and §4.7's free-RAM check by hand, which stays.
+   - A fixture server started through `agent-check.py --lock` without `--exclusive` (as
+     `ui-shots.py shoot --start-server` can be) would share the lock on a host with two slots,
+     with a database larger than the 5 GB figure was taken for. Workflow §4.2 therefore lists the
+     fixture server among the runs that are alone, however it is started, and it keeps the
+     heavy-run slot.
+5. **`--lock` shares by default;** the runs workflow §4.2 lists pass `--exclusive` (the
+   maintainer, 2026-12-04).
+6. **The fixture server keeps taking the lock by hand, alone** (the maintainer, 2026-12-04). While
+   it is up no sbt run is admitted, as before this change.
+7. **The gap of §3 is accepted** (the maintainer, 2026-12-04): open worktrees merge master, and
+   `AGENT_CHECK_SLOTS=1` is the way back to one run at a time on a host.
+
+The cap, the two memory figures and whether the full suite runs alone (decisions 1–3) are
+redefined from measurements in the implementation of the
+[test build cost plan](2026-11-30-test-framework-evaluation.md) (§6 H there).
 
 ## 7. Not verified
 
 - Two sbt test runs side by side: memory in use, the specs that measure time, the time limits.
-  A first check would be the full suite in two worktrees at once, twice, before the cap is raised
-  above 1 for everyone.
+  It is part H of the test build cost plan's measurement protocol (§6 there), and its result sets
+  the defaults of §5.
 - sbt's and npm's shared caches under two runs at once (§4).
 - The script on Windows and macOS: its tests ran on Linux only (CI runs them on Linux too); the
   new code uses `mkdir`, `os.listdir` and `os.replace`, with no call that is new to either.
