@@ -21,8 +21,9 @@ class StatsSpec extends Specification {
       (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((14, 14, 123, 87, 20, 15))
       (today.originPages, today.originLinks) must_== ((8, 45))
       (today.busiest, today.busiestPage) must_== ((19, "Edit round N"))
-      // the pilot's 39, and 10 of the rule O1: buttons the pages show where they would be refused
-      (today.findings, today.accepted) must_== ((49, 0))
+      // the pilot's 39; 12 of the rule O1, buttons the pages show where they would not be done; and the add page,
+      // open for a round in review with no link to it (R1)
+      (today.findings, today.accepted) must_== ((52, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       (d.pages, d.views, d.controls) must_== ((3, 7, 50))

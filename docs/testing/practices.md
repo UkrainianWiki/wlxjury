@@ -183,6 +183,15 @@ hold both models' buttons to it; `ActionsMatrixSpec` has what they leave: every 
 proposed design shows no button where it would not be done. What today's pages show where it would be refused is
 in their expected findings. A missed phase in `RoundActions` is a compile error in the module.
 
+In the application, three specs hold the module to the pages (they need the test database). `RoundPhaseFixtures`
+(`test/controllers`) makes a contest with an account of each kind (`phaseContest()`) and a round in any phase
+(`roundIn(contest, phase)`), as the specs of the round's states make them; a spec of a round page mixes it in and
+loops over `flow.Phase.all` rather than building its own rounds. `RoundActionsParitySpec` compares
+`RoundActions`' answer for each action, phase and account with the function of the application that decides it
+today; `RoundActionsPagesSpec` opens today's pages for a round of every phase and holds the model's button rows
+to what they show (a submit that is disabled with its reason beside it counts as not shown). A page rebuilt on
+`RoundActions` gets its rows checked the same way, and then has no O1 finding.
+
 ## 5. Wikimedia, live and high-load tests
 
 **5.1 Tests are anonymous to Wikimedia.** The test config sets `commons.user`/`commons.password`

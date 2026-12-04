@@ -136,6 +136,12 @@ running job) to, for every control of the model: offered, refused with its reaso
 - **The views and controllers read it:** a template shows what it offers, a controller refuses what it does not,
   from the same value.
 
+As built (step 1): `flow.RoundActions.of(phase, viewer, facts)`, with `controllers.RoundPhases`,
+`controllers.RoundViewers` and `controllers.RoundActionFacts` reading its three arguments from a round and a
+session's user. Nothing but specs calls it yet: step 2's page is the first. The service methods' argument types are
+left to the page that calls them. [Its plan](2026-12-04-round-actions-core.md) has, in "As built", what today's
+pages show where the function says it would not be done: the list each later step works off.
+
 ## 6. The series
 
 Each PR changes the model first (the module's live model, or for the first the pilot's), keeps the tool usable and
@@ -151,7 +157,7 @@ templates only to delete them.
 | # | PR | What changes for a user | Size |
 |---|---|---|---|
 | 0 | **The module:** the pilot's six phases and two viewers, the model's types, today's pages as the live model (from the pilot), the rules as its tests, the report and walker from it; the script removed at parity. **Built** on `feature/flow-module`; its tasks: [the flow module](2026-12-04-flow-module.md) | nothing | M |
-| 1 | **`RoundActions`, its core** ([its tasks](2026-12-04-round-actions-core.md), two PRs: the module, then the application): the phases the pilot left out (13 in all) and the other viewers (5), and the function that gives a round its phase; the function over the phases and viewers for the round's 16 actions; the matrix's spec, which needs no database; a round of every phase for the specs of the steps that follow; a spec that holds the function to today's guards. No template of today's is changed. The tabs as a function wait for step 3 | nothing | L |
+| 1 | **`RoundActions`, its core** ([its tasks](2026-12-04-round-actions-core.md), two PRs: the module, then the application). **Built** on `feature/round-actions-core` and `feature/round-actions-app`: the phases the pilot left out (14 in all) and the other viewers (4; that someone judges the open round is a fact beside the viewer); the function over the phases and viewers for the round's 16 actions; two rules that hold every button of a model to it (shown only where its action would be done; an action has its button wherever it would be); in the application, a round's phase, a user's viewer and the facts, a round of every phase for the specs of the steps that follow, the function held to the conditions the application uses today, and today's model held to the pages | nothing | L |
 | 2 | **Jurors and voting for the round's whole life,** written on `RoundActions`: every jury change there, each with its preview in place; the rating and the texts' section; the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume; the Rounds page's link to it, and Round info's only where the page has something to do (the "offered means available" finding); the pages of Add juror, Reassign and Jurors per file removed | the jury is changed in one place | L |
 | 3 | **The round's tabs and header:** one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the name "Matching files"; these templates' conditions moved to `RoundActions` | one menu everywhere; fewer links | L |
 | 4 | **Matching files:** Disqualified files and a list's lines as its tabs; the Rounds page's filter carried through it | one page for a round's files | M |
