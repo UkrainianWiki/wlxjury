@@ -320,7 +320,8 @@ later round takes its files.
   form's own submit keeps "Distribute to jurors"); "Jurors and voting" on Statistics once the round is given out;
   the round form's line in the texts' place; Round info's Edit of the texts and of the jurors and its "Change…".
   The round form of a round given out lost its Jurors panel (with `GET /roundstat/{id}/table`, its lazy load and
-  its message) and its texts; a stale or crafted round form's posted texts are dropped before the form is bound.
+  its message) and its texts; a stale or crafted round form's posted texts are dropped before the form is bound,
+  and when they differ from the stored ones the save says so in a warning (`round.texts.not.changed`).
 - **Help and guide** (task 4): a help icon on every section heading of the page, two new topics
   (`jurors-and-voting`, `files-for-each-juror`, both in `docs/user/round-jurors.md`); the guide, the stories A-32
   and A-40, the UI practices (§3.7: a rebuilt page asks `RoundActions` through one helper) and the testing practices
@@ -369,23 +370,48 @@ Statistics, Round files and Disqualified files) and one R1 (no link to the page 
 3's links removed them, and its first version's D1 on Statistics (two links to the page in `ready`) went with the
 fix above.
 
+**The final review.** One fresh review of the whole branch found no critical issue. What it found was fixed in one
+wave:
+
+- Tests of rules that are never broken: the page hides the other jurors' votes, their lists and the totals by vote
+  from an admin who judges the round while it is open or held open, and shows them once it is stopped; the texts'
+  POST for an unknown round answers 404.
+- A silent loss: a round form posting texts for a round given out (a stale form, or the form of a round whose
+  creation ended before Save) saved the rest and dropped the texts without a word. The save now says so in a
+  warning when the posted texts differ from the stored ones, on the page it lands on (Round info and the review
+  page show the warning too now).
+- Hardening: `RoundJurorsPage.load` and `RoundJurorsPage.offered` give nothing to a viewer other than the round's
+  admins and root, also when called without the controller's check.
+- Tests that had lost their meaning: the round form's refusal example asserts that its name is not saved (the
+  texts' assertion could no longer fail); the texts' POST clears a stored text with an empty field, leaves an open
+  round open with its votes as they were, and saves in a held and in a frozen round; the page of an open round with
+  a job on its key that does not hold it shows Pause/Resume's reason.
+- Docs: the UI practices say that only the texts' save asks `RoundJurorsPage.offered` (Pause/Resume and Distribute
+  keep their own checks); the roadmap's row and the changelog line say what part 1 gives.
+
 **Not done in part 1.**
 
-- No warning about unsaved text on the page (above).
+- No warning about unsaved text when another button of the page is pressed: the Review Focus's item 2 is not met
+  in part 1 and waits for the maintainer's decision.
+- A held round shows no live job status on the page, only its hold line, so Pause/Resume stays refused until the
+  page is reloaded.
+- The "files for each juror" line divides by the active jurors, so with a paused juror who keeps their files it can
+  differ from the table above it.
+- The jurors per file page (`…/quorum`) is still open to an organizer by its address, with no link to it.
+- The guide's images are made by a manual CI run (`docs-screenshots.spec.js`) and are out of date until it is run.
 - The rating is read only; its editing moves to the page in part 3.
 - An organizer's "Change…" on Round info is gone (above).
 - Round info no longer says why a juror can't be added (a legacy round with no list of jurors, for one); the page
   shows the round's state, and "Add juror…" is simply absent there.
 - On a held round, "Add juror…" and "Change…" are absent from the page with no reason in their place; only
   Pause/Resume and the texts' Save go through the `RoundActions` helper. Part 2's sections can show the reasons.
-- The screenshots: `docs-screenshots.spec.js` makes the shots of the page; the set is made again on CI.
 
 **Smaller points left open.**
 
-- Tests: the stopped round's save asserts its message loosely (`contain("saved")`); no example that the texts' POST
-  for an unknown round answers 404; the page's spec doesn't check the texts' length and date limits (the same
-  partial is checked on the jurors form); the browser test `organizer.spec.js` no longer checks that the pause
-  button posts its own form; `ActionsMatrixSpec` has a comment line of about 200 characters.
+- Tests: the stopped round's save asserts its message loosely (`contain("saved")`); the browser test
+  `organizer.spec.js` no longer checks that the pause button posts its own form; `ActionsMatrixSpec` has a comment
+  line of about 200 characters; the warning of a round form whose round is given out between its binding and its
+  lock (`saveEdit`'s second check) has no example.
 - Code: a third copy of the `Details` constructor (the page, the review controller, the round form); `saveTexts`
   reads the messages twice and, on its error path, the facts and the phase twice; `RoundFormErrors`' `Texts` and
   `Shown.givenOut` can no longer be reached (the texts are dropped before binding), and `Texts` repeats
@@ -394,7 +420,7 @@ fix above.
   need; the page reuses `roundStatTable` and `round/statActions`, which call DAOs while rendering, so the "templates
   run no queries" debt grows by one page.
 - Words: `round.texts.refused` says the texts are "saved with Distribute" also for a creation that failed, was
-  cancelled or did not finish; Russian "роздан" for "раздан" there; the English `round.form.texts.elsewhere` ends
+  cancelled or did not finish; the English `round.form.texts.elsewhere` ends
   "…are on Jurors and voting." where the other languages say "on the page «…»"; French "Les consignes pour les
   jurés" where the labels say "Consignes aux jurés".
 - Elsewhere: `docs/performance/data/large-view-timing/scripts/scenarios.json` still has the removed table fragment

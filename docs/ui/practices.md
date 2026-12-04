@@ -119,10 +119,11 @@ checks. Its controller reads the round's phase, the viewer and the facts once (`
 renders each button through one helper, `round/jurors/action` (`views.html.round.jurors.action`): the button where
 the action is offered, the reason's message in the button's place where it is refused, nothing where it is hidden
 (the jurors' table, shared with the statistics, takes the answer for Pause/Resume and puts the reason once above
-the table). The page's POST asks the same function before it acts (`RoundJurorsPage.offered`), so a button shown is a POST
-allowed. The round pages rebuilt after it do the same. *Why:* the round pages contradicted each other in ways no
-single page's review saw (`docs/plans/2026-12-04-flow-model.md` §1), and a page that decides with its own checks
-drifts from the model again.
+the table). The texts' save asks the same function before it acts (`RoundJurorsPage.offered`), so its Save shown
+is a POST allowed; Pause/Resume posts to `RoundController.setRoundUser`, which keeps its own check, and the step's
+Distribute keeps `RoundReviewController.distribute`'s. The round pages rebuilt after it do the same. *Why:* the
+round pages contradicted each other in ways no single page's review saw (`docs/plans/2026-12-04-flow-model.md`
+§1), and a page that decides with its own checks drifts from the model again.
 
 ## 4. Accessibility and the keyboard
 
