@@ -50,11 +50,12 @@ Each change is shown before it is made, in its own section of this page. **Add j
 there: what the change does, the button that confirms it, and **Cancel**, which closes the
 preview. Nothing changes until you confirm.
 
-Confirming brings you back to the section, with a message. When the change gave files to jurors or
-took files from them, the message ends "Each juror's share changed. Check the directions and the
+Confirming brings you back to the section, with a message there. When the change gave files to jurors
+or took files from them, the message ends "Each juror's share changed. Check the directions and the
 deadline below." When the change waits for its turn in the background, it ends "Each juror's share
-will change. Check the directions and the deadline below." Check then that the directions and the
-deadline still suit each juror's share.
+may change. Check the directions and the deadline below.": a change that waits may give no files, or
+be refused when it runs. While it runs, a line above the jurors says so; reload the page to see when
+it has finished. Check then that the directions and the deadline still suit each juror's share.
 
 If the round changed since the preview (a juror added or paused, a job started, the jurors' votes
 changed), nothing is changed: the section shows the reason, and the preview again when it can be
@@ -71,10 +72,13 @@ In place of **Add juror…** and **Change…** the page says why they can't be u
 has finished; the same while another round's job reads this round's files.
 
 The page keeps text you type in the directions, the coordinator note or the deadline and haven't
-saved, in this browser tab. Before you leave the page (pausing a juror, opening a change's preview,
-a reload), your browser asks first. If you leave anyway, the text stays in the tab: when the page is
-shown again, the text is back in its field, with the notice "Restored your unsaved changes from this
-tab." **Save** stores it; **Reset form** discards it and shows the stored text.
+saved, in this browser tab. Pausing or resuming a juror, opening a change's preview, confirming or
+cancelling it bring you back to this page with the text, so your browser doesn't ask. Before you
+leave for another page (a link to another page, a reload, Back, closing the tab), your browser asks
+first. If you leave anyway, the text stays in the tab: when the page is shown again, the text is
+back in its field, with the notice "Restored your unsaved changes from this tab." **Save** stores
+it, and says so under the section's heading; **Reset form** discards it and shows the stored text.
+Signing out in the tab discards it too.
 
 <a id="a-files-for-each-juror"></a>**Files for each juror** says about how many of the round's files
 each active juror gets: the files in the round, times the jurors per file, divided by the active

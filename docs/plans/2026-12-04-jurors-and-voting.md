@@ -437,9 +437,9 @@ wave:
 - **The texts keep what was typed** (task 4a, the Review Focus's item 2): the texts' form of the page uses the round
   form's draft script (`round-form-draft.js`, no second script) under a key of its own (`RoundFormDraft.textsKey`,
   a UUID of the account, the contest and the round), given only where `RoundActions` offers `round-texts-save`. Typed
-  text is kept in the tab's `sessionStorage`, the browser asks before the page is left, the text comes back with the
-  round form's notice and **Reset form**, and a save that succeeded clears it (the receipt on the next page). The
-  form has `autocomplete="off"`, as the round form has.
+  text is kept in the tab's `sessionStorage`, the browser asks before the page is left for another page, the text
+  comes back with the round form's notice and **Reset form**, and a save that succeeded clears it (the receipt on the
+  next page). The form has `autocomplete="off"`, as the round form has.
 - **The jury's changes in place** (task 5): **Add juror…** under the jurors' table, a paused juror's **Resume and
   give a fair share…** and a juror's **Reassign files…** in the table, and the jurors per file's **Change…** in its
   section are GET forms or links of the page with the choice (`?add=`, `?reassign=`, `?perFile=`, and the old pages'
@@ -448,10 +448,11 @@ wave:
   and land on the page at the section; a refusal (`JuryChanged`, a busy round, a change half applied, the quorum's
   stale outcome, a form error) answers 409 or 400 with the section's preview again, or its reason where
   `RoundActions` now refuses the change, and the notice in focus. The three old GETs redirect to the page with the
-  choice. A refused add or jurors per file shows its reason in its place, also on a held round.
+  choice, for everyone their builders admit. A refused add or jurors per file shows its reason in its place, also on
+  a held round.
 - **The sentence after a change**: a change done at once that moved files ends "Each juror's share changed. Check the
-  directions and the deadline below." (`round.jurors.shares.changed`); a queued one ends "Each juror's share will
-  change. Check the directions and the deadline below." (`round.jurors.shares.will.change`).
+  directions and the deadline below." (`round.jurors.shares.changed`); a queued one ends "Each juror's share may
+  change. Check the directions and the deadline below." (`round.jurors.shares.will.change`, the key's name kept).
 - **Statistics as a page to read** (task 6): the statistics lost **Add juror…**, the jurors per file's **Change…**
   (and an admin juror's reason in its place), **Resume and give a fair share…** and **Reassign files…**; they keep
   the jurors per file as text, each juror's Pause or Resume and the one link **Jurors and voting**. The jurors' table
@@ -485,11 +486,36 @@ wave:
   now `availability == Offered`.
 - No message key was added, changed or removed in task 6: the keys the statistics' links used are the page's too.
 
-**The model's findings.** After part 1: 49. Task 5 removed the add, reassign and jurors per file pages (11 rows) and
+**The model's findings.** After part 1: 49. Task 5 removed the add, reassign and jurors per file pages (10 rows) and
 their F1, O1 and R1 (among them the add page that worked for a round in review with no link to it), and brought one
 D1 and three N1 on Statistics (its links of the jury's changes then opened "Jurors and voting"): 50. Task 6 took those
 links off (D1 and three N1 gone) and made Statistics' Pause/Resume follow `RoundActions` (its O1, Pause/Resume shown
-while a job holds the round, gone): 45. None came. Compare: controls 126 → 122, links 87 → 83.
+while a job holds the round, gone): 45. None came. Compare, part 2 as a whole: controls 128 → 122, links 91 → 83
+(task 6's step alone: 126 → 122, 87 → 83).
+
+**Decided in the fix wave after the whole-branch review** (2026-12-05):
+
+- A change's success message, and the texts' Save's, is shown in the section its redirect lands on, not at the top
+  of the page: the redirect's flash names the section (`RoundJurorsPage.SuccessAt`, beside `success`); a success
+  with no section (Pause/Resume's, an add to a round held in review) stays at the top. The message keeps
+  `role="status"` and the id `flash-success`.
+- Where the draft is kept (`data-round-draft-keep`, its value the element `round-jurors`), the browser doesn't ask
+  when one of the page's own forms is sent (the previews, the confirms, Pause/Resume) or a link to the page's own
+  address is followed (**Reassign files…**, **Resume and give a fair share…**, **Cancel**): the text is kept and comes
+  back, so "changes may not be saved" would be untrue, and a confirm's button, disabled by `submit-once.js` before
+  the question, no longer stays dead after "Stay". It still asks for a link to another page, a reload, Back, closing
+  the tab and the sign-out form. The round form is unchanged. This replaces task 4a's question before Pause/Resume.
+- The old `GET …/quorum` redirects everyone its builder admits, also an admin who judges the open round: the page
+  shows them `round.own.votes.changes` and no preview. `POST …/quorum` keeps its 404 and its logged denial.
+- The reminder after a queued change says "may change": a queued resume can give nothing, and a queued job can be
+  refused when it runs. The three queued messages say that a line above the jurors shows the job while it runs (the
+  page has no job column).
+- Signing out in a tab forgets the tab's round drafts (`sign-out-drafts.js`, loaded by the layout with the sign-out
+  addresses: a form posting to one of them removes every `wlxjury:round-draft:*` key of the tab).
+- The two refusals that sent the admin to the statistics (`job.error.rebalance.stopped.juror`,
+  `job.error.rebalance.reassign.alone`) and the one that placed Pause there (`job.error.rebalance.reassign.nothing`)
+  name the jurors' table of Jurors and voting; a busy confirm's refusal is said once in its section (the notice, not
+  also the locked reason); `RoundJurorsPage.load` keeps a reassign only of a juror of the round.
 
 **Not done in part 2.**
 
@@ -505,13 +531,11 @@ while a job holds the round, gone): 45. None came. Compare: controls 126 → 122
 - The texts' draft is kept after the browser's "Leave" question, unlike the round form's (the round form's decision
   of 2026-12-02): to confirm. Text typed and left on purpose comes back when the page is opened again in the tab,
   with the notice and **Reset form**.
-- The wording after a queued change ("Each juror's share will change. Check the directions and the deadline below.")
-  is the builders', not the maintainer's.
+- The wording after a queued change ("Each juror's share may change. Check the directions and the deadline below.")
+  is the coordinator's, after the review, not the maintainer's.
 - An organizer's view of a jurors per file change is gone (the plan's question 1, taken as recommended): an
   organizer sees the number on the statistics, as text; the figures of a change are on the page, which is the
   round's admins'.
-- The old `GET …/quorum` answers 404, not a redirect, to one who administers the open round and judges it (as the
-  old page did, with its logged denial); the page shows them the reason.
 - Every plain view of the page reads the jury (the add's select) and a full jurors-per-file preview (to size the
   number's select) where those changes are offered: a cost on each open of the page of a large round.
 - `RoundReviewController` holds the page's shared renderer (`jurorsPage`, `jurorsView`, used by the GET and by the

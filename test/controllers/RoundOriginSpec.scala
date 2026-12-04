@@ -227,7 +227,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
 
   "the statistics [D1]" should {
 
-    "link the form, jurors per file and conflicts as from the statistics" in {
+    "link the form and conflicts as from the statistics" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
