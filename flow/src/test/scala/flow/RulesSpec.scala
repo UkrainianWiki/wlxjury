@@ -23,13 +23,13 @@ class RulesSpec extends Specification {
     onPage(id)(p => p.copy(controls = controls(p.controls))) _
 
   "the rules" should {
-    "be the pilot's twelve, in its order" in {
-      Rules.titles.map(_._1) must_== Seq("N1", "N2", "N3", "T1", "F1", "B1", "B2", "D1", "A1", "R1", "S1", "P1")
+    "be the pilot's twelve, in its order, and the two of the buttons" in {
+      Rules.titles.map(_._1) must_== Seq("N1", "N2", "N3", "T1", "F1", "B1", "B2", "D1", "A1", "R1", "S1", "P1", "O1", "O2")
     }
-    "give the pilot's findings on today's pages" in {
+    "give on today's pages the pilot's findings, and the buttons the pages show where they would be refused" in {
       lines(models.AsBuilt.model) must_== expected("round-pages.findings.tsv")
     }
-    "give the pilot's findings on design D: none, and one accepted" in {
+    "give the pilot's findings on design D: none, and one accepted; no button shown where it would not be done" in {
       val found = Rules.check(models.DesignD.model, real)
       found.map(_.line).sorted must_== expected("round-pages.variant-d.findings.tsv")
       found.filter(_.accepted.isEmpty) must beEmpty
@@ -100,6 +100,52 @@ class RulesSpec extends Specification {
         m.copy(pages = m.pages :+ end))
       Rules.check(model(small), texts).filter(f => f.rule == "R1" && f.page == "end").map(_.text) must_==
         Seq("a dead end for admin while the round is matching or nofiles or unfinished or ready or open or stopped")
+    }
+    "R1: walk only the phases the model says its links are for" in {
+      val wide = onPage(Form)(_.copy(phases = Phase.all.toSet)) _
+      Rules.check(wide(small), texts).filter(_.rule == "R1") must beEmpty
+      Rules.check(wide(small).copy(walked = Phase.all.toSet), texts).filter(_.rule == "R1").map(_.page) must_== Seq("form")
+    }
+    "R1: walk only for the viewers the model says its links are for" in {
+      val lonely = Page(PageId("lonely"), "list", "Rounds.lonely", viewers = Set(Viewer.Root))
+      val model  = small.copy(pages = small.pages :+ lonely)
+      Rules.check(model, texts).filter(_.rule == "R1") must beEmpty
+      Rules.check(model.copy(walkedBy = Viewer.all.toSet), texts).filter(_.rule == "R1").map(_.page) must_== Seq("lonely")
+    }
+    "O1: name a button shown where its action would be refused, by whom, when and why" in {
+      // a juror's pause on a page open in every phase, to everyone who opens it
+      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form), Landing.On(Form), Carries.Filter)
+      val everywhere = onPage(Form)(p => p.copy(viewers = Set(Viewer.Admin, Viewer.Root), phases = Phase.all.toSet, controls = Seq(pause))) _
+      val found = Rules.check(everywhere(small), texts).filter(_.rule == "O1")
+      found.map(_.page).distinct must_== Seq("form")
+      found.map(_.text) must contain(
+        "\"Save\" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.juror.busy)")
+      found.map(_.text).filter(_.contains("where it is not theirs, or there is nothing to do")) must haveSize(1)
+    }
+    "O1: find nothing for a button shown exactly where its action would be done, nor for one that is no round's action" in {
+      val free  = Set[Phase](Phase.Open, Phase.Stopped, Phase.FrozenForOther, Phase.LeftFrozen)
+      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form), Landing.On(Form), Carries.Filter,
+        shown = Shown(viewers = Some(Set(Viewer.Admin, Viewer.Root)), phases = Some(free)))
+      val wide = onPage(Form)(p => p.copy(viewers = Set(Viewer.Admin, Viewer.Root), phases = Phase.all.toSet, controls = Seq(pause))) _
+      Rules.check(wide(small), texts).filter(_.rule.startsWith("O")) must beEmpty
+      Rules.check(small, texts).filter(_.rule.startsWith("O")) must beEmpty
+    }
+    "O1: take the reason a row accepts it with" in {
+      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form), Landing.On(Form), Carries.Filter,
+        shown = Shown(accept = Some("the page says why above it")))
+      val model = onPage(Form)(p => p.copy(phases = Phase.all.toSet, controls = Seq(pause))) _
+      Rules.check(model(small), texts).filter(_.rule == "O1").map(_.accepted).distinct must_== Seq(Some("the page says why above it"))
+    }
+    "O2: name an action that would be done where no page shows its button" in {
+      val pause = Button("round-juror-pause", Label("save", generic = true), "Rounds.pause", Landing.On(Form), Landing.On(Form), Carries.Filter,
+        shown = Shown(phases = Some(Set[Phase](Phase.Open))))
+      val model = onPage(Form)(p => p.copy(phases = Phase.all.toSet, controls = Seq(pause))) _
+      val found = Rules.check(model(small), texts).filter(_.rule == "O2")
+      found.map(_.page) must_== Seq("form", "form")
+      found.map(_.text) must contain(
+        "\"Save\" would be done for admin while the round is stopped or frozen_for_other or left_frozen, and no page shows it")
+      found.map(_.text) must contain(
+        "\"Save\" would be done for root while the round is open or stopped or frozen_for_other or left_frozen, and no page shows it")
     }
     "S1: name a page of a round being set up with no link to its next step" in {
       val model = ((m: FlowModel) => m.copy(next = Map(Phase.Ready -> Form))) andThen

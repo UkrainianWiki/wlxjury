@@ -31,7 +31,9 @@ One page per round, "Round N", with four tabs in the order of a round's setup, a
 - Beside Rounds and Round N, one more page: the preview of a file change (a job with its own lists), then Apply.
 
 Against today, by the model: 14 pages and 121 controls become 3 pages (7 views) and 48 controls, with the same 13
-actions (flow model plan §10.3).
+actions (flow model plan §10.3). (The pilot's count. With the two buttons of the phases it left out, "Find the
+matching files again" and root's "Abandon the change", both models have two more: 123 and 50 controls, 15 actions;
+`flow/src/test/resources/flow/compare.md` has the numbers as the module counts them now.)
 
 ## 2. Decisions carried in
 
@@ -149,7 +151,7 @@ templates only to delete them.
 | # | PR | What changes for a user | Size |
 |---|---|---|---|
 | 0 | **The module:** the pilot's six phases and two viewers, the model's types, today's pages as the live model (from the pilot), the rules as its tests, the report and walker from it; the script removed at parity. **Built** on `feature/flow-module`; its tasks: [the flow module](2026-12-04-flow-module.md) | nothing | M |
-| 1 | **`RoundActions`, its core:** the phases the pilot left out and the other viewers (§4), and the function that gives a round its phase; the function over the phases and viewers, for the 13 actions and the tabs; the matrix's spec, which needs no database; a fixture round for each phase, for the rendered-page specs of the steps that follow. No template of today's is changed | nothing | M |
+| 1 | **`RoundActions`, its core** ([its tasks](2026-12-04-round-actions-core.md), two PRs: the module, then the application): the phases the pilot left out (13 in all) and the other viewers (5), and the function that gives a round its phase; the function over the phases and viewers for the round's 16 actions; the matrix's spec, which needs no database; a round of every phase for the specs of the steps that follow; a spec that holds the function to today's guards. No template of today's is changed. The tabs as a function wait for step 3 | nothing | L |
 | 2 | **Jurors and voting for the round's whole life,** written on `RoundActions`: every jury change there, each with its preview in place; the rating and the texts' section; the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume; the Rounds page's link to it, and Round info's only where the page has something to do (the "offered means available" finding); the pages of Add juror, Reassign and Jurors per file removed | the jury is changed in one place | L |
 | 3 | **The round's tabs and header:** one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the name "Matching files"; these templates' conditions moved to `RoundActions` | one menu everywhere; fewer links | L |
 | 4 | **Matching files:** Disqualified files and a list's lines as its tabs; the Rounds page's filter carried through it | one page for a round's files | M |

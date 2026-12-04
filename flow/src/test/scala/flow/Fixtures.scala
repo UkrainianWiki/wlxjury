@@ -18,7 +18,7 @@ object Fixtures {
   /** Three pages: a list in the top menu, and two pages of a round menu. */
   def small: FlowModel = FlowModel(
     title = "Small", proposed = true, commit = "0000000",
-    entry = Map(Viewer.Admin -> List, Viewer.Organizer -> Files2),
+    entry = Viewer.all.map(v => v -> (if (v == Viewer.Admin) List else Files2)).toMap,
     next = Map.empty,
     menu = Some(RoundMenu(
       items = Seq(MenuItem(Files2, Label("files"), setupLabel = Some(Label("step.2"))), MenuItem(Form, Label("form"))),

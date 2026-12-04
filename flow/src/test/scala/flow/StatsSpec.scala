@@ -17,16 +17,29 @@ class StatsSpec extends Specification {
   private val d     = stats(models.DesignD.model)
 
   "the counts" should {
-    "be the pilot's for today's pages" in {
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((14, 14, 121, 87, 18, 13))
+    "be the pilot's for today's pages, with the two buttons of the phases it left out" in {
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((14, 14, 123, 87, 20, 15))
       (today.originPages, today.originLinks) must_== ((8, 45))
       (today.busiest, today.busiestPage) must_== ((19, "Edit round N"))
-      (today.findings, today.accepted) must_== ((39, 0))
+      // the pilot's 39, and 10 of the rule O1: buttons the pages show where they would be refused
+      (today.findings, today.accepted) must_== ((49, 0))
     }
-    "be the pilot's for design D" in {
-      (d.pages, d.views, d.controls) must_== ((3, 7, 48))
+    "be the pilot's for design D, with the same two buttons" in {
+      (d.pages, d.views, d.controls) must_== ((3, 7, 50))
       (d.busiest, d.busiestPage) must_== ((12, "Jurors and voting"))
       (d.findings, d.accepted) must_== ((0, 1))
+    }
+  }
+
+  "a round menu" should {
+    "have its links counted once among the links, and its button once among the buttons" in {
+      (d.links, d.buttons, d.actions) must_== ((20, 21, 15))
+      val menu = small.menu.get
+      val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
+      val all  = Stats.of(small, Fixtures.texts, Nil)
+      (all.links - none.links, all.buttons - none.buttons, all.controls - none.controls) must_==
+        ((menu.items.size, menu.buttons.size, menu.items.size + menu.buttons.size))
+      all.actions must_== none.actions + 1
     }
   }
 

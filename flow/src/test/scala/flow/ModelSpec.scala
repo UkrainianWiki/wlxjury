@@ -12,7 +12,7 @@ class ModelSpec extends Specification {
     "give a control its page's viewers and phases when it has none of its own" in {
       val save = page(Form).controls.find(_.id == "save").get
       save.shown.viewers must_== Some(Set[Viewer](Viewer.Admin))
-      save.shown.phases must_== Some(Phase.all.toSet)
+      save.shown.phases must_== Some(Phase.pilot)
     }
     "keep a control's own viewers and phases" in {
       val model = small.copy(pages = small.pages.map(p =>
@@ -44,6 +44,26 @@ class ModelSpec extends Specification {
       stop.refused must_== Landing.On(Form)
       stop.shown.phases must_== Some(Phase.givenOut)
       page(Files2).controls.collect { case b: Button if b.shown.fromMenu => b.done } must_== Seq(Landing.On(Files2))
+    }
+    "keep a link of a widened page within the phases the model walks, and give a button all of its page's" in {
+      val wide = small.copy(pages = small.pages.map(p => if (p.id == Form) p.copy(phases = Phase.all.toSet) else p))
+      val form = wide.resolved.page(Form).get
+      form.controls.collect { case l: Link => l.shown.phases.get }.forall(_.subsetOf(Phase.pilot)) must beTrue
+      form.controls.find(_.id == "save").get.shown.phases must_== Some(Phase.all.toSet)
+      // walked everywhere, and both pages open everywhere: the menu's link between them is there everywhere
+      val everywhere = small.copy(walked = Phase.all.toSet, pages = small.pages.map(_.copy(phases = Phase.all.toSet)))
+      everywhere.resolved.page(Form).get.controls.collect {
+        case l: Link if l.id == "menu-files" => l.shown.phases.get
+      }.reduce(_ ++ _) must_== Phase.all.toSet
+    }
+    "keep a link of a widened page within the viewers the model walks, and give a button all of its page's" in {
+      val wide = small.copy(pages = small.pages.map(p => p.copy(viewers = p.viewers + Viewer.Root)))
+      def links(m: FlowModel, id: PageId) = m.resolved.page(id).get.controls.collect { case l: Link => l.shown.viewers.get }.distinct
+      links(wide, List) must_== Seq(Set[Viewer](Viewer.Admin))
+      links(wide, Form) must_== Seq(Set[Viewer](Viewer.Admin)) // the menu's
+      wide.resolved.page(Form).get.controls.find(_.id == "save").get.shown.viewers must_== Some(Set[Viewer](Viewer.Admin, Viewer.Root))
+      links(wide.copy(walkedBy = Viewer.all.toSet), List) must_== Seq(Set[Viewer](Viewer.Admin, Viewer.Root))
+      links(wide.copy(walkedBy = Viewer.all.toSet), Form) must_== Seq(Set[Viewer](Viewer.Admin, Viewer.Root))
     }
     "find a page by its id" in {
       resolved.page(List).map(_.name) must beSome("list")

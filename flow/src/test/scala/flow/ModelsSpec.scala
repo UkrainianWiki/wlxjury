@@ -10,10 +10,10 @@ class ModelsSpec extends Specification {
     "have no model error" in {
       Validation.errors(models.AsBuilt.model, texts) must beEmpty
     }
-    "be the pilot's 14 pages and 121 controls" in {
+    "be the pilot's 14 pages and 121 controls, and the two buttons of the phases it left out" in {
       val pages = models.AsBuilt.model.pages.filterNot(_.external)
       pages.size must_== 14
-      pages.map(_.controls.size).sum must_== 121
+      pages.map(_.controls.size).sum must_== 123
     }
   }
 

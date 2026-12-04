@@ -27,10 +27,10 @@ class ReportSpec extends Specification {
     "draw the pilot's three diagrams" in {
       FlowTool.models.map { case (name, model) => count(report(name, model), "```mermaid") } must_== Seq(3, 3)
     }
-    "say each rule's result: fourteen for the pages as built, twelve for a design" in {
+    "say each rule's result: sixteen for the pages as built, fourteen for a design" in {
       FlowTool.models.map { case (name, model) =>
         report(name, model).split("\n").count(_.matches("""\*\*[A-Z]\d .*:\*\* .*"""))
-      } must_== Seq(14, 12)
+      } must_== Seq(16, 14)
     }
     "have a section for each page of the round, with one row per control of its own" in {
       FlowTool.models.map { case (name, model) =>
@@ -45,6 +45,22 @@ class ReportSpec extends Specification {
       FlowTool.models.map { case (name, model) =>
         read(s"docs/plans/flow-model/$name.md") == report(name, model)
       } must_== Seq(true, true)
+    }
+  }
+
+  "a report's rows" should {
+    val wide = small.copy(pages = small.pages.map(p =>
+      if (p.id == List) p.copy(viewers = p.viewers + Viewer.Root, phases = Phase.all.toSet) else p))
+    val text = Report.markdown(wide, "small", Fixtures.texts, Nil, Stats.of(wide, Fixtures.texts, Nil))
+    "say who sees a control and when only where that differs from what its page gives it" in {
+      text must contain("""| Round files | → "Round files" | filter |  |""")
+      text must contain("admin, root; takes the filter")
+    }
+    "say to whom and when the round menu's button is shown" in {
+      text must contain("- the button Stop (admin; given)")
+    }
+    "say whom and which phases the links are listed for" in {
+      text must contain("are listed for admin, organizer while the round is matching, nofiles, unfinished, ready, open, stopped;")
     }
   }
 

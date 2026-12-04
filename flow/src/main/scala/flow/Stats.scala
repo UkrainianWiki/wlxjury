@@ -41,18 +41,20 @@ object Stats {
     val m    = model.resolved
     val real = m.pages.filterNot(_.external)
     val own  = real.flatMap(_.controls).filterNot(_.shown.fromMenu)
-    // as the pilot counted: the menu's links and its buttons together, once, among the links
-    val menu = model.menu.fold(0)(r => r.items.size + r.buttons.size)
+    // the round menu's links and its buttons are on each of its pages: counted once
+    val menuLinks   = model.menu.fold(0)(_.items.size)
+    val menuButtons = model.menu.toSeq.flatMap(_.buttons)
+    val buttons     = own.collect { case b: Button => b } ++ menuButtons
     def seen(c: Control, phase: Phase) = c.shown.viewers.exists(_(Viewer.Admin)) && c.shown.phases.exists(_(phase))
     val shown = real.map(p => Phase.all.map(phase => p.controls.filter(seen(_, phase)).map(_.id).distinct.size).max)
     val busiest = real(shown.indexOf(shown.max))
     Stats(
       pages = real.map(p => p.partOf.getOrElse(p.id.id)).distinct.size,
       views = real.size,
-      controls = own.size + menu,
-      links = own.count(_.isInstanceOf[Link]) + menu,
-      buttons = own.count(_.isInstanceOf[Button]),
-      actions = own.collect { case b: Button => b.action }.distinct.size,
+      controls = own.size + menuLinks + menuButtons.size,
+      links = own.count(_.isInstanceOf[Link]) + menuLinks,
+      buttons = buttons.size,
+      actions = buttons.map(_.action).distinct.size,
       originPages = real.count(_.takesOrigin),
       originLinks = own.count {
         case l: Link   => namesAnOrigin(l.carries)
@@ -110,7 +112,7 @@ object Stats {
     val counts = Seq[(String, Stats => String)](
       "Pages"                                            -> (_.pages.toString),
       "Views (a page's tabs counted each)"               -> (_.views.toString),
-      "Controls (a round menu's links counted once)"     -> (_.controls.toString),
+      "Controls (a round menu's counted once)"           -> (_.controls.toString),
       "of them links"                                    -> (_.links.toString),
       "of them buttons"                                  -> (_.buttons.toString),
       "Different actions behind the buttons"             -> (_.actions.toString),
