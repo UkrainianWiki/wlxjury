@@ -140,7 +140,7 @@ final case class Page(
     reference: Boolean = false,
     partOf: Option[String] = None,
     viewers: Set[Viewer] = Viewer.all.toSet,
-    phases: Set[Phase] = Phase.all.toSet,
+    phases: Set[Phase] = Phase.pilot,
     controls: Seq[Control] = Nil
 )
 

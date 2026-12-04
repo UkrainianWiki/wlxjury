@@ -27,7 +27,7 @@ object DesignD {
     proposed = true,
     commit = "4e8bc6da",
     note = Some("the plan's section 10"),
-    entry = Map(Viewer.Admin -> Rounds, Viewer.Organizer -> Stat),
+    entry = Map(Viewer.Admin -> Rounds, Viewer.Organizer -> Stat, Viewer.Root -> Rounds, Viewer.AdminJuror -> Rounds, Viewer.Juror -> Stat),
     next = Map(Phase.Matching -> Files, Phase.NoFiles -> Files, Phase.Unfinished -> Info, Phase.Ready -> Jurors),
     nextSkip = Set(Add),
     menu = Some(RoundMenu(

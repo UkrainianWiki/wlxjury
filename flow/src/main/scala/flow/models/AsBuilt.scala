@@ -32,7 +32,7 @@ object AsBuilt {
     title = "Round pages",
     proposed = false,
     commit = "4e8bc6da",
-    entry = Map(Viewer.Admin -> Rounds, Viewer.Organizer -> Stat),
+    entry = Map(Viewer.Admin -> Rounds, Viewer.Organizer -> Stat, Viewer.Root -> Rounds, Viewer.AdminJuror -> Rounds, Viewer.Juror -> Stat),
     next = Map(Phase.Matching -> Review, Phase.NoFiles -> Review, Phase.Unfinished -> Form, Phase.Ready -> Jurors),
     nextSkip = Set(Add, Lines),
     ignoreRoutes = Set(

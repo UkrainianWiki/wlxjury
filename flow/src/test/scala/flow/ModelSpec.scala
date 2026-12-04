@@ -12,7 +12,7 @@ class ModelSpec extends Specification {
     "give a control its page's viewers and phases when it has none of its own" in {
       val save = page(Form).controls.find(_.id == "save").get
       save.shown.viewers must_== Some(Set[Viewer](Viewer.Admin))
-      save.shown.phases must_== Some(Phase.all.toSet)
+      save.shown.phases must_== Some(Phase.pilot)
     }
     "keep a control's own viewers and phases" in {
       val model = small.copy(pages = small.pages.map(p =>
