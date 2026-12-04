@@ -3,8 +3,9 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft, 2026-12-04; for the maintainer's review before it is built. Its questions are in
-"Questions for the maintainer"; each has a recommendation, and the plan is written as if it were taken.
+**Status:** being built, part 1 first (2026-12-04). The maintainer saw the plan and its four questions with their
+recommendations and said to continue; none was changed, so the plan is built as written, and "Questions for the
+maintainer" stays open for a later change of mind.
 
 **Goal:** One page, "Jurors and voting", holds a round's jury for its whole life: the jurors and every change of
 them, the jurors per file, the files each juror gets, the rating, and what the jurors are told. Statistics becomes a
