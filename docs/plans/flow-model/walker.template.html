@@ -3,11 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Round flow walker</title>
 <style>
 /* layout: a control strip on top, the current page and its controls on the left, the path and this page's
    findings on the right, every finding below. Colours by kind of control, as on a transit map. */
 :root {
+  color-scheme: light dark;
   --paper: #f6f7f9; --card: #ffffff; --ink: #1a2230; --muted: #5b6676; --rule: #d5dae2;
   --link: #1f5fbf; --post: #a32a78; --back: #1d7a55; --warn: #9a5b00; --warn-bg: #fff4dc; --bad: #b3261e; --bad-bg: #fde9e7;
   --ok: #1d7a55; --ok-bg: #e3f4ec;
@@ -22,6 +24,7 @@
     --ok: #6fd3a5; --ok-bg: #153527;
   }
 }
+:root[data-theme="light"] { color-scheme: light; }
 :root[data-theme="dark"] {
   color-scheme: dark;
   --paper: #12161d; --card: #1b212b; --ink: #e6eaf0; --muted: #9aa5b5; --rule: #323b49;
@@ -30,7 +33,7 @@
 }
 * { box-sizing: border-box; }
 html, body { margin: 0; }
-body { background: var(--paper); color: var(--ink); font: 15px/1.45 var(--sans); padding: 16px; }
+body { background: var(--paper); color: var(--ink); font: 15px/1.45 var(--sans); padding: 16px; accent-color: var(--link); }
 h1 { font-size: 1.25rem; margin: 0; text-wrap: balance; }
 h2 { font-size: 1.05rem; margin: 0 0 8px; text-wrap: balance; }
 h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin: 14px 0 6px; font-weight: 600; }
@@ -47,6 +50,7 @@ label.check { display: flex; gap: 6px; align-items: center; padding-bottom: 6px;
 @media (max-width: 820px) { .cols { grid-template-columns: minmax(0, 1fr); } }
 .card { background: var(--card); border: 1px solid var(--rule); border-radius: 10px; padding: 14px 16px; min-width: 0; }
 .page-name { font-size: 1.35rem; font-weight: 650; margin: 0 0 2px; }
+.page-name:focus-visible { outline: 2px solid var(--link); outline-offset: 4px; border-radius: 4px; }
 .sub { color: var(--muted); font-size: .9rem; }
 .facts { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0 0; }
 .chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--rule); border-radius: 999px; padding: 1px 9px; font-size: .78rem; color: var(--muted); white-space: nowrap; }
@@ -98,7 +102,7 @@ summary .n.some { color: var(--warn); }
   </header>
 
   <div class="cols">
-    <main class="card" id="page" aria-live="polite"></main>
+    <main class="card" id="page"></main>
     <aside style="display:grid;gap:16px;min-width:0">
       <section class="card">
         <h2>Path so far</h2>
@@ -107,7 +111,7 @@ summary .n.some { color: var(--warn); }
       </section>
       <section class="card">
         <h2>Findings on this page</h2>
-        <ul class="finds" id="here"></ul>
+        <ul class="finds" id="here" role="list"></ul>
       </section>
     </aside>
   </div>
@@ -155,6 +159,7 @@ function arrive(target, via, origin, carriesFilter, becomes) {
   }
   st.trail.push({ screen: target, origin: B.origin ? origin : null, filter, via, notes });
   render();
+  $('page-name').focus();  // the clicked button is gone with the old panel: on to the new page's name
 }
 
 function follow(c, outcome) {
@@ -183,7 +188,7 @@ function control(c) {
     row.append(el('button', { type: 'button', on: () => follow(c, 'ok') }, c.text));
     const ok = c.ok === 'origin' ? 'the page that opened this one' : S(c.ok).title;
     row.append(el('span', { class: 'to' }, 'done → ' + ok));
-    row.append(el('button', { type: 'button', class: 'plain', on: () => follow(c, 'refused') }, 'refused'));
+    row.append(el('button', { type: 'button', class: 'plain', 'aria-label': c.text + ': refused', on: () => follow(c, 'refused') }, 'refused'));
   } else if (c.kind === 'back') {
     const cur = now(), target = cur.origin || defaultBack(S(cur.screen));
     row.append(el('button', { type: 'button', on: () => follow(c) }, c.generic && c.text.startsWith('Back to') ? 'Back to …' : c.text));
@@ -217,12 +222,13 @@ function jump(screen) {
   if (screen !== M.entry[st.role]) st.trail.push({ screen, origin: null, filter: st.filterSet && !!s.filter, via: 'jumped here from a finding', notes: [] });
   render();
   $('page').scrollIntoView({ block: 'start' });
+  $('page-name').focus({ preventScroll: true });
 }
 
 function render() {
   const cur = now(), s = S(cur.screen), page = $('page');
   page.replaceChildren();
-  page.append(el('p', { class: 'sub' }, s.external ? 'A page outside the round\'s own' : 'Page'), el('p', { class: 'page-name' }, s.title));
+  page.append(el('p', { class: 'sub' }, s.external ? 'A page outside the round\'s own' : 'Page'), el('h2', { class: 'page-name', id: 'page-name', tabindex: '-1' }, s.title));
   const facts = el('div', { class: 'facts' });
   if (!s.external) {
     if (s.origin) facts.append(el('span', { class: 'chip' + (cur.origin ? ' ok' : '') },
@@ -285,7 +291,7 @@ function renderAll() {
   for (const [rule, title] of Object.entries(M.rules)) {
     const fs = M.findings.filter(f => f.rule === rule);
     const d = el('details', {}, el('summary', {}, rule + ' ' + title, el('span', { class: 'n' + (fs.length ? ' some' : '') }, fs.length ? String(fs.length) : 'holds')));
-    if (fs.length) { const ul = el('ul', { class: 'finds', style: 'margin-top:8px' }); fs.forEach(f => ul.append(finding(f, true))); d.append(ul); d.open = fs.length <= 6; }
+    if (fs.length) { const ul = el('ul', { class: 'finds', role: 'list', style: 'margin-top:8px' }); fs.forEach(f => ul.append(finding(f, true))); d.append(ul); d.open = fs.length <= 6; }
     all.append(d);
   }
 }
@@ -299,7 +305,7 @@ $('role').addEventListener('change', e => { st.role = e.target.value; restart();
 $('state').addEventListener('change', e => { st.state = e.target.value; render(); });
 $('filter-set').addEventListener('change', e => { st.filterSet = e.target.checked; restart(); });
 $('restart').addEventListener('click', restart);
-$('browser-back').addEventListener('click', () => { if (st.trail.length > 1) { st.trail.pop(); render(); } });
+$('browser-back').addEventListener('click', () => { if (st.trail.length > 1) { st.trail.pop(); render(); $('page-name').focus(); } });
 renderAll();
 restart();
 </script>
