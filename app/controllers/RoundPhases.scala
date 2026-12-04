@@ -8,7 +8,8 @@ import services.jobs.Job
 
 /** A round's phase as the round pages' model names it (`flow.Phase`), from what the Rounds page already reads of
   * the round: its start block ([[RoundStartBlock.of]]), the job of its own that holds it ([[RoundJobHold]]) and
-  * whether it was left frozen ([[RoundFreezes.leftFrozen]]). It adds no rule of its own, and every round has a
+  * whether it was left frozen ([[RoundFreezes.leftFrozen]]); one frozen otherwise is frozen for a job of another
+  * round. It adds no rule of its own, and every round has a
   * phase: one in a state nobody listed falls under the last rule that fits it (given out and not open: stopped).
   * Read by specs only so far (docs/plans/2026-12-04-round-actions-core.md): no page asks for it yet.
   */
@@ -37,7 +38,9 @@ object RoundPhases {
         hold match {
           case Some(h)            => if (h.open) Phase.HeldOpen else Phase.HeldStopped
           case None if leftFrozen => Phase.LeftFrozen
-          case None               => if (round.active) Phase.Open else Phase.Stopped
+          // frozen, and a job holds each of its freezes: a job of another round that reads it
+          case None if round.freezeCount > 0 => Phase.FrozenForOther
+          case None                          => if (round.active) Phase.Open else Phase.Stopped
         }
     }
 

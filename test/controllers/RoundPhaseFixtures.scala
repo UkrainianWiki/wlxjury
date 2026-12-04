@@ -71,7 +71,7 @@ trait RoundPhaseFixtures { self: TestDb =>
   }
 
   /** A job of the round's key, never run here: queued, or ended with `status`. */
-  private def job(c: PhaseContest, r: Round, kind: String, status: Option[String], params: (String, Json.JsValueWrapper)*): Long =
+  def job(c: PhaseContest, r: Round, kind: String, status: Option[String], params: (String, Json.JsValueWrapper)*): Long =
     DB.autoCommit { implicit s =>
       val id = JobJdbc.insert(NewJob(kind, c.contest.id, Some(RoundDistributionHandler.SubjectType), r.id,
         Some(RoundDistributionHandler.dedupeKey(r.getId)), params = Json.obj(params: _*), createdBy = c.admin.id), owner = None)
@@ -98,10 +98,15 @@ trait RoundPhaseFixtures { self: TestDb =>
   private def freeze(r: Round): Unit =
     DB.localTx { implicit s => Round.lock(Seq(r.getId)); Round.freeze(Seq(r.getId)) }
 
-  /** Held by a juror's add of its own, queued: frozen by it. */
-  private def held(c: PhaseContest, r: Round): Round = {
-    job(c, r, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
+  /** Frozen by the job `id`, as its first step leaves both: the round frozen, and listed in the job's state. */
+  private def frozenBy(id: Long, r: Round): Unit = {
+    DB.autoCommit { implicit s => sql"UPDATE job SET state = ${Json.stringify(Json.obj("frozen" -> Seq(r.getId)))} WHERE id = $id".update() }
     freeze(r)
+  }
+
+  /** Held by a juror's add of its own. */
+  private def held(c: PhaseContest, r: Round): Round = {
+    frozenBy(job(c, r, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId), r)
     stored(r.getId)
   }
 
@@ -128,9 +133,22 @@ trait RoundPhaseFixtures { self: TestDb =>
     case Phase.Stopped            => stopped(c)
     case Phase.HeldOpen           => held(c, open(c))
     case Phase.HeldStopped        => held(c, stopped(c))
+    case Phase.FrozenForOther =>
+      // a next round being created reads it: that round's job lists it among those it froze
+      val r    = open(c)
+      rounds += 1
+      val next = stored(roundDao.create(Round(None, rounds, Some(s"Round $rounds"), c.id, distribution = 0, active = false,
+        distributing = true, status = Some(Round.Status.Draft), previous = Some(r.getId.toString))).getId)
+      frozenBy(job(c, next, RoundDistributionHandler.Kind, None, "roundId" -> next.getId,
+        "mode" -> RoundDistributionHandler.Mode.Distribute), r)
+      stored(r.getId)
     case Phase.LeftFrozen =>
       val r = open(c)
       freeze(r)
       stored(r.getId)
   }
+
+  /** The user as a session in `contestId` has them ([[Secured.sessionUser]]): with their memberships and series reach. */
+  def sessionOf(user: User, contestId: Long): User =
+    Secured.withSeries(User.findById(user.getId).get, Some(contestId.toString))
 }

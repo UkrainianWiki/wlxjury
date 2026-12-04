@@ -1,0 +1,144 @@
+package controllers
+
+import db.scalikejdbc._
+import flow.{Phase, RoundFacts, Viewer}
+import org.specs2.mutable.Specification
+import org.specs2.specification.{BeforeAll, BeforeEach}
+import scalikejdbc._
+import services.distribution.{RoundMembershipHandler, RoundRebalanceHandler, RoundReassign}
+
+/** Who a session's user is to a round (`flow.Viewer`), decided in the round's own contest whatever contest the
+  * session is in, and the facts `flow.RoundActions` asks for beside the round's phase. Neither adds a permission:
+  * each is read from the function the pages use today.
+  */
+class RoundViewersSpec extends Specification with TestDb with RoundPhaseFixtures with BeforeAll with BeforeEach {
+
+  sequential
+
+  override def beforeAll(): Unit = SharedTestDb.init()
+  override protected def before: Any = SharedTestDb.truncateAll()
+
+  private def viewer(c: PhaseContest, user: User, round: Round) = RoundViewers.of(sessionOf(user, c.id), round)
+  private def facts(c: PhaseContest, user: User, round: Round)  = RoundActionFacts.read(sessionOf(user, c.id), round)
+  private def member(user: User, c: PhaseContest, role: String): Unit =
+    UserContestJdbc.createMembership(user.getId, c.id, role)
+
+  "a user's viewer" should {
+    "be their role in the round's contest: root, an admin (one who judges it too), an organizer, a juror of the round" in {
+      val c = phaseContest()
+      val r = roundIn(c, Phase.Open)
+      Seq(c.root, c.admin, c.adminJuror, c.organizer, c.jurors.head).map(viewer(c, _, r)) must_==
+        Seq(Some(Viewer.Root), Some(Viewer.Admin), Some(Viewer.Admin), Some(Viewer.Organizer), Some(Viewer.Juror))
+    }
+    "be the same in every phase for those who administer it" in {
+      val c = phaseContest()
+      Phase.all.map(p => viewer(c, c.admin, roundIn(c, p))).distinct must_== Seq(Some(Viewer.Admin))
+    }
+    "be none for a juror of the contest who does not judge the round" in {
+      val c = phaseContest()
+      val r = roundIn(c, Phase.Open)
+      val third = User.create(User("third@example.com", "third@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+      viewer(c, third, r) must beNone
+    }
+    "be none for an admin, an organizer and a juror of another contest" in {
+      val c     = phaseContest()
+      val other = phaseContest("WLE", "Nepal")
+      val r     = roundIn(c, Phase.Open)
+      Seq(other.admin, other.organizer, other.jurors.head).map(u => RoundViewers.of(sessionOf(u, other.id), r)) must_==
+        Seq(None, None, None)
+    }
+    "be none for a member whose membership of the round's contest is inactive, an admin elsewhere" in {
+      val c     = phaseContest()
+      val other = phaseContest("WLE", "Nepal")
+      val r     = roundIn(c, Phase.Open)
+      member(other.admin, c, User.NO_ROLE)
+      Seq(c.id, other.id).map(session => RoundViewers.of(sessionOf(other.admin, session), r)) must_== Seq(None, None)
+    }
+    "be decided in the round's contest, whatever contest the session is in" in {
+      val c     = phaseContest()
+      val other = phaseContest("WLE", "Nepal")
+      val r     = roundIn(c, Phase.Open)
+      // an admin here who is a juror there, their session there: still this round's admin
+      member(c.admin, other, "jury")
+      val there = sessionOf(c.admin, other.id)
+      there.contestId must beSome(other.id)
+      RoundViewers.of(there, r) must beSome(Viewer.Admin: Viewer)
+      // an admin there who is a juror of this contest, not of the round: their role there gives nothing here
+      member(other.admin, c, "jury")
+      RoundViewers.of(sessionOf(other.admin, other.id), r) must beNone
+      // an organizer there who is an organizer here too, their session there: this round's organizer
+      member(other.organizer, c, "organizer")
+      RoundViewers.of(sessionOf(other.organizer, other.id), r) must beSome(Viewer.Organizer: Viewer)
+    }
+    "be none in a retired contest for its members, and root's still" in {
+      val c = phaseContest()
+      val r = roundIn(c, Phase.Stopped)
+      DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
+      Seq(c.admin, c.organizer, c.jurors.head, c.root).map(viewer(c, _, r)) must_== Seq(None, None, None, Some(Viewer.Root))
+    }
+  }
+
+  "the facts of a viewer and a round" should {
+    "be the favourable ones for an admin of a plain open round" in {
+      val c    = phaseContest()
+      val r    = roundIn(c, Phase.Open)
+      val read = facts(c, c.admin, r)
+      read.copy(hasVotes = false, reassignable = true) must_== RoundFacts()
+      read.reassignable must_== RoundReassign.reassignableJurors(r).nonEmpty
+    }
+    "say who sees only their own votes: one who judges the round while it is open, an admin, root or an organizer alike" in {
+      val c = phaseContest()
+      val r = roundIn(c, Phase.Open)
+      r.addUsers(Seq(RoundUser(r.getId, c.root.getId, "jury", active = true), RoundUser(r.getId, c.organizer.getId, "jury", active = true)))
+      Seq(c.adminJuror, c.root, c.organizer, c.admin).map(facts(c, _, r).ownVotesOnly) must_== Seq(true, true, true, false)
+    }
+    "say it no longer once the round is stopped, and still while a job holds it open" in {
+      val c = phaseContest()
+      facts(c, c.adminJuror, roundIn(c, Phase.Stopped)).ownVotesOnly must beFalse
+      facts(c, c.adminJuror, roundIn(c, Phase.HeldStopped)).ownVotesOnly must beFalse
+      facts(c, c.adminJuror, roundIn(c, Phase.HeldOpen)).ownVotesOnly must beTrue
+    }
+    "say an admin by a real row, and one by a role without reach" in {
+      val c = phaseContest()
+      val r = roundIn(c, Phase.Open)
+      facts(c, c.admin, r).realAdmin must beTrue
+      facts(c, c.organizer, r).realAdmin must beFalse
+    }
+    "say a retired contest, a round with no jurors' rows, and a job on the round's key" in {
+      val c = phaseContest()
+      val r = roundIn(c, Phase.Stopped)
+      val session = sessionOf(c.admin, c.id)
+      job(c, r, RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
+      RoundActionFacts.read(session, r).busy must beTrue
+      DB.autoCommit { implicit s =>
+        sql"DELETE FROM job".update()
+        sql"DELETE FROM round_user WHERE round_id = ${r.getId}".update()
+        sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update()
+      }
+      val read = RoundActionFacts.read(session, r)
+      // a round from before its jurors' rows still has jurors: those with votes in it (User.findRoundJurors)
+      (read.busy, read.legacy, read.contestRetired, read.hasJurors) must_== ((false, true, true, true))
+    }
+    "say a change half applied, with the refusal's key, which root may abandon" in {
+      val c = phaseContest()
+      val r = roundIn(c, Phase.Stopped)
+      job(c, r, RoundMembershipHandler.Kind, Some("failed"), "roundId" -> r.getId)
+      DB.autoCommit(implicit s => sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${RoundMembershipHandler.Kind}""".update())
+      val read = facts(c, c.root, r)
+      read.halfApplied must beSome(RoundMembershipHandler.HalfAppliedKey)
+      read.abandonable must beTrue
+      facts(c, c.root, roundIn(c, Phase.Stopped)).copy(hasVotes = false, reassignable = true) must_== RoundFacts()
+    }
+    "say what a creation that stopped needs: its jurors, whether it was to be held in review, a re-apply cancelled" in {
+      val c = phaseContest()
+      val cancelled = facts(c, c.admin, roundIn(c, Phase.CreationCancelled))
+      (cancelled.hasJurors, cancelled.reviewFirst) must_== ((false, true))
+      facts(c, c.admin, roundIn(c, Phase.Unfinished)).reapplyCancelled must beFalse
+      val r = roundIn(c, Phase.Ready)
+      job(c, r, services.distribution.RoundDistributionHandler.Kind, Some("cancelled"),
+        "mode" -> services.distribution.RoundDistributionHandler.Mode.Fill, "fromReview" -> true, "reapply" -> true)
+      facts(c, c.admin, r).reapplyCancelled must beTrue
+      facts(c, c.admin, r).hasVotes must beFalse
+    }
+  }
+}
