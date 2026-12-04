@@ -309,4 +309,5 @@ The details:
   finished meanwhile), root can **Abandon the change**: the new number stays, with the tasks as the
   job left them.
 - Organizers see the round's jurors per file on the statistics page, without **Change…**. The
-  page itself, opened by its address, shows them its figures, without the button.
+  page itself, opened by its address, lets them choose a number and then shows its figures,
+  without the button.
