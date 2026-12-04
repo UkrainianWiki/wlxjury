@@ -62,13 +62,18 @@ queued or running job holds what the button starts (read by the job's dedupe key
 `JobJdbc.activeByDedupeKey`, not from "the latest job" of the page), the page renders the button
 `disabled` with `aria-describedby` naming the reason beside it (`snippets.jobWait`), and
 `job-wait.js` polls that job and gives the button back when it has ended in any way (done, failed,
-cancelled), the form as typed; a page with no form to lose is loaded again instead (`reload`). A
-button is never enabled while its job may still run: another contest's job, which the page's users
-may not read, is not polled (`poll = false`), and its reason says to reload the page, as it does
-once a poll is refused. The POST refuses all the same (a second tab). Used by the files page's **Import files** and **Update monuments**
-and the reuse report's **Scan every contest**; the round form's wait box (`round-form-wait.js`) is
-the same for a refused save. *Why:* the refusal came after the click, as a flash on a page that had
-lost what was typed.
+cancelled), without a reload. What was typed is kept after a failed or cancelled job; after a job
+that ends done the files page is loaded again by `job-status.js`, to show the import's counts, and
+what was typed is lost (as before this rule). A page with no form to lose is loaded again by
+`job-wait.js` itself (`reload`: the reuse report). A button is never enabled while its job may
+still run: another contest's job, which the page's users may not read, is not polled
+(`poll = false`), and its reason says to reload the page, as it does once a poll is refused and
+while polls keep failing (a long outage; they are still retried). The button has
+`autocomplete="off"`, so a reload never restores a disabled state the server did not render
+(Firefox keeps a form control's). The POST refuses all the same (a second tab). Used by the files
+page's **Import files** and **Update monuments** and the reuse report's **Scan every contest**;
+the round form's wait box (`round-form-wait.js`) is the same for a refused save. *Why:* the refusal
+came after the click, as a flash on a page that had lost what was typed.
 
 ## 3. Theme modes and the design system
 

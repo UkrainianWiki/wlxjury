@@ -34,7 +34,8 @@
     <div class="d-flex flex-wrap align-items-center gap-2 mb-3" id="reuse-scan">
         <form method="post" action="@routes.ReuseReportController.scan()" data-submit-once="true">
             @csrfField()
-            <button type="submit" class="btn btn-primary" id="reuse-scan-button"@if(active.nonEmpty) { disabled aria-describedby="reuse-scan-busy"}><i class="bi bi-search" aria-hidden="true"></i> @Messages("reuse.scan")</button>
+            @* autocomplete="off": a reload never restores a disabled state the server did not render (Firefox keeps a form control's) *@
+            <button type="submit" class="btn btn-primary" id="reuse-scan-button" autocomplete="off"@if(active.nonEmpty) { disabled aria-describedby="reuse-scan-busy"}><i class="bi bi-search" aria-hidden="true"></i> @Messages("reuse.scan")</button>
         </form>
         <span class="text-body-secondary" id="reuse-scan-status">@scan match {
             case None => {@Messages("reuse.scan.none")}

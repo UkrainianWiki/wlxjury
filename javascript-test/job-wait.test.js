@@ -5,7 +5,7 @@
 
 // job-wait.js: buttons the page disabled while a background job runs (snippets/jobWait.scala.html:
 // the files page's "Import files" and "Update monuments", the reuse report's "Scan every contest").
-const { init, INTERVAL, MAX_DELAY } = require("../public/javascripts/job-wait");
+const { init, INTERVAL, MAX_DELAY, UNSURE_AFTER } = require("../public/javascripts/job-wait");
 
 /** The files page's buttons as the server renders them while the contest's import runs (`files`)
     and while its monument lists are updated (`lists`); each a status, or null for no such job. */
@@ -47,11 +47,29 @@ async function tick(ms = INTERVAL) {
     for (let i = 0; i < 5; i++) await Promise.resolve();
 }
 
-beforeEach(() => jest.useFakeTimers());
-afterEach(() => { jest.useRealTimers(); delete global.fetch; });
+// what a test's init() adds to the window (its pageshow listener), taken off again after the test:
+// a listener left behind would still hold an earlier test's buttons
+let added;
+beforeEach(() => {
+    jest.useFakeTimers();
+    added = [];
+    const add = window.addEventListener.bind(window);
+    jest.spyOn(window, "addEventListener").mockImplementation((type, listener, options) => {
+        added.push([type, listener, options]);
+        add(type, listener, options);
+    });
+});
+afterEach(() => {
+    added.forEach(([type, listener, options]) => window.removeEventListener(type, listener, options));
+    jest.restoreAllMocks();
+    jest.useRealTimers();
+    delete global.fetch;
+});
 
 describe("job-wait", () => {
 
+    // "done" too, as far as this script goes: on the files page job-status.js then loads the page
+    // again to show the import's counts, and what was typed goes with it
     test.each(["failed", "cancelled", "done"])(
         "keeps the button disabled while the job runs and gives it back when the job ends %s, the form as typed",
         async (ended) => {
@@ -163,6 +181,39 @@ describe("job-wait", () => {
         global.fetch = jest.fn(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ status: "failed" }) }));
         await tick(MAX_DELAY);
         expect(el("import-btn").disabled).toBe(false);
+    });
+
+    test("a long outage says to reload the page after a few failed polls in a row, still retrying; an answer takes it back", async () => {
+        page({ files: "running" });
+        const answers = [];
+        global.fetch = jest.fn(() => answers.length ? answers.shift()() : Promise.reject(new Error("offline")));
+        init();
+        await tick();
+        for (let i = 1; i < UNSURE_AFTER; i++) {
+            // a short failure says nothing
+            expect(unknownShown("import-busy-files")).toBe(false);
+            await tick(MAX_DELAY);
+        }
+        expect(global.fetch).toHaveBeenCalledTimes(UNSURE_AFTER);
+        expect(unknownShown("import-busy-files")).toBe(true);
+        expect(reasonShown("import-busy-files")).toBe(true);
+        expect(el("import-btn").disabled).toBe(true);
+
+        // a server error counts as the network's, and it keeps trying
+        answers.push(() => Promise.resolve({ ok: false, status: 502 }));
+        await tick(MAX_DELAY);
+        expect(global.fetch).toHaveBeenCalledTimes(UNSURE_AFTER + 1);
+        expect(unknownShown("import-busy-files")).toBe(true);
+
+        // an answer: the job still runs, the page can tell again
+        answers.push(() => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve({ status: "running" }) }));
+        await tick(MAX_DELAY);
+        expect(unknownShown("import-busy-files")).toBe(false);
+        expect(el("import-btn").disabled).toBe(true);
+
+        // the count starts again: one more failure says nothing
+        await tick();
+        expect(unknownShown("import-busy-files")).toBe(false);
     });
 
     test("a server error is tried again like a failing network, not read as the job's end", async () => {

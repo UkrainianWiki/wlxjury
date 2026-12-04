@@ -117,19 +117,22 @@
             @* A button is disabled while a job holds what it starts (ImageService.busy, by the jobs'
                dedupe keys): a second start would be refused and lose what was typed. Its reason is
                beside it and tied to it (aria-describedby); job-wait.js gives the button back when
-               the job has ended in any way, the form as typed. Another contest's job (its update
+               the job has ended in any way. After a failed or cancelled job the form is as typed;
+               after one that ends done this page is loaded again (job-status.js, above, to show
+               the import's counts), and what was typed is lost. Another contest's job (its update
                of the same monument lists) is not polled: this contest's admin may not read it
                (JobController would answer 404 and log a denial), so its reason says to reload the
-               page. The POST refuses all the same *@
+               page. autocomplete="off": a reload never restores a disabled state the server did
+               not render (Firefox keeps a form control's). The POST refuses all the same *@
             @defining(services.regions.ContestKind.monumentIdTemplate(contest).isDefined) { monuments =>
             <div>
-                <button type="submit" id="import-btn" class="btn btn-primary" name="action" value="import.files"
+                <button type="submit" id="import-btn" class="btn btn-primary" name="action" value="import.files" autocomplete="off"
                     @if(busy.importFiles.nonEmpty) {disabled aria-describedby="import-busy-files"}>
                     @Messages("import.files")
                 </button>
                 @if(monuments) {
                     <button type="submit" id="update-monuments-btn" class="btn btn-outline-secondary" name="action"
-                    value="update.monuments"
+                    value="update.monuments" autocomplete="off"
                     @if(busy.updateMonuments.nonEmpty) {disabled aria-describedby="@monumentsWhy"}>
                         @Messages("update.monuments")
                     </button>

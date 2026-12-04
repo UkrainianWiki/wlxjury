@@ -111,8 +111,9 @@ class ImportFilesPageSpec extends PlaySpecification with PlayTestDb {
         def usable(doc: Document) = {
           doc.select("#import-btn").size === 1
           val button = doc.select("#import-btn").first
+          // autocomplete off: a reload never restores a disabled state the server did not render (Firefox)
           (button.hasAttr("disabled") must beFalse) and (button.hasAttr("aria-describedby") must beFalse) and
-            (doc.select("[data-job-wait]").size === 0)
+            (button.attr("autocomplete") === "off") and (doc.select("[data-job-wait]").size === 0)
         }
 
         usable(page())

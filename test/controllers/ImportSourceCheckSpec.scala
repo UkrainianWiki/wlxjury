@@ -281,6 +281,8 @@ class ImportSourceCheckSpec extends PlaySpecification with PlayTestDb {
       val button = doc.select(s"#$id").first
       val reasons = button.attr("aria-describedby").split(" ").toSeq.filter(_.nonEmpty)
       button.hasAttr("disabled") === reasons.nonEmpty
+      // a reload never brings back a disabled state the server did not render (Firefox keeps a form's)
+      button.attr("autocomplete") === "off"
       // every reason is on the page and names the button
       reasons.foreach { reason =>
         doc.select(s"#$reason[data-job-wait]").size === 1
@@ -370,6 +372,14 @@ class ImportSourceCheckSpec extends PlaySpecification with PlayTestDb {
         jobsOf(ImageImportHandler.Kind) === 0
         jobsOf(MonumentListImportHandler.Kind) === 1
         JobJdbc.findById(listJob).map(_.status) must beSome(JobStatus.Queued)
+
+        // both running: the message names both, and still nothing is queued
+        HealthFixtures.importJob(contest, "Category:Other", ImportState(), status = JobStatus.Running)
+        val both = send(app, contest, admin, "source" -> "Category:Nepal", "action" -> "update.monuments")
+        flash(both).get("error") must beSome(contain("Already running: Updating the monument lists of") and
+          contain("Already running: Importing files from Category:Other"))
+        jobs(contest) === 1
+        jobsOf(MonumentListImportHandler.Kind) === 1
       }
     }
 

@@ -79,21 +79,26 @@ class ImageService @Inject() (
     *
     * Both or neither: when either's key is held already (an import of the contest, of either
     * mode; an update of the same monument lists, also another contest's), neither is queued, so
-    * the page never says "already running" while it started the other half. Checked before
-    * anything is queued, in the transaction that queues them. Another request that takes one
-    * of the keys between that check and the inserts is not seen by it: the unique key then
-    * refuses that half, and the other is still queued.
-    * @return the new jobs (Right), or the jobs that are running already (Left) with nothing
+    * the page never says "already running" while it started the other half. Both are queued in
+    * one transaction, and the unique active key decides ([[JobScheduler.enqueue]]): a refused
+    * one rolls the transaction back, so the half that was inserted goes, whenever the other's key
+    * was taken (a duplicate key fails its statement only, so the second insert still answers).
+    * @return the new jobs (Right), or every job that is running already (Left) with nothing
     *         started; none without a monument id template
     */
   def updateMonuments(contest: ContestJury, source: String, createdBy: Option[Long] = None): Seq[Either[Job, Job]] =
     ContestKind.monumentIdTemplate(contest).toSeq.flatMap { template =>
       val params = ImportParams(contest.getId, Mode.MonumentIds, source, monumentIdTemplate = Some(template))
-      val created = DB.localTx { implicit session =>
-        val both = monumentLists.newJob(contest, createdBy).toSeq :+ imageImport.newJob(params, createdBy)
-        val running = both.flatMap(_.dedupeKey).flatMap(JobJdbc.activeByDedupeKey(_))
-        if (running.nonEmpty) running.map(Left(_)) else both.map(jobs.enqueue)
-      }
+      val created: Seq[Either[Job, Job]] =
+        try DB.localTx { implicit session =>
+          val queued = (monumentLists.newJob(contest, createdBy).toSeq :+ imageImport.newJob(params, createdBy))
+            .map(jobs.enqueue)
+          val running = queued.collect { case Left(job) => job }
+          if (running.nonEmpty) throw new ImageService.AlreadyRunning(running)
+          queued
+        } catch {
+          case refused: ImageService.AlreadyRunning => refused.running.map(Left(_))
+        }
       created.foreach(_.foreach(j => jobs.started(j.id)))
       created
     }
@@ -125,6 +130,11 @@ class ImageService @Inject() (
 }
 
 object ImageService {
+
+  /** [[ImageService.updateMonuments]] found these jobs running: thrown inside its transaction to
+    * roll back what it had queued, and caught around it.
+    */
+  private final class AlreadyRunning(val running: Seq[Job]) extends RuntimeException with scala.util.control.NoStackTrace
 
   /** What holds the files page's buttons ([[ImageService.busy]]): `files`, the contest's import
     * (of either mode: adding files, or setting their monument ids), which holds "Import files" and

@@ -6,19 +6,27 @@
 // JobController.status: a script request, which never switches the session's contest).
 //
 // When the job ends in any way (done, failed, cancelled) its reason goes and its buttons are
-// enabled again, the form as typed (no reload); a button two jobs hold comes back when both have
-// ended. A page with data-reload (one with no form to lose, whose content the job changes) is
-// loaded again instead. Unlike the round form's Save, whose refusal shows the form again as
-// entered, a refused start here loses what was typed, so a button is never given back while its
-// job may still run: a job that can't be read (signed out, gone) keeps it disabled, the element
-// says to reload the page, and polling stops; one the server knows the user can't read (another
-// contest's: no data-src, the same text shown from the start) is never asked; a failing network
-// or server is tried again, slower, up to 30 s apart, for as long as the page is open.
+// enabled again, without a reload; a button two jobs hold comes back when both have ended. So
+// after a failed or cancelled job the form is as typed. After a job that ends done the files page
+// is loaded again all the same, by job-status.js, to show the import's counts, and what was typed
+// goes with it: that is the job list's doing (the same job, polled by both scripts), not this
+// script's. A page with data-reload (the reuse report: no form to lose, its content the job's) is
+// loaded again by this script, whatever the job's end.
+//
+// Unlike the round form's Save, whose refusal shows the form again as entered, a refused start
+// here loses what was typed, so a button is never given back while its job may still run: a job
+// that can't be read (signed out, gone) keeps it disabled, the element says to reload the page,
+// and polling stops; one the server knows the user can't read (another contest's: no data-src,
+// the same text shown from the start) is never asked. A failing network or server is tried
+// again, slower, up to 30 s apart, for as long as the page is open; after UNSURE_AFTER failed
+// polls in a row the element says to reload the page too, until a poll is answered again.
 (function () {
   'use strict';
 
   var INTERVAL = 3000;
   var MAX_DELAY = 30000;
+  // failed polls in a row (about 20 s) before the page says it can't tell
+  var UNSURE_AFTER = 3;
 
   function active(status) {
     return status === 'queued' || status === 'running';
@@ -63,6 +71,12 @@
 
     function poll(w) {
       var errors = 0;
+      var unknown = w.el.querySelector('[data-job-wait-unknown]');
+
+      // "this page can't tell: reload it", beside the reason
+      function unsure(shown) {
+        if (unknown) unknown.hidden = !shown;
+      }
 
       function update() {
         fetch(w.el.getAttribute('data-src'),
@@ -75,12 +89,12 @@
           .then(function (p) {
             if (p.unreadable) {
               // still held: said, with what to do, and no more polls
-              var unknown = w.el.querySelector('[data-job-wait-unknown]');
-              if (unknown) unknown.hidden = false;
+              unsure(true);
               return;
             }
             if (typeof p.status !== 'string') throw new Error('job status missing');
             errors = 0;
+            unsure(false);
             w.el.setAttribute('data-status', p.status);
             if (active(p.status)) setTimeout(update, INTERVAL);
             else if (w.el.getAttribute('data-reload') === 'true') reload();
@@ -88,6 +102,8 @@
           })
           .catch(function () {
             errors += 1;
+            // a long outage: said, and still tried
+            if (errors >= UNSURE_AFTER) unsure(true);
             setTimeout(update, Math.min(INTERVAL * Math.pow(2, errors), MAX_DELAY));
           });
       }
@@ -105,7 +121,7 @@
 
   if (typeof module !== 'undefined') {
     // Jest (javascript-test/job-wait.test.js): init on its own document
-    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY };
+    module.exports = { init: init, INTERVAL: INTERVAL, MAX_DELAY: MAX_DELAY, UNSURE_AFTER: UNSURE_AFTER };
   } else if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', init);
   } else {
