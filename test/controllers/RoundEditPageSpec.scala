@@ -11,7 +11,7 @@ import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 /** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
   * (docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): no Jurors panel, and no fragment of the jurors' table.
   */
-class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
+class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
   sequential
 
@@ -724,6 +724,29 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
         (sections(page) === Seq(1, org.intracer.wmua.Criterion.MaxPerRound, 1, 1, 1, 1)) and
           (status(saved) === SEE_OTHER) and (flash(saved).get("error") must beNone) and
           (roundDao.findById(round.getId).flatMap(_.name) must beSome("Rated, renamed"))
+      }
+    }
+  }
+
+  "the round form's line to the texts on Jurors and voting" should {
+    "be on a given-out round's form only: not on a new round's, one being set up or one being created, which keep their own" in {
+      testDbApp { implicit app =>
+        val c = phaseContest()
+        def form(round: Option[Round]) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          get(s"/admin/rounds/edit?${round.fold("")(r => s"id=${r.getId}&")}contestId=${c.id}", c.admin)).get))
+        val line = "#round-form-jurors-texts, #round-form-texts-link"
+        val fields = "#round-form [name=directions], #round-form [name=coordinatorNote], #round-form [name=deadline]"
+        val shown = for (phase <- flow.Phase.all) yield {
+          val d = form(Some(roundIn(c, phase)))
+          (phase.id, d.select(line).size, d.select(fields).size)
+        }
+        val added = form(None)
+        // given out (open, stopped, held, frozen): the line, no fields; set up, and distributing from review (the
+        // fixture's: still in review, its Distribute queued): neither (the jurors form, step 3); a creation that failed,
+        // was cancelled or didn't finish: the fields, as before, no line
+        (shown.filter(_._2 > 0).map(_._1).toSet === (flow.Phase.givenOut ++ flow.Phase.held).map(_.id)) and
+          (shown.filter(_._3 > 0).map(_._1).toSet === (flow.Phase.creating - flow.Phase.Distributing).map(_.id)) and
+          (added.select(line).size === 0) and (added.select(fields).size === 0)
       }
     }
   }

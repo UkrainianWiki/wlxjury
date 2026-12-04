@@ -94,6 +94,9 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
     "answer its admin and root with each phase's content: no section before the round is given out, the step's form while it is ready, the six sections after" in {
       testDbApp { app =>
         val c = phaseContest()
+        // the step's own submit keeps its action's name; the links to the page say "Next: jurors and voting"
+        val distribute = app.injector.instanceOf[play.api.i18n.MessagesApi]
+          .preferred(Seq(play.api.i18n.Lang("en")))("round.review.distribute")
         val seen = for {
           phase  <- Phase.all
           round   = roundIn(c, phase)
@@ -117,7 +120,10 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
             Option.when(phase == Phase.NoFiles && d.getElementById("round-jurors-no-files") == null)("no no-files line"),
             Option.when(phase == Phase.Unfinished && d.getElementById("round-jurors-reapply-unfinished") == null)("no re-apply line"),
             Option.when(Phase.creating(phase) && phase != Phase.Distributing && d.getElementById("round-jurors-state") == null)("no state"),
-            Option.when(!givenOut && d.getElementById("round-texts-save") != null)("the texts' form before given out")
+            Option.when(!givenOut && d.getElementById("round-texts-save") != null)("the texts' form before given out"),
+            Option.when(Set[Phase](Phase.Ready, Phase.NoFiles, Phase.Unfinished)(phase) &&
+                d.select("#round-jurors-form button[type=submit]").asScala.map(_.text).toSeq != Seq(distribute))(
+              s"the step's submit ${d.select("#round-jurors-form button[type=submit]").asScala.map(_.text)}, not $distribute")
           ).flatten
           (phase.id, viewer.email) -> wrong
         }
@@ -194,13 +200,33 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val codes = (status(saved), status(savedStopped))
         val entry = entries(c, open).find(_.kind == ContestChangeJdbc.RoundChanged)
         val changed = entry.flatMap(e => (e.detail \ "changed").asOpt[JsObject]).getOrElse(JsObject.empty)
+        val stoppedEntry = entries(c, stopped).find(_.kind == ContestChangeJdbc.RoundChanged)
+        val stoppedChanged = stoppedEntry.flatMap(e => (e.detail \ "changed").asOpt[JsObject]).getOrElse(JsObject.empty)
         val back = get(app, Some(c.admin), jurorsPath(open), flash = flash(saved).data.toSeq)
         val d = doc(back)
+        // the statistics show the entry as they showed a change made on the round form
+        val statResult = get(app, Some(c.organizer), s"/roundstat/${open.getId}")
+        val stat = doc(statResult)
         (codes === ((SEE_OTHER, SEE_OTHER))) and
           (redirectLocation(saved) must beSome(s"/admin/rounds/${open.getId}/jurors#round-jurors-texts")) and
           (stored(open) === ((Some("Look at the photo,\nnot the monument."), Some("From the lists."), Some(LocalDate.of(2026, 12, 15))))) and
           (entry.map(_.actorId) must beSome(c.admin.getId)) and
           (changed.keys.toSet === Set("directions", "coordinatorNote", "deadline")) and
+          // each text's old and new values
+          ((changed \ "directions" \ "from").toOption.map(_.toString) must beSome("null")) and
+          ((changed \ "directions" \ "to").as[String] === "Look at the photo,\nnot the monument.") and
+          ((changed \ "coordinatorNote" \ "from").toOption.map(_.toString) must beSome("null")) and
+          ((changed \ "coordinatorNote" \ "to").as[String] === "From the lists.") and
+          ((changed \ "deadline" \ "from").toOption.map(_.toString) must beSome("null")) and
+          ((changed \ "deadline" \ "to").as[String] === "2026-12-15") and
+          (status(statResult) === OK) and
+          (stat.select(".round-change-item[data-field=deadline]").text must contain("Deadline: — → 2026-12-15")) and
+          // the stopped round's: its own message and entry (root's), only what changed
+          (flash(savedStopped).get("success") must beSome(contain("saved"))) and
+          (redirectLocation(savedStopped) must beSome(s"/admin/rounds/${stopped.getId}/jurors#round-jurors-texts")) and
+          (stoppedEntry.map(_.actorId) must beSome(c.root.getId)) and
+          (stoppedChanged.keys.toSet === Set("directions", "deadline")) and
+          ((stoppedChanged \ "deadline" \ "to").as[String] === "2027-01-31") and
           (text(d, "flash-success") must contain("saved")) and
           (d.getElementById("directions").text === "Look at the photo,\nnot the monument.") and
           (d.getElementById("deadline").attr("value") === "2026-12-15") and
