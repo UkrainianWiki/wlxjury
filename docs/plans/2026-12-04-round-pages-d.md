@@ -62,7 +62,7 @@ matching files again" and root's "Abandon the change", both models have two more
 | The jurors form (setup step 3) | Jurors and voting, for the round's whole life | unchanged |
 | Add juror, Reassign, Jurors per file | sections of Jurors and voting: the choice, its preview in place, the confirm button | redirect to the tab |
 | Edit source and filters… | the File rules tab's source and filters section of a round given out, its button "Preview the change" | redirects to the tab |
-| The preview of a file change | stays a page; Back to File rules | unchanged |
+| The preview of a file change | stays a page; Back to the tab that opened it (File rules or Matching files), else File rules | unchanged |
 
 The 13 actions keep their POST routes and their services; what changes is where each lands afterwards.
 
