@@ -323,7 +323,8 @@ rename it if the release slips to a later month). Releasing:
 1. the release commit sets `version := "26.11"` and folds the changelog fragments
    (`python3 scripts/changelog-fragments.py fold`, then the Unreleased lines move under the
    release's heading, §7.3): a PR to master, squash-merged, then the tag on
-   that commit (a hotfix release: on its `release/<version>` branch, §7.2; up to 26.11.14 each
+   that commit, pushed before the deploy: the build's help links open the guide at it
+   (a hotfix release: on its `release/<version>` branch, §7.2; up to 26.11.14 each
    release commit was on its own `release/<version>` branch);
 2. build with `-Dwlxjury.buildId=26.11` (the ID becomes `26.11-<commit>`, the ZIP
    `wlxjury-26.11.zip`; [deployment.md](../deployment.md), "Build and rehearse");

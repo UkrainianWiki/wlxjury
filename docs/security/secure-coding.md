@@ -649,7 +649,11 @@ not done in S6).
 
 **Exceptions.** `MonumentListSource` uses `contest.listsHost` (root-set configuration). The OAuth
 providers (`services.oauth`) call `oauth.google.issuer` (its discovery document's endpoints and
-keys) and `oauth.wikimedia.baseUrl` only, with `oauth.connectTimeout`/`readTimeout`.
+keys) and `oauth.wikimedia.baseUrl` only, with `oauth.connectTimeout`/`readTimeout`. The release
+tool's `deploy` asks `release_tag_url` (root's `deployment.json`; default GitHub's page of the user
+guide at the release's tag, `none` turns it off) once: only a version of numbers and dots goes into
+the address, 10 seconds at most, no redirects followed, nothing else sent, and no answer ever stops
+a deployment (`scripts/deployment/test_release_script.py`, the tag tests).
 
 ## 18. Limits
 

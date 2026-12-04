@@ -47,7 +47,8 @@ class ImageController @Inject() (
         Ok(
           views.html
             .contest_images(filledForm, contest, user, sourceImageNum, dbImagesNum, importJobs(contestId),
-              identityWarning = ContestHealth.sourceWarning(contest, contest.images.getOrElse("")))
+              identityWarning = ContestHealth.sourceWarning(contest, contest.images.getOrElse("")),
+              busy = imageService.busy(contest))
         )
       }
     }
@@ -93,6 +94,10 @@ class ImageController @Inject() (
     * nothing: the import needs Commons anyway (the maintainer's decision of 2026-11-18), so the
     * admin tries again later or adds `Category:` themselves. A prefixed source and a pasted list
     * are read as before, without a check. On the blocking pool: the check waits for Commons.
+    *
+    * While a job holds what a button starts ([[ImageService.busy]]) the page shows that button
+    * disabled with its reason; a send all the same (a second tab, a page left open) is refused
+    * here as before, with what is running, and starts nothing.
     */
   def importImages(contestId: Long): EssentialAction =
     withAuthOn(blocking)(contestPermission(User.ADMIN_ROLES, Some(contestId), derived = true)) { user => implicit request =>
@@ -100,7 +105,7 @@ class ImageController @Inject() (
         // the typed source's identity warning (DG10): shown again with the form, never a refusal
         def page(form: Form[(String, String, String)], check: Option[ImageController.SourceCheck] = None) =
           views.html.contest_images(form, contest, user, 0, ImageJdbc.countByContest(contest), importJobs(contestId),
-            check, form("source").value.flatMap(ContestHealth.sourceWarning(contest, _)))
+            check, form("source").value.flatMap(ContestHealth.sourceWarning(contest, _)), busy = imageService.busy(contest))
         importImagesForm
           .bindFromRequest()
           .fold(
@@ -246,7 +251,8 @@ class ImageController @Inject() (
         ImageController.checkedPeriod(bound) match {
           case Left(refused) =>
             BadRequest(views.html.contest_images(importImagesForm.fill((contest.images.getOrElse(""), "", "")), contest,
-              user, 0, ImageJdbc.countByContest(contest), importJobs(contestId), periodForm = Some(refused)))
+              user, 0, ImageJdbc.countByContest(contest), importJobs(contestId), periodForm = Some(refused),
+              busy = imageService.busy(contest)))
           case Right((first, last, zone)) =>
             val changed = ContestJuryJdbc.setUploadPeriod(contestId, first, last, zone)
             // ids only, never a name (secure coding §13)

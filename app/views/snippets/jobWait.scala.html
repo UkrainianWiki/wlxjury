@@ -1,0 +1,16 @@
+@(job: services.jobs.Job, id: String, buttons: Seq[String], reason: String, reload: Boolean = false, poll: Boolean = true)(implicit messages: Messages)
+@* Why buttons of the page are disabled: `job` is queued or running and holds what they start (its
+   dedupe key). The page renders those buttons `disabled` with `aria-describedby="@id"` (several
+   ids when several jobs hold one), so the reason is tied to them; public/javascripts/job-wait.js,
+   which the page loads, polls the job (JobController.status) and, when it has ended in any way,
+   hides the reason and enables the buttons, without a reload (the files page is loaded again all
+   the same when its job ends done: job-status.js). `reload`: the page is loaded again instead (a
+   page with no form to lose, whose content the job changes). The buttons carry autocomplete="off". `poll`: false for a job
+   the page's users may not read (another contest's): it is not asked for, and the reason says
+   from the start to reload the page, as it does once a poll is refused (signed out meanwhile). Without
+   scripts the buttons stay disabled until the page is loaded again. *@
+<div class="form-text" id="@id" role="status" data-job-wait@if(poll) { data-src="@routes.JobController.status(job.id)"}
+     data-status="@job.status" data-buttons="@buttons.mkString(" ")"@if(reload) { data-reload="true"}>
+    <span data-job-wait-reason>@reason</span>
+    <span data-job-wait-unknown@if(poll) { hidden}>@Messages("job.wait.unknown")</span>
+</div>

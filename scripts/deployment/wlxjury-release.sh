@@ -49,6 +49,12 @@
 # (docs/deployment.md, "Retention"). If only that prune fails, reopen exits 3:
 # traffic is open and the operation complete; run prune again once fixed.
 #
+# deploy asks GitHub once, before anything changes, whether the release's version is a tag
+# there: the build's help icons open the user guide at that tag, and find nothing until it is
+# pushed. It only warns (the tag is missing, or the answer could not be had) and goes on: a
+# deployment never depends on GitHub. release_tag_url in deployment.json is the address asked,
+# with {version} for the version ("none": don't ask).
+#
 # Run as root inside tmux. Reads the deployment.json and runtime.env that
 # wlxjury-deploy uses, and shares its lock, so the two never run at once.
 # Needs bash, coreutils, util-linux, curl, unzip, python3 (JSON only) and the
@@ -141,6 +147,10 @@ IMAGE_CACHE=${IMAGE_CACHE:-/var/www/jury-images}
 # The account the service runs as, which must own the cache.
 SERVICE_USER=$(json "$config" service_user)
 SERVICE_USER=${SERVICE_USER:-wlxjury}
+# Where a release's tag shows on GitHub: the user guide as the build's help links open it (the
+# app's views.Guide: the repository, /blob/<version>/docs/user/<page>). "none": not asked.
+TAG_URL=$(json "$config" release_tag_url)
+TAG_URL=${TAG_URL:-'https://github.com/UkrainianWiki/wlxjury/blob/{version}/docs/user/admin-guide.md'}
 
 env_value() {  # One fully double-quoted value per line, as wlxjury-deploy writes them.
   sed -n "s/^$1=\"\\(.*\\)\"\$/\\1/p" "$RUNTIME/runtime.env"
@@ -180,6 +190,34 @@ check_endpoint() {
   local port
   port=$(admin -e 'SELECT @@port') || die "cannot reach MariaDB at $DB_HOST with db-admin.cnf"
   [ "$port" = "$DB_PORT" ] || die "db-admin.cnf reaches MariaDB on port $port, but the app uses $DB_HOST"
+}
+
+check_tag() {  # check_tag VERSION: sets tag_warning and tag_reminder, empty when the tag is there or none is expected
+  local version=$1 url code
+  tag_warning=''
+  tag_reminder=''
+  [ "$TAG_URL" != none ] || return 0
+  # Only a release has a tag (numbers and dots, as views.Guide reads it): a snapshot's help links
+  # open the default branch. The pattern also keeps anything else out of the address.
+  [[ $version =~ ^[0-9]+(\.[0-9]+)+$ ]] || return 0
+  url=${TAG_URL//'{version}'/$version}
+  # One request, redirects not followed, ten seconds at most: a warning either way, never a stop.
+  code=$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "$url" 2>/dev/null) || code=000
+  case $code in
+    200) ;;
+    404)
+      tag_warning="the tag $version is not on GitHub ($url answers 404): this release's help icons open"
+      tag_warning+=" the user guide at that tag, and find nothing until it is pushed (on the release commit:"
+      tag_warning+=" git tag -a $version -m 'Release $version', then git push origin $version). The deployment goes on."
+      tag_reminder="Not done yet: the tag $version is not on GitHub; the help icons' links need it (see the warning above)."
+      ;;
+    *)
+      if [ "$code" = 000 ]; then code='no answer'; else code="HTTP $code"; fi
+      tag_warning="could not check that the tag $version is on GitHub ($url: $code): this release's help icons"
+      tag_warning+=" open the user guide at that tag. Check it by hand. The deployment goes on."
+      tag_reminder="Not checked: the tag $version on GitHub, which the help icons' links need (see the warning above)."
+      ;;
+  esac
 }
 
 check_jobs() {  # check_jobs yes|no: queued or running background jobs refuse the deployment, or (yes) go to $active_jobs
@@ -427,6 +465,7 @@ unpacked_from() {  # unpacked_from DIR SHA256: the release folder DIR was unpack
 
 deploy() {
   local zip=$1 sha=${2,,} backup=$3 allow_jobs=$4 top manifest build want have release previous unit sum size free
+  local tag_warning='' tag_reminder=''  # Set by check_tag; read after the outage has started, so never unset.
   local replace kept
   local -a entries active=() config_files
   # The hash comes with the build, by another channel than the ZIP. A prefix is checked against the
@@ -487,6 +526,10 @@ deploy() {
     replace=yes
   fi
 
+  # Before the checks of the database, not after: the wait for GitHub (ten seconds at most) must
+  # not come between them and the start of the outage. A manifest without a version (an older
+  # ZIP) or one that can't be read gives '', which is no release's version: nothing is asked.
+  check_tag "$(json "$manifest" version || true)"
   check_endpoint
   [ "$(sql 'SELECT COUNT(*) FROM flyway_schema_history WHERE success = 0')" = 0 ] || die "the database has a failed migration"
   have=$(schema)
@@ -543,6 +586,7 @@ deploy() {
          "running ones go back to the queue and continue after the restart:" >&2
     echo "$active_jobs" >&2
   fi
+  if [ -n "$tag_warning" ]; then echo "wlxjury-release: warning: $tag_warning" >&2; fi
   mark started
 
   enable_maintenance
@@ -565,6 +609,7 @@ deploy() {
   # Short, and the one command to run next last: nothing to copy after it by mistake.
   # status --verbose has the named forms and how to back out.
   if [ "$backup" = yes ]; then backup='backup taken'; else backup='backup skipped'; fi
+  if [ -n "$tag_reminder" ]; then echo "$tag_reminder"; fi
   echo "$build is ready under maintenance (schema $want, $backup)."
   echo "Smoke-test http://127.0.0.1:$PORT/ locally, then reopen:"
   echo "  sudo wlxjury-release reopen"
