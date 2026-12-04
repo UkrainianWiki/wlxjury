@@ -71,8 +71,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/AccountJoinController.scala" -> (3, "account joins: preview, start, mayManage"),
     "app/controllers/DuplicateAccountsController.scala" -> (2, "duplicates: report, keep separate"),
     "app/controllers/AddFromContestController.scala" -> (2, "add people from another contest"),
-    "app/controllers/RoundActionFacts.scala" -> (1, "the fact \"administers by a real row\" that flow.RoundActions asks " +
-      "for about a change of a round's files (RoundFacts.realAdmin); it grants nothing, and only specs read it so far")
+    "app/controllers/RoundActionFacts.scala" -> (1, "the fact \"administers by a real row or account reach\" that " +
+      "flow.RoundActions asks for about a change of a round's files (RoundFacts.realAdmin); the adapter grants nothing")
   )
 
   /** The files where `.isRoot` or `is_root` may stay: actor checks, the root flag itself, display. */

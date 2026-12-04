@@ -501,7 +501,7 @@ says which (the favourable default: in review, as a round set up in steps is).
   the session is in (`RoundViewersSpec`).
 - **The facts** (`controllers.RoundActionFacts`): each from the function the pages use. Two notes: a round from
   before its jurors' rows still "has jurors" (those with votes in it), as the round form counts them; "has votes"
-  is a row of `vote`, which a round given out always has. A guard spec lists every reader of
+  is a row of `vote` or `vote_aside`, which a round given out always has. A guard spec lists every reader of
   `Secured.realAdminOf`; the adapter is listed there as one more, with its reason.
 - **The fixtures** (`RoundPhaseFixtures`): `phaseContest()` and `roundIn(contest, phase)` for the fourteen
   phases. A held round is as a job's first step leaves it: frozen, and listed in the job's state (without that the
@@ -532,6 +532,20 @@ says which (the favourable default: in review, as a round set up in steps is).
 - **Still a reading, held by no spec:** the facts no fixture has (a list round whose creation's fill failed; a
   retired contest's refusals; a round with no jurors' rows) are examples of the module's spec only, and of
   `RoundViewersSpec` for the reading of the fact; `matching` as a creation's first fill (part A's known gap).
+- **The review of part B** (one fresh reviewer, read against the application) found no critical issue and five
+  important ones, all in the tests, fixed in one pass: a series admin's case for the viewer (they are an admin
+  here only for the user as an action that opts in to derived roles sees them, which the adapters' descriptions
+  now say); a juror of the round whose membership stopped being a juror's, and a paused one; the pause compared
+  with the application's `setJurorActive`, not restated; both big specs fail when they compare nothing; the round
+  "being given out" made as the review's Distribute leaves it (in review, with its jurors), which showed the
+  image cache's rule wrong for it (part A, "After part B's review"). Smaller points not acted on: the facts
+  adapter's cost for a list of rounds (a batch form before the Rounds row); its `session` reaches only some of its
+  reads; the phase adapter gives the start block the round's latest job of any kind, as `RoundStartBlock.of(round)`
+  does, where the Rounds page gives it the latest distribution job (they differ only for a round being created
+  with a newer job of another kind on its key, refused today); no spec checks that every key `RoundActions` can
+  refuse with is a message; the add page's finding says "nothing to do" where the POST does add the juror; some
+  comparisons of the parity spec restate a private rule of the application (the conflicts' outcome to its message,
+  the form's "setting up", the apply's linked round).
 - **Not done here:** the phase list was to be checked against the maintainer's local copy of production before
   this merges (which states rounds really are in); that is the maintainer's to run.
 

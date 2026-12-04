@@ -12,6 +12,12 @@ import services.jobs.{JobJdbc, NewJob}
 /** A contest with an account of each kind and a round in each phase (`flow.Phase`), made as the specs of the
   * round's states make them: for specs that hold what a round page offers to `flow.RoundActions`. For a spec with
   * the test database, its tables truncated before each example.
+  *
+  * What the rounds are not: a job here is a row, never run, so a round "being matched" has its files already
+  * (a re-apply queued), and a round whose creation failed, was cancelled or did not finish has no file, no juror
+  * and no vote row (a distribution that failed half-way leaves some). The admin who judges the rounds given out has
+  * a row among their jurors and no files. A spec of a page whose content is the jury or the files of such a round
+  * makes its own.
   */
 trait RoundPhaseFixtures { self: TestDb =>
 
@@ -123,8 +129,11 @@ trait RoundPhaseFixtures { self: TestDb =>
       job(c, r, RoundDistributionHandler.Kind, Some("failed"), Reapply: _*)
       stored(r.getId)
     case Phase.Distributing =>
-      val r = creating(c, Round.Status.Draft, None)
-      job(c, r, RoundDistributionHandler.Kind, None, "roundId" -> r.getId, "mode" -> RoundDistributionHandler.Mode.Distribute)
+      // the review's Distribute, queued: the round still in review, its jurors chosen, no file given out yet
+      val r = inReview(c)
+      r.addUsers(c.jurors.map(j => RoundUser(r.getId, j.getId, "jury", active = true)))
+      job(c, r, RoundDistributionHandler.Kind, None, "roundId" -> r.getId, "mode" -> RoundDistributionHandler.Mode.Distribute,
+        "completingCreation" -> true)
       stored(r.getId)
     case Phase.CreationFailed     => creating(c, Round.Status.Draft, Some("failed"))
     case Phase.CreationCancelled  => creating(c, Round.Status.Cancelled, Some("cancelled"))

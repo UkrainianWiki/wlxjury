@@ -48,12 +48,16 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
     }
   }
 
-  /** Where the module's answer for `action` is not `application`'s, over `of` (default: a contest made now). */
-  private def differences(action: String, of: Seq[Case] = cases())(application: Case => Availability): Seq[String] =
-    of.flatMap { c =>
-      val said = application(c)
-      Option.when(c.answers(action) != said)(s"${c.phase.id}, ${c.account}: $action is ${c.answers(action)}, the application says $said")
-    }
+  /** Where the module's answer for `action` is not `application`'s, over `of` (default: a contest made now). An
+    * action the application offers in no case is a difference too: the comparison would hold for a spec that set
+    * nothing up.
+    */
+  private def differences(action: String, of: Seq[Case] = cases())(application: Case => Availability): Seq[String] = {
+    val said = of.map(c => c -> application(c))
+    said.collect { case (c, a) if c.answers(action) != a =>
+      s"${c.phase.id}, ${c.account}: $action is ${c.answers(action)}, the application says $a"
+    } ++ Option.when(!said.exists(_._2 == Offered))(s"$action: the application offers it in no case")
+  }
 
   /** For those who administer the round; hidden from the others. */
   private def acting(c: Case)(answer: => Availability): Availability = if (c.administers) answer else Hidden
@@ -61,6 +65,17 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
   "RoundActions" should {
     "agree with the fixtures on each round's phase" in {
       cases().filter(_.account == "admin").map(c => RoundPhases.read(c.round)) must_== Phase.all
+    }
+
+    "compare for the viewers meant: each account's in every phase, a juror's where the round has its jurors" in {
+      val all = cases()
+      def viewers(account: String) = all.filter(_.account == account).map(_.viewer).distinct
+      Seq("root", "admin", "admin who judges it", "organizer").map(viewers) must_==
+        Seq(Seq(Some(Viewer.Root)), Seq(Some(Viewer.Admin)), Seq(Some(Viewer.Admin)), Seq(Some(Viewer.Organizer)))
+      all.filter(c => c.account == "juror" && c.viewer.contains(Viewer.Juror)).map(_.phase).toSet must_==
+        Phase.givenOut ++ Phase.held + Phase.Distributing
+      all.filter(c => c.account == "admin who judges it" && c.facts.ownVotesOnly).map(_.phase).toSet must_==
+        Set[Phase](Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
     }
 
     "say of adding a juror what its page says (RoundRebalanceService.preview) and its link (addOffered)" in {
@@ -140,9 +155,12 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       differences("round-find-again")(c => acting(c)(if (RoundStartBlock.mayFindFilesAgain(c.round)) Offered else Hidden)) must beEmpty
     }
 
-    "say of a juror's pause what the jurors' table shows and the POST answers (setJurorActive)" in {
+    "say of a juror's pause what the POST answers (setJurorActive), where the jurors' table has the button" in {
       differences("round-juror-pause") { c =>
-        acting(c)(if (c.round.distributing) Hidden else if (c.keyActive) Refused("round.juror.busy") else Offered)
+        // the table has no Pause/Resume for a round being created (roundStatTable: `round.distributing`); else the
+        // POST's answer, asked with the juror's state as it is: nothing changes
+        def refused = !RoundRebalanceService.setJurorActive(c.round.getId, c.c.jurors.head.getId, active = true)
+        acting(c)(if (c.round.distributing) Hidden else if (refused) Refused("round.juror.busy") else Offered)
       } must beEmpty
     }
 

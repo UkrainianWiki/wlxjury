@@ -9,6 +9,13 @@ import flow.Viewer
   * its contest who judges it ([[User.isRoundJuror]]). None: nobody to the round. It adds no permission and removes
   * none: each line is the function the pages use today. Read by specs only so far
   * (docs/plans/2026-12-04-round-actions-core.md): no page asks for it yet.
+  *
+  * `sessionUser` is the user as the calling action sees them: the one a [[Secured]] builder passes to the action's
+  * body. A series admin has their derived role only in an action that opts in (`derived = true`, as the round
+  * pages do: [[Secured.withDerivedRoles]]); given the session's user as stored, they are nobody here.
+  *
+  * A juror: with a row among the round's jurors, active or paused, or votes in it, in any phase. That is wider than
+  * "may open the round" (the galleries' rule, `Round.activeRounds`): nothing is offered to a juror by it.
   */
 object RoundViewers {
 

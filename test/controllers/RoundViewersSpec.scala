@@ -6,6 +6,7 @@ import org.specs2.mutable.Specification
 import org.specs2.specification.{BeforeAll, BeforeEach}
 import scalikejdbc._
 import services.distribution.{RoundMembershipHandler, RoundRebalanceHandler, RoundReassign}
+import services.series.{ContestSeries, SeriesAdmins}
 
 /** Who a session's user is to a round (`flow.Viewer`), decided in the round's own contest whatever contest the
   * session is in, and the facts `flow.RoundActions` asks for beside the round's phase. Neither adds a permission:
@@ -70,6 +71,44 @@ class RoundViewersSpec extends Specification with TestDb with RoundPhaseFixtures
       member(other.organizer, c, "organizer")
       RoundViewers.of(sessionOf(other.organizer, other.id), r) must beSome(Viewer.Organizer: Viewer)
     }
+    "be none for a juror of the round whose membership of its contest is no longer a juror's, and a paused juror's still" in {
+      val c = phaseContest()
+      val r = roundIn(c, Phase.Open)
+      val Seq(first, second) = c.jurors
+      DB.autoCommit { implicit s =>
+        sql"UPDATE user_contest SET role = ${User.NO_ROLE} WHERE user_id = ${first.getId} AND contest_id = ${c.id}".update()
+        sql"UPDATE round_user SET active = FALSE WHERE round_id = ${r.getId} AND user_id = ${second.getId}".update()
+      }
+      viewer(c, first, r) must beNone
+      // paused on the round: still its juror to the model (what a paused juror may open is the galleries' rule)
+      viewer(c, second, r) must beSome(Viewer.Juror: Viewer)
+    }
+    "be a series admin's only as an action that opts in to derived roles sees them, and nothing outside the grant's reach" in {
+      val c     = phaseContest()
+      val other = phaseContest("WLE", "Nepal")
+      val r     = roundIn(c, Phase.Open)
+      def series(project: String, country: String, of: PhaseContest) = {
+        val id = ContestSeries.createSeriesTx(s"$project in $country", Some(project.toLowerCase), Some(country), None, c.root.getId).toOption.get
+        ContestSeries.setSeries(of.id, Some(id), c.root.getId, None) must beRight
+        id
+      }
+      def seriesAdmin(email: String, of: PhaseContest, seriesId: Long) = {
+        val u = User.create(User(email, email, None, Set("organizer"), Some("hash"), of.contest.id))
+        SeriesAdmins.grant(c.root, seriesId, u.getId, None, None) must beRight
+        UserContestJdbc.delete(u.getId, of.id)
+        u
+      }
+      val here  = seriesAdmin("series.here@example.com", c, series("WLM", "Ukraine", c))
+      val there = seriesAdmin("series.there@example.com", other, series("WLE", "Nepal", other))
+      val raw   = sessionOf(here, c.id)
+      // the session's user as it is: no real role; as the round pages' actions see it (derived = true): an admin
+      RoundViewers.of(raw, r) must beNone
+      RoundViewers.of(Secured.withDerivedRoles(raw), r) must beSome(Viewer.Admin: Viewer)
+      RoundActionFacts.read(Secured.withDerivedRoles(raw), r).realAdmin must_== Secured.realAdminOf(raw, Some(c.id))
+      // a grant of another series reaches nothing here, opted in or not
+      Seq(sessionOf(there, other.id), Secured.withDerivedRoles(sessionOf(there, other.id))).map(RoundViewers.of(_, r)) must_==
+        Seq(None, None)
+    }
     "be none in a retired contest for its members, and root's still" in {
       val c = phaseContest()
       val r = roundIn(c, Phase.Stopped)
@@ -83,7 +122,7 @@ class RoundViewersSpec extends Specification with TestDb with RoundPhaseFixtures
       val c    = phaseContest()
       val r    = roundIn(c, Phase.Open)
       val read = facts(c, c.admin, r)
-      read.copy(hasVotes = false, reassignable = true) must_== RoundFacts()
+      read.copy(hasVotes = false, reassignable = true) must_== RoundFacts(inReview = false)
       read.reassignable must_== RoundReassign.reassignableJurors(r).nonEmpty
     }
     "say who sees only their own votes: one who judges the round while it is open, an admin, root or an organizer alike" in {
@@ -97,6 +136,11 @@ class RoundViewersSpec extends Specification with TestDb with RoundPhaseFixtures
       facts(c, c.adminJuror, roundIn(c, Phase.Stopped)).ownVotesOnly must beFalse
       facts(c, c.adminJuror, roundIn(c, Phase.HeldStopped)).ownVotesOnly must beFalse
       facts(c, c.adminJuror, roundIn(c, Phase.HeldOpen)).ownVotesOnly must beTrue
+    }
+    "say a round held in review, also while a job matches its files or gives them out" in {
+      val c = phaseContest()
+      Seq(Phase.Ready, Phase.Matching, Phase.Distributing, Phase.CreationFailed, Phase.Open)
+        .map(p => facts(c, c.admin, roundIn(c, p)).inReview) must_== Seq(true, true, true, false, false)
     }
     "say an admin by a real row, and one by a role without reach" in {
       val c = phaseContest()
@@ -127,7 +171,7 @@ class RoundViewersSpec extends Specification with TestDb with RoundPhaseFixtures
       val read = facts(c, c.root, r)
       read.halfApplied must beSome(RoundMembershipHandler.HalfAppliedKey)
       read.abandonable must beTrue
-      facts(c, c.root, roundIn(c, Phase.Stopped)).copy(hasVotes = false, reassignable = true) must_== RoundFacts()
+      facts(c, c.root, roundIn(c, Phase.Stopped)).copy(hasVotes = false, reassignable = true) must_== RoundFacts(inReview = false)
     }
     "say what a creation that stopped needs: its jurors, whether it was to be held in review, a re-apply cancelled" in {
       val c = phaseContest()

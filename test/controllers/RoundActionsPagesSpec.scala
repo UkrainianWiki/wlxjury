@@ -63,7 +63,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val c = phaseContest()
         val candidate = User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
         val accounts = Seq(Viewer.Root -> c.root, Viewer.Admin -> c.admin, Viewer.Organizer -> c.organizer, Viewer.Juror -> c.jurors.head)
-        val differences = for {
+        val seen = for {
           phase <- Phase.all
           round = roundIn(c, phase)
           id    = round.getId
@@ -93,12 +93,20 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (page, (url, forms)) <- pages
           doc = get(app, account.email, url)
           form <- forms
-          shown = has(doc, form)
-          listed = shownTo(page, form.button, viewer, phase)
-          if shown != listed
-        } yield s"${page.id}/${form.button}, ${phase.id}, ${viewer.id}: the page ${if (shown) "shows" else "does not show"} it, " +
-          s"the model ${if (listed) "lists" else "does not list"} it"
-        differences must beEmpty
+        } yield (page, form.button, phase, viewer, doc.isDefined, has(doc, form), shownTo(page, form.button, viewer, phase))
+        val differences = seen.collect { case (page, button, phase, viewer, _, shown, listed) if shown != listed =>
+          s"${page.id}/$button, ${phase.id}, ${viewer.id}: the page ${if (shown) "shows" else "does not show"} it, " +
+            s"the model ${if (listed) "lists" else "does not list"} it"
+        }
+        def opened(viewer: Viewer) = seen.collect { case (page, _, _, `viewer`, true, _, _) => page.id }.toSet
+        val buttons = seen.map(_._2).toSet
+        // not by seeing nothing: every button's form is found somewhere, and each account opens what it may
+        (differences must beEmpty) and
+          (buttons -- seen.collect { case (_, button, _, Viewer.Admin, _, true, _) => button } must_== Set("round-release-freeze")) and
+          (buttons -- seen.collect { case (_, button, _, Viewer.Root, _, true, _) => button } must beEmpty) and
+          (opened(Viewer.Admin) must_== opened(Viewer.Root)) and
+          (opened(Viewer.Organizer) must_== Set("stat", "conflicts", "quorum")) and
+          (opened(Viewer.Juror) must beEmpty)
       }
     }
   }

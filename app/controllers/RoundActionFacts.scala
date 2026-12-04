@@ -8,8 +8,13 @@ import services.distribution._
 import services.jobs.JobJdbc
 
 /** What `flow.RoundActions` asks for beside a round's phase and the viewer (`flow.RoundFacts`), each read from the
-  * function the pages and the POSTs use today; plain reads. Read by specs only so far
+  * function the pages and the POSTs use today; plain reads, each on its own connection (the `session` reaches only
+  * some of them: not for a decision under the round's lock as it is). Read by specs only so far
   * (docs/plans/2026-12-04-round-actions-core.md): no page asks for it yet.
+  *
+  * `sessionUser`: as for [[RoundViewers.of]], the user as the calling action sees them. It answers for anybody and
+  * checks nothing: call it for a user [[RoundViewers.of]] gives a viewer. About twenty queries for a round: for one
+  * round's page, not for each row of a list.
   */
 object RoundActionFacts {
 
@@ -32,7 +37,8 @@ object RoundActionFacts {
       // may see its organizer info, and does not see the other jurors' votes: judges it while it is open (the
       // conflict-of-interest rule, read where the jurors per file read it)
       ownVotesOnly = user.canViewOrgInfo(round) && !RoundQuorumController.mayPreview(sessionUser, round),
-      failedListCreation = RoundService.failedListCreation(round)
+      failedListCreation = RoundService.failedListCreation(round),
+      inReview = round.inReview
     )
   }
 }
