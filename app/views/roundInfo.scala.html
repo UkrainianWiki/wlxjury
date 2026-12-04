@@ -61,13 +61,20 @@
 @* the rating's link on a distributed round: the type if it can change, else the file score or the worst mark if either
    can (a rated round); else nothing in the group changes now: the type's reason (plan Q8) *@
 @* a round being set up: the rating and the texts for the jurors are its jurors form's (step 3; the setup steps plan
-   D1, D2), linked once it may distribute; before that no link (the rating's lock, if any, says why) *@
-@aboutAction = {@if(info.administers) {@if(edit.settingUp) {@for(url <- info.jurorsFormUrl("directions_field")) {@editLink("about", url)}} else {@editLink("about", info.formUrl("directions_field"))}}}
+   D1, D2), linked once it may distribute; before that no link (the rating's lock, if any, says why). A round given out:
+   its texts on "Jurors and voting", at their section (docs/plans/2026-12-04-jurors-and-voting.md, part 1); its rating
+   on the round form *@
+@aboutAction = {@if(info.administers) {@if(edit.settingUp) {@for(url <- info.jurorsFormUrl("directions_field")) {@editLink("about", url)}} else {@editLink("about", info.jurorsPageUrl("round-jurors-texts").getOrElse(info.formUrl("directions_field")))}}}
 @ratingAction = {@if(info.administers) {@if(edit.settingUp) {@info.jurorsFormUrl("voteType_field") match {
     case Some(url) => {@editLink("rating", url)}
     case None => {@if(!edit.rates.editable) {@reason("rating", edit.rates)}}
-}} else {@if(edit.rates.editable) {@editLink("rating", info.formUrl("voteType_field", Some("rating")))} else {@if(round.isRated && edit.scoreRule.editable) {@editLink("rating", info.formUrl("averageRule_field", Some("rating")))} else {@if(round.isRated && edit.worstMark.editable) {@editLink("rating", info.formUrl("worstMark_field", Some("rating")))} else {@reason("rating", edit.rates)}}}}}}
-@jurorsAction = {@if(info.administers) {@if(round.inReview) {@editLink("jurors", filter.addTo(routes.RoundReviewController.jurors(round.getId).url))} else {@if(info.addJuror) {<a id="round-info-jurors-add" href="@fromInfo(routes.RoundJurorsController.addPage(round.getId, None).url)"><i class="bi bi-person-plus" aria-hidden="true"></i> @Messages("round.juror.add")</a>@snippets.helpLink("add-juror")} else {@for(r <- info.addJurorRefusal) {@reason("jurors", SettingLock.Locked(r.key, r.args))}}}}}
+}} else {@RoundInfoRows.ratingEditField(round, edit) match {
+    case Some(field) => {@editLink("rating", info.formUrl(field, Some("rating")))}
+    case None => {@reason("rating", edit.rates)}
+}}}}
+@* the jury: on its jurors form while held for review, on "Jurors and voting" once given out (who is added, paused or
+   given files, and why not now, said there) *@
+@jurorsAction = {@if(info.administers) {@if(round.inReview) {@editLink("jurors", filter.addTo(routes.RoundReviewController.jurors(round.getId).url))} else {@for(url <- info.jurorsPageUrl("round-jurors-jurors")) {@editLink("jurors", url)}}}}
 
 @main("round.info", user, user.getId, Some(round), info.rounds, gallery = false,
     roundFilter = Some(controllers.RoundsFilterBar(filter, infoUrl, visible, info.lineage, tabs = true)), stickyBar = true) {
@@ -108,6 +115,10 @@
         }
         @for(text <- req.flash.get("success")) {
             <div class="alert alert-info" role="status" id="flash-success">@text</div>
+        }
+        @* done, with a warning: the round form's texts for the jurors of a round given out, not changed there *@
+        @for(text <- req.flash.get(controllers.RoundController.WarningFlash)) {
+            <div class="alert alert-warning" role="status" id="flash-warning">@text</div>
         }
         <p class="text-body-secondary small" id="round-info-intro">@Messages(if (info.administers) "round.info.intro.edit" else "round.info.intro")</p>
 
@@ -172,15 +183,16 @@
             }
         }
 
-        @* the jurors: chosen on the jurors form while the round is held for review; then "Add juror…", and the jurors per
-           file by "Change…" (for those who see the other jurors' votes: organizers get its figures only, as on the
-           statistics), or why not *@
+        @* the jurors: chosen on the jurors form while the round is held for review; once given out, on "Jurors and voting"
+           (its Edit), and the jurors per file by "Change…" there, at its section, for those who administer the round and
+           see the other jurors' votes; else why not (an admin who is a juror of the open round). Organizers read the
+           figures, as on the statistics *@
         @group("jurors", jurorsAction) {
             @row("jurors", Messages("jurors"), Some("round-jurors")) {<span id="round-info-jurors-count">@info.jurors</span> · <a id="round-info-jurors-stat" href="@filter.addTo(routes.RoundController.roundStat(round.getId).url)">@Messages("statistics")</a>}
             @for(f <- RoundInfoRows.Jurors) {
                 @f match {
                     case "distribution" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@edit.jurorsPerFile match {
-                        case SettingLock.Elsewhere(_) => { — <a id="round-info-quorum-link" href="@fromInfo(routes.RoundQuorumController.page(round.getId, None).url)">@Messages("round.quorum.change")<span class="visually-hidden">: @views.RoundChangeText.label("distribution")</span></a>}
+                        case SettingLock.Elsewhere(_) => {@for(url <- info.jurorsPageUrl("round-jurors-per-file") if info.administers) { — <a id="round-info-quorum-link" href="@url">@Messages("round.quorum.change")<span class="visually-hidden">: @views.RoundChangeText.label("distribution")</span></a>}}
                         case lock => {@if(info.administers && !round.inReview) {@note("distribution", lock.text, locked = true)}}
                     }} }
                     case _ => { @setting(f) {@RoundInfoRows.text(f, info, snap)} }

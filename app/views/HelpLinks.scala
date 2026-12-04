@@ -81,6 +81,9 @@ object HelpLinks {
     "reassign-juror"       -> HelpTopic("round-jurors.md", "a-reassign-juror"),
     "jurors-per-file"      -> HelpTopic("round-jurors.md", "a-jurors-per-file"),
     "pause-juror"          -> HelpTopic("round-jurors.md", "a-pause-juror"),
+    // "Jurors and voting" of a round given out, and its Files for each juror line
+    "jurors-and-voting"    -> HelpTopic("round-jurors.md", "a-jurors-and-voting"),
+    "files-for-each-juror" -> HelpTopic("round-jurors.md", "a-files-for-each-juror"),
     "criteria-catalogue"   -> HelpTopic("scoring.md", "a-criteria-catalogue"),
     "disqualify"           -> field("conflicts.md", "a-disqualify", "coi.requalify.reason"),
     // admins: people

@@ -80,11 +80,11 @@ class JobControlsReturnSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val fill = failedJob(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, r, """{"mode": "fill"}""")
         val formUrl = s"/admin/rounds/edit?id=$r&contestId=$contestId"
-        // a refused save: an invalid deadline
-        val refused = post(app, "/admin/rounds/save", "id" -> r.toString, "number" -> round.number.toString,
+        // a refused save: an invalid number (a distributed round's form ignores the texts for its jurors, which are on
+        // Jurors and voting, so an invalid deadline no longer refuses it)
+        val refused = post(app, "/admin/rounds/save", "id" -> r.toString, "number" -> "not a number",
           "name" -> "Open", "contest" -> contestId.toString, "roles" -> "jury", "distribution" -> "0",
-          "rates" -> round.rates.id.toString, "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all",
-          "detailsShown" -> "true", "deadline" -> "not a date")
+          "rates" -> round.rates.id.toString, "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all")
         val doc = Jsoup.parse(contentAsString(refused))
         val opened = Jsoup.parse(contentAsString(get(app, formUrl)))
         val (back, backStatus) = cancelled(app, fill, returnTos(doc, fill).last)

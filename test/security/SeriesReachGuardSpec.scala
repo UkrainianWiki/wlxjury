@@ -28,12 +28,14 @@ class SeriesReachGuardSpec extends Specification {
 
   /** Each action that opts in to derived roles, by file: the count of `derived = true`. */
   private val DerivedOptIns: Map[String, (Int, String)] = Map(
-    "app/controllers/RoundController.scala" -> (12, "rounds: list, create, edit, start, stop, statistics, round set, cut preview; " +
-      "Find the matching files again (saveRound's reinstating path, as the round form)"),
+    "app/controllers/RoundController.scala" -> (11, "rounds: list, create, edit, start, stop, statistics, round set, cut preview; " +
+      "Find the matching files again (saveRound's reinstating path, as the round form); the round form's jurors' table " +
+      "fragment went with its Jurors panel (\"Jurors and voting\" shows the table)"),
     "app/controllers/RoundJurorsController.scala" -> (4, "a round's jurors"),
     "app/controllers/RoundQuorumController.scala" -> (2, "a round's jurors per file: the preview (organizers read " +
       "only) and its POST (Secured.administersRound decides)"),
-    "app/controllers/RoundReviewController.scala" -> (5, "round review"),
+    "app/controllers/RoundReviewController.scala" -> (6, "round review; \"Jurors and voting\" and its texts' save " +
+      "(Secured.administersRound decides)"),
     "app/controllers/RoundSourceController.scala" -> (3, "browse a round's file list, download its line report and " +
       "the round's entries (R6a), each with round review visibility"),
     "app/controllers/RoundSourcePreviewController.scala" -> (4, "a distributed round's source preview: form, POST and " +
@@ -246,9 +248,10 @@ class SeriesReachGuardSpec extends Specification {
     */
   private val AggregateVoteReaders: Seq[(String, Set[String], String)] = Seq(
     ("""\b(getRoundStat|RoundService\.roundStat)\(""",
-      Set("app/services/RoundService.scala", "app/controllers/RoundController.scala", "app/graphql/RoundQueries.scala"),
-      "each juror's tallies and the totals by vote: the round's stat table only (the edit page's panel and the " +
-        "statistics), which hides other jurors' columns and the totals from a juror of the open round (roundStatTable); " +
+      Set("app/services/RoundService.scala", "app/controllers/RoundController.scala", "app/graphql/RoundQueries.scala",
+        "app/controllers/RoundJurorsPage.scala"),
+      "each juror's tallies and the totals by vote: the round's stat table only (the " +
+        "statistics and \"Jurors and voting\"), which hides other jurors' columns and the totals from a juror of the open round (roundStatTable); " +
         "GraphQL's roundStat (RoundQueries), which hides the same behind GalleryService.othersVotesVisible"),
     // a member import of the reader, after which a plain `roundStat(` call names it (CodeRabbit on #182): only
     // RoundService's class, which imports its companion's members

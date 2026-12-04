@@ -3,11 +3,11 @@
 @* A round being set up (#186, controllers.RoundNextStep): jurors can't see it yet, and what to do
    next, on its Edit page and its review page. For its admins (`mayAct`) the three actions: "Edit
    round N" (the form, from the review page, which re-applies the filters while
-   in review), "Check the files" (the review page's list), "Distribute to jurors" (the jurors form,
-   where they are chosen and the round distributed): the main action once the matching has
-   finished, else disabled with its reason. Organizers see the line only. On Edit round, the round's
+   in review), "Check the files" (the review page's list), "Next: jurors and voting" (the jurors form,
+   where they are chosen and the round distributed by its own "Distribute to jurors"): the main action once the
+   matching has finished, else the same words disabled with its reason. Organizers see the line only. On Edit round, the round's
    current setup step first ("Setting up – step 2 of 3: check files"), under the step bar, and of the actions
-   "Distribute to jurors" only (round flow plan D2: no link from the form to itself, and one link to the review page,
+   "Next: jurors and voting" only (round flow plan D2: no link from the form to itself, and one link to the review page,
    the step bar's). The form's link carries the review page as its way back (controllers.RoundOrigin); the jurors
    form's, the Rounds page's filter (`filter`, the form's). *@
 @roundId = @{ step.round.getId }
@@ -24,9 +24,9 @@
             <a class="btn btn-outline-secondary" id="round-next-files" href="#round-review-tabs">@Messages("round.next.files")</a>
         }
         @if(step.distributeAllowed) {
-            <a class="btn btn-primary round-next-distribute" id="@if(onReviewPage) {round-review-distribute-link} else {round-next-distribute}" href="@filter.addTo(routes.RoundReviewController.jurors(roundId).url)">@Messages("round.review.distribute")</a>
+            <a class="btn btn-primary round-next-distribute" id="@if(onReviewPage) {round-review-distribute-link} else {round-next-distribute}" href="@filter.addTo(routes.RoundReviewController.jurors(roundId).url)">@Messages("round.next.jurors")</a>
         } else {
-            <button type="button" class="btn btn-outline-primary round-next-distribute" id="round-next-distribute" disabled aria-describedby="round-next-distribute-reason">@Messages("round.review.distribute")</button>
+            <button type="button" class="btn btn-outline-primary round-next-distribute" id="round-next-distribute" disabled aria-describedby="round-next-distribute-reason">@Messages("round.next.jurors")</button>
             @for(reason <- step.state.reasonKey) {
                 <span class="form-text mt-0" id="round-next-distribute-reason">@Messages(reason)</span>
             }

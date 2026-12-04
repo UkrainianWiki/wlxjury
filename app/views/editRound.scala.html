@@ -30,9 +30,13 @@
    or one a re-apply takes. Its form is step 1, "Which files": the name, the track, the source, the filters, the upload
    dates, the conflicts and extra files, all that decides its files. Not on it: the texts for the jurors (directions,
    coordinator note, deadline), the rating (vote type, file score, worst mark, criteria), the jurors and the jurors per
-   file (the jurors form, step 3), the step-3 box with its Distribute, "Distribute new files" and its top-up, the Jurors
-   panel and the local image cache (a distributed round's). A save keeps the stored values of what it doesn't post (the
-   *Shown fields absent; the vote type posted hidden as stored) *@
+   file (the jurors form, step 3), the step-3 box with its Distribute, "Distribute new files" and its top-up and the
+   local image cache (a distributed round's). A save keeps the stored values of what it doesn't post (the *Shown fields
+   absent; the vote type posted hidden as stored) *@
+@* given out (RoundEditState.givenOut): its jurors and the texts for them (directions, coordinator note, deadline) are
+   on "Jurors and voting" (docs/plans/2026-12-04-jurors-and-voting.md, part 1): no Jurors panel, and a line linking the
+   texts' section where they were; its save leaves them as stored (RoundController.saveRound) *@
+@givenOut = @{ edit.givenOut }
 @setup = @{ edit.settingUp }
 @* where its jobs' Retry and Cancel return (views.ReturnTo): a refused save is rendered by POST /admin/rounds/save, so
    the form's GET URL (state.resolveUrl), else the Rounds page *@
@@ -85,8 +89,8 @@
    is never its own origin *@
 @back = @{ controllers.RoundOrigin.back(req).without(controllers.RoundOrigin.Form) }
 @roundsFilter = @{ back.filter }
-@* a link from the form to another of the round's pages (jurors per file, Add juror, Conflicts, the source edit):
-   its way back is the form, with the filter *@
+@* a link from the form to another of the round's pages (Conflicts, the source edit; jurors per file's is
+   round/edit/quorumChange's): its way back is the form, with the filter *@
 @fromForm(url: String) = @{ controllers.RoundOrigin.link(url, controllers.RoundOrigin.Form, roundsFilter) }
 @* the section a link of the Round info page opens (controllers.RoundInfo.formUrl): `files` the filters, `rating` the
    criteria; its fragment scrolls to it *@
@@ -188,10 +192,6 @@
             @flash.get("error").map { err =>
                 <div class="alert alert-danger">@err</div>
             }
-            @* a juror paused or resumed in the Jurors panel with a warning (RoundController.setRoundUser, DG10) *@
-            @for(text <- flash.get(controllers.RoundController.WarningFlash)) {
-                <div class="alert alert-warning" role="status" id="flash-warning">@text</div>
-            }
 
             @* refused to wait for another round's job (Q7): its live progress, outside the form *@
             @for(w <- state.waitFor) {
@@ -219,7 +219,7 @@
                 <div class="alert alert-info" role="status" id="round-draft-restored" hidden>@Messages("round.form.draft.restored")</div>
                 @round.edit.errorSummary(editRoundForm, controllers.RoundFormErrors.Shown(rounds = rounds.nonEmpty,
                     regions = regions.nonEmpty, nominations = specialNominations.nonEmpty, unrated = unratedRound,
-                    setup = setup),
+                    setup = setup, givenOut = givenOut),
                     state.summaryHeading)
 
                 <fieldset>
@@ -334,15 +334,6 @@
                         </div>
                         }
 
-                        @if(!setup) {
-                            @snippets.collapsible("jurors", "headingJurors", "collapseJurors", helpTopic = Some("round-jurors")) {
-                                @* loaded when the panel is opened (round-form.js) *@
-                                @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption)) {
-                                    <div id="round-stat-table" data-src="@fromForm(routes.RoundController.roundStatTable(rid).url)" data-error="@messages("round.stat.table.failed")">…</div>
-                                }
-                            }
-                        }
-
                     @defining(jurorsMapping.bind(editRoundForm.data).getOrElse(Nil).size) { numJurors =>
                         @* the jurors per file are the jurors form's for a new round; locked here, with "Change…" to
                            their own page on a running or stopped round (F33 of the workflow review; an admin who is a
@@ -365,9 +356,25 @@
                         }
                         @* the round's directions for jurors, its coordinator note and its informational deadline
                            (V119, round editing parity plan R2), with the jurors as on the jurors form (the setup steps
-                           plan D7), saved directly with the form also while its jurors vote (Round.setDetails); while
-                           the round is being set up, on its jurors form (step 3, D2) *@
-                        @round.edit.detailsFields(editRoundForm)
+                           plan D7): while the round is being set up, on its jurors form (step 3, D2); given out, on
+                           "Jurors and voting", where its jurors are, linked here in their place (no origin: that page
+                           has no Back); else (its creation failed, was cancelled or didn't finish) here, saved with the
+                           form (Round.setDetails) *@
+                        @if(givenOut) {
+                            @for(rid <- editRoundForm("id").value.flatMap(_.toLongOption)) {
+                            <div class="row mb-3">
+                                <div class="@implicitLayout.horizontal.fold("")(_.offsetFieldCol)">
+                                    @* the page's name as the link, inside the sentence where the language puts it (its
+                                       `{0}` kept as it is, then the sentence split there) *@
+                                    @defining(Messages("round.form.texts.elsewhere", "{0}").split("\\{0\\}", 2)) { parts =>
+                                    <p class="form-text mb-0" id="round-form-jurors-texts">@parts.head<a id="round-form-texts-link" href="@{roundsFilter.addTo(routes.RoundReviewController.jurors(rid).url) + "#round-jurors-texts"}">@Messages("round.tab.jurors")</a>@parts.lift(1)</p>
+                                    }
+                                </div>
+                            </div>
+                            }
+                        } else {
+                            @round.edit.detailsFields(editRoundForm)
+                        }
                         }
 
                         @if(setup) {

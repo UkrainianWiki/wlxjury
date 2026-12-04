@@ -233,16 +233,19 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
 
   "a distributed round's form" should {
 
-    "be the full form, with its texts, rating, jurors per file, new files and image cache, and no step bar (D4)" in {
+    "be the full form, with its rating, jurors per file, new files and image cache, and no step bar (D4); its texts and jurors on Jurors and voting" in {
       testDbApp { app =>
         val contest = setUp()
         val open = distributed(contest)
         val form = page(app, "admin@example.com", contest, formPath(contest, Some(open)))
-        (Seq("textarea[name=directions]", "textarea[name=coordinatorNote]", "input[name=deadline]",
-          "input[type=hidden][name=detailsShown]", "select[name=averageRule]",
+        (Seq("select[name=averageRule]",
           // jurors per file on a distributed round: the number and Change… (RoundQuorumController)
-          "input[type=hidden][name=distribution]", "#round-quorum-form-link", "[name=newImages]", "#round-cache-status", "#round-stat-table").filter(s => form.select(s).isEmpty) must beEmpty) and
-          absent(form, Seq("#round-setup-steps", "#round-setup-again", "#round-next-step"))
+          "input[type=hidden][name=distribution]", "#round-quorum-form-link", "[name=newImages]", "#round-cache-status",
+          // the texts for its jurors: a line linking their section on Jurors and voting (part 1 of
+          // docs/plans/2026-12-04-jurors-and-voting.md)
+          s"#round-form-jurors-texts a[href='/admin/rounds/${open.getId}/jurors#round-jurors-texts']").filter(s => form.select(s).isEmpty) must beEmpty) and
+          absent(form, Seq("#round-setup-steps", "#round-setup-again", "#round-next-step", "[name=directions]",
+            "[name=coordinatorNote]", "[name=deadline]", "[name=detailsShown]", "#round-stat-table", "#headingJurors"))
       }
     }
   }
@@ -374,7 +377,8 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
           (info.select("#round-info-files-edit").attr("href") must startWith("/admin/rounds/edit")) and
           // its files still being found: the jurors form can't distribute yet, no link to it
           (busy.select("#round-info-about-edit, #round-info-rating-edit").size === 0) and
-          (openInfo.select("#round-info-about-edit").attr("href") must (startWith("/admin/rounds/edit") and endWith("#directions_field")))
+          // given out: its texts on Jurors and voting, at their section
+          (openInfo.select("#round-info-about-edit").attr("href") === jurorsPath(open) + "#round-jurors-texts")
       }
     }
   }

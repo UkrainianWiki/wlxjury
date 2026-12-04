@@ -176,8 +176,10 @@ POST        /admin/rounds/:id/conflicts/requalify                               
 GET         /admin/rounds/:id/review                                                @controllers.RoundReviewController.review(id: Long, status: String ?= "in", page: Int ?= 1, region: String ?= "all", country: Option[String] ?= None)
 GET         /admin/rounds/:id/review/regions                                        @controllers.RoundReviewController.regions(id: Long, status: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
 GET         /admin/rounds/:id/review/file/:pageId                                   @controllers.RoundReviewController.file(id: Long, pageId: Long, status: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
-# a round's jurors form (2026-11-16, superseding D4): its jurors and file distribution, posted to Distribute
+# "Jurors and voting": a round's jury page; while it is held in review, its jurors form (2026-11-16, superseding D4),
+# posted to Distribute; once given out, its texts for the jurors posted to their own save
 GET         /admin/rounds/:id/jurors                                                @controllers.RoundReviewController.jurors(id: Long, waited: Int ?= 0)
+POST        /admin/rounds/:id/jurors/texts                                          @controllers.RoundReviewController.saveTexts(id: Long)
 POST        /admin/rounds/:id/distribute                                            @controllers.RoundReviewController.distribute(id: Long)
 # a distributed round's source and filters previewed (R2b, round_source_preview jobs): the form and its POST by the
 # round's contest's admins (a real row or account reach) and root; the preview for them and its organizers (read only).
@@ -244,7 +246,6 @@ GET         /roundstat                                                          
 # `distributed`: the distribute job that has just opened the round (its review page's job status goes here when it
 # ends): a notice of the files given out, shown only for a done distribute of this round
 GET         /roundstat/:round                                                       @controllers.RoundController.roundStat(round: Long, distributed: Option[Long] ?= None)
-GET         /roundstat/:round/table                                                 @controllers.RoundController.roundStatTable(round: Long)
 GET         /roundstat/:round/counts                                                @controllers.RoundController.roundStatCounts(round: Long)
 
 GET         /monuments                                                              controllers.MonumentController.list(id: Option[String] ?= None)

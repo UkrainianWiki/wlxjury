@@ -11,7 +11,7 @@ import services.jobs.Job
   * whether it was left frozen ([[RoundFreezes.leftFrozen]]); one frozen otherwise is frozen for a job of another
   * round. It adds no rule of its own, and every round has a
   * phase: one in a state nobody listed falls under the last rule that fits it (given out and not open: stopped).
-  * Read by specs only so far (docs/plans/2026-12-04-round-actions-core.md): no page asks for it yet.
+  * Read by "Jurors and voting" ([[RoundJurorsPage]]) and by specs (docs/plans/2026-12-04-round-actions-core.md).
   */
 object RoundPhases {
 

@@ -1,0 +1,29 @@
+@(page: controllers.RoundJurorsPage, filter: controllers.RoundsFilter)(implicit messages: Messages)
+@* "Jurors and voting", its Rating, read only in part 1 of the plan (docs/plans/2026-12-04-jurors-and-voting.md): the
+   vote type and highest rate, the file score rule, the worst mark and the criteria, as Round info's Rating group shows
+   them (views.RoundInfoRows: which rows apply, their values as the change log has them), each with the round form's
+   own lock (controllers.RoundEditState) where it can't change; and one link to the round form's field where something
+   can still change there (RoundInfoRows.ratingEditField), whose Cancel and Save come back here
+   (controllers.RoundOrigin.Jurors). No form: the rating's editing moves here in part 3. *@
+@round = @{ page.round }
+@edit = @{ page.edit }
+@fromJurors(url: String) = @{ controllers.RoundOrigin.link(url, controllers.RoundOrigin.Jurors, filter) }
+@note(field: String, lock: controllers.SettingLock, locked: Boolean) = {@if(!lock.editable) {<div class="form-text mt-0@if(locked) { wlx-locked-reason}" id="round-jurors-@field-note">@if(locked) {<i class="bi bi-lock-fill" aria-hidden="true"></i> }@lock.text</div>}}
+<section class="mb-4" id="round-jurors-rating">
+    <div class="d-flex flex-wrap align-items-baseline column-gap-3 border-bottom mb-2">
+        <h2 class="h5 mb-1" id="round-jurors-rating-heading">@Messages("round.jurors.section.rating")@snippets.helpLink("rating-type")</h2>
+        @for(field <- views.RoundInfoRows.ratingEditField(round, edit)) {<div class="small mb-1"><a id="round-jurors-rating-edit" href="@fromJurors(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url + "&section=rating#" + field)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit")<span class="visually-hidden">: @Messages("round.jurors.section.rating")</span></a></div>}
+    </div>
+    <dl class="row mb-0">
+    @for(field <- views.RoundInfoRows.Rating if views.RoundInfoRows.ratingShown(field, round, edit, page.criteria.nonEmpty)) {
+        <dt class="col-sm-4 col-lg-3 fw-normal text-body-secondary" data-field="@field">@views.RoundChangeText.label(field)@for(t <- views.RoundInfoRows.Topics.get(field)) {@snippets.helpLink(t)}</dt>
+        <dd class="col-sm-8 col-lg-9 mb-2" data-field="@field">@views.RoundChangeText.value(field, page.snapshot.getOrElse(field, play.api.libs.json.JsNull))@field match {
+            case "rates" => {@note(field, edit.rates, locked = true)}
+            case "averageRule" => {@note(field, edit.scoreRule, locked = true)}
+            case "worstMark" => {@note(field, edit.worstMark, locked = false)}
+            case "criteria" => {@note(field, edit.criteria, locked = true)}
+            case _ => {}
+        }</dd>
+    }
+    </dl>
+</section>

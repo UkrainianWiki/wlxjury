@@ -21,8 +21,8 @@ import scala.jdk.CollectionConverters._
   *
   * Not checked here, their rows read from the templates: the conflicts page's Disqualify and Requalify (they need
   * files with a conflict of interest); a preview's "Preview again" and "Apply the change" (they need a preview);
-  * the round form's Pause/Resume (its Jurors panel is the statistics' table, loaded by script); root's "Abandon the
-  * change" (it is a failed job's, `RoundMembershipAbandonSpec`).
+  * root's "Abandon the change" (it is a failed job's, `RoundMembershipAbandonSpec`). The round form has no Pause/Resume
+  * (its Jurors panel went to "Jurors and voting", checked here).
   */
 class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -77,8 +77,14 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             AsBuilt.Form -> (s"/admin/rounds/edit?id=$id&contestId=${c.id}", Seq(
               Form(AsBuilt.Form, "round-form-save", "/admin/rounds/save", submit = Some("Save")),
               Form(AsBuilt.Form, "round-form-reapply", "/admin/rounds/save", submit = Some("Re-apply filters")),
-              Form(AsBuilt.Form, "round-cache-start", s"/contest/${c.id}/round/$id/images/cache/start"))),
-            AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors", Seq(Form(AsBuilt.Jurors, "round-jurors-form", s"/admin/rounds/$id/distribute"))),
+              Form(AsBuilt.Form, "round-cache-start", s"/contest/${c.id}/round/$id/images/cache/start"),
+              // none: the model has no such row on the round form
+              Form(AsBuilt.Form, "round-juror-pause", "/round/setrounduser"))),
+            // Jurors and voting: the step's Distribute while ready; given out, the texts' Save and the table's Pause/Resume
+            AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors", Seq(
+              Form(AsBuilt.Jurors, "round-jurors-form", s"/admin/rounds/$id/distribute"),
+              Form(AsBuilt.Jurors, "round-texts-save", s"/admin/rounds/$id/jurors/texts"),
+              Form(AsBuilt.Jurors, "round-juror-pause", "/round/setrounduser"))),
             AsBuilt.Quorum -> (s"/admin/rounds/$id/quorum?to=${if (round.distribution == 1) 2 else 1}", Seq(
               Form(AsBuilt.Quorum, "round-quorum-form", s"/admin/rounds/$id/quorum"))),
             AsBuilt.AddJuror -> (s"/admin/rounds/$id/add-juror?juror=${candidate.getId}", Seq(

@@ -1,4 +1,3 @@
-@import db.scalikejdbc.Round
 @(form: Form[_])(implicit layout: views.html.bs.Layout, messages: Messages)
 @* A round's texts for its jurors (V119, round editing parity plan R2): its directions for jurors, its coordinator note
    and its informational deadline, with the hidden field saying the form had them (a client without it keeps the
@@ -6,14 +5,8 @@
    form while the round is being set up (step 3, saved with its Distribute), the round form once it is distributed
    (saved directly, also while its jurors vote: Round.setDetails). Plain text, shown escaped with its line breaks; the
    native maxlength is the forms' limit (Round.DetailsMaxLength, from the fields' mapping: EditRound.detailMapping,
-   counted as the browser counts it); the deadline a date only, which blocks nothing. *@
-@views.html.bs.textarea(form("directions"), Symbol("_label") -> Messages("round.directions.label"),
-    Symbol("_help") -> Messages("round.directions.help", Round.DetailsMaxLength), Symbol("_helpTopic") -> "round-directions",
-    Symbol("rows") -> 4)
-@views.html.bs.textarea(form("coordinatorNote"), Symbol("_label") -> Messages("round.coordinator.note.label"),
-    Symbol("_help") -> Messages("round.coordinator.note.help", Round.DetailsMaxLength), Symbol("_helpTopic") -> "coordinator-note",
-    Symbol("rows") -> 3)
-@views.html.bs.inputType("date", form("deadline"), Symbol("_label") -> Messages("round.deadline.field"),
-    Symbol("_help") -> Messages("round.deadline.help"), Symbol("_helpTopic") -> "round-deadline",
-    Symbol("min") -> controllers.EditRound.DeadlineMin.toString, Symbol("max") -> controllers.EditRound.DeadlineMax.toString)
+   counted as the browser counts it); the deadline a date only, which blocks nothing. The two parts are
+   detailsTexts and detailsDeadline ("Jurors and voting" shows them under headings of their own, round/jurors/texts). *@
+@detailsTexts(form)
+@detailsDeadline(form)
 <input type="hidden" name="detailsShown" value="true" />

@@ -139,10 +139,16 @@ object RoundFormErrors {
     * when the contest has rounds, the regions' with regions, the nomination with nominations, the
     * criteria and the worst mark unless the round is an existing unrated one; none of step 3's settings (the texts for
     * the jurors, the rating, the jurors per file: [[StepThree]]) while the round is being set up (`setup`: they are on
-    * its jurors form, the setup steps plan D1, D2; an older page may still post them).
+    * its jurors form, the setup steps plan D1, D2; an older page may still post them); nor the texts for the jurors
+    * once it is given out (`givenOut`: on "Jurors and voting").
     */
   final case class Shown(rounds: Boolean, regions: Boolean, nominations: Boolean, unrated: Boolean,
-      setup: Boolean = false)
+      setup: Boolean = false, givenOut: Boolean = false)
+
+  /** The texts for the jurors, which a round given out has on "Jurors and voting", not on its form (a stale or crafted
+    * form may still post them).
+    */
+  val Texts: Set[String] = Set("directions", "coordinatorNote", "deadline")
 
   /** The round form's fields that a round being set up sets on its jurors form, step 3 (the setup steps plan D1). */
   val StepThree: Set[String] = Set("directions", "coordinatorNote", "deadline", "voteType", "rates", "maxRate",
@@ -151,6 +157,7 @@ object RoundFormErrors {
   /** Whether the page has the field's element to link to (a crafted post may name another). */
   def onPage(field: String, form: Form[_], shown: Shown): Boolean = base(field) match {
     case f if shown.setup && StepThree(f) => false
+    case f if shown.givenOut && Texts(f) => false
     case "previousRound" | "minJurors" | "rejectionFilter" | "minAvgRate" | "excludeRounds" => shown.rounds
     // the top N's row is on the page with the previous rounds' fields (round/edit/topN)
     case "topImages" => shown.rounds

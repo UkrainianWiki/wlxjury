@@ -1,6 +1,8 @@
 @(url: String, icon: String, label: String, enabled: Boolean = true)
 @* an icon-only link drawn as a small grey button (Bootstrap Icons' `icon`), named by `label`
-   (title and aria-label); not `enabled`: disabled, with no href and out of the tab order. Square,
+   (title and aria-label); not `enabled`: disabled, with no href and out of the tab order, and
+   `role="link"`: an `<a>` without href has no role, and an element without a role may not carry
+   `aria-label` (axe aria-prohibited-attr). Square,
    its icon in the middle, beside a count (main.css wlx-links-count: no padding utilities here,
    which would win over its padding) *@
-@if(enabled) {<a class="btn btn-outline-secondary btn-sm" href="@url" title="@label" aria-label="@label">} else {<a class="btn btn-outline-secondary btn-sm disabled" aria-disabled="true" tabindex="-1" title="@label" aria-label="@label">}<i class="bi bi-@icon" aria-hidden="true"></i></a>
+@if(enabled) {<a class="btn btn-outline-secondary btn-sm" href="@url" title="@label" aria-label="@label">} else {<a class="btn btn-outline-secondary btn-sm disabled" role="link" aria-disabled="true" tabindex="-1" title="@label" aria-label="@label">}<i class="bi bi-@icon" aria-hidden="true"></i></a>
