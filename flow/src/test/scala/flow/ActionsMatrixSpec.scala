@@ -1,58 +1,46 @@
 package flow
 
 import org.specs2.mutable.Specification
-import Availability.Offered
+import Fixtures._
 
-/** A model's buttons against RoundActions: a model lists a button for a viewer in a phase exactly where the action
-  * is offered (docs/plans/2026-12-04-round-actions-core.md, task 4).
+/** The two models' buttons against `RoundActions` (docs/plans/2026-12-04-round-actions-core.md, task 4). The rules O1
+  * and O2 compare every button's viewers and phases with where its action would be done; here: that every button is
+  * an action's, that today's pages have a button for every action, and that the design shows no button where it would
+  * not be done. What today's pages show where it would be refused is in their expected findings (`RulesSpec`).
   */
 class ActionsMatrixSpec extends Specification {
 
-  private type Cell = (Viewer, Phase)
+  private val texts = new Texts(Texts.parse(read("conf/messages.en")))
 
-  /** Where the model shows a button of each id, over all its pages. */
-  private def shown(model: FlowModel): Map[String, Set[Cell]] =
-    model.resolved.pages.flatMap(p => p.controls.collect { case b: Button => b }).groupBy(_.id).map { case (id, bs) =>
-      id -> bs.flatMap(b => for (v <- b.shown.viewers.get; ph <- b.shown.phases.get) yield (v, ph)).toSet
-    }
+  private def buttons(model: FlowModel): Set[String] =
+    model.resolved.pages.flatMap(_.controls.collect { case b: Button => b.id }).toSet
 
-  /** Where the action is offered, under the facts it shows with. */
-  private def offered(action: String): Set[Cell] =
-    (for (v <- Viewer.all; ph <- Phase.all if RoundActions.of(ph, v, RoundActions.showing(action))(action) == Offered)
-      yield (v, ph)).toSet
+  private def unknown(model: FlowModel): Seq[String] =
+    buttons(model).filterNot(id => RoundActions.buttons.contains(id) || RoundActions.withoutRound(id)).toSeq.sorted
 
-  private def cells(cs: Set[Cell]) =
-    Viewer.all.flatMap(v => Some(Phase.all.filter(ph => cs((v, ph))).map(_.id)).filter(_.nonEmpty).map(ps => s"${v.id}: ${ps.mkString(" ")}"))
-      .mkString("; ")
-
-  private def differences(model: FlowModel): Seq[String] = {
-    val rows = shown(model)
-    rows.keys.toSeq.sorted.filterNot(RoundActions.withoutRound).flatMap { button =>
-      RoundActions.buttons.get(button) match {
-        case None => Seq(s"$button: no action of RoundActions")
-        case Some(action) =>
-          val may    = offered(action)
-          val beyond = rows(button) -- may
-          // an action's own button is everywhere the action is offered; another page's button of it only somewhere
-          val missing = if (button == action) may -- rows(button) else Set.empty[Cell]
-          (if (beyond.nonEmpty) Seq(s"$button: shown where $action is not offered: ${cells(beyond)}") else Nil) ++
-            (if (missing.nonEmpty) Seq(s"$button: offered, and the model has no row: ${cells(missing)}") else Nil)
-      }
-    }
-  }
+  private def ofButtons(model: FlowModel): Seq[Finding] = Rules.check(model, texts).filter(_.rule.startsWith("O"))
 
   "today's pages" should {
-    "show each button exactly where its action is offered" in {
-      differences(models.AsBuilt.model) must beEmpty
+    "have no button that is no action of a round" in {
+      unknown(models.AsBuilt.model) must beEmpty
     }
     "have a button for every action" in {
-      RoundActions.all.filterNot(shown(models.AsBuilt.model).contains) must beEmpty
+      RoundActions.all.filterNot(buttons(models.AsBuilt.model)) must beEmpty
+    }
+    "show every action's button wherever it would be done" in {
+      ofButtons(models.AsBuilt.model).filter(_.rule == "O2") must beEmpty
     }
   }
 
   "design D" should {
-    "show each button exactly where its action is offered" in {
-      differences(models.DesignD.model) must beEmpty
+    "have no button that is no action of a round" in {
+      unknown(models.DesignD.model) must beEmpty
+    }
+    "have a button for every action" in {
+      RoundActions.all.filterNot(buttons(models.DesignD.model)) must beEmpty
+    }
+    "show each button exactly where its action would be done" in {
+      ofButtons(models.DesignD.model) must beEmpty
     }
   }
 }

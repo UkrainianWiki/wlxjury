@@ -24,11 +24,13 @@ object Phase {
       extends Phase("held_open", "given out, held by a job of its own: it opens again when the job ends")
   case object HeldStopped
       extends Phase("held_stopped", "given out, held by a job of its own: it stays stopped when the job ends")
+  case object FrozenForOther
+      extends Phase("frozen_for_other", "given out, frozen while a job of another round reads it: a next round being created")
   case object LeftFrozen extends Phase("left_frozen", "given out, left frozen with no job holding it")
 
   /** In the order a round passes them; the pilot's six keep their order among them. */
   val all: Seq[Phase] = Seq(Matching, NoFiles, Unfinished, Ready, Distributing, CreationFailed, CreationCancelled,
-    CreationIncomplete, Open, Stopped, HeldOpen, HeldStopped, LeftFrozen)
+    CreationIncomplete, Open, Stopped, HeldOpen, HeldStopped, FrozenForOther, LeftFrozen)
 
   /** The six the pilot modelled: a page is open in these unless it says otherwise. */
   val pilot: Set[Phase] = Set(Matching, NoFiles, Unfinished, Ready, Open, Stopped)
@@ -42,24 +44,25 @@ object Phase {
   /** Given out to its jurors, and nothing holds it. (`given` alone is a word Scala 3 reserves.) */
   val givenOut: Set[Phase] = Set(Open, Stopped)
 
-  /** Given out, and frozen: by a job of its own, or left so. */
-  val held: Set[Phase] = Set(HeldOpen, HeldStopped, LeftFrozen)
+  /** Given out, and frozen: by a job of its own, by a job of another round, or left so. */
+  val held: Set[Phase] = Set(HeldOpen, HeldStopped, FrozenForOther, LeftFrozen)
 
   def byId(id: String): Option[Phase] = all.find(_.id == id)
 }
 
-/** Who looks at a round's page. */
+/** Who looks at a round's page, by their role in its contest. That one of them judges the round while it is open,
+  * and so sees only their own votes in it, is a fact of the viewer and the round (`RoundFacts.ownVotesOnly`), as it
+  * holds for an admin, root and an organizer alike.
+  */
 sealed abstract class Viewer(val id: String, val says: String)
 
 object Viewer {
-  case object Admin extends Viewer("admin", "an admin of the round's contest, who sees the other jurors' votes")
+  case object Admin extends Viewer("admin", "an admin of the round's contest")
   case object Root  extends Viewer("root", "root")
-  case object AdminJuror
-      extends Viewer("admin_juror", "an admin who is a juror of the open round: sees only their own votes in it")
   case object Organizer extends Viewer("organizer", "an organizer: sees the organisation info, changes nothing")
   case object Juror     extends Viewer("juror", "a juror of the round")
 
-  val all: Seq[Viewer] = Seq(Admin, Root, AdminJuror, Organizer, Juror)
+  val all: Seq[Viewer] = Seq(Admin, Root, Organizer, Juror)
 
   /** The two the pilot modelled: a model lists its links for these unless it says otherwise. */
   val pilot: Set[Viewer] = Set(Admin, Organizer)

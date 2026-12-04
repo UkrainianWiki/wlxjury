@@ -35,5 +35,15 @@ N1	rounds	-	"Info on round N" opens "Round info"
 N2	form	-	the way back to "Edit round N" is named "Back to the round form"
 N2	preview	-	the way back to "Preview of a file change" is named "Back to the preview"
 N3	jurors	-	"Distribute to jurors" is a link to "Jurors and file distribution" (on Rounds, Round info, Statistics, Round files, Disqualified files) and the button of RoundReviewController.distribute (on Jurors and file distribution)
+O1	conflicts	-	"Disqualify the selected files" is shown to admin, root while the round is frozen_for_other or left_frozen, where it would be refused (coi.disqualify.frozen)
+O1	conflicts	-	"Disqualify the selected files" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (coi.remove.distributing)
+O1	conflicts	-	"Disqualify the selected files" is shown to admin, root while the round is matching or nofiles or unfinished or ready or distributing or creation_failed or creation_cancelled or creation_incomplete, where it would be refused (coi.action.setup)
+O1	conflicts	-	"Disqualify the selected files" is shown to admin, root while the round is open, where it would be refused (coi.action.open)
+O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the round is frozen_for_other or left_frozen, where it would be refused (coi.disqualify.frozen)
+O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (coi.remove.distributing)
+O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the round is matching or nofiles or unfinished or ready or distributing or creation_failed or creation_cancelled or creation_incomplete, where it would be refused (coi.action.setup)
+O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the round is open, where it would be refused (coi.action.open)
+O1	form	-	"Pause/Resume" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.juror.busy)
+O1	stat	-	"Pause/Resume" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.juror.busy)
 T1	add	-	"Round N on the Rounds list" opens "Rounds" in a new tab
 T1	form	-	"Round N on the Rounds list" opens "Rounds" in a new tab

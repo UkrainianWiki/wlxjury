@@ -136,6 +136,10 @@ flowchart LR
 
 **P1 Every form says where it lands:** holds.
 
+**O1 A button is shown only where its action would be done:** holds.
+
+**O2 An action has its button wherever it would be done:** holds.
+
 **Accepted, each with its reason:**
 
 - D1 Matching files: 2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready) *the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3*
@@ -154,7 +158,7 @@ The same links on each of these pages, to the others (in brackets, a link's word
 
 ### Rounds (`rounds`)
 
-admin, root, admin_juror; takes the filter.
+admin, root; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
@@ -165,11 +169,11 @@ admin, root, admin_juror; takes the filter.
 | Matching files | → "Matching files" | filter | matching, nofiles |
 | File rules | → "File rules" | filter | unfinished |
 | Next: jurors and voting | → "Jurors and voting" | filter | ready |
-| Start round N | button: done → "Rounds" | filter | open, stopped, held_open, held_stopped, left_frozen |
+| Start round N | button: done → "Rounds" | filter | open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
 | Matching files: disqualified | → "Matching files" | filter | after a save that disqualified files |
 | Release | button: done → "Rounds" | filter | root; left_frozen |
 | Find the matching files again | button: done → "Rounds" | filter | creation_cancelled, creation_incomplete; its creation was to hold it in review, and it has no jurors; as today |
-| Abandon the change | button: done → "Rounds" | filter | root; open, stopped, held_open, held_stopped, left_frozen; in its job's row: a change of its files or of its jurors per file that failed after saving; as today |
+| Abandon the change | button: done → "Rounds" | filter | root; open, stopped, held_open, held_stopped, frozen_for_other, left_frozen; in its job's row: a change of its files or of its jurors per file that failed after saving; as today |
 
 ### Add round (`add`)
 
@@ -182,11 +186,11 @@ admin; takes the filter; Back to the page that opened it, else "Rounds".
 
 ### Statistics (`stat`)
 
-admin, root, admin_juror, organizer; takes the filter.
+admin, root, organizer; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Pause/Resume | button: done → "Statistics" | filter | admin, root, admin_juror; open, stopped, left_frozen; beside a juror's votes: the one change repeated here |
+| Pause/Resume | button: done → "Statistics" | filter | admin, root; open, stopped, frozen_for_other, left_frozen; beside a juror's votes: the one change repeated here |
 | Round N | this page again |  | the rounds it was created from, and those created from it: their statistics |
 | Authors of this round | → "Authors of this round" | filter |  |
 | the count of files deleted on Commons | → "Contest files" |  | files deleted on Commons |
@@ -194,20 +198,20 @@ admin, root, admin_juror, organizer; takes the filter.
 
 ### Matching files (`files`)
 
-admin, root, admin_juror, organizer; takes the filter.
+admin, root, organizer; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Next: jurors and voting | → "Jurors and voting" | filter | admin; ready |
 | View the preview | → "Preview of a file change" | this page as the way back, filter | given; its source or filters were changed, or a change previewed |
 | its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines) | this page again |  |  |
-| Disqualify the selected files | button: done → "Matching files" | filter | admin, root, admin_juror; stopped; on the Disqualified tab |
-| Requalify the selected files | button: done → "Matching files" | filter | admin, root, admin_juror; stopped; on the Disqualified tab |
+| Disqualify the selected files | button: done → "Matching files" | filter | admin, root; stopped; on the Disqualified tab |
+| Requalify the selected files | button: done → "Matching files" | filter | admin, root; stopped; on the Disqualified tab |
 | *the round menu* | → the round's other pages | filter | |
 
 ### Jurors and voting (`jurors`)
 
-admin, root, admin_juror; takes the filter.
+admin, root; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
@@ -215,26 +219,26 @@ admin, root, admin_juror; takes the filter.
 | The contest's users | → "Users" |  | ready; the contest has no jurors |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | ready |
 | Save | button: done → "Jurors and voting" | filter | given; the section of the rating, the directions, the coordinator note and the deadline |
-| Pause/Resume | button: done → "Jurors and voting" | filter | open, stopped, left_frozen |
+| Pause/Resume | button: done → "Jurors and voting" | filter | open, stopped, frozen_for_other, left_frozen |
 | Add juror… | this page again |  | given; Add juror…, or a paused juror's Resume and give a fair share…: its preview opens in place |
 | Add N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
 | Reassign files… | this page again |  | open; a juror with unrated files: its preview opens in place |
 | Reassign N's files | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | open |
 | Change… | this page again |  | given; beside the jurors per file: its preview opens in place |
-| Change to N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | admin, root; given |
+| Change to N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
 | *the round menu* | → the round's other pages | filter | |
 
 ### File rules (`info`)
 
-admin, root, admin_juror, organizer; takes the filter.
+admin, root, organizer; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Re-apply filters | button: done → "Matching files" | filter | admin, root, admin_juror; nofiles, unfinished, ready |
-| Save | button: done → "File rules" | filter | admin, root, admin_juror; matching, distributing, creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, left_frozen; the section of the name, track and conflicts of interest |
-| Preview the change | button: done → "Preview of a file change" | this page as the way back, filter | admin, root; open, stopped, left_frozen; the source and filters section |
+| Re-apply filters | button: done → "Matching files" | filter | admin, root; nofiles, unfinished, ready |
+| Save | button: done → "File rules" | filter | admin, root; matching, distributing, creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, frozen_for_other, left_frozen; the section of the name, track and conflicts of interest |
+| Preview the change | button: done → "Preview of a file change" | this page as the way back, filter | admin, root; open, stopped, frozen_for_other, left_frozen; the source and filters section |
 | N disqualified | → "Matching files" | filter | disqualified files |
-| Local image cache | button: done → "File rules" | filter | admin, root, admin_juror; distributing, creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, left_frozen |
+| Local image cache | button: done → "File rules" | filter | admin, root; distributing, creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | admin; given |
 | Round N | this page again |  | its previous rounds, on their File rules |
 | *the round menu* | → the round's other pages | filter | |
@@ -247,5 +251,5 @@ admin, root, organizer; takes the filter; Back to the page that opened it, else 
 |---|---|---|---|
 | Back to … (the page that opened this one) | ↩ the page that opened it (else "File rules") |  |  |
 | Preview again | button: done → "Preview of a file change" | the origin it was opened with, filter | admin, root; the preview is out of date |
-| Apply the change | button: done → "Preview of a file change" | the origin it was opened with, filter | admin, root |
+| Apply the change | button: done → "Preview of a file change" | the origin it was opened with, filter | admin, root; open, stopped, left_frozen |
 | its tabs (added, removed, conflicts, a proposed list's lines) | this page again |  |  |
