@@ -23,14 +23,15 @@ class StatsSpec extends Specification {
       // form's Jurors panel gone (four links and Pause/Resume) for one line to the page, and a link to it on Rounds and
       // Statistics; Round info's Add juror… replaced by its Rating group's own link (to the round form, the About
       // group's now to the page). Part 2 (task 5): the add, reassign and jurors per file pages gone, their buttons and
-      // their choices the page's sections' (its busiest page now)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 126, 87, 21, 16))
+      // their choices the page's sections' (its busiest page now). Task 6: Statistics' four links of the jury's changes
+      // gone (Add juror…, Change…, Resume and give a fair share…, Reassign files…)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 122, 83, 21, 16))
       (today.originPages, today.originLinks) must_== ((5, 32))
       (today.busiest, today.busiestPage) must_== ((17, "Jurors and voting"))
-      // flow/src/test/resources/flow/round-pages.findings.tsv: among them 10 of the rule O1, buttons the pages show
-      // where they would not be done; and the statistics' links of the jury's changes, which open "Jurors and voting"
-      // until the next task takes them off (one D1, three N1)
-      (today.findings, today.accepted) must_== ((50, 0))
+      // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
+      // where they would not be done (task 6: Statistics' Pause/Resume follows flow.RoundActions, its O1 gone with
+      // the D1 and three N1 of its links of the jury's changes)
+      (today.findings, today.accepted) must_== ((45, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       (d.pages, d.views, d.controls) must_== ((3, 7, 50))

@@ -176,12 +176,16 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be linked under the round's statistics, at the page's add, for its admin only" in {
+    "be on Jurors and voting only: the statistics link the page for its admin, and its add for nobody" in {
       testDbApp { app =>
         val (round, _, _) = setUp()
         val stat = s"/roundstat/${round.getId}"
-        (contentAsString(get(app, Some("admin@example.com"), stat)) must contain(page(round.getId) + "#round-jurors-add")) and
-          (contentAsString(get(app, Some("organizer@example.com"), stat)) must not(contain("#round-jurors-add")))
+        val admin = contentAsString(get(app, Some("admin@example.com"), stat))
+        val organizer = contentAsString(get(app, Some("organizer@example.com"), stat))
+        (admin must contain(s"""id="round-stat-jurors" href="${page(round.getId)}"""")) and
+          (Seq(admin, organizer).map(_ must not(contain("#round-jurors-add"))).reduce(_ and _)) and
+          (organizer must not(contain("round-stat-jurors"))) and
+          (contentAsString(get(app, Some("admin@example.com"), page(round.getId))) must contain("id=\"round-juror-add-choose\""))
       }
     }
   }
@@ -409,20 +413,23 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "offer a paused juror's Resume with a fair share to the round's admin only" in {
+    "offer a paused juror's Resume with a fair share to the round's admin only, on Jurors and voting" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
         RoundUser.setActive(r, users("juror2").getId, active = false)
         val link = page(r) + s"?add=${users("juror2").getId}"
         val stat = s"/roundstat/$r"
-        (contentAsString(get(app, Some("admin@example.com"), stat)) must contain(link.replace("?", "?"))) and
+        // on Jurors and voting, the page its admin opens; never on the statistics
+        (contentAsString(get(app, Some("admin@example.com"), page(r))) must contain(link)) and
+          (contentAsString(get(app, Some("admin@example.com"), stat)) must not(contain(link))) and
           (contentAsString(get(app, Some("organizer@example.com"), stat)) must not(contain(link))) and
+          (status(get(app, Some("organizer@example.com"), page(r))) === FORBIDDEN) and
           (contentAsString(get(app, Some("admin@example.com"), link)) must contain("round-juror-add-restart"))
       }
     }
 
-    "show the paused juror of the statistics' link as the page's subject, and resume them with restart" in {
+    "show the paused juror of the table's link as the page's subject, and resume them with restart" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
@@ -483,7 +490,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   "Add juror… and Resume and give a fair share…" should {
 
-    "be offered on the statistics exactly when the page and its POST take the juror (but the review exception), alike" in {
+    "be offered on Jurors and voting exactly when the page and its POST take the juror (but the review exception), alike, and never on the statistics" in {
       testDbApp { app =>
         cases.map { c =>
           SharedPlayApp.truncateAll()
@@ -502,6 +509,8 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
           val actor = Some(c.actor)
           val stat = get(app, actor, s"/roundstat/$r")
           val statBody = contentAsString(stat)
+          // the page as opened, no choice: Add juror… under the table, a paused juror's Resume and give a fair share…
+          val plainPage = contentAsString(get(app, actor, page(r)))
           val addPage = contentAsString(get(app, actor, page(r) + s"?add=${users("newjuror").getId}"))
           // the page of a round held in review is its jurors form: no add there (RoundActions: hidden), the POST takes it
           val pageShows = c.pageAllows && !c.name.contains("review")
@@ -511,9 +520,12 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
           val allowedByPost = status(result) == SEE_OTHER
           def allowedByPage(body: String) = body.contains("round-juror-add-form") && !body.contains("round-juror-add-refused")
           (status(stat) aka s"${c.name}: statistics" must_== OK) and
-            (statBody.contains("id=\"round-juror-add-link\"") aka s"${c.name}: Add juror… offered" must_== c.offered) and
-            (statBody.contains("round-juror-share") aka s"${c.name}: Resume and give a fair share… offered" must_==
+            (plainPage.contains("id=\"round-juror-add-choose\"") aka s"${c.name}: Add juror… offered" must_== c.offered) and
+            (plainPage.contains("round-juror-share") aka s"${c.name}: Resume and give a fair share… offered" must_==
               (c.offered && !c.legacy)) and
+            // the statistics link neither (part 2 of docs/plans/2026-12-04-jurors-and-voting.md)
+            (statBody.contains("round-juror-add-link") aka s"${c.name}: Add juror… on the statistics" must beFalse) and
+            (statBody.contains("round-juror-share") aka s"${c.name}: Resume and give a fair share… on the statistics" must beFalse) and
             (allowedByPage(addPage) aka s"${c.name}: the page's add takes the juror" must_== pageShows) and
             (allowedByPost aka s"${c.name}: the POST takes the juror (${status(result)})" must_== c.pageAllows) and
             (status(result) aka s"${c.name}: a refused POST" must beOneOf(SEE_OTHER, CONFLICT)) and

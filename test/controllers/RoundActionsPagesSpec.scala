@@ -117,4 +117,79 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
       }
     }
   }
+
+  /** A page's live Pause/Resume forms: POSTs to the pause endpoint with a submit that is not disabled. */
+  private def pauseForms(d: Document) =
+    d.select("""form[action^="/round/setrounduser"]""").asScala.filter(f =>
+      f.attr("method").equalsIgnoreCase("post") &&
+        f.select("button[type=submit], input[type=submit]").asScala.exists(b => !b.hasAttr("disabled")))
+
+  /** The jury's changes and their reasons, which are on "Jurors and voting" only (part 2 of
+    * docs/plans/2026-12-04-jurors-and-voting.md).
+    */
+  private val JuryLinks = """#round-juror-add-link, #round-quorum-link, #round-quorum-own-juror, a.round-juror-share, """ +
+    """a.round-juror-reassign, a[href*="add="], a[href*="reassign="], a[href*="perFile="], """ +
+    """a[href*="#round-jurors-add"], a[href*="#round-jurors-per-file"]"""
+
+  "the statistics [A-04]" should {
+
+    "show Pause/Resume as flow.RoundActions has it, and none of the jury's changes, for a round of every phase and every kind of account" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val accounts = Seq(c.root, c.admin, c.adminJuror, c.organizer, c.jurors.head)
+        val seen = for {
+          phase   <- Phase.all
+          round    = roundIn(c, phase)
+          account <- accounts
+          doc     <- get(app, account.email, s"/roundstat/${round.getId}").toSeq
+        } yield {
+          val sessionUser = sessionOf(account, c.id)
+          val stored      = roundDao.findById(round.getId).get
+          val pause = RoundViewers.of(sessionUser, stored).fold[flow.Availability](flow.Availability.Hidden)(viewer =>
+            flow.RoundActions.of(RoundPhases.read(stored), viewer, RoundActionFacts.read(sessionUser, stored))
+              .getOrElse("round-juror-pause", flow.Availability.Hidden))
+          val forms  = pauseForms(doc).size
+          val reason = Option(doc.getElementById("round-juror-pause-refused")).map(_.text)
+          val where  = s"${phase.id}, ${account.email}"
+          val shown = pause match {
+            case flow.Availability.Offered =>
+              Option.when(forms == 0 || reason.isDefined)(s"$where: offered; the page shows $forms forms, reason $reason")
+            case flow.Availability.Refused(key) =>
+              Option.when(forms > 0 || !reason.exists(_.nonEmpty) || doc.select("td.juror-voting").isEmpty)(
+                s"$where: refused ($key); the page shows $forms forms, reason $reason")
+            case flow.Availability.Hidden =>
+              Option.when(forms > 0 || reason.isDefined)(s"$where: hidden; the page shows $forms forms, reason $reason")
+          }
+          val jury = Option.when(!doc.select(JuryLinks).isEmpty)(s"$where: the jury's changes on the statistics: " +
+            doc.select(JuryLinks).asScala.map(_.outerHtml.take(120)).mkString("; "))
+          (phase, account, pause, shown.toSeq ++ jury.toSeq)
+        }
+        def offeredTo(account: User) = seen.collect { case (phase, a, flow.Availability.Offered, _) if a == account => phase }.toSet
+        def refusedTo(account: User) = seen.collect { case (phase, a, _: flow.Availability.Refused, _) if a == account => phase }.toSet
+        // not by seeing nothing: the admins and root get the buttons where the round is free and the reason where a job
+        // holds it; the organizer opens the page in every phase, the juror in none
+        (seen.flatMap(_._4) must beEmpty) and
+          (offeredTo(c.admin) must_== Set[Phase](Phase.Open, Phase.Stopped, Phase.FrozenForOther, Phase.LeftFrozen)) and
+          (offeredTo(c.root) must_== offeredTo(c.admin)) and
+          (offeredTo(c.adminJuror) must_== offeredTo(c.admin)) and
+          (refusedTo(c.admin) must_== Set[Phase](Phase.HeldOpen, Phase.HeldStopped)) and
+          (seen.count(_._2 == c.organizer) must_== Phase.all.size) and
+          (seen.count(_._2 == c.jurors.head) must_== 0)
+      }
+    }
+
+    "show an open round with a job on its key that does not hold it with Pause/Resume's reason and no live pause form" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        job(c, round, services.distribution.RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
+        val doc = get(app, c.admin.email, s"/roundstat/${round.getId}")
+        (RoundPhases.read(roundDao.findById(round.getId).get) === Phase.Open) and
+          (doc.map(pauseForms(_).size) must beSome(0)) and
+          (doc.map(_.getElementById("round-juror-pause-refused")).flatMap(Option(_)).map(_.text) must
+            beSome(contain("has a job running"))) and
+          (doc.map(_.select("td.juror-voting").size) must beSome(2))
+      }
+    }
+  }
 }

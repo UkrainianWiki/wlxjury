@@ -362,21 +362,22 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   "the round statistics' jurors per file line [A-38]" should {
 
-    "offer the change to the round's admin only: an organizer sees the number, a juror nothing" in {
+    "show the number as text to the round's admin and organizer, with no Change… (it is on Jurors and voting); a juror nothing" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
         val admin = contentAsString(get(app, f, Some("admin@example.com"), s"/roundstat/$r"))
         val organizer = contentAsString(get(app, f, Some("organizer@example.com"), s"/roundstat/$r"))
         val juror = contentAsString(get(app, f, Some("juror1@example.com"), s"/roundstat/$r"))
-        (admin must contain("round-quorum-link")) and (organizer must not(contain("round-quorum-link"))) and
-          (organizer must contain("round-quorum-line")) and (organizer must not(contain("data-help-topic=\"jurors-per-file\""))) and
-          (juror must not(contain("round-quorum-link"))) and
-          Seq(admin, organizer, juror).map(_ must not(contain("round-quorum-own-juror"))).reduce(_ and _)
+        (admin must contain("round-quorum-line")) and (organizer must contain("round-quorum-line")) and
+          (juror must not(contain("round-quorum-line"))) and
+          Seq(admin, organizer, juror).map(b => (b must not(contain("round-quorum-link"))) and
+            (b must not(contain("round-quorum-own-juror"))) and (b must not(contain("data-help-topic=\"jurors-per-file\""))) and
+            (b must not(contain("#round-jurors-per-file")))).reduce(_ and _)
       }
     }
 
-    "tell an admin who is a juror of the round why there is no Change… (F26), not an organizer who is one" in {
+    "give an admin who is a juror of the round the reason on Jurors and voting (F26), and the statistics' number as to anyone" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
@@ -386,9 +387,10 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         }
         val adminJuror = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/roundstat/$r"))
         val organizerJuror = contentAsString(get(app, f, Some("organizer-juror@example.com"), s"/roundstat/$r"))
-        (adminJuror must contain("round-quorum-own-juror")) and (adminJuror must not(contain("round-quorum-link"))) and
-          (organizerJuror must not(contain("round-quorum-own-juror"))) and
-          (organizerJuror must not(contain("round-quorum-link")))
+        val adminJurorPage = contentAsString(get(app, f, Some("admin-juror@example.com"), s"/admin/rounds/$r/jurors"))
+        (adminJurorPage must contain("round-quorum-locked")) and (adminJurorPage must not(contain("round-quorum-choose"))) and
+          Seq(adminJuror, organizerJuror).map(b => (b must contain("round-quorum-line")) and
+            (b must not(contain("round-quorum-own-juror"))) and (b must not(contain("round-quorum-link")))).reduce(_ and _)
       }
     }
   }
@@ -428,7 +430,7 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "read the viewer in the round's own contest: an admin of two contests, the session in the other, gets the link, no juror reason" in {
+    "read the viewer in the round's own contest: an admin of two contests, the session in the other, gets the page's form, no juror reason" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
@@ -441,14 +443,16 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         // contest
         (status(formPage) === OK) and (contentAsString(formPage) must contain(FormLink)) and
           (contentAsString(formPage) must not(contain("You are a juror of this round"))) and
-          (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-link")) and
+          // the statistics: the number as text, the change on Jurors and voting
+          (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-line")) and
+          (contentAsString(stats) must not(contain("round-quorum-link"))) and
           (contentAsString(stats) must not(contain("round-quorum-own-juror"))) and
           (status(jurors) === OK) and (contentAsString(jurors) must contain("round-quorum-choose")) and
           (contentAsString(jurors) must not(contain("round-quorum-locked")))
       }
     }
 
-    "read the viewer in the round's own contest: an admin of two contests who is a juror of the round, the session in the other, gets the reason, no link, and 404" in {
+    "read the viewer in the round's own contest: an admin of two contests who is a juror of the round, the session in the other, gets the page's reason, no form, and 404" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
@@ -461,7 +465,8 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val jurors = get(app, f, Some("two-admin@example.com"), page(r, Some(1)), contest = Some(f.other))
         (status(formPage) === OK) and (contentAsString(formPage) must not(contain(FormLink))) and
           (contentAsString(formPage) must contain("You are a juror of this round")) and
-          (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-own-juror")) and
+          (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-line")) and
+          (contentAsString(stats) must not(contain("round-quorum-own-juror"))) and
           (contentAsString(stats) must not(contain("round-quorum-link"))) and
           (status(quorum) === NOT_FOUND) and
           (contentAsString(jurors) must contain("round-quorum-locked")) and (contentAsString(jurors) must not(contain("round-quorum-figures"))) and

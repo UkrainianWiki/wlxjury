@@ -201,14 +201,20 @@ object RoundJurorsPage {
   private def viewerOf(sessionUser: User, round: Round): Option[Viewer] =
     RoundViewers.of(sessionUser, round).filter(Viewers)
 
-  /** Whether `flow.RoundActions` offers the round's `action` to `sessionUser` now (the user as the action's [[Secured]]
-    * builder passes them): what the texts' save checks before it does it. False for anyone but the round's admins
-    * and root.
+  /** What `flow.RoundActions` says of the round's `action` for `sessionUser` now (the user as the action's [[Secured]]
+    * builder passes them): Hidden for anyone but the round's admins and root, whose facts are then not read. Also
+    * the statistics' Pause/Resume ([[RoundController.roundStat]]).
+    */
+  def availability(sessionUser: User, round: Round, action: String): Availability =
+    viewerOf(sessionUser, round).fold[Availability](Availability.Hidden)(viewer =>
+      RoundActions.of(RoundPhases.read(round), viewer, RoundActionFacts.read(sessionUser, round))
+        .getOrElse(action, Availability.Hidden))
+
+  /** Whether `flow.RoundActions` offers the round's `action` to `sessionUser` now ([[availability]]): what the texts'
+    * save checks before it does it. False for anyone but the round's admins and root.
     */
   def offered(sessionUser: User, round: Round, action: String): Boolean =
-    viewerOf(sessionUser, round).exists(viewer =>
-      RoundActions.of(RoundPhases.read(round), viewer, RoundActionFacts.read(sessionUser, round)).get(action)
-        .contains(Availability.Offered))
+    availability(sessionUser, round, action) == Availability.Offered
 
   /** The page of `round` for `sessionUser`, the user as the action's [[Secured]] builder passes them: None for a
     * round not given out (the page shows its setup step or its state) or for anyone but the round's admins and root.

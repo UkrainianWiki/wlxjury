@@ -395,17 +395,25 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "have Jurors and voting, Add juror… and the jurors per file beside Round info, above the jurors table" in {
+    "have Jurors and voting and the jurors per file as text beside Round info, above the jurors table, and none of the jury's changes" in {
       testDbApp { app =>
         val f = setUp()
         val stat = page(app, "admin@example.com", s"/roundstat/${f.running.getId}?status=active")
+        val organizer = page(app, "organizer@example.com", s"/roundstat/${f.running.getId}")
         val row = stat.getElementById("round-stat-info").parent
-        (row.select("#round-stat-edit, #round-stat-jurors, #round-juror-add-link, #round-quorum-line").size === 4) and
-          (row.select("a.btn").asScala.map(_.id).toSeq.take(3) === Seq("round-stat-info", "round-stat-edit", "round-stat-jurors")) and
+        val organizerRow = organizer.getElementById("round-stat-info").parent
+        // the jury's changes are made on Jurors and voting (part 2 of docs/plans/2026-12-04-jurors-and-voting.md)
+        val changes = "#round-juror-add-link, #round-quorum-link, #round-quorum-own-juror, a.round-juror-share, a.round-juror-reassign"
+        (row.select("a.btn").asScala.map(_.id).toSeq === Seq("round-stat-info", "round-stat-edit", "round-stat-jurors")) and
           // the filter kept, no origin: the page has no Back
           (row.select("#round-stat-jurors").attr("href") === s"/admin/rounds/${f.running.getId}/jurors?status=active") and
+          (row.select("#round-quorum-line").size === 1) and (row.select("#round-quorum-line a").size === 0) and
           (stat.select("#round-stat-table-actions").size === 0) and
-          (stat.select("#round-juror-add-link, #round-quorum-line").size === 2)
+          (stat.select(changes).size === 0) and
+          // an organizer: Round info and the number, as before
+          (organizerRow.select("a.btn").asScala.map(_.id).toSeq === Seq("round-stat-info")) and
+          (organizerRow.select("#round-quorum-line").text === row.select("#round-quorum-line").text) and
+          (organizer.select(changes).size === 0)
       }
     }
 

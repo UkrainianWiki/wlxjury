@@ -1,65 +1,56 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@(user: User, round: Round, stat: RoundStat, quorumChange: Option[Boolean] = None, filesLink: Boolean = false,
-  actions: Boolean = true, jurorsPause: Option[flow.Availability] = None, jurorsAdd: Option[flow.Availability] = None,
-  jurorsReassign: Option[flow.Availability] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@(user: User, round: Round, stat: RoundStat, pause: flow.Availability, filesLink: Boolean = false,
+  here: controllers.RoundOrigin = controllers.RoundOrigin.Stat, jurorsAdd: flow.Availability = flow.Availability.Hidden,
+  jurorsReassign: flow.Availability = flow.Availability.Hidden)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@* The jurors' table of two pages: the statistics (roundStat), a page to read, and "Jurors and voting"
+   (round/jurors/juryTable), where the jury changes (part 2 of docs/plans/2026-12-04-jurors-and-voting.md). The page
+   tells which it is (`here`), and only "Jurors and voting" passes the jury's changes (`jurorsAdd`, `jurorsReassign`):
+   on the statistics they are Hidden, so the table links none of them. *@
 @* A round not yet distributed (`distributing`: in review or being set up) has no votes: in place of the jurors'
    table and its counts, and of its links to galleries and file lists that would only be empty, one line saying so (the
    maintainer, 2026-12-02); on the statistics with its files' page, Round files (`filesLink`: for those who may open it,
    and not already linked by the page's setup line, round flow plan D2) *@
-@* the jurors' pause and resume buttons only for those the pause endpoint lets in
-   (RoundController.setRoundUser): the contest's admins. Its organizers (who monitor the voting)
-   and jurors see each juror's state as text instead. *@
-@mayPause = @{ controllers.Secured.administersRound(user, round) }
-@* on "Jurors and voting" (`jurorsPause`: Pause/Resume as flow.RoundActions has it for the viewer there): the buttons
-   where it is offered; where it is refused (a job holds the round), each juror's state as text and the reason once,
-   above the table; its links and forms carry that page as the way back (`here`, below). None: as above *@
-@livePause = @{ jurorsPause.fold(mayPause)(_ == flow.Availability.Offered) }
+@* the jurors' Pause/Resume as flow.RoundActions has it for the viewer (`pause`, read by the page's controller), on
+   both pages: the buttons where it is offered; where it is refused (a job holds the round), each juror's state as
+   text and the reason once, above the table; where it is hidden (an organizer, a juror), each juror's state as text.
+   The pause endpoint (RoundController.setRoundUser) keeps its own checks. *@
+@livePause = @{ pause == flow.Availability.Offered }
 @* a viewer who is a juror of the round sees only their own votes in it, whatever their role (the
    conflict-of-interest rule, GalleryService.othersVotesVisible): each juror's progress (files,
    unrated, rated) stays; another juror's selected and rejected counts, their lists and the lists
    and counts of all the jurors' votes don't *@
 @others = @{ services.GalleryService.othersVotesVisible(user, round) }
 @ownRow(juror: User) = @{ others || user.id == juror.id }
-@* the page the table is on (controllers.RoundOrigin): the statistics, or "Jurors and voting" (round flow plan D1,
-   finding 1); and the Rounds page's Status, Type and Order choices (RoundsFilter, from its URL). Posted with a juror's
-   pause and resume so that it comes back to the same page (RoundController.setRoundUser). The links of the jury's
-   changes (a paused juror's Resume and give a fair share…, a juror's Reassign files…) open "Jurors and voting" with
-   the change's preview in its section (part 2 of docs/plans/2026-12-04-jurors-and-voting.md), with the filter: on
-   both pages, the page takes no origin *@
-@here = @{ if (jurorsPause.isDefined) controllers.RoundOrigin.Jurors else controllers.RoundOrigin.Stat }
+@* the page the table is on (`here`, controllers.RoundOrigin): the statistics, or "Jurors and voting" (round flow plan
+   D1, finding 1); and the Rounds page's Status, Type and Order choices (RoundsFilter, from its URL). Posted with a
+   juror's pause and resume so that it comes back to the same page (RoundController.setRoundUser). On "Jurors and
+   voting", the links of the jury's changes (a paused juror's Resume and give a fair share…, a juror's Reassign
+   files…) open its own sections with the change's preview, with the filter and no origin *@
 @filter = @{ controllers.RoundOrigin.filterOf(req) }
 @filterFields = {@for((name, value) <- controllers.RoundOrigin.fields(here, filter)) {<input type="hidden" name="@name" value="@value">}}
-@* "Reassign files…" per juror: admins, only while the round is running (round-editing plan §7, D3) *@
+@* the round runs (round-editing plan §7) *@
 @running = @{ services.distribution.RoundRebalanceHandler.isRunning(round) }
 @* the round's files with fewer jurors than its jurors per file (§7): everyone who sees the table, while
    the round is running (a stopped or finished round has nothing to give out); those only their author among
    the round's active jurors lacks apart (no juror gets their own file, the workflow review's Q6) *@
 @waiting = @{ if (running) services.distribution.RoundReassign.waitingSplit(round) else None }
-@* each juror's files a reassign would hand on, as the reassign page and job count them (unrated, `in`, not
-   deleted on Commons, and unrated rows set aside; the Unrated column counts every rate-0 vote): the
-   button only for a juror with some and enough other jurors of the round to take them (RoundReassign.
-   enoughReceivers; a round of one juror has none: the page would only refuse); read once, by the `defining` around the rows (a definition like
-   this one is evaluated at each use) *@
-@* on "Jurors and voting" (`jurorsReassign`): where flow.RoundActions offers the reassign *@
-@reassignOffered = @{ jurorsReassign.fold(running && livePause)(_ == flow.Availability.Offered) }
-@reassignableJurors = @{ if (reassignOffered) services.distribution.RoundReassign.reassignableJurors(round) else Set.empty[Long] }
-@* "Add juror…" and a paused juror's "Resume and give a fair share…": admins, exactly when the add and its POST take
-   a juror into this round (RoundRebalanceHandler.addOffered: running or stopped, not being set up, nor held by a
-   job, nor a legacy round or a retired contest's; D3 revised 2026-11-25), on "Jurors and voting" where
-   flow.RoundActions offers it (`jurorsAdd`); read once, by the `defining` around the table *@
-@addOffered = @{ jurorsAdd.fold(livePause && services.distribution.RoundRebalanceHandler.addOffered(round))(_ == flow.Availability.Offered) }
+@* "Reassign files…" beside a juror, on "Jurors and voting" where flow.RoundActions offers the reassign
+   (`jurorsReassign`): each juror's files a reassign would hand on, as the reassign's preview and job count them
+   (unrated, `in`, not deleted on Commons, and unrated rows set aside; the Unrated column counts every rate-0 vote):
+   the button only for a juror with some and enough other jurors of the round to take them (RoundReassign.
+   enoughReceivers; a round of one juror has none: the preview would only refuse); read once, by the `defining` around
+   the rows (a definition like this one is evaluated at each use) *@
+@reassignableJurors = @{ if (jurorsReassign == flow.Availability.Offered) services.distribution.RoundReassign.reassignableJurors(round) else Set.empty[Long] }
+@* a paused juror's "Resume and give a fair share…", on "Jurors and voting" where flow.RoundActions offers the add
+   (`jurorsAdd`) *@
+@addOffered = @{ jurorsAdd == flow.Availability.Offered }
 
 @if(round.distributing) {
 <p class="text-body-secondary" id="round-not-distributed">@Messages("round.not.distributed")@if(filesLink) { · <a id="round-review-link" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a>}</p>
 } else {
 @defining(addOffered) { mayAdd =>
-@* Add juror… and the jurors per file above the table (round/statActions); `actions` false: the page shows them
-   itself (the statistics, in the row of Round info and Edit round) *@
-@if(actions) {@defining(views.html.round.statActions(user, round, quorumChange)) { above =>@if(above.body.trim.nonEmpty) {
-<p class="d-flex flex-wrap gap-2" id="round-stat-table-actions">@above</p>
-}}}
-@for(pause <- jurorsPause) {@views.html.round.jurors.action(pause, "round-juror-pause-refused", Seq(round.number))(play.twirl.api.HtmlFormat.empty)}
+@views.html.round.jurors.action(pause, "round-juror-pause-refused", Seq(round.number))(play.twirl.api.HtmlFormat.empty)
 <table class="table table-striped table-sm wlx-stat-table">
     <thead>
         <tr>

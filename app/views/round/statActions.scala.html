@@ -1,20 +1,11 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@(user: User, round: Round, quorumChange: Option[Boolean])(implicit messages: Messages, req: RequestHeader)
-@* The jurors table's actions, above it (the maintainer, 2026-12-03): on the statistics, in the row of Round info and
-   Edit round (roundStat). Phrasing content only, for that row.
+@(user: User, round: Round)(implicit messages: Messages)
+@* What the statistics say of the round's jury above its jurors table (the maintainer, 2026-12-03), in the row of Round
+   info and Edit round (roundStat). Phrasing content only, for that row.
 
-   "Add juror…" for the round's admins, exactly when the add and its POST take a juror into this round
-   (RoundRebalanceHandler.addOffered): it opens "Jurors and voting" at its add (part 2 of
-   docs/plans/2026-12-04-jurors-and-voting.md), with the Rounds page's filter.
-
-   The round's jurors per file (R5): for its contest's admins and organizers once distributed; "Change…", with its help
-   icon, only for the round's admins (the maintainer, 2026-12-04: an organizer can't change it, so the page doesn't
-   suggest it), opening "Jurors and voting" at its jurors per file while N can change (`quorumChange`, computed by the
-   controller: Some while RoundQuorum.offered, running or stopped, not held by a job, not finished), and only for a
-   viewer who sees the other jurors' votes in the round's own contest, as the preview needs (Some(true),
-   RoundQuorumController.mayPreview); an admin who is a juror of the round (Some(false): own votes only, so no preview)
-   is told why there is no "Change…" (F26 of the workflow review). *@
-@filter = @{ controllers.RoundOrigin.filterOf(req) }
-@administers = @{ controllers.Secured.administersRound(user, round) }
-@if(!round.distributing) {@if(administers && services.distribution.RoundRebalanceHandler.addOffered(round)) {<a class="btn btn-sm btn-outline-secondary" id="round-juror-add-link" href="@filter.addTo(routes.RoundReviewController.jurors(round.getId).url)#round-jurors-add"><i class="bi bi-person-plus" aria-hidden="true"></i> @Messages("round.juror.add")</a>}@if(user.canViewOrgInfo(round) && !round.inReview) {<span class="align-self-center" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(administers && quorumChange.contains(true)) { — <a href="@filter.addTo(routes.RoundReviewController.jurors(round.getId).url)#round-jurors-per-file" id="round-quorum-link">@Messages("round.quorum.change")</a>@snippets.helpLink("jurors-per-file")}@if(administers && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.own.votes.changes")</span>}</span>}}
+   The round's jurors per file (R5), as text: for its contest's admins and organizers once distributed. The
+   statistics are a page to read: the jury's changes (Add juror…, the jurors per file's Change…) are made on "Jurors
+   and voting" only, which the row links for those who administer the round (part 2 of
+   docs/plans/2026-12-04-jurors-and-voting.md). *@
+@if(!round.distributing && user.canViewOrgInfo(round)) {<span class="align-self-center" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}</span>}
