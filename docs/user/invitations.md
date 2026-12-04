@@ -45,7 +45,8 @@ contest, or by root outside any contest: the same links as on their edit page, w
 other contests. Root sees the latest **New password** link of every member and invited person.
 
 When the person uses a link, their [Account changes](editing-people.md#a-account-changes) show
-**Password set**.
+**Password set**, except for root's mailed **Reset password** and a link root made in a contest the
+person is not a member of: only root sees those.
 
 If a person's link expired, send it again with **Send the invitation again**, the envelope button
 next to the person in the users table.
@@ -103,7 +104,7 @@ stops working. A person with neither an email nor a wiki account of their own ca
 The person chooses a password and is signed in. For a reset, it signs out every other session of
 the account, and the old password works until the link is used. The person's [Account
 changes](editing-people.md#a-account-changes) then show **Password set**, by the person, with the
-kind of link.
+kind of link (for root's mailed reset, to root only).
 
 A shared link doesn't prove that the person owns the email, because anyone who has it could use
 it. So using it **marks the email and the wiki account unverified**: if another contest then adds

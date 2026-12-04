@@ -132,8 +132,9 @@ Each entry shows who made the change, when, and the optional comment. The button
 changes** on the users page lists the contest's changes, the newest first; a person's **Edit
 user** page lists theirs. Only the contest's admins and root see them: they show email addresses.
 Root sees every change of an account on its edit page, also those made in other contests. A link's
-use is logged in the contest the link was made in; the use of root's mailed **Reset password** link,
-made outside any contest, only root sees.
+use is logged in the contest the link was made in, if the person is a member of it (an invitation:
+always); otherwise, as for root's mailed **Reset password** link, made outside any contest, only
+root sees it.
 
 <a id="a-duplicates"></a>
 ## Possible duplicate accounts

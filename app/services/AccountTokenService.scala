@@ -247,7 +247,7 @@ object AccountTokenService {
       // the account change log, in the same transaction: the password a link set (a provider's
       // sign-in sets none), by the account itself
       if (passwordHash.nonEmpty) AccountChangeLog.linkUsed(link, user.getId)
-      val by =if (passwordHash.isEmpty) "provider" else if (link.shared) "shared_link" else "link"
+      val by = if (passwordHash.isEmpty) "provider" else if (link.shared) "shared_link" else "link"
       val line =
         s"account_link_accepted purpose=${link.purpose} tokenId=${link.id} accountId=${user.getId} by=$by " +
           s"emailProven=$emailProven ${proof.counts}"

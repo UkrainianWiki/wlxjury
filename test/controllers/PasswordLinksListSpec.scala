@@ -124,6 +124,7 @@ class PasswordLinksListSpec extends PlaySpecification with PlayTestDb with Accou
         val mail = new RecordingMail
         status(add(mail, admin, 10, "invitee@example.com")) === SEE_OTHER
         val invitee = User.findByEmail("invitee@example.com").head
+        val invitationToken = mail.lastToken
 
         val token = linkIn(shareReset(admin, juror.getId, Some(10)))
 
@@ -145,7 +146,11 @@ class PasswordLinksListSpec extends PlaySpecification with PlayTestDb with Accou
           val row = page.select("table.pending-invitations tbody tr.password-link-active").first()
           row.select("button.cancel-invitation").size === 0
           row.select(s"""form[action="${routes.UserController.sharePasswordLink(juror.getId, Some(10)).url}"]""").size === 1
-          row.select(s"""a[href="${routes.UserController.editUser(juror.getId, Some(10)).url}"]""").size === 1
+          val edit = row.select(s"""a[href="${routes.UserController.editUser(juror.getId, Some(10)).url}"]""")
+          edit.size === 1
+          // its name says whose page it opens (the row's address, hidden but read out)
+          edit.text === "Edit user: juror@example.com"
+          edit.select("span.visually-hidden").text === ": juror@example.com"
         }
 
         status(accept(token, "new-password")) === SEE_OTHER
@@ -155,6 +160,54 @@ class PasswordLinksListSpec extends PlaySpecification with PlayTestDb with Accou
         val usedRow = usersPage(admin, 10).select("table.pending-invitations tbody tr.password-link-used").first()
         usedRow.select("form").size === 0
         usedRow.select("a").size === 1
+
+        // a used invitation: shown as used, with nothing to act on
+        status(accept(invitationToken, "invitee-password")) === SEE_OTHER
+        val Seq((invUsedCls, invUsedText)) = rowsOf(usersPage(admin, 10), "invitee@example.com")
+        invUsedCls === "link-purpose-invitation invitation-used"
+        invUsedText must contain("Invitation").and(contain("used"))
+        usersPage(admin, 10).select("table.pending-invitations tbody tr.invitation-used form").size === 0
+      }
+    }
+
+    "list a series admin's contest's links as an admin's, never one made in another contest of the series" in {
+      testDbApp { implicit app =>
+        implicit val mat: Materializer = app.materializer
+        val thisYear = java.time.Year.now().getValue
+        val root = account("root@example.com", None, "no", root = true, verified = true)
+        val seriesId = services.series.ContestSeries.createSeriesTx("Series", Some("wlm"), Some("Nepal"), None, root.getId)
+          .toOption.get
+        val Seq(last, now) = Seq(thisYear - 1, thisYear).map { y =>
+          val c = db.scalikejdbc.ContestJuryJdbc.create(None, "Wiki Loves Monuments", y, "Nepal")
+          services.series.ContestSeries.setSeries(c.getId, Some(seriesId), root.getId, None)
+          c
+        }
+        // a series admin with no real row in either contest: a derived Admin role in both
+        val seriesAdmin = account("series.admin@example.com", now.id, "organizer", verified = true)
+        services.series.SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
+        UserContestJdbc.delete(seriesAdmin.getId, now.getId)
+        // made in this contest: listed; made in last year's contest of the series, for a member of
+        // both: not listed in this year's table (it is that contest's), though it is in the series
+        val juror = account("juror@example.com", now.id, "jury", verified = true)
+        AccountTokenService.create(juror.getId, AccountTokenJdbc.PasswordReset, juror.email, now.id,
+          createdBy = root.id, shared = true)
+        val both = account("both@example.com", now.id, "jury", verified = true)
+        UserContestJdbc.createMembership(both.getId, last.getId, "jury")
+        AccountTokenService.create(both.getId, AccountTokenJdbc.PasswordReset, both.email, last.id,
+          createdBy = root.id, shared = true)
+
+        def page(contest: org.intracer.wmua.ContestJury) = {
+          val r = route(app, FakeRequest(GET, s"/admin/users?contestId=${contest.getId}")
+            .withSession(Secured.UserName -> seriesAdmin.email, Secured.CurrentContestId -> contest.getId.toString)
+            .withCSRFToken).get
+          status(r) === OK
+          Jsoup.parse(contentAsString(r))
+        }
+        val forNow = page(now)
+        rowsOf(forNow, "juror@example.com").map(_._1) === Seq("link-purpose-password_reset password-link-active")
+        rowsOf(forNow, "both@example.com") must beEmpty
+        // last year's table lists it: there it is that contest's link
+        rowsOf(page(last), "both@example.com").map(_._1) === Seq("link-purpose-password_reset password-link-active")
       }
     }
 

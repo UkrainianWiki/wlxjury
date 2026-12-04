@@ -33,10 +33,13 @@ object AccountChangeLog {
   /** Records that `link`, an invitation or a New password link, set account `accountId`'s password:
     * "Password set" by the account itself, the link's kind as its new value and, as its mail flag,
     * whether the link was mailed (true) or shared (false); never the token, its hash or any part
-    * of the link. In the contest the link's creation was logged in (an invitation's; a password
-    * link's if the account is a member of it, else none: [[ShareLinkService.create]]'s rule; root's
-    * mailed reset has none), so that it is shown to those who see that entry: root, and the admins
-    * of that contest. In the caller's transaction (the link's use); the entry's id.
+    * of the link. In the contest the link was made in: an invitation's; a password link's if the
+    * account is a member of it now, else none (root's mailed reset has none). That is mostly where
+    * the link's creation was logged ([[ShareLinkService.create]]'s rule, checked then), so that root
+    * and that contest's admins see both; but the membership is read after [[AccountTokenService]]'s
+    * proof, which may just have given a pending invitation's role: a password link root made naming
+    * a contest the account was only invited into is created without a contest and used in it. In the
+    * caller's transaction (the link's use); the entry's id.
     */
   def linkUsed(link: AccountToken, accountId: Long)(implicit session: DBSession): Long = {
     val invitation = link.purpose == AccountTokenJdbc.Invitation

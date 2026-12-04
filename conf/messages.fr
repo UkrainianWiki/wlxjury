@@ -864,6 +864,7 @@ link.status.expired = expiré
 link.status.expired.at = {0}
 link.status.revoked = révoqué
 link.status.revoked.at = {0}
+link.edit.user = Modifier l''utilisateur
 root.needs.verified.email = Root seulement pour un compte dont le titulaire a vérifié l''adresse (une invitation ou un lien de mot de passe accepté). Envoyez-lui d''abord un lien de mot de passe.
 root.flag = Root (tous les concours)
 root.new.account = Un nouveau compte ne peut pas être rendu root. Ajoutez la personne ; une fois l''invitation acceptée, cochez Root sur sa page de modification de l''utilisateur.

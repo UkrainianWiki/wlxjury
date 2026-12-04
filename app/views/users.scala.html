@@ -371,8 +371,9 @@
                     @for(link <- pending) {
                         @defining(accounts.get(link.userId)) { account =>
                         @defining(link.purpose == db.scalikejdbc.AccountTokenJdbc.Invitation) { invitation =>
+                        @defining(if (link.email.nonEmpty) link.email else account.flatMap(_.wikiAccount).getOrElse(account.map(_.fullname).getOrElse(""))) { who =>
                         <tr class="link-purpose-@link.purpose @if(invitation) {invitation}else{password-link}-@link.status.key">
-                            <td>@if(link.email.nonEmpty) { @link.email } else { @account.flatMap(_.wikiAccount).getOrElse(account.map(_.fullname).getOrElse("")) }</td>
+                            <td>@who</td>
                             <td>@link.role.map(r => Messages("role." + r)).getOrElse(account.map(_.contestRoles.toSeq.sorted.map(r => Messages("role." + r)).mkString(", ")).getOrElse(""))</td>
                             <td>@Messages("link.purpose." + link.purpose)</td>
                             <td>@Messages(link.sentKey)</td>
@@ -404,10 +405,11 @@
                                             <button type="submit" class="btn btn-outline-secondary btn-sm share-link">@Messages("share.link.create")</button>
                                         </form>
                                     }
-                                    <a href="@routes.UserController.editUser(link.userId, Some(contestId))" class="btn btn-outline-secondary btn-sm edit-user-link">@Messages("edit.user")</a>
+                                    <a href="@routes.UserController.editUser(link.userId, Some(contestId))" class="btn btn-outline-secondary btn-sm edit-user-link">@Messages("link.edit.user")<span class="visually-hidden">: @who</span></a>
                                 }
                             </td>
                         </tr>
+                        }
                         }
                         }
                     }

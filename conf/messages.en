@@ -878,6 +878,7 @@ link.status.expired = expired
 link.status.expired.at = {0}
 link.status.revoked = revoked
 link.status.revoked.at = {0}
+link.edit.user = Edit user
 root.needs.verified.email = Root only for an account whose owner has verified its email (an accepted invitation or password link). Send them a password link first.
 root.flag = Root (every contest)
 root.new.account = A new account can''t be made root. Add the person; once they have accepted the invitation, tick Root on their Edit user page.
