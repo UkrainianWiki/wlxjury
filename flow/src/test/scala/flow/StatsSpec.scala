@@ -27,10 +27,8 @@ class StatsSpec extends Specification {
       (today.originPages, today.originLinks) must_== ((8, 44))
       (today.busiest, today.busiestPage) must_== ((15, "Edit round N"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 11 of the rule O1, buttons the pages show
-      // where they would not be done; the add page, open for a round in review with no link to it (R1); and, since
-      // task 3, Statistics' two links to Jurors and voting while the round is ready (D1: "Jurors and voting" beside
-      // Round info, and the setup line's "Next: jurors and voting"), as Round files has them
-      (today.findings, today.accepted) must_== ((50, 0))
+      // where they would not be done; and the add page, open for a round in review with no link to it (R1)
+      (today.findings, today.accepted) must_== ((49, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       (d.pages, d.views, d.controls) must_== ((3, 7, 50))

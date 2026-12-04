@@ -605,7 +605,8 @@ class RoundController @Inject() (
   private def bindAndSave(user: User, listRefusal: Option[RoundListCsv.Refused] = None)(implicit
       request: Request[AnyContent]): Result =
       listRefusal
-        .foldLeft(RoundController.withoutCriteria(editRoundForm.bindFromRequest(), criteriaSwitch.enabled))((form, r) =>
+        .foldLeft(RoundController.withoutGivenOutTexts(
+          RoundController.withoutCriteria(editRoundForm.bindFromRequest(), criteriaSwitch.enabled)))((form, r) =>
           form.withError("sourceFileList", r.key, r.args: _*))
         .fold(
           formWithErrors => {
@@ -1490,6 +1491,20 @@ object RoundController {
   def withoutCriteria(bound: Form[EditRound], criteriaEnabled: Boolean): Form[EditRound] =
     if (criteriaEnabled || !bound.data.keys.exists(isCriteriaField)) bound
     else EditRound.editRoundForm.bind(bound.data.filterNot { case (k, _) => isCriteriaField(k) })
+
+  /** `bound` without the texts for the jurors (directions, coordinator note, deadline, and the marker that the form had
+    * them) when it posts a round given out ([[RoundEditState.givenOut]]): its texts are on "Jurors and voting"
+    * (RoundReviewController.saveTexts), and a stale or crafted round form's are neither checked nor saved, so an
+    * over-long text or a bad date never refuses the form for a field it does not show. A new round, or one being set
+    * up or created, keeps them (its form's own check). saveEdit checks again under the round's lock.
+    */
+  def withoutGivenOutTexts(bound: Form[EditRound]): Form[EditRound] = {
+    def isTextField(key: String) = EditRound.DetailFields(key) || key == "detailsShown"
+    lazy val givenOut = bound.data.get("id").flatMap(_.toLongOption).flatMap(Round.findById(_))
+      .exists(RoundEditState.givenOut)
+    if (!bound.data.keys.exists(isTextField) || !givenOut) bound
+    else EditRound.editRoundForm.bind(bound.data.filterNot { case (k, _) => isTextField(k) })
+  }
 
   private def isCriteriaField(key: String): Boolean =
     key == "criteria" || key.startsWith("criteria[") || key == "criteriaShown"

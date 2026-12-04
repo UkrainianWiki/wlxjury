@@ -18,7 +18,6 @@ D1	review	-	2 links to "Edit round N": "Which files", "Edit round N" (while the 
 D1	review	-	2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready)
 D1	rounds	-	2 links to "Edit round N": "Edit round N", "Edit round N" (while the round is unfinished)
 D1	stat	-	2 links to "Edit round N": "Edit round N", "Edit round N" (while the round is unfinished)
-D1	stat	-	2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready)
 F1	add	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	addjuror	-	"Round N" goes to "Statistics" without the filter
 F1	form	-	"Round N on the Rounds list" goes to "Rounds" without the filter

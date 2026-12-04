@@ -21,8 +21,10 @@
 @* the counts of the authors and conflicts links, loaded after the page by roundstat-counts.js,
    for those who may see all three links: an attribute of each link, with its labels *@
 @countsUrl = @{ Option.when(RoundStatLinks.mayView(user, round))(routes.RoundController.roundStatCounts(round.getId).url) }
-@* "Jurors and voting" has something to do: the round is ready for its jurors, or given out (not being set up or created) *@
-@jurorsPage = @{ !round.distributing || setupStep.exists(_.distributeAllowed) }
+@* "Jurors and voting" linked beside Round info once the round is given out (not being set up or created,
+   RoundEditState.givenOut); while it is ready for its jurors the setup line's "Next: jurors and voting" is the one link
+   there (one link per target) *@
+@jurorsPage = @{ controllers.RoundEditState.givenOut(round) }
 @countsScript = {@if(countsUrl.nonEmpty) {<script src="@routes.Assets.versioned("javascripts/roundstat-counts.js")"></script>}}
 
 @* The round menu's rounds: those whose statistics the viewer may see, the ones the navbar's Status
@@ -62,9 +64,8 @@
            pencil buttons do (the maintainer, 2026-12-01) *@
         @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page (the page's help link is in the top
            bar, after the page's name: navbar, the maintainer, 2026-12-04) *@
-        @* then "Jurors and voting", the round's jury page, for those who administer it, from the round's step 3 on (ready,
-           given out: where that page has something to do; docs/plans/2026-12-04-jurors-and-voting.md, part 1), the filter
-           kept and no origin (the page has no Back) *@
+        @* then "Jurors and voting", the round's jury page, for those who administer it, once the round is given out
+           (docs/plans/2026-12-04-jurors-and-voting.md, part 1), the filter kept and no origin (the page has no Back) *@
         @* then Add juror… and the round's jurors per file (round/statActions), above the jurors table, not under it
            (the maintainer, 2026-12-03) *@
         @if(user.canViewOrgInfo(round)) {

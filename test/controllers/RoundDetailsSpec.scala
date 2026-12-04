@@ -233,34 +233,51 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "refuse a text over the limit and a date out of range, saving nothing; count a line break once" in {
-      // a distributed round's form has no such field (a stale or crafted form posts them): the errors listed at the
-      // top, linking no field
+    "refuse a new round's text over the limit and a date out of range, saving nothing; count a line break once" in {
+      // a new round's form has no such field (the jurors form, step 3, has them; an older page may post them): the
+      // errors listed at the top, linking no field
       testDbApp { app =>
         val f = fixture()
-        Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
-        val keptValues = stored(f.binary)
-        val long = save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("x" * 2001, "", ""): _*)
+        def create(name: String, texts: Seq[(String, String)]) = save(app, Some(f.admin), None, f.contest.getId,
+          (Seq("name" -> name, "previousRound[0]" -> f.binary.getId.toString) ++ texts): _*)
+        def created(name: String) = roundDao.findByContest(f.contest.getId).find(_.name.contains(name))
+        val long = create("Long", details("x" * 2001, "", ""))
         val longDoc = Jsoup.parse(contentAsString(long))
-        val longNote = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "y" * 2001, ""): _*))
-        val badDate = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "", "2026-02-30"): _*))
-        val early = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "", "1999-12-31"): _*))
-        val notDate = save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "", "next week"): _*)
-        val unchanged = stored(f.binary)
-        // 1,000 lines posted with CR LF: 2,999 characters sent, 1,999 stored (a new round's: a distributed one's form
-        // leaves its texts as stored)
+        val longNote = status(create("Long note", details("", "y" * 2001, "")))
+        val badDate = status(create("Bad date", details("", "", "2026-02-30")))
+        val early = status(create("Early", details("", "", "1999-12-31")))
+        val notDate = create("Not a date", details("", "", "next week"))
+        val refused = Seq("Long", "Long note", "Bad date", "Early", "Not a date").flatMap(created)
+        // 1,000 lines posted with CR LF: 2,999 characters sent, 1,999 stored
         val lines = Seq.fill(1000)("a").mkString("\r\n")
-        val manyLines = status(save(app, Some(f.admin), None, f.contest.getId,
-          (Seq("name" -> "Lines", "previousRound[0]" -> f.binary.getId.toString) ++ details(lines, "", "")): _*))
-        val linesRound = roundDao.findByContest(f.contest.getId).find(_.name.contains("Lines")).get
+        val manyLines = status(create("Lines", details(lines, "", "")))
         (status(long) === BAD_REQUEST) and
           (longDoc.select("#round-form-errors li").text must contain("2,000")) and
           (longDoc.select("#round-form-errors a").size === 0) and (longDoc.getElementById("directions") must beNull) and
           (longNote === BAD_REQUEST) and (badDate === BAD_REQUEST) and (early === BAD_REQUEST) and
           (status(notDate) === BAD_REQUEST) and
           (Jsoup.parse(contentAsString(notDate)).select("#round-form-errors li").text must contain("2000-01-01")) and
-          (unchanged === keptValues) and
-          (manyLines === SEE_OTHER) and (stored(linesRound)._1.map(_.length) must beSome(1999))
+          (refused must beEmpty) and
+          (manyLines === SEE_OTHER) and (created("Lines").flatMap(_.directions).map(_.length) must beSome(1999))
+      }
+    }
+
+    "ignore a distributed round's posted texts entirely, an over-limit direction and a wrong deadline too: the rest saved, no refusal [A-32]" in {
+      // a stale or crafted form: its texts are on Jurors and voting now, neither checked nor saved by the round form
+      testDbApp { app =>
+        val f = fixture()
+        Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        val kept = stored(f.binary)
+        val posted = save(app, Some(f.admin), Some(f.binary), f.contest.getId,
+          (Seq("name" -> "Selection renamed") ++ details("x" * 2001, "y" * 2001, "next week")): _*)
+        val code = status(posted)
+        val early = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId,
+          (Seq("name" -> "Selection again") ++ details("Short", "", "1999-12-31")): _*))
+        (code === SEE_OTHER) and (flash(posted).get("error") must beNone) and (early === SEE_OTHER) and
+          (roundDao.findById(f.binary.getId).flatMap(_.name) must beSome("Selection again")) and
+          (stored(f.binary) === kept) and
+          (changedFields(f, f.binary) must contain("name")) and
+          (changedFields(f, f.binary) must not(containAnyOf(TextFields)))
       }
     }
 
