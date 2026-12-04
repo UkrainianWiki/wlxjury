@@ -136,8 +136,9 @@ whose groups open the form at their fields (on a round given out, the directions
 form's heading opens this section.
 
 **Save** and **Cancel** go back to the page you opened the form from: the rounds list, the
-statistics, the info page, the review page or **Jurors and voting** (its rating's **Edit**). The rounds list's choices (Status, Type, Track, Order)
-are kept, and after **Save** the page shows its message; **Cancel** saves nothing.
+statistics, the info page, the review page or **Jurors and voting** (its rating's **Edit**). The
+rounds list's choices (Status, Type, Track, Order) are kept, and after **Save** the page shows its
+message; **Cancel** saves nothing.
 
 On a distributed round you can change the following (a round still being set up has a shorter
 form, see [A round being set up](#a-edit-setup-round)):

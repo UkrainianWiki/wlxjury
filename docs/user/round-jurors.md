@@ -151,7 +151,7 @@ shows each juror as **Active** or **Paused**.
 <img src="images/admin-pause-juror.png" alt="The Pause/Resume column of Jurors and voting, with the pause button in each juror's row" width="629">
 
 While a background job holds the round (its distribution, a juror being added, or a juror's
-files being reassigned), pausing and resuming wait for it. **Jurors and voting** shows no buttons
+files being reassigned), a juror can't be paused or resumed. **Jurors and voting** shows no buttons
 then: a line above the table says why. On the statistics page the buttons stay, and the tool refuses
 them with a message: try again when the job has finished.
 
@@ -378,9 +378,9 @@ The details:
     round whose files this round takes (refused as a whole)
 
   Other saves of the round form (the name and the other details), and of the directions, the
-  coordinator note and the deadline on **Jurors and voting**, go through. <a id="a-abandon-quorum"></a>If it can't be retried (the round was
-  finished meanwhile), root can **Abandon the change**: the new number stays, with the tasks as the
-  job left them.
+  coordinator note and the deadline on **Jurors and voting**, go through.
+  <a id="a-abandon-quorum"></a>If it can't be retried (the round was finished meanwhile), root can
+  **Abandon the change**: the new number stays, with the tasks as the job left them.
 - Organizers see the round's jurors per file on the statistics page, without **Change…**. The
   page itself, opened by its address, lets them choose a number and then shows its figures,
   without the button.
