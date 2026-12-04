@@ -54,6 +54,8 @@ test.describe('an admin', () => {
 
   // the texts' draft on Jurors and voting (round-form-draft.js under the texts' own key; docs/plans/
   // 2026-12-04-jurors-and-voting.md, Review Focus 2): typed directions survive a reload and another section's button.
+  // The browser asks before a reload; not before the page's own forms (Pause/Resume, the previews, the confirms), which
+  // come back to the page with the draft (part 2's fix wave).
   // What it changes on the shared binary round, and puts back: this engine's pause juror (fixture.pauseJuror, whom no
   // spec signs in as or reads, one for each engine) is paused and resumed; the directions are saved as this engine's
   // text, then as the round's own again
@@ -81,36 +83,37 @@ test.describe('an admin', () => {
       await expect(restored).toBeVisible();
       await expect(restored).toHaveText('Restored your unsaved changes from this tab.');
 
-      // Pause: the browser asks again; accepted, the page comes back with the typed directions
+      // Pause: the page's own form, no question; the page comes back with the typed directions
       const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: fixture.pauseJuror.login, exact: true }) });
       await row.getByRole('button', { name: "Pause the juror's voting" }).click();
       await expect(row.getByRole('button', { name: "Resume the juror's voting" })).toBeVisible();
-      expect(asked()).toBe(2);
+      expect(asked()).toBe(1);
       await expect(directions).toHaveValue(typed);
       await expect(restored).toBeVisible();
 
-      // Resume (the fixture's state again): still kept
+      // Resume (the fixture's state again): no question, still kept
       await row.getByRole('button', { name: "Resume the juror's voting" }).click();
       await expect(row.getByRole('button', { name: "Pause the juror's voting" })).toBeVisible();
-      expect(asked()).toBe(3);
+      expect(asked()).toBe(1);
       await expect(directions).toHaveValue(typed);
       await expect(restored).toBeVisible();
 
-      // Save: no question, the draft gone, the value stored
+      // Save: no question, the draft gone, the value stored, its message at the texts (where the save lands)
       await save.click();
-      await expect(page.locator('#flash-success')).toContainText('are saved');
-      expect(asked()).toBe(3);
+      await expect(page.locator('#round-jurors-texts #flash-success')).toContainText('are saved');
+      await expect(page.locator('#flash-success')).toBeInViewport();
+      expect(asked()).toBe(1);
       await expect(restored).toBeHidden();
       await expect(directions).toHaveValue(typed);
       await page.reload();
-      expect(asked()).toBe(3);
+      expect(asked()).toBe(1);
       await expect(directions).toHaveValue(typed);
       await expect(restored).toBeHidden();
 
       // the round's own directions back
       await directions.fill(before);
       await save.click();
-      await expect(page.locator('#flash-success')).toContainText('are saved');
+      await expect(page.locator('#round-jurors-texts #flash-success')).toContainText('are saved');
       await expect(directions).toHaveValue(before);
     });
 

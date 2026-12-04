@@ -6,10 +6,15 @@
    "Resume and give a fair share…" opens for them. Each as flow.RoundActions offers it (`round-juror-pause`,
    `round-juror-add-form`, `round-juror-reassign-form`), its reason in place where it is refused (Pause/Resume's above
    the table); the table's pause forms carry this page as their way back (controllers.RoundOrigin.Jurors). Its
-   heading's help: the guide's adding a juror (its Pause/Resume column and the reassign have their own). *@
+   heading's help: the guide's adding a juror (its Pause/Resume column and the reassign have their own). A reassign's
+   success message is shown under the heading, where its redirect lands (`#round-jurors-jurors`). *@
 @filter = @{ controllers.RoundOrigin.filterOf(req) }
 <section class="mb-4" id="round-jurors-jurors">
     <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-jurors-heading">@Messages("round.jurors.section.jurors")@snippets.helpLink("add-juror")</h2>
+    @for(text <- page.successAt(controllers.RoundJurorsPage.Section.Reassign.anchor)) {
+        @* a reassign done or queued: its message where its redirect lands, not at the top of the page *@
+        <div class="alert alert-info" role="status" id="flash-success">@text</div>
+    }
     @views.html.roundStatTable(user, page.round, page.stat, page.action(controllers.RoundJurorsPage.Pause),
         here = controllers.RoundOrigin.Jurors,
         jurorsAdd = page.action(controllers.RoundJurorsPage.AddJuror),

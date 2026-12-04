@@ -18,8 +18,8 @@ const form = (fields, refused = false) => `
     <a id="round-form-cancel" href="#rounds">Cancel</a>
   </form>`;
 
-function boot(html, data = new Map()) {
-    const { window: win } = new JSDOM(html, { url: "https://jury.example/admin/rounds/edit" });
+function boot(html, data = new Map(), url = "https://jury.example/admin/rounds/edit") {
+    const { window: win } = new JSDOM(html, { url });
     Object.defineProperty(win, "sessionStorage", {
         value: {
             getItem: key => data.get(key) ?? null,
@@ -545,12 +545,22 @@ test("a save under way keeps the draft when the page goes", () => {
 // "Jurors and voting" of a round given out (docs/plans/2026-12-04-jurors-and-voting.md, part 2): its texts' form, one
 // form of several on the page, guarded by the same script under its own key (controllers.RoundFormDraft.textsKey). Its
 // draft is kept when the page is left past the browser's question (data-round-draft-keep): Pause/Resume and the
-// sections' previews come back to this page, which restores the typed texts.
+// sections' previews come back to this page, which restores the typed texts, so they don't ask (part 2's fix wave).
 describe("the texts' form of Jurors and voting", () => {
     const textsKey = "0d8a5f39-2c1e-3f0b-9a51-6f1d2b7e4c90";
     const textsSlot = "wlxjury:round-draft:" + textsKey;
+    const pageUrl = "https://jury.example/admin/rounds/7/jurors?type=binary";
     const texts = ({ directions = "Stored directions", note = "", deadline = "2026-12-01", refused = false } = {}) => `
-      <form method="post" action="/admin/rounds/7/jurors/texts" id="round-texts-save" data-round-draft-key="${textsKey}" data-round-draft-keep>
+      <nav><form method="post" action="/logout" id="sign-out"><button type="submit">Sign out</button></form>
+        <a id="elsewhere" href="/admin/rounds/7/review">Round files</a></nav>
+      <div id="round-jurors">
+      <a id="reassign" href="/admin/rounds/7/jurors?type=binary&amp;reassign=11#round-jurors-reassign">⇄</a>
+      <a id="cancel" href="/admin/rounds/7/jurors?type=binary#round-jurors-add">Cancel</a>
+      <a id="anchor" href="#round-jurors-texts">Texts</a>
+      <a id="new-tab" href="/admin/rounds/7/jurors?add=12" target="_blank">Add</a>
+      <form method="get" action="/admin/rounds/7/jurors#round-jurors-add" id="round-juror-add-choose"><button type="submit">Add juror…</button></form>
+      <form method="post" action="/admin/rounds/7/add-juror" id="round-juror-add-form"><button type="submit">Confirm</button></form>
+      <form method="post" action="/admin/rounds/7/jurors/texts" id="round-texts-save" data-round-draft-key="${textsKey}" data-round-draft-keep="round-jurors">
         <input type="hidden" name="csrfToken" value="csrf-fresh">
         <div id="round-draft-restored" role="status" hidden>Restored your unsaved changes from this tab.</div>
         ${refused ? '<div id="round-texts-errors" data-round-draft-refused></div>' : ""}
@@ -560,11 +570,26 @@ describe("the texts' form of Jurors and voting", () => {
         <button type="submit">Save</button>
         <button type="button" id="round-texts-reset" data-round-draft-reset data-reset-url="#texts-reset" data-reset-confirm="Discard draft?" hidden>Reset form</button>
       </form>
-      <form method="post" action="/round/setrounduser" id="set-active-form-11"><input type="hidden" name="currentId" value="11"><button type="submit">Pause</button></form>`;
+      <form method="post" action="/round/setrounduser" id="set-active-form-11"><input type="hidden" name="currentId" value="11"><button type="submit">Pause</button></form>
+      </div>`;
     const leave = page => page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    const bootPage = (html, data = new Map()) => boot(html, data, pageUrl);
+    // a click as a person makes it (`prevented`: a handler of the page cancels it); its navigation stopped after the
+    // draft's handler has seen it (jsdom would only log it)
+    const click = (page, selector, { prevented = false, ...init } = {}) => {
+        const link = page.el(selector);
+        if (prevented) link.addEventListener("click", e => e.preventDefault(), { once: true });
+        page.win.addEventListener("click", e => e.preventDefault(), { once: true });
+        link.dispatchEvent(new page.win.MouseEvent("click", { bubbles: true, cancelable: true, button: 0, ...init }));
+    };
+    const typed = (url = pageUrl) => {
+        const page = boot(texts(), new Map(), url);
+        page.change('[name="directions"]', "Typed directions");
+        return page;
+    };
 
-    test("keeps the typed texts under its own key, never the token, and asks before another form's button leaves", () => {
-        const page = boot(texts());
+    test("keeps the typed texts under its own key, never the token, and asks before the page is left", () => {
+        const page = bootPage(texts());
         expect(page.warn()).toBe(false);
         page.change('[name="directions"]', "Typed directions");
         page.change('[name="deadline"]', "2026-12-24");
@@ -574,24 +599,81 @@ describe("the texts' form of Jurors and voting", () => {
         expect(stored).toContain("2026-12-24");
         expect(stored).not.toContain("csrf-fresh");
         expect(page.data.has(slot)).toBe(false);
-        // Pause: another form's submit, not this form's save: the browser still asks
-        page.event(page.el("#set-active-form-11"), "submit");
+        // a reload, Back, closing the tab: the browser asks, each time
         expect(page.warn()).toBe(true);
     });
 
-    test("left past the browser's question (Pause, a link, a reload), the page shown again has the typed texts and says so", () => {
-        const page = boot(texts());
-        page.change('[name="directions"]', "Typed directions");
-        page.change('[name="coordinatorNote"]', "Typed note");
-        page.event(page.el("#set-active-form-11"), "submit");
+    test.each([
+        ["Pause/Resume", "#set-active-form-11"],
+        ["a preview's GET form", "#round-juror-add-choose"],
+        ["a confirm", "#round-juror-add-form"]
+    ])("does not ask when the page's own form is sent (%s), and keeps the draft", (_, selector) => {
+        const page = typed();
+        page.event(page.el(selector), "submit");
+        expect(page.warn()).toBe(false);
         leave(page);
         expect(page.data.get(textsSlot)).toContain("Typed directions");
-        const again = boot(texts(), page.data);
+        const again = bootPage(texts(), page.data);
+        expect(again.el('[name="directions"]').value).toBe("Typed directions");
+        // the question is back for the page shown again
+        expect(again.warn()).toBe(true);
+    });
+
+    test.each([
+        ["Reassign files…", "#reassign"],
+        ["Cancel", "#cancel"]
+    ])("does not ask when a link to the page's own address is followed (%s), and keeps the draft", (_, selector) => {
+        // the page with a preview open (Cancel's address differs from it by its query)
+        const page = typed(pageUrl + "&add=12");
+        click(page, selector);
+        expect(page.warn()).toBe(false);
+        leave(page);
+        expect(page.data.get(textsSlot)).toContain("Typed directions");
+    });
+
+    test("still asks for a link elsewhere, a sign-out form, a link only to a #fragment, a new tab, or a cancelled submit", () => {
+        const page = typed();
+        click(page, "#elsewhere");
+        expect(page.warn()).toBe(true);
+        page.event(page.el("#sign-out"), "submit");
+        expect(page.warn()).toBe(true);
+        // no navigation: a skipped question would be skipped for the next real departure
+        click(page, "#anchor");
+        expect(page.warn()).toBe(true);
+        click(page, "#new-tab");
+        expect(page.warn()).toBe(true);
+        click(page, "#reassign", { ctrlKey: true });
+        expect(page.warn()).toBe(true);
+        click(page, "#cancel", { prevented: true });
+        expect(page.warn()).toBe(true);
+        // a repeat submit-once.js (or the preview's hold) cancels
+        const confirm = page.el("#round-juror-add-form");
+        confirm.addEventListener("submit", e => e.preventDefault(), { once: true });
+        page.event(confirm, "submit");
+        expect(page.warn()).toBe(true);
+    });
+
+    test("asks for the page's own forms and links where nothing is typed: no question at all", () => {
+        const page = bootPage(texts());
+        page.event(page.el("#set-active-form-11"), "submit");
+        click(page, "#reassign");
+        expect(page.warn()).toBe(false);
+    });
+
+    test("left past the browser's question (a link elsewhere, a reload), the page shown again has the typed texts and says so", () => {
+        const page = bootPage(texts());
+        page.change('[name="directions"]', "Typed directions");
+        page.change('[name="coordinatorNote"]', "Typed note");
+        click(page, "#elsewhere");
+        expect(page.warn()).toBe(true);
+        leave(page);
+        expect(page.data.get(textsSlot)).toContain("Typed directions");
+        const again = bootPage(texts(), page.data);
         expect(again.el('[name="directions"]').value).toBe("Typed directions");
         expect(again.el('[name="coordinatorNote"]').value).toBe("Typed note");
         expect(again.el('[name="deadline"]').value).toBe("2026-12-01");
         expect(again.el("#round-draft-restored").hidden).toBe(false);
-        expect(again.el("form").hasAttribute("data-round-draft-restored")).toBe(true);
+        expect(again.el("#round-texts-save").hasAttribute("data-round-draft-restored")).toBe(true);
         expect(again.warn()).toBe(true);
         expect(again.el("#round-texts-reset").hidden).toBe(false);
         expect(again.el("#round-texts-reset").disabled).toBe(false);
@@ -617,7 +699,7 @@ describe("the texts' form of Jurors and voting", () => {
         const data = new Map([[slot, "the round form's draft"]]);
         const page = boot(texts(), data);
         page.change('[name="directions"]', "Typed directions");
-        page.el("form").dispatchEvent(new page.win.Event("submit", { bubbles: true, cancelable: true }));
+        page.el("#round-texts-save").dispatchEvent(new page.win.Event("submit", { bubbles: true, cancelable: true }));
         expect(page.warn()).toBe(false);
         leave(page);
         expect(data.get(textsSlot)).toContain("Typed directions");
@@ -633,7 +715,7 @@ describe("the texts' form of Jurors and voting", () => {
     test("a refused save shows the values the server echoed, without the note, and keeps the draft", () => {
         const page = boot(texts());
         page.change('[name="directions"]', "x".repeat(2001));
-        page.el("form").dispatchEvent(new page.win.Event("submit", { bubbles: true, cancelable: true }));
+        page.el("#round-texts-save").dispatchEvent(new page.win.Event("submit", { bubbles: true, cancelable: true }));
         leave(page);
         const refused = boot(texts({ directions: "x".repeat(2001), refused: true }), page.data);
         expect(refused.el('[name="directions"]').value).toBe("x".repeat(2001));

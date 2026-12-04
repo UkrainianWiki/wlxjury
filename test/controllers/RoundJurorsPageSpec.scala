@@ -801,8 +801,58 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (plain.getElementById(plain.getElementById("round-juror-add-choose").attr("aria-labelledby")).text === "Add a juror") and
           (before === 0L) and (votes(round, cand) === 0L) and (jury(round) === juryNow) and
           (roundDao.findById(round.getId).get.distribution === 0) and
-          // never switching the session's contest
-          (session(staleAdd).get(Secured.CurrentContestId) must beNone)
+          // never switching the session's contest, by any of the three
+          (Seq(staleAdd, staleReassign, staleQuorum).map(session(_).get(Secured.CurrentContestId)) === Seq(None, None, None))
+      }
+    }
+
+    "show an admin who judges the open round, on a refused confirm, the jurors' table without the others' votes" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val cand = candidate(c)
+        DB.autoCommit { implicit s =>
+          sql"UPDATE vote SET rate = 1 WHERE round_id = ${round.getId} AND jury_id = ${c.jurors.head.getId} ORDER BY page_id LIMIT 1".update()
+        }
+        // the add is theirs; the jury changed since the preview: the page again with the add's reason
+        val refused = postTo(app, c.adminJuror, s"/admin/rounds/${round.getId}/add-juror", "juror" -> cand.getId.toString,
+          "jury" -> "1|")
+        val d = doc(refused)
+        val rows = d.select("#round-jurors-jurors table.wlx-stat-table tbody tr").size
+        (status(refused) === CONFLICT) and (d.select("#round-jurors-add #round-juror-add-notice").size === 1) and
+          (rows === 2) and
+          (d.select("#round-jurors-jurors td.juror-selected").eachText().asScala.toSeq === Seq.fill(rows)("—")) and
+          (d.select(s"#round-jurors-jurors table a[href*=/user/${c.jurors.head.getId}/]").size === 0) and
+          (d.select("#round-quorum-figures, #round-quorum-choose").size === 0) and
+          (session(refused).get(Secured.CurrentContestId) must beNone) and (votes(round, cand) === 0L)
+      }
+    }
+
+    "show a change's success message in the section its redirect lands on, not at the top; one with no section at the top" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val (forAdd, forReassign, forQuorum, forTexts) =
+          (roundIn(c, Phase.Open), roundIn(c, Phase.Open), roundIn(c, Phase.Open), roundIn(c, Phase.Open))
+        val cand = candidate(c)
+        val added = confirm(app, c.admin, page(app, c.admin, forAdd, s"?add=${cand.getId}"), "round-juror-add-form")
+        val reassigned = confirm(app, c.admin, page(app, c.admin, forReassign, s"?reassign=${c.jurors.head.getId}"),
+          "round-juror-reassign-form")
+        val changed = confirm(app, c.admin, page(app, c.admin, forQuorum, "?perFile=1"), "round-quorum-form")
+        val saved = post(app, Some(c.admin), forTexts, texts("Typed directions.", "", "2026-12-15"))
+        def landed(r: Future[Result], round: Round) = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(r).data.toSeq))
+        val seen = Seq((added, forAdd, "round-jurors-add"), (reassigned, forReassign, "round-jurors-jurors"),
+          (changed, forQuorum, "round-jurors-per-file"), (saved, forTexts, "round-jurors-texts")).map { case (r, round, section) =>
+          val d = landed(r, round)
+          (section, redirectLocation(r).exists(_.endsWith("#" + section)), d.select(s"#$section #flash-success[role=status]").size,
+            d.select("#flash-success").size)
+        }
+        // a success the flash places at no section (Pause/Resume's, an add to a round in review): at the top, as before
+        val plain = doc(get(app, Some(c.admin), jurorsPath(forAdd), flash = Seq("success" -> "Done.")))
+        val unknown = doc(get(app, Some(c.admin), jurorsPath(forAdd), flash = Seq("success" -> "Done.", RoundJurorsPage.SuccessAt -> "elsewhere")))
+        (seen === Seq(("round-jurors-add", true, 1, 1), ("round-jurors-jurors", true, 1, 1), ("round-jurors-per-file", true, 1, 1),
+          ("round-jurors-texts", true, 1, 1))) and
+          Seq(plain, unknown).map(d => (d.select("#round-jurors > #flash-success").text === "Done.") and
+            (d.select("#flash-success").size === 1)).reduce(_ and _)
       }
     }
 
@@ -836,7 +886,11 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (halfReassignDoc.select("#round-juror-reassign-form").size === 0) and
           unchanged(busy) and unchanged(half) and
           (busyAddDoc.select("#round-jurors-add #round-juror-add-notice").text must contain("has a job running")) and
-          (busyAddDoc.select("#round-juror-add-locked").text must contain("has a job running")) and
+          // the busy reason said once in each section: the notice, not also the locked reason (part 2's fix wave)
+          (busyAddDoc.select("#round-juror-add-locked").size === 0) and
+          (busyReassignDoc.select("#round-juror-reassign-locked").size === 0) and
+          (busyQuorumDoc.select("#round-quorum-locked").size === 0) and
+          (busyQuorumDoc.select("#round-jurors-per-file").text.split("has a job running", -1).length - 1 === 1) and
           (busyAddDoc.select("#round-juror-add-form").size === 0) and
           (busyQuorumDoc.select("#round-jurors-per-file #round-quorum-notice").text must contain("has a job running")) and
           (halfAddDoc.select("#round-jurors-add #round-juror-add-notice").text must contain("half applied")) and
@@ -846,7 +900,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "remind, after each change queued and not yet done, that each juror's share will change" in {
+    "remind, after each change queued and not yet done, that each juror's share may change, and where the job shows" in {
       // jobs in the background with no worker free for them: a confirmed change stays queued (an app of its own,
       // whose tables are not truncated for it)
       testDbApp { app =>
@@ -860,10 +914,13 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           "juror" -> c.jurors.head.getId.toString, "jury" -> jury(forReassign), "receiver[]" -> c.jurors.last.getId.toString)
         val changed = postTo(app, c.admin, s"/admin/rounds/${forQuorum.getId}/quorum", "from" -> "0", "to" -> "1",
           "jury" -> jury(forQuorum), "outcome" -> services.distribution.RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
-        val will = "Each juror's share will change. Check the directions and the deadline below."
+        // a queued change may give nothing, or be refused when it runs: "may" (part 2's fix wave); the page shows a job
+        // that runs by the hold line above the jurors, not a job column
+        val will = "Each juror's share may change. Check the directions and the deadline below."
         val flashes = Seq(added, reassigned, changed).map(r => (status(r), flash(r).get("success")))
         (flashes.map(_._1) === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
-          (flashes.map(_._2) must contain(beSome(contain("queued") and endWith(will))).forall) and
+          (flashes.map(_._2) must contain(beSome(contain("queued") and contain("a line above the jurors") and
+            not(contain("job column")) and endWith(will))).forall) and
           (flashes.flatMap(_._2) must contain(not(contain(Shares))).forall) and
           (votes(forAdd, cand) === 0L)
       }(Map("jobs.mode" -> "background", "jobs.defaultConcurrency" -> "0"))

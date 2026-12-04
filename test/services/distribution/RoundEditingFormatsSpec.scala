@@ -200,7 +200,8 @@ class RoundEditingFormatsSpec extends Specification {
       val fr = messages("fr")
       (en("round.quorum.short", 3L, 2, 1L, 2L) must contain("files can't reach 2 jurors")) and
         (en("round.quorum.queued", 3L, 0) ===
-          "Changing round 3's jurors per file to all jurors: queued. The job column below shows its progress.") and
+          "Changing round 3's jurors per file to all jurors: queued. While the job runs, a line above the jurors says so; " +
+            "reload the page to see when it has finished.") and
         (en("round.quorum.confirm", 0) === "Give each file to all jurors") and
         (en("round.quorum.confirm", 2) === "Change to 2 jurors per file") and
         (fr("round.waiting.author", 3L, 2) must contain("que le tour n'en donne")) and

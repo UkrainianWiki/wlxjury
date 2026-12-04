@@ -8,7 +8,7 @@ import play.api.data.Forms.mapping
 import play.api.i18n.Messages
 import play.api.mvc.RequestHeader
 import services.RoundService
-import services.distribution.{RoundJobHold, RoundQuorum, RoundRebalanceService}
+import services.distribution.{RoundJobHold, RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
@@ -45,6 +45,8 @@ import java.nio.charset.StandardCharsets
   * @param quorum   where the change of the jurors per file is offered: its form's figures (`to` None), or the preview of
   *                 the number chosen (`?perFile=`)
   * @param notice   a confirm that was refused: why, at its section (the POSTs show the page again with it)
+  * @param success  a change done or queued, or the texts saved: its message, at the section its redirect lands on
+  *                 ([[RoundJurorsPage.successOf]], from the flash), shown there and not at the top of the page
   */
 final case class RoundJurorsPage(
     round: Round,
@@ -64,7 +66,8 @@ final case class RoundJurorsPage(
     reassignOf: Option[User] = None,
     reassign: Option[RoundRebalanceService.ReassignPreview] = None,
     quorum: Option[RoundQuorum.Preview] = None,
-    notice: Option[RoundJurorsPage.Notice] = None
+    notice: Option[RoundJurorsPage.Notice] = None,
+    success: Option[RoundJurorsPage.Success] = None
 ) {
 
   /** The action's availability (Hidden for an action `RoundActions` does not know). */
@@ -75,6 +78,18 @@ final case class RoundJurorsPage(
 
   /** The refused confirm's reason, if it was `section`'s. */
   def noticeOf(section: RoundJurorsPage.Section): Option[String] = notice.filter(_.section == section).map(_.text)
+
+  /** The success message, if its redirect landed at `anchor` (a section's, or the texts'). */
+  def successAt(anchor: String): Option[String] = success.filter(_.anchor == anchor).map(_.text)
+
+  /** `id`'s availability as `section` shows it: where the action is refused for the reason a refused confirm's notice
+    * already gives there (a job on the round's key, say), Hidden, so that the section says it once (the notice).
+    */
+  def actionAt(section: RoundJurorsPage.Section, id: String)(implicit messages: Messages): Availability =
+    action(id) match {
+      case Availability.Refused(key) if noticeOf(section).contains(messages(key, round.number)) => Availability.Hidden
+      case availability                                                                       => availability
+    }
 
   /** A preview with its confirm form is on the page (preview-confirm.js). */
   def previewing: Boolean = add.isDefined || reassign.isDefined || quorum.exists(_.to.isDefined)
@@ -143,27 +158,49 @@ object RoundJurorsPage {
   /** A refused confirm's reason (its text), shown at its section. */
   final case class Notice(section: Section, text: String)
 
+  /** The flash key beside `success` that names the section a redirect lands on (its anchor): the page shows the message
+    * there. A success with no such key (an add to a round held in review, Pause/Resume) stays at the top.
+    */
+  val SuccessAt = "success-at"
+
+  /** The anchors a success message may be shown at: the jury's three changes' sections and the texts'. */
+  lazy val SuccessAnchors: Set[String] = Set(Section.Add.anchor, Section.Reassign.anchor, Section.PerFile.anchor, TextsAnchor)
+
+  /** A success message (its text) shown at the section of `anchor`. */
+  final case class Success(anchor: String, text: String)
+
+  /** The flash of a success that lands at `anchor`: the message and where to show it. */
+  def succeeded(anchor: String, text: String): Seq[(String, String)] = Seq("success" -> text, SuccessAt -> anchor)
+
+  /** The success message of `flash` with the section it landed at, if that is one of [[SuccessAnchors]]. */
+  def successOf(flash: play.api.mvc.Flash): Option[Success] =
+    for {
+      text   <- flash.get("success")
+      anchor <- flash.get(SuccessAt) if SuccessAnchors(anchor)
+    } yield Success(anchor, text)
+
   /** The page at `section`'s anchor, with the Rounds page's filter: where a confirm lands. */
   def at(round: Round, filter: RoundsFilter, section: Section): String =
     filter.addTo(routes.RoundReviewController.jurors(round.getId).url) + "#" + section.anchor
 
   /** Where an old page's address (`…/add-juror`, `…/reassign-juror`, `…/quorum`) sends: the page with the choice
-    * (`choice`, the page's parameter and its value), the old page's ticks for its preview (`picked` and each `ticks`
-    * value, as numbers, with a choice only), the Rounds page's filter, at `anchor`. Never the origin (`from`): the page
+    * (`choice`, the page's parameter and its value), the old page's ticks for its preview (`picked` and each value of
+    * the parameter `ticks` names, as numbers, with a choice only; None: an old page with no ticks), the Rounds page's filter, at `anchor`. Never the origin (`from`): the page
     * takes none.
     */
-  def choiceUrl(round: Round, choice: Option[(String, String)], ticks: String, request: RequestHeader, anchor: String): String = {
+  def choiceUrl(round: Round, choice: Option[(String, String)], ticks: Option[String], request: RequestHeader,
+      anchor: String): String = {
     val query = request.queryString
     val params = choice.toSeq ++ choice.toSeq.flatMap(_ =>
       query.get("picked").flatMap(_.headOption).map("picked" -> _).toSeq ++
-        query.getOrElse(ticks, Nil).filter(_.toLongOption.isDefined).map(ticks -> _))
+        ticks.toSeq.flatMap(name => query.getOrElse(name, Nil).filter(_.toLongOption.isDefined).map(name -> _)))
     val path = routes.RoundReviewController.jurors(round.getId).url
     val url = if (params.isEmpty) path
       else path + "?" + params.map { case (k, v) => k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }.mkString("&")
     RoundOrigin.filterOf(request).addTo(url) + "#" + anchor
   }
 
-  /** The section of the texts, where a save comes back to. */
+  /** The section of the texts, where a save comes back to (one of [[SuccessAnchors]]). */
   val TextsAnchor = "round-jurors-texts"
 
   /** The phases the page shows its sections in: the round given out, also while a job holds it or it is frozen. */
@@ -218,8 +255,8 @@ object RoundJurorsPage {
 
   /** The page of `round` for `sessionUser`, the user as the action's [[Secured]] builder passes them: None for a
     * round not given out (the page shows its setup step or its state) or for anyone but the round's admins and root.
-    * `choice`: the section to preview, where `flow.RoundActions` offers its change; `notice`: a refused confirm's
-    * reason, at its section.
+    * `choice`: the section to preview, where `flow.RoundActions` offers its change (a reassign only of a juror of the
+    * round: of anyone else the page has no reassign); `notice`: a refused confirm's reason, at its section.
     */
   def load(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[Choice] = None, notice: Option[Notice] = None)(implicit
@@ -235,7 +272,8 @@ object RoundJurorsPage {
       def offered(action: String) = actions.get(action).contains(Availability.Offered)
       def refused(action: String) = actions.get(action).exists(_.isInstanceOf[Availability.Refused])
       val add = choice.collect { case Choice.Add(juror, donors) if offered(AddJuror) => rebalance.preview(round, juror, donors) }
-      val reassignOf = choice.collect { case Choice.Reassign(juror, _) => juror }.flatMap(User.findById)
+      val reassignOf = choice.collect { case Choice.Reassign(juror, _) => juror }
+        .filter(RoundRebalanceHandler.isRoundJuror(round.getId, _)(scalikejdbc.AutoSession)).flatMap(User.findById)
       RoundJurorsPage(
         round = round,
         phase = phase,
@@ -254,7 +292,7 @@ object RoundJurorsPage {
         reassignOf = reassignOf,
         // hidden where no juror's files can be reassigned (nothing unrated, too few to take them): the juror's preview
         // says which, with no confirm
-        reassign = choice.collect { case Choice.Reassign(juror, receivers) if !refused(Reassign) =>
+        reassign = choice.collect { case Choice.Reassign(juror, receivers) if !refused(Reassign) && reassignOf.isDefined =>
           rebalance.reassignPreview(round, juror, receivers) }.filter(_.from.isDefined),
         quorum = Option.when(offered(Quorum))(RoundQuorum.preview(round, choice.collect { case Choice.PerFile(n) => n })),
         notice = notice

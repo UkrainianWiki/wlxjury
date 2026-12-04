@@ -18,7 +18,8 @@
    its sections, each under its own heading: the jurors (the statistics' table and its actions row), the jurors per
    file, the files for each juror, the rating (read only), the directions and coordinator note, the deadline (one
    form); a job that holds the round said above them. Part 2: the jury's changes in place, each previewed in its
-   section (`page.add`, `reassign`, `quorum`) with its confirm (preview-confirm.js), a refused confirm's reason there. *@
+   section (`page.add`, `reassign`, `quorum`) with its confirm (preview-confirm.js), a refused confirm's reason there,
+   and a change's success message (and the texts' Save's) in the section its redirect lands on, not at the top. *@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-3", "col-md-9") }
 @* the Rounds page's filter, from the link that opened the page (round flow plan D3): kept by its Rounds link and by
    Distribute (in its action), to the statistics or back here *@
@@ -54,7 +55,8 @@
                 }
             }
 
-            @flash.get("success").map { msg => <div class="alert alert-info" role="status" id="flash-success">@msg</div> }
+            @* a success that landed at a section (RoundJurorsPage.successOf) is shown there instead *@
+            @flash.get("success").filter(_ => page.forall(_.success.isEmpty)).map { msg => <div class="alert alert-info" role="status" id="flash-success">@msg</div> }
             @v.error.orElse(flash.get("error")).map { msg => <div class="alert alert-danger" role="alert" id="flash-error">@msg</div> }
             @* Pause/Resume pressed on this page: done, with a warning (RoundController.setRoundUser) *@
             @flash.get(controllers.RoundController.WarningFlash).map { msg => <div class="alert alert-warning" role="status" id="flash-warning">@msg</div> }

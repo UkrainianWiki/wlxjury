@@ -9,7 +9,9 @@
    disables it while the ticks differ, until "Preview the change" (the server checks the receivers again either way).
    In a round where every file goes to every juror nothing is given: no receivers. Where it is refused (a stopped
    round, a job, a round frozen): the juror and the reason; where it is hidden (no juror's files can be reassigned:
-   nothing unrated, too few to take them), the juror's preview with its reason and no confirm. A confirm refused is said here (`round-juror-reassign-notice`).
+   nothing unrated, too few to take them), the juror's preview with its reason and no confirm. A confirm refused is said
+   here (`round-juror-reassign-notice`; the locked reason then only if it says something else); a confirm done says so
+   under the section's heading (round/jurors/juryTable).
    Cancel: the page without the preview, at the jurors' table. *@
 @import helper._
 @round = @{ page.round }
@@ -26,7 +28,8 @@
         <div class="alert alert-warning" role="alert" id="round-juror-reassign-notice" tabindex="-1" autofocus>@text</div>
     }
     @for(from <- page.reassignOf) {
-    @page.action(controllers.RoundJurorsPage.Reassign) match {
+    @* refused for the reason the notice gives (a job): said once, by the notice *@
+    @page.actionAt(controllers.RoundJurorsPage.Section.Reassign, controllers.RoundJurorsPage.Reassign) match {
     case refused: flow.Availability.Refused => {@views.html.round.jurors.action(refused, "round-juror-reassign-locked", Seq(round.number))(play.twirl.api.HtmlFormat.empty)}
     case availability => {
     @* hidden: no juror's files can be reassigned now; the preview says why for this one, and has no confirm *@

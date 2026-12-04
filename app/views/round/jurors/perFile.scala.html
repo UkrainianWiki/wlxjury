@@ -3,7 +3,8 @@
    flow.RoundActions offers it (`round-quorum-form`): a GET form of the page choosing the new number ("Change…",
    `?perFile=`), whose preview opens below it (round/jurors/quorum) with the confirm; where it is refused, the reason
    in its place (an admin who judges the open round: round.own.votes.changes; a job, a round frozen). A confirm refused
-   is said here (`round-quorum-notice`). Its heading's help: what the jurors per file are (`distribution`); "Change…"
+   is said here (`round-quorum-notice`; the locked reason then only if it says something else), and a confirm done
+   (its success message). Its heading's help: what the jurors per file are (`distribution`); "Change…"
    has its own, to changing them. *@
 @round = @{ page.round }
 <section class="mb-4" id="round-jurors-per-file">
@@ -13,7 +14,12 @@
         @* a refused confirm's page: the reason taken into view and focus (the page opens at its top) *@
         <div class="alert alert-warning" role="alert" id="round-quorum-notice" tabindex="-1" autofocus>@text</div>
     }
-    @views.html.round.jurors.action(page.action(controllers.RoundJurorsPage.Quorum), "round-quorum-locked", Seq(round.number)) {
+    @* a change done or queued: its message where its redirect lands, not at the top of the page *@
+    @for(text <- page.successAt(controllers.RoundJurorsPage.Section.PerFile.anchor)) {
+        <div class="alert alert-info" role="status" id="flash-success">@text</div>
+    }
+    @* refused for the reason the notice gives (a job): said once, by the notice *@
+    @views.html.round.jurors.action(page.actionAt(controllers.RoundJurorsPage.Section.PerFile, controllers.RoundJurorsPage.Quorum), "round-quorum-locked", Seq(round.number)) {
         @for(p <- page.quorum) {
             <form method="get" action="@routes.RoundReviewController.jurors(round.getId)#round-jurors-per-file" id="round-quorum-choose" class="mb-3" aria-labelledby="round-jurors-per-file-title">
                 @for((name, value) <- filter.params) {<input type="hidden" name="@name" value="@value">}

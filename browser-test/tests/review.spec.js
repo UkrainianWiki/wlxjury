@@ -181,6 +181,26 @@ test.describe('an admin', () => {
       await expect(confirm).toBeEnabled();
       await expect(stale).toHaveText('');
       await expect(confirm).not.toHaveAttribute('aria-describedby');
+
+      // with directions typed, the confirm (this test's own round) goes through with no browser question: the page's
+      // own form, back on the page with the draft (part 2's fix wave); it lands at the jurors with its message in view,
+      // and the typed directions are back
+      const dialogs = [];
+      page.on('dialog', (dialog) => { dialogs.push(dialog.type()); dialog.accept(); });
+      const directions = page.locator('#directions');
+      const typed = `Look at the light (${browserName})`;
+      await directions.click();
+      await directions.fill(typed);
+      await confirm.click();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/jurors`
+        && !url.searchParams.has('reassign') && url.hash === '#round-jurors-jurors');
+      const message = page.locator('#round-jurors-jurors #flash-success');
+      await expect(message).toHaveText(/files in round \d+ reassigned|files in round \d+: queued/);
+      await expect(page.locator('#flash-success')).toHaveCount(1);
+      await expect(message).toBeInViewport();
+      expect(dialogs).toEqual([]);
+      await expect(directions).toHaveValue(typed);
+      await expect(page.locator('#round-draft-restored')).toBeVisible();
     });
 
   test('sets up a round: step 3 (its jurors form) once its files are found, the round still hidden from jurors',

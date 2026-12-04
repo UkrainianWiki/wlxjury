@@ -251,7 +251,7 @@ class RoundReviewController @Inject() (
   /** "Jurors and voting"'s texts for the jurors of a round given out: its directions, coordinator note and deadline,
     * saved in any state (also while its jurors vote, or a job holds it), in the round's change log as the round form's
     * save logs them. For the round's contest's admins and root, the round read in its own contest, never switching the
-    * session's contest; a POST with the CSRF token. Saved: back to the page's texts, saying so. A text over its limit
+    * session's contest; a POST with the CSRF token. Saved: back to the page's texts, saying so there. A text over its limit
     * or a deadline out of range: the page again (400) with what was typed and the error at its field, logged as a
     * refused form. A round not given out (its texts are saved with its Distribute): back to the page, saying why.
     */
@@ -287,9 +287,11 @@ class RoundReviewController @Inject() (
                     givenOut
                   }
                   if (!saved) refused
-                  // the receipt for the texts' draft key: the page it lands on forgets what was typed (round-form-draft.js)
+                  // the receipt for the texts' draft key: the page it lands on forgets what was typed (round-form-draft.js);
+                  // the message at the texts
                   else Redirect(page + "#" + RoundJurorsPage.TextsAnchor)
-                    .flashing((("success" -> messages(TextsSavedKey, views.RoundLabel.of(round)(messages))) +:
+                    .flashing((RoundJurorsPage.succeeded(RoundJurorsPage.TextsAnchor,
+                      messages(TextsSavedKey, views.RoundLabel.of(round)(messages))) ++
                       RoundFormDraft.textsSaved(user.getId, round.contestId, round.getId)): _*)
                 }
               )
@@ -510,7 +512,8 @@ object RoundReviewController {
 
   /** "Jurors and voting" as `user` (in the round's contest) sees it, its sections for `sessionUser` (the user as the
     * action's builder passes them, [[RoundJurorsPage.load]]), `choice`'s section previewed and a refused confirm's
-    * `notice` at its section; a round not given out, its jurors form, the notice as its error. Shared by the page and
+    * `notice` at its section, a success the flash places at a section there ([[RoundJurorsPage.successOf]]); a round
+    * not given out, its jurors form, the notice as its error. Shared by the page and
     * the POSTs of the jury's changes, which show it again on a refusal without switching the session's contest. None:
     * the round's contest is gone.
     */
@@ -520,6 +523,7 @@ object RoundReviewController {
     ContestJuryJdbc.findById(round.contestId).map { contest =>
       val view = jurorsView(contest, round, roundsService, criteriaEnabled)
       val page = RoundJurorsPage.load(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice)
+        .map(_.copy(success = RoundJurorsPage.successOf(request.flash)))
       views.html.round.jurorsForm(user, if (page.isEmpty) view.copy(error = notice.map(_.text).orElse(view.error)) else view,
         page)(request.flash, messages, request)
     }

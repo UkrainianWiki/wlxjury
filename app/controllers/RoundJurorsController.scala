@@ -17,7 +17,7 @@ import javax.inject.Inject
   *
   * The add and the reassign are previewed in place on "Jurors and voting" (docs/plans/2026-12-04-jurors-and-voting.md,
   * part 2: [[RoundReviewController.jurors]], `?add=`, `?reassign=`), whose confirms post here: done, back to the page
-  * at the section, with the message; refused (the jury changed since the preview, a job on the round's key, the
+  * at the section, with the message there; refused (the jury changed since the preview, a job on the round's key, the
   * service's refusal, a form error), the page again with the section's preview computed again and the reason there,
   * nothing changed. The old pages' addresses (GET) send to the page's section with the choice.
   *
@@ -42,7 +42,7 @@ class RoundJurorsController @Inject() (
   def addPage(id: Long, juror: Option[Long]): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (_, round) =>
-        SeeOther(RoundJurorsPage.choiceUrl(round, juror.map("add" -> _.toString), "donor", request, Section.Add.anchor))
+        SeeOther(RoundJurorsPage.choiceUrl(round, juror.map("add" -> _.toString), Some("donor"), request, Section.Add.anchor))
       }
     }
 
@@ -72,7 +72,7 @@ class RoundJurorsController @Inject() (
                     val given = RoundRebalanceHandler.filesGiven(job)
                     messages("round.juror.add.done", name, round.number, given) + sharesChanged(given > 0)(messages)
                   } else messages("round.juror.add.queued", name, round.number) + sharesWillChange(messages)
-                Redirect(RoundJurorsPage.at(round, filter, Section.Add)).flashing("success" -> text)
+                Redirect(RoundJurorsPage.at(round, filter, Section.Add)).flashing(RoundJurorsPage.succeeded(Section.Add.anchor, text): _*)
               case AddedToReview =>
                 val name = User.findById(jurorId).map(_.fullname).getOrElse(jurorId.toString)
                 Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId).url))
@@ -93,7 +93,7 @@ class RoundJurorsController @Inject() (
   def reassignPage(id: Long, juror: Option[Long]): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (_, round) =>
-        SeeOther(RoundJurorsPage.choiceUrl(round, juror.map("reassign" -> _.toString), "receiver", request,
+        SeeOther(RoundJurorsPage.choiceUrl(round, juror.map("reassign" -> _.toString), Some("receiver"), request,
           if (juror.isDefined) Section.ReassignPreviewAnchor else Section.Reassign.anchor))
       }
     }
@@ -131,7 +131,8 @@ class RoundJurorsController @Inject() (
                       else messages("round.juror.reassign.done", name, round.number, st.moved + st.asideMoved, st.waiting) +
                         sharesChanged(st.moved + st.asideMoved + st.waiting > 0)(messages)
                     } else messages("round.juror.reassign.queued", name, round.number) + sharesWillChange(messages)
-                  Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.Reassign)).flashing("success" -> text)
+                  Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.Reassign))
+                    .flashing(RoundJurorsPage.succeeded(Section.Reassign.anchor, text): _*)
                 case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
                 case Busy(_) =>
                   again(Conflict, choice, JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)).message(messages))

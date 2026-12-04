@@ -153,8 +153,10 @@
     var refused = !!form.querySelector('#round-form-errors, [data-round-draft-refused]');
     var reset = doc.getElementById('round-form-reset') || form.querySelector('[data-round-draft-reset]');
     // A form whose page the admin leaves and comes back to (Pause/Resume and the previews of "Jurors and voting")
-    // keeps its draft past the browser's question; the round form drops it (pagehide, below).
+    // keeps its draft past the browser's question; the round form drops it (pagehide, below). Its value names the
+    // element whose forms all come back to this page (`home`: no question for them, below).
     var keep = form.hasAttribute('data-round-draft-keep');
+    var home = keep ? doc.getElementById(form.getAttribute('data-round-draft-keep') || '') : null;
     var prior = read(win, key);
     var warning = false;
     var skipUnload = false;
@@ -293,6 +295,29 @@
       submitted = true;
       skipUnload = true;
     });
+
+    // Where the draft is kept, the page's own way out and back needs no question: a form inside `home` (a preview,
+    // a confirm, Pause/Resume), or a link to this page's own address (another preview, Cancel), opens this page again
+    // with the typed text restored, so "changes may not be saved" would be untrue (part 2's fix wave). A link
+    // elsewhere, a reload, Back, closing the tab and a form outside `home` (sign-out) still ask. On the window, after
+    // the document's handlers (submit-once.js, preview-confirm.js): a submit one of them cancelled leaves nothing.
+    if (keep) {
+      win.addEventListener('submit', function (event) {
+        if (event.defaultPrevented || event.target === form || !home || !home.contains(event.target) || !warning) return;
+        skipUnload = true;
+      });
+      win.addEventListener('click', function (event) {
+        if (event.defaultPrevented || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        var link = event.target.closest && event.target.closest('a[href]');
+        if (!link || !warning || (link.target && link.target !== '_self') || link.hasAttribute('download')) return;
+        var to = new win.URL(link.href, win.location.href);
+        var here = win.location;
+        // the same page with only another #fragment is no navigation: no question to skip
+        if (to.origin !== here.origin || to.pathname !== here.pathname ||
+            (to.search === here.search && to.hash !== '')) return;
+        skipUnload = true;
+      });
+    }
 
     var cancel = doc.getElementById('round-form-cancel');
     if (cancel) cancel.addEventListener('click', function (event) {
