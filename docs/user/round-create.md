@@ -66,8 +66,8 @@ If you press Save twice, or send the form again from the browser's Back button, 
 one round, not two, and tells you.
 
 You choose the jurors on the jurors form; a distributed round's form can't change them. A
-distributed round's jurors still change from its statistics page:
-[add a juror](round-jurors.md#a-add-juror), [pause or resume a juror](round-jurors.md#a-pause-juror),
+distributed round's jurors still change on its [Jurors and voting](round-jurors.md#a-jurors-and-voting)
+page: [add a juror](round-jurors.md#a-add-juror), [pause or resume a juror](round-jurors.md#a-pause-juror),
 [move a juror's unrated files to the others](round-jurors.md#a-reassign-juror), or [change the
 jurors per file](round-jurors.md#a-jurors-per-file).
 

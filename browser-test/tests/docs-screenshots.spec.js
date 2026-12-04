@@ -366,6 +366,9 @@ test.describe('the guides\' screenshots', () => {
       prepare: async (page) => {
         await expect(page.getByRole('columnheader', { name: 'Voting', exact: true })).toBeVisible();
         await expect(page.locator('td.juror-voting').first()).toBeVisible();
+        // the jurors per file as text: the change is on Jurors and voting (statistics.md)
+        await expect(page.locator('#round-quorum-line')).toBeVisible();
+        await expect(page.locator('#round-quorum-line a')).toHaveCount(0);
       },
     });
     await shot(contextAs, 'organizer', `/byrate/round/${fixture.roundRatingId}/user/0/page/1`, 'organizer-results-by-rate', { rows: 1 });
@@ -843,10 +846,12 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#round-jurors-jurors table.wlx-stat-table thead th').nth(3)).toHaveText(/Pause\/Resume/);
       },
     });
-    // its Jurors per file and Files for each juror, under their headings (#a-files-for-each-juror)
+    // its Jurors per file, with the list of numbers and Change… (the change previewed in place, part 2 of the jurors and
+    // voting plan), and Files for each juror, under their headings (#a-files-for-each-juror)
     await shot(contextAs, 'admin', jurorsPage, 'admin-jurors-page-share', {
       crop: ['#round-jurors-per-file', '#round-jurors-share'],
       prepare: async (page) => {
+        await expect(page.locator('#round-quorum-choose #round-quorum-to')).toBeVisible();
         await expect(page.locator('#round-jurors-share-line')).toBeVisible();
       },
     });

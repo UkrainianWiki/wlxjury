@@ -130,15 +130,18 @@ test.describe('an admin', () => {
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
   });
 
-  // adding a juror (round_rebalance): Jurors and voting's add, opened from the round's statistics, read only here
-  // (a POST would change the round the other tests vote in): under the round's jurors, the select of the contest's
-  // jurors outside the round, or the line that there is none left
-  test("opens a round's add juror from its statistics, under the round's jurors", { tag: '@A-04' },
+  // adding a juror (round_rebalance): on Jurors and voting only, read only here (a POST would change the round the
+  // other tests vote in). The statistics are a page to read: no Add juror…, no Change…, only their link to the page;
+  // there, under the round's jurors, the select of the contest's jurors outside the round, or the line that there is
+  // none left
+  test("adds a juror on Jurors and voting, opened from the statistics, which have no Add juror…", { tag: '@A-04' },
     async ({ page, fixture }) => {
       await page.goto(`/roundstat/${fixture.roundBinaryId}`);
-      await page.getByRole('link', { name: 'Add juror…' }).click();
-      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${fixture.roundBinaryId}/jurors`
-        && url.hash === '#round-jurors-add');
+      await expect(page.getByRole('link', { name: 'Add juror…' })).toHaveCount(0);
+      await expect(page.locator('#round-quorum-line')).toBeVisible();
+      await expect(page.locator('#round-quorum-line a')).toHaveCount(0);
+      await page.locator('#round-stat-jurors').click();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${fixture.roundBinaryId}/jurors`);
       await expect(page.locator('#round-jurors-jurors table.wlx-stat-table tbody tr').first()).toBeVisible();
       await expect(page.locator('#round-jurors-add')).toBeVisible();
       await expect(page.locator('#round-juror-add-choose, #round-juror-add-none').first()).toBeVisible();
@@ -146,14 +149,17 @@ test.describe('an admin', () => {
 
   // reassigning a juror's unrated files (round_rebalance), read only here (a POST would change the round the
   // other tests vote in). Every vote in the fixture's binary round is rated (±1), none unrated: no
-  // juror gets "Reassign files…", and Jurors and voting's reassign opened by its address says there is nothing to
-  // reassign, with no receivers and no confirm. Juror 20 (no test signs in as them) keeps it so whatever the voting
+  // juror gets "Reassign files…" on Jurors and voting (the statistics have none at all), and its reassign opened by
+  // its address says there is nothing to reassign, with no receivers and no confirm. Juror 20 (no test signs in as them) keeps it so whatever the voting
   // tests do.
   // The ticks of a round of one juror per file with unrated files: review.spec.js
   test("shows Reassign files… only for jurors with unrated files; the reassign says when there is nothing to reassign",
     { tag: '@A-04' }, async ({ page, fixture }) => {
       await page.goto(`/roundstat/${fixture.roundBinaryId}`);
-      const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'juror20@gatling.test', exact: true }) });
+      await expect(page.locator('a.round-juror-reassign')).toHaveCount(0);
+      await page.goto(`/admin/rounds/${fixture.roundBinaryId}/jurors`);
+      const row = page.locator('#round-jurors-jurors').getByRole('row')
+        .filter({ has: page.getByRole('cell', { name: 'juror20@gatling.test', exact: true }) });
       await expect(row).toHaveCount(1);
       await expect(row.locator('a.round-juror-reassign')).toHaveCount(0);
       const href = await row.locator('a[href*="/user/"]').first().getAttribute('href');
@@ -196,14 +202,15 @@ test.describe('root', () => {
   test.use({ role: 'root' });
 
   // a round of one juror (the maintainer's note of 2026-11-19), read only: the juror has unrated files,
-  // but nobody else in the round could receive them, so no "Reassign files…"; Jurors and voting's reassign opened by
-  // its address refuses, with no receivers and no confirm
+  // but nobody else in the round could receive them, so no "Reassign files…" on Jurors and voting; its reassign
+  // opened by its address refuses, with no receivers and no confirm
   test("shows no Reassign files… in a round of one juror; the reassign says there is nobody to reassign to",
     { tag: '@A-04' }, async ({ page, fixture }) => {
       test.skip(!fixture.aloneRound, "no one-juror round in the guides' screenshot mode");
       const { roundId, jurorId } = fixture.aloneRound;
-      await page.goto(`/roundstat/${roundId}`);
-      const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: 'one-juror@ui-shots.test', exact: true }) });
+      await page.goto(`/admin/rounds/${roundId}/jurors`);
+      const row = page.locator('#round-jurors-jurors').getByRole('row')
+        .filter({ has: page.getByRole('cell', { name: 'one-juror@ui-shots.test', exact: true }) });
       await expect(row).toHaveCount(1);
       await expect(page.locator('a.round-juror-reassign')).toHaveCount(0);
       await page.goto(`/admin/rounds/${roundId}/jurors?reassign=${jurorId}`);
