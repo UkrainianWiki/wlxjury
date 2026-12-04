@@ -32,13 +32,13 @@ contest:
 - <a id="a-change-comment"></a>a **Comment for the log**, optional: it is shown with this save's changes under
   [Account changes](#a-account-changes).
 
+<img src="images/admin-user-edit.png" alt="The Edit user page as an admin sees it: Full name, Wiki account, Email, Send an invitation email, Role and its help, Language, Set password, Comment for the log, Save, and Set-password links" width="450">
+
 If someone else changes the email after you open the page, your save keeps their address if you
 didn't touch the field, and refuses your edit if you did: reload the page.
 
 If the person is also in a contest you don't administer, you can change only their role in your
 contest.
-
-<img src="images/admin-user-edit.png" alt="The Edit user page of a member, with the role and its help, and the set-password links" width="450">
 
 Root sees more on this page, such as the checkbox **Root (every contest)**: see [What only root
 can do](root.md#a-root).

@@ -11,13 +11,15 @@ Open the theme icon in the top bar and choose **Light**, **Dark** or **System**.
 follows your computer's setting.
 
 The tool remembers your choice for your account, also on other computers after you sign in.
-The sign-in page has the same choice, under **Theme**.
+The sign-in page and your **Profile** have the same choice, under **Theme**.
 
 <a id="j-language"></a>
 ## Interface language
 
 Open your **Profile** from the person icon. Choose a **Language** (English, Français, Русский
 or Українська) and press **Save**.
+
+<img src="images/juror-profile-theme.png" alt="The profile's Language menu and its Theme buttons: Light, Dark (chosen) and System" width="426">
 
 <a id="j-profile"></a>
 ## Your profile

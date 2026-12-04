@@ -92,7 +92,7 @@ how many ("n worst marks").
 
 Clicking a file opens its [large view](#o-large-view).
 
-<img src="images/organizer-results-by-rate.png" alt="The by-rate gallery of all jurors" width="1280">
+<img src="images/organizer-results-by-rate.png" alt="The by-rate gallery of all jurors: its menus in the top bar and the first row of files, each with its rank, stars and score" width="1280">
 
 <a id="o-file-list"></a>
 ## The file list
@@ -102,10 +102,10 @@ column for each juror with their vote. The table also shows the author of each f
 organizers and admins. In a round with criteria it has the average of each criterion. Use it to
 compare the jurors, or to look for a file by name.
 
+<img src="images/organizer-results-file-list.png" alt="The file list of all jurors: rank, author, file, total rating, Mpx and the first six jurors' columns, for three files" width="610">
+
 When there are many files, the pager at the top works as in the [jurors'
 gallery](juror-gallery.md#j-pager).
-
-<img src="images/organizer-results-file-list.png" alt="The file list of all jurors" width="1280">
 
 <a id="o-large-view"></a>
 ## The large view for all jurors

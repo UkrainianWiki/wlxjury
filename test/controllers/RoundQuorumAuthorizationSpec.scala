@@ -354,14 +354,15 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
   "the round statistics' jurors per file line [A-38]" should {
 
-    "offer the change to the round's admin and organizer, not to a juror" in {
+    "offer the change to the round's admin only: an organizer sees the number, a juror nothing" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.round.getId
         val admin = contentAsString(get(app, f, Some("admin@example.com"), s"/roundstat/$r"))
         val organizer = contentAsString(get(app, f, Some("organizer@example.com"), s"/roundstat/$r"))
         val juror = contentAsString(get(app, f, Some("juror1@example.com"), s"/roundstat/$r"))
-        (admin must contain("round-quorum-link")) and (organizer must contain("round-quorum-link")) and
+        (admin must contain("round-quorum-link")) and (organizer must not(contain("round-quorum-link"))) and
+          (organizer must contain("round-quorum-line")) and (organizer must not(contain("data-help-topic=\"jurors-per-file\""))) and
           (juror must not(contain("round-quorum-link"))) and
           Seq(admin, organizer, juror).map(_ must not(contain("round-quorum-own-juror"))).reduce(_ and _)
       }
