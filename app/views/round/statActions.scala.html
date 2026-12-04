@@ -9,8 +9,9 @@
    into this round (RoundRebalanceHandler.addOffered): the page lists the contest's jurors outside the round and says
    what the add does, or why it can't be done now.
 
-   The round's jurors per file (R5): for its contest's admins and organizers once distributed; "Change…" opens the
-   preview (organizers see its figures only) while N can change (`quorumChange`, computed by the controller: Some
+   The round's jurors per file (R5): for its contest's admins and organizers once distributed; "Change…", with its help
+   icon, only for the round's admins (the maintainer, 2026-12-04: an organizer can't change it, so the page doesn't
+   suggest it; the preview page itself still shows them its figures only), and opens the preview while N can change (`quorumChange`, computed by the controller: Some
    while RoundQuorum.offered, running or stopped, not held by a job, not finished), and only for a viewer who sees the
    other jurors' votes in the round's own contest, as the preview needs (Some(true), RoundQuorumController.mayPreview);
    an admin who is a juror of the round (Some(false): own votes only, so no preview) is told why there is no
@@ -18,4 +19,4 @@
 @here = @{ controllers.RoundOrigin.of(req).filter(_ == controllers.RoundOrigin.Form).getOrElse(controllers.RoundOrigin.Stat) }
 @onward(url: String) = @{ controllers.RoundOrigin.link(url, here, controllers.RoundOrigin.filterOf(req)) }
 @administers = @{ controllers.Secured.administersRound(user, round) }
-@if(!round.distributing) {@if(administers && services.distribution.RoundRebalanceHandler.addOffered(round)) {<a class="btn btn-sm btn-outline-secondary" id="round-juror-add-link" href="@onward(routes.RoundJurorsController.addPage(round.getId, None).url)"><i class="bi bi-person-plus" aria-hidden="true"></i> @Messages("round.juror.add")</a>}@if(user.canViewOrgInfo(round) && !round.inReview) {<span class="align-self-center" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(quorumChange.contains(true)) { — <a href="@onward(routes.RoundQuorumController.page(round.getId, None).url)" id="round-quorum-link">@Messages("round.quorum.change")</a>@snippets.helpLink("jurors-per-file")}@if(administers && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.own.votes.changes")</span>}</span>}}
+@if(!round.distributing) {@if(administers && services.distribution.RoundRebalanceHandler.addOffered(round)) {<a class="btn btn-sm btn-outline-secondary" id="round-juror-add-link" href="@onward(routes.RoundJurorsController.addPage(round.getId, None).url)"><i class="bi bi-person-plus" aria-hidden="true"></i> @Messages("round.juror.add")</a>}@if(user.canViewOrgInfo(round) && !round.inReview) {<span class="align-self-center" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(administers && quorumChange.contains(true)) { — <a href="@onward(routes.RoundQuorumController.page(round.getId, None).url)" id="round-quorum-link">@Messages("round.quorum.change")</a>@snippets.helpLink("jurors-per-file")}@if(administers && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.own.votes.changes")</span>}</span>}}
