@@ -91,6 +91,15 @@ class ValidationSpec extends Specification {
     "name a page id two pages have" in {
       errors(small.copy(pages = small.pages :+ small.pages.head)) must contain(allOf(contain("list") and contain("two pages")))
     }
+    "name a link whose own phases reach outside those the model walks; a button's may" in {
+      def form(control: Control) = small.copy(pages = small.pages.map(p =>
+        if (p.id == Form) p.copy(phases = Phase.all.toSet, controls = Seq(control)) else p))
+      val held = Shown(phases = Some(Set[Phase](Phase.Open, Phase.HeldOpen)))
+      errors(form(Link("to-files", Label("files"), Files2, Carries.Filter, shown = held))) must contain(
+        allOf(contain("form") and contain("to-files") and contain("held_open")))
+      errors(form(Button("save", Label("save", generic = true), "Rounds.save", Landing.On(Form), Landing.On(Form),
+        Carries.Filter, shown = held))) must beEmpty
+    }
     "name a button whose first click is no control of its page" in {
       val save = Button("save", Label("save"), "Rounds.save", Landing.On(Form), Landing.On(Form), after = Some("edit"))
       errors(withControls(Form, Seq(save))) must contain(allOf(contain("form") and contain("save") and contain("edit")))

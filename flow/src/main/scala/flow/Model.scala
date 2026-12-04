@@ -157,7 +157,8 @@ final case class Unmodelled(view: String, routes: Seq[String], why: String)
 
 /** The pages of a round and what each offers. `proposed`: a design, not the pages as built (not compared with the
   * views). `entry`: a viewer's first page. `next`: the page a round being set up waits for, which every page that
-  * shows the round offers, `nextSkip` apart. `ignoreRoutes`: routes of the views that are no navigation.
+  * shows the round offers, `nextSkip` apart. `ignoreRoutes`: routes of the views that are no navigation. `walked`:
+  * the phases whose links the model lists; a page may be open, and a button offered, in others.
   */
 final case class FlowModel(
     title: String,
@@ -170,20 +171,26 @@ final case class FlowModel(
     nextSkip: Set[PageId] = Set.empty,
     ignoreRoutes: Set[String] = Set.empty,
     unmodelled: Seq[Unmodelled] = Nil,
-    menu: Option[RoundMenu] = None
+    menu: Option[RoundMenu] = None,
+    walked: Set[Phase] = Phase.pilot
 ) {
 
   def page(id: PageId): Option[Page] = pages.find(_.id == id)
 
   /** Every control with its viewers, phases and view filled in from its page, and the menu's links and buttons in
-    * front of each menu page's own controls. For a model as it is written: not for its own result.
+    * front of each menu page's own controls. A link, a Back or a reload without phases of its own has its page's
+    * within those the model walks: a page widened for a button doesn't widen its links. For a model as it is
+    * written: not for its own result.
     */
   def resolved: FlowModel = {
     val filled = pages.map { p =>
       p.copy(controls = p.controls.map { c =>
         c.withShown(c.shown.copy(
           viewers = Some(c.shown.viewers.getOrElse(p.viewers)),
-          phases = Some(c.shown.phases.getOrElse(p.phases)),
+          phases = Some(c.shown.phases.getOrElse(c match {
+            case _: Button => p.phases
+            case _         => p.phases intersect walked
+          })),
           view = c.shown.view.orElse(p.views.headOption)
         ))
       })
@@ -198,7 +205,7 @@ final case class FlowModel(
             item   <- m.items if item.to != p.id
             target <- byId.get(item.to).toSeq
             viewers = p.viewers intersect target.viewers
-            phases  = p.phases intersect target.phases
+            phases  = p.phases intersect target.phases intersect walked
             (label, shownIn) <- Seq(
               item.label -> (if (item.setupLabel.isDefined) phases -- Phase.setup else phases)
             ) ++ item.setupLabel.map(_ -> (phases intersect Phase.setup))

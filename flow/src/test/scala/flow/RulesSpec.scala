@@ -101,6 +101,11 @@ class RulesSpec extends Specification {
       Rules.check(model(small), texts).filter(f => f.rule == "R1" && f.page == "end").map(_.text) must_==
         Seq("a dead end for admin while the round is matching or nofiles or unfinished or ready or open or stopped")
     }
+    "R1: walk only the phases the model says its links are for" in {
+      val wide = onPage(Form)(_.copy(phases = Phase.all.toSet)) _
+      Rules.check(wide(small), texts).filter(_.rule == "R1") must beEmpty
+      Rules.check(wide(small).copy(walked = Phase.all.toSet), texts).filter(_.rule == "R1").map(_.page) must_== Seq("form")
+    }
     "S1: name a page of a round being set up with no link to its next step" in {
       val model = ((m: FlowModel) => m.copy(next = Map(Phase.Ready -> Form))) andThen
         withControls(List)(_.filterNot(_.id == "open-form"))

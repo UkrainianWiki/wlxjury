@@ -200,7 +200,8 @@ object Rules {
       }
 
     private def reach(): Unit =
-      for (viewer <- Viewer.all; phase <- Phase.all; start <- m.entry.get(viewer)) {
+      // only the phases whose links the model lists: elsewhere a page may be open with its buttons alone
+      for (viewer <- Viewer.all; phase <- Phase.all if m.walked(phase); start <- m.entry.get(viewer)) {
         val reached = mutable.LinkedHashSet(start)
         val todo    = mutable.Stack(start)
         for (p <- m.pages if p.inTopMenu && available(p, viewer, phase) && reached.add(p.id)) todo.push(p.id)

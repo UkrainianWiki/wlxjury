@@ -45,6 +45,17 @@ class ModelSpec extends Specification {
       stop.shown.phases must_== Some(Phase.givenOut)
       page(Files2).controls.collect { case b: Button if b.shown.fromMenu => b.done } must_== Seq(Landing.On(Files2))
     }
+    "keep a link of a widened page within the phases the model walks, and give a button all of its page's" in {
+      val wide = small.copy(pages = small.pages.map(p => if (p.id == Form) p.copy(phases = Phase.all.toSet) else p))
+      val form = wide.resolved.page(Form).get
+      form.controls.collect { case l: Link => l.shown.phases.get }.forall(_.subsetOf(Phase.pilot)) must beTrue
+      form.controls.find(_.id == "save").get.shown.phases must_== Some(Phase.all.toSet)
+      // walked everywhere, and both pages open everywhere: the menu's link between them is there everywhere
+      val everywhere = small.copy(walked = Phase.all.toSet, pages = small.pages.map(_.copy(phases = Phase.all.toSet)))
+      everywhere.resolved.page(Form).get.controls.collect {
+        case l: Link if l.id == "menu-files" => l.shown.phases.get
+      }.reduce(_ ++ _) must_== Phase.all.toSet
+    }
     "find a page by its id" in {
       resolved.page(List).map(_.name) must beSome("list")
       resolved.page(PageId("nowhere")) must beNone
