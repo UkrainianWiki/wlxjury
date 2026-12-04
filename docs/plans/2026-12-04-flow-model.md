@@ -283,8 +283,13 @@ What each design changes beyond links, to be checked before it is chosen:
 - All three: Round files takes the Rounds page's filter along (today its `status` parameter is its own tab's).
 - A, B, C: the setup line on Statistics, Round info and Disqualified files becomes text, since the menu has the
   step's link. This narrows the UI-path plan's decision that every such page links the current step.
-- B, C: the round form of a round given out is assumed to be mostly locked fields, which is what makes "Edit per
-  group in place" cheap. Not counted yet.
+- B, C: "Edit per group in place" rests on how little of a round given out can change on its form
+  (`RoundEditState`). Changeable there: the name, track, directions, coordinator note and deadline, the file score
+  rule, the worst mark, "leave out conflicts of interest", and "Distribute new files". Shown but not changeable
+  there: the source and filters and the jurors per file (changed on their own pages), the upload dates, the rating
+  type, the criteria once it has started, and the jurors. Round info already shows all of these as read, with the
+  reason of each lock, so the merged page needs edit fields for the first list only. A round being set up can change
+  everything: its step 1 stays the full form, as a second mode of the page.
 - B, C: with each jury change's preview in place, Jurors has 10 (B) or 11 (C) controls for an admin of an open round.
 
 ### 10.4 Questions for the maintainer
@@ -293,5 +298,8 @@ What each design changes beyond links, to be checked before it is chosen:
    one home per task), then B's merges one at a time, each as its own plan with the model changed first.
 8. **The round menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form?
 9. **The Rounds page's row** would have five links for a round given out in A (Round info, Statistics, Edit round N,
-   Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)?
+   Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The
+   maintainer's idea (2026-12-04): all of them in one popup menu per round. It would be the round menu itself, the
+   same names in the same order, shown as a popup on the Rounds row and as a row of links on the round's pages. Open:
+   whether the round's name stays a direct link (to which page), since a popup alone adds a click to every task.
 
