@@ -1,0 +1,67 @@
+package flow
+
+import java.nio.file.Paths
+
+import org.specs2.mutable.Specification
+import Fixtures._
+
+class ReportSpec extends Specification {
+
+  private val texts = new Texts(Texts.parse(read("conf/messages.en")))
+  private val scan  = ViewScan.scan(Paths.get("app/views"))
+
+  private def report(name: String, model: FlowModel): String = {
+    val findings = Rules.check(model, texts) ++ ViewScan.check(model, scan)
+    Report.markdown(model, name, texts, findings, Stats.of(model, texts, findings))
+  }
+
+  private def count(text: String, part: String) = text.sliding(part.length).count(_ == part)
+
+  "the models the tool knows" should {
+    "be today's pages and design D, by the names of their reports" in {
+      FlowTool.models.map(_._1) must_== Seq("round-pages", "round-pages.variant-d")
+    }
+  }
+
+  "a report" should {
+    "draw the pilot's three diagrams" in {
+      FlowTool.models.map { case (name, model) => count(report(name, model), "```mermaid") } must_== Seq(3, 3)
+    }
+    "say each rule's result: fourteen for the pages as built, twelve for a design" in {
+      FlowTool.models.map { case (name, model) =>
+        report(name, model).split("\n").count(_.matches("""\*\*[A-Z]\d .*:\*\* .*"""))
+      } must_== Seq(14, 12)
+    }
+    "have a section for each page of the round, with one row per control of its own" in {
+      FlowTool.models.map { case (name, model) =>
+        val text  = report(name, model)
+        val pages = model.pages.filterNot(_.external)
+        val rows = text.split("\n").count(l =>
+          l.startsWith("| ") && !l.startsWith("| Control") && !l.startsWith("| *the round menu*"))
+        pages.forall(p => text.contains(s"(`${p.id.id}`)")) -> (rows == pages.map(_.controls.size).sum)
+      } must_== Seq(true -> true, true -> true)
+    }
+    "be the one written beside the plans: a model changed is rendered again" in {
+      FlowTool.models.map { case (name, model) =>
+        read(s"docs/plans/flow-model/$name.md") == report(name, model)
+      } must_== Seq(true, true)
+    }
+  }
+
+  "the walker's page" should {
+    "have the model in place of the template's mark" in {
+      val page = Walker.page(small, Fixtures.texts, Nil, "x /*MODEL*/null y")
+      page must startWith("x {")
+      page must endWith("} y")
+      page must contain("\"list\":")
+      page must contain("\"findings\":[")
+    }
+    "keep a closing tag in a model's words from ending the script" in {
+      val model = small.copy(pages = small.pages.map(p =>
+        if (p.id == List) p.copy(controls = Seq(Link("x", Label("files", text = Some("</script>")), Files2, Carries.Filter))) else p))
+      val page = Walker.page(model, Fixtures.texts, Nil, "/*MODEL*/null")
+      page must contain("""<\/script>""")
+      page must not(contain("</script>"))
+    }
+  }
+}
