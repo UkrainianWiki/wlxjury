@@ -6,6 +6,9 @@
 # credentials, as env or secrets, to any job here. TestConfigAnonymousSpec checks it. The tests
 # stub Commons and refuse every other host, so they need no network but this runner's.
 # Actions are pinned by commit SHA, the release as a comment (dependencies practices §2.2).
+# A manual run with docs_screenshots (gh workflow run browser.yml --ref <branch> -f
+# docs_screenshots=true) makes the user guides' screenshots instead (docs-screenshots job below,
+# docs/user/images/README.md): pull requests and pushes never run that job.
 name: Browser tests
 
 on:
@@ -13,6 +16,11 @@ on:
   push:
     branches: [master]
   workflow_dispatch:
+    inputs:
+      docs_screenshots:
+        description: "Make the user guides' screenshots (docs/user/images) instead of running the browser tests"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -24,6 +32,9 @@ concurrency:
 jobs:
   browser:
     name: browser tests (${{ matrix.engine }})
+    # every pull request and push; a manual run unless it makes the guides' screenshots (inputs are
+    # empty outside workflow_dispatch)
+    if: ${{ !inputs.docs_screenshots }}
     # Pinned, as ci.yml: Testcontainers' Docker API compatibility depends on the runner's engine
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -201,7 +212,7 @@ jobs:
   report:
     name: Allure report
     needs: browser
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && !inputs.docs_screenshots }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     steps:
@@ -292,3 +303,139 @@ jobs:
           path: target/browser-test/allure-report/
           if-no-files-found: error
           retention-days: 14
+
+  # The user guides' screenshots (docs-screenshots.spec.js, docs/user/images/README.md), on a manual
+  # run with docs_screenshots only: one platform for every set (decision D10 of the 26.11.18 docs
+  # plan), this runner with the Playwright and Chromium of browser-test/package-lock.json. The photos
+  # come from Commons, anonymously (docs-photos.py checks every licence on each run); the fixture's
+  # image stub serves them. The images are an artifact to download and review (gh run download):
+  # the job has the read-only token and commits nothing.
+  docs-screenshots:
+    name: user guide screenshots
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.docs_screenshots }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-java@b843ebf9b913146b38da2eaa7aeddf76074ae1ad # v6.1.0
+        with:
+          distribution: temurin
+          java-version: 17
+          cache: sbt
+          cache-jdk: false
+
+      - uses: sbt/setup-sbt@ecad189dd245444b9ae0a0cd5922fd938b88906f # v1.5.12
+        with:
+          disk-cache: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.4
+          cache: npm
+          cache-dependency-path: browser-test/package-lock.json
+
+      - name: scalawiki (interim, from source)
+        uses: ./.github/actions/scalawiki
+        with:
+          jdk: 17
+
+      - name: The fixture's database image
+        run: |
+          image=$(sed -nE 's/^[[:space:]]*val Image: String = sys\.props\.getOrElse\("wlxjury\.test\.mariadb-image", "(mariadb:[0-9.]+)"\)[[:space:]]*$/\1/p' test/db/scalikejdbc/SharedTestDb.scala)
+          test "$(printf '%s\n' "$image" | grep -c .)" = 1
+          echo "MARIADB_IMAGE=$image" >> "$GITHUB_ENV"
+          docker pull -q "$image"
+
+      # the browser job's dump, read only here
+      - name: Restore the fixture's dump
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: data/cache
+          key: gatling-fixture-${{ env.MARIADB_IMAGE }}-${{ hashFiles('conf/db/migration/default/*.sql', 'data/*.csv', 'test/gatling/setup/GatlingDbCache.scala', 'test/gatling/setup/GatlingDbSetup.scala', 'test/resources/gatling-perf.conf') }}
+
+      - name: Install the test tools
+        working-directory: browser-test
+        run: npm ci
+
+      # the browser job's Chromium cache, read only here
+      - name: Restore the browser
+        id: browsers
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ hashFiles('browser-test/package-lock.json') }}
+
+      - name: Install the browser
+        working-directory: browser-test
+        env:
+          CACHED: ${{ steps.browsers.outputs.cache-hit }}
+        run: |
+          if [ "$CACHED" = true ]; then
+            npx playwright install-deps chromium
+          else
+            npx playwright install --with-deps chromium
+          fi
+
+      # Pillow for docs-photos.py and docs-optimize-png.py: Ubuntu 24.04's own package (the runner
+      # image's Python is externally managed)
+      - name: Install Pillow
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends python3-pil
+
+      # the verified photos between manual runs, so that a run downloads only what changed
+      - name: Restore the docs photos
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/docs-photos
+          key: docs-photos-${{ hashFiles('browser-test/docs-photos.py', 'browser-test/docs-photos-*.json') }}
+
+      - name: Fetch the docs photos
+        run: python3 browser-test/docs-photos.py
+
+      # only the shots this run makes are uploaded: a shot the spec no longer makes is missing
+      - name: Start the fixture (docs mode)
+        working-directory: browser-test
+        timeout-minutes: 25
+        env:
+          DOCS_SCREENSHOTS: '1'
+        run: |
+          rm -f ../docs/user/images/*.png
+          node fixture-server.mjs start
+
+      - name: The screenshots
+        working-directory: browser-test
+        env:
+          DOCS_SCREENSHOTS: '1'
+        run: npx playwright test docs-screenshots --project=chromium
+
+      - name: Shrink the screenshots
+        run: python3 browser-test/docs-optimize-png.py
+
+      - name: Stop the fixture
+        if: always()
+        working-directory: browser-test
+        run: node fixture-server.mjs stop || true
+
+      - name: Upload the screenshots
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-screenshots-attempt-${{ github.run_attempt }}
+          path: docs/user/images/*.png
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Upload the failures
+        if: failure() || cancelled()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-screenshots-failures-attempt-${{ github.run_attempt }}
+          path: |
+            target/browser-test/results/
+            target/browser-test/report/
+            target/ui-shots/server-browser-test.log
+          if-no-files-found: ignore
+          retention-days: 7

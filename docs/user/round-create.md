@@ -39,6 +39,8 @@ page has that step's settings only:
 Then the round is **Open to jurors**. The bar highlights the step of the page you are on, ticks the
 steps the round has passed, and links the steps you can open now.
 
+<img src="images/admin-round-steps.png" alt="The step bar of a new round: 1 Which files, the current step, then 2 Check the files, 3 Jurors and Open to jurors" width="853">
+
 The form ends with one button, **Save and find matching files**: the tool picks the contest's files
 that match the settings, for you to check, which can take a few minutes. The tool then opens the
 round's review page (step 2), which says "Round N is saved. Step 2 of 3: its matching files are
@@ -66,11 +68,6 @@ distributed round's jurors still change from its statistics page:
 [add a juror](round-jurors.md#a-add-juror), [pause or resume a juror](round-jurors.md#a-pause-juror),
 [move a juror's unrated files to the others](round-jurors.md#a-reassign-juror), or [change the
 jurors per file](round-jurors.md#a-jurors-per-file).
-
-<img src="images/admin-new-round-form.png" alt="The form of a new round, from Round name to Save and find matching files, with the Filters and Add extra files sections open" width="853">
-
-The form of a new round, with **Filters** and **Add extra files** open. It ends with **Save and find
-matching files**.
 
 <a id="a-distribution"></a>
 ## The distribution of files
@@ -160,6 +157,8 @@ first; see [Changing the files of a running round](round-files-running.md#a-edit
 over, create another round. On a running or stopped round, the jurors per file's **Change…** opens
 [their own page](round-jurors.md#a-jurors-per-file).
 
+<img src="images/admin-round-edit-locked.png" alt="A distributed round's form: its File source read only, Source: all contest files, with the button Edit source and filters…" width="877">
+
 The panel **Jurors** shows each juror's counts, as the [statistics page](statistics.md#o-statistics)
 does. After you pause or resume a juror there, or use **Change…**, **Add juror…** or **Reassign
 files…**, you return to the form. A round being set up links its review page from its step bar;
@@ -187,6 +186,8 @@ saves them. Once the round is distributed, they are on its form after the **Juro
 jurors per file, and you can change them at any time, also while its jurors vote: **Save** saves
 them at once and the jurors go on voting. Each change is listed in the round's changes on its
 [statistics page](statistics.md#o-round-changes), with who made it and the old and new values.
+
+<img src="images/admin-jurors-form-texts.png" alt="Directions for jurors (two lines), Coordinator note and Deadline filled in on the jurors form, each with its help under it" width="1078">
 
 **Directions for jurors** and **Coordinator note** are plain text, up to 2,000 characters each. Line
 breaks inside a text are kept; blank lines and spaces at its start and end are removed when it is
@@ -235,6 +236,8 @@ repairs that round. It runs in the background as a job: the page says "Repair of
 queued (job N)", and shows the job's state under the button, with a link to the job, until it is done.
 While a repair of the round is queued or running, pressing the button again only says so ("A repair of
 the round's file list is already queued or running").
+
+<img src="images/admin-round-image-check.png" alt="Root's Repair the round's file list at the bottom of a round's info page, with the result of a repair: no mismatches" width="1280">
 
 The repair compares every file of the round with its votes, and repairs what it can:
 

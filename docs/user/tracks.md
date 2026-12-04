@@ -74,6 +74,8 @@ on an existing one, at any time; the Rounds page doesn't ask for it. Empty, it s
 tool picks by itself ("Automatic: Quality"; on a new round only "Automatic", since its track comes
 from its previous rounds once it is saved). Leave it empty to keep the automatic track.
 
+<img src="images/admin-track-label.png" alt="The round form's Track label, empty (Automatic), with its help" width="877">
+
 - A label names the round's track. Later rounds created from it, without a label of their own,
   take the same track, as they would an automatic one.
 - Rounds with the same label share a track. Type it exactly the same way, capital letters and
@@ -126,6 +128,8 @@ The **Track** menu, next to **Status** and **Type** on the Rounds page and the s
 the authors list, shows by the same rule: **All tracks**, or one track's rounds, with a count for
 each. It lists Main first, then the tracks that lead into Main in the order they join it, then the
 others. The choice stays in the page's address, as the other menus' do.
+
+<img src="images/admin-track-chips.png" alt="The Rounds page with the Track menu open (All tracks, Main, Quality, Quantity and a region, each with its count) and a round with its Quality chip" width="490">
 
 <a id="a-track-tabs"></a>
 ## The round tabs

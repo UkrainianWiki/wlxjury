@@ -10,6 +10,8 @@ for example "12 files match (the contest has 340)". The heading reads "Round “
 **Distribute to jurors**, which opens the jurors form (step 3). While the files are being found,
 or if none matches, that button is disabled and says why.
 
+<img src="images/admin-review-head.png" alt="The review page of a round at step 2: its heading, deadline, source, the contest's upload dates, 38,367 files match, Download the round's files (CSV), the conflicts of interest among them, and the buttons Edit round, Check the files and Distribute to jurors" width="1280">
+
 The rounds list shows a round being set up as **Setting up – step 2 of 3: check the files** (with
 **Check the files**) or **Setting up – step 3 of 3: choose jurors** (with **Distribute to
 jurors**) in place of Start. The round form, the round's statistics and its Disqualified files
@@ -90,6 +92,8 @@ Once the round is distributed:
   preview**. The state is one of: previewed, being applied, applied, failed, cancelled, not applied
   because the round had changed since its preview, or left partly applied and abandoned by root. A
   change previewed after it and not applied has a line and a link of its own.
+
+  <img src="images/admin-review-latest-change.png" alt="The latest change of source and filters, previewed and not applied, with View the preview, above Download the round's files (CSV)" width="1280">
 
 The contest's organizers see the review page too, without the Distribute button; they can't
 open the jurors form or re-apply the filters. They open the latest change's preview read only,

@@ -57,14 +57,20 @@ test.describe('the guides\' screenshots', () => {
   };
   // The fixture's files are real Commons files, with their real authors' user names and file
   // names: the guides show neither. File names and an "Author" column become numbered examples.
+  // One file keeps one number wherever the page names it (a file list's line and the file it found).
   const anonymize = (page) => page.evaluate(() => {
-    let n = 0;
+    const numbers = new Map();
+    const example = (text) => {
+      const key = text.trim().replace(/^File:/, '').replace(/_/g, ' ');
+      if (!numbers.has(key)) numbers.set(key, numbers.size + 1);
+      return `File:Example photo ${numbers.get(key)}.jpg`;
+    };
     for (const a of document.querySelectorAll('a')) {
-      if (/^File:/.test(a.textContent.trim())) a.textContent = `File:Example photo ${++n}.jpg`;
+      if (/^File:/.test(a.textContent.trim())) a.textContent = example(a.textContent);
     }
-    // a file name as plain text in a table cell (the Disqualified files page's files)
+    // a file name as plain text in a table cell (the Disqualified files page's files, a file list's lines)
     for (const td of document.querySelectorAll('td')) {
-      if (td.children.length === 0 && /^File:/.test(td.textContent.trim())) td.textContent = `File:Example photo ${++n}.jpg`;
+      if (td.children.length === 0 && /^File:/.test(td.textContent.trim())) td.textContent = example(td.textContent);
     }
     for (const table of document.querySelectorAll('table')) {
       const headers = [...table.querySelectorAll('thead th')].map((th) => th.textContent.trim());
@@ -76,9 +82,39 @@ test.describe('the guides\' screenshots', () => {
       });
     }
   });
-  // The large views show the controls column and the top of the photo (the guide explains the
-  // column); the comment box has its own shot
+  // The yes/no large view shows the controls column and the top of the photo (the guide explains the
+  // column); the rated, worst-mark and criteria shots show the controls column only (D5 of
+  // docs/plans/2026-11-30-release-26-11-18-docs.md); the comment box has its own shot
   const LARGE_TOP = { height: 330, width: 820 };
+  /** The large view's controls column only (no photo), down to `height` CSS pixels. */
+  const sideOnly = async (page, file, height) => {
+    const side = await page.locator('.large-side').first().boundingBox();
+    expect(side, 'the large view\'s controls column is shown').not.toBeNull();
+    await page.screenshot({ path: file, fullPage: true,
+      clip: { x: 0, y: 0, width: Math.ceil(side.x + side.width) + 8, height } });
+  };
+  /** The selector of a bs field's row (its `<id>_field` wrapper). */
+  const fieldRow = (id) => `#${id}_field`;
+  /** Opens a collapsible section of the round form by its collapse's id, its animation done. */
+  const openCollapse = async (page, id) => {
+    const toggle = page.locator(`[aria-controls="${id}"]`).first();
+    if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+    await expect(page.locator(`#${id}.collapse.show`)).toHaveCount(1);
+    await expect(page.locator('.collapsing')).toHaveCount(0);
+  };
+  /** Chooses `values` in the Tom Select on `selector` (a category field's suggestions, a multiple select), as if picked
+    * from its list: the fixture has no Commons to suggest from, and filling the original input leaves the control empty. */
+  const chooseInTomSelect = async (page, selector, values) => {
+    const list = [values].flat().map(String);
+    const done = await page.evaluate(({ sel, vals }) => {
+      const ts = document.querySelector(sel)?.tomselect;
+      if (!ts) return false;
+      for (const value of vals) if (!ts.options[value]) ts.addOption({ value, text: value });
+      ts.setValue(ts.settings.maxItems === 1 ? vals[0] : vals);
+      return true;
+    }, { sel: selector, vals: list });
+    expect(done, `${selector} is a Tom Select`).toBe(true);
+  };
   // `height`: only the top of the viewport (the rest of such a page is empty)
   const top = (page, file, height, width = VIEWPORT.width) =>
     page.screenshot({ path: file, fullPage: true, clip: { x: 0, y: 0, width, height } });
@@ -124,7 +160,7 @@ test.describe('the guides\' screenshots', () => {
     return Math.ceil(row.bottom + window.scrollY) + 2;
   }, n);
 
-  async function shot(contextAs, role, target, name, { full = false, prepare, crop, cropTop = 12, height, width, rows, tableRows } = {}) {
+  async function shot(contextAs, role, target, name, { full = false, prepare, crop, cropText = [], cropTop, margin = 12, height, width, rows, tableRows } = {}) {
     const context = await contextAs(role);
     await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
     const page = await sized(context);
@@ -133,32 +169,73 @@ test.describe('the guides\' screenshots', () => {
     if (prepare) await prepare(page);
     await page.waitForLoadState('networkidle');
     await anonymize(page);
+    // no text caret or selection from a typed field on the shot; the page at its top, where the sticky navbar's
+    // place in the page is its place on the screen (the crop below keeps out of it)
+    await page.evaluate(() => {
+      // (not an open Tom Select's input: blurring closes its list)
+      if (document.activeElement?.matches('input, textarea') && !document.activeElement.closest('.ts-wrapper')) document.activeElement.blur();
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' }); // not animated, whatever the page's scroll-behavior
+    });
     const file = path.join(OUT_DIR, `${name}.png`);
     // `crop` (CSS selectors): the relevant part of the page only, the boxes of the selectors'
-    // first elements together, else the viewport or the page
+    // first elements together, else the viewport or the page. `cropText` (more selectors): only
+    // the text of each one's first element, not its box (a heading that spans the page's width)
     if (crop) {
-      const boxes = [];
-      for (const selector of [crop].flat()) {
-        const box = await page.locator(selector).first().boundingBox();
-        expect(box, `${selector} is shown`).not.toBeNull();
-        boxes.push(box);
-      }
-      // the boxes are in the viewport; a full-page clip is in the page (a click may have scrolled)
-      const scrollY = await page.evaluate(() => window.scrollY);
-      const left = Math.min(...boxes.map((b) => b.x));
-      const topEdge = Math.min(...boxes.map((b) => b.y)) + scrollY;
-      const right = Math.max(...boxes.map((b) => b.x + b.width));
-      const bottom = Math.max(...boxes.map((b) => b.y + b.height)) + scrollY;
+      // the selectors' boxes together, in the viewport
+      const measure = async () => {
+        const boxes = [];
+        for (const selector of [crop].flat()) {
+          const box = await page.locator(selector).first().boundingBox();
+          expect(box, `${selector} is shown`).not.toBeNull();
+          boxes.push(box);
+        }
+        for (const selector of [cropText].flat()) {
+          const box = await page.locator(selector).first().evaluate((el) => {
+            const range = document.createRange();
+            range.selectNodeContents(el);
+            const r = range.getBoundingClientRect();
+            return r.width > 0 ? { x: r.x, y: r.y, width: r.width, height: r.height } : null;
+          });
+          expect(box, `${selector}'s text is shown`).not.toBeNull();
+          boxes.push(box);
+        }
+        return {
+          left: Math.min(...boxes.map((b) => b.x)), top: Math.min(...boxes.map((b) => b.y)),
+          right: Math.max(...boxes.map((b) => b.x + b.width)), bottom: Math.max(...boxes.map((b) => b.y + b.height)),
+        };
+      };
       // with a margin, so that nothing at the edge is cut, but never up into the navbar: its
       // bottom border would show as a grey line along the top of the crop
-      // (the large view has no navbar)
-      const navBox = await page.locator('nav.navbar').count() ? await page.locator('nav.navbar').first().boundingBox() : null;
-      const navBottom = navBox ? Math.ceil(navBox.y + navBox.height + scrollY) + 1 : 0;
-      const x = Math.max(0, left - 12);
+      // (the large view has no navbar; the page is at its top here). A menu of the navbar is
+      // cropped with its button there, from the top of the page.
+      let inNavbar = false;
+      for (const selector of [crop].flat()) {
+        if (await page.locator(selector).first().evaluate((el) => !!el.closest('nav.navbar'))) inNavbar = true;
+      }
+      const navBox = !inNavbar && await page.locator('nav.navbar').count() ? await page.locator('nav.navbar').first().boundingBox() : null;
+      const navBottom = navBox ? Math.ceil(navBox.y + navBox.height) + 1 : 0;
       // (`cropTop`: a smaller margin above where the photo's edge is close, as in the comment box)
-      const y = Math.max(navBottom, topEdge - cropTop);
-      await page.screenshot({ path: file, fullPage: true,
-        clip: { x, y, width: Math.min(VIEWPORT.width - x, right - x + 12), height: bottom - y + 12 } });
+      const above = cropTop ?? margin;
+      // (`margin`: 0 where the margin would show what is around, as a modal's page or the next column)
+      const clipOf = (m, minY) => {
+        const x = Math.max(0, m.left - margin);
+        const y = Math.max(minY, m.top - above);
+        return { x, y, width: Math.min(VIEWPORT.width - x, m.right - x + margin), height: m.bottom - y + margin };
+      };
+      let m = await measure();
+      if (m.bottom - m.top + above + margin <= VIEWPORT.height - navBottom) {
+        // a crop that fits the window is taken from the window, scrolled to it: a full-page capture lays the page
+        // out again in a window as tall as the page, which moves some pages' parts away from the boxes measured
+        await page.evaluate((dy) => window.scrollBy({ top: dy, left: 0, behavior: 'instant' }), m.top - above - navBottom);
+        m = await measure();
+        const clip = clipOf(m, navBottom);
+        await page.screenshot({ path: file, clip: { ...clip, height: Math.min(clip.height, VIEWPORT.height - clip.y) } });
+      } else {
+        // a taller one from the whole page, at its top (the boxes are in the viewport, the clip in the page)
+        const scrollY = await page.evaluate(() => window.scrollY);
+        const clip = clipOf({ ...m, top: m.top + scrollY, bottom: m.bottom + scrollY }, navBottom + scrollY);
+        await page.screenshot({ path: file, fullPage: true, clip });
+      }
     } else if (rows) await top(page, file, await belowRows(page, rows), width);
     else if (tableRows) await top(page, file, await belowTableRow(page, tableRows), width);
     else if (height) await top(page, file, height, width);
@@ -170,48 +247,141 @@ test.describe('the guides\' screenshots', () => {
     await context.close();
   }
 
+  /** The docs mode's own states (UiShotsServer.docsStates: F2, F3, F6, F7); a server without them fails the run. */
+  const docsStates = (fixture) => {
+    const docs = readServer().docs;
+    expect(docs, 'the docs-mode server has the guides\' states (F2, F3, F6, F7): restart it').toBeTruthy();
+    expect(fixture.docsCriteria, 'the docs-mode server has a round with criteria: restart it').not.toBeNull();
+    return docs;
+  };
+
   test('sign-in and juror pages', async ({ contextAs, fixture }) => {
     const { juror } = fixture.accounts;
-    await shot(contextAs, null, '/auth', 'juror-sign-in');
-    await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-gallery-yes-no', { rows: 1 });
-    await shot(contextAs, 'juror', galleryPath(fixture.roundRatingId, juror.id), 'juror-gallery-rated', { rows: 1 });
+    // the form's column only (signing-in.md): its heading and fields, not the wordmark above it, which spans the page
+    await shot(contextAs, null, '/auth', 'juror-sign-in', { crop: 'fieldset.col-md-6' });
+    // two tiles, the first hovered so its select and reject buttons show (juror-gallery.md)
+    const twoTiles = async (page) => {
+      await page.locator('.ug-tile').first().hover();
+    };
+    await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-gallery-yes-no',
+      { crop: ['.ug-tile >> nth=0', '.ug-tile >> nth=1'], prepare: twoTiles, margin: 4 }); // not into the next row or tile
+    // the rated gallery's tiles are a list (.gallerybox), not the yes/no gallery's
+    await shot(contextAs, 'juror', galleryPath(fixture.roundRatingId, juror.id), 'juror-gallery-rated',
+      { crop: ['.gallerybox >> nth=0', '.gallerybox >> nth=1'], margin: 4 });
     await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-gallery-top-bar', { height: 56 });
+    // the votes and order menus open (juror-gallery.md #j-votes-menu, #j-sorting)
+    await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-votes-menu', {
+      crop: ['#votes-menu', '#votes-menu .dropdown-menu'],
+      margin: 6, // the menu and its button in the bar, little of the photos beside it
+      prepare: async (page) => {
+        await page.locator('#votes-menu .dropdown-toggle').first().click();
+        await expect(page.locator('#votes-menu .dropdown-menu')).toBeVisible();
+      },
+    });
+    // the rated round's gallery: a yes/no round's has one order only, no menu
+    await shot(contextAs, 'juror', galleryPath(fixture.roundRatingId, juror.id), 'juror-order-menu', {
+      crop: ['#gallery-order-menu', '#gallery-order-menu .dropdown-menu'],
+      margin: 6, // the menu and its button in the bar, little of the photos beside it
+      prepare: async (page) => {
+        await page.locator('#gallery-order-menu > .dropdown-toggle').first().click();
+        await expect(page.locator('#gallery-order-menu .dropdown-menu')).toBeVisible();
+      },
+    });
+    // the round menu open: the juror's rounds with their type icons (juror-rounds.md)
+    await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-round-menu', {
+      crop: ['#round-menu', '#round-menu .dropdown-menu'],
+      margin: 6, // the menu and its button in the bar, little of the photos beside it
+      prepare: async (page) => {
+        await page.locator('#round-menu .dropdown-toggle').first().click();
+        await expect(page.locator('#round-menu .dropdown-menu')).toBeVisible();
+      },
+    });
+    const docs = docsStates(fixture);
+    // F1: the docs criteria round's directions and deadline, in the window the top bar's Directions
+    // button opens (juror-gallery.md #j-round-directions)
+    await shot(contextAs, 'juror', galleryPath(fixture.docsCriteria.roundId, juror.id), 'juror-gallery-directions', {
+      crop: '#round-directions-dialog',
+      margin: 0, // the dialog only, not the dimmed page around it
+      prepare: async (page) => {
+        await page.getByRole('button', { name: /^Directions/ }).click();
+        await expect(page.locator('#round-directions-dialog')).toBeVisible();
+      },
+    });
+    // F6: a round paused for its jurors (juror-rounds.md)
+    await shot(contextAs, 'juror', galleryPath(docs.pausedRoundId, juror.id), 'juror-round-paused', { crop: '#round-paused' });
+    // F7: the juror's Comments menu open, with its counts (comments.md)
+    await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-comments-menu', {
+      crop: ['#comments-menu', '#comments-menu .dropdown-menu'],
+      margin: 6, // the menu and its button in the bar, little of the photos beside it
+      prepare: async (page) => {
+        await page.locator('#comments-menu .dropdown-toggle').first().click();
+        await expect(page.locator('#comments-menu .dropdown-menu')).toBeVisible();
+      },
+    });
     await shot(contextAs, 'juror', largePath(fixture.roundBinaryId, juror.id, juror.pageId), 'juror-large-view-yes-no', LARGE_TOP);
     // the comment box, under the photo
     await shot(contextAs, 'juror', largePath(fixture.roundBinaryId, juror.id, juror.pageId), 'juror-large-view-comments', { crop: '.large-comments', cropTop: 2 });
+    // the rated round's controls column only (D5): a plain star rate in a round without the worst mark, as the
+    // guide describes. The worst-mark test undoes its vote, so this holds on a rerun too; a safety net if that
+    // undo failed: start the docs-mode server afresh
     await shot(contextAs, 'juror', largePath(fixture.roundRatingId, juror.id, juror.ratedPageId), 'juror-large-view-rated', {
-      ...LARGE_TOP,
-      // a plain star rate in a round without the worst mark, as the guide describes. The
-      // worst-mark test undoes its vote, so this holds on a rerun too; a safety net if that
-      // undo failed: start the docs-mode server afresh
+      // the buttons, the rate above the stars, the stars and the vote's time (not a part of the lines around the stars)
+      crop: ['.large-side .large-nav', '.large-side .wlx-large-vote-time'],
       prepare: async (page) => {
         await expect(page.locator('.bi-x-lg'), 'no worst-mark icon on the rated shot: restart the docs-mode server').toHaveCount(0);
       },
     });
-    // a round with criteria (docs mode's own round, UiShotsServer): the criteria's stars and numbers
-    expect(fixture.docsCriteria, 'the docs-mode server has a round with criteria: restart it').not.toBeNull();
+    // a round with criteria (docs mode's own round, UiShotsServer): the criteria's stars and numbers, the
+    // controls column only (D5)
     await shot(contextAs, 'juror', largePath(fixture.docsCriteria.roundId, juror.id, fixture.docsCriteria.pageId), 'juror-large-view-criteria', {
-      // the controls column down to the "Voted" line under the last criterion, and the photo
-      ...LARGE_TOP, height: 322,
+      // from the first criterion's name to the third's stars, not into the vote's time under them
+      crop: ['.large-side .wlx-criterion-name >> nth=0', '.large-side .large-stars >> nth=2'],
+      margin: 6,
       prepare: async (page) => {
         await expect(page.locator('.large-stars'), 'a star row for each of the three criteria').toHaveCount(3);
       },
     });
-    await shot(contextAs, 'juror', `/users/edit/${juror.id}`, 'juror-profile', { crop: '#edit-user' });
+    // the side column's File details with the monument line, and F1's Directions button at the end of the row of
+    // buttons, with its dot: a new context has opened no directions yet (juror-large-view.md)
+    await shot(contextAs, 'juror', largePath(fixture.roundBinaryId, juror.id, juror.pageId), 'juror-large-view-monument',
+      { crop: ['[aria-controls="large-info"]', '#large-info'] });
+    await shot(contextAs, 'juror', largePath(fixture.docsCriteria.roundId, juror.id, fixture.docsCriteria.pageId),
+      'juror-large-view-directions', {
+        crop: '.large-side .large-nav',
+        prepare: async (page) => {
+          await expect(page.locator('#round-directions-button [data-directions-unread]'), 'the Directions button with its dot').toBeVisible();
+        },
+      });
+    // signing-in.md: Sessions under "Signing out"; settings.md: the theme and the language
+    await shot(contextAs, 'juror', `/users/edit/${juror.id}`, 'juror-profile', { crop: '#sessions' });
+    await shot(contextAs, 'juror', `/users/edit/${juror.id}`, 'juror-profile-theme',
+      { crop: [fieldRow('lang'), '#theme-label', '[role="group"][aria-labelledby="theme-label"]'] });
   });
 
   test('organizer pages', async ({ contextAs, fixture }) => {
     // an organizer sees each juror's voting as text (Active or Paused), not the admins' pause buttons
     await shot(contextAs, 'organizer', `/roundstat/${fixture.roundBinaryId}`, 'organizer-round-statistics', {
-      tableRows: 12,
+      // the bar, the round tabs and three rows (statistics.md)
+      tableRows: 3,
       prepare: async (page) => {
         await expect(page.getByRole('columnheader', { name: 'Voting', exact: true })).toBeVisible();
         await expect(page.locator('td.juror-voting').first()).toBeVisible();
       },
     });
     await shot(contextAs, 'organizer', `/byrate/round/${fixture.roundRatingId}/user/0/page/1`, 'organizer-results-by-rate', { rows: 1 });
-    await shot(contextAs, 'organizer', `/filelist/round/${fixture.roundRatingId}/user/0/page/1`, 'organizer-results-file-list', { tableRows: 6 });
-    await shot(contextAs, 'organizer', `/admin/rounds/${fixture.roundBinaryId}/conflicts`, 'organizer-conflicts', { height: 680 });
+    // the heading, the table's columns to the sixth juror's and three rows (results.md); the other jurors' columns
+    // would be cut at the window's edge
+    await shot(contextAs, 'organizer', `/filelist/round/${fixture.roundRatingId}/user/0/page/1`, 'organizer-results-file-list', {
+      crop: ['table thead th >> nth=10', 'table tbody tr >> nth=2 >> td >> nth=10'],
+      cropText: 'h2.h5 >> nth=0', // the heading's text: the heading spans the page
+      margin: 4, // not into the seventh juror's column or the fourth row
+      prepare: async (page) => {
+        await expect(page.locator('table thead th').nth(10)).toHaveText(/Juror\s*6/);
+      },
+    });
+    // the Disqualified files page, its three parts: the conflict, no disqualified file, no history (conflicts.md)
+    await shot(contextAs, 'organizer', `/admin/rounds/${fixture.roundBinaryId}/conflicts`, 'organizer-conflicts',
+      { crop: ['h1', '#coi-matches', '#coi-disqualified-none, #coi-disqualified', '#coi-history-none, #coi-history'] });
     // the contest's files as an organizer sees them: no Import and cache button (admins only)
     await shot(contextAs, 'organizer', `/contest/${fixture.contestId}/files`, 'organizer-contest-files', {
       rows: 1,
@@ -234,28 +404,58 @@ test.describe('the guides\' screenshots', () => {
     await stat.screenshot({ path: path.join(OUT_DIR, 'organizer-round-statistics-link.png'), fullPage: true,
       clip: { x: 0, y: lastRow.y - 2, width: VIEWPORT.width, height: link.y + link.height - lastRow.y + 22 } });
     await context.close();
+
+    docsStates(fixture); // F1, F7 and F8 below
+    // under the table: from the Total row to the last link (statistics.md, "Under the table")
+    await shot(contextAs, 'organizer', `/roundstat/${fixture.roundBinaryId}`, 'organizer-stat-under-table', {
+      crop: ['table.wlx-stat-table tfoot', '#round-conflicts-link', '#round-authors-link'],
+      cropTop: 1, // the Total row's border, not the last juror's row above it
+    });
+    // F1: the directions, coordinator note and deadline at the top of the statistics
+    // (a small margin above: the Round info button is just above the block)
+    await shot(contextAs, 'organizer', `/roundstat/${fixture.docsCriteria.roundId}`, 'organizer-round-details',
+      { crop: '#round-details', cropTop: 4 });
+    // F8: the round tabs grouped by track (statistics.md #o-start; tracks.md)
+    expect(fixture.tracksContest, 'the docs-mode server has the tracks contest (F8): restart it').toBeTruthy();
+    await shot(contextAs, 'root', `/roundstat/${fixture.tracksContest.roundIds[3]}`, 'organizer-round-tabs',
+      { crop: '#round-stat-rounds', margin: 4 }); // not into the buttons under the tabs
+    // the authors list's round tabs and first rows (monuments-authors.md)
+    await shot(contextAs, 'organizer', `/contest/${fixture.contestId}/authors?round=${fixture.roundBinaryId}`,
+      'organizer-authors-list', { crop: ['#authors-rounds', '#authors-table tbody tr >> nth=2'], margin: 4 }); // not into the fourth row
+    // F7: the comments report's first file with its two comments (comments.md)
+    await shot(contextAs, 'organizer', `/comments/round/${fixture.roundBinaryId}/user/0/page/1`, 'organizer-comments-report', {
+      // the first file shown, with its comments (not the next file's title)
+      crop: ['h1', '#comments-report-scope', 'article.wlx-comments-row >> nth=0'],
+    });
   });
 
   test('admin pages', async ({ contextAs, fixture }) => {
     const contest = fixture.contestId;
-    await shot(contextAs, 'admin', `/admin/rounds?contestId=${contest}`, 'admin-rounds-list', { height: 460 });
-    await shot(contextAs, 'admin', `/admin/rounds/edit?contestId=${contest}`, 'admin-new-round-form', {
-      // the form only (about 800 CSS pixels wide), down to the end of its Save and Cancel buttons
-      crop: ['#round-form', '#round-form .form-actions'],
-      // the form's collapsed sections, opened, and their opening animation done before the form
-      // is measured (Bootstrap's .collapsing becomes .collapse.show)
+    // the bar, the heading and the first four rounds, whole rows (the fourth is F2's, at step 3)
+    await shot(contextAs, 'admin', `/admin/rounds?contestId=${contest}`, 'admin-rounds-list', { tableRows: 4 });
+    // the rounds list's Number, Name, Actions and Active columns of its first two rounds (rounds.md #a-rounds-list)
+    const roundsTable = 'table.wlx-rounds-table';
+    await shot(contextAs, 'admin', `/admin/rounds?contestId=${contest}`, 'admin-rounds-actions', {
+      crop: [`${roundsTable} thead th >> nth=0`, `${roundsTable} thead th >> nth=3`,
+        `${roundsTable} tbody tr >> nth=1 >> td >> nth=3`],
+      margin: 0, // the cells only: a margin shows the next column and row
       prepare: async (page) => {
-        for (const name of ['Filters', 'Add extra files']) {
-          const toggle = page.getByRole('button', { name, exact: true }).or(page.getByRole('link', { name, exact: true })).first();
-          await toggle.click();
-          await expect(page.locator(`#${await toggle.getAttribute('aria-controls')}.collapse.show`)).toHaveCount(1);
-        }
-        await expect(page.locator('#round-form .collapsing')).toHaveCount(0);
-        // the buttons end the page: room under them, so that the crop's margin is not cut off
-        await page.addStyleTag({ content: 'body { padding-bottom: 48px; }' });
+        await expect(page.locator(`${roundsTable} thead th`).nth(2)).toHaveText('Actions');
+        await expect(page.locator('.wlx-round-actions').first().locator('a')).toHaveCount(3);
       },
     });
-    await shot(contextAs, 'admin', `/contest/${contest}/images`, 'admin-contest-images', { full: true });
+    // the contest's files page as three crops, each under its section (contest-files.md)
+    await shot(contextAs, 'admin', `/contest/${contest}/images`, 'admin-import-files', {
+      crop: [fieldRow('source'), '#import-btn'],
+      // the contest's own category (another year's would add the identity warning), chosen in the field's Tom Select
+      // as if picked from its suggestions (the fixture has no Commons to suggest from)
+      prepare: async (page) => {
+        await chooseInTomSelect(page, '#source', 'Category:Images from Wiki Loves Monuments 2025 in Ukraine');
+      },
+    });
+    await shot(contextAs, 'admin', `/contest/${contest}/images`, 'admin-upload-period',
+      { crop: ['h2#upload-period', '#upload-period-save'] }); // from the section's heading
+    await shot(contextAs, 'admin', `/contest/${contest}/images`, 'admin-image-cache', { crop: '#image-cache-section' });
     // as an admin sees it (the guide's text is an admin's), with the role's help
     const editUserPath = `/users/edit/${fixture.accounts.juror.id}?contestId=${contest}`;
     await shot(contextAs, 'admin', editUserPath, 'admin-user-edit', {
@@ -355,7 +555,7 @@ test.describe('the guides\' screenshots', () => {
       clip: { x: shareX, y: shareY, width: Math.min(VIEWPORT.width - shareX, section.width + 24),
         height: Math.ceil(warning.y + warning.height + scrollY) + 16 - shareY } });
     await context.close();
-    await shot(contextAs, null, invitationPath, 'juror-set-password', { height: 440 });
+    await shot(contextAs, null, invitationPath, 'juror-set-password', { crop: 'fieldset.col-md-6' });
   });
 
   // a juror opening an organizer's page: the 403 page, with its reference
@@ -387,11 +587,11 @@ test.describe('the guides\' screenshots', () => {
     await expect(page.locator('#averageRule_warning_row'), 'the rated round has rated votes').toHaveCount(1);
     await expect(page.locator('#averageRule_warning')).toBeVisible();
     await page.waitForLoadState('networkidle');
-    // from the vote type's row above the option to the worst mark's below its warning
+    // from the file score's row to its warning (scoring.md)
     const fieldRow = (selector) => page.locator(selector).locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " row ")][1]');
-    const from = await fieldRow('#voteType').boundingBox();
-    const to = await page.locator('#round-worst-mark').boundingBox();
-    expect(from && to, 'the vote type and the worst mark are shown').toBeTruthy();
+    const from = await fieldRow('#averageRule').boundingBox();
+    const to = await page.locator('#averageRule_warning_row').boundingBox();
+    expect(from && to, 'the file score and its warning are shown').toBeTruthy();
     // the boxes are in the viewport, the full-page clip in the page: selecting scrolled to the select
     const scrollY = await page.evaluate(() => window.scrollY);
     const y = Math.max(0, from.y + scrollY - 12);
@@ -441,7 +641,7 @@ test.describe('the guides\' screenshots', () => {
       await view.goto(filePath);
       await expect(view.getByRole('button', { name: /Clear the vote/ }).first()).toBeVisible();
       await view.waitForLoadState('networkidle');
-      await top(view, path.join(OUT_DIR, 'juror-large-view-worst-mark.png'), LARGE_TOP.height, LARGE_TOP.width);
+      await sideOnly(view, path.join(OUT_DIR, 'juror-large-view-worst-mark.png'), LARGE_TOP.height);
     } finally {
       try {
         if (voted) {
@@ -465,6 +665,240 @@ test.describe('the guides\' screenshots', () => {
       }
     }
     await admin.close();
+  });
+
+  // The round's setup pages (round-create.md, round-files.md, round-review.md, round-jurors.md, rounds.md,
+  // tracks.md): nothing saved
+  test('the round pages of 26.11.18', async ({ contextAs, fixture }) => {
+    const contest = fixture.contestId;
+    const docs = docsStates(fixture);
+    const newForm = `/admin/rounds/edit?contestId=${contest}`;
+    const editForm = (id) => `/admin/rounds/edit?id=${id}&contestId=${contest}`;
+    // round-create.md: the step bar of a new round (step 1, its files' settings only)
+    await shot(contextAs, 'admin', newForm, 'admin-round-steps', { crop: '#round-setup-steps' });
+    // an existing distributed round (round-create.md #a-edit-round): its source line with Edit source and filters…,
+    // and the same button at the top of its Filters
+    await shot(contextAs, 'admin', editForm(fixture.roundBinaryId), 'admin-round-edit-locked', {
+      crop: '#round-form-source',
+      prepare: async (page) => {
+        await expect(page.locator('#round-form-source').getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
+      },
+    });
+    await shot(contextAs, 'admin', editForm(fixture.roundBinaryId), 'admin-round-filters-source-edit', {
+      // the section's whole header (its card's width), down to the button's row
+      crop: ['.card:has(#collapseImageFiltering) > .card-header', '#round-filters-source-edit-row'],
+      prepare: async (page) => { await openCollapse(page, 'collapseImageFiltering'); },
+    });
+    // round-files.md: the File source with File list chosen and three lines typed
+    await shot(contextAs, 'admin', newForm, 'admin-round-source', {
+      crop: '#sourceMode_field',
+      prepare: async (page) => {
+        await page.locator('#source-mode-list').check();
+        await page.locator('#sourceFileList').fill('File:Example photo 1.jpg\nFile:Example photo 2.jpg\nFile:Example photo 3.jpg');
+      },
+    });
+    await shot(contextAs, 'admin', newForm, 'admin-round-file-list-csv', {
+      crop: '#sourceFile_field',
+      prepare: async (page) => {
+        await page.locator('#source-mode-list').check();
+        await page.locator('#sourceFile').setInputFiles({ name: 'regional-shortlist.csv', mimeType: 'text/csv',
+          buffer: Buffer.from('filename\nExample photo 1.jpg\n') });
+      },
+    });
+    // the Previous round(s) source with the rated round chosen and the cut's list open below its field (a Tom Select,
+    // as cut-picker.spec.js drives it)
+    await shot(contextAs, 'admin', newForm, 'admin-round-previous', {
+      crop: ['#source-panel-previous', '#topImages-ts-dropdown'],
+      prepare: async (page) => {
+        await page.locator('#source-mode-previous').check();
+        // (its Tom Select keeps the native select in step, and shows the round chosen)
+        await chooseInTomSelect(page, 'select#previousRound', fixture.roundRatingId);
+        await expect(page.locator('#top-n-status')).toHaveText(/^Cuts available: [\d,]+$/);
+        await expect(page.getByRole('combobox', { name: 'Number of top files from the previous rounds' })).toBeAttached();
+        // the field, not its one-character input, which the chosen item can push out of view
+        await page.locator('#topImages_field .ts-control').click();
+        await expect(page.locator('#topImages-ts-dropdown [role="option"]').nth(1)).toBeVisible();
+      },
+    });
+    // the Commons category source (round-files.md #a-commons-category): its category typed in its panel
+    await shot(contextAs, 'admin', newForm, 'admin-round-commons-category', {
+      crop: '#sourceMode_field',
+      prepare: async (page) => {
+        await page.locator('#source-mode-commons_category').check();
+        await expect(page.locator('#source-panel-commons_category #category-first'), 'the category box moved into the source\'s panel').toBeVisible();
+        await chooseInTomSelect(page, '#source', 'Category:Castles in Ukraine');
+      },
+    });
+    // the Filters section with a category typed and More category options open
+    await shot(contextAs, 'admin', newForm, 'admin-round-filters', {
+      // with the section's header (a part of it shows above the section otherwise)
+      crop: ['.card:has(#collapseImageFiltering) > .card-header', '#collapseImageFiltering'],
+      prepare: async (page) => {
+        await openCollapse(page, 'collapseImageFiltering');
+        await chooseInTomSelect(page, '#source', 'Category:Castles in Ukraine');
+        await page.locator('#category-more summary').click();
+      },
+    });
+    // F2: the upload dates with the contest's period shown and a custom range set
+    await shot(contextAs, 'admin', newForm, 'admin-round-upload-dates', {
+      crop: '#uploadRule_field',
+      prepare: async (page) => {
+        await page.locator('#upload-rule-custom').check();
+        await page.locator('#uploadFirstDay').fill('2026-09-01');
+        await page.locator('#uploadLastDay').fill('2026-09-15');
+      },
+    });
+    // Add extra files with two lines and its "Also add…" box
+    await shot(contextAs, 'admin', newForm, 'admin-round-add-files', {
+      crop: ['.card:has(#collapseAddFiles) > .card-header', '#collapseAddFiles'],
+      prepare: async (page) => {
+        await openCollapse(page, 'collapseAddFiles');
+        await page.locator('#fileList').fill('File:Example photo 4.jpg\nFile:Example photo 5.jpg');
+      },
+    });
+    // an existing round's "Distribute N new files" with Count pressed
+    await shot(contextAs, 'admin', editForm(fixture.roundBinaryId), 'admin-round-new-files', {
+      // the box, and Count new files under it with its count (round-files-running.md)
+      crop: [fieldRow('newImages'), '#count-new-files', '#new-files-count'],
+      prepare: async (page) => {
+        await page.locator('#count-new-files').click();
+        await expect(page.locator('#new-files-count')).not.toBeEmpty();
+      },
+    });
+    // F3: a file list's lines by status (round-files.md, step 2)
+    await shot(contextAs, 'admin', `/admin/rounds/source/${docs.listSourceId}`, 'admin-round-file-list-lines',
+      { crop: ['h1', '#round-source-tabs', '#round-source-lines'] });
+    // round-review.md: F2's round at step 2, its heading to its Distribute button
+    await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/review`, 'admin-review-head', {
+      // a round being set up: its heading down to its next step's box (Distribute to jurors)
+      crop: ['#round-review-title', '#round-next-step'],
+      prepare: async (page) => {
+        await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
+      },
+    });
+    // round-jurors.md: step 3, the jurors form of F2's round, from its file count to the rating with Rating chosen
+    // (Highest rate and the worst mark shown); nothing distributed
+    const jurorsForm = `/admin/rounds/${docs.setUpRoundId}/jurors`;
+    await shot(contextAs, 'admin', jurorsForm, 'admin-jurors-form', {
+      // the jurors to the worst mark (the files' places, a long list, are above them)
+      crop: [fieldRow('jurors'), '#round-worst-mark'],
+      prepare: async (page) => {
+        await page.locator('#voteType').selectOption('rated');
+        await expect(page.locator('#maxRate')).toBeVisible();
+        await expect(page.locator('#round-worst-mark')).toBeVisible();
+      },
+    });
+    // the same form's texts for the jurors, filled (round-jurors.md #a-jurors-form-details; round-create.md
+    // #a-round-details)
+    await shot(contextAs, 'admin', jurorsForm, 'admin-jurors-form-texts', {
+      crop: [fieldRow('directions'), fieldRow('deadline')],
+      prepare: async (page) => {
+        await page.locator('#directions').fill('Select the photos you would show at the national exhibition.\nOne in ten at most.');
+        await page.locator('#coordinatorNote').fill('Second stage, after the regional juries.');
+        await page.locator('#deadline').fill('2026-12-15');
+      },
+    });
+    // round-jurors.md #a-jurors-per-file: the yes/no round's jurors per file preview, a number other than its own
+    // chosen and previewed (a GET: nothing changes)
+    await shot(contextAs, 'admin', `/admin/rounds/${fixture.roundBinaryId}/quorum`, 'admin-jurors-per-file', {
+      crop: ['#round-quorum-summary-heading', '#round-quorum-files'],
+      // a small margin: the buttons above and the next heading below are close (the list's bullets hang out of
+      // the page's column, at the window's edge, and are left out)
+      margin: 8,
+      prepare: async (page) => {
+        const now = page.locator('#round-quorum-now');
+        const current = Number(await now.getAttribute('data-distribution'));
+        const eligible = Number(await now.getAttribute('data-eligible'));
+        // fewer jurors per file than now (all jurors: 0), so that unrated tasks are removed
+        const to = current === 0 || current > 2 ? Math.min(2, eligible) : current + 1;
+        await page.locator('#round-quorum-to').selectOption(String(to));
+        await page.getByRole('button', { name: 'Preview the change' }).click();
+        await expect(page.locator('#round-quorum-files')).toBeVisible();
+      },
+    });
+    // rounds.md #o-round-info: the docs criteria round's info page (F1's texts), its top to its Files group, as an
+    // admin (an Edit by each group's heading); then its Rating and Jurors groups
+    // (its top: the title, state, links and the Round and About groups; a small margin above, under the round tabs)
+    await shot(contextAs, 'admin', `/admin/rounds/${fixture.docsCriteria.roundId}/info`, 'admin-round-info',
+      { crop: ['#round-info-title', '#round-info-about'], cropTop: 4 });
+    await shot(contextAs, 'admin', `/admin/rounds/${fixture.docsCriteria.roundId}/info`, 'admin-round-info-rating',
+      { crop: ['#round-info-rating', '#round-info-jurors'] });
+    // the statistics' Pause/Resume column with the jurors' names: the header and two rows (round-jurors.md
+    // #a-pause-juror; Add juror… is above the table, with its own paragraph)
+    await shot(contextAs, 'admin', `/roundstat/${fixture.roundBinaryId}`, 'admin-pause-juror', {
+      crop: ['table.wlx-stat-table thead th >> nth=0', 'table.wlx-stat-table tbody tr >> nth=1 >> td >> nth=3'],
+      margin: 0, // the cells only: a margin shows the buttons above, the next column and the next row
+      prepare: async (page) => {
+        await expect(page.locator('table.wlx-stat-table thead th').nth(3)).toHaveText(/Pause\/Resume/);
+      },
+    });
+    // rounds.md: the rounds list (F2's step 2 round, recorded sources, a deadline); its Type menu open
+    await shot(contextAs, 'admin', `/admin/rounds?contestId=${contest}`, 'admin-rounds-type-menu', {
+      crop: ['#rounds-type-menu', '#rounds-type-menu .dropdown-menu'],
+      margin: 6, // the menu and its button, little of the bar's next menu and the heading under it
+      prepare: async (page) => {
+        await page.locator('#rounds-type-menu .dropdown-toggle').first().click();
+        await expect(page.locator('#rounds-type-menu .dropdown-menu')).toBeVisible();
+      },
+    });
+    // tracks.md (F8): the rounds list's track chips and the Track menu open; the round form's Track label
+    await shot(contextAs, 'root', `/admin/rounds?contestId=${fixture.tracksContest.contestId}`, 'admin-track-chips', {
+      // the Track menu with its button, and the rounds' table from its left edge down to the first chip
+      crop: ['#rounds-track-menu', '#rounds-track-menu .dropdown-menu', 'table.wlx-rounds-table thead th >> nth=0', '.wlx-track >> nth=0'],
+      margin: 4, // not into the heading's help icon beside the menu
+      prepare: async (page) => {
+        await page.locator('#rounds-track-menu .dropdown-toggle').first().click();
+        await expect(page.locator('#rounds-track-menu .dropdown-menu')).toBeVisible();
+      },
+    });
+    await shot(contextAs, 'admin', newForm, 'admin-track-label', { crop: fieldRow('trackLabel') });
+  });
+
+  // The shots that write, last (docs plan §3.3): the image check runs once (inline on the fixture); F4/F5's preview
+  // of a change of the yes/no round's files, not applied; a saved change for the change log
+  test('the writing shots of 26.11.18', async ({ contextAs, fixture }) => {
+    const contest = fixture.contestId;
+    // round-create.md #a-image-check: root's Repair the round's file list at the bottom of the round's info page,
+    // with its result line (the job runs inline on the fixture)
+    await shot(contextAs, 'root', `/admin/rounds/${fixture.roundBinaryId}/info`, 'admin-round-image-check', {
+      crop: '#round-info-repair',
+      prepare: async (page) => {
+        if (await page.locator('#round-info-repair .image-check-status').count() === 0) {
+          await page.getByRole('button', { name: 'Repair the round\'s file list' }).click();
+          await page.waitForLoadState('networkidle');
+        }
+        await expect(async () => {
+          await page.reload();
+          await expect(page.locator('#round-info-repair .image-check-summary')).toBeVisible({ timeout: 1_000 });
+        }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] });
+      },
+    });
+    // F4: a preview of a change that removes files (a minimum resolution), F5: its apply form, not applied
+    const admin = await contextAs('admin');
+    await admin.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
+    const page = await sized(admin);
+    await page.goto(`/admin/rounds/${fixture.roundBinaryId}/source/edit`);
+    // a round from before recorded sources has none chosen: All contest files, as it is
+    if (!(await page.locator('input[name="sourceMode"]:checked').count())) await page.locator('#source-mode-all').check();
+    await openCollapse(page, 'collapseImageFiltering');
+    const mpx = page.locator('#minMpx');
+    const options = await mpx.locator('option').evaluateAll((os) => os.map((o) => o.value).filter((v) => /^\d+$/.test(v)));
+    await mpx.selectOption(options[Math.min(2, options.length - 1)]);
+    await page.getByRole('button', { name: 'Preview the change' }).click();
+    await expect(page).toHaveURL(/\/source\/preview\/\d+/);
+    const previewUrl = new URL(page.url()).pathname;
+    await expect(async () => {
+      await page.goto(previewUrl);
+      await expect(page.locator('#round-source-preview-counts')).toBeVisible({ timeout: 1_000 });
+    }).toPass({ timeout: 120_000, intervals: [500, 1_000, 2_000] });
+    await admin.close();
+    // the counts before and after and the settings before and after (the apply form follows them, then the tabs)
+    await shot(contextAs, 'admin', previewUrl, 'admin-source-preview', { crop: ['#round-source-preview-counts', '#round-source-preview-settings'] });
+    await shot(contextAs, 'admin', previewUrl, 'admin-source-apply', { crop: ['#round-source-apply-heading', '#round-source-apply-submit'],
+      margin: 24 }); // a list's bullet is left of the form's box
+    // the review page's latest change line and the round's files as CSV
+    await shot(contextAs, 'admin', `/admin/rounds/${fixture.roundBinaryId}/review`, 'admin-review-latest-change',
+      { crop: ['#round-review-source-change', '#round-review-entries'] });
   });
 
   test('root pages', async ({ contextAs }) => {

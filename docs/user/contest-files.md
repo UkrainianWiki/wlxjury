@@ -21,7 +21,7 @@ interest** count shows only to those who may see authors):
 The **Import and cache** button next to the contest's name is only for admins, who import the
 files with it (see [Importing the contest's files](#a-import-files)).
 
-<img src="images/organizer-contest-files.png" alt="The contest's files as an organizer sees them, with the three tabs and no import button" width="1280">
+<img src="images/organizer-contest-files.png" alt="The contest's files as an organizer sees them: the region menu and the pager in the top bar, the Authors button, the three tabs with their counts and the first row of photos, and no import button" width="1280">
 
 Jurors can't open this page: it is for the contest's admins and organizers. A juror who follows
 an old link to it gets the "no access" page, which suggests their round's gallery. Jurors reach a
@@ -38,6 +38,8 @@ page](#o-contest-files). Root can also use the contest's **Files source** link (
 source** if it has none) on the contests page. The page's **Files source** takes a Commons
 category or a page, or a pasted list of files in **Or file list**, and **Import files** adds
 them. Imports only add: no file is removed, and all the contest's rounds choose from these files.
+
+<img src="images/admin-import-files.png" alt="The import: Commons category or page with files, with the contest's category, Or file list, the number of files, Import files and Update monuments" width="1280">
 
 <a id="a-import-name"></a>
 ### A source name without `Category:`
@@ -81,8 +83,6 @@ the background, with its progress.
 **Download images locally**, further down the page, fills the tool's [local image
 cache](#a-image-cache).
 
-<img src="images/admin-contest-images.png" alt="The page for importing the contest's files" width="1280">
-
 <a id="a-contest-health"></a>
 ## The contest health report
 
@@ -106,6 +106,8 @@ You choose the timezone from a list of timezone names, each with its current off
 its abbreviations, such as `Europe/Kyiv (UTC+02:00, EET/EEST)`. Type a city, an offset or an
 abbreviation (`Kyiv`, `+02`, `EEST`) to find it. Fill both days, or leave both empty for no
 period; the last day can't be before the first. **Save upload period** saves them.
+
+<img src="images/admin-upload-period.png" alt="The Upload period section: First day and Last day set, the Timezone Europe/Kyiv, and Save upload period" width="1280">
 
 A round uses the period only when its [Upload dates](round-files.md#a-upload-dates) are set to
 **Use contest upload dates**, and takes it when the round is saved. Changing the period or the
@@ -131,6 +133,8 @@ viewed. **Download images locally** fills it ahead, so that the jurors' first vi
 - on the page for **importing the contest's files**, for all the contest's files;
 - on an **existing round's form**, for that round's files only, for example before you start
   the round.
+
+<img src="images/admin-image-cache.png" alt="The Local image cache section with its Download images locally button" width="1280">
 
 Press the button once: the download runs in the background and the page stays where it is. The
 line above the button shows the progress, for example "1200 / 4800 downloaded (25%) – 9.8 img/s –
