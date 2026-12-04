@@ -15,6 +15,13 @@ Modern Web Guidance skill first (below).
   (practices §6.1a). The compatibility lint does not flag every CSS property.
 - [ ] No speculation rules or prefetch of a page with a side effect, a vote, or `no-store`.
 
+## Round pages
+
+- [ ] A changed link, button, Back, Cancel or redirect of a round page changes the flow model
+      (`flow/src/main/scala/flow/models/AsBuilt.scala`) in the same PR, its report is written again, and the
+      module's specs pass without a new finding (practices §3.7). A finding kept on purpose is accepted in the
+      model, with its reason.
+
 ## Images
 
 - [ ] Thumbnails and other images below the first screen have `loading="lazy"` and

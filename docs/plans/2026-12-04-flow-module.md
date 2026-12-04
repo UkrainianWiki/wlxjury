@@ -3,7 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** draft, 2026-12-04; for the maintainer's review before it is built.
+**Status:** built on `feature/flow-module` (2026-12-04), task by task as written; the maintainer chose to have it
+built in one session with one review of the whole branch. What was decided on the way is in its PR.
 
 **Goal:** Move the round pages' flow model from the pilot (a TOML file checked by a Python script) into a small
 Scala module of the build, with the same findings, and remove the script.

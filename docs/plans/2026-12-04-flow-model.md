@@ -45,16 +45,22 @@ Recommended: the data model now, moving into Scala as the one source when `Round
 
 ### 3.1 Files
 
-- [flow-model/round-pages.toml](flow-model/round-pages.toml): the model. 14 round pages (Rounds, Add round, Edit
+**Since the flow module** ([its plan](2026-12-04-flow-module.md)) the model, the rules and the tool are Scala, in the
+build's `flow` project: the models in `flow/src/main/scala/flow/models/`, the tool `flow.FlowTool` (`check`,
+`render`, `compare`, `findings`). The pilot's script and its models of today's pages and of design D are removed;
+the generated reports and variants A to C stay in [flow-model/](flow-model/README.md). What follows describes the
+pilot as it was.
+
+- `flow-model/round-pages.toml`: the model. 14 round pages (Rounds, Add round, Edit
   round N, Round info, Statistics, Round files, the jurors form, Jurors per file, Add juror, Reassign, Disqualified
   files, Edit source and filters, its preview, a file list's lines) and 4 pages outside them, 121 controls. A control
   is one line: its label's message key, the page it opens or the action it posts with where a success and a refusal
   land, what it carries (the filter, this page as the way back), a new tab, and who sees it in which round state.
-- [flow-model/flow.py](flow-model/flow.py): `check` (the rules), `render` (the report and the walker), `compare`
+- `flow-model/flow.py`: `check` (the rules), `render` (the report and the walker), `compare`
   (models side by side), `extract` (the views' links and forms as built). Python 3.11, standard library.
 - [flow-model/round-pages.md](flow-model/round-pages.md): generated. Three diagrams (an admin with a round being set
   up, an admin with a round given out, an organizer), the findings, and a table of every page's controls.
-- [flow-model/walker.template.html](flow-model/walker.template.html): the walker's page. `render` writes it with the
+- `flow-model/walker.template.html`: the walker's page. `render` writes it with the
   model to `target/flow-model/walker.html`: pick a role and a round state, then click through what each page offers.
   It shows where Back would go and whether the Rounds page's filter is still carried, follows a button's success or
   refusal, and lists the findings of the page it is on.
@@ -258,7 +264,7 @@ step bar is part of it).
   B as one page "Round N" with four tabs (Statistics, Round files, Jurors, Round info) and a shared header with the
   round's state, Start and Stop. The source edit opens in Round info's Files group; its preview is the one page
   beside Rounds and Round N.
-- **D: C with one way of editing** ([model](flow-model/round-pages.variant-d.toml), [report](flow-model/round-pages.variant-d.md)).
+- **D: C with one way of editing** (model: `flow/src/main/scala/flow/models/DesignD.scala`; [report](flow-model/round-pages.variant-d.md)).
   The maintainer's idea (2026-12-04): the same editing when a round is created and when it is changed, each section
   open for editing where the round's state allows it, with no read page and no "Edit" click. The round form is the
   page, on two tabs ("File rules" and "Jurors and voting"); Round info as a page of its own goes, and an organizer sees
@@ -302,8 +308,8 @@ How to read it:
 - A click count here is a path in the model. It does not measure how long a merged page is, how its groups read, or
   the work to build it.
 
-To click through one: `python3 docs/plans/flow-model/flow.py render --model
-docs/plans/flow-model/round-pages.variant-b.toml`, then open the page it writes under `target/flow-model/`.
+To click through today's pages or design D: `sbt "flow/runMain flow.FlowTool render"`, then open the page it
+writes under `target/flow-model/`. (Variants A to C were walked with the pilot's script, which is gone.)
 
 - **D is C without the "Edit" click:** a settings change is two clicks again, a source change three.
 

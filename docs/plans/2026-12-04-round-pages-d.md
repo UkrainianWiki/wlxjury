@@ -4,9 +4,9 @@
 [flow model plan](2026-12-04-flow-model.md): design D and its names and rules (its §10.2, §10.4), the `RoundActions`
 matrix as the first step (§11.1), and the model in Scala as a module of its own (§12.4). This file says how D is
 built, as a series of PRs, and records the maintainer's decisions on its own questions (§9). Nothing of it is
-built; the next step is the series' step 0.
+built but step 0, the module (on `feature/flow-module`); the next step is step 1.
 
-The design as a model: [round-pages.variant-d.toml](flow-model/round-pages.variant-d.toml), with its generated
+The design as a model: `flow/src/main/scala/flow/models/DesignD.scala` in the flow module, with its generated
 [report](flow-model/round-pages.variant-d.md) (the diagrams and every page's controls).
 
 ## 1. D in one screen
@@ -83,8 +83,9 @@ of Play or the database, so it compiles in a small heap, and it is a first, cycl
   another value beside it that nothing uses (flow model plan §12.3).
 - **The rules** of the flow model plan §3.2, as the module's tests; the report and the walker's page written from
   the model by a task.
-- **The move from the pilot:** `flow.py` writes the TOML models out as Scala values once. Parity before the script
-  goes: the same findings on the pages as built, none on D beyond its accepted one.
+- **The move from the pilot** (done in step 0): the pilot's script wrote its two models out as Scala values once;
+  the module gives the same findings on the pages as built and none on D beyond its accepted one, and the script
+  is gone.
 
 ### 4.1 Written for a later move to Scala 3
 
