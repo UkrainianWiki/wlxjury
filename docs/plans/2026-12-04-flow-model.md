@@ -398,7 +398,7 @@ Yes, and before any page changes.
   scripts are (`scripts/docs-links.py`, `scripts/story-coverage.py`, the private-strings check), run by CI. The
   application gets no Python. What must not happen is two hand-written copies of one fact with nothing between them.
 - **Three ways to tie them,** from loose to tight:
-  1. **A spec reads the model** (recommended). `flow.py export` writes the model as JSON beside it, committed and
+  1. **A spec reads the model.** `flow.py export` writes the model as JSON beside it, committed and
      checked for freshness as the generated reports are; the spec reads it with play-json, which the application
      has. No new dependency. Two copies (a model line, a Scala condition), and a failing test when they differ.
   2. **Scala generated from the model** at build: the static part (ids, label keys, targets, what is carried,
@@ -445,7 +445,8 @@ keeps its own list of what exists. The model can give them that list.
 
 ### 11.5 Questions for the maintainer
 
-12. **How the matrix and the model are tied** (§11.2): way 1 (a spec reads the model's export; recommended), 2 or 3?
+12. **How the matrix and the model are tied** (§11.2, compared in §12): way 1, 2 or 3? Recommended after §12's
+    investigation: way 3 as a module of its own (§12.4), with way 1's export as the fallback.
 13. **Stories as paths in the model** (§11.3): with D's build plan, or later?
 14. **D's build plan** (§11.4 step 3): written next, on this branch or its own?
 
