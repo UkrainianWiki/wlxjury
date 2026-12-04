@@ -50,8 +50,11 @@ juror is being added". The table's **Pause/Resume** column is then **Voting**, w
 **Add juror…** and **Change…** are not shown until the job has finished, nor while another round's
 job reads this round's files.
 
-The page doesn't keep text you haven't saved. If you type directions and then pause a juror or open
-**Add juror…**, the text is lost: press **Save** first.
+The page keeps text you type in the directions, the coordinator note or the deadline and haven't
+saved, in this browser tab. Before you leave the page (pausing a juror, opening **Add juror…**, a
+reload), your browser asks first; when the page is shown again in the tab, the text is back in its
+field, with the notice "Restored your unsaved changes from this tab." **Save** stores it; **Reset
+form** discards it and shows the stored text.
 
 <a id="a-files-for-each-juror"></a>**Files for each juror** says about how many of the round's files
 each active juror gets: the files in the round, times the jurors per file, divided by the active

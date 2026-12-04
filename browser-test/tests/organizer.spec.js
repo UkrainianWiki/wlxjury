@@ -52,6 +52,57 @@ test.describe('an admin', () => {
     await expect(pause.locator('input[name="from"]')).toHaveValue('jurors');
   });
 
+  // the texts' draft on Jurors and voting (round-form-draft.js under the texts' own key; docs/plans/
+  // 2026-12-04-jurors-and-voting.md, Review Focus 2): typed directions survive another section's button. This
+  // engine's fresh juror is paused and resumed at once (no other engine touches their row); the directions typed
+  // are this engine's, saved, then the round's own saved back, so that its jurors' pages keep what they had
+  test("keeps the directions typed on Jurors and voting through a juror's Pause and Resume, until Save", { tag: '@A-32' },
+    async ({ page, fixture, browserName }) => {
+      await page.goto(`/admin/rounds/${fixture.roundBinaryId}/jurors`);
+      const directions = page.locator('#directions');
+      const restored = page.locator('#round-draft-restored');
+      const save = page.locator('#round-texts-save-button');
+      const before = await directions.inputValue();
+      const typed = `Look at the light, not the monument (${browserName})`;
+      const dialogs = [];
+      page.on('dialog', (dialog) => { dialogs.push(dialog.type()); dialog.accept(); });
+      await expect(restored).toBeHidden();
+      await directions.click();
+      await directions.fill(typed);
+
+      // Pause: the browser asks before the page is left; accepted, the page comes back with the typed directions
+      const row = page.getByRole('row').filter({ has: page.getByRole('cell', { name: fixture.freshJuror.login, exact: true }) });
+      await row.getByRole('button', { name: "Pause the juror's voting" }).click();
+      await expect(row.getByRole('button', { name: "Resume the juror's voting" })).toBeVisible();
+      expect(dialogs).toContain('beforeunload');
+      await expect(directions).toHaveValue(typed);
+      await expect(restored).toBeVisible();
+      await expect(restored).toHaveText('Restored your unsaved changes from this tab.');
+
+      // Resume (the fixture's state again): still kept
+      await row.getByRole('button', { name: "Resume the juror's voting" }).click();
+      await expect(row.getByRole('button', { name: "Pause the juror's voting" })).toBeVisible();
+      await expect(directions).toHaveValue(typed);
+      await expect(restored).toBeVisible();
+
+      // Save: no question, the draft gone, the value stored
+      const asked = dialogs.length;
+      await save.click();
+      await expect(page.locator('#flash-success')).toContainText('are saved');
+      expect(dialogs.length).toBe(asked);
+      await expect(restored).toBeHidden();
+      await expect(directions).toHaveValue(typed);
+      await page.reload();
+      await expect(directions).toHaveValue(typed);
+      await expect(restored).toBeHidden();
+
+      // the round's own directions back
+      await directions.fill(before);
+      await save.click();
+      await expect(page.locator('#flash-success')).toContainText('are saved');
+      await expect(directions).toHaveValue(before);
+    });
+
   test('changes a round\'s name, cancels, and the round keeps its name', { tag: '@A-02' }, async ({ page, fixture }) => {
     const form = `/admin/rounds/edit?id=${fixture.roundBinaryId}&contestId=${fixture.contestId}`;
     await page.goto(form);

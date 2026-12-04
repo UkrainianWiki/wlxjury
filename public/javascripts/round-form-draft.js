@@ -138,7 +138,9 @@
     var receipt = doc.querySelector('[data-round-draft-saved]');
     if (receipt && keyPattern.test(receipt.dataset.roundDraftSaved))
       write(win, receipt.dataset.roundDraftSaved, null);
-    var form = doc.getElementById('round-form');
+    // The round form, or another form that names its own key (the texts' form of "Jurors and voting",
+    // controllers.RoundFormDraft.textsKey): one guarded form per page.
+    var form = doc.getElementById('round-form') || doc.querySelector('form[data-round-draft-key]');
     var key = form && form.getAttribute('data-round-draft-key');
     if (!key || !keyPattern.test(key)) return;
 
@@ -148,8 +150,11 @@
     var changes = Object.create(null);
     // The file names a restored draft had, per file input, until a file is chosen again
     var fileWanted = Object.create(null);
-    var refused = !!form.querySelector('#round-form-errors');
-    var reset = doc.getElementById('round-form-reset');
+    var refused = !!form.querySelector('#round-form-errors, [data-round-draft-refused]');
+    var reset = doc.getElementById('round-form-reset') || form.querySelector('[data-round-draft-reset]');
+    // A form whose page the admin leaves and comes back to (Pause/Resume and the previews of "Jurors and voting")
+    // keeps its draft past the browser's question; the round form drops it (pagehide, below).
+    var keep = form.hasAttribute('data-round-draft-keep');
     var prior = read(win, key);
     var warning = false;
     var skipUnload = false;
@@ -310,9 +315,9 @@
     // to leave them, so the stored draft goes too, as the question says (the maintainer, 2026-12-02: the edits came back
     // after "Leave"), and the form opened again starts from its saved values. Not for a save under way (its receipt
     // clears the draft). A page the browser keeps in its back/forward cache still has the edits in its fields: coming
-    // back to it with Back saves them as the draft again (pageshow, below).
+    // back to it with Back saves them as the draft again (pageshow, below). Not for a form that keeps its draft.
     win.addEventListener('pagehide', function () {
-      if (submitted || skipUnload || !warning) return;
+      if (keep || submitted || skipUnload || !warning) return;
       write(win, key, null);
     });
 

@@ -30,7 +30,9 @@ import scala.jdk.CollectionConverters._
   *    an organizer, a juror, an inactive membership, the signed out and without the CSRF token; never switching the
   *    session's contest; an unknown round's is a 404;
   *  - an admin who judges the round sees only their own votes in its table while it is open or held open;
-  *  - the page and its actions (`RoundJurorsPage.load`, `offered`) are for the round's admins and root only.
+  *  - the page and its actions (`RoundJurorsPage.load`, `offered`) are for the round's admins and root only;
+  *  - the texts' form keeps what was typed (part 2, task 4a): the round form's draft script, under a key of the form's
+  *    own (`RoundFormDraft.textsKey`), the receipt after a save that succeeded only.
   */
 class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -447,6 +449,70 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (offered(c.admin) === Seq(true, true)) and
           (load(c.organizer) must beNone) and (load(c.jurors.head) must beNone) and
           (offered(c.organizer) === Seq(false, false)) and (offered(c.jurors.head) === Seq(false, false))
+      }
+    }
+
+    "carry the texts' draft key on their form of a round given out and load the draft script; neither on the step's form" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val open = roundIn(c, Phase.Open)
+        val ready = roundIn(c, Phase.Ready)
+        val d = page(app, c.admin, open)
+        val form = d.getElementById("round-texts-save")
+        val reset = form.getElementById("round-texts-reset")
+        val step = page(app, c.admin, ready)
+        (form.attr("data-round-draft-key") === RoundFormDraft.textsKey(c.admin.getId, c.id, open.getId)) and
+          (form.hasAttr("data-round-draft-keep") must beTrue) and
+          (d.select("script[src*=round-form-draft.js]").size === 1) and
+          (form.select("#round-draft-restored[hidden][role=status]").size === 1) and
+          (reset must not(beNull)) and (reset.hasAttr("hidden") must beTrue) and
+          (reset.attr("data-reset-url") === jurorsPath(open)) and
+          (reset.hasAttr("data-round-draft-reset") must beTrue) and
+          (step.select("[data-round-draft-key]").size === 0) and
+          (step.select("script[src*=round-form-draft.js]").size === 0) and
+          // a read-only form (its Save refused or hidden) has nothing to keep
+          (Seq[Map[String, flow.Availability]](Map.empty, Map(RoundJurorsPage.TextsSave -> flow.Availability.Hidden),
+            Map(RoundJurorsPage.TextsSave -> flow.Availability.Refused("round.texts.refused")))
+            .map(RoundJurorsPage.textsDraft(c.admin.getId, open, _)) === Seq(None, None, None))
+      }
+    }
+
+    "carry the receipt for the texts' key on the page after a save that succeeded, and none after a refused one" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val open = roundIn(c, Phase.Open)
+        val ready = roundIn(c, Phase.Ready)
+        val key = RoundFormDraft.textsKey(c.admin.getId, c.id, open.getId)
+        val saved = post(app, Some(c.admin), open, texts("Saved directions", "", ""))
+        val back = doc(get(app, Some(c.admin), jurorsPath(open), flash = flash(saved).data.toSeq))
+        val long = post(app, Some(c.admin), open, texts("x" * 2001, "", ""))
+        val longDoc = doc(long)
+        val notGivenOut = post(app, Some(c.admin), ready, texts("Early", "", ""))
+        (flash(saved).get(RoundFormDraft.Saved) must beSome(key)) and
+          (back.select("[data-round-draft-saved]").eachAttr("data-round-draft-saved").asScala.toSeq === Seq(key)) and
+          // the layout loads the script for the receipt: the page not again
+          (back.select("script[src*=round-form-draft.js]").size === 1) and
+          (back.getElementById("round-texts-save").attr("data-round-draft-key") === key) and
+          (status(long) === BAD_REQUEST) and (flash(long).get(RoundFormDraft.Saved) must beNone) and
+          (longDoc.select("[data-round-draft-saved]").size === 0) and
+          (longDoc.select("#round-texts-errors[data-round-draft-refused]").size === 1) and
+          (longDoc.getElementById("round-texts-save").attr("data-round-draft-key") === key) and
+          (status(notGivenOut) === SEE_OTHER) and (flash(notGivenOut).get(RoundFormDraft.Saved) must beNone)
+      }
+    }
+
+    "give the texts' draft a key of each round's and each account's own, never the round form's of the same round" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val open = roundIn(c, Phase.Open)
+        val stopped = roundIn(c, Phase.Stopped)
+        def key(u: User, r: Round) = page(app, u, r).getElementById("round-texts-save").attr("data-round-draft-key")
+        val roundForm = doc(get(app, Some(c.admin), s"/admin/rounds/edit?id=${open.getId}&contestId=${c.id}"))
+          .getElementById("round-form").attr("data-round-draft-key")
+        val keys = Seq(key(c.admin, open), key(c.admin, stopped), key(c.root, open), roundForm)
+        (keys.forall(_.matches("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) must beTrue) and
+          (keys.distinct.size === 4) and
+          (roundForm === RoundFormDraft.key(c.admin.getId, c.id, open.id, None).get)
       }
     }
 

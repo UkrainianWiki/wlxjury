@@ -75,6 +75,17 @@ page's **Import files** and **Update monuments** and the reuse report's **Scan e
 the round form's wait box (`round-form-wait.js`) is the same for a refused save. *Why:* the refusal
 came after the click, as a flash on a page that had lost what was typed.
 
+**2.5 Typed text is kept in the tab.** The round form's draft guard (`round-form-draft.js`) keeps the
+form's changed editable fields in `sessionStorage` under the form's key (`controllers.RoundFormDraft`:
+a UUID of the account, the contest and the form, no personal data), restores them when the page is
+shown again with a notice and **Reset form**, asks before the page is left with unsaved changes, and
+forgets the draft at the receipt of a save that succeeded (`layout.scala.html`'s
+`data-round-draft-saved`). The texts' form of "Jurors and voting" uses the same script under a key of
+its own (`RoundFormDraft.textsKey`), with `data-round-draft-keep`: its draft is kept past the browser's
+question, because Pause/Resume and the sections' previews come back to the page. The round form drops
+its draft then (the maintainer, 2026-12-02). Only the listed editable fields are stored, never a token
+or a hidden field.
+
 ## 3. Theme modes and the design system
 
 **3.1 Three modes.** `light`, `dark`, `auto` from the `theme` cookie (and `users.theme`, V71,

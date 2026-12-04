@@ -25,6 +25,8 @@ import services.distribution.RoundJobHold
   * @param criteria a rated round's criteria
   * @param share    the files for each juror
   * @param texts    the directions, the coordinator note and the deadline: as stored, or as a refused save posted them
+  * @param textsDraft the texts' form's draft key ([[RoundJurorsPage.textsDraft]]): where its Save is offered, the form
+  *                 keeps what was typed in the tab (round-form-draft.js)
   */
 final case class RoundJurorsPage(
     round: Round,
@@ -37,7 +39,8 @@ final case class RoundJurorsPage(
     snapshot: RoundChanges.Snapshot,
     criteria: Seq[Criterion],
     share: RoundJurorsPage.Share,
-    texts: Form[RoundService.Details]
+    texts: Form[RoundService.Details],
+    textsDraft: Option[String]
 ) {
 
   /** The action's availability (Hidden for an action `RoundActions` does not know). */
@@ -52,6 +55,19 @@ object RoundJurorsPage {
   /** The id of the texts' form, its Save's action in `flow.RoundActions` and its `form_refused` line. */
   val TextsSave = "round-texts-save"
   val TextsFormId = "round_texts"
+
+  /** The texts' form's draft key (`RoundFormDraft.textsKey`, the account's, the contest's and the round's), where
+    * `actions` offer its Save; None where the form is read only: nothing to keep.
+    */
+  def textsDraft(actor: Long, round: Round, actions: Map[String, Availability]): Option[String] =
+    Option.when(actions.get(TextsSave).contains(Availability.Offered))(
+      RoundFormDraft.textsKey(actor, round.contestId, round.getId))
+
+  /** The page's address, with the Rounds page's `filter`: where the texts' save comes back to, and what the texts'
+    * Reset form loads again (the page itself, not a link to another page).
+    */
+  def url(round: Round, filter: RoundsFilter): String =
+    filter.addTo(routes.RoundReviewController.jurors(round.getId).url)
 
   /** Pause/Resume's action in `flow.RoundActions`. */
   val Pause = "round-juror-pause"
@@ -115,11 +131,12 @@ object RoundJurorsPage {
       val rounds   = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
       val edit     = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
+      val actions  = RoundActions.of(phase, viewer, RoundActionFacts.read(sessionUser, round))
       RoundJurorsPage(
         round = round,
         phase = phase,
         viewer = viewer,
-        actions = RoundActions.of(phase, viewer, RoundActionFacts.read(sessionUser, round)),
+        actions = actions,
         stat = roundsService.getRoundStat(round.getId, round),
         // as the statistics read it (RoundController.roundStat): RoundQuorum.offered, and whether the viewer sees the
         // other jurors' votes in it
@@ -128,7 +145,8 @@ object RoundJurorsPage {
         snapshot = RoundChanges.values(round, criteria.map(_.name)),
         criteria = criteria,
         share = Share(RoundNextStep.inCount(round), round.distribution, User.distributionJurors(round.getId).size),
-        texts = textsForm.fill(RoundService.Details(round.directions, round.coordinatorNote, round.deadline))
+        texts = textsForm.fill(RoundService.Details(round.directions, round.coordinatorNote, round.deadline)),
+        textsDraft = textsDraft(sessionUser.getId, round, actions)
       )
     }
   }

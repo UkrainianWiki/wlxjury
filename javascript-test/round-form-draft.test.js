@@ -541,3 +541,115 @@ test("a save under way keeps the draft when the page goes", () => {
     page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
     expect(page.data.get(slot)).toContain("Draft");
 });
+
+// "Jurors and voting" of a round given out (docs/plans/2026-12-04-jurors-and-voting.md, part 2): its texts' form, one
+// form of several on the page, guarded by the same script under its own key (controllers.RoundFormDraft.textsKey). Its
+// draft is kept when the page is left past the browser's question (data-round-draft-keep): Pause/Resume and the
+// sections' previews come back to this page, which restores the typed texts.
+describe("the texts' form of Jurors and voting", () => {
+    const textsKey = "0d8a5f39-2c1e-3f0b-9a51-6f1d2b7e4c90";
+    const textsSlot = "wlxjury:round-draft:" + textsKey;
+    const texts = ({ directions = "Stored directions", note = "", deadline = "2026-12-01", refused = false } = {}) => `
+      <form method="post" action="/admin/rounds/7/jurors/texts" id="round-texts-save" data-round-draft-key="${textsKey}" data-round-draft-keep>
+        <input type="hidden" name="csrfToken" value="csrf-fresh">
+        <div id="round-draft-restored" role="status" hidden>Restored your unsaved changes from this tab.</div>
+        ${refused ? '<div id="round-texts-errors" data-round-draft-refused></div>' : ""}
+        <textarea name="directions">${directions}</textarea>
+        <textarea name="coordinatorNote">${note}</textarea>
+        <input type="date" name="deadline" min="2000-01-01" max="2099-12-31" value="${deadline}">
+        <button type="submit">Save</button>
+        <button type="button" id="round-texts-reset" data-round-draft-reset data-reset-url="#texts-reset" data-reset-confirm="Discard draft?" hidden>Reset form</button>
+      </form>
+      <form method="post" action="/round/setrounduser" id="set-active-form-11"><input type="hidden" name="currentId" value="11"><button type="submit">Pause</button></form>`;
+    const leave = page => page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+
+    test("keeps the typed texts under its own key, never the token, and asks before another form's button leaves", () => {
+        const page = boot(texts());
+        expect(page.warn()).toBe(false);
+        page.change('[name="directions"]', "Typed directions");
+        page.change('[name="deadline"]', "2026-12-24");
+        expect(page.warn()).toBe(true);
+        const stored = page.data.get(textsSlot);
+        expect(stored).toContain("Typed directions");
+        expect(stored).toContain("2026-12-24");
+        expect(stored).not.toContain("csrf-fresh");
+        expect(page.data.has(slot)).toBe(false);
+        // Pause: another form's submit, not this form's save: the browser still asks
+        page.event(page.el("#set-active-form-11"), "submit");
+        expect(page.warn()).toBe(true);
+    });
+
+    test("left past the browser's question (Pause, a link, a reload), the page shown again has the typed texts and says so", () => {
+        const page = boot(texts());
+        page.change('[name="directions"]', "Typed directions");
+        page.change('[name="coordinatorNote"]', "Typed note");
+        page.event(page.el("#set-active-form-11"), "submit");
+        leave(page);
+        expect(page.data.get(textsSlot)).toContain("Typed directions");
+        const again = boot(texts(), page.data);
+        expect(again.el('[name="directions"]').value).toBe("Typed directions");
+        expect(again.el('[name="coordinatorNote"]').value).toBe("Typed note");
+        expect(again.el('[name="deadline"]').value).toBe("2026-12-01");
+        expect(again.el("#round-draft-restored").hidden).toBe(false);
+        expect(again.el("form").hasAttribute("data-round-draft-restored")).toBe(true);
+        expect(again.warn()).toBe(true);
+        expect(again.el("#round-texts-reset").hidden).toBe(false);
+        expect(again.el("#round-texts-reset").disabled).toBe(false);
+    });
+
+    test("its Reset discards the draft and loads the stored texts", () => {
+        const data = new Map();
+        boot(texts(), data).change('[name="directions"]', "Typed directions");
+        const page = boot(texts(), data);
+        expect(page.el('[name="directions"]').value).toBe("Typed directions");
+        page.win.confirm = jest.fn().mockReturnValue(true);
+        page.el("#round-texts-reset").click();
+        expect(page.win.confirm).toHaveBeenCalledWith("Discard draft?");
+        expect(page.win.location.hash).toBe("#texts-reset");
+        expect(data.has(textsSlot)).toBe(false);
+        expect(page.warn()).toBe(false);
+        const reopened = boot(texts(), data);
+        expect(reopened.el('[name="directions"]').value).toBe("Stored directions");
+        expect(reopened.el("#round-draft-restored").hidden).toBe(true);
+    });
+
+    test("Save keeps the draft until the receipt of its own key clears it; the saved page has no note", () => {
+        const data = new Map([[slot, "the round form's draft"]]);
+        const page = boot(texts(), data);
+        page.change('[name="directions"]', "Typed directions");
+        page.el("form").dispatchEvent(new page.win.Event("submit", { bubbles: true, cancelable: true }));
+        expect(page.warn()).toBe(false);
+        leave(page);
+        expect(data.get(textsSlot)).toContain("Typed directions");
+        const saved = boot('<span hidden data-round-draft-saved="' + textsKey + '"></span>' +
+            texts({ directions: "Typed directions" }), data);
+        expect(data.has(textsSlot)).toBe(false);
+        expect(data.get(slot)).toBe("the round form's draft");
+        expect(saved.el('[name="directions"]').value).toBe("Typed directions");
+        expect(saved.el("#round-draft-restored").hidden).toBe(true);
+        expect(saved.warn()).toBe(false);
+    });
+
+    test("a refused save shows the values the server echoed, without the note, and keeps the draft", () => {
+        const page = boot(texts());
+        page.change('[name="directions"]', "x".repeat(2001));
+        page.el("form").dispatchEvent(new page.win.Event("submit", { bubbles: true, cancelable: true }));
+        leave(page);
+        const refused = boot(texts({ directions: "x".repeat(2001), refused: true }), page.data);
+        expect(refused.el('[name="directions"]').value).toBe("x".repeat(2001));
+        expect(refused.el("#round-draft-restored").hidden).toBe(true);
+        expect(refused.warn()).toBe(true);
+        expect(refused.el("#round-texts-reset").disabled).toBe(false);
+        expect(page.data.get(textsSlot)).toContain("x".repeat(2001));
+    });
+
+    test("another key's draft (another round, another account) is not restored here", () => {
+        const data = new Map();
+        const other = texts().replace(textsKey, otherKey);
+        boot(other, data).change('[name="directions"]', "Another round's directions");
+        const page = boot(texts(), data);
+        expect(page.el('[name="directions"]').value).toBe("Stored directions");
+        expect(page.el("#round-draft-restored").hidden).toBe(true);
+        expect(page.warn()).toBe(false);
+    });
+});

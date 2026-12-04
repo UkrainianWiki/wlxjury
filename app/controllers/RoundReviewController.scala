@@ -253,7 +253,7 @@ class RoundReviewController @Inject() (
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           val messages = messagesApi.preferred(request)
-          val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
+          val page = RoundJurorsPage.url(round, RoundOrigin.filterOf(request))
           lazy val refused = Redirect(page).flashing("error" -> messages(TextsRefusedKey, round.number))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           // offered means allowed: the page's Save, as flow.RoundActions offers it
@@ -277,8 +277,10 @@ class RoundReviewController @Inject() (
                     givenOut
                   }
                   if (!saved) refused
+                  // the receipt for the texts' draft key: the page it lands on forgets what was typed (round-form-draft.js)
                   else Redirect(page + "#" + RoundJurorsPage.TextsAnchor)
-                    .flashing("success" -> messages(TextsSavedKey, views.RoundLabel.of(round)(messages)))
+                    .flashing((("success" -> messages(TextsSavedKey, views.RoundLabel.of(round)(messages))) +:
+                      RoundFormDraft.textsSaved(user.getId, round.contestId, round.getId)): _*)
                 }
               )
       }
