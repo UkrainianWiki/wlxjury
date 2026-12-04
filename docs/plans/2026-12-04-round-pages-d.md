@@ -85,6 +85,37 @@ of Play or the database, so it compiles in a small heap, and it is a first, cycl
 - **The move from the pilot:** `flow.py` writes the TOML models out as Scala values once. Parity before the script
   goes: the same findings on the pages as built, none on D beyond its accepted one.
 
+### 4.1 Written for a later move to Scala 3
+
+The maintainer (2026-12-04): the project will move to Scala 3 later, and the model may then be described more
+cleanly or do more, as a follow-up. (The dependencies practices' §3.3 says Scala 3 is not planned and may come
+later with scalawiki's; that line follows this when the move is planned.) The module has no dependencies, so it
+can be the first part of the build to move, and a small trial of the move.
+
+What the module does now so that the move is a compile and not a rewrite: only what Scala 2.13 and 3 share. Sealed
+families of case objects and case classes, plain values for the model, no implicit conversions, no macros, no
+library for enumerations.
+
+What Scala 3 then offers it, in the order of what it is worth here:
+
+1. **Enums** for the phases, the viewers, the pages and the controls: about half the lines, and the list of all
+   values is the compiler's. Today such a list is written by hand beside the cases (`RoundOrigin.values`), where a
+   new case can be forgotten.
+2. **Union types for "this action in these phases":** an action's method asks for `Open | Stopped`, which is the
+   model's own list of states as a type. In 2.13 each such group needs a marker trait of its own.
+3. **Stricter matches:** a missed case of an enum is reported without a flag for it.
+4. **Opaque types** for a control's id and a message key: a string that can't be passed for another, at no cost.
+5. **A description that reads like the table:** context functions make a page's block of links and buttons a
+   plain listing, close to the pilot's one line per control.
+6. **Derivation** of the model's export (the report, the walker's data) instead of hand-written writers.
+7. **To try, not promised:** a button's `becomes` as a type (a match type from a phase to the next), and some of
+   the rules checked while compiling instead of by a test (a label key that exists, a target that is a page). Both
+   are possible in Scala 3 and both can cost more in compile errors' clarity than they give; each is worth a trial
+   on the module before it is relied on.
+
+None of this changes what the types can and can't refuse (flow model plan §12.6): the round's phase is still read
+at run time, once, under its lock.
+
 ## 5. `RoundActions`
 
 One function from a phase, a viewer and a few facts (the jurors with unrated files, whether a vote was cast, the
