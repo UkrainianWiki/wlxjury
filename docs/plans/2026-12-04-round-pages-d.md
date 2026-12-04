@@ -162,7 +162,7 @@ templates only to delete them.
 | 2 | **Jurors and voting for the round's whole life,** written on `RoundActions` ([its tasks](2026-12-04-jurors-and-voting.md), three PRs; a draft for the maintainer's review): every jury change there, each with its preview in place; the rating and the texts' section, with the vote type and the highest rate open until the first cast vote (§9, 10); the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume; the Rounds page's link to it, and Round info's only where the page has something to do (the "offered means available" finding); the pages of Add juror, Reassign and Jurors per file removed | the jury is changed in one place | L |
 | 3 | **The round's tabs and header:** one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the name "Matching files"; these templates' conditions moved to `RoundActions` | one menu everywhere; fewer links | L |
 | 4 | **Matching files:** Disqualified files and a list's lines as its tabs; the Rounds page's filter carried through it | one page for a round's files | M |
-| 5 | **File rules:** the round form as the tab, its sections open or locked with a reason; the source and filters of a round given out changed there, then previewed; Round info and the source edit page removed | one way of editing; two pages fewer | L |
+| 5 | **File rules:** the round form as the tab, its sections open or locked with a reason; a new round's upload-date rule defaulting to the contest's dates (§9, 11; built earlier as a small fix); the source and filters of a round given out changed there, then previewed; Round info and the source edit page removed | one way of editing; two pages fewer | L |
 | 6 | **The Rounds page's row** (the round's name as a link, the popup menu of its tabs, §9, 1) and the clean-up: `RoundOrigin` kept only for the preview, the message keys and help topics no page uses, the guide's contents pages | a shorter row | M |
 
 Why this order:
@@ -253,6 +253,14 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
     applied under the round's pause, as a change of its files or of its jurors per file is; not while a job has the
     round, a change is half applied, or a later round takes its files. It is built with step 2, on the page that
     holds the rating, as an action of `RoundActions` with its own reason for each state that refuses it.
+11. **A new round takes the contest's upload dates by default** (2026-12-04). Today a new round's upload-date rule
+    starts at "No date rule" whatever the contest has (`round/edit/uploadDates`: the form's value, else none). The
+    maintainer: when the contest's upload dates are set, "Use contest upload dates" is the default. It applies to
+    a new round's form only; a saved round keeps the rule it has, and a contest without dates keeps "No date
+    rule". It is a small fix of its own, built ahead of step 5 ("File rules"), which keeps it: the form's first
+    value, its spec, a sentence in the guide and a changelog line. One thing to settle when it is built: a round
+    that takes its files from previous rounds gets the same default if its form shows the rule, though those
+    files passed the dates once already.
 
 Not the maintainer's, settled here: both plans stay in one PR; the walker's page is written by the module's task
 under `target/`, as the pilot's is.
