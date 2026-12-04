@@ -39,9 +39,10 @@ You reach the page from:
 - the round's [info page](rounds.md#o-round-info): the **Edit** of **About the round** and of
   **Jurors**, and **Change…** beside the jurors per file
 
-**Add juror…**, **Reassign files…**, **Resume and give a fair share…** and **Change…** open their
-own pages. Their **Back to Jurors and voting** link, and confirming the change, bring you back here.
-Pausing or resuming a juror keeps you on the page.
+**Add juror…**, **Reassign files…**, **Resume and give a fair share…** and **Change…** show what the
+change does in their section of this page, with the button that confirms it and **Cancel**.
+Confirming brings you back to the section, with a message. Pausing or resuming a juror keeps you on
+the page.
 
 While a job of the round runs (a juror being added, a juror's files being reassigned, a change of its
 jurors per file or of its files), the page says so above the sections, for example "Paused while a
@@ -385,5 +386,5 @@ The details:
   <a id="a-abandon-quorum"></a>If it can't be retried (the round was finished meanwhile), root can
   **Abandon the change**: the new number stays, with the tasks as the job left them.
 - Organizers see the round's jurors per file on the statistics page, without **Change…**. The
-  page itself, opened by its address, lets them choose a number and then shows its figures,
-  without the button.
+  change is made on **Jurors and voting**, which is for the round's admins: the old address of the
+  jurors per file page leads there, and an organizer is refused.

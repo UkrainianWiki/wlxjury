@@ -806,21 +806,21 @@ test.describe('the guides\' screenshots', () => {
         await page.locator('#deadline').fill('2026-12-15');
       },
     });
-    // round-jurors.md #a-jurors-per-file: the yes/no round's jurors per file preview, a number other than its own
-    // chosen and previewed (a GET: nothing changes)
-    await shot(contextAs, 'admin', `/admin/rounds/${fixture.roundBinaryId}/quorum`, 'admin-jurors-per-file', {
+    // round-jurors.md #a-jurors-per-file: the yes/no round's jurors per file preview on Jurors and voting, a number
+    // other than its own chosen and previewed (a GET of the page: nothing changes)
+    await shot(contextAs, 'admin', `/admin/rounds/${fixture.roundBinaryId}/jurors`, 'admin-jurors-per-file', {
       crop: ['#round-quorum-summary-heading', '#round-quorum-files'],
       // a small margin: the buttons above and the next heading below are close (the list's bullets hang out of
       // the page's column, at the window's edge, and are left out)
       margin: 8,
       prepare: async (page) => {
-        const now = page.locator('#round-quorum-now');
-        const current = Number(await now.getAttribute('data-distribution'));
-        const eligible = Number(await now.getAttribute('data-eligible'));
+        const current = Number(await page.locator('#round-quorum-line').getAttribute('data-distribution'));
+        // the select's numbers: every file to all (0), then 1 up to the jurors who can take files (or the number now)
+        const most = (await page.locator('#round-quorum-to option').count()) - 1;
         // fewer jurors per file than now (all jurors: 0), so that unrated tasks are removed
-        const to = current === 0 || current > 2 ? Math.min(2, eligible) : current + 1;
+        const to = current === 0 || current > 2 ? Math.min(2, most) : current + 1;
         await page.locator('#round-quorum-to').selectOption(String(to));
-        await page.getByRole('button', { name: 'Preview the change' }).click();
+        await page.locator('#round-quorum-choose').getByRole('button', { name: 'Change…' }).click();
         await expect(page.locator('#round-quorum-files')).toBeVisible();
       },
     });
@@ -832,7 +832,7 @@ test.describe('the guides\' screenshots', () => {
     await shot(contextAs, 'admin', `/admin/rounds/${fixture.docsCriteria.roundId}/info`, 'admin-round-info-rating',
       { crop: ['#round-info-rating', '#round-info-jurors'] });
     // Jurors and voting of the yes/no round, given out (round-jurors.md #a-jurors-and-voting): its Pause/Resume column
-    // with the jurors' names, the header and two rows (#a-pause-juror; Add juror… is above the table, with its own
+    // with the jurors' names, the header and two rows (#a-pause-juror; Add juror… is under the table, with its own
     // paragraph); the statistics show the same table
     const jurorsPage = `/admin/rounds/${fixture.roundBinaryId}/jurors`;
     await shot(contextAs, 'admin', jurorsPage, 'admin-pause-juror', {

@@ -157,10 +157,13 @@ test.describe('an admin', () => {
       await expect(page.locator('#round-distributed-notice')).toHaveCount(0);
 
       // reassigning a juror's files in this round of one juror per file (round_rebalance), read only: the
-      // other juror, active, is ticked; changing the ticks disables the confirm, with a hint, until the
-      // figures are shown for them (it posts the receivers they were shown for)
+      // statistics' ⇄ opens Jurors and voting's reassign; the other juror, active, is ticked; changing the ticks
+      // disables the confirm, with a hint, until the figures are shown for them (it posts the receivers they were
+      // shown for)
       await page.goto(`/roundstat/${roundId}`);
       await page.locator('a.round-juror-reassign').first().click();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/jurors`
+        && url.searchParams.has('reassign') && url.hash === '#round-jurors-reassign');
       const receivers = page.locator('#round-juror-reassign-receivers input[name="receiver"]');
       await expect(receivers).toHaveCount(1);
       await expect(receivers.first()).toBeChecked();

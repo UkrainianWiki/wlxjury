@@ -74,10 +74,12 @@ const TOUR = [
   ['round review, a file', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/review/file/${f.accounts.juror.pageId}`],
   // Jurors and voting of a round given out (the fixture's): its jury, jurors per file, rating and texts
   ['round jurors and voting', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors`],
-  // adding a juror to a running round: the contest's jurors outside it (none may be left), its jurors
-  ['add juror page', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/add-juror`],
-  // reassigning a juror's unrated files: the fixture's juror, the round's other jurors as receivers
-  ['reassign juror page', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/reassign-juror?juror=${f.accounts.juror.id}`],
+  // its three previews in place (part 2), one each: adding a juror (the fixture's juror, already one of the round's:
+  // the select with no one chosen and the refusal), reassigning a juror's unrated files (the fixture's juror, the
+  // round's other jurors as receivers), the jurors per file (one per file: the figures, or why not)
+  ['jurors and voting, add juror', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors?add=${f.accounts.juror.id}`],
+  ['jurors and voting, reassign juror', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors?reassign=${f.accounts.juror.id}`],
+  ['jurors and voting, jurors per file', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors?perFile=1`],
   ['users', 'admin', (f) => `/admin/users?contestId=${f.contestId}`],
   // its picker without a contest to pick (the fixture's admin has one contest; users.spec.js opens a list)
   ['add people from another contest', 'admin', (f) => `/admin/users/add-from?contestId=${f.contestId}`],
