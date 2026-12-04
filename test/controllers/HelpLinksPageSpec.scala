@@ -122,8 +122,11 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val admin = page(app, f.admin, s"/roundstat/${f.round.getId}")
         (topics(org) must contain("statistics")) and (topics(org) must not(contain("pause-juror"))) and
           (topics(admin) must containAllOf(Seq("statistics", "pause-juror", "score"))) and
-          // the page's help by its Round info button (it has no visible heading), no longer in the table's N column
-          (org.select("#round-stat-help a.help-link").attr("data-help-topic") === "statistics") and
+          // the page's help in the top bar after the page's name (the maintainer, 2026-12-04), not in the round's
+          // actions row beside the jurors per file, nor in the table's N column
+          (org.select("#pages-menu + #nav-page-help a.help-link").attr("data-help-topic") === "statistics") and
+          (admin.select("#pages-menu + #nav-page-help a.help-link").attr("data-help-topic") === "statistics") and
+          (admin.select("#round-stat-info").parents.first.select("a.help-link[data-help-topic=statistics]").size === 0) and
           (org.select("table a.help-link[data-help-topic=statistics]").size === 0) and
           linksRight(org) and linksRight(admin)
       }

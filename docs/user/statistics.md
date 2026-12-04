@@ -94,8 +94,8 @@ same row:
 - for admins, on a running or stopped round, **Add juror…** (see [Adding a juror to a
   round](round-jurors.md#a-add-juror));
 - once the round is distributed, **Jurors per file: N** (or **Jurors per file: all**), with
-  **Change…** while the number can change: it opens the page that shows what a change does, where
-  admins confirm it (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)). An
+  for admins **Change…** while the number can change: it opens the page that shows what a change
+  does, where they confirm it (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)). An
   admin who is also a juror of the round can't change it, and sees that another admin or root has
   to.
 
