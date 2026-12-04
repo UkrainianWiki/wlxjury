@@ -240,7 +240,8 @@ as model files, checked by the same rules and compared by `flow.py compare`. Not
   reassigned, the jurors per file) changes that number, so what the jurors were told may need changing with it.
   Today that means another page: the jury changes come back to Statistics, the texts are on the round form.
 - **The rating is on Jurors too** (its type, the criteria, the file score rule, the worst mark; what of it can
-  change in a round's state stays as it is). The maintainer's reasons: it can be planned ahead, but it depends on
+  change in a round's state stays as it is, but for the vote type and the highest rate, which the maintainer
+  opened until the first cast vote the same day: design D's plan, §9, 10). The maintainer's reasons: it can be planned ahead, but it depends on
   how many files there are and how many each juror gets, since many files call for a coarser vote than few; and the
   directions tell the jurors which kind of vote they have.
 - **A jury change says so where it lands.** After a juror is added, files are reassigned or the jurors per file

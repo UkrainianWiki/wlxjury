@@ -1,6 +1,7 @@
 # The rating type's lock on rounds with no votes: the text now, the rule later
 
-**Status:** decided. The maintainer's decisions of 2026-12-01 and 2026-12-03 are below. 26.12.1 (planned as 26.11.18):
+**Status:** decided; the rule is to be built with the round pages' design D, step 2 ("Jurors and voting"), where
+the rating moves ([its plan](2026-12-04-round-pages-d.md), §9, 10; the maintainer, 2026-12-04). The maintainer's decisions of 2026-12-01 and 2026-12-03 are below. 26.12.1 (planned as 26.11.18):
 the per-state text (option A), built in #286 and deployed. Later: the rule, rate-0 rows not counted as votes (Q2 b),
 until the first cast vote also while the round runs (Q1 c), with the change applied under the round's existing pause
 for changes instead of a new stale-page guard (2026-12-03).

@@ -43,6 +43,7 @@ matching files again" and root's "Abandon the change", both models have two more
 | Statistics is a page to read; it repeats pause and resume in place | §10.2 |
 | The Rounds page links "Jurors and voting" and the file rules of a round given out, one click from the list | §10.2 |
 | After a jury change: "Each juror's share changed. Check the directions and the deadline below." | §10.2 |
+| The vote type (binary or rated) and the highest rate can be changed on "Jurors and voting" until the first vote is cast, also in a round given out and while it runs (the maintainer, 2026-12-04) | this plan, §9 (10); the rule is the [rating lock plan](2026-12-01-rating-lock-new-rounds.md)'s, decided 2026-12-01 and 2026-12-03 and not built yet |
 | "File rules" and "Matching files": the rules and their result, one name each for the round's whole life | §10.4 (11) |
 | D is the target | §10.4 (7) |
 | The matrix now, as the first step and a refactor | §11.1 |
@@ -158,10 +159,10 @@ templates only to delete them.
 |---|---|---|---|
 | 0 | **The module:** the pilot's six phases and two viewers, the model's types, today's pages as the live model (from the pilot), the rules as its tests, the report and walker from it; the script removed at parity. **Built** on `feature/flow-module`; its tasks: [the flow module](2026-12-04-flow-module.md) | nothing | M |
 | 1 | **`RoundActions`, its core** ([its tasks](2026-12-04-round-actions-core.md), two PRs: the module, then the application). **Built** on `feature/round-actions-core` and `feature/round-actions-app`: the phases the pilot left out (14 in all) and the other viewers (4; that someone judges the open round is a fact beside the viewer); the function over the phases and viewers for the round's 16 actions; two rules that hold every button of a model to it (shown only where its action would be done; an action has its button wherever it would be); in the application, a round's phase, a user's viewer and the facts, a round of every phase for the specs of the steps that follow, the function held to the conditions the application uses today, and today's model held to the pages | nothing | L |
-| 2 | **Jurors and voting for the round's whole life,** written on `RoundActions`: every jury change there, each with its preview in place; the rating and the texts' section; the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume; the Rounds page's link to it, and Round info's only where the page has something to do (the "offered means available" finding); the pages of Add juror, Reassign and Jurors per file removed | the jury is changed in one place | L |
+| 2 | **Jurors and voting for the round's whole life,** written on `RoundActions` ([its tasks](2026-12-04-jurors-and-voting.md), three PRs; a draft for the maintainer's review): every jury change there, each with its preview in place; the rating and the texts' section, with the vote type and the highest rate open until the first cast vote (§9, 10); the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume; the Rounds page's link to it, and Round info's only where the page has something to do (the "offered means available" finding); the pages of Add juror, Reassign and Jurors per file removed | the jury is changed in one place | L |
 | 3 | **The round's tabs and header:** one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the name "Matching files"; these templates' conditions moved to `RoundActions` | one menu everywhere; fewer links | L |
 | 4 | **Matching files:** Disqualified files and a list's lines as its tabs; the Rounds page's filter carried through it | one page for a round's files | M |
-| 5 | **File rules:** the round form as the tab, its sections open or locked with a reason; the source and filters of a round given out changed there, then previewed; Round info and the source edit page removed | one way of editing; two pages fewer | L |
+| 5 | **File rules:** the round form as the tab, its sections open or locked with a reason; a new round's upload-date rule defaulting to the contest's dates (§9, 11; built earlier as a small fix); the source and filters of a round given out changed there, then previewed; Round info and the source edit page removed | one way of editing; two pages fewer | L |
 | 6 | **The Rounds page's row** (the round's name as a link, the popup menu of its tabs, §9, 1) and the clean-up: `RoundOrigin` kept only for the preview, the message keys and help topics no page uses, the guide's contents pages | a shorter row | M |
 
 Why this order:
@@ -243,6 +244,26 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
 8. **The series comes before the move to Scala 3.** The move will be soon, but what users see matters more. The
    module is written in what 2.13 and 3 share (§4.1) and moves with the rest of the build.
 9. **Stories as paths in the model** (flow model plan §11.3): with each step, for the stories it touches.
+10. **The vote type and the highest rate stay open until the first cast vote** (2026-12-04). The flow model plan's
+    §10.2 moved the rating to "Jurors and voting" with "what of it can change in a round's state stays as it is";
+    the maintainer asked that the plan allow changing the vote type (binary or rated) and the highest rate while no
+    vote was cast. That is the rule the [rating lock plan](2026-12-01-rating-lock-new-rounds.md) decided for
+    "later" and nobody built: a vote is a rate other than 0 or a criterion's mark (the rows a distribution adds are
+    not votes); a round given out may change until its first cast vote, also while it runs, and the change is
+    applied under the round's pause, as a change of its files or of its jurors per file is; not while a job has the
+    round, a change is half applied, or a later round takes its files. It is built with step 2, on the page that
+    holds the rating, as an action of `RoundActions` with its own reason for each state that refuses it. A vote
+    posted afterwards from a page that still shows the old rating is refused and the juror told to reload: the
+    stored value never depends on what an old page meant by its number (the step's plan, Review Focus 6 and
+    task 8).
+11. **A new round takes the contest's upload dates by default** (2026-12-04). Today a new round's upload-date rule
+    starts at "No date rule" whatever the contest has (`round/edit/uploadDates`: the form's value, else none). The
+    maintainer: when the contest's upload dates are set, "Use contest upload dates" is the default. It applies to
+    a new round's form only; a saved round keeps the rule it has, and a contest without dates keeps "No date
+    rule". It is a small fix of its own, built ahead of step 5 ("File rules"), which keeps it: the form's first
+    value, its spec, a sentence in the guide and a changelog line. One thing to settle when it is built: a round
+    that takes its files from previous rounds gets the same default if its form shows the rule, though those
+    files passed the dates once already.
 
 Not the maintainer's, settled here: both plans stay in one PR; the walker's page is written by the module's task
 under `target/`, as the pilot's is.
