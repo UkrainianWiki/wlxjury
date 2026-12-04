@@ -78,7 +78,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Form(AsBuilt.Form, "round-form-save", "/admin/rounds/save", submit = Some("Save")),
               Form(AsBuilt.Form, "round-form-reapply", "/admin/rounds/save", submit = Some("Re-apply filters")),
               Form(AsBuilt.Form, "round-cache-start", s"/contest/${c.id}/round/$id/images/cache/start"))),
-            AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors", Seq(Form(AsBuilt.Jurors, "round-jurors-form", s"/admin/rounds/$id/distribute"))),
+            // Jurors and voting: the step's Distribute while ready; given out, the texts' Save and the table's Pause/Resume
+            AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors", Seq(
+              Form(AsBuilt.Jurors, "round-jurors-form", s"/admin/rounds/$id/distribute"),
+              Form(AsBuilt.Jurors, "round-texts-save", s"/admin/rounds/$id/jurors/texts"),
+              Form(AsBuilt.Jurors, "round-juror-pause", "/round/setrounduser"))),
             AsBuilt.Quorum -> (s"/admin/rounds/$id/quorum?to=${if (round.distribution == 1) 2 else 1}", Seq(
               Form(AsBuilt.Quorum, "round-quorum-form", s"/admin/rounds/$id/quorum"))),
             AsBuilt.AddJuror -> (s"/admin/rounds/$id/add-juror?juror=${candidate.getId}", Seq(

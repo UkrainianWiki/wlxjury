@@ -132,7 +132,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (steps(form) === Seq(("1", true, false, None), ("2", false, false, None), ("3", false, false, None),
             ("open", false, false, None))) and
           (form.select("#round-setup-steps li").asScala.map(text).toSeq === Seq("1 Which files",
-            "2 Check the files", "3 Jurors", "Open to jurors")) and
+            "2 Check the files", "3 Jurors and voting", "Open to jurors")) and
           (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq("Save and find matching files")) and
           (text(form.selectFirst("#round-form-next-help")) === "The tool picks the contest's files that match these " +
             "settings, for you to check. This can take a few minutes.")
@@ -193,7 +193,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (steps(review).find(_._1 == "3").flatMap(_._4) must beNone) and
           (review.select("#round-setup-steps").attr("data-step") === "2") and
           (review.select("#round-review-match").size === 0) and
-          (text(jurors.selectFirst("#round-jurors-title")) === "Round “Semi” – step 3 of 3: jurors") and
+          (text(jurors.selectFirst("#round-jurors-title")) === "Round “Semi” – step 3 of 3: Jurors and voting") and
           (jurors.select("#round-setup-steps").attr("data-page") === "3") and
           (steps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/review")) and
           (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Step 2 of 3: check the files") and

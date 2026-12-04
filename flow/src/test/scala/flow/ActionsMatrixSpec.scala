@@ -5,8 +5,8 @@ import Fixtures._
 
 /** The two models' buttons against `RoundActions` (docs/plans/2026-12-04-round-actions-core.md, task 4). The rules O1
   * and O2 compare every button's viewers and phases with where its action would be done; here: that every button is
-  * an action's, that today's pages have a button for every action, and that the design shows no button where it would
-  * not be done. What today's pages show where it would be refused is in their expected findings (`RulesSpec`).
+  * an action's, that today's pages have a button for every action (the texts' Save since "Jurors and voting",
+  * docs/plans/2026-12-04-jurors-and-voting.md), and that the design shows no button where it would not be done. What today's pages show where it would be refused is in their expected findings (`RulesSpec`).
   */
 class ActionsMatrixSpec extends Specification {
 
@@ -24,9 +24,8 @@ class ActionsMatrixSpec extends Specification {
     "have no button that is no action of a round" in {
       unknown(models.AsBuilt.model) must beEmpty
     }
-    "have a button for every action but those whose page is not built yet" in {
-      // The page that gets the texts' Save is the next task of the plan (the Jurors and voting page).
-      RoundActions.all.filterNot(buttons(models.AsBuilt.model)).toSet must_== Set("round-texts-save")
+    "have a button for every action" in {
+      RoundActions.all.filterNot(buttons(models.AsBuilt.model)) must beEmpty
     }
     "show every action's button wherever it would be done" in {
       ofButtons(models.AsBuilt.model).filter(_.rule == "O2") must beEmpty

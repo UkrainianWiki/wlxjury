@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{ContestJuryJdbc, ImageJdbc, MonumentJdbc, Round, RoundImageJdbc, RoundStatLinks, User}
+import db.scalikejdbc.{ContestChangeJdbc, ContestJuryJdbc, ImageJdbc, MonumentJdbc, Round, RoundChanges, RoundImageJdbc, RoundStatLinks, User, WriteTx}
 import modules.BlockingExecutionContext
 import org.intracer.wmua.{CommentJdbc, ContestJury}
 import play.api.data.Form
@@ -216,12 +216,13 @@ class RoundReviewController @Inject() (
       }
     }
 
-  /** The jurors form of a round in review: its jurors and file distribution, Distribute. For the
-    * round's contest's admins and root (an organizer gets the 403 page). While the round's fill
-    * runs, its job's status (the page reloads as it ends); once the round left review, the state
-    * and the way to its review page, without the form; a creation that failed, was cancelled or didn't
-    * finish (no job: its round and job are written in one transaction), its state as the Rounds page says
-    * it. `waited` is ignored: the old reload count, kept so that its links still open the page.
+  /** "Jurors and voting", the round's jury page (docs/plans/2026-12-04-jurors-and-voting.md, part 1). For the
+    * round's contest's admins and root (an organizer gets the 403 page). Held in review and ready: the jurors form,
+    * its jurors and file distribution, Distribute. While the round's fill runs, its job's status (the page reloads as
+    * it ends); a creation that failed, was cancelled or didn't finish (no job: its round and job are written in one
+    * transaction), its state as the Rounds page says it. Given out (open, stopped, held by a job, frozen): its sections
+    * ([[RoundJurorsPage]]), its buttons as `flow.RoundActions` offers them. `waited` is ignored: the old reload count,
+    * kept so that its links still open the page.
     */
   def jurors(id: Long, waited: Int): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
@@ -232,8 +233,54 @@ class RoundReviewController @Inject() (
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           else ContestJuryJdbc.findById(round.contestId).fold(notFound(user, "error.contest.not.found")) { contest =>
             Secured.switchingContest(sessionUser, user)(
-              Ok(views.html.round.jurorsForm(user, jurorsView(contest, round))))
+              Ok(views.html.round.jurorsForm(user, jurorsView(contest, round),
+                RoundJurorsPage.load(sessionUser, round, roundsService, criteriaSwitch.enabled)(messagesApi.preferred(request)))))
           }
+      }
+    }
+
+  /** "Jurors and voting"'s texts for the jurors of a round given out: its directions, coordinator note and deadline,
+    * saved in any state (also while its jurors vote, or a job holds it), in the round's change log as the round form's
+    * save logs them. For the round's contest's admins and root, the round read in its own contest, never switching the
+    * session's contest; a POST with the CSRF token. Saved: back to the page's texts, saying so. A text over its limit
+    * or a deadline out of range: the page again (400) with what was typed and the error at its field, logged as a
+    * refused form. A round not given out (its texts are saved with its Distribute): back to the page, saying why.
+    */
+  def saveTexts(id: Long): EssentialAction =
+    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
+      Round.findById(id) match {
+        case None => notFound(sessionUser, "error.round.not.found")
+        case Some(round) =>
+          val user = Secured.inContest(sessionUser, round.contestId)
+          val messages = messagesApi.preferred(request)
+          val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
+          lazy val refused = Redirect(page).flashing("error" -> messages(TextsRefusedKey, round.number))
+          if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+          // offered means allowed: the page's Save, as flow.RoundActions offers it
+          else if (!RoundJurorsPage.offered(sessionUser, round, RoundJurorsPage.TextsSave)) refused
+          else RoundJurorsPage.textsForm.bindFromRequest().fold(
+                posted => (for {
+                  contest <- ContestJuryJdbc.findById(round.contestId)
+                  shown   <- RoundJurorsPage.load(sessionUser, round, roundsService, criteriaSwitch.enabled)(messagesApi.preferred(request))
+                } yield FormRefusal.badRequest(RoundJurorsPage.TextsFormId, user, Some(round.contestId), round.id, posted)(
+                  views.html.round.jurorsForm(user, jurorsView(contest, round)(messages), Some(shown.copy(texts = posted)))))
+                  .getOrElse(refused),
+                texts => {
+                  // one transaction under the round's lock, the round read given out there (the page's check, against a
+                  // stale read); logged in the round's settings log as the round form's save logs them (RoundChanges)
+                  val saved = WriteTx.write { implicit s =>
+                    Round.lock(Seq(round.getId))
+                    val givenOut = Round.findById(round.getId).exists(!_.distributing)
+                    if (givenOut) RoundChanges.logged(round.getId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Jurors) {
+                      Round.setDetails(round.getId, texts.directions, texts.coordinatorNote, texts.deadline)
+                    }
+                    givenOut
+                  }
+                  if (!saved) refused
+                  else Redirect(page + "#" + RoundJurorsPage.TextsAnchor)
+                    .flashing("success" -> messages(TextsSavedKey, views.RoundLabel.of(round)(messages)))
+                }
+              )
       }
     }
 
@@ -430,6 +477,12 @@ object RoundReviewController {
 
   /** The jurors form's id in a `form_refused` line ([[FormRefusal]]). */
   val JurorsFormId = "round_jurors"
+
+  /** "Jurors and voting"'s texts saved (the round's label). */
+  val TextsSavedKey = "round.texts.saved"
+
+  /** The texts' save of a round not given out: its texts are saved with its Distribute (the round's number). */
+  val TextsRefusedKey = "round.texts.refused"
 
   /** Whether the posted texts for the jurors are the round's own (nothing typed would be lost by a refusal). */
   def sameDetails(posted: RoundService.Details, round: Round): Boolean =

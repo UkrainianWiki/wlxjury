@@ -192,7 +192,7 @@ test.describe('an admin', () => {
       // step 3 from the step bar: its jurors form, its heading naming the round and the step
       await page.locator('#round-setup-steps li[data-step="3"] a').click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/jurors`);
-      await expect(page.locator('#round-jurors-title')).toContainText('step 3 of 3: jurors');
+      await expect(page.locator('#round-jurors-title')).toContainText('step 3 of 3: Jurors and voting');
       await expect(page.locator('#round-jurors-form')).toBeVisible();
       expect(Number((await page.locator('#round-jurors-images .wlx-count').textContent()).replace(/\D/g, ''))).toBe(images);
       // nothing distributed: the round waits in review, hidden from the jurors, at step 3 on the Rounds page

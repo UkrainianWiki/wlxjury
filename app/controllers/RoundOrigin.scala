@@ -7,7 +7,7 @@ import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
 /** The page that opened one of a round's own pages (the round form, jurors per file, Add juror, Reassign, Conflicts,
-  * the source edit and its preview), where its Back, Cancel and a success with a message go back to (the round flow
+  * the source edit and its preview; a juror's Pause/Resume), where its Back, Cancel and a success with a message go back to (the round flow
   * plan, docs/plans/2026-12-02-round-flow-navigation.md, decision D1). Named by a fixed word, never a URL, so that a
   * link can't send the browser elsewhere: carried as the `from` query parameter of the links into a page, and through
   * its forms as a hidden field (or in the form's action, where the form has a `from` of its own: jurors per file's
@@ -34,8 +34,12 @@ object RoundOrigin {
   case object Review extends RoundOrigin("review", "round.back.review")
   /** The round form ([[RoundController.editRound]]). */
   case object Form extends RoundOrigin("form", "round.back.form")
+  /** "Jurors and voting" ([[RoundReviewController.jurors]]): its table's Pause/Resume, Add juror…, Reassign files…,
+    * Resume and give a fair share… and the jurors per file's Change…, and its rating's link to the round form.
+    */
+  case object Jurors extends RoundOrigin("jurors", "round.back.jurors")
 
-  val values: Seq[RoundOrigin] = Seq(Rounds, Stat, Info, Review, Form)
+  val values: Seq[RoundOrigin] = Seq(Rounds, Stat, Info, Review, Form, Jurors)
 
   /** One of the names, else none. */
   def parse(value: Option[String]): Option[RoundOrigin] = value.flatMap(v => values.find(_.name == v))
@@ -63,6 +67,7 @@ object RoundOrigin {
       case (Info, Some(id))   => filter.addTo(routes.RoundInfoController.page(id).url)
       case (Review, Some(id)) => routes.RoundReviewController.review(id).url
       case (Form, Some(id))   => filter.addTo(routes.RoundController.editRound(Some(id), contestId).url)
+      case (Jurors, Some(id)) => filter.addTo(routes.RoundReviewController.jurors(id).url)
       case _                  => filter.addTo(routes.RoundController.rounds(Some(contestId)).url)
     }
 

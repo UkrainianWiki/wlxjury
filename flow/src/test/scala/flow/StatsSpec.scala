@@ -17,13 +17,16 @@ class StatsSpec extends Specification {
   private val d     = stats(models.DesignD.model)
 
   "the counts" should {
-    "be the pilot's for today's pages, with the two buttons of the phases it left out" in {
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((14, 14, 123, 87, 20, 15))
-      (today.originPages, today.originLinks) must_== ((8, 45))
+    "be the pilot's for today's pages, with the two buttons of the phases it left out and Jurors and voting's sections" in {
+      // Jurors and voting (docs/plans/2026-12-04-jurors-and-voting.md, part 1): the texts' Save and Pause/Resume, the
+      // table's and the actions row's four links and the rating's link to the round form
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((14, 14, 130, 92, 22, 16))
+      (today.originPages, today.originLinks) must_== ((8, 51))
       (today.busiest, today.busiestPage) must_== ((19, "Edit round N"))
       // the pilot's 39; 12 of the rule O1, buttons the pages show where they would not be done; and the add page,
-      // open for a round in review with no link to it (R1)
-      (today.findings, today.accepted) must_== ((52, 0))
+      // open for a round in review with no link to it (R1); and, until the links to Jurors and voting change (the
+      // plan's task 3), five "Distribute to jurors" links to it (N1) and no link to it once the round is given out (R1)
+      (today.findings, today.accepted) must_== ((58, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       (d.pages, d.views, d.controls) must_== ((3, 7, 50))

@@ -66,7 +66,10 @@
 @ratingAction = {@if(info.administers) {@if(edit.settingUp) {@info.jurorsFormUrl("voteType_field") match {
     case Some(url) => {@editLink("rating", url)}
     case None => {@if(!edit.rates.editable) {@reason("rating", edit.rates)}}
-}} else {@if(edit.rates.editable) {@editLink("rating", info.formUrl("voteType_field", Some("rating")))} else {@if(round.isRated && edit.scoreRule.editable) {@editLink("rating", info.formUrl("averageRule_field", Some("rating")))} else {@if(round.isRated && edit.worstMark.editable) {@editLink("rating", info.formUrl("worstMark_field", Some("rating")))} else {@reason("rating", edit.rates)}}}}}}
+}} else {@RoundInfoRows.ratingEditField(round, edit) match {
+    case Some(field) => {@editLink("rating", info.formUrl(field, Some("rating")))}
+    case None => {@reason("rating", edit.rates)}
+}}}}
 @jurorsAction = {@if(info.administers) {@if(round.inReview) {@editLink("jurors", filter.addTo(routes.RoundReviewController.jurors(round.getId).url))} else {@if(info.addJuror) {<a id="round-info-jurors-add" href="@fromInfo(routes.RoundJurorsController.addPage(round.getId, None).url)"><i class="bi bi-person-plus" aria-hidden="true"></i> @Messages("round.juror.add")</a>@snippets.helpLink("add-juror")} else {@for(r <- info.addJurorRefusal) {@reason("jurors", SettingLock.Locked(r.key, r.args))}}}}}
 
 @main("round.info", user, user.getId, Some(round), info.rounds, gallery = false,

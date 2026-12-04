@@ -38,6 +38,8 @@ class RoundOriginUnitSpec extends Specification {
         (to(RoundOrigin.Info) === "/admin/rounds/7/info?status=active") and
         (to(RoundOrigin.Review) === "/admin/rounds/7/review") and
         (to(RoundOrigin.Form) === "/admin/rounds/edit?id=7&contestId=3&status=active") and
+        (to(RoundOrigin.Jurors) === "/admin/rounds/7/jurors?status=active") and
+        (RoundOrigin.Back(Some(RoundOrigin.Jurors), filter).key(RoundOrigin.Stat) === "round.back.jurors") and
         // a new round (no id): the Rounds page
         (RoundOrigin.url(RoundOrigin.Stat, 3L, None, filter) === "/admin/rounds?contestId=3&status=active")
     }
@@ -60,7 +62,8 @@ class RoundOriginUnitSpec extends Specification {
 }
 
 /** The round form's Cancel, Save and its Jurors panel's pause and resume (findings 1, 2), the review page's and the
-  * statistics' links into the form, and its one link to the review page (D2).
+  * statistics' links into the form, and its one link to the review page (D2); "Jurors and voting"'s table, its links and
+  * its pause and resume, which come back to it (docs/plans/2026-12-04-jurors-and-voting.md, part 1).
   */
 class RoundOriginSpec extends PlaySpecification with PlayTestDb {
 
@@ -194,6 +197,36 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
           (doc.getElementById("round-review-link").text === "Round files") and
           (added.select("h1").first.ownText === "Add round") and
           (added.title must startWith("Add round"))
+      }
+    }
+  }
+
+  "Jurors and voting" should {
+
+    "carry itself as the way back on its table's links and forms, and be where they come back to, with the filter" in {
+      testDbApp { app =>
+        val f = fixture()
+        val r = f.stars.getId
+        val doc = page(app, f.admin, s"/admin/rounds/$r/jurors?status=active")
+        val fields = doc.select(s"form#set-active-form-${f.juror.getId} input[type=hidden]").asScala
+          .map(i => i.attr("name") -> i.attr("value")).toSet
+        val links = doc.select("a[href*=/add-juror], a[href*=/reassign-juror], a[href*=/quorum], #round-jurors-rating-edit").asScala
+        val paused = route(app, FakeRequest(POST, "/round/setrounduser")
+          .withFormUrlEncodedBody(fields.toSeq.filterNot(_._1 == "csrfToken"): _*)
+          .withSession(Secured.UserName -> f.admin.email).withCSRFToken).get
+        val jurorsPage = s"/admin/rounds/$r/jurors?status=active"
+        val quorumBack = page(app, f.admin, s"/admin/rounds/$r/quorum?from=jurors&status=active")
+          .getElementById("round-quorum-back")
+        val addBack = page(app, f.admin, s"/admin/rounds/$r/add-juror?from=jurors&status=active")
+          .getElementById("round-juror-add-back")
+        val cancel = page(app, f.admin, form(f, "&from=jurors&status=active")).getElementById("round-form-cancel")
+        (fields must contain(allOf("from" -> "jurors", "status" -> "active"))) and
+          (links.map(_.attr("href")).filterNot(_.contains("from=jurors&status=active")) must beEmpty) and
+          (links.size must be_>=(2)) and
+          (redirectLocation(paused) must beSome(jurorsPage)) and
+          (quorumBack.attr("href") === jurorsPage) and (quorumBack.text === "Back to Jurors and voting") and
+          (addBack.attr("href") === jurorsPage) and
+          (cancel.attr("href") === jurorsPage)
       }
     }
   }

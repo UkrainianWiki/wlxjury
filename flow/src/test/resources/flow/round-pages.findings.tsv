@@ -1,4 +1,4 @@
-A1	info	-	"Edit" opens "Jurors and file distribution" while the round is matching, nofiles, unfinished, when that page has nothing to do
+A1	info	-	"Edit" opens "Jurors and voting" while the round is matching, nofiles, unfinished, when that page has nothing to do
 B1	conflicts	-	"Edit round N" opens "Edit round N" without saying where from: its Back goes to "Rounds"
 B1	jurors	-	"Which files" opens "Edit round N" without saying where from: its Back goes to "Rounds"
 B1	lines	-	"Back to the preview" opens "Preview of a file change" without saying where from: its Back goes to "Round files"
@@ -14,9 +14,9 @@ D1	form	-	3 links to "Edit source and filters…": "Edit source and filters…",
 D1	info	-	2 links to "Edit round N": "Edit round N", "Edit round N" (while the round is unfinished)
 D1	info	-	2 links to "Statistics": "Statistics", "Statistics"
 D1	info	-	3 links to "Round files": "Round files", "Check the files", "Round files"
-D1	jurors	-	2 links to "Round files": "Check the files", "Round files"
+D1	jurors	-	2 links to "Round files": "Check the files", "Round files" (while the round is ready)
 D1	review	-	2 links to "Edit round N": "Which files", "Edit round N" (while the round is matching, nofiles, unfinished, ready)
-D1	review	-	2 links to "Jurors and file distribution": "Jurors", "Distribute to jurors" (while the round is ready)
+D1	review	-	2 links to "Jurors and voting": "Jurors and voting", "Distribute to jurors" (while the round is ready)
 D1	rounds	-	2 links to "Edit round N": "Edit round N", "Edit round N" (while the round is unfinished)
 D1	stat	-	2 links to "Edit round N": "Edit round N", "Edit round N" (while the round is unfinished)
 F1	add	-	"Round N on the Rounds list" goes to "Rounds" without the filter
@@ -27,14 +27,19 @@ F1	lines	-	"File list of round N" takes no filter, so it is lost on the way to "
 F1	review	-	"Round files" takes no filter, so it is lost on the way to "Statistics", "Round info"
 F1	rounds	-	"Release" goes to "Rounds" without the filter
 F1	stat	-	"Round N" goes to "Statistics" without the filter
+N1	conflicts	-	"Distribute to jurors" opens "Jurors and voting"
 N1	form	-	"Conflicts of interest of this round" opens "Disqualified files"
 N1	info	-	"Conflicts of interest of this round" opens "Disqualified files"
+N1	info	-	"Distribute to jurors" opens "Jurors and voting"
 N1	preview	-	"The round's conflicts of interest" opens "Disqualified files"
+N1	review	-	"Distribute to jurors" opens "Jurors and voting"
 N1	review	-	"Why they were disqualified, and requalifying them" opens "Disqualified files"
+N1	rounds	-	"Distribute to jurors" opens "Jurors and voting"
 N1	rounds	-	"Info on round N" opens "Round info"
+N1	stat	-	"Distribute to jurors" opens "Jurors and voting"
 N2	form	-	the way back to "Edit round N" is named "Back to the round form"
 N2	preview	-	the way back to "Preview of a file change" is named "Back to the preview"
-N3	jurors	-	"Distribute to jurors" is a link to "Jurors and file distribution" (on Rounds, Round info, Statistics, Round files, Disqualified files) and the button of RoundReviewController.distribute (on Jurors and file distribution)
+N3	jurors	-	"Distribute to jurors" is a link to "Jurors and voting" (on Rounds, Round info, Statistics, Round files, Disqualified files) and the button of RoundReviewController.distribute (on Jurors and voting)
 O1	addjuror	-	"Add N" is shown to admin, root while the round is nofiles or unfinished or ready, where it is not theirs, or there is nothing to do
 O1	conflicts	-	"Disqualify the selected files" is shown to admin, root while the round is frozen_for_other or left_frozen, where it would be refused (coi.disqualify.frozen)
 O1	conflicts	-	"Disqualify the selected files" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (coi.remove.distributing)
@@ -48,5 +53,6 @@ O1	form	-	"Pause/Resume" is shown to admin, root while the round is held_open or
 O1	srcedit	-	"Preview the change" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.source.preview.busy)
 O1	stat	-	"Pause/Resume" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.juror.busy)
 R1	addjuror	-	no path to it for admin while the round is nofiles or unfinished or ready
+R1	jurors	-	no path to it for admin while the round is open or stopped
 T1	add	-	"Round N on the Rounds list" opens "Rounds" in a new tab
 T1	form	-	"Round N on the Rounds list" opens "Rounds" in a new tab
