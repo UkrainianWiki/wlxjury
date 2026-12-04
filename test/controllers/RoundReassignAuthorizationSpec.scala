@@ -18,8 +18,8 @@ import scala.jdk.CollectionConverters._
   * [[RoundJurorsController.reassign]], round-editing plan §7 and §9), through the router (jobs run
   * inline): the round's contest's admins and root only, checked in the round's contest without
   * switching it, a juror not in the round 404, receivers validated with nothing queued, a round not
-  * running refused, the CSRF token; the POST lands on the page; the stat table's link and waiting count, the round
-  * form's tick.
+  * running refused, the CSRF token; the POST lands on the page; the jurors' table's link on the page (never on the
+  * round's statistics, which show the waiting count), the round form's tick.
   */
 class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
@@ -192,12 +192,12 @@ class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
         rounds.map { case (r, why) =>
           val result = get(app, Some("admin@example.com"), page(r, users("juror")))
           val body = contentAsString(result)
-          val stat = contentAsString(get(app, Some("admin@example.com"), s"/roundstat/$r"))
+          val table = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
           (status(result) aka s"round $r" must_=== OK) and (body must contain("round-juror-reassign-refused")) and
             (body must contain("be reassigned: " + why)) and (body must contain("data-unrated=\"2\"")) and
             (body must not(contain("round-juror-reassign-form"))) and (body must not(contain("round-juror-reassign-choose"))) and
-            // no Reassign files… on the round's statistics, though the juror has unrated files
-            (stat must contain(users("juror").email)) and (stat must not(contain("?reassign="))) and
+            // no Reassign files… in the page's jurors' table, though the juror has unrated files
+            (table must contain(users("juror").email)) and (table must not(contain("?reassign="))) and
             (RoundReassign.reassignableJurors(Round.findById(r).get) must beEmpty) and (rebalanceJobs() === 0)
         }.reduce(_ and _)
       }
@@ -209,10 +209,12 @@ class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val stoppedOther = lone(users, 2, 1, "juror2" -> false)
         val two = lone(users, 3, 2, "juror2" -> true, "newjuror" -> false)
         Seq(stoppedOther, two).map { r =>
+          val table = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
           val stat = contentAsString(get(app, Some("admin@example.com"), s"/roundstat/$r"))
           val body = contentAsString(get(app, Some("admin@example.com"), page(r, users("juror"))))
-          // the statistics as its way back (RoundOrigin)
-          (stat aka s"round $r" must contain(s"""href="${page(r, users("juror"))}#round-jurors-reassign"""")) and
+          (table aka s"round $r" must contain(s"""href="${page(r, users("juror"))}#round-jurors-reassign"""")) and
+            // the statistics no longer link the jury's changes (part 2, task 6)
+            (stat must contain(users("juror").email)) and (stat must not(contain("?reassign="))) and
             (RoundReassign.reassignableJurors(Round.findById(r).get) === Set(users("juror").getId)) and
             (body must contain("round-juror-reassign-choose")) and (body must not(contain("be reassigned:")))
         }.reduce(_ and _)
@@ -402,23 +404,24 @@ class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "the round's statistics and form" should {
+  "the page's jurors' table, the round's statistics and form" should {
 
     "link Reassign files… only for a juror with unrated files a reassign moves (in, not deleted; or set aside)" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
-        val stat = s"/roundstat/$r"
+        val table = jurorsPage(r)
         def link(u: User) = s"""href="${page(r, u)}#round-jurors-reassign""""
         // juror2: files 4 and 5 rated, file 6 deleted on Commons (still in the Unrated column)
         sql"UPDATE vote SET rate = 1 WHERE round_id = $r AND page_id IN (4, 5)".update()
         sql"UPDATE images SET deleted_at = NOW() WHERE page_id = 6".update()
-        val before = contentAsString(get(app, Some("admin@example.com"), stat))
+        val before = contentAsString(get(app, Some("admin@example.com"), table))
         val jurorsBefore = RoundReassign.reassignableJurors(Round.findById(r).get)
         // an unrated row of juror2's set aside: a reassign hands it on too
         sql"INSERT INTO vote_aside (page_id, jury_id, round_id, rate) VALUES (6, ${users("juror2").getId}, $r, 0)".update()
-        val aside = contentAsString(get(app, Some("admin@example.com"), stat))
-        (before must contain(link(users("juror")))) and (before must not(contain(link(users("juror2"))))) and
+        val aside = contentAsString(get(app, Some("admin@example.com"), table))
+        val stat = contentAsString(get(app, Some("admin@example.com"), s"/roundstat/$r"))
+        (before must contain(link(users("juror")))) and (stat must not(contain("?reassign="))) and (before must not(contain(link(users("juror2"))))) and
           (before must contain(users("juror2").email)) and
           (jurorsBefore === Set(users("juror").getId)) and
           (aside must contain(link(users("juror2")))) and
@@ -426,13 +429,14 @@ class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "link Reassign files… for the admin only, while the round runs; show the waiting files to its organizer too" in {
+    "link Reassign files… on the page only, while the round runs; show the waiting files on the statistics, to its organizer too" in {
       testDbApp { app =>
         val (round, _, users) = setUp()
         val r = round.getId
         val stat = s"/roundstat/$r"
         val link = "?reassign="
-        val admin = contentAsString(get(app, Some("admin@example.com"), stat))
+        val admin = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
+        val adminStat = contentAsString(get(app, Some("admin@example.com"), stat))
         val organizer = contentAsString(get(app, Some("organizer@example.com"), stat))
         // a file waiting: juror2's row of file 6 removed
         sql"DELETE FROM vote WHERE round_id = $r AND page_id = 6".update()
@@ -440,12 +444,13 @@ class RoundReassignAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val form = contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/edit?id=$r&contestId=$contestId"))
         Round.setActive(r, active = false)
         val stopped = contentAsString(get(app, Some("admin@example.com"), stat))
+        val stoppedPage = contentAsString(get(app, Some("admin@example.com"), jurorsPage(r)))
         (stopped must not(contain("round-waiting"))) and
-          (admin must contain(link)) and (organizer must not(contain(link))) and
-          (admin must not(contain("round-waiting"))) and
+          (admin must contain(link)) and (adminStat must not(contain(link))) and (organizer must not(contain(link))) and
+          (adminStat must not(contain("round-waiting"))) and
           (waiting must contain("data-waiting=\"1\"")) and (RoundReassign.waitingCount(Round.findById(r).get) must beSome(1L)) and
           (form must contain("name=\"topUpWaiting\"")) and (form must not(contain("name=\"topUpWaiting\" checked"))) and
-          (stopped must not(contain(link)))
+          (stopped must not(contain(link))) and (stoppedPage must not(contain(link)))
       }
     }
   }
