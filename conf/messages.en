@@ -1356,6 +1356,7 @@ round.jurors.share.all = Every juror gets every file ({0}).
 round.jurors.share.none = No juror is active: nobody votes in the round now.
 round.texts.saved = The directions, coordinator note and deadline of round {0} are saved.
 round.texts.refused = Nothing was saved: round {0} isn’t given out to its jurors yet. Its texts for the jurors are saved with Distribute.
+round.texts.not.changed = The directions, coordinator note and deadline of round {0} were not changed here: they are changed on Jurors and voting.
 round.review.jurors.none = none yet
 round.review.jurors.none.in.contest = The contest has no jurors yet: add them first, then come back to distribute.
 round.review.jurors.invite = The contest''s users

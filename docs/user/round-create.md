@@ -192,7 +192,9 @@ voting](round-jurors.md#a-jurors-and-voting) page, under **Directions and coordi
 **Deadline**, and you can change them at any time, also while its jurors vote: **Save**, under the
 deadline, saves all three at once and the jurors go on voting. A refused save keeps what you typed and
 marks the error at the top and at its field. Each change is listed in the round's changes on its
-[statistics page](statistics.md#o-round-changes), with who made it and the old and new values.
+[statistics page](statistics.md#o-round-changes), with who made it and the old and new values. A
+round form opened before the round was distributed and saved after it saves its other settings, not
+these three: a warning says so if you changed them there.
 
 <img src="images/admin-jurors-form-texts.png" alt="Directions for jurors (two lines), Coordinator note and Deadline filled in on the jurors form, each with its help under it" width="1078">
 

@@ -1340,6 +1340,7 @@ round.jurors.share.all = Chaque juré reçoit chaque fichier ({0}).
 round.jurors.share.none = Aucun juré n’est actif : personne ne vote dans ce tour pour l’instant.
 round.texts.saved = Les consignes, la note des coordinateurs et la date limite du tour {0} sont enregistrées.
 round.texts.refused = Rien n’a été enregistré : le tour {0} n’est pas encore distribué à ses jurés. Ses textes pour les jurés sont enregistrés avec la distribution.
+round.texts.not.changed = Les consignes, la note des coordinateurs et la date limite du tour {0} n’ont pas été modifiées ici : elles se modifient sur « Jurés et vote ».
 round.review.jurors.none = aucun pour l''instant
 round.review.jurors.none.in.contest = Le concours n''a pas encore de jurés : ajoutez-les d''abord, puis revenez distribuer.
 round.review.jurors.invite = Les utilisateurs du concours

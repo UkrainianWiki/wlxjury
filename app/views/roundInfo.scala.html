@@ -116,6 +116,10 @@
         @for(text <- req.flash.get("success")) {
             <div class="alert alert-info" role="status" id="flash-success">@text</div>
         }
+        @* done, with a warning: the round form's texts for the jurors of a round given out, not changed there *@
+        @for(text <- req.flash.get(controllers.RoundController.WarningFlash)) {
+            <div class="alert alert-warning" role="status" id="flash-warning">@text</div>
+        }
         <p class="text-body-secondary small" id="round-info-intro">@Messages(if (info.administers) "round.info.intro.edit" else "round.info.intro")</p>
 
         @group("round", if (info.administers) editLink("round", info.formUrl("name_field")) else play.twirl.api.HtmlFormat.empty) {

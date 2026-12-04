@@ -24,7 +24,8 @@ import scala.jdk.CollectionConverters._
   * saving nothing; refused, unchanged, to another contest's admin, an organizer, a juror, an inactive
   * membership and the signed out, and without the CSRF token. A distributed round's are on "Jurors and voting"
   * (RoundJurorsPageSpec; docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): its round form has a line
-  * linking them there, and its save leaves them as stored, also when a stale or crafted form posts them. Shown as
+  * linking them there, and its save leaves them as stored, also when a stale or crafted form posts them (with a
+  * warning on the page it lands on when they differ from the stored ones). Shown as
   * plain text (a `<script>` as
   * text): directions and deadline to the round's jurors (galleries, large view) and its staff; the
   * coordinator note only to those who see its organisation info, never to a juror. In the galleries
@@ -281,10 +282,46 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be refused, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out [A-32]" in {
+    "warn, the rest saved, when a distributed round's form posts texts other than the stored ones, on the page it lands on; not when they are the stored ones or none are posted" in {
       testDbApp { app =>
         val f = fixture()
-        val body = details("Changed", "Changed", "2026-12-24")
+        Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        val kept = stored(f.binary)
+        val warning = "The directions, coordinator note and deadline of round 1 were not changed here: " +
+          "they are changed on Jurors and voting."
+        def saved(name: String, extra: (String, String)*) = {
+          val result = save(app, Some(f.admin), Some(f.binary), f.contest.getId, (Seq("name" -> name) ++ extra): _*)
+          (status(result), flash(result).get(RoundController.WarningFlash), redirectLocation(result), flash(result))
+        }
+        def landing(location: Option[String], flashed: play.api.mvc.Flash) = {
+          val result = route(app, signedIn(FakeRequest(GET, location.get), f.admin, f.contest.getId)
+            .withFlash(flashed.data.toSeq: _*).withCSRFToken).get
+          (status(result), Option(Jsoup.parse(contentAsString(result)).getElementById("flash-warning")).map(_.text))
+        }
+        val changed = saved("Changed texts", details("Other", "Kept note", "2026-12-01"): _*)
+        val renamed = roundDao.findById(f.binary.getId).flatMap(_.name)
+        val fromInfo = saved("From info", (details("Kept", "", "2026-12-01") :+ ("from" -> "info")): _*)
+        val fromJurors = saved("From jurors", (details("Kept", "Kept note", "") :+ ("from" -> "jurors")): _*)
+        // the stored texts posted back, spaces and a line break as typed; no texts posted
+        val same = saved("Same", details(" Kept\r\n", "Kept note", "2026-12-01"): _*)
+        val none = saved("None")
+        (changed._1 === SEE_OTHER) and (changed._2 must beSome(warning)) and (renamed must beSome("Changed texts")) and
+          (landing(changed._3, changed._4) === ((OK, Some(warning)))) and
+          (fromInfo._3 must beSome(startWith(s"/admin/rounds/${f.binary.getId}/info"))) and
+          (landing(fromInfo._3, fromInfo._4) === ((OK, Some(warning)))) and
+          (fromJurors._3 must beSome(startWith(s"/admin/rounds/${f.binary.getId}/jurors"))) and
+          (landing(fromJurors._3, fromJurors._4) === ((OK, Some(warning)))) and
+          (same._1 === SEE_OTHER) and (same._2 must beNone) and (none._1 === SEE_OTHER) and (none._2 must beNone) and
+          (roundDao.findById(f.binary.getId).flatMap(_.name) must beSome("None")) and (stored(f.binary) === kept)
+      }
+    }
+
+    "be refused, the round unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out [A-32]" in {
+      // the round form's own refusals: the name posted with the texts is not saved, and nothing is logged (a given-out
+      // round's texts are never saved by this form; the texts' own POST refuses the same users, RoundJurorsPageSpec)
+      testDbApp { app =>
+        val f = fixture()
+        val body = Seq("name" -> "Changed") ++ details("Changed", "Changed", "2026-12-24")
         val refused = Seq(f.adminB, f.organizer, f.juror, f.inactive).map(u =>
           status(save(app, Some(u), Some(f.binary), f.contest.getId, body: _*)))
         // another contest's admin posting their own contest with this round
@@ -292,7 +329,8 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         val signedOut = save(app, None, Some(f.binary), f.contest.getId, body: _*)
         (refused === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (otherContest === FORBIDDEN) and
           (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth"))) and
-          (stored(f.binary) === ((None, None, None))) and (entries(f, f.binary) must beEmpty)
+          (roundDao.findById(f.binary.getId).flatMap(_.name) must beSome("Selection")) and
+          (entries(f, f.binary) must beEmpty)
       }
     }
 
