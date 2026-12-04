@@ -553,6 +553,30 @@ That is a table and a match. What is worth taking from those libraries is their 
 a state, behind a guard that has a description. The model has it as a control's states, roles, `if` and, for a
 button, `becomes`.
 
+### 12.6 The round's states as types
+
+Asked (2026-12-04): could Scala hold a type-safe model of the state machine that refuses a wrong step at compile
+time? Yes, for one kind of wrong step, and it fits the matrix.
+
+- **What the compiler can refuse:** code that does an action without having shown the round is in the state for it.
+  The action's entry point takes the state as a type (`def distribute(round: RoundPhase.Ready, …)`), so a controller
+  or a job can only call it with a round it has classified, and a `match` over the states that forgets one does not
+  compile (with that warning made an error, §12.1).
+- **What it can't refuse:** the user's wrong step. A round's state is read from the database on each request and
+  can change between two requests, so one runtime classification always comes first, and for a change it happens
+  under the round's lock, in the transaction that acts. The types then make sure that nothing skips it. They say
+  nothing about pages: of §4's 39 findings, only "offered means available" (A1) is of this kind; names, ways back,
+  the filter and duplicate links are not steps of a state machine.
+- **Two ways to write it.** (a) A phantom type on the round itself (`Round[Ready]`, with evidence for each
+  transition): the full typestate pattern. `Round` is the ScalikeJDBC entity every DAO and service passes around,
+  and its state is several columns and its latest job, so this would touch all of them. (b) A sealed family beside
+  it, one case per state, each holding its round, made by one function: `RoundPhase.of(round, job, counts)`. The
+  pieces exist: `RoundStartBlock` and `RoundNextStep.State` are sealed families made this way, for the states
+  before distribution. Recommended: (b), with the model's state names as its cases.
+- **With the matrix:** `RoundActions.of(phase, viewer)` is a total match over the phases, and an action's service
+  method asks for its phase. The model's states and the family's cases are the same names, tied by §12.4's spec (or
+  generated, way 2b). A button's `becomes` in the model is the method's result type.
+
 Sources: [stateless4j](https://github.com/stateless4j/stateless4j);
 [GraphWalker](https://github.com/graphwalker), [its releases](https://github.com/GraphWalker/graphwalker-project/releases)
 and [its site](https://graphwalker.github.io/); [Pekko classic FSM](https://pekko.apache.org/docs/pekko/1.1/fsm.html);
