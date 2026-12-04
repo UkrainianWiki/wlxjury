@@ -1,10 +1,14 @@
+import contextlib
 import datetime
 import importlib.util
+import io
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from unittest import mock
@@ -104,8 +108,15 @@ print("child finished", flush=True)
 """.replace("{delay}", str(GRANDCHILD_DELAY))
 
 
-def run_check(*args):
-    return subprocess.run([sys.executable, str(SCRIPT)] + list(args), capture_output=True, text=True)
+# One slot unless a test names more: otherwise the host's memory and cores would choose, and the
+# user's own AGENT_CHECK_* settings
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("AGENT_CHECK_")}
+ENV["AGENT_CHECK_SLOTS"] = "1"
+
+
+def run_check(*args, **env):
+    return subprocess.run([sys.executable, str(SCRIPT)] + list(args), capture_output=True, text=True,
+                          env=dict(ENV, **env))
 
 
 class TimeoutTest(unittest.TestCase):
@@ -141,7 +152,7 @@ class TimeoutTest(unittest.TestCase):
 
 def start_check(*args):
     return subprocess.Popen([sys.executable, str(SCRIPT)] + list(args),
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=ENV)
 
 
 def wait_for(path, text, seconds=20):
@@ -373,6 +384,373 @@ class LockTest(unittest.TestCase):
             self.assertIn("STALE LOCK", result.stderr)
             self.assertIn("owner=gone-agent", result.stderr)
             self.assertTrue(lock.exists())
+
+
+# A reservation any host has: where memory can be read, it admits
+SMALL = ["--run-gb", "0.001", "--reserve-gb", "0"]
+# Runs until the file named by its argument exists (a minute at most)
+HOLD = "import pathlib, sys, time\nfor _ in range(600):\n    if pathlib.Path(sys.argv[1]).exists(): break\n    time.sleep(0.1)"
+
+
+def owner_text(name, minutes_ago=0, pid=None, slots=None, timeout=1200):
+    """An owner file as another run on this host wrote it: without `slots`, as a run that is
+    alone, a lock taken by hand or a script that knows the one lock only."""
+    started = datetime.datetime.now().astimezone() - datetime.timedelta(minutes=minutes_ago)
+    text = "owner={}\npid={}\nhost={}\nstarted={}\ntimeout={}\ncwd=.\ncommand=sbt test\n".format(
+        name, pid or os.getpid(), helper.socket.gethostname(), started.isoformat(timespec="seconds"), timeout)
+    return text + ("slots={}\n".format(slots) if slots else "")
+
+
+def hold(slot, text):
+    slot.mkdir()
+    (slot / "owner").write_text(text)
+    return slot
+
+
+def ended_pid():
+    ended = subprocess.Popen([sys.executable, "-c", "pass"])
+    ended.wait()
+    return ended.pid
+
+
+class SlotTest(unittest.TestCase):
+    """Several runs at once: slot 0 is the lock directory, slot N the directory <lock>.N."""
+
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.dir = Path(directory.name)
+        self.lock = self.dir / "jvm.lock"
+        self.out = io.StringIO()
+        self.err = io.StringIO()
+
+    def slot(self, index):
+        return helper.slot_path(self.lock, index)
+
+    def acquire(self, slots, memory=(64.0, 60.0), wait=0.3, owner="test-agent", **kwargs):
+        """acquire_lock in this process, on a host with `memory` (total, available) GB."""
+        with mock.patch.object(helper, "read_memory", return_value=memory), \
+                contextlib.redirect_stdout(self.out), contextlib.redirect_stderr(self.err):
+            return helper.acquire_lock(self.lock, owner, ["sbt", "test"], wait, slots=slots, **kwargs)
+
+    def check(self, *args, **env):
+        return run_check("--lock", str(self.lock), "--log", str(self.dir / "check.log"), *args, **env)
+
+    # the number of slots
+
+    def test_slots_come_from_memory_and_cores_with_a_cap(self):
+        self.assertEqual(helper.default_slots((62.7, 50.0), cores=12), 3)   # the cap
+        self.assertEqual(helper.default_slots((62.7, 1.0), cores=12), 3)    # the total, not what is free now
+        self.assertEqual(helper.default_slots((31.3, 20.0), cores=8), 2)    # two per eight cores
+        self.assertEqual(helper.default_slots((62.7, 50.0), cores=4), 1)
+        self.assertEqual(helper.default_slots((15.6, 12.0), cores=16), 1)   # (15.6 - 8) / 5
+        self.assertEqual(helper.default_slots((18.0, 12.0), cores=16), 2)
+        self.assertEqual(helper.default_slots((3.8, 2.0), cores=16), 1)     # never less than one
+        self.assertEqual(helper.default_slots((62.7, 50.0), cores=None), 1)
+        self.assertEqual(helper.default_slots((62.7, 50.0), run_gb=20, reserve_gb=8, cores=12), 2)
+
+    def test_unknown_memory_gives_one_slot(self):
+        self.assertEqual(helper.default_slots(None, cores=64), 1)
+
+    def test_memory_is_read_from_meminfo(self):
+        meminfo = self.dir / "meminfo"
+        meminfo.write_text("MemTotal:       65778368 kB\nMemFree:         1000000 kB\n"
+                           "MemAvailable:   52428800 kB\nHugePages_Total:       0\n")
+        total, available = helper.read_memory(meminfo)
+        self.assertAlmostEqual(total, 62.73, places=2)
+        self.assertAlmostEqual(available, 50.0, places=2)
+        meminfo.write_text("MemTotal:       65778368 kB\nMemFree:         1000000 kB\n")
+        self.assertIsNone(helper.read_memory(meminfo))  # no MemAvailable: unknown
+        self.assertIsNone(helper.read_memory(self.dir / "missing"))  # macOS, Windows
+        with mock.patch.object(helper, "MEMINFO", str(self.dir / "missing")):
+            self.assertIsNone(helper.read_memory())
+
+    def test_the_slot_options_are_checked(self):
+        for args in (["--slots", "0"], ["--run-gb", "0"], ["--reserve-gb", "-1"]):
+            result = self.check(*args, "--", sys.executable, "-c", "print('ran')")
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertFalse(self.lock.exists())
+
+    def test_the_slots_come_from_the_flag_then_the_variable_and_exclusive_is_one(self):
+        show = "import pathlib, sys; print(pathlib.Path(sys.argv[1], 'owner').read_text())"
+        for number, (args, env, expected) in enumerate([
+                (["--slots", "2"], {}, "slots=2"),
+                ([], {"AGENT_CHECK_SLOTS": "3"}, "slots=3"),
+                (["--slots", "2"], {"AGENT_CHECK_SLOTS": "3"}, "slots=2"),
+                (["--exclusive"], {"AGENT_CHECK_SLOTS": "3"}, None),
+                (["--exclusive", "--slots", "2"], {}, None),
+                ([], {"AGENT_CHECK_SLOTS": "1"}, None)]):
+            log = self.dir / "{}.log".format(number)
+            result = run_check("--lock", str(self.lock), "--log", str(log), *(SMALL + args),
+                               "--", sys.executable, "-c", show, str(self.lock), **env)
+            self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+            if expected:
+                self.assertIn(expected, log.read_text())
+                self.assertIn("lock: {} (of {} slots)".format(self.lock, expected[-1]), result.stdout)
+            else:
+                self.assertNotIn("slots=", log.read_text())
+                self.assertNotIn("lock:", result.stdout)
+            self.assertFalse(self.lock.exists())
+
+    # one slot
+
+    def test_one_slot_is_the_lock_directory_with_the_owner_fields_and_no_others(self):
+        slot, text = self.acquire(1, memory=(64.0, 0.1))  # one slot never asks about memory
+        self.assertEqual(slot, self.lock)
+        self.assertEqual([line.partition("=")[0] for line in text.splitlines()],
+                         ["owner", "pid", "host", "started", "timeout", "cwd", "command"])
+        self.assertEqual((self.lock / "owner").read_text(), text)
+        self.assertIsNone(self.acquire(1, owner="second"))
+        self.assertIn("LOCK BUSY: gave up waiting for {} after".format(self.lock), self.err.getvalue())
+        self.assertRegex(self.out.getvalue(),
+                         "^Waiting for {} \\(\\d s old\\), held by:\nowner=test-agent\n".format(re.escape(str(self.lock))))
+        self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock"])
+        helper.release_lock(slot, text)
+        self.assertEqual(os.listdir(str(self.dir)), [])
+
+    # two slots and more
+
+    def test_two_slots_admit_two_runs_and_a_third_waits(self):
+        first = self.acquire(2, owner="first")
+        second = self.acquire(2, owner="second")
+        self.assertEqual((first[0], second[0]), (self.lock, self.slot(1)))
+        self.assertEqual(self.slot(1).name, "jvm.lock.1")
+        for slot, text in (first, second):
+            self.assertEqual((slot / "owner").read_text(), text)
+            self.assertIn("slots=2\n", text)
+        self.assertIsNone(self.acquire(2, owner="third"))
+        busy = self.err.getvalue()
+        self.assertIn("LOCK BUSY: gave up waiting for a free slot of {} (2 slots)".format(self.lock), busy)
+        self.assertIn("owner=first", busy)
+        self.assertIn("owner=second", busy)
+        self.assertEqual(sorted(os.listdir(str(self.dir))), ["jvm.lock", "jvm.lock.1"])
+        # a freed slot is taken again, the lowest first
+        helper.release_lock(*first)
+        third = self.acquire(2, owner="third")
+        self.assertEqual(third[0], self.lock)
+        helper.release_lock(*second)
+        helper.release_lock(*third)
+        self.assertEqual(os.listdir(str(self.dir)), [])
+
+    def test_two_runs_hold_two_slots_at_once_and_a_third_gives_up(self):
+        go = self.dir / "go"
+        runs = [start_check("--lock", str(self.lock), "--slots", "2", *SMALL, "--owner", "run-{}".format(n),
+                            "--log", str(self.dir / "run-{}.log".format(n)),
+                            "--", sys.executable, "-c", HOLD, str(go)) for n in (1, 2)]
+        try:
+            wait_for(self.lock / "owner", "slots=2")
+            wait_for(self.slot(1) / "owner", "slots=2")
+            third = self.check("--slots", "2", *SMALL, "--lock-wait", "1", "--", sys.executable, "-c", "print('ran')")
+            self.assertEqual(third.returncode, 75, third.stdout + third.stderr)
+            self.assertIn("LOCK BUSY", third.stderr)
+            self.assertIn("owner=run-1", third.stderr)
+            self.assertIn("owner=run-2", third.stderr)
+            self.assertFalse((self.dir / "check.log").exists(), "the third run's command ran")
+        finally:
+            go.write_text("go")
+            outputs = [run.communicate(timeout=60) for run in runs]
+        self.assertEqual([run.returncode for run in runs], [0, 0], outputs)
+        self.assertEqual(sorted(out.splitlines()[0] for out, _ in outputs),
+                         ["lock: {} (of 2 slots)".format(slot) for slot in (self.lock, self.slot(1))])
+        self.assertEqual(sorted(os.listdir(str(self.dir))), ["go", "run-1.log", "run-2.log"])
+
+    def test_a_slot_above_the_runs_own_count_is_counted(self):
+        hold(self.slot(2), owner_text("counts-three", slots=3))
+        first = self.acquire(2)
+        self.assertEqual(first[0], self.lock)
+        self.assertIsNone(self.acquire(2, owner="second"))  # two are held: slot 1 stays free
+        self.assertFalse(self.slot(1).exists())
+
+    # memory
+
+    def test_a_run_is_not_admitted_beside_others_past_the_total_less_the_reserve(self):
+        memory = (20.0, 20.0)  # less the 8 GB reserve: two runs of 5 GB, not three
+        first = self.acquire(3, memory)
+        second = self.acquire(3, memory)
+        self.assertEqual((first[0], second[0]), (self.lock, self.slot(1)))
+        self.assertIsNone(self.acquire(3, memory))
+        self.assertIn("LOCK BUSY: gave up waiting for memory (3 runs of 5 GB don't fit 20.0 GB less 8 GB kept free)",
+                      self.err.getvalue())
+        self.assertIn("Waiting for memory (", self.out.getvalue())
+        self.assertFalse(self.slot(2).exists())
+        # the reservation and the reserve are the caller's to set
+        third = self.acquire(3, memory, run_gb=4, reserve_gb=8)
+        self.assertEqual(third[0], self.slot(2))
+
+    def test_a_run_needs_available_memory_also_for_runs_that_have_just_started(self):
+        memory = (64.0, 7.0)
+        first = self.acquire(3, memory)  # 7 GB available: one run of 5 GB
+        self.assertIsNone(self.acquire(3, memory))
+        self.assertIn("7.0 GB available, 10 GB needed", self.err.getvalue())
+        self.assertFalse(self.slot(1).exists())
+        # the first run is twenty minutes old: what it takes is no longer in the available figure
+        (self.lock / "owner").write_text(owner_text("first", minutes_ago=20, slots=3))
+        second = self.acquire(3, memory)
+        self.assertEqual(second[0], self.slot(1))
+        self.assertEqual(first[0], self.lock)
+
+    def test_a_run_with_several_slots_waits_for_memory_even_alone_and_one_slot_never_does(self):
+        self.assertIsNone(self.acquire(3, (64.0, 2.0)))
+        self.assertIn("LOCK BUSY: gave up waiting for memory (2.0 GB available, 5 GB needed", self.err.getvalue())
+        self.assertEqual(os.listdir(str(self.dir)), [])
+        self.assertEqual(self.acquire(1, (64.0, 2.0))[0], self.lock)  # as before slots
+
+    def test_unknown_memory_leaves_the_slots_alone_to_count(self):
+        first = self.acquire(2, None)
+        second = self.acquire(2, None)
+        self.assertEqual((first[0], second[0]), (self.lock, self.slot(1)))
+        self.assertIsNone(self.acquire(2, None))
+
+    @unittest.skipUnless(helper.read_memory(), "memory that can be read (/proc/meminfo)")
+    def test_the_memory_options_reach_the_admission(self):
+        result = self.check("--slots", "2", "--run-gb", "1000000", "--lock-wait", "1",
+                            "--", sys.executable, "-c", "print('ran')")
+        self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+        self.assertIn("LOCK BUSY: gave up waiting for memory (", result.stderr)
+        result = self.check("--slots", "2", "--lock-wait", "1", "--", sys.executable, "-c", "print('ran')",
+                            AGENT_CHECK_RUN_GB="1000000")
+        self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+        self.assertFalse(self.lock.exists())
+
+    # a gone or stale owner, slot by slot
+
+    def test_a_gone_owner_in_any_slot_is_reported_and_nothing_is_taken(self):
+        hold(self.slot(1), owner_text("killed-agent", pid=ended_pid(), slots=3))
+        for mode in (["--slots", "3"] + SMALL, ["--slots", "1"], ["--exclusive"]):
+            started = time.monotonic()
+            result = self.check(*mode, "--lock-wait", "600", "--", sys.executable, "-c", "print('ran')")
+            self.assertLess(time.monotonic() - started, 30)
+            self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+            self.assertIn("LOCK OWNER GONE: {} names pid".format(self.slot(1)), result.stderr)
+            self.assertIn("owner=killed-agent", result.stderr)
+            self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock.1"])  # slot 0 was free, and stays so
+            self.assertTrue((self.slot(1) / "owner").exists(), "a slot was removed automatically")
+
+    def test_a_stale_slot_is_reported_and_every_abandoned_slot_is_named(self):
+        hold(self.lock, owner_text("holds-slot-0", slots=3))
+        hold(self.slot(1), owner_text("killed-agent", pid=ended_pid(), slots=3))
+        hold(self.slot(2), owner_text("old-agent", minutes_ago=120, slots=3))
+        started = time.monotonic()
+        result = self.check("--slots", "4", *SMALL, "--lock-wait", "600", "--", sys.executable, "-c", "print('ran')")
+        self.assertLess(time.monotonic() - started, 30)
+        self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+        self.assertIn("LOCK OWNER GONE: {} names pid".format(self.slot(1)), result.stderr)
+        self.assertIn("STALE LOCK: {} is 120 min old".format(self.slot(2)), result.stderr)
+        self.assertNotIn("owner=holds-slot-0", result.stderr)
+        self.assertEqual(sorted(os.listdir(str(self.dir))), ["jvm.lock", "jvm.lock.1", "jvm.lock.2"])
+
+    def test_a_slot_with_a_long_timeout_is_waited_for_until_it_plus_five_minutes(self):
+        hold(self.lock, owner_text("first", slots=2))
+        hold(self.slot(1), owner_text("long-run", minutes_ago=90, slots=2, timeout=7200))
+        self.assertIsNone(self.acquire(2))
+        self.assertIn("LOCK BUSY", self.err.getvalue())  # waited for: 90 min < 2 h + 5 min
+        self.assertNotIn("STALE LOCK", self.err.getvalue())
+
+    # a run that is alone, and the lock path of scripts without slots
+
+    def test_a_lock_without_a_slots_line_admits_nobody_else(self):
+        # as a script without slots writes it, or a hand (no pid), or nobody yet (no owner file)
+        by_hand = "owner=someone\nstarted={}\ncommand=sbt test\n".format(
+            datetime.datetime.now().astimezone().isoformat(timespec="seconds"))
+        for text in (owner_text("old-script"), by_hand, None):
+            self.lock.mkdir()
+            if text:
+                (self.lock / "owner").write_text(text)
+            result = self.check("--slots", "3", *SMALL, "--lock-wait", "1", "--", sys.executable, "-c", "print('ran')")
+            self.assertEqual(result.returncode, 75, result.stdout + result.stderr)
+            self.assertIn("LOCK BUSY: gave up waiting for {} after".format(self.lock), result.stderr)
+            self.assertIn(text or "(no owner file)", result.stderr)
+            self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock"], "a slot was taken beside a run that is alone")
+            if text:
+                (self.lock / "owner").unlink()
+            self.lock.rmdir()
+
+    def test_a_script_without_slots_reads_slot_0_of_a_sharing_run_as_a_held_lock(self):
+        slot, text = self.acquire(3)
+        self.assertEqual(slot, self.lock)  # the first sharing run takes the path such a script knows
+        with self.assertRaises(FileExistsError):
+            self.lock.mkdir()  # its whole test
+        fields = helper.owner_fields(self.lock)
+        self.assertEqual(sorted(fields), ["command", "cwd", "host", "owner", "pid", "slots", "started", "timeout"])
+        self.assertFalse(helper.owner_gone(fields))
+        self.assertLess(helper.lock_age(self.lock), helper.stale_after(fields))
+
+    def test_a_sharing_run_beside_a_sharing_slot_0_takes_slot_1(self):
+        hold(self.lock, owner_text("shares", slots=3))
+        result = self.check("--slots", "3", *SMALL, "--", sys.executable, "-c", "print('ran')")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("lock: {} (of 3 slots)".format(self.slot(1)), result.stdout)
+        self.assertEqual(sorted(os.listdir(str(self.dir))), ["check.log", "jvm.lock"])
+
+    def test_a_run_that_is_alone_gives_slot_0_back_when_the_others_do_not_empty_in_time(self):
+        hold(self.slot(1), owner_text("shares", slots=2))
+        self.assertIsNone(self.acquire(1))
+        self.assertIn("LOCK BUSY: gave up waiting for the other slots of {} to empty".format(self.lock),
+                      self.err.getvalue())
+        self.assertIn("owner=shares", self.err.getvalue())
+        self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock.1"])
+
+    def test_a_run_that_is_alone_holds_slot_0_while_the_others_empty_then_runs(self):
+        hold(self.slot(1), owner_text("shares", slots=2))
+        result = []
+        with mock.patch.object(helper, "LOCK_POLL_SECONDS", 0.1):
+            alone = threading.Thread(target=lambda: result.append(self.acquire(1, wait=30, owner="alone")))
+            alone.start()
+            try:
+                wait_for(self.lock / "owner", "owner=alone")
+                claimed = (self.lock / "owner").read_text()
+                self.assertNotIn("slots=", claimed)
+                # nobody new is admitted beside the run still going, though a slot is free
+                with mock.patch.object(helper, "read_memory", return_value=(64.0, 60.0)), \
+                        contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+                    self.assertIsNone(helper.acquire_lock(self.lock, "newcomer", ["sbt"], 0.3, slots=3))
+                self.assertEqual(sorted(os.listdir(str(self.dir))), ["jvm.lock", "jvm.lock.1"])
+                self.assertTrue(alone.is_alive())
+                time.sleep(1.1)  # the owner file's time is in whole seconds
+            finally:
+                (self.slot(1) / "owner").unlink()
+                self.slot(1).rmdir()
+                alone.join(timeout=30)
+        slot, text = result[0]
+        self.assertEqual(slot, self.lock)
+        self.assertEqual((self.lock / "owner").read_text(), text)
+        self.assertNotEqual(text, claimed)  # a new `started`: the stale clock counts the run, not the wait
+        self.assertNotIn("slots=", text)
+        self.assertEqual(os.listdir(str(self.lock)), ["owner"])
+        helper.release_lock(slot, text)
+        self.assertEqual(os.listdir(str(self.dir)), [])
+
+    def test_a_sharing_run_gives_its_slot_back_when_slot_0_was_taken_alone_meanwhile(self):
+        hold(self.lock, owner_text("shares", slots=2))
+        take = helper.take_slot
+
+        def take_then_slot_0_changes_hands(slot, text):
+            taken = take(slot, text)
+            # between this run's look and its mkdir, slot 0 was released and taken by a run that is alone
+            (self.lock / "owner").write_text(owner_text("alone"))
+            return taken
+
+        with mock.patch.object(helper, "take_slot", side_effect=take_then_slot_0_changes_hands) as taking:
+            self.assertIsNone(self.acquire(2))
+        taking.assert_called_once_with(self.slot(1), mock.ANY)
+        self.assertIn("LOCK BUSY: gave up waiting for {} after".format(self.lock), self.err.getvalue())
+        self.assertIn("owner=alone", self.err.getvalue())
+        self.assertEqual(os.listdir(str(self.dir)), ["jvm.lock"])
+
+    def test_a_slot_taken_first_by_another_run_is_not_taken_twice(self):
+        take = helper.take_slot
+
+        def another_run_first(slot, text):
+            if slot == self.lock:
+                hold(slot, owner_text("faster", slots=2))  # between this run's look and its mkdir
+            return take(slot, text)
+
+        with mock.patch.object(helper, "take_slot", side_effect=another_run_first) as taking:
+            slot, text = self.acquire(2, wait=5)
+        self.assertEqual([call.args[0] for call in taking.call_args_list], [self.lock, self.slot(1)])
+        self.assertEqual(slot, self.slot(1))
+        self.assertIn("owner=faster", (self.lock / "owner").read_text())
+        self.assertIn("owner=test-agent", (self.slot(1) / "owner").read_text())
 
 
 if __name__ == "__main__":

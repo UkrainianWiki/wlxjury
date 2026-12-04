@@ -21,18 +21,29 @@ an interrupt included), so idle sleep (e.g. on battery after a power cut) doesn'
 The display may sleep; lid and power-button actions and critical-battery hibernation still
 apply. --allow-sleep opts out.
 
---lock takes the shared sbt lock directory (default: $AGENT_CHECK_LOCK, else .sbt-jvm.lock in the
+--lock takes a slot of the shared sbt lock (default: $AGENT_CHECK_LOCK, else .sbt-jvm.lock in the
 folder that holds the repository and its worktrees), writes an `owner`
 file inside it (who, PID, host, start time, timeout, working directory, command) and removes both
-at exit, a timeout included. A lock held by someone else is waited for (--lock-wait). Not waited
-for, but reported (exit 75), and never removed: a lock whose owner file names a PID on this host
-that no longer runs (its run was killed), and one older than max(an hour, its timeout + 5 min).
+at exit, a timeout included. Slot 0 is the lock directory itself, slot N the directory beside it
+named <lock>.N. The number of slots (--slots, $AGENT_CHECK_SLOTS) is 1 unless the host's memory
+and cores allow more (default_slots): with one slot the run is alone, as --exclusive asks for on
+any host. With more, a run takes the lowest free slot, writes a `slots=` line into its owner
+file, and is admitted only if memory allows it (memory_refusal; Linux's /proc/meminfo). A slot 0
+whose owner file has no `slots=` line (a run that must be alone, a lock taken by hand, a script
+that knows the one lock only) admits nobody else, and a run that must be alone holds slot 0
+while it waits for the other slots to empty.
+
+A held slot is waited for (--lock-wait), and so is memory. Not waited for, but reported
+(exit 75), and never removed: a slot whose owner file names a PID on this host that no longer
+runs (its run was killed), and one older than max(an hour, its timeout + 5 min). While any slot
+is in that state no run is admitted.
 """
 import argparse
 import datetime
 import getpass
 import os
 from pathlib import Path
+import random
 import re
 import socket
 import subprocess
@@ -78,6 +89,16 @@ def default_lock():
 DEFAULT_LOCK = default_lock()
 STALE_LOCK_SECONDS = 3600
 POLL_SECONDS = 2.0
+LOCK_POLL_SECONDS = 15.0  # between two looks at a held slot or at memory
+
+# Slots (docs/workflow/practices.md §4.2). The figures are proposed, not measured with two runs
+# side by side (docs/plans/2026-12-04-sbt-run-slots.md).
+DEFAULT_RUN_GB = 5.0      # one sbt run with its test JVM and MariaDB (workflow practices §4.7)
+DEFAULT_RESERVE_GB = 8.0  # kept for everything else on the host
+DEFAULT_MAX_SLOTS = 3     # the cap on the slots counted from memory and cores
+CORES_PER_RUN = 4         # sbt and scalac, the forked test JVM, MariaDB, Jest's workers
+YOUNG_SECONDS = 600       # a run this young may not have reached its memory yet (a cold compile)
+MEMINFO = "/proc/meminfo"
 
 
 def summarize(text, exit_code=None, max_lines=40, max_chars=6000):
@@ -366,8 +387,10 @@ class LockError(Exception):
     """The lock can't be taken at all (e.g. its parent directory is missing)."""
 
 
-def lock_owner_text(owner, command, timeout=0):
-    return "".join("{}={}\n".format(k, v) for k, v in [
+def lock_owner_text(owner, command, timeout=0, slots=1):
+    """The owner file's text. A run that shares the lock (more than one slot) adds `slots=`:
+    without that line the holder of slot 0 is alone (alone_hold)."""
+    fields = [
         ("owner", owner),
         ("pid", os.getpid()),
         ("host", socket.gethostname()),
@@ -375,7 +398,10 @@ def lock_owner_text(owner, command, timeout=0):
         ("timeout", "{:g}".format(timeout)),
         ("cwd", os.getcwd()),
         ("command", " ".join(command).replace("\n", " ")),
-    ])
+    ]
+    if slots > 1:
+        fields.append(("slots", slots))
+    return "".join("{}={}\n".format(k, v) for k, v in fields)
 
 
 def owner_fields(lock):
@@ -431,51 +457,236 @@ def lock_age(lock):
         return 0.0
 
 
-def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SECONDS, timeout=0):
-    """Returns the owner text written, or None after reporting a busy, stale or abandoned lock.
-    Never removes someone else's lock: the user decides."""
-    deadline = time.monotonic() + wait_seconds
-    reported = False
-    while True:
+def read_memory(path=None):
+    """(total, available) in GB, from Linux's /proc/meminfo (MemTotal, MemAvailable); None where
+    there is none (macOS, Windows) or it lacks either line: the host's memory is then unknown."""
+    try:
+        text = Path(path or MEMINFO).read_text(encoding="ascii", errors="replace")
+    except OSError:
+        return None
+    kb = {}
+    for line in text.splitlines():
+        key, _, value = line.partition(":")
+        number = value.split()[:1]
+        if number and number[0].isdigit():
+            kb[key.strip()] = int(number[0])
+    if "MemTotal" not in kb or "MemAvailable" not in kb:
+        return None
+    return kb["MemTotal"] / 1048576.0, kb["MemAvailable"] / 1048576.0
+
+
+def default_slots(memory, run_gb=DEFAULT_RUN_GB, reserve_gb=DEFAULT_RESERVE_GB, cores=None):
+    """How many runs this host takes at once when nothing says so: as many as fit its memory less
+    the reserve, one per CORES_PER_RUN cores, at most DEFAULT_MAX_SLOTS, at least 1; and 1 where
+    the memory is unknown (read_memory: macOS, Windows)."""
+    if memory is None:
+        return 1
+    by_memory = int((memory[0] - reserve_gb) // run_gb)
+    by_cores = (cores or 1) // CORES_PER_RUN
+    return max(1, min(DEFAULT_MAX_SLOTS, by_memory, by_cores))
+
+
+def slot_path(lock, index):
+    """Slot 0 is the lock directory itself, the one path a script without slots knows."""
+    return lock if index == 0 else lock.with_name("{}.{}".format(lock.name, index))
+
+
+def held_slots(lock):
+    """Every slot that exists now, as (index, directory), lowest first: also those above this
+    run's own count, which a run that counts more slots may hold."""
+    found = [(0, lock)] if lock.exists() else []
+    prefix = lock.name + "."
+    try:
+        names = os.listdir(str(lock.parent))
+    except OSError:
+        names = []  # a missing parent is take_slot's to report
+    for name in names:
+        number = name[len(prefix):]
+        if name.startswith(prefix) and number.isascii() and number.isdigit() and int(number) > 0:
+            found.append((int(number), lock.parent / name))
+    return sorted(found, key=lambda slot: slot[0])
+
+
+def alone_hold(lock):
+    """Slot 0 is held with no `slots=` line in its owner file: by a run that must be alone, by
+    hand, by a script that knows the one lock only, or by a run that hasn't written the file
+    yet. Nobody else is admitted while it is."""
+    return lock.exists() and "slots" not in owner_fields(lock)
+
+
+def memory_refusal(held, memory, run_gb, reserve_gb):
+    """Why memory doesn't allow one more run beside the `held` slots, or None. Two rules, since
+    available memory doesn't show yet what a run that has just started will take: every held
+    slot and this run reserve `run_gb` of the total less the reserve; and `run_gb` is available
+    now, once more for each held slot younger than YOUNG_SECONDS. Unknown memory refuses nothing:
+    the slots alone then count."""
+    if memory is None:
+        return None
+    total, available = memory
+    runs = len(held) + 1
+    if held and runs * run_gb > total - reserve_gb:
+        return "{} runs of {:g} GB don't fit {:.1f} GB less {:g} GB kept free".format(
+            runs, run_gb, total, reserve_gb)
+    young = sum(1 for _, path in held if lock_age(path) < YOUNG_SECONDS)
+    if available < (1 + young) * run_gb:
+        return "{:.1f} GB available, {:g} GB needed ({:g} GB for this run and for each of {} started " \
+               "in the last {:g} min)".format(available, (1 + young) * run_gb, run_gb, young, YOUNG_SECONDS / 60)
+    return None
+
+
+def abandoned(slot, stale_seconds=STALE_LOCK_SECONDS):
+    """Reports a slot whose owner is gone or which is stale; whether it did."""
+    fields = owner_fields(slot)
+    if owner_gone(fields):
+        print("LOCK OWNER GONE: {} names pid {} on this host, which is not running (a run killed "
+              "without releasing it). Not removed and not waited for: report it; the user decides.\n{}"
+              .format(slot, fields.get("pid"), read_owner(slot)), file=sys.stderr, end="")
+        return True
+    age = lock_age(slot)
+    if age > stale_after(fields, stale_seconds):
+        print("STALE LOCK: {} is {:.0f} min old; not waiting. Report it; remove it only if "
+              "its owner is verifiably gone.\n{}".format(slot, age / 60, read_owner(slot)),
+              file=sys.stderr, end="")
+        return True
+    return False
+
+
+def take_slot(slot, text):
+    """Takes the slot (mkdir is atomic) and writes its owner file; False if it is held."""
+    try:
+        slot.mkdir()
+    except FileNotFoundError:
+        raise LockError("can't take the lock {}: its parent directory {} doesn't exist".format(slot, slot.parent))
+    except FileExistsError:
+        return False
+    try:
+        (slot / "owner").write_text(text, encoding="utf-8")
+    except BaseException:
+        # a lock without its owner file would be held with nobody to ask
         try:
-            lock.mkdir()
-        except FileNotFoundError:
-            raise LockError("can't take the lock {}: its parent directory {} doesn't exist".format(lock, lock.parent))
-        except FileExistsError:
-            fields = owner_fields(lock)
-            if owner_gone(fields):
-                print("LOCK OWNER GONE: {} names pid {} on this host, which is not running (a run killed "
-                      "without releasing it). Not removed and not waited for: report it; the user decides.\n{}"
-                      .format(lock, fields.get("pid"), read_owner(lock)), file=sys.stderr, end="")
+            (slot / "owner").unlink()
+        except OSError:
+            pass
+        slot.rmdir()
+        raise
+    return True
+
+
+def restamp(slot, texts, text):
+    """Replaces this run's owner file with `text` (a new `started`) in one step. `texts`, the
+    owner texts this run wrote, gets it before the file does: a run stopped half-way still
+    knows the slot as its own (own_text). If the file can't be replaced, the old one stays."""
+    texts.append(text)
+    fresh = slot / "owner.new"
+    try:
+        fresh.write_text(text, encoding="utf-8")
+        os.replace(str(fresh), str(slot / "owner"))
+    except OSError:
+        pass
+    finally:
+        try:
+            fresh.unlink()
+        except OSError:
+            pass
+
+
+def own_text(slot, texts):
+    """Which of this run's owner texts the slot holds (the newest if none of them: release_lock
+    then leaves the slot in place)."""
+    current = read_owner(slot)
+    return current if current in texts else texts[-1]
+
+
+def owners_text(slots):
+    """The owner files of the slots: one as it is, several under their directories' names."""
+    if len(slots) == 1:
+        return read_owner(slots[0])
+    return "".join("{}:\n{}".format(slot, read_owner(slot)) for slot in slots)
+
+
+def acquire_lock(lock, owner, command, wait_seconds, stale_seconds=STALE_LOCK_SECONDS, timeout=0,
+                 slots=1, run_gb=DEFAULT_RUN_GB, reserve_gb=DEFAULT_RESERVE_GB):
+    """Returns (the slot's directory, the owner text written), or None after reporting a busy,
+    stale or abandoned slot, or memory that didn't allow the run in time. Never removes someone
+    else's slot: the user decides.
+
+    With one slot the run is alone: it takes slot 0 without a `slots=` line, which admits nobody
+    else, and holds it while it waits for the other slots to empty. With more it takes the lowest
+    free slot once memory allows, and gives it back if slot 0 was taken meanwhile by a run that
+    is alone: that run takes slot 0 first and looks at the others after, this one the other way
+    round, so one of the two always sees the other."""
+    deadline = time.monotonic() + wait_seconds
+    said = None
+    claim = None  # slot 0, held by this run (alone) while the other slots empty
+    texts = []    # the owner texts this run wrote into it, the newest last
+    waited = False
+    try:
+        while True:
+            held = held_slots(lock)
+            indexes = set(index for index, _ in held)
+            theirs = [slot for index, slot in held if claim is None or index != 0]
+            # every one of them is reported, not only the first
+            if [slot for slot in theirs if abandoned(slot, stale_seconds)]:
                 return None
-            age = lock_age(lock)
-            if age > stale_after(fields, stale_seconds):
-                print("STALE LOCK: {} is {:.0f} min old; not waiting. Report it; remove it only if "
-                      "its owner is verifiably gone.\n{}".format(lock, age / 60, read_owner(lock)),
-                      file=sys.stderr, end="")
-                return None
+            retry = False
+            if claim is not None:
+                if theirs or waited:
+                    # the stale clock counts the run, not this wait
+                    restamp(claim, texts, lock_owner_text(owner, command, timeout))
+                if not theirs:
+                    taken, claim = (claim, own_text(claim, texts)), None
+                    return taken
+                waited = True
+                key, what, blocking = "others", "the other slots of {} to empty".format(lock), theirs
+            elif 0 in indexes and (slots == 1 or alone_hold(lock)):
+                key, what, blocking = "lock", str(lock), [lock]
+            elif slots > 1 and len(held) >= slots:
+                key, what, blocking = "slot", "a free slot of {} ({} slots)".format(lock, slots), theirs
+            else:
+                refusal = memory_refusal(held, read_memory(), run_gb, reserve_gb) if slots > 1 else None
+                if refusal:
+                    key, what, blocking = "memory", "memory ({})".format(refusal), theirs
+                else:
+                    index = min(set(range(slots)) - indexes)
+                    slot = slot_path(lock, index)
+                    text = lock_owner_text(owner, command, timeout, slots)
+                    key, what, blocking, retry = "race", str(slot), [slot], True
+                    if take_slot(slot, text):
+                        if slots == 1:
+                            texts.append(text)
+                            claim = slot
+                            continue
+                        try:
+                            alone = index > 0 and alone_hold(lock)
+                        except BaseException:
+                            release_lock(slot, text)
+                            raise
+                        if not alone:
+                            return slot, text
+                        release_lock(slot, text)
+                        what, blocking = str(lock), [lock]
             if time.monotonic() >= deadline:
                 print("LOCK BUSY: gave up waiting for {} after {:g} s.\n{}".format(
-                    lock, wait_seconds, read_owner(lock)), file=sys.stderr, end="")
+                    what, wait_seconds, owners_text(blocking)), file=sys.stderr, end="")
                 return None
-            if not reported:
-                print("Waiting for {} ({:.0f} s old), held by:\n{}".format(lock, age, read_owner(lock)), end="")
+            if retry:
+                # another run took the slot, or slot 0, in between: look again soon
+                time.sleep(0.1 + 0.3 * random.random())
+                continue
+            if said != key:
+                if key == "lock":
+                    print("Waiting for {} ({:.0f} s old), held by:\n{}".format(lock, lock_age(lock), read_owner(lock)),
+                          end="")
+                elif blocking:
+                    print("Waiting for {}; held:\n{}".format(what, owners_text(blocking)), end="")
+                else:
+                    print("Waiting for {}.".format(what))
                 sys.stdout.flush()
-                reported = True
-            time.sleep(min(15.0, max(0.1, deadline - time.monotonic())))
-            continue
-        text = lock_owner_text(owner, command, timeout)
-        try:
-            (lock / "owner").write_text(text, encoding="utf-8")
-        except BaseException:
-            # a lock without its owner file would be held with nobody to ask
-            try:
-                (lock / "owner").unlink()
-            except OSError:
-                pass
-            lock.rmdir()
-            raise
-        return text
+                said = key
+            time.sleep(min(LOCK_POLL_SECONDS, max(0.1, deadline - time.monotonic())))
+    finally:
+        if claim is not None:
+            release_lock(claim, own_text(claim, texts))
 
 
 def release_lock(lock, text):
@@ -521,9 +732,23 @@ def main():
     parser.add_argument("--allow-sleep", action="store_true",
                         help="Don't keep Windows from idle sleep while the command runs")
     parser.add_argument("--lock", nargs="?", const=DEFAULT_LOCK, type=Path,
-                        help="Take this lock directory for the run (default " + DEFAULT_LOCK + ")")
+                        help="Take a slot of this lock directory for the run (default " + DEFAULT_LOCK + ")")
     parser.add_argument("--lock-wait", type=float, default=3600,
-                        help="Seconds to wait for a held lock before giving up (exit 75). Default %(default)s")
+                        help="Seconds to wait for a slot, or for memory, before giving up (exit 75). "
+                             "Default %(default)s")
+    parser.add_argument("--slots", type=int, default=os.environ.get("AGENT_CHECK_SLOTS") or None,
+                        help="How many runs the lock admits at once (default $AGENT_CHECK_SLOTS, else from the "
+                             "host's memory and cores, at most {}; 1 where its memory can't be read). "
+                             "With 1 the run is alone".format(DEFAULT_MAX_SLOTS))
+    parser.add_argument("--exclusive", action="store_true",
+                        help="This run must be alone: one slot, whatever the host allows")
+    parser.add_argument("--run-gb", type=float, default=os.environ.get("AGENT_CHECK_RUN_GB") or DEFAULT_RUN_GB,
+                        help="Memory one run reserves, in GB (default $AGENT_CHECK_RUN_GB, else {:g})".format(
+                            DEFAULT_RUN_GB))
+    parser.add_argument("--reserve-gb", type=float,
+                        default=os.environ.get("AGENT_CHECK_RESERVE_GB") or DEFAULT_RESERVE_GB,
+                        help="Memory kept for everything else on the host, in GB (default "
+                             "$AGENT_CHECK_RESERVE_GB, else {:g})".format(DEFAULT_RESERVE_GB))
     parser.add_argument("--owner", default=os.environ.get("AGENT_CHECK_OWNER"),
                         help="Who takes the lock (default $AGENT_CHECK_OWNER, else user@host)")
     parser.add_argument("command", nargs=argparse.REMAINDER)
@@ -538,10 +763,14 @@ def main():
         parser.error("supply -- COMMAND, or use --summarize with an optional --exit-code")
     if args.timeout < 0:
         parser.error("--timeout must be 0 (no limit) or positive")
+    if args.slots is not None and args.slots < 1:
+        parser.error("--slots must be 1 or more")
+    if args.run_gb <= 0 or args.reserve_gb < 0:
+        parser.error("--run-gb must be positive and --reserve-gb 0 or more")
     stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S")
     log = args.log or Path("target/checks") / (stamp + "-" + str(os.getpid()) + ".log")
     log.parent.mkdir(parents=True, exist_ok=True)
-    owner_text = None
+    held = None
     if not ON_WINDOWS:
         import signal
 
@@ -553,13 +782,22 @@ def main():
     try:
         if args.lock:
             owner = args.owner or "{}@{}".format(getpass.getuser(), socket.gethostname())
+            if args.exclusive:
+                slots = 1
+            elif args.slots is not None:
+                slots = args.slots
+            else:
+                slots = default_slots(read_memory(), args.run_gb, args.reserve_gb, os.cpu_count())
             try:
-                owner_text = acquire_lock(args.lock, owner, command, args.lock_wait, timeout=args.timeout)
+                held = acquire_lock(args.lock, owner, command, args.lock_wait, timeout=args.timeout,
+                                    slots=slots, run_gb=args.run_gb, reserve_gb=args.reserve_gb)
             except LockError as error:
                 print("agent-check: " + str(error), file=sys.stderr)
                 return 2
-            if owner_text is None:
+            if held is None:
                 return LOCK_EXIT
+            if slots > 1:
+                print("lock: {} (of {} slots)".format(held[0], slots))
         started = time.monotonic()
         try:
             # No shell interpolation; never overwrite evidence from an earlier check.
@@ -583,8 +821,8 @@ def main():
             stop.signum, log.resolve()), file=sys.stderr)
         return 128 + stop.signum
     finally:
-        if owner_text is not None:
-            release_lock(args.lock, owner_text)
+        if held is not None:
+            release_lock(*held)
 
 
 if __name__ == "__main__":
