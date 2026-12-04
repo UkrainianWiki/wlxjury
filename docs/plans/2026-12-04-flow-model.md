@@ -4,7 +4,9 @@
 pages' navigation was changed many times, flows and controls are still illogical or contradict each other, and is
 there a way to model the user's flows while planning, show them for approval, and check them for consistency. A pilot
 is in [flow-model/](flow-model/): a model of the round pages as built on master at `4e8bc6da`, a script that checks
-and draws it, and its findings (§4). No application code, test or CI step is changed. The questions are in §8.
+and draws it, and its findings (§4). §10 uses the model for a second question of the same day: three simpler designs of the
+round pages, modelled and compared with today's. No application code, test or CI step is changed. The questions are in
+§8 and §10.4.
 
 ## 1. The problem
 
@@ -41,8 +43,8 @@ Recommended: the data model now, moving into Scala as the one source when `Round
   files, Edit source and filters, its preview, a file list's lines) and 4 pages outside them, 121 controls. A control
   is one line: its label's message key, the page it opens or the action it posts with where a success and a refusal
   land, what it carries (the filter, this page as the way back), a new tab, and who sees it in which round state.
-- [flow-model/flow.py](flow-model/flow.py): `check` (the rules), `render` (the report and the walker), `extract` (the
-  views' links and forms as built). Python 3.11, standard library.
+- [flow-model/flow.py](flow-model/flow.py): `check` (the rules), `render` (the report and the walker), `compare`
+  (models side by side), `extract` (the views' links and forms as built). Python 3.11, standard library.
 - [flow-model/round-pages.md](flow-model/round-pages.md): generated. Three diagrams (an admin with a round being set
   up, an admin with a round given out, an organizer), the findings, and a table of every page's controls.
 - [flow-model/walker.template.html](flow-model/walker.template.html): the walker's page. `render` writes it with the
@@ -158,14 +160,14 @@ one page only) and 12 (a help topic), which the model has no fields for.
 ## 6. Cost
 
 The pilot took one session: reading 14 pages' templates and their controllers' redirects, 121 lines of model, about
-450 lines of script. Keeping it: one line per changed control. The rendered-page spec (§7 step 3) is the larger
+750 lines of script (with §10's comparison). Keeping it: one line per changed control. The rendered-page spec (§7 step 3) is the larger
 piece: fixtures for six round states and two roles.
 
 ## 7. Steps (proposed, each its own PR)
 
 1. **This PR:** the plan and the pilot, as documents. Nothing runs in CI.
 2. **Triage and rules:** the maintainer's classes for §4; the fixes as their own PRs; accepted findings recorded in
-   the model (`accept = "reason"` on the control, which `check` then lists apart). Then `flow.py check --strict` in
+   the model (`accept = "reason"` on the control, which `check` lists apart, as §10's models do). Then `flow.py check --strict` in
    CI, with a self-test as the other guards have (testing practices §4.2), and the script moved to `scripts/`.
 3. **Rendered-page spec** (§3.3): the conditions and the redirects checked against the running pages; the states of
    §3.4 added to the model.
@@ -191,3 +193,105 @@ piece: fixtures for six round states and two roles.
 
 No application code, test, CI step or practices doc changes. The practices docs (UI, testing, workflow) get their
 rule in the PR that puts the check into CI (step 2).
+
+## 10. Simpler designs, modelled
+
+The maintainer's second question (2026-12-04): 14 pages and 121 controls; is there a simpler model, with fewer pages,
+controls and steps, that does the same tasks? This section is the model used as §5 describes: three designs written
+as model files, checked by the same rules and compared by `flow.py compare`. Nothing here is decided beyond §10.2.
+
+### 10.1 What the model shows about today's pages
+
+- The 14 pages hold **13 different actions** (forms' buttons) and **87 links**. Every task is two to four clicks from
+  the Rounds page. The load is in the parallel routes, not in the steps.
+- 32 links go between five pages that show the same round (Rounds, the round form, Round info, Statistics, Round
+  files); 24 are a setup step's links, repeated on seven pages; 45 links must carry the way back, and 73 the filter.
+- Round info and the round form show the same settings; the form's Jurors panel is the Statistics page's table;
+  Round files and Disqualified files show the same files; add juror, reassign, jurors per file and the source change
+  are four flows of the same two steps (preview, confirm) on five pages.
+
+### 10.2 Decided so far (the maintainer, 2026-12-04)
+
+- **Statistics is loaded already** and stays a page to read: the votes of each juror in detail.
+- **Jurors is the home of every jury change** (pause and resume, Add juror…, Reassign files…, jurors per file).
+  Statistics repeats one of them in place, as a helper: pause and resume, beside the juror's votes.
+- **The Rounds page links Jurors and "Edit source and filters…"** for a round given out, one click from the list.
+
+These hold in all three designs below.
+
+### 10.3 Three designs
+
+Each keeps the 13 actions. All three have one **round menu** on the round's main pages in place of the pages' own
+links to each other; while a round is being set up, the menu shows its three step pages as the numbered steps (the
+step bar is part of it).
+
+- **A: one home per task** ([model](flow-model/round-pages.variant-a.toml), [report](flow-model/round-pages.variant-a.md)).
+  Today's pages, less one. Jurors lives for the round's whole life: setup step 3 before distribution, the jury's
+  changes after. The round form loses its Jurors panel and keeps one "Edit source and filters…". Add juror, Reassign
+  and Jurors per file open from Jurors and come back to it. Disqualified files is a page of the menu and needs no
+  Back. A file list's lines become a tab.
+- **B: the same things merged** ([model](flow-model/round-pages.variant-b.toml), [report](flow-model/round-pages.variant-b.md)).
+  A, and: Round info and the round form are one page, the settings as read with Edit per group in place; Disqualified
+  files is a tab of Round files; add juror, reassign and jurors per file show their preview on Jurors in place. The
+  source edit and its preview stay two pages.
+- **C: one page per round** ([model](flow-model/round-pages.variant-c.toml), [report](flow-model/round-pages.variant-c.md)).
+  B as one page "Round N" with four tabs (Statistics, Round files, Jurors, Round info) and a shared header with the
+  round's state, Start and Stop. The source edit opens in Round info's Files group; its preview is the one page
+  beside Rounds and Round N.
+
+| | As built | A: one home per task | B: the same things merged | C: one page per round |
+|---|---|---|---|---|
+| Pages | 14 | 13 | 8 | 3 |
+| Views (a page's tabs counted each) | 14 | 13 | 8 | 7 |
+| Controls (a round menu's links counted once) | 121 | 68 | 51 | 48 |
+| of them links | 87 | 36 | 22 | 21 |
+| of them buttons | 18 | 18 | 18 | 17 |
+| Different actions behind the buttons | 13 | 13 | 13 | 13 |
+| Pages with a Back to the page that opened them | 8 | 7 | 3 | 2 |
+| Links that must carry the way back | 45 | 11 | 4 | 4 |
+| Most controls an admin sees on one page | 19 (Edit round N) | 10 (Edit round N) | 10 (Round info) | 11 (Jurors) |
+| Findings | 39 | 0 | 0 | 0 |
+| Findings accepted with a reason | 0 | 2 | 2 | 1 |
+| **Clicks from Rounds to the button, with it** |  |  |  |  |
+| Distribute a round to its jurors | 2 | 2 | 2 | 2 |
+| Change a running round's settings | 2 | 2 | 3 | 3 |
+| Pause or resume a juror | 2 | 2 | 2 | 2 |
+| Add a juror | 4 | 4 | 3 | 3 |
+| Reassign a juror's files | 4 | 4 | 3 | 3 |
+| Change the jurors per file | 4 | 4 | 3 | 3 |
+| Change the source or filters | 4 | 3 | 3 | 4 |
+| Disqualify files | 2 | 2 | 2 | 2 |
+
+How to read it:
+
+- **B and C are almost the same flow.** They differ by three controls. What C adds is presentation (tabs, one
+  header) and what it costs: every round URL, the guide, the help links, the screenshots and the browser tests
+  change at once. B can be reached from A one merge at a time.
+- **A removes 53 controls and merges only a file list's lines into a tab.** The rules that report 39 findings today report none on A; two are
+  accepted with a reason (the setup step's own "Next: jurors" beside the menu's step 3; "Edit source and filters…"
+  again from a preview, whose Cancel leaves the whole change).
+- **Clicks hardly change.** B and C save one on each jury change (no separate page for it) and cost one on a
+  settings change (Edit, then Save). The gain of all three is fewer routes, names and ways back, not fewer clicks.
+- A click count here is a path in the model. It does not measure how long a merged page is, how its groups read, or
+  the work to build it.
+
+To click through one: `python3 docs/plans/flow-model/flow.py render --model
+docs/plans/flow-model/round-pages.variant-b.toml`, then open the page it writes under `target/flow-model/`.
+
+What each design changes beyond links, to be checked before it is chosen:
+
+- All three: Round files takes the Rounds page's filter along (today its `status` parameter is its own tab's).
+- A, B, C: the setup line on Statistics, Round info and Disqualified files becomes text, since the menu has the
+  step's link. This narrows the UI-path plan's decision that every such page links the current step.
+- B, C: the round form of a round given out is assumed to be mostly locked fields, which is what makes "Edit per
+  group in place" cheap. Not counted yet.
+- B, C: with each jury change's preview in place, Jurors has 10 (B) or 11 (C) controls for an admin of an open round.
+
+### 10.4 Questions for the maintainer
+
+7. **Which design is the target:** A, B or C? Recommended: B as the target, built as A first (its rules: one menu,
+   one home per task), then B's merges one at a time, each as its own plan with the model changed first.
+8. **The round menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form?
+9. **The Rounds page's row** would have five links for a round given out in A (Round info, Statistics, Edit round N,
+   Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)?
+

@@ -7,6 +7,7 @@
 #            text: its words where no one key has them
 #   variant  tells apart two uses of one target page (Add juror… and a paused juror's restart)
 #   becomes  the round's state after the button's success (the walker follows it)
+#   after    on a button: one more click on its page comes first (Preview the change)
 #   to       a link's target screen;      post  a form's action, with ok / refused: where it lands
 #   back     true: Back or Cancel, to the page that opened this one (the screen's default_back without one)
 #   self     true: reloads this page (a tab, a "Preview the change" step)
@@ -260,7 +261,7 @@ roles = ["admin"]
 states = "given"
 controls = [
   { id = "round-quorum-choose", label = "round.quorum.show", self = true, get = "RoundQuorumController.page" },
-  { id = "round-quorum-form", label = "round.quorum.confirm", post = "RoundQuorumController.change", ok = "origin", refused = "quorum", carries = "pass+filter" },
+  { id = "round-quorum-form", after = "round-quorum-choose", label = "round.quorum.confirm", post = "RoundQuorumController.change", ok = "origin", refused = "quorum", carries = "pass+filter" },
   { id = "round-quorum-back", label = "back", generic = true, back = true },
 ]
 
@@ -276,7 +277,7 @@ roles = ["admin"]
 states = "given"
 controls = [
   { id = "round-juror-add-choose", label = "round.juror.add.show", self = true, get = "RoundJurorsController.addPage" },
-  { id = "round-juror-add-form", label = "round.juror.add.confirm", post = "RoundJurorsController.add", ok = "origin", refused = "addjuror", carries = "pass+filter" },
+  { id = "round-juror-add-form", after = "round-juror-add-choose", label = "round.juror.add.confirm", post = "RoundJurorsController.add", ok = "origin", refused = "addjuror", carries = "pass+filter" },
   { id = "round-juror-add-next", label = "round.juror.add.next.round", generic = true, to = "stat", carries = "", if = "rounds created from this one: their statistics" },
   { id = "round-juror-add-back", label = "back", generic = true, back = true },
 ]
@@ -292,7 +293,7 @@ roles = ["admin"]
 states = ["open"]
 controls = [
   { id = "round-juror-reassign-choose", label = "round.juror.reassign.show", self = true, get = "RoundJurorsController.reassignPage" },
-  { id = "round-juror-reassign-form", label = "round.juror.reassign.confirm", post = "RoundJurorsController.reassign", ok = "origin", refused = "reassign", carries = "pass+filter" },
+  { id = "round-juror-reassign-form", after = "round-juror-reassign-choose", label = "round.juror.reassign.confirm", post = "RoundJurorsController.reassign", ok = "origin", refused = "reassign", carries = "pass+filter" },
   { id = "round-juror-reassign-back", label = "back", generic = true, back = true },
 ]
 

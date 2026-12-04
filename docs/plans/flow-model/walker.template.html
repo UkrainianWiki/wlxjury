@@ -176,7 +176,7 @@ function follow(c, outcome) {
   if (c.kind === 'post') {
     let target = outcome === 'ok' ? c.ok : c.refused;
     if (target === 'origin') target = cur.origin || defaultBack(A);
-    const origin = car.includes('pass') ? cur.origin : null;
+    const origin = car.includes('origin') ? cur.screen : car.includes('pass') ? cur.origin : null;
     return arrive(target, c.text + (outcome === 'ok' ? ' (done)' : ' (refused)'), origin, keepsFilter,
       outcome === 'ok' ? c.becomes : null);
   }
@@ -244,9 +244,10 @@ function render() {
   if (s.external) {
     page.append(el('p', { class: 'empty', style: 'margin-top:12px' }, 'Not modelled further. Use Browser Back.'));
   } else {
-    const shown = s.controls.filter(visible), groups = [['Links', 'link'], ['Buttons', 'post'], ['Back and Cancel', 'back']];
+    const shown = s.controls.filter(visible);
+    const groups = [['The round menu', 'menu'], ['Links', 'link'], ['Buttons', 'post'], ['Back and Cancel', 'back']];
     for (const [title, kind] of groups) {
-      const cs = shown.filter(c => c.kind === kind);
+      const cs = shown.filter(c => kind === 'menu' ? c.menu : c.kind === kind && !c.menu);
       if (!cs.length) continue;
       page.append(el('h3', {}, title));
       const box = el('div', { class: 'controls' });
@@ -299,7 +300,7 @@ function renderAll() {
 for (const [id, text] of Object.entries(M.roles)) $('role').append(el('option', { value: id }, id + ': ' + text));
 for (const [id, text] of Object.entries(M.states)) $('state').append(el('option', { value: id }, text));
 $('role').value = st.role; $('state').value = st.state;
-$('lead-text').textContent = 'The round pages as built at ' + M.meta.commit + ': pick who you are and the round\'s state, then click through what each page offers. '
+$('lead-text').textContent = (M.proposed ? M.meta.title + ', a proposed design' : 'The round pages as built at ' + M.meta.commit) + ': pick who you are and the round\'s state, then click through what each page offers. '
   + 'The chips show where Back would go and whether the Rounds filter survived.';
 $('role').addEventListener('change', e => { st.role = e.target.value; restart(); });
 $('state').addEventListener('change', e => { st.state = e.target.value; render(); });

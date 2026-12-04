@@ -1,0 +1,227 @@
+# Variant B of the round pages, a proposed design (docs/plans/2026-12-04-flow-model.md, section 10): variant A, with
+# the pages that show the same thing merged. The format is round-pages.variant-a.toml's.
+#
+# Against variant A:
+# - Round info and the round form are one page, Round info: the settings as read, with Edit per group in place
+#   (and Save). Before distribution it is setup step 1, "Which files".
+# - Round files and Disqualified files are one page: Disqualified is a tab of Round files, with why each file was
+#   disqualified, the conflicts of interest, Disqualify and Requalify.
+# - Add juror, Reassign and Jurors per file are no pages: on Jurors each opens its preview in place, then its
+#   confirm button.
+# - Edit source and filters… and its preview stay two pages (the preview is a job with its own lists), opened from
+#   Round info's Files group only.
+# - The Rounds page has two more links per round given out, Jurors and Edit source and filters… (the maintainer,
+#   2026-12-04): the jury's and the files' changes start one click from the list.
+# The round menu has four pages: Round info, Statistics, Round files, Jurors.
+
+[meta]
+title = "Variant B: the same things merged"
+proposed = true
+note = "the plan's section 10"
+commit = "4e8bc6da"
+messages = "conf/messages.en"
+
+[roles]
+admin = "an admin of the round's contest (root the same)"
+organizer = "an organizer: sees the organisation info, changes nothing"
+
+[states]
+matching = "being set up, step 2: its files are being found"
+nofiles = "being set up, step 2: no file matched"
+unfinished = "being set up, step 2: a re-apply failed or was cancelled"
+ready = "being set up, step 3: files found, jurors next"
+open = "given out, open to jurors"
+stopped = "given out, stopped"
+
+[groups]
+setup = ["matching", "nofiles", "unfinished", "ready"]
+given = ["open", "stopped"]
+any = ["matching", "nofiles", "unfinished", "ready", "open", "stopped"]
+
+[entry]
+admin = "rounds"
+organizer = "stat"
+
+[next]
+matching = "files"
+nofiles = "files"
+unfinished = "info"
+ready = "jurors"
+skip = ["add"]
+
+[menu]
+items = [
+  { to = "info", label = "round.info", setup_label = "round.setup.step.1" },
+  { to = "stat", label = "statistics" },
+  { to = "files", label = "round.review", setup_label = "round.setup.step.2" },
+  { to = "jurors", label = "jurors", setup_label = "round.setup.step.3" },
+]
+
+# ------------------------------------------------------------------------------------------------ Rounds
+
+[screen.rounds]
+name = "rounds"
+route = "RoundController.rounds"
+filter = true
+nav = true
+roles = ["admin"]
+states = "any"
+controls = [
+  { id = "add-round", label = "add.round", to = "add", carries = "filter" },
+  { id = "round-info-link", label = "round.info", text = "Round info of round N", to = "info", carries = "filter" },
+  { id = "round-stat-link", label = "rounds.action.stat", to = "stat", carries = "filter" },
+  { id = "round-jurors-link", label = "jurors", text = "Jurors of round N", to = "jurors", carries = "filter", states = "given" },
+  { id = "round-source-link", label = "round.source.edit.link", to = "srcedit", carries = "origin+filter", states = "given" },
+  { id = "round-start-check-files", label = "round.next.files", to = "files", carries = "filter", states = ["matching", "nofiles"] },
+  { id = "round-start-jurors", label = "round.next.jurors", text = "Next: jurors", to = "jurors", carries = "filter", states = ["ready"] },
+  { id = "round-start-stop", label = "rounds.action.start", post = "RoundController.setRound", ok = "rounds", refused = "rounds", carries = "filter", states = "given", becomes = "toggle" },
+  { id = "flash-coi-round", label = "round.review", text = "Round files: disqualified", to = "files", carries = "filter", variant = "the Disqualified tab", if = "after a save that disqualified files" },
+  { id = "round-release-freeze", label = "round.freeze.release", post = "RoundJurorsController.releaseFreeze", ok = "rounds", refused = "rounds", carries = "filter", if = "root, a round left frozen" },
+]
+
+[screen.add]
+name = "add.round"
+route = "RoundController.editRound"
+filter = true
+origin = true
+default_back = "rounds"
+roles = ["admin"]
+states = "any"
+controls = [
+  { id = "round-form-save-find", label = "round.form.save.find", post = "RoundController.saveRound", ok = "files", refused = "add", carries = "filter", becomes = "matching" },
+  { id = "round-form-cancel", label = "cancel", generic = true, back = true },
+]
+
+# ------------------------------------------------------------------------------------------------ Round info (with the round form)
+
+[screen.info]
+name = "round.info"
+also = ["round.setup.step.1"]
+back_text = "Back to Round info"
+route = "RoundInfoController.page"
+filter = true
+roles = ["admin", "organizer"]
+states = "any"
+controls = [
+  { id = "round-info-edit", label = "edit", generic = true, self = true, roles = ["admin"], if = "per group: its fields open in place" },
+  { id = "round-form-reapply", after = "round-info-edit", label = "round.form.reapply", post = "RoundController.saveRound", ok = "files", refused = "info", carries = "filter", roles = ["admin"], states = "setup", becomes = "matching" },
+  { id = "round-form-save", after = "round-info-edit", label = "save", generic = true, post = "RoundController.saveRound", ok = "info", refused = "info", carries = "filter", roles = ["admin"], states = "given" },
+  { id = "round-info-files-source-edit", label = "round.source.edit.link", to = "srcedit", carries = "filter", roles = ["admin"], states = "given", if = "Files group" },
+  { id = "round-info-files-dq-link", label = "round.info.files.dq", text = "N disqualified", generic = true, to = "files", carries = "filter", if = "disqualified files" },
+  { id = "round-cache-start", label = "local.image.cache", generic = true, post = "ImageController.startRoundImageCache", ok = "info", refused = "info", carries = "filter", roles = ["admin"], states = "given" },
+  { id = "criteria-catalogue", label = "criteria.catalogue", to = "catalogue", tab = "new", carries = "", roles = ["admin"], states = "given" },
+  { id = "round-info-rounds", label = "round.links.round", generic = true, self = true, get = "RoundInfoController.page", if = "its previous rounds, on their Round info" },
+]
+
+# ------------------------------------------------------------------------------------------------ Statistics
+
+[screen.stat]
+name = "statistics"
+route = "RoundController.roundStat"
+filter = true
+nav = true
+roles = ["admin", "organizer"]
+states = "any"
+controls = [
+  { id = "round-juror-pause", label = "juror.pause.resume", post = "RoundController.setRoundUser", ok = "stat", refused = "stat", carries = "filter", roles = ["admin"], states = "given", if = "beside a juror's votes: the one change repeated here" },
+  { id = "round-links", label = "round.links.round", generic = true, self = true, get = "RoundController.roundStat", if = "the rounds it was created from, and those created from it: their statistics" },
+  { id = "round-authors-link", label = "authors.round.link", to = "authors", carries = "filter" },
+  { id = "round-deleted-files", label = "round.stat.deleted", text = "the count of files deleted on Commons", generic = true, to = "contestfiles", carries = "", if = "files deleted on Commons" },
+]
+
+# ------------------------------------------------------------------------------------------------ Round files (with Disqualified files)
+
+[screen.files]
+name = "round.review"
+also = ["round.setup.step.2", "round.next.files"]
+back_text = "Back to Round files"
+route = "RoundReviewController.review"
+filter = true
+roles = ["admin", "organizer"]
+states = "any"
+controls = [
+  { id = "round-review-next", label = "round.next.jurors", text = "Next: jurors", to = "jurors", carries = "filter", roles = ["admin"], states = ["ready"], accept = "the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3" },
+  { id = "round-review-source-change", label = "round.review.source.change.view", to = "preview", carries = "origin+filter", states = "given", if = "its source or filters were changed, or a change previewed" },
+  { id = "round-review-tab", label = "round.review.tab", text = "its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines)", generic = true, self = true, get = "RoundReviewController.review" },
+  { id = "coi-round-stop", label = "round.stop", post = "RoundController.setRound", ok = "files", refused = "files", carries = "filter", roles = ["admin"], states = ["open"], becomes = "stopped", if = "on the Disqualified tab: an open round is stopped before files are disqualified" },
+  { id = "coi-disqualify", label = "coi.disqualify", post = "RoundConflictsController.disqualify", ok = "files", refused = "files", carries = "filter", roles = ["admin"], states = ["matching", "nofiles", "unfinished", "ready", "stopped"], if = "on the Disqualified tab" },
+  { id = "coi-requalify", label = "coi.requalify", post = "RoundConflictsController.requalify", ok = "files", refused = "files", carries = "filter", roles = ["admin"], if = "on the Disqualified tab" },
+]
+
+# ------------------------------------------------------------------------------------------------ Jurors (with the jury changes)
+
+[screen.jurors]
+name = "jurors"
+also = ["round.setup.step.3", "round.next.jurors"]
+route = "RoundReviewController.jurors"
+filter = true
+roles = ["admin"]
+states = ["ready", "open", "stopped"]
+controls = [
+  { id = "round-jurors-form", label = "round.review.distribute", post = "RoundReviewController.distribute", ok = "stat", refused = "jurors", carries = "filter", states = ["ready"], becomes = "open" },
+  { id = "round-jurors-invite", label = "round.review.jurors.invite", to = "users", carries = "", states = ["ready"], if = "the contest has no jurors" },
+  { id = "criteria-catalogue", label = "criteria.catalogue", to = "catalogue", tab = "new", carries = "", states = ["ready"] },
+  { id = "round-juror-pause", label = "juror.pause.resume", post = "RoundController.setRoundUser", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },
+  { id = "round-juror-add-choose", label = "round.juror.add", generic = true, self = true, states = "given", if = "Add juror…, or a paused juror's Resume and give a fair share…: its preview opens in place" },
+  { id = "round-juror-add-form", after = "round-juror-add-choose", label = "round.juror.add.confirm", post = "RoundJurorsController.add", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },
+  { id = "round-juror-reassign-choose", label = "round.juror.reassign", generic = true, self = true, states = ["open"], if = "a juror with unrated files: its preview opens in place" },
+  { id = "round-juror-reassign-form", after = "round-juror-reassign-choose", label = "round.juror.reassign.confirm", post = "RoundJurorsController.reassign", ok = "jurors", refused = "jurors", carries = "filter", states = ["open"] },
+  { id = "round-quorum-choose", label = "round.quorum.change", generic = true, self = true, states = "given", if = "beside the jurors per file: its preview opens in place" },
+  { id = "round-quorum-form", after = "round-quorum-choose", label = "round.quorum.confirm", post = "RoundQuorumController.change", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },
+]
+
+# ------------------------------------------------------------------------------------------------ Edit source and filters…, its preview
+
+[screen.srcedit]
+name = "round.source.edit.link"
+route = "RoundSourcePreviewController.edit"
+filter = true
+origin = true
+default_back = "info"
+roles = ["admin"]
+states = "given"
+controls = [
+  { id = "round-source-preview-submit", label = "round.source.preview.submit", post = "RoundSourcePreviewController.preview", ok = "preview", refused = "srcedit", carries = "filter" },
+  { id = "round-source-edit-cancel", label = "cancel", generic = true, back = true },
+]
+
+[screen.preview]
+name = "round.source.preview.title"
+also = ["round.review.source.change.view"]
+back_text = "Back to the preview of a file change"
+route = "RoundSourcePreviewController.page"
+filter = true
+origin = true
+default_back = "info"
+roles = ["admin", "organizer"]
+states = "given"
+controls = [
+  { id = "round-source-preview-back-link", label = "back", generic = true, back = true },
+  { id = "round-source-preview-edit-again", label = "round.source.edit.link", to = "srcedit", carries = "filter", roles = ["admin"], if = "the preview is out of date or was refused", accept = "a loop inside one source change: its Cancel leaves the whole change, to Round info" },
+  { id = "round-source-preview-again", label = "round.source.preview.again", post = "RoundSourcePreviewController.preview", ok = "preview", refused = "preview", carries = "pass+filter", roles = ["admin"], if = "the preview is out of date" },
+  { id = "round-source-apply-submit", label = "round.source.apply.submit", post = "RoundSourcePreviewController.applyChange", ok = "preview", refused = "preview", carries = "pass+filter", roles = ["admin"] },
+  { id = "round-source-preview-tab", label = "round.source.preview.tab", text = "its tabs (added, removed, conflicts, a proposed list's lines)", generic = true, self = true, get = "RoundSourcePreviewController.page" },
+]
+
+# ------------------------------------------------------------------------------------------------ pages outside the round's own
+
+[screen.catalogue]
+name = "criteria.catalogue"
+route = "CriteriaController.list"
+external = true
+reference = true
+
+[screen.users]
+name = "users"
+route = "UserController.users"
+external = true
+
+[screen.authors]
+name = "authors.round.link"
+route = "AuthorsController.list"
+external = true
+
+[screen.contestfiles]
+name = "contest.files"
+route = "GalleryController.contestFiles"
+external = true

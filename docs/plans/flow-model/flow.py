@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """Pilot of the flow model plan (docs/plans/2026-12-04-flow-model.md): the round pages' flow as data.
 
-    python3 docs/plans/flow-model/flow.py check     # the model's rules, and the model against the views
-    python3 docs/plans/flow-model/flow.py render    # round-pages.md (diagrams, tables, findings) and the walker
+    python3 docs/plans/flow-model/flow.py check [--model FILE]    # the model's rules, and the model against the views
+    python3 docs/plans/flow-model/flow.py render [--model FILE]   # its report (diagrams, tables, findings) and walker
+    python3 docs/plans/flow-model/flow.py compare FILE [FILE ...] # models side by side: pages, controls, clicks
     python3 docs/plans/flow-model/flow.py extract [VIEW ...] [--redirects]   # the views' links and forms, as built
 
 The model is round-pages.toml (Python 3.11's tomllib). The views are read as text, not parsed: `extract` finds
 every `routes.Controller.method` of a template, what it is part of (a link, a form), and whether its URL is wrapped
 to carry the origin or the Rounds page's filter. Standard library only; run from the repository's root.
-The walker (a page to click through the model) is written to target/flow-model/walker.html, which git ignores.
+A model with `proposed = true` in its `[meta]` is a design, not the pages as built: it is not compared with the
+views. The walker (a page to click through a model) is written to target/flow-model/, which git ignores.
 """
 import html
 import json
@@ -23,9 +25,8 @@ ROOT = HERE.parent.parent.parent
 VIEWS = ROOT / "app" / "views"
 CONTROLLERS = ROOT / "app" / "controllers"
 MODEL = HERE / "round-pages.toml"
-REPORT = HERE / "round-pages.md"
 WALKER_TEMPLATE = HERE / "walker.template.html"
-WALKER = ROOT / "target" / "flow-model" / "walker.html"
+WALKER_DIR = ROOT / "target" / "flow-model"
 
 ROUTE = re.compile(r"routes\.(\w+)\.(\w+)")
 CARRIES_BOTH = re.compile(r"RoundOrigin\.link\(|\bonward\(|\bfrom[A-Z]\w*\(|\b(back|origin)\.addTo\(")
@@ -128,7 +129,9 @@ def cmd_extract(args):
 
 class Model:
     def __init__(self, path=MODEL):
-        self.raw = tomllib.loads(path.read_text(encoding="utf-8"))
+        self.path = Path(path).resolve()
+        self.raw = tomllib.loads(self.path.read_text(encoding="utf-8"))
+        self.proposed = bool(self.raw["meta"].get("proposed"))
         self.groups = self.raw["groups"]
         self.states = list(self.raw["states"])
         self.roles = list(self.raw["roles"])
@@ -154,6 +157,39 @@ class Model:
             s["controls"] = controls
             s["title"] = s.get("title") or self.text(s["name"])
             self.screens[sid] = s
+        self._menu()
+
+    def _menu(self):
+        """The round menu (`[menu]`): the same links on each of its pages, to the others. A link's words while the
+        round is being set up may be its step's (`setup_label`)."""
+        menu = self.raw.get("menu")
+        if not menu:
+            return
+        setup, items = self.expand("setup"), menu["items"]
+        for sid in [i["to"] for i in items]:
+            page, made = self.screens[sid], []
+            for item in items:
+                target = self.screens[item["to"]]
+                if item["to"] == sid:
+                    continue
+                roles = [r for r in page["roles"] if r in target["roles"]]
+                states = [st for st in page["states"] if st in target["states"]]
+                labels = {item["label"]: [st for st in states if st not in setup or "setup_label" not in item]}
+                if "setup_label" in item:
+                    labels[item["setup_label"]] = [st for st in states if st in setup]
+                for label, sts in labels.items():
+                    if roles and sts:
+                        made.append({"id": "menu-" + item["to"], "label": label, "to": item["to"], "on": sid, "menu": True,
+                                     "kind": "link", "roles": roles, "states": sts, "view": "round/menu",
+                                     "carries": item.get("carries", "filter" if target.get("filter") else ""),
+                                     "text": self.text(label)})
+            for b in menu.get("buttons", []):  # the shared header's buttons: back on the page they were pressed on
+                roles = [r for r in b.get("roles", self.roles) if r in page["roles"]]
+                states = [st for st in self.expand(b.get("states", "any")) if st in page["states"]]
+                if roles and states:
+                    made.append(dict(b, on=sid, menu=True, kind="post", ok=sid, refused=sid, roles=roles, states=states,
+                                     view="round/menu", carries=b.get("carries", "filter"), text=self.text(b["label"])))
+            page["controls"] = made + page["controls"]
 
     def expand(self, states):
         names = [states] if isinstance(states, str) else states
@@ -231,8 +267,10 @@ RULES = {
 def check_model(m):
     out = []
 
-    def add(rule, screen, text, control=None):
-        out.append({"rule": rule, "screen": screen, "control": control and control["id"], "text": text})
+    def add(rule, screen, text, control=None, among=()):
+        accepted = next((c["accept"] for c in list(among) + [control] if c and c.get("accept")), None)
+        out.append({"rule": rule, "screen": screen, "control": control and control["id"], "text": text,
+                    "accepted": accepted})
 
     name = lambda sid: m.screens[sid]["title"]
     links = [c for c in m.controls() if c["kind"] == "link"]
@@ -249,8 +287,9 @@ def check_model(m):
         add("N1", c["on"], f'"{c["text"]}" opens "{target["title"]}"', c)
     # N2
     for s in m.screens.values():
-        if "back_key" in s and plain(s["title"]) not in plain(m.text(s["back_key"])):
-            add("N2", s["id"], f'the way back to "{s["title"]}" is named "{m.text(s["back_key"])}"')
+        back = s.get("back_text") or ("back_key" in s and m.text(s["back_key"]))
+        if back and plain(m.text(s["name"])) not in plain(back):
+            add("N2", s["id"], f'the way back to "{s["title"]}" is named "{back}"')
     # N3
     uses = defaultdict(lambda: defaultdict(list))
     for c in m.controls():
@@ -329,7 +368,7 @@ def check_model(m):
                     most = seen if len(seen) > len(most) else most
             if most:
                 add("D1", s["id"], f'{len(most)} links to "{name(target)}": ' + ", ".join(f'"{c["text"]}"' for c in most) +
-                    ("" if set(states) == set(s["states"]) else f' (while the round is {", ".join(states)})'), most[0])
+                    ("" if set(states) == set(s["states"]) else f' (while the round is {", ".join(states)})'), most[0], most)
     # A1
     for c in links:
         b = m.screens[c["to"]]
@@ -443,20 +482,113 @@ def check_views(m):
     return out
 
 
+def model_arg(args):
+    return Model(Path(args[args.index("--model") + 1])) if "--model" in args else Model()
+
+
+def findings_of(m):
+    """The findings, and those the model accepts with a reason."""
+    found = check_model(m) + ([] if m.proposed else check_views(m))
+    return [f for f in found if not f.get("accepted")], [f for f in found if f.get("accepted")]
+
+
 def cmd_check(args):
-    m = Model()
-    findings = check_model(m) + check_views(m)
+    m = model_arg(args)
+    findings, accepted = findings_of(m)
     by_rule = defaultdict(list)
     for f in findings:
         by_rule[f["rule"]].append(f)
     for rule, title in RULES.items():
+        if m.proposed and rule.startswith("V"):
+            continue
         fs = by_rule.get(rule, [])
         print(f"{rule} {title}: {'ok' if not fs else str(len(fs))}")
         for f in fs:
             print(f"     {m.screens[f['screen']]['title'] if f['screen'] in m.screens else f['screen']}: {f['text']}")
-    total = len(findings)
-    print(f"\n{len(m.screens)} pages, {sum(1 for _ in m.controls())} controls, {total} findings")
-    return 1 if total and "--strict" in args else 0
+    for f in accepted:
+        print(f"accepted {f['rule']} {m.screens[f['screen']]['title']}: {f['text']} ({f['accepted']})")
+    s = stats(m)
+    print(f"\n{s['pages']} pages, {s['views']} views, {s['controls']} controls, {len(findings)} findings, {len(accepted)} accepted")
+    return 1 if findings and "--strict" in args else 0
+
+
+# ----------------------------------------------------------------------------------------------- compare
+
+TASKS = [  # a task, the round's state, the button that does it (its id, the same in every model)
+    ("Distribute a round to its jurors", "ready", "round-jurors-form"),
+    ("Change a running round's settings", "open", "round-form-save"),
+    ("Pause or resume a juror", "open", "round-juror-pause"),
+    ("Add a juror", "open", "round-juror-add-form"),
+    ("Reassign a juror's files", "open", "round-juror-reassign-form"),
+    ("Change the jurors per file", "open", "round-quorum-form"),
+    ("Change the source or filters", "open", "round-source-apply-submit"),
+    ("Disqualify files", "stopped", "coi-disqualify"),
+]
+
+
+def clicks(m, state, button, role="admin"):
+    """The fewest clicks from the role's first page to the button, the button's included. A button with `after`
+    needs one more click on its page first (Edit, Preview the change)."""
+    start = m.raw["entry"][role]
+    seen, todo, best = {start: 0}, [start], None
+    while todo:
+        sid = todo.pop(0)
+        for c in m.screens[sid]["controls"]:
+            if not m.visible(c, role, state):
+                continue
+            cost = seen[sid] + 1 + (1 if c.get("after") else 0)
+            if c["kind"] == "post" and c["id"] == button:
+                best = min(best or 99, cost)
+            target = c.get("to") if c["kind"] == "link" else c.get("ok") if c["kind"] == "post" else None
+            if target and target != "origin" and target not in seen and m.available(target, role, state):
+                seen[target] = cost
+                todo.append(target)
+    return best
+
+
+def stats(m):
+    real = [s for s in m.screens.values() if not s.get("external")]
+    own = [c for s in real for c in s["controls"] if not c.get("menu")]
+    menu = len(m.raw.get("menu", {}).get("items", [])) + len(m.raw.get("menu", {}).get("buttons", []))
+    shown = []
+    for s in real:
+        most = max((len({c["id"] for c in s["controls"] if m.visible(c, "admin", st)})
+                    for st in m.states), default=0)
+        shown.append(most)
+    findings, accepted = findings_of(m)
+    return {
+        "pages": len({s.get("page", s["id"]) for s in real}), "views": len(real), "controls": len(own) + menu, "menu": menu,
+        "links": sum(c["kind"] == "link" for c in own) + menu, "buttons": sum(c["kind"] == "post" for c in own),
+        "actions": len({c["post"] for c in own if c["kind"] == "post"}),
+        "origin": sum("origin" in c["carries"] or "pass" in c["carries"] for c in own),
+        "origin_pages": sum(bool(s.get("origin")) for s in real),
+        "busiest": max(shown), "busiest_page": real[shown.index(max(shown))]["title"],
+        "findings": len(findings), "accepted": len(accepted),
+        "clicks": {name: clicks(m, state, button) for name, state, button in TASKS},
+    }
+
+
+def compare_table(models):
+    rows = [("Pages", "pages"), ("Views (a page's tabs counted each)", "views"),
+            ("Controls (a round menu's links counted once)", "controls"), ("of them links", "links"),
+            ("of them buttons", "buttons"), ("Different actions behind the buttons", "actions"),
+            ("Pages with a Back to the page that opened them", "origin_pages"),
+            ("Links that must carry the way back", "origin"),
+            ("Most controls an admin sees on one page", "busiest"), ("Findings", "findings"),
+            ("Findings accepted with a reason", "accepted")]
+    all_stats = [stats(m) for m in models]
+    out = ["| | " + " | ".join(m.raw["meta"]["title"] for m in models) + " |", "|---|" + "---|" * len(models)]
+    for title, key in rows:
+        cells = [str(s[key]) + (f' ({s["busiest_page"]})' if key == "busiest" else "") for s in all_stats]
+        out.append(f"| {title} | " + " | ".join(cells) + " |")
+    out.append("| **Clicks from Rounds to the button, with it** | " + " | ".join("" for _ in models) + " |")
+    for name, _, _ in TASKS:
+        out.append(f"| {name} | " + " | ".join(str(s["clicks"][name] or "–") for s in all_stats) + " |")
+    return out
+
+
+def cmd_compare(args):
+    print("\n".join(compare_table([Model(Path(a)) for a in args])))
 
 
 # ----------------------------------------------------------------------------------------------- render
@@ -521,17 +653,20 @@ CARRIES = {"": "", "all": "", "filter": "filter", "origin+filter": "this page as
 
 
 def cmd_render(args):
-    m = Model()
-    findings = check_model(m) + check_views(m)
+    m = model_arg(args)
+    findings, accepted = findings_of(m)
+    st, name = stats(m), m.path.name
+    about = (f"a proposed design, {m.raw['meta'].get('note', '')}" if m.proposed
+             else f"the pages as read on master at `{m.raw['meta']['commit']}`")
     md = [
-        "# Round pages: the flow as built",
+        f"# {m.raw['meta']['title']}: the flow " + ("as proposed" if m.proposed else "as built"),
         "",
-        f"Generated by `flow.py render` from [round-pages.toml](round-pages.toml) (the pages as read on master at "
-        f"`{m.raw['meta']['commit']}`); do not edit. The plan is "
+        f"Generated by `flow.py render` from [{name}]({name}) ({about}); do not edit. The plan is "
         "[the flow model plan](../2026-12-04-flow-model.md).",
         "",
-        f"{len([s for s in m.screens.values() if not s.get('external')])} pages, {sum(1 for _ in m.controls())} controls, "
-        f"{len(findings)} findings.",
+        f"{st['pages']} pages" + (f" ({st['views']} views)" if st["views"] != st["pages"] else "") +
+        f", {st['controls']} controls, {len(findings)} findings" +
+        (f", {len(accepted)} accepted with a reason." if accepted else "."),
         "",
         "## Diagrams",
         "",
@@ -547,6 +682,8 @@ def cmd_render(args):
     for f in findings:
         by_rule[f["rule"]].append(f)
     for rule, title in RULES.items():
+        if m.proposed and rule.startswith("V"):
+            continue
         fs = by_rule.get(rule, [])
         md.append(f"**{rule} {title}:** " + ("holds." if not fs else str(len(fs))))
         md.append("")
@@ -555,6 +692,16 @@ def cmd_render(args):
             md.append(f"- {screen}: {f['text']}")
         if fs:
             md.append("")
+    if accepted:
+        md += ["**Accepted, each with its reason:**", ""]
+        md += [f"- {f['rule']} {m.screens[f['screen']]['title']}: {f['text']} *{f['accepted']}*" for f in accepted] + [""]
+    menu = m.raw.get("menu")
+    if menu:
+        md += ["## The round menu", "", "The same links on each of these pages, to the others (in brackets, a link's words "
+               "while the round is being set up):", ""]
+        md += [f"- {m.text(i['label'])}" + (f" ({m.text(i['setup_label'])})" if "setup_label" in i else "") for i in menu["items"]]
+        md += [f"- the button {m.text(b['label'])}" for b in menu.get("buttons", [])]
+        md.append("")
     md += ["## Pages", ""]
     for s in m.screens.values():
         if s.get("external"):
@@ -565,30 +712,36 @@ def cmd_render(args):
         md += [f"### {s['title']} (`{s['id']}`)", "", "; ".join(facts) + ".", "",
                "| Control | Does | Carries | When |", "|---|---|---|---|"]
         for c in s["controls"]:
-            md.append(f'| {c["text"]} | {does(m, c)} | {CARRIES.get(c["carries"], c["carries"])} | {when(m, c, s)} |')
+            if not c.get("menu"):
+                md.append(f'| {c["text"]} | {does(m, c)} | {CARRIES.get(c["carries"], c["carries"])} | {when(m, c, s)} |')
+        if any(c.get("menu") for c in s["controls"]):
+            md.append("| *the round menu* | → the round's other pages | filter | |")
         md.append("")
-    REPORT.write_text("\n".join(md), encoding="utf-8")
-    print(f"wrote {REPORT.relative_to(ROOT)}")
+    report = m.path.with_suffix(".md")
+    report.write_text("\n".join(md), encoding="utf-8")
+    print(f"wrote {report.relative_to(ROOT)}")
 
     data = {
         "meta": m.raw["meta"], "roles": m.raw["roles"], "states": m.raw["states"], "entry": m.raw["entry"],
-        "rules": RULES, "findings": findings,
+        "rules": {k: v for k, v in RULES.items() if not (m.proposed and k.startswith("V"))}, "findings": findings,
+        "proposed": m.proposed,
         "screens": {sid: {k: s.get(k) for k in ("id", "title", "roles", "states", "filter", "origin", "nav", "external",
                                                  "default_back", "default_back_organizer")} |
                     {"controls": [{k: c.get(k) for k in ("id", "text", "kind", "to", "ok", "refused", "carries", "tab",
-                                                         "roles", "states", "if", "becomes", "generic")}
+                                                         "roles", "states", "if", "becomes", "generic", "menu")}
                                   for c in s["controls"]]}
                     for sid, s in m.screens.items()},
     }
     page = WALKER_TEMPLATE.read_text(encoding="utf-8").replace(
         "/*MODEL*/null", json.dumps(data, ensure_ascii=False).replace("</", "<\\/"))
-    WALKER.parent.mkdir(parents=True, exist_ok=True)
-    WALKER.write_text(page, encoding="utf-8")
-    print(f"wrote {WALKER.relative_to(ROOT)}")
+    walker = WALKER_DIR / ("walker.html" if m.path == MODEL else m.path.stem + ".html")
+    walker.parent.mkdir(parents=True, exist_ok=True)
+    walker.write_text(page, encoding="utf-8")
+    print(f"wrote {walker.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":
-    commands = {"extract": cmd_extract, "check": cmd_check, "render": cmd_render}
+    commands = {"extract": cmd_extract, "check": cmd_check, "render": cmd_render, "compare": cmd_compare}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     sys.exit(commands[sys.argv[1]](sys.argv[2:]) or 0)
