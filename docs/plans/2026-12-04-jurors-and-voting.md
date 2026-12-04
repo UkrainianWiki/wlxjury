@@ -3,7 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** part 1 built (2026-12-04, "As built: part 1" below), in review; parts 2 and 3 not started. The
+**Status:** part 1 built (2026-12-04, "As built: part 1" below), in review; part 2 built (2026-12-05, "As built:
+part 2" below, with the texts' draft of the Review Focus's item 2), in review; part 3 not started. The
 maintainer saw the plan and its four questions with their recommendations and said to continue; none was changed,
 so the plan is built as written, and "Questions for the maintainer" stays open for a later change of mind.
 
@@ -428,6 +429,97 @@ wave:
 - Elsewhere: `docs/performance/data/large-view-timing/scripts/scenarios.json` still has the removed table fragment
   as a scenario; a page opened before the deploy that posts Pause with `from=form` lands on the round form without
   its warning, which the form no longer shows.
+
+---
+
+## As built: part 2
+
+- **The texts keep what was typed** (task 4a, the Review Focus's item 2): the texts' form of the page uses the round
+  form's draft script (`round-form-draft.js`, no second script) under a key of its own (`RoundFormDraft.textsKey`,
+  a UUID of the account, the contest and the round), given only where `RoundActions` offers `round-texts-save`. Typed
+  text is kept in the tab's `sessionStorage`, the browser asks before the page is left, the text comes back with the
+  round form's notice and **Reset form**, and a save that succeeded clears it (the receipt on the next page). The
+  form has `autocomplete="off"`, as the round form has.
+- **The jury's changes in place** (task 5): **Add juror…** under the jurors' table, a paused juror's **Resume and
+  give a fair share…** and a juror's **Reassign files…** in the table, and the jurors per file's **Change…** in its
+  section are GET forms or links of the page with the choice (`?add=`, `?reassign=`, `?perFile=`, and the old pages'
+  ticks). The section then shows the services' preview (unchanged), the confirm (a POST, only where `RoundActions`
+  offers the change) and **Cancel** (the page without the choice). The POSTs keep their addresses, builders and checks
+  and land on the page at the section; a refusal (`JuryChanged`, a busy round, a change half applied, the quorum's
+  stale outcome, a form error) answers 409 or 400 with the section's preview again, or its reason where
+  `RoundActions` now refuses the change, and the notice in focus. The three old GETs redirect to the page with the
+  choice. A refused add or jurors per file shows its reason in its place, also on a held round.
+- **The sentence after a change**: a change done at once that moved files ends "Each juror's share changed. Check the
+  directions and the deadline below." (`round.jurors.shares.changed`); a queued one ends "Each juror's share will
+  change. Check the directions and the deadline below." (`round.jurors.shares.will.change`).
+- **Statistics as a page to read** (task 6): the statistics lost **Add juror…**, the jurors per file's **Change…**
+  (and an admin juror's reason in its place), **Resume and give a fair share…** and **Reassign files…**; they keep
+  the jurors per file as text, each juror's Pause or Resume and the one link **Jurors and voting**. The jurors' table
+  (`roundStatTable`) is one template on the two pages: the page passes `here` (its origin, for Pause/Resume's way
+  back) and the jury's changes (`jurorsAdd`, `jurorsReassign`, Hidden by default), which the statistics never pass.
+  The statistics' Pause/Resume follows `flow.RoundActions` as the page's does: the controller asks for the one action
+  (`RoundJurorsPage.availability`; Hidden for anyone but the round's admins and root, whose facts are then not read),
+  and the table shows the buttons, the reason once above it, or each juror's state. The POST keeps its own checks.
+- **Guide, stories, screenshots** (task 6): `docs/user/round-jurors.md` says the jury changes on the page only, how a
+  change is previewed, confirmed and cancelled, the sentence after it, a refusal, the old addresses and the typed
+  text kept in the tab; `statistics.md` and `round-create.md` say the statistics only read; story A-04 is the page's
+  (its browser tests go through the page, the statistics checked for none of the changes); the screenshots' spec
+  checks the jurors per file's form in `admin-jurors-page-share` and no **Change…** on the organizer's statistics.
+
+**Decided while building.**
+
+- The texts' draft is kept when the page is left after the browser's question (`data-round-draft-keep`), unlike the
+  round form's, which drops it (the maintainer, 2026-12-02): Pause/Resume and every preview leave the page and come
+  back to it, and the text must survive them (task 4a).
+- The add's and the reassign's previews have anchors of their own (`#round-jurors-add`, `#round-jurors-reassign`);
+  a reassign confirmed or cancelled lands on the jurors' table (`#round-jurors-jurors`), since its block is gone then.
+- Where `RoundActions` hides the reassign (nothing unrated, too few jurors to take the files), `?reassign=` still
+  shows that juror's preview with its reason and no confirm, as the old page did.
+- The confirm forms keep the Rounds page's filter; the origins went (`from`), since every change lands on the page.
+- The reminder after a queued change is added on the assumption that a queued change moves files.
+- A refused confirm's notice has `tabindex="-1" autofocus`: the browser takes it into view and focus with no script.
+- The statistics' table tells the pages apart by parameters, not by a copy: `here` and the jury's changes, which
+  default to Hidden. The statistics' `quorumChange` (the controller's read of `RoundQuorumController.mayPreview`
+  for that page) went with **Change…**.
+- `RoundJurorsPage.availability` is the statistics' one call into `RoundActions`; `offered` (the texts' save) is
+  now `availability == Offered`.
+- No message key was added, changed or removed in task 6: the keys the statistics' links used are the page's too.
+
+**The model's findings.** After part 1: 49. Task 5 removed the add, reassign and jurors per file pages (11 rows) and
+their F1, O1 and R1 (among them the add page that worked for a round in review with no link to it), and brought one
+D1 and three N1 on Statistics (its links of the jury's changes then opened "Jurors and voting"): 50. Task 6 took those
+links off (D1 and three N1 gone) and made Statistics' Pause/Resume follow `RoundActions` (its O1, Pause/Resume shown
+while a job holds the round, gone): 45. None came. Compare: controls 126 → 122, links 87 → 83.
+
+**Not done in part 2.**
+
+- The browser tests and the guide's screenshots run on CI only; the guide's images made again by its manual run.
+  `admin-jurors-page-share` changes (the section's list and button); no shot shows the add's or the reassign's
+  preview.
+- The rest of part 1's "Not done" stands, except the unsaved text (task 4a), the held round's reasons (now in place
+  of **Add juror…** and **Change…**) and the jurors per file page open to an organizer (its address now leads to the
+  page, which refuses them).
+
+**Open points for the maintainer.**
+
+- The texts' draft is kept after the browser's "Leave" question, unlike the round form's (the round form's decision
+  of 2026-12-02): to confirm. Text typed and left on purpose comes back when the page is opened again in the tab,
+  with the notice and **Reset form**.
+- The wording after a queued change ("Each juror's share will change. Check the directions and the deadline below.")
+  is the builders', not the maintainer's.
+- An organizer's view of a jurors per file change is gone (the plan's question 1, taken as recommended): an
+  organizer sees the number on the statistics, as text; the figures of a change are on the page, which is the
+  round's admins'.
+- The old `GET …/quorum` answers 404, not a redirect, to one who administers the open round and judges it (as the
+  old page did, with its logged denial); the page shows them the reason.
+- Every plain view of the page reads the jury (the add's select) and a full jurors-per-file preview (to size the
+  number's select) where those changes are offered: a cost on each open of the page of a large round.
+- `RoundReviewController` holds the page's shared renderer (`jurorsPage`, `jurorsView`, used by the GET and by the
+  three POSTs' refusals) and has grown (784 lines); a controller of the page's own is a candidate for step 3.
+- The statistics read about twenty queries more for an admin (`RoundActionFacts.read`, for Pause/Resume); an
+  organizer's view reads none of them.
+- The statistics' table still calls DAOs while rendering (part 1's "templates run no queries" debt), now on both
+  pages.
 
 ---
 
