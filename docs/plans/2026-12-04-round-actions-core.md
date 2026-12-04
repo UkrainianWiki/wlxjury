@@ -442,8 +442,7 @@ found. The tables under "The families and the table" are the plan's; this sectio
   | Pause/Resume | Statistics; the round form's Jurors panel | held by a job of its own | `round.juror.busy` |
 
   The conflicts page says the reason above its forms and leaves them live. Only these two templates were read for
-  it; the other buttons' rows are still where the action would be done, until part B's task 8 opens every page
-  with a round of every phase and corrects the rows to what it finds.
+  it in part A; part B's task 8 opened the pages with a round of every phase and found two more (below).
 - **Sixteen actions.** A new round's "Save and find matching files" acts on no round and has no phase
   (`RoundActions.withoutRound`). A model's other buttons of an action (its Stop on Disqualified files, "Preview
   again", design D's Save on "Jurors and voting") are held by O1 only (`RoundActions.buttons`).
@@ -487,6 +486,68 @@ distribution). The round form is the setup's form for the first and shows no loc
 says which (the favourable default: in review, as a round set up in steps is).
 
 **Known gaps:** an abandonable change in a held round is a reading of the application's code.
+
+## As built: part B
+
+- **A round's phase** (`controllers.RoundPhases`): `RoundStartBlock.of` for a round being created, then the job of
+  its own that holds it (`RoundJobHold`), then left frozen (`RoundFreezes.leftFrozen`), then frozen otherwise (for
+  another round's job), then open or stopped. A round of a status nothing writes yet, or both open and being
+  created, has a phase too (stopped; its creation's rule).
+- **A user's viewer** (`controllers.RoundViewers`): root; one who administers the round
+  (`Secured.administersRound`); one who sees its organizer info (`User.canViewOrgInfo`); an active jury member of
+  its contest who judges it; else nobody. Each read as the user in the round's own contest (`Secured.inContest`).
+  Nobody: an admin, an organizer or a juror of another contest; a member whose membership is inactive; a juror of
+  the contest who does not judge the round; the members of a retired contest. The same answer whatever contest
+  the session is in (`RoundViewersSpec`).
+- **The facts** (`controllers.RoundActionFacts`): each from the function the pages use. Two notes: a round from
+  before its jurors' rows still "has jurors" (those with votes in it), as the round form counts them; "has votes"
+  is a row of `vote` or `vote_aside`, which a round given out always has. A guard spec lists every reader of
+  `Secured.realAdminOf`; the adapter is listed there as one more, with its reason.
+- **The fixtures** (`RoundPhaseFixtures`): `phaseContest()` and `roundIn(contest, phase)` for the fourteen
+  phases. A held round is as a job's first step leaves it: frozen, and listed in the job's state (without that the
+  application sees it as left frozen too).
+- **Parity** (`RoundActionsParitySpec`): for a round of every phase and five accounts (root, an admin, an admin
+  who judges the round, an organizer, a juror), thirteen examples compare `RoundActions` with the application: the
+  add and reassign pages' previews, the jurors per file's offer and preview, the source edit's state and a job on
+  the key, `RoundNextStep`, `RoundStartBlock`, `mayFindFilesAgain`, the jurors' table and `setJurorActive`, the
+  conflicts' gate under the round's lock, the round form's `reapplyable` and `settingUp`, `leftFrozen`, and the
+  refusals' keys against the application's constants. After part A's review fixes it found nothing more in
+  `RoundActions`; its failures were two faults of the fixtures.
+- **Today's model against the pages** (`RoundActionsPagesSpec`, in place of task 8's hand-written list): the
+  pages are opened for a round of every phase as root, an admin, an organizer and a juror, and a page shows a
+  button's form exactly where the model's row lists it. So the list of "the page shows a button that would be
+  refused" is the model's O1 findings, in its report and its expected file, and stays right as pages change. It
+  corrected two rows, which added two findings and one of R1:
+
+  | Button | Page | Shown where it would not be done | What happens |
+  |---|---|---|---|
+  | Preview the change | Edit source and filters | held by a job of its own | the POST says `round.source.preview.busy` |
+  | Add | Add juror | held in review, no job | it adds the juror to the review's jurors; no page links it there (R1) |
+
+  With part A's ten, today's pages have 52 findings: the pilot's 39, twelve O1 and this R1.
+- **Not opened by the spec,** their rows read from the templates: the conflicts page's Disqualify and Requalify
+  (they need files with a conflict of interest); a preview's "Preview again" and "Apply the change" (they need a
+  preview); the round form's Pause/Resume (its Jurors panel is the statistics' table, loaded by script); root's
+  "Abandon the change" (a failed job's row).
+- **Still a reading, held by no spec:** the facts no fixture has (a list round whose creation's fill failed; a
+  retired contest's refusals; a round with no jurors' rows) are examples of the module's spec only, and of
+  `RoundViewersSpec` for the reading of the fact; `matching` as a creation's first fill (part A's known gap).
+- **The review of part B** (one fresh reviewer, read against the application) found no critical issue and five
+  important ones, all in the tests, fixed in one pass: a series admin's case for the viewer (they are an admin
+  here only for the user as an action that opts in to derived roles sees them, which the adapters' descriptions
+  now say); a juror of the round whose membership stopped being a juror's, and a paused one; the pause compared
+  with the application's `setJurorActive`, not restated; both big specs fail when they compare nothing; the round
+  "being given out" made as the review's Distribute leaves it (in review, with its jurors), which showed the
+  image cache's rule wrong for it (part A, "After part B's review"). Smaller points not acted on: the facts
+  adapter's cost for a list of rounds (a batch form before the Rounds row); its `session` reaches only some of its
+  reads; the phase adapter gives the start block the round's latest job of any kind, as `RoundStartBlock.of(round)`
+  does, where the Rounds page gives it the latest distribution job (they differ only for a round being created
+  with a newer job of another kind on its key, refused today); no spec checks that every key `RoundActions` can
+  refuse with is a message; the add page's finding says "nothing to do" where the POST does add the juror; some
+  comparisons of the parity spec restate a private rule of the application (the conflicts' outcome to its message,
+  the form's "setting up", the apply's linked round).
+- **Not done here:** the phase list was to be checked against the maintainer's local copy of production before
+  this merges (which states rounds really are in); that is the maintainer's to run.
 
 ## What this plan leaves to later steps
 

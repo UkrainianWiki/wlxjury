@@ -1,0 +1,218 @@
+package controllers
+
+import db.scalikejdbc._
+import flow.Availability.{Hidden, Offered, Refused}
+import flow.{Availability, Phase, RoundActions, RoundFacts, Viewer}
+import org.specs2.mutable.Specification
+import org.specs2.specification.{BeforeAll, BeforeEach}
+import scalikejdbc._
+import services.distribution._
+import services.jobs.JobJdbc
+import services.{RoundLineage, RoundService, TestRoundServices}
+
+/** `flow.RoundActions` against the functions of the application that decide each action today
+  * (docs/plans/2026-12-04-round-actions-core.md, task 7): for a round of every phase and an account of every kind,
+  * the module's answer (from the round's phase, the account's viewer and the facts, as the adapters read them) is
+  * the application's. A difference names the phase, the account and both answers.
+  */
+class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFixtures with BeforeAll with BeforeEach {
+
+  sequential
+
+  override def beforeAll(): Unit = SharedTestDb.init()
+  override protected def before: Any = SharedTestDb.truncateAll()
+
+  private val rebalance = new RoundRebalanceService(TestRoundServices.inlineScheduler())
+  private val OwnVotes  = "round.own.votes.changes"
+
+  private final case class Case(phase: Phase, account: String, session: User, round: Round, c: PhaseContest, candidate: User,
+      viewer: Option[Viewer], facts: RoundFacts, answers: Map[String, Availability]) {
+    def administers: Boolean = Secured.administersRound(session, round)
+    def keyActive: Boolean   = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined
+    def distribution = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(round.getId)).get(round.getId)
+  }
+
+  /** A contest with a round of every phase, each seen by each account. */
+  private def cases(): Seq[Case] = {
+    val c = phaseContest()
+    // a juror of the contest in none of its rounds: the one to add
+    val candidate = User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+    val accounts = Seq("root" -> c.root, "admin" -> c.admin, "admin who judges it" -> c.adminJuror, "organizer" -> c.organizer,
+      "juror" -> c.jurors.head)
+    for (phase <- Phase.all; round = roundIn(c, phase); (account, user) <- accounts) yield {
+      val session = sessionOf(user, c.id)
+      val viewer  = RoundViewers.of(session, round)
+      val facts   = RoundActionFacts.read(session, round)
+      val answers = viewer.fold(RoundActions.all.map(_ -> (Hidden: Availability)).toMap)(RoundActions.of(RoundPhases.read(round), _, facts))
+      Case(phase, account, session, round, c, candidate, viewer, facts, answers)
+    }
+  }
+
+  /** Where the module's answer for `action` is not `application`'s, over `of` (default: a contest made now). An
+    * action the application offers in no case is a difference too: the comparison would hold for a spec that set
+    * nothing up.
+    */
+  private def differences(action: String, of: Seq[Case] = cases())(application: Case => Availability): Seq[String] = {
+    val said = of.map(c => c -> application(c))
+    said.collect { case (c, a) if c.answers(action) != a =>
+      s"${c.phase.id}, ${c.account}: $action is ${c.answers(action)}, the application says $a"
+    } ++ Option.when(!said.exists(_._2 == Offered))(s"$action: the application offers it in no case")
+  }
+
+  /** For those who administer the round; hidden from the others. */
+  private def acting(c: Case)(answer: => Availability): Availability = if (c.administers) answer else Hidden
+
+  "RoundActions" should {
+    "agree with the fixtures on each round's phase" in {
+      cases().filter(_.account == "admin").map(c => RoundPhases.read(c.round)) must_== Phase.all
+    }
+
+    "compare for the viewers meant: each account's in every phase, a juror's where the round has its jurors" in {
+      val all = cases()
+      def viewers(account: String) = all.filter(_.account == account).map(_.viewer).distinct
+      Seq("root", "admin", "admin who judges it", "organizer").map(viewers) must_==
+        Seq(Seq(Some(Viewer.Root)), Seq(Some(Viewer.Admin)), Seq(Some(Viewer.Admin)), Seq(Some(Viewer.Organizer)))
+      all.filter(c => c.account == "juror" && c.viewer.contains(Viewer.Juror)).map(_.phase).toSet must_==
+        Phase.givenOut ++ Phase.held + Phase.Distributing
+      all.filter(c => c.account == "admin who judges it" && c.facts.ownVotesOnly).map(_.phase).toSet must_==
+        Set[Phase](Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
+    }
+
+    "say of adding a juror what its page says (RoundRebalanceService.preview) and its link (addOffered)" in {
+      differences("round-juror-add-form") { c =>
+        acting(c) {
+          rebalance.preview(c.round, c.candidate.getId).refusal.map(e => Refused(e.key): Availability)
+            .getOrElse(if (RoundRebalanceHandler.addOffered(c.round)) Offered else Hidden)
+        }
+      } must beEmpty
+    }
+
+    "say of a reassign what its page says (reassignPreview) and its link (reassignableJurors)" in {
+      differences("round-juror-reassign-form") { c =>
+        acting(c) {
+          rebalance.reassignPreview(c.round, c.c.jurors.head.getId).refusal.map(e => Refused(e.key): Availability)
+            .getOrElse(if (RoundReassign.reassignableJurors(c.round).nonEmpty) Offered else Hidden)
+        }
+      } must beEmpty
+    }
+
+    "say of the jurors per file what the statistics show (RoundQuorum.offered, mayPreview) and its page (RoundQuorum.preview)" in {
+      differences("round-quorum-form") { c =>
+        acting(c) {
+          val offered = RoundQuorum.offered(c.round)
+          if (!RoundQuorumController.mayPreview(c.session, c.round)) { if (offered) Refused(OwnVotes) else Hidden }
+          else if (offered) Offered
+          else if (c.round.distributing) Hidden
+          else RoundQuorum.preview(c.round, Some(if (c.round.distribution == 1) 2 else 1)).refusal
+            .fold[Availability](Hidden)(e => Refused(e.key))
+        }
+      } must beEmpty
+    }
+
+    "say of a change of the files what the round form shows beside the source (sourceEditState), then a job on the key" in {
+      def state(c: Case, busyKey: String, linked: => Option[String]): Availability =
+        RoundSourcePreviewController.sourceEditState(c.session, c.round) match {
+          case None                                    => Hidden
+          case Some(SourceEditState.Juror)             => Refused(OwnVotes)
+          case Some(h: SourceEditState.HalfApplied)    => Refused(RoundJobGate.keyOf(h.job))
+          case Some(SourceEditState.Offered)           =>
+            if (c.keyActive) Refused(busyKey) else linked.fold[Availability](Offered)(Refused(_))
+        }
+      // a round that takes this one's files, or leaves them out, has a job (RoundMembershipHandler.refusal)
+      def linkedBusy(c: Case): Option[String] = {
+        val rounds = Round.findByContest(c.round.contestId)
+        Option.when((RoundLineage.links(c.round, rounds).next ++ RoundLineage.excluders(c.round, rounds))
+          .exists(r => JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(r.getId)).isDefined))(
+          RoundMembershipHandler.LinkedBusyKey)
+      }
+      val all = cases()
+      (differences("round-source-preview-submit", all)(state(_, RoundSourcePreviewController.BusyKey, None)) ++
+        differences("round-source-apply-submit", all)(c => state(c, RoundMembershipHandler.BusyKey, linkedBusy(c)))) must beEmpty
+    }
+
+    "say of Distribute what the round's setup step says (RoundNextStep)" in {
+      differences("round-jurors-form") { c =>
+        acting(c) {
+          RoundNextStep.of(c.round, c.distribution, RoundNextStep.inCount(c.round)) match {
+            case None                              => Hidden
+            case Some(step) if step.distributeAllowed => Offered
+            case Some(step)                        => Refused(step.state.reasonKey.get)
+          }
+        }
+      } must beEmpty
+    }
+
+    "say of a start or a stop what RoundStartBlock says" in {
+      differences("round-start-stop") { c =>
+        acting(c) {
+          RoundStartBlock.of(c.round).fold[Availability](Offered)(block =>
+            Refused(RoundStartBlock.refusedKey(block, User.findRoundJurors(c.round.getId).nonEmpty, RoundStartBlock.reviewFirst(c.distribution))))
+        }
+      } must beEmpty
+    }
+
+    "say of \"Find the matching files again\" what RoundStartBlock.mayFindFilesAgain says" in {
+      differences("round-find-again")(c => acting(c)(if (RoundStartBlock.mayFindFilesAgain(c.round)) Offered else Hidden)) must beEmpty
+    }
+
+    "say of a juror's pause what the POST answers (setJurorActive), where the jurors' table has the button" in {
+      differences("round-juror-pause") { c =>
+        // the table has no Pause/Resume for a round being created (roundStatTable: `round.distributing`); else the
+        // POST's answer, asked with the juror's state as it is: nothing changes
+        def refused = !RoundRebalanceService.setJurorActive(c.round.getId, c.c.jurors.head.getId, active = true)
+        acting(c)(if (c.round.distributing) Hidden else if (refused) Refused("round.juror.busy") else Offered)
+      } must beEmpty
+    }
+
+    "say of disqualifying and requalifying what the round's gate answers (RoundConflicts)" in {
+      def gate(c: Case): Availability =
+        acting(c) {
+          RoundConflicts.requalify(c.round.getId, Nil, RoundConflicts.RequalifyReason.MistakenMatch, c.session,
+            RoundDistributionHandler.dedupeKey(c.round.getId)) match {
+            case RoundConflicts.Outcome.Open                              => Refused("coi.action.open")
+            case RoundConflicts.Outcome.Frozen                            => Refused("coi.disqualify.frozen")
+            case RoundConflicts.Outcome.Distributing if c.round.distributing => Refused("coi.action.setup")
+            case RoundConflicts.Outcome.Distributing                      => Refused("coi.remove.distributing")
+            case RoundConflicts.Outcome.HalfApplied(key)                  => Refused(key)
+            case _: RoundConflicts.Outcome.Requalified                    => Offered
+            case other                                                    => sys.error(s"unexpected $other")
+          }
+        }
+      val all = cases()
+      (differences("coi-disqualify", all)(gate) ++ differences("coi-requalify", all)(gate)) must beEmpty
+    }
+
+    "say of the round form's two saves and its image cache what the form decides (RoundService.reapplyable; settingUp)" in {
+      def reapplyable(c: Case) = RoundService.reapplyable(c.round)(AutoSession)
+      val all = cases()
+      (differences("round-form-reapply", all)(c => acting(c)(if (reapplyable(c)) Offered else Hidden)) ++
+        differences("round-form-save", all)(c => acting(c)(if (reapplyable(c)) Hidden else Offered)) ++
+        differences("round-cache-start", all)(c => acting(c)(if (reapplyable(c) || c.round.inReview) Hidden else Offered))) must beEmpty
+    }
+
+    "say of root's Release what RoundFreezes.leftFrozen says" in {
+      differences("round-release-freeze") { c =>
+        if (c.session.hasRole(User.ROOT_ROLE) && RoundFreezes.leftFrozen(Seq(c.round)).nonEmpty) Offered else Hidden
+      } must beEmpty
+    }
+
+    "name its refusals by the application's message keys" in {
+      val all  = RoundFacts(busy = true)
+      def keys(action: String, facts: RoundFacts = RoundFacts()) =
+        (for (p <- Phase.all; v <- Viewer.all) yield RoundActions.of(p, v, facts)(action)).collect { case Refused(key) => key }.toSet
+      keys("round-juror-add-form") ++ keys("round-juror-add-form", all) must_== Set(RoundRebalanceHandler.BusyKey,
+        RoundRebalanceHandler.FrozenKey, RoundRebalanceHandler.SettingUpKey)
+      keys("round-juror-add-form", RoundFacts(contestRetired = true)) must contain(RoundRebalanceHandler.RetiredKey)
+      keys("round-juror-add-form", RoundFacts(legacy = true)) must contain(RoundRebalanceHandler.LegacyKey)
+      keys("round-juror-reassign-form") must_== Set(RoundRebalanceHandler.BusyKey, RoundRebalanceHandler.FrozenKey,
+        RoundRebalanceHandler.ReassignNotRunningKey)
+      keys("round-juror-reassign-form", RoundFacts(legacy = true)) must contain(RoundRebalanceHandler.ReassignLegacyKey)
+      keys("round-quorum-form") ++ keys("round-quorum-form", all) must_== Set(RoundQuorum.BusyKey, RoundRebalanceHandler.FrozenKey)
+      keys("round-source-preview-submit", all) must_== Set(RoundSourcePreviewController.BusyKey)
+      keys("round-source-apply-submit") ++ keys("round-source-apply-submit", all) must_==
+        Set(RoundMembershipHandler.BusyKey, RoundMembershipHandler.LinkedBusyKey)
+      keys("round-start-stop", RoundFacts(reapplyCancelled = true)) ++ keys("round-start-stop") must_==
+        RoundStartBlock.All.map(_.refusedKey).toSet
+    }
+  }
+}

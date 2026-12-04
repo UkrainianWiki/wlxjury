@@ -186,7 +186,7 @@ object AsBuilt {
         Back("round-quorum-back", Label("back", generic = true))
       )),
       // AddJuror
-      Page(AddJuror, "round.juror.add", "RoundJurorsController.addPage", also = Seq("round.juror.share"), views = Seq("round/addJuror"), takesFilter = true, takesOrigin = true, defaultBack = Some(Stat), viewers = Acting, phases = Phase.givenOut, controls = Seq(
+      Page(AddJuror, "round.juror.add", "RoundJurorsController.addPage", also = Seq("round.juror.share"), views = Seq("round/addJuror"), takesFilter = true, takesOrigin = true, defaultBack = Some(Stat), viewers = Acting, phases = Phase.givenOut ++ (Phase.setup - Phase.Matching), controls = Seq(
         Stay("round-juror-add-choose", Label("round.juror.add.show"), get = Some("RoundJurorsController.addPage")),
         Button("round-juror-add-form", Label("round.juror.add.confirm"), "RoundJurorsController.add", Landing.Origin, Landing.On(AddJuror), carries = Carries.PassAndFilter, after = Some("round-juror-add-choose")),
         Link("round-juror-add-next", Label("round.juror.add.next.round", generic = true), Stat, shown = Shown(when = Some("rounds created from this one: their statistics"))),
@@ -210,7 +210,7 @@ object AsBuilt {
         Back("coi-round-back", Label("back", generic = true))
       )),
       // SourceEdit
-      Page(SourceEdit, "round.source.edit.link", "RoundSourcePreviewController.edit", views = Seq("round/sourceEdit"), takesFilter = true, takesOrigin = true, defaultBack = Some(Review), viewers = Acting, phases = Free, controls = Seq(
+      Page(SourceEdit, "round.source.edit.link", "RoundSourcePreviewController.edit", views = Seq("round/sourceEdit"), takesFilter = true, takesOrigin = true, defaultBack = Some(Review), viewers = Acting, phases = Phase.givenOut ++ Phase.held, controls = Seq(
         Button("round-source-preview-submit", Label("round.source.preview.submit"), "RoundSourcePreviewController.preview", Landing.On(Preview), Landing.On(SourceEdit), carries = Carries.PassAndFilter),
         Back("round-source-edit-cancel", Label("cancel", generic = true))
       )),
