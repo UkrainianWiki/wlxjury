@@ -12,7 +12,7 @@ Deploy dates come from production's migration history, as described at the end.
 
 ## Unreleased (on master, not yet deployed)
 
-Nothing a user sees merged to master after the 26.12.2 build yet.
+Merged after the 26.12.2 build, for the release after it: its lines are the fragments in `changes/unreleased/` until the release folds them in.
 
 ## Deployed releases
 
