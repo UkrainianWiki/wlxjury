@@ -58,7 +58,7 @@ ZIP, command-line arguments or console output.
 |---|---|---|
 | `runtime.env` | `0600 root` | Credentials and host settings: one fully double-quoted value per line (escape backslashes and double quotes; spaces, `$`, `#` and backticks are literal); keys as in `conf/wlxjury/runtime.env.example`. Never source it as shell. |
 | `production.conf` | `0640 root:wlxjury` | The production overlay: includes the release's defaults, requires the signing key, maps DB and Commons credentials to the environment, and runs Flyway migration and validation with baseline and clean prohibited. |
-| `deployment.json` | `0600 root` | The datadir, every jury HTTP and HTTPS URL (`maintenance_urls`), the writer services and timers to stop (the example pauses the database-backup timer), free-space gates, retention, the image cache folder. Paths must be real, root-owned directories. |
+| `deployment.json` | `0600 root` | The datadir, every jury HTTP and HTTPS URL (`maintenance_urls`), the writer services and timers to stop (the example pauses the database-backup timer), free-space gates, retention, the image cache folder, the address asked for a release's tag. Paths must be real, root-owned directories. |
 | `db-admin.cnf` | `0600 root` | The administrative database login; the example uses root's Unix-socket authentication. Application passwords are never passed to DB client commands. |
 
 The directory itself is `0755`, so Apache can stat the nonsecret maintenance flag in it. JVM tuning
@@ -240,17 +240,31 @@ release back, keeping every write made since.
 
 **Before changing anything**, `deploy` takes the lock and checks: the ZIP hash, with no symlinks and
 one top-level folder, on a copy in a root-only staging folder (so a ZIP in a folder others can write
-to can't be swapped between the check and the unpacking); the manifest; that `db-admin.cnf` reaches
-the app's database; that the release is not older than the database and there is no failed
-migration; that no database event is enabled; that no background job is queued or running; free
-space; and that [the image cache folder](#the-image-cache-folder) is owned by the service user and
-not group- or world-writable.
+to can't be swapped between the check and the unpacking); the manifest; whether the release's tag
+is on GitHub (a warning only, see below); that `db-admin.cnf` reaches the app's database; that the
+release is not older than the database and there is no failed migration; that no database event is
+enabled; that no background job is queued or running; free space; and that
+[the image cache folder](#the-image-cache-folder) is owned by the service user and not group- or
+world-writable.
 
 A queued or running background job (a round distribution, a repair of a round's file list) stops `deploy`, which
 lists each with its id, kind, contest and status. Wait for them, or cancel them in the app (the
 Rounds or Edit round page, or `/admin/jobs/ID`). `--allow-running-jobs` deploys anyway with a
 warning: stopping the app puts running jobs back in the queue, and the new release continues each
 from its last committed step (a job of a killed app waits until its lease expires).
+
+**The release's tag.** The build's help icons open the user guide on GitHub at the release's tag
+(`…/blob/<version>/docs/user/…`) and get GitHub's 404 until the tag is pushed. So `deploy` asks
+GitHub once, before its database checks, whether the tag is there. It only warns and never stops a
+deployment: when the tag is missing (a 404), and when it could not check (no answer within 10
+seconds, or another answer). The warning is on the terminal and in `operation.log`, and one line
+repeats it just above "… is ready under maintenance". Pushing the tag
+([Before the release](#before-the-release)) mends the links at once, with no new deploy. A build
+whose version is not numbers and dots (a snapshot, an older ZIP without a version) has no tag and
+is not asked for. `release_tag_url` in `deployment.json` is the address asked, with `{version}` for
+the version; the default is
+`https://github.com/UkrainianWiki/wlxjury/blob/{version}/docs/user/admin-guide.md`, and `none`
+turns the check off. The request carries nothing else, and redirects are not followed.
 
 **Then it:**
 1. creates the operation folder;
@@ -263,7 +277,8 @@ from its last committed step (a job of a killed app waits until its lease expire
 6. flushes them and rechecks free space;
 7. switches `/opt/wlxjury/current`, starts the app, and waits until `/health/ready` reports the new
    build;
-8. prints the release, its schema and whether the backup was taken, and, last, `sudo wlxjury-release reopen`.
+8. prints the release, its schema and whether the backup was taken (above them, one line if the
+   release's tag is missing or could not be checked), and, last, `sudo wlxjury-release reopen`.
 
 **`reopen`** requires intact milestones, no unfinished restore, `current` at the candidate release
 (or the previous one after a finished restore), and the release to be ready. It records
@@ -659,6 +674,7 @@ A change that adds, removes or automates a manual check updates this section
 | Back after a vote in Safari | In Safari (macOS), as a juror: vote with Space in a binary round's large view, press Back: the file shows the new vote; the same with a digit in a rated round | Playwright's WebKit brings the page back fresh even without `no-store` ([testing](testing/practices.md) §10.3) | Every release; necessarily when the large view, its keys or `Secured.noStore` changed |
 | Category suggestions against live Commons | As an organizer, in a category field: type a few letters of a real category; Commons' categories are suggested and one can be picked | The tests stub every Commons call | Every release; necessarily when `category-suggest.js`, Tom Select or the endpoint changed |
 | The user guide's screenshots | Before the tag, on a branch: run the docs screenshots on CI (`gh workflow run browser.yml --ref <branch> -f docs_screenshots=true`), download the artifact, look at every image, commit each one whose content changed and update `docs/user/images/README.md`'s platform line ([UI](ui/practices.md) §5.4); merge it before tagging | The help links open the guide at the release's tag; a person judges which shots changed and whether they still show what their paragraphs say | Every release |
+| The release's tag on GitHub | Before the deploy: `git tag -a <version> -m 'Release <version>' <the release commit>`, then `git push origin <version>`; `https://github.com/UkrainianWiki/wlxjury/blob/<version>/docs/user/admin-guide.md` then opens | The build's help icons open the guide at that tag and get GitHub's 404 until it is pushed. `deploy` warns when it is missing, but only when the outage is about to start | Every release |
 | Signing in with Google or Wikimedia | On a staging host first: sign in with each provider and link an account ([integrations](integrations/practices.md) §3.3) | Real providers, which the tests fake | Before a production host is listed for OAuth, and when its config or the sign-in code changed |
 
 ### After the deploy
@@ -749,7 +765,7 @@ docker run --rm --mount type=bind,source="$PWD",target=/s,readonly koalaman/shel
 
 From Git Bash on Windows prefix the `docker run` lines with `MSYS_NO_PATHCONV=1`, or `/workspace` is
 rewritten to a Windows path. At a release build run only the 6 restore tests, which start and
-restore the build's real ZIP from `target/universal` (add `test_release_script`, 63 tests on
+restore the build's real ZIP from `target/universal` (add `test_release_script`, 71 tests on
 synthetic ZIPs, only when `scripts/deployment/` changed since the last release; `-e CI` makes a
 missing ZIP fail instead of skipping):
 
@@ -762,7 +778,7 @@ The restore image is self-contained: Ubuntu 22.04's MariaDB 10.6 (`--build-arg U
 `test_release_script` runs `wlxjury-release.sh` unmodified against a real MariaDB, with stand-ins
 only for systemd and Apache; its test names list what it covers (deploy and reopen, skipped backups,
 the last-line rule, restore confirmation, deploying a restored release again, refusals, background
-jobs, stale operations, `status`, the hash, interrupted migrations and imports, rescue dumps, the
+jobs, the release's tag, stale operations, `status`, the hash, interrupted migrations and imports, rescue dumps, the
 image cache folder, pruning). Its fake app and MariaDB listen on fixed ports below Linux's
 ephemeral range (18080 and 13306, 13307 for a closed one), so no port-0 listener or connection
 takes them first; each test checks they are free, which needs the container to itself, one run at

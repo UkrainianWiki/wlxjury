@@ -15,6 +15,7 @@
   "keep_backup_days": 0,
   "image_cache_dir": "/var/www/jury-images",
   "service_user": "wlxjury",
+  "release_tag_url": "https://github.com/UkrainianWiki/wlxjury/blob/{version}/docs/user/admin-guide.md",
   "quiesce_units": ["wmua-backup-db@wlxjury.timer", "wmua-backup-db@wlxjury.service"],
   "maintenance_urls": [
     "http://jury.wle.org.ua/", "https://jury.wle.org.ua/",
