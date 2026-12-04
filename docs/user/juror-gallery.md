@@ -18,6 +18,8 @@ The bar at the top of the gallery has, from left to right:
 
 On a narrow window the groups move to a new line as a whole, the pager first.
 
+<img src="images/juror-gallery-top-bar.png" alt="The top bar of a gallery: the round, votes, Comments and Region menus, the order, the pager and the help icon" width="1280">
+
 <a id="j-round-directions"></a>
 ## The round's directions and deadline
 
@@ -28,6 +30,8 @@ window's top right, or the Esc key, closes it.
 
 The deadline is shown as a date, for example **Deadline: 2026-12-15**. It is for information: you
 can still vote after it, until an admin stops the round.
+
+<img src="images/juror-gallery-directions.png" alt="The window Directions for jurors: the deadline and two lines of directions" width="640">
 
 A dot on the button means there is something you haven't opened yet: it goes once you open the
 window, and comes back when an admin changes the directions or the deadline. The browser
@@ -47,6 +51,8 @@ The menu's button shows your choice's icon, the choice and its count, for exampl
 with an empty circle. **Selected** has ✓, **Rejected** ✗ and **Rated** a star. **All** has the
 icons of all the choices squeezed into one: a small ✓ and ✗ above a small circle, or a circle and a
 star in a rated round.
+
+<img src="images/juror-votes-menu.png" alt="The votes menu open: All, Unrated, Selected and Rejected, each with its count" width="218">
 
 On **All** the button also shows how many of these files you haven't rated yet: **All 5712 · 120
 unrated**. To see what's left to do, choose **Unrated**. On **Selected** and **Rejected** the
@@ -74,6 +80,8 @@ The **Comments** menu, after the votes menu, has three choices:
 - **All files**: your files with or without comments;
 - **Only with comments N**: only your files that have comments;
 - **Recent comments list N**: the same files as a list of their comments (below).
+
+<img src="images/juror-comments-menu.png" alt="The Comments menu open: All files, Only with comments 2 and Recent comments list 2" width="223">
 
 **Only with comments** works with the votes menu: on **Selected** it shows your selected files
 with comments, and N is how many of them have comments. The votes menu then counts your files with
@@ -109,6 +117,8 @@ The order menu, after the line in the top bar, has four orders:
 - **By my rating**: your highest-rated files first;
 - **Newest votes first**: the files whose vote you changed most recently first;
 - **Oldest votes first**: the files you voted on longest ago first.
+
+<img src="images/juror-order-menu.png" alt="The order menu open: In file order, By my rating, Newest votes first and Oldest votes first" width="172">
 
 In **Newest votes first** and **Oldest votes first**, files you haven't voted on yet come last, and
 votes from before these options were added count as older than any other. Your browser remembers
@@ -163,8 +173,6 @@ and **Last page**.
 
 To jump to a page, click its number in the middle, or type the number in the box and press **Go**.
 
-<img src="images/juror-gallery-top-bar.png" alt="The top bar of a gallery, with the round, votes, comments, region and order menus and the pager" width="1280">
-
 <a id="j-vote-gallery"></a>
 ## Voting in a yes/no round's gallery
 
@@ -175,9 +183,10 @@ colour; the button of the file's vote is pressed (filled, with a ring of the pag
 its border), as in the large view. On a touch screen, the first tap on a tile shows its buttons
 but doesn't vote; then tap a button.
 
+<img src="images/juror-gallery-yes-no.png" alt="Two tiles of a yes/no round's gallery, both with a rejected file's ✗; the pointer is on the first, which shows the magnifier and the select and reject buttons, reject pressed" width="663">
+
 A selected file gets a green ✓ in its tile's lower-left corner, a rejected one a red ✗, with the
-file's comments (💬 3) right after it. The picture below shows tiles at rest, with the marks of
-earlier votes.
+file's comments (💬 3) right after it.
 
 To undo a vote, press the same button again: the file is unrated again. The buttons also work from
 the keyboard: move to one and press Enter or Space. A vote shows once it is stored, and further
@@ -186,14 +195,14 @@ earlier vote and a message says why.
 
 Click the image itself to open it in the large view.
 
-<img src="images/juror-gallery-yes-no.png" alt="A yes/no round's gallery" width="1280">
-
 <a id="j-rate-gallery"></a>
 ## Rating in a rated round's gallery
 
 Under each file are its stars. Click a star to rate the file. In an older round that allows half
 stars, click the left half of a star for a half star. The circled cross before the stars removes
 your rating.
+
+<img src="images/juror-gallery-rated.png" alt="Two tiles of a rated round's gallery, each with the circled cross, its stars and its rate" width="622">
 
 The stars show your vote at once. Further clicks on a file are ignored until its vote is stored.
 If the vote can't be stored, the stars go back to your earlier rate and a message says why.
@@ -205,8 +214,6 @@ the file the worst mark, and the stars are empty. The eraser before the stars re
 worst mark or stars; it shows only once the file has a vote. The worst-mark button stays pressed
 while the file has the worst mark; pressing it again doesn't clear it, the eraser does. In your
 list by rate, a file with a worst mark shows the X icon as its rate.
-
-<img src="images/juror-gallery-rated.png" alt="A rated round's gallery, with stars under each file" width="1280">
 
 Rounds with criteria show your result under each file, but you rate the criteria in the large view.
 

@@ -229,7 +229,7 @@
         (order: ListOrder) => Call("GET", own.withOrder(order).pageUrl(1)),
         own.shownOrder,
         own.orderChoices.map(order => order -> SelectionItem(order.messageKey))
-    ).toDropDown())
+    ).toDropDown(id = Some("gallery-order-menu")))
     }
     }
     }

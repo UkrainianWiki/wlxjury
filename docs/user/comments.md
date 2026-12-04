@@ -44,6 +44,8 @@ chosen juror's vote, a rated round's stars. After the result comes the 💬 with
 comments the row shows, a link to the file's large view at its comments. Then come its comments,
 each with its author, its time and, for a comment from another round, that round's name.
 
+<img src="images/organizer-comments-report.png" alt="The comments report: This round and All rounds of the contest, Comments CSV, and a file with its votes, its 💬 2 and its two comments, each with its author, the funnel and pictures icons and its time" width="1280">
+
 Above the list:
 
 - **This round** or **All rounds of the contest**: which comments the report shows. A file is
