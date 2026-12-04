@@ -12,11 +12,13 @@ Deploy dates come from production's migration history, as described at the end.
 
 ## Unreleased (on master, not yet deployed)
 
-Nothing merged to master after the 26.12.2 build yet.
+Nothing a user sees merged to master after the 26.12.2 build yet.
 
-## 26.12.2 (built 2026-12-04, deploy pending)
+## Deployed releases
 
-Built from master `a7c05df2`: what was merged after the 26.12.1 build. No database migration.
+### 26.12.2 (2026-12-04)
+
+Built from master `a7c05df2` on `release/26.12.2`: what was merged after the 26.12.1 build. No database migration.
 
 **Features**
 
@@ -35,8 +37,6 @@ Built from master `a7c05df2`: what was merged after the 26.12.1 build. No databa
 - Round form: the "Media type" filter in sentence case, as the other labels (#311).
 - Round statistics: organizers see the jurors per file without **Change…**, which only admins can use; the page's help icon is in the top bar after the page's name, not beside the jurors per file (#316).
 - Round statistics: the help icon's tooltip in the top bar stays inside the window (#318).
-
-## Deployed releases
 
 ### 26.12.1 (2026-12-02)
 
