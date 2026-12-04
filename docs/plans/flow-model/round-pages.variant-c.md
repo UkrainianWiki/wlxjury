@@ -213,11 +213,11 @@ admin; takes the filter.
 | Save | button: done → "Jurors" | filter | given; the section of the rating, the directions, the coordinator note and the deadline |
 | Pause/Resume | button: done → "Jurors" | filter | given |
 | Add juror… | this page again |  | given; Add juror…, or a paused juror's Resume and give a fair share…: its preview opens in place |
-| Add N | button: done → "Jurors" | filter | given |
+| Add N | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
 | Reassign files… | this page again |  | open; a juror with unrated files: its preview opens in place |
-| Reassign N's files | button: done → "Jurors" | filter | open |
+| Reassign N's files | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | open |
 | Change… | this page again |  | given; beside the jurors per file: its preview opens in place |
-| Change to N | button: done → "Jurors" | filter | given |
+| Change to N | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
 | *the round menu* | → the round's other pages | filter | |
 
 ### Round info (`info`)

@@ -322,7 +322,7 @@ admin; takes the filter; Back to the page that opened it, else "Jurors".
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Preview the change | this page again |  |  |
-| Change to N | button: done → "Jurors" | filter |  |
+| Change to N | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter |  |
 | Back to Jurors | ↩ the page that opened it (else "Jurors") |  |  |
 
 ### Add juror… (`addjuror`)
@@ -332,7 +332,7 @@ admin; takes the filter; Back to the page that opened it, else "Jurors".
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Preview the change | this page again |  |  |
-| Add N | button: done → "Jurors" | filter |  |
+| Add N | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter |  |
 | Back to Jurors | ↩ the page that opened it (else "Jurors") |  |  |
 
 ### Reassign files… (`reassign`)
@@ -342,7 +342,7 @@ admin; takes the filter; Back to the page that opened it, else "Jurors".
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Preview the change | this page again |  |  |
-| Reassign N's files | button: done → "Jurors" | filter |  |
+| Reassign N's files | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter |  |
 | Back to Jurors | ↩ the page that opened it (else "Jurors") |  |  |
 
 ### Disqualified files (`conflicts`)

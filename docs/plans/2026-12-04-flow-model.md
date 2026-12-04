@@ -225,6 +225,9 @@ as model files, checked by the same rules and compared by `flow.py compare`. Not
   change in a round's state stays as it is). The maintainer's reasons: it can be planned ahead, but it depends on
   how many files there are and how many each juror gets, since many files call for a coarser vote than few; and the
   directions tell the jurors which kind of vote they have.
+- **A jury change says so where it lands.** After a juror is added, files are reassigned or the jurors per file
+  change, the success message on Jurors ends with "Each juror's share changed. Check the directions and the deadline
+  below." (the maintainer, 2026-12-04). In the models it is the `says` of the three buttons.
 - **The order on Jurors follows from this:** the jurors, the jurors per file, the files each juror gets, the rating,
   the directions and coordinator note, the deadline.
 

@@ -642,7 +642,8 @@ def does(m, c):
         return "→ " + name(c["to"]) + (" (new tab)" if c.get("tab") == "new" else "")
     if c["kind"] == "post":
         ok, refused = name(c["ok"]), name(c["refused"])
-        return f"button: done → {ok}" + ("" if c["refused"] == c["on"] else f"; refused → {refused}")
+        return (f"button: done → {ok}" + ("" if c["refused"] == c["on"] else f"; refused → {refused}") +
+                (f'; it says "{c["says"]}"' if c.get("says") else ""))
     if c["kind"] == "back":
         return "↩ the page that opened it" + (f' (else "{m.screens[m.screens[c["on"]]["default_back"]]["title"]}")'
                                               if m.screens[c["on"]].get("default_back") else "")
@@ -729,7 +730,7 @@ def cmd_render(args):
         "screens": {sid: {k: s.get(k) for k in ("id", "title", "roles", "states", "filter", "origin", "nav", "external",
                                                  "default_back", "default_back_organizer")} |
                     {"controls": [{k: c.get(k) for k in ("id", "text", "kind", "to", "ok", "refused", "carries", "tab",
-                                                         "roles", "states", "if", "becomes", "generic", "menu")}
+                                                         "roles", "states", "if", "becomes", "generic", "menu", "says")}
                                   for c in s["controls"]]}
                     for sid, s in m.screens.items()},
     }

@@ -146,8 +146,8 @@ function restart() {
   render();
 }
 
-function arrive(target, via, origin, carriesFilter, becomes) {
-  const cur = now(), B = S(target), notes = [];
+function arrive(target, via, origin, carriesFilter, becomes, says) {
+  const cur = now(), B = S(target), notes = says ? ['The page says: ' + says] : [];
   let filter = cur.filter;
   if (filter && !B.external && !(carriesFilter && B.filter)) {
     filter = false;
@@ -178,7 +178,7 @@ function follow(c, outcome) {
     if (target === 'origin') target = cur.origin || defaultBack(A);
     const origin = car.includes('origin') ? cur.screen : car.includes('pass') ? cur.origin : null;
     return arrive(target, c.text + (outcome === 'ok' ? ' (done)' : ' (refused)'), origin, keepsFilter,
-      outcome === 'ok' ? c.becomes : null);
+      outcome === 'ok' ? c.becomes : null, outcome === 'ok' ? c.says : null);
   }
 }
 
