@@ -3,8 +3,9 @@
 @* "Jurors and voting", its Jurors: the statistics' table with its actions row ("Add juror…": roundStatTable with
    round/statActions), on this page (part 1 of the plan; part 2 changes the jury here). Pause/Resume as
    flow.RoundActions offers it (`round-juror-pause`), its reason above the table where it is refused; the table's
-   links and forms carry this page as their way back (controllers.RoundOrigin.Jurors). *@
+   links and forms carry this page as their way back (controllers.RoundOrigin.Jurors). Its heading's help: the guide's
+   adding a juror (its Pause/Resume column has its own). *@
 <section class="mb-4" id="round-jurors-jurors">
-    <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-jurors-heading">@Messages("round.jurors.section.jurors")</h2>
+    <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-jurors-heading">@Messages("round.jurors.section.jurors")@snippets.helpLink("add-juror")</h2>
     @views.html.roundStatTable(user, page.round, page.stat, page.quorumChange, jurorsPause = Some(page.action(controllers.RoundJurorsPage.Pause)))
 </section>

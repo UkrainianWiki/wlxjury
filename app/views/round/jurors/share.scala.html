@@ -4,7 +4,7 @@
    three numbers and about how many files each active juror gets; none active said as such. *@
 @share = @{ page.share }
 <section class="mb-4" id="round-jurors-share">
-    <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-share-heading">@Messages("round.jurors.section.share")</h2>
+    <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-share-heading">@Messages("round.jurors.section.share")@snippets.helpLink("files-for-each-juror")</h2>
     <p class="mb-0" id="round-jurors-share-line" data-files="@share.files" data-per-file="@share.perFile" data-active="@share.active">@share.each match {
         case None => {@Messages("round.jurors.share.none")}
         case Some(_) if share.perFile <= 0 => {@Messages("round.jurors.share.all", share.files)}

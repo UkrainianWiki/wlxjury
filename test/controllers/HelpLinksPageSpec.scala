@@ -116,6 +116,27 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "Jurors and voting" should {
+    "link a given-out round's page and each section's heading to its paragraph of the guide, for the round's admin" in {
+      testDbApp { app =>
+        val f = fixture()
+        val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/jurors")
+        def topic(heading: String) = doc.select(s"#$heading a.help-link").attr("data-help-topic")
+        (topic("round-jurors-title") === "jurors-and-voting") and
+          (topic("round-jurors-jurors-heading") === "add-juror") and
+          (topic("round-jurors-per-file-heading") === "distribution") and
+          (topic("round-jurors-share-heading") === "files-for-each-juror") and
+          (topic("round-jurors-rating-heading") === "rating-type") and
+          (topic("round-jurors-texts-heading") === "round-directions") and
+          (topic("round-jurors-deadline-heading") === "round-deadline") and
+          // the texts' form is named by its two headings' words, not by their help links
+          (doc.select("#round-texts-save").attr("aria-labelledby") === "round-jurors-texts-title round-jurors-deadline-title") and
+          (doc.select("#round-jurors-texts-title a.help-link, #round-jurors-deadline-title a.help-link").size === 0) and
+          linksRight(doc)
+      }
+    }
+  }
+
   "the round's statistics" should {
     "link the guide's statistics for organizers and admins, its pausing a juror for admins only" in {
       testDbApp { app =>

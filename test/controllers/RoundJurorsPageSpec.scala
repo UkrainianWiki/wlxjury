@@ -80,7 +80,8 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       f.attr("method").equalsIgnoreCase("post") &&
         f.select("button[type=submit], input[type=submit]").asScala.exists(b => !b.hasAttr("disabled")))
 
-  private def text(d: Document, id: String): String = Option(d.getElementById(id)).fold("")(_.text)
+  /** An element's words as shown, without a help link's hidden text (the headings have one). */
+  private def text(d: Document, id: String): String = views.HelpLinksCheck.visibleText(d.getElementById(id))
 
   /** Another contest's admin, and a member of the round's contest whose membership is inactive. */
   private def outsiders(): (User, User) = {

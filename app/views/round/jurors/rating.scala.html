@@ -11,7 +11,7 @@
 @note(field: String, lock: controllers.SettingLock, locked: Boolean) = {@if(!lock.editable) {<div class="form-text mt-0@if(locked) { wlx-locked-reason}" id="round-jurors-@field-note">@if(locked) {<i class="bi bi-lock-fill" aria-hidden="true"></i> }@lock.text</div>}}
 <section class="mb-4" id="round-jurors-rating">
     <div class="d-flex flex-wrap align-items-baseline column-gap-3 border-bottom mb-2">
-        <h2 class="h5 mb-1" id="round-jurors-rating-heading">@Messages("round.jurors.section.rating")</h2>
+        <h2 class="h5 mb-1" id="round-jurors-rating-heading">@Messages("round.jurors.section.rating")@snippets.helpLink("rating-type")</h2>
         @for(field <- views.RoundInfoRows.ratingEditField(round, edit)) {<div class="small mb-1"><a id="round-jurors-rating-edit" href="@fromJurors(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url + "&section=rating#" + field)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit")<span class="visually-hidden">: @Messages("round.jurors.section.rating")</span></a></div>}
     </div>
     <dl class="row mb-0">

@@ -33,13 +33,15 @@ page has that step's settings only:
    files: the file source, the filters, the upload dates, **Leave out conflicts of interest** and
    **Add extra files**.
 2. **Check the files** (the round's review page, **Round files**): the files that matched, to check.
-3. **Jurors** (its jurors form): the jurors, the jurors per file, the rating, the directions for
-   jurors, the coordinator note and the deadline, then **Distribute to jurors**.
+3. **Jurors and voting** (its jurors form): the jurors, the jurors per file, the rating, the
+   directions for jurors, the coordinator note and the deadline, then **Distribute to jurors**.
+   Once the round is given out, the same page, [Jurors and
+   voting](round-jurors.md#a-jurors-and-voting), is where its jury and these texts change.
 
 Then the round is **Open to jurors**. The bar highlights the step of the page you are on, ticks the
 steps the round has passed, and links the steps you can open now.
 
-<img src="images/admin-round-steps.png" alt="The step bar of a new round: 1 Which files, the current step, then 2 Check the files, 3 Jurors and Open to jurors" width="853">
+<img src="images/admin-round-steps.png" alt="The step bar of a new round: 1 Which files, the current step, then 2 Check the files, 3 Jurors and voting, and Open to jurors" width="853">
 
 The form ends with one button, **Save and find matching files**: the tool picks the contest's files
 that match the settings, for you to check, which can take a few minutes. The tool then opens the
@@ -90,7 +92,8 @@ files are still being found or distributed. You can leave the page and come back
 
 When the step 3 distribution finishes, the review page that **Distribute to jurors** took you to
 opens the round's statistics, with a notice of how many files went to how many jurors. If the distribution fails or is
-cancelled, the round stays at step 3 of its setup, and **Distribute to jurors** gives out the rest.
+cancelled, the round stays at step 3 of its setup, and **Distribute to jurors** on its jurors form
+(**Next: jurors and voting**) gives out the rest.
 
 - **Cancel** stops the job. It shows while the job runs and after it fails.
 - **Retry** runs a failed job again, from where it stopped. It shows only for a failed job.
@@ -112,7 +115,8 @@ What a cancelled or stopped job leaves depends on the step:
   choose its jurors and distribute it. When you cancel the setup, the round's change log records who
   cancelled it and who started it again.
 - **Step 3, the distribution.** A cancelled or failed distribution leaves the round at **Setting up
-  – step 3 of 3: choose jurors**, with **Distribute to jurors** again: press it to give out the rest
+  – step 3 of 3: choose jurors**, with **Next: jurors and voting** again: its **Distribute to
+  jurors** gives out the rest
   (a failed one can also be retried with **Retry**). If some files were already given out, they stay
   with their jurors, and the jurors, the rating type and the criteria can't change any more (the
   file score still changes on the jurors form, and the worst mark on the round form once the round
@@ -127,11 +131,12 @@ What a cancelled or stopped job leaves depends on the step:
 
 Open the round's form from the rounds list (the pencil button, **Edit round N**, among the round's
 **Actions**), with **Edit round N** on its statistics, or from its [info page](rounds.md#o-round-info),
-whose groups each open the form at their fields. The question mark beside the form's heading opens
-this section.
+whose groups open the form at their fields (on a round given out, the directions and the jurors open
+[Jurors and voting](round-jurors.md#a-jurors-and-voting) instead). The question mark beside the
+form's heading opens this section.
 
 **Save** and **Cancel** go back to the page you opened the form from: the rounds list, the
-statistics, the info page or the review page. The rounds list's choices (Status, Type, Track, Order)
+statistics, the info page, the review page or **Jurors and voting** (its rating's **Edit**). The rounds list's choices (Status, Type, Track, Order)
 are kept, and after **Save** the page shows its message; **Cancel** saves nothing.
 
 On a distributed round you can change the following (a round still being set up has a shorter
@@ -139,9 +144,6 @@ form, see [A round being set up](#a-edit-setup-round)):
 
 - the round's name
 - the track label, at any time, see [Tracks](tracks.md#a-tracks)
-- the directions for jurors, the coordinator note and the deadline, at any time, also while the
-  jurors vote, on the form after the **Jurors** panel and the jurors per file, see [Directions,
-  coordinator note and deadline](#a-round-details)
 - the [file score](scoring.md#a-score-rule) and, in a rated round, the [worst mark](scoring.md#a-worst-mark), at any time
 - in a rated round, the criteria, only before the round is started (not running and no vote
   yet; a yes/no or comments-only round's form has neither). For now criteria are turned off: the
@@ -159,10 +161,12 @@ over, create another round. On a running or stopped round, the jurors per file's
 
 <img src="images/admin-round-edit-locked.png" alt="A distributed round's form: its File source read only, Source: all contest files, with the button Edit source and filters…" width="877">
 
-The panel **Jurors** shows each juror's counts, as the [statistics page](statistics.md#o-statistics)
-does. After you pause or resume a juror there, or use **Change…**, **Add juror…** or **Reassign
-files…**, you return to the form. A round being set up links its review page from its step bar;
-another round, with **Round files** at the bottom of the form.
+The form of a round given out has neither its jurors nor the directions for jurors, the coordinator
+note and the deadline: they are on [Jurors and voting](round-jurors.md#a-jurors-and-voting), and in
+the texts' place, after the jurors per file, a line says so: "The directions for jurors, the
+coordinator note and the deadline are on Jurors and voting." Its link opens that page at the
+directions. A round being set up links its review page from its step bar; another round, with
+**Round files** at the bottom of the form.
 
 At the bottom of the form of a distributed round there is also **Download images locally**, which
 fills the [local image cache](contest-files.md#a-image-cache) with this round's files. The form of
@@ -182,9 +186,11 @@ its form's save keeps them as they are.
 
 Three optional settings tell people about the round. During setup, you set them on the jurors form
 (step 3, [Choosing the jurors](round-jurors.md#a-jurors-form-details)) and **Distribute to jurors**
-saves them. Once the round is distributed, they are on its form after the **Jurors** panel and the
-jurors per file, and you can change them at any time, also while its jurors vote: **Save** saves
-them at once and the jurors go on voting. Each change is listed in the round's changes on its
+saves them. Once the round is distributed, they are on its [Jurors and
+voting](round-jurors.md#a-jurors-and-voting) page, under **Directions and coordinator note** and
+**Deadline**, and you can change them at any time, also while its jurors vote: **Save**, under the
+deadline, saves all three at once and the jurors go on voting. A refused save keeps what you typed and
+marks the error at the top and at its field. Each change is listed in the round's changes on its
 [statistics page](statistics.md#o-round-changes), with who made it and the old and new values.
 
 <img src="images/admin-jurors-form-texts.png" alt="Directions for jurors (two lines), Coordinator note and Deadline filled in on the jurors form, each with its help under it" width="1078">
