@@ -65,7 +65,7 @@ items = [
   { to = "stat", label = "statistics" },
   { to = "form", label = "edit.round.n", setup_label = "round.setup.step.1", carries = "origin+filter" },
   { to = "review", label = "round.review", setup_label = "round.setup.step.2" },
-  { to = "jurors", label = "jurors", setup_label = "round.setup.step.3" },
+  { to = "jurors", label = "round.tab.jurors", text = "Jurors and voting" },
   { to = "conflicts", label = "coi.round.title" },
 ]
 
@@ -84,10 +84,10 @@ controls = [
   { id = "round-info-link", label = "round.info", text = "Round info of round N", to = "info", carries = "filter" },
   { id = "round-stat-link", label = "rounds.action.stat", to = "stat", carries = "filter" },
   { id = "round-edit-link", label = "rounds.action.edit", to = "form", carries = "filter" },
-  { id = "round-jurors-link", label = "jurors", text = "Jurors of round N", to = "jurors", carries = "filter", states = "given" },
+  { id = "round-jurors-link", label = "round.tab.jurors", text = "Jurors and voting", to = "jurors", carries = "filter", states = "given" },
   { id = "round-source-link", label = "round.source.edit.link", to = "srcedit", carries = "origin+filter", states = "given" },
   { id = "round-start-check-files", label = "round.next.files", to = "review", carries = "filter", states = ["matching", "nofiles"] },
-  { id = "round-start-jurors", label = "round.next.jurors", text = "Next: jurors", to = "jurors", carries = "filter", states = ["ready"] },
+  { id = "round-start-jurors", label = "round.next.jurors", text = "Next: jurors and voting", to = "jurors", carries = "filter", states = ["ready"] },
   { id = "round-start-stop", label = "rounds.action.start", post = "RoundController.setRound", ok = "rounds", refused = "rounds", carries = "filter", states = "given", becomes = "toggle" },
   { id = "flash-coi-round", label = "coi.round.title", to = "conflicts", carries = "filter", if = "after a save that disqualified files" },
   { id = "round-release-freeze", label = "round.freeze.release", post = "RoundJurorsController.releaseFreeze", ok = "rounds", refused = "rounds", carries = "filter", if = "root, a round left frozen" },
@@ -174,7 +174,7 @@ filter = true
 roles = ["admin", "organizer"]
 states = "any"
 controls = [
-  { id = "round-review-next", label = "round.next.jurors", text = "Next: jurors", to = "jurors", carries = "filter", roles = ["admin"], states = ["ready"], accept = "the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3" },
+  { id = "round-review-next", label = "round.next.jurors", text = "Next: jurors and voting", to = "jurors", carries = "filter", roles = ["admin"], states = ["ready"], accept = "the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3" },
   { id = "round-review-source-edit", label = "round.source.edit.link", to = "srcedit", carries = "origin+filter", roles = ["admin"], states = "given" },
   { id = "round-review-source-change", label = "round.review.source.change.view", to = "preview", carries = "origin+filter", states = "given", if = "its source or filters were changed, or a change previewed" },
   { id = "round-review-conflicts", label = "round.review.conflicts", generic = true, to = "conflicts", carries = "filter", if = "conflicts of interest among its files" },
@@ -184,7 +184,8 @@ controls = [
 # ------------------------------------------------------------------------------------------------ Jurors
 
 [screen.jurors]
-name = "jurors"
+title = "Jurors and voting"
+name = "round.tab.jurors"
 also = ["round.setup.step.3", "round.next.jurors"]
 route = "RoundReviewController.jurors"
 filter = true
@@ -213,7 +214,7 @@ states = "given"
 controls = [
   { id = "round-quorum-choose", label = "round.quorum.show", self = true, get = "RoundQuorumController.page" },
   { id = "round-quorum-form", says = "Each juror's share changed. Check the directions and the deadline below.", after = "round-quorum-choose", label = "round.quorum.confirm", post = "RoundQuorumController.change", ok = "jurors", refused = "quorum", carries = "filter" },
-  { id = "round-quorum-back", label = "back", text = "Back to Jurors", generic = true, back = true },
+  { id = "round-quorum-back", label = "back", text = "Back to Jurors and voting", generic = true, back = true },
 ]
 
 [screen.addjuror]
@@ -228,7 +229,7 @@ states = "given"
 controls = [
   { id = "round-juror-add-choose", label = "round.juror.add.show", self = true, get = "RoundJurorsController.addPage" },
   { id = "round-juror-add-form", says = "Each juror's share changed. Check the directions and the deadline below.", after = "round-juror-add-choose", label = "round.juror.add.confirm", post = "RoundJurorsController.add", ok = "jurors", refused = "addjuror", carries = "filter" },
-  { id = "round-juror-add-back", label = "back", text = "Back to Jurors", generic = true, back = true },
+  { id = "round-juror-add-back", label = "back", text = "Back to Jurors and voting", generic = true, back = true },
 ]
 
 [screen.reassign]
@@ -242,7 +243,7 @@ states = ["open"]
 controls = [
   { id = "round-juror-reassign-choose", label = "round.juror.reassign.show", self = true, get = "RoundJurorsController.reassignPage" },
   { id = "round-juror-reassign-form", says = "Each juror's share changed. Check the directions and the deadline below.", after = "round-juror-reassign-choose", label = "round.juror.reassign.confirm", post = "RoundJurorsController.reassign", ok = "jurors", refused = "reassign", carries = "filter" },
-  { id = "round-juror-reassign-back", label = "back", text = "Back to Jurors", generic = true, back = true },
+  { id = "round-juror-reassign-back", label = "back", text = "Back to Jurors and voting", generic = true, back = true },
 ]
 
 # ------------------------------------------------------------------------------------------------ Disqualified files

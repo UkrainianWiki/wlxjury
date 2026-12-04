@@ -337,8 +337,10 @@ What each design changes beyond links, to be checked before it is chosen:
    maintainer's idea (2026-12-04): all of them in one popup menu per round. It would be the round menu itself, the
    same names in the same order, shown as a popup on the Rounds row and as a row of links on the round's pages. Open:
    whether the round's name stays a direct link (to which page), since a popup alone adds a click to every task.
-10. **The Jurors page's name,** now that it holds the jury, the rating and what the jurors are told: "Jurors", or
-    "Jurors and voting"? (Where these settings live is decided, §10.2.)
+10. **Decided (the maintainer, 2026-12-04): the Jurors page is named "Jurors and voting",** in every design, since
+    it holds the jury, the rating and what the jurors are told. Not "Jurors and votes": the votes themselves are on
+    Statistics. In the models it has that name for the round's whole life, setup step 3 included ("3 Jurors and
+    voting"), as "Which files" has; below, "Jurors" is short for it.
 11. **Decided (the maintainer, 2026-12-04): D's first tab is "Which files",** setup step 1's name, for the round's
     whole life. Not "Settings", which reads as all of a round's settings, and not "Source and filters", which is
     more technical. A link to the tab says "Which files" too: in D the Rounds page's second link for a round given

@@ -16,15 +16,15 @@ flowchart LR
   rounds -->|"Round N"| stat
   rounds -->|"Check the files / Round files: disqualified"| files
   rounds -->|"Round info: change the settings"| info
-  rounds -->|"Next: jurors"| jurors
+  rounds -->|"Next: jurors and voting"| jurors
   add -.->|"Save and find matching files"| files
   stat -->|"Check the files"| files
-  stat -->|"Jurors"| jurors
+  stat -->|"Jurors and voting"| jurors
   stat -->|"Which files"| info
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
   files -->|"Statistics"| stat
-  files -->|"Jurors / Next: jurors"| jurors
+  files -->|"Jurors and voting / Next: jurors and voting"| jurors
   files -->|"Which files"| info
   jurors -->|"Statistics"| stat
   jurors -->|"Check the files"| files
@@ -34,7 +34,7 @@ flowchart LR
   jurors -->|"Criteria catalogue ↗"| catalogue
   info -->|"Statistics"| stat
   info -->|"Check the files / N disqualified"| files
-  info -->|"Jurors"| jurors
+  info -->|"Jurors and voting"| jurors
   info -.->|"Re-apply filters"| files
   add["Add round<br/>↩ Back to the page that opened it"]
   authors(["Authors of this round"])
@@ -42,7 +42,7 @@ flowchart LR
   contestfiles(["Contest files"])
   files["Round files"]
   info["Round info"]
-  jurors["Jurors"]
+  jurors["Jurors and voting"]
   rounds["Rounds"]
   stat["Statistics"]
   users(["Users"])
@@ -54,17 +54,17 @@ flowchart LR
 flowchart LR
   rounds -->|"Add round"| add
   rounds -->|"Round N"| stat
-  rounds -->|"Jurors of round N"| jurors
+  rounds -->|"Jurors and voting"| jurors
   rounds -->|"Edit source and filters…"| info
   rounds -->|"Round files: disqualified"| files
   add -.->|"Save and find matching files"| files
   stat -->|"Round files"| files
-  stat -->|"Jurors"| jurors
+  stat -->|"Jurors and voting"| jurors
   stat -->|"Round info"| info
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
   files -->|"Statistics"| stat
-  files -->|"Jurors"| jurors
+  files -->|"Jurors and voting"| jurors
   files -->|"Round info"| info
   files -->|"View the preview"| preview
   jurors -->|"Statistics"| stat
@@ -72,7 +72,7 @@ flowchart LR
   jurors -->|"Round info"| info
   info -->|"Statistics"| stat
   info -->|"Round files / N disqualified"| files
-  info -->|"Jurors"| jurors
+  info -->|"Jurors and voting"| jurors
   info -.->|"Preview the change"| preview
   info -->|"Criteria catalogue ↗"| catalogue
   add["Add round<br/>↩ Back to the page that opened it"]
@@ -81,7 +81,7 @@ flowchart LR
   contestfiles(["Contest files"])
   files["Round files"]
   info["Round info"]
-  jurors["Jurors"]
+  jurors["Jurors and voting"]
   preview["Preview of a file change<br/>↩ Back to the page that opened it"]
   rounds["Rounds"]
   stat["Statistics"]
@@ -136,7 +136,7 @@ flowchart LR
 
 **Accepted, each with its reason:**
 
-- D1 Round files: 2 links to "Jurors": "Jurors", "Next: jurors" (while the round is ready) *the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3*
+- D1 Round files: 2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready) *the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3*
 
 ## The round menu
 
@@ -144,7 +144,7 @@ The same links on each of these pages, to the others (in brackets, a link's word
 
 - Statistics
 - Round files (Check the files)
-- Jurors (Jurors)
+- Jurors and voting
 - Round info (Which files)
 - the button Start round N
 
@@ -158,11 +158,11 @@ admin; takes the filter.
 |---|---|---|---|
 | Add round | → "Add round" | filter |  |
 | Round N | → "Statistics" | filter | the round's name |
-| Jurors of round N | → "Jurors" | filter | given |
+| Jurors and voting | → "Jurors and voting" | filter | given |
 | Edit source and filters… | → "Round info" | filter | given |
 | Check the files | → "Round files" | filter | matching, nofiles |
 | Round info: change the settings | → "Round info" | filter | unfinished |
-| Next: jurors | → "Jurors" | filter | ready |
+| Next: jurors and voting | → "Jurors and voting" | filter | ready |
 | Start round N | button: done → "Rounds" | filter | given |
 | Round files: disqualified | → "Round files" | filter | after a save that disqualified files |
 | Release | button: done → "Rounds" | filter | root, a round left frozen |
@@ -194,14 +194,14 @@ admin, organizer; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Next: jurors | → "Jurors" | filter | admin; ready |
+| Next: jurors and voting | → "Jurors and voting" | filter | admin; ready |
 | View the preview | → "Preview of a file change" | this page as the way back, filter | given; its source or filters were changed, or a change previewed |
 | its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines) | this page again |  |  |
 | Disqualify the selected files | button: done → "Round files" | filter | admin; matching, nofiles, unfinished, ready, stopped; on the Disqualified tab |
 | Requalify the selected files | button: done → "Round files" | filter | admin; on the Disqualified tab |
 | *the round menu* | → the round's other pages | filter | |
 
-### Jurors (`jurors`)
+### Jurors and voting (`jurors`)
 
 admin; takes the filter.
 
@@ -210,14 +210,14 @@ admin; takes the filter.
 | Distribute to jurors | button: done → "Statistics" | filter | ready |
 | The contest's users | → "Users" |  | ready; the contest has no jurors |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | ready |
-| Save | button: done → "Jurors" | filter | given; the section of the rating, the directions, the coordinator note and the deadline |
-| Pause/Resume | button: done → "Jurors" | filter | given |
+| Save | button: done → "Jurors and voting" | filter | given; the section of the rating, the directions, the coordinator note and the deadline |
+| Pause/Resume | button: done → "Jurors and voting" | filter | given |
 | Add juror… | this page again |  | given; Add juror…, or a paused juror's Resume and give a fair share…: its preview opens in place |
-| Add N | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
+| Add N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
 | Reassign files… | this page again |  | open; a juror with unrated files: its preview opens in place |
-| Reassign N's files | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | open |
+| Reassign N's files | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | open |
 | Change… | this page again |  | given; beside the jurors per file: its preview opens in place |
-| Change to N | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
+| Change to N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
 | *the round menu* | → the round's other pages | filter | |
 
 ### Round info (`info`)

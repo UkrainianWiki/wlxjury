@@ -17,31 +17,31 @@ flowchart LR
   rounds -->|"Statistics of round N"| stat
   rounds -->|"Edit round N"| form
   rounds -->|"Check the files"| review
-  rounds -->|"Next: jurors"| jurors
+  rounds -->|"Next: jurors and voting"| jurors
   rounds -->|"Disqualified files"| conflicts
   add -.->|"Save and find matching files"| review
   form -->|"Round info"| info
   form -->|"Statistics"| stat
   form -->|"Check the files"| review
-  form -->|"Jurors"| jurors
+  form -->|"Jurors and voting"| jurors
   form -->|"Disqualified files"| conflicts
   form -.->|"Re-apply filters"| review
   info -->|"Statistics"| stat
   info -->|"Which files / Edit"| form
   info -->|"Check the files"| review
-  info -->|"Jurors / Edit"| jurors
+  info -->|"Jurors and voting / Edit"| jurors
   info -->|"Disqualified files / N disqualified"| conflicts
   stat -->|"Round info"| info
   stat -->|"Which files"| form
   stat -->|"Check the files"| review
-  stat -->|"Jurors"| jurors
+  stat -->|"Jurors and voting"| jurors
   stat -->|"Disqualified files"| conflicts
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
   review -->|"Round info"| info
   review -->|"Statistics"| stat
   review -->|"Which files"| form
-  review -->|"Jurors / Next: jurors"| jurors
+  review -->|"Jurors and voting / Next: jurors and voting"| jurors
   review -->|"Disqualified files / Conflicts of interest among them: N"| conflicts
   jurors -->|"Round info"| info
   jurors -->|"Statistics"| stat
@@ -55,7 +55,7 @@ flowchart LR
   conflicts -->|"Statistics"| stat
   conflicts -->|"Which files"| form
   conflicts -->|"Check the files"| review
-  conflicts -->|"Jurors"| jurors
+  conflicts -->|"Jurors and voting"| jurors
   add["Add round<br/>↩ Back to the page that opened it"]
   authors(["Authors of this round"])
   catalogue(["Criteria catalogue"])
@@ -63,7 +63,7 @@ flowchart LR
   contestfiles(["Contest files"])
   form["Edit round N<br/>↩ Back to the page that opened it"]
   info["Round info"]
-  jurors["Jurors"]
+  jurors["Jurors and voting"]
   review["Round files"]
   rounds["Rounds"]
   stat["Statistics"]
@@ -78,34 +78,34 @@ flowchart LR
   rounds -->|"Round info of round N"| info
   rounds -->|"Statistics of round N"| stat
   rounds -->|"Edit round N"| form
-  rounds -->|"Jurors of round N"| jurors
+  rounds -->|"Jurors and voting"| jurors
   rounds -->|"Edit source and filters…"| srcedit
   rounds -->|"Disqualified files"| conflicts
   add -.->|"Save and find matching files"| review
   form -->|"Round info"| info
   form -->|"Statistics"| stat
   form -->|"Round files"| review
-  form -->|"Jurors"| jurors
+  form -->|"Jurors and voting"| jurors
   form -->|"Disqualified files"| conflicts
   form -->|"Edit source and filters…"| srcedit
   form -->|"Criteria catalogue ↗"| catalogue
   info -->|"Statistics"| stat
   info -->|"Edit round N / Edit"| form
   info -->|"Round files"| review
-  info -->|"Jurors / Edit"| jurors
+  info -->|"Jurors and voting / Edit"| jurors
   info -->|"Disqualified files / N disqualified"| conflicts
   info -->|"Edit source and filters…"| srcedit
   stat -->|"Round info"| info
   stat -->|"Edit round N"| form
   stat -->|"Round files"| review
-  stat -->|"Jurors"| jurors
+  stat -->|"Jurors and voting"| jurors
   stat -->|"Disqualified files"| conflicts
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
   review -->|"Round info"| info
   review -->|"Statistics"| stat
   review -->|"Edit round N"| form
-  review -->|"Jurors"| jurors
+  review -->|"Jurors and voting"| jurors
   review -->|"Disqualified files / Conflicts of interest among them: N"| conflicts
   review -->|"Edit source and filters…"| srcedit
   review -->|"View the preview"| preview
@@ -124,7 +124,7 @@ flowchart LR
   conflicts -->|"Statistics"| stat
   conflicts -->|"Edit round N"| form
   conflicts -->|"Round files"| review
-  conflicts -->|"Jurors"| jurors
+  conflicts -->|"Jurors and voting"| jurors
   srcedit -.->|"Preview the change"| preview
   preview -->|"Edit source and filters…"| srcedit
   add["Add round<br/>↩ Back to the page that opened it"]
@@ -135,7 +135,7 @@ flowchart LR
   contestfiles(["Contest files"])
   form["Edit round N<br/>↩ Back to the page that opened it"]
   info["Round info"]
-  jurors["Jurors"]
+  jurors["Jurors and voting"]
   preview["Preview of a file change<br/>↩ Back to the page that opened it"]
   quorum["Jurors per file<br/>↩ Back to the page that opened it"]
   reassign["Reassign files…<br/>↩ Back to the page that opened it"]
@@ -202,7 +202,7 @@ flowchart LR
 **Accepted, each with its reason:**
 
 - B1 Preview of a file change: "Edit source and filters…" opens "Edit source and filters…" with this page's own origin: its Back skips "Preview of a file change" *a loop inside one source change: its Cancel leaves the whole change, to the page that started it*
-- D1 Round files: 2 links to "Jurors": "Jurors", "Next: jurors" (while the round is ready) *the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3*
+- D1 Round files: 2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready) *the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3*
 
 ## The round menu
 
@@ -212,7 +212,7 @@ The same links on each of these pages, to the others (in brackets, a link's word
 - Statistics
 - Edit round N (Which files)
 - Round files (Check the files)
-- Jurors (Jurors)
+- Jurors and voting
 - Disqualified files
 
 ## Pages
@@ -227,10 +227,10 @@ admin; takes the filter.
 | Round info of round N | → "Round info" | filter |  |
 | Statistics of round N | → "Statistics" | filter |  |
 | Edit round N | → "Edit round N" | filter |  |
-| Jurors of round N | → "Jurors" | filter | given |
+| Jurors and voting | → "Jurors and voting" | filter | given |
 | Edit source and filters… | → "Edit source and filters…" | this page as the way back, filter | given |
 | Check the files | → "Round files" | filter | matching, nofiles |
-| Next: jurors | → "Jurors" | filter | ready |
+| Next: jurors and voting | → "Jurors and voting" | filter | ready |
 | Start round N | button: done → "Rounds" | filter | given |
 | Disqualified files | → "Disqualified files" | filter | after a save that disqualified files |
 | Release | button: done → "Rounds" | filter | root, a round left frozen |
@@ -267,9 +267,9 @@ admin, organizer; takes the filter.
 | Edit | → "Edit round N" | this page as the way back, filter | admin; setup; Files group |
 | Edit source and filters… | → "Edit source and filters…" | this page as the way back, filter | admin; given; Files group |
 | N disqualified | → "Disqualified files" | filter | disqualified files |
-| Edit | → "Jurors" | filter | admin; ready; About and Rating groups |
+| Edit | → "Jurors and voting" | filter | admin; ready; About and Rating groups |
 | Edit | → "Edit round N" | this page as the way back, filter | admin; given; About and Rating groups |
-| Edit | → "Jurors" | filter | admin; ready, open, stopped; Jurors group |
+| Edit | → "Jurors and voting" | filter | admin; ready, open, stopped; Jurors group |
 | Round N | this page again |  | its previous rounds, on their Round info |
 | *the round menu* | → the round's other pages | filter | |
 
@@ -291,14 +291,14 @@ admin, organizer; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Next: jurors | → "Jurors" | filter | admin; ready |
+| Next: jurors and voting | → "Jurors and voting" | filter | admin; ready |
 | Edit source and filters… | → "Edit source and filters…" | this page as the way back, filter | admin; given |
 | View the preview | → "Preview of a file change" | this page as the way back, filter | given; its source or filters were changed, or a change previewed |
 | Conflicts of interest among them: N | → "Disqualified files" | filter | conflicts of interest among its files |
 | its tabs (In the round, Deleted on Commons, Disqualified, a file list's lines) | this page again |  |  |
 | *the round menu* | → the round's other pages | filter | |
 
-### Jurors (`jurors`)
+### Jurors and voting (`jurors`)
 
 admin; takes the filter.
 
@@ -307,8 +307,8 @@ admin; takes the filter.
 | Distribute to jurors | button: done → "Statistics" | filter | ready |
 | The contest's users | → "Users" |  | ready; the contest has no jurors |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | ready |
-| Save | button: done → "Jurors" | filter | given; the section of the rating, the directions, the coordinator note and the deadline |
-| Pause/Resume | button: done → "Jurors" | filter | given |
+| Save | button: done → "Jurors and voting" | filter | given; the section of the rating, the directions, the coordinator note and the deadline |
+| Pause/Resume | button: done → "Jurors and voting" | filter | given |
 | Add juror… | → "Add juror…" | filter | given |
 | Resume and give a fair share… | → "Add juror…" | filter | given; a paused juror |
 | Reassign files… | → "Reassign files…" | filter | open; a juror with unrated files |
@@ -317,33 +317,33 @@ admin; takes the filter.
 
 ### Jurors per file (`quorum`)
 
-admin; takes the filter; Back to the page that opened it, else "Jurors".
+admin; takes the filter; Back to the page that opened it, else "Jurors and voting".
 
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Preview the change | this page again |  |  |
-| Change to N | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter |  |
-| Back to Jurors | ↩ the page that opened it (else "Jurors") |  |  |
+| Change to N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter |  |
+| Back to Jurors and voting | ↩ the page that opened it (else "Jurors and voting") |  |  |
 
 ### Add juror… (`addjuror`)
 
-admin; takes the filter; Back to the page that opened it, else "Jurors".
+admin; takes the filter; Back to the page that opened it, else "Jurors and voting".
 
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Preview the change | this page again |  |  |
-| Add N | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter |  |
-| Back to Jurors | ↩ the page that opened it (else "Jurors") |  |  |
+| Add N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter |  |
+| Back to Jurors and voting | ↩ the page that opened it (else "Jurors and voting") |  |  |
 
 ### Reassign files… (`reassign`)
 
-admin; takes the filter; Back to the page that opened it, else "Jurors".
+admin; takes the filter; Back to the page that opened it, else "Jurors and voting".
 
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Preview the change | this page again |  |  |
-| Reassign N's files | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter |  |
-| Back to Jurors | ↩ the page that opened it (else "Jurors") |  |  |
+| Reassign N's files | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter |  |
+| Back to Jurors and voting | ↩ the page that opened it (else "Jurors and voting") |  |  |
 
 ### Disqualified files (`conflicts`)
 

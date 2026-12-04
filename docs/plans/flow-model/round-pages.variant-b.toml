@@ -54,7 +54,7 @@ items = [
   { to = "info", label = "round.info", setup_label = "round.setup.step.1" },
   { to = "stat", label = "statistics" },
   { to = "files", label = "round.review", setup_label = "round.setup.step.2" },
-  { to = "jurors", label = "jurors", setup_label = "round.setup.step.3" },
+  { to = "jurors", label = "round.tab.jurors", text = "Jurors and voting" },
 ]
 
 # ------------------------------------------------------------------------------------------------ Rounds
@@ -70,10 +70,10 @@ controls = [
   { id = "add-round", label = "add.round", to = "add", carries = "filter" },
   { id = "round-info-link", label = "round.info", text = "Round info of round N", to = "info", carries = "filter" },
   { id = "round-stat-link", label = "rounds.action.stat", to = "stat", carries = "filter" },
-  { id = "round-jurors-link", label = "jurors", text = "Jurors of round N", to = "jurors", carries = "filter", states = "given" },
+  { id = "round-jurors-link", label = "round.tab.jurors", text = "Jurors and voting", to = "jurors", carries = "filter", states = "given" },
   { id = "round-source-link", label = "round.source.edit.link", to = "srcedit", carries = "origin+filter", states = "given" },
   { id = "round-start-check-files", label = "round.next.files", to = "files", carries = "filter", states = ["matching", "nofiles"] },
-  { id = "round-start-jurors", label = "round.next.jurors", text = "Next: jurors", to = "jurors", carries = "filter", states = ["ready"] },
+  { id = "round-start-jurors", label = "round.next.jurors", text = "Next: jurors and voting", to = "jurors", carries = "filter", states = ["ready"] },
   { id = "round-start-stop", label = "rounds.action.start", post = "RoundController.setRound", ok = "rounds", refused = "rounds", carries = "filter", states = "given", becomes = "toggle" },
   { id = "flash-coi-round", label = "round.review", text = "Round files: disqualified", to = "files", carries = "filter", variant = "the Disqualified tab", if = "after a save that disqualified files" },
   { id = "round-release-freeze", label = "round.freeze.release", post = "RoundJurorsController.releaseFreeze", ok = "rounds", refused = "rounds", carries = "filter", if = "root, a round left frozen" },
@@ -140,7 +140,7 @@ filter = true
 roles = ["admin", "organizer"]
 states = "any"
 controls = [
-  { id = "round-review-next", label = "round.next.jurors", text = "Next: jurors", to = "jurors", carries = "filter", roles = ["admin"], states = ["ready"], accept = "the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3" },
+  { id = "round-review-next", label = "round.next.jurors", text = "Next: jurors and voting", to = "jurors", carries = "filter", roles = ["admin"], states = ["ready"], accept = "the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3" },
   { id = "round-review-source-change", label = "round.review.source.change.view", to = "preview", carries = "origin+filter", states = "given", if = "its source or filters were changed, or a change previewed" },
   { id = "round-review-tab", label = "round.review.tab", text = "its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines)", generic = true, self = true, get = "RoundReviewController.review" },
   { id = "coi-round-stop", label = "round.stop", post = "RoundController.setRound", ok = "files", refused = "files", carries = "filter", roles = ["admin"], states = ["open"], becomes = "stopped", if = "on the Disqualified tab: an open round is stopped before files are disqualified" },
@@ -151,7 +151,8 @@ controls = [
 # ------------------------------------------------------------------------------------------------ Jurors (with the jury changes)
 
 [screen.jurors]
-name = "jurors"
+title = "Jurors and voting"
+name = "round.tab.jurors"
 also = ["round.setup.step.3", "round.next.jurors"]
 route = "RoundReviewController.jurors"
 filter = true
