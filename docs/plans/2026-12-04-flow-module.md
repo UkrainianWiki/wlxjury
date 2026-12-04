@@ -478,13 +478,15 @@ The module's main sources also compile with the Scala 3.9.0 compiler (no error, 
 - **P1, "every form says where it lands", has no check:** a button's type has both its landings, so a model that
   breaks the rule does not compile. Its title stays in the reports.
 - **"Of them links" counts the round menu's buttons among the links** (design D: 21, one of them the header's
-  Start and Stop), as the pilot did: the plan asked for the pilot's table line for line. For the maintainer:
-  correct the count?
+  Start and Stop), as the pilot did: the plan asked for the pilot's table line for line. It changes no decision
+  (the maintainer asked, 2026-12-04): one row of the comparison is one too high for a design with a menu button.
+  It is corrected when step 1 next writes the comparison again.
 - **The specs share a small model** (`Fixtures.scala`), which keeps every rule, so that each rule's example shows
   what it adds.
 - **The walker was tried in a headless browser with two clicks** on design D (Rounds, the round's name, File
   rules): the Rounds page of a round at its step 3 does not offer File rules, which the plan's one click assumed.
-- **`CLAUDE.md` is not changed.** Its "Layer structure" has no line for `flow/`: the maintainer's to ask for.
+- **`CLAUDE.md`'s "Layer structure" has a line for `flow/`,** added on the maintainer's word (2026-12-04), after
+  the tasks.
 
 **What the review of the whole branch found, and what was done** (one reviewer, fresh, after task 8):
 
