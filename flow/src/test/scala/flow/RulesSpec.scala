@@ -88,7 +88,7 @@ class RulesSpec extends Specification {
       broken("D1")(withControls(List)(_ :+ Link("again", Label("step.2"), Files2, Carries.Filter))) must_== Seq("list")
     }
     "A1: name a link to a page that has nothing to do in that phase" in {
-      broken("A1")(onPage(Form)(_.copy(phases = Phase.given))) must_== Seq("list")
+      broken("A1")(onPage(Form)(_.copy(phases = Phase.givenOut))) must_== Seq("list")
     }
     "R1: name a page no path leads to" in {
       val lonely = Page(PageId("lonely"), "list", "Rounds.lonely", viewers = Set(Viewer.Admin))

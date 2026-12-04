@@ -23,7 +23,7 @@ object Fixtures {
     menu = Some(RoundMenu(
       items = Seq(MenuItem(Files2, Label("files"), setupLabel = Some(Label("step.2"))), MenuItem(Form, Label("form"))),
       buttons = Seq(Button("stop", Label("stop"), "Rounds.stop", Landing.Origin, Landing.Origin,
-        shown = Shown(viewers = Some(Set(Viewer.Admin)), phases = Some(Phase.given)))))),
+        shown = Shown(viewers = Some(Set(Viewer.Admin)), phases = Some(Phase.givenOut)))))),
     pages = Seq(
       Page(List, "list", "Rounds.list", takesFilter = true, inTopMenu = true, viewers = Set(Viewer.Admin), controls = Seq(
         Link("open-files", Label("files"), Files2, Carries.Filter),

@@ -8,7 +8,9 @@ import java.nio.file.{Files, Paths}
   *   - `check [name]`: each rule with its findings;
   *   - `render`: every model's report beside the plans, and its walker's page under `target/flow-model/`;
   *   - `compare`: the models side by side;
-  *   - `findings name`: one finding per line, as the tests' expected files have them.
+  *   - `findings name`: one finding per line, as the tests' expected files have them;
+  *   - `expected`: writes the files the module's specs compare with (`flow/src/test/resources/flow/`), after a
+  *     model changed on purpose.
   *
   * A model error ([[Validation]]) ends any of them with exit code 1.
   */
@@ -20,11 +22,21 @@ object FlowTool {
     "round-pages.variant-d" -> flow.models.DesignD.model
   )
 
+  private val Expected = Paths.get("flow/src/test/resources/flow")
   private val Reports  = Paths.get("docs/plans/flow-model")
   private val Walkers  = Paths.get("target/flow-model")
   private val Template = "/flow/walker.template.html"
 
   private def read(path: String): String = new String(Files.readAllBytes(Paths.get(path)), StandardCharsets.UTF_8)
+
+  /** The files the module's specs compare with, by name: each model's findings, one per line and sorted, and the
+    * models' comparison. Every file ends with a line feed.
+    */
+  def expectedFiles(texts: Texts, scan: Seq[ViewUse]): Seq[(String, String)] = {
+    val found = models.map { case (name, model) => (name, model, Rules.check(model, texts) ++ ViewScan.check(model, scan)) }
+    found.map { case (name, _, findings) => s"$name.findings.tsv" -> findings.map(_.line).sorted.map(_ + "\n").mkString } :+
+      ("compare.md" -> (Stats.table(found.map { case (_, model, findings) => model -> Stats.of(model, texts, findings) }) + "\n"))
+  }
 
   def main(args: Array[String]): Unit = {
     val texts  = new Texts(Texts.parse(read("conf/messages.en")))
@@ -72,10 +84,16 @@ object FlowTool {
         }
       case "compare" :: names =>
         println(Stats.table(named(names).map { case (_, model) => model -> Stats.of(model, texts, findings(model)) }))
+      case "expected" :: Nil =>
+        expectedFiles(texts, scan).foreach { case (name, text) =>
+          val file = Expected.resolve(name)
+          Files.write(file, text.getBytes(StandardCharsets.UTF_8))
+          println(s"wrote $file")
+        }
       case "findings" :: name :: Nil if models.exists(_._1 == name) =>
         findings(models.find(_._1 == name).get._2).map(_.line).sorted.foreach(println)
       case _ =>
-        Console.err.println("usage: FlowTool check [name ...] | render | compare [name ...] | findings name\n" +
+        Console.err.println("usage: FlowTool check [name ...] | render | compare [name ...] | findings name | expected\n" +
           "names: " + models.map(_._1).mkString(", "))
         sys.exit(2)
     }

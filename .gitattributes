@@ -33,3 +33,8 @@ app/views/** text eol=lf
 # docs/vendor/codex.md): no line-ending conversion on any checkout.
 public/stylesheets/vendor/codex/** -text
 .githooks/** text eol=lf
+
+# The flow module's specs compare these files with what the module writes, line for line
+# (flow.ReportSpec, flow.RulesSpec, flow.StatsSpec, flow.FlowToolSpec): a CR would fail them.
+docs/plans/flow-model/*.md text eol=lf
+flow/src/test/resources/** text eol=lf

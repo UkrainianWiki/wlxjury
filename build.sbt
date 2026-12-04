@@ -78,6 +78,9 @@ lazy val flow =
   (project in file("flow"))
     .settings(
       name         := "wlxjury-flow",
+      // the application's own: its jar is in the release beside wlxjury's (Docker's layer of our jars, by this prefix)
+      organization := (LocalRootProject / organization).value,
+      version      := (LocalRootProject / version).value,
       scalaVersion := (LocalRootProject / scalaVersion).value,
       libraryDependencies += "org.specs2" %% "specs2-core" % "4.20.9" % Test,
       Test / fork          := true,

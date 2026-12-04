@@ -9,8 +9,8 @@ class PhaseSpec extends Specification {
       Phase.all.map(_.id) must_== Seq("matching", "nofiles", "unfinished", "ready", "open", "stopped")
     }
     "split into setup and given out" in {
-      (Phase.setup ++ Phase.given) must_== Phase.all.toSet
-      (Phase.setup intersect Phase.given) must beEmpty
+      (Phase.setup ++ Phase.givenOut) must_== Phase.all.toSet
+      (Phase.setup intersect Phase.givenOut) must beEmpty
     }
     "be found by id" in {
       Phase.byId("ready") must beSome(Phase.Ready: Phase)

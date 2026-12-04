@@ -20,8 +20,8 @@ object Phase {
   /** Being set up: saved, not yet given out to its jurors. */
   val setup: Set[Phase] = Set(Matching, NoFiles, Unfinished, Ready)
 
-  /** Given out to its jurors. */
-  val given: Set[Phase] = Set(Open, Stopped)
+  /** Given out to its jurors. (`given` alone is a word Scala 3 reserves.) */
+  val givenOut: Set[Phase] = Set(Open, Stopped)
 
   def byId(id: String): Option[Phase] = all.find(_.id == id)
 }

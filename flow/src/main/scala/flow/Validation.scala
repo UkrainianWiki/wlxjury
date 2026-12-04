@@ -9,6 +9,11 @@ object Validation {
     val ids = model.pages.map(_.id).toSet
     def lost(id: PageId): Boolean = !ids(id)
 
+    val twoPages = model.pages.groupBy(_.id).toSeq.collect {
+      case (id, same) if same.size > 1 => s"${id.id}: two pages have this id"
+    }.sorted
+    val noEntry = Viewer.all.filterNot(model.entry.contains).map(v => s"${v.id} has no entry: no first page")
+
     val places =
       model.entry.toSeq.collect { case (viewer, id) if lost(id) => s"the entry of ${viewer.id} is ${id.id}, which is no page" } ++
         model.next.toSeq.collect { case (phase, id) if lost(id) => s"the next step of ${phase.id} is ${id.id}, which is no page" } ++
@@ -49,10 +54,33 @@ object Validation {
       name ++ backs ++ controls
     }
 
-    val found = places ++ perPage
+    val found = twoPages ++ noEntry ++ places ++ perPage ++ menu(model, texts)
     // the menu is laid over the pages only when every row points somewhere
     if (found.nonEmpty) found else found ++ twice(model.resolved)
   }
+
+  /** The round menu's own rows: its links' and buttons' words, and a button that no menu page would show. */
+  private def menu(model: FlowModel, texts: Texts): Seq[String] =
+    model.menu.toSeq.flatMap { m =>
+      def wordless(label: Label) = label.text.isEmpty && !texts.has(label.key)
+      val pages = m.items.flatMap(item => model.page(item.to))
+      val links = m.items.flatMap { item =>
+        (Seq(item.label) ++ item.setupLabel).filter(wordless).map(label =>
+          s"the round menu's link to ${item.to.id}: its label ${label.key} is no message key, and it has no text")
+      }
+      val buttons = m.buttons.flatMap { b =>
+        val words =
+          if (wordless(b.label)) Seq(s"the round menu's button ${b.id}: its label ${b.label.key} is no message key, and it has no text")
+          else Nil
+        val viewers = b.shown.viewers.getOrElse(Viewer.all.toSet)
+        val phases  = b.shown.phases.getOrElse(Phase.all.toSet)
+        val unseen =
+          if (pages.exists(p => (viewers intersect p.viewers).nonEmpty && (phases intersect p.phases).nonEmpty)) Nil
+          else Seq(s"the round menu's button ${b.id}: no page of the menu ever shows it")
+        words ++ unseen
+      }
+      links ++ buttons
+    }
 
   /** Two controls of one page with one id that show together: a click by id would not know which. */
   private def twice(resolved: FlowModel): Seq[String] =

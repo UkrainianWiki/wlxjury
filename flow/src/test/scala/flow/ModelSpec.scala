@@ -30,7 +30,7 @@ class ModelSpec extends Specification {
     "name a menu link by its step while the round is set up, by its page after" in {
       val links = page(Form).controls.collect { case l: Link if l.shown.fromMenu => l }
       links.map(l => l.label.key -> l.shown.phases.get) must_== Seq(
-        "files" -> Phase.given, "step.2" -> Phase.setup)
+        "files" -> Phase.givenOut, "step.2" -> Phase.setup)
     }
     "show a menu link only to those who may open both pages" in {
       page(Files2).controls.find(_.id == "menu-form").get.shown.viewers must_== Some(Set[Viewer](Viewer.Admin))
@@ -42,7 +42,7 @@ class ModelSpec extends Specification {
       val stop = page(Form).controls.collect { case b: Button if b.shown.fromMenu => b }.head
       stop.done must_== Landing.On(Form)
       stop.refused must_== Landing.On(Form)
-      stop.shown.phases must_== Some(Phase.given)
+      stop.shown.phases must_== Some(Phase.givenOut)
       page(Files2).controls.collect { case b: Button if b.shown.fromMenu => b.done } must_== Seq(Landing.On(Files2))
     }
     "find a page by its id" in {

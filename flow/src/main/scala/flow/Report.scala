@@ -48,7 +48,7 @@ object Report {
       ""
     )
     out ++= diagram(m, texts, Viewer.Admin, Phase.setup, "An admin, a round being set up")
-    out ++= diagram(m, texts, Viewer.Admin, Phase.given, "An admin, a round given out")
+    out ++= diagram(m, texts, Viewer.Admin, Phase.givenOut, "An admin, a round given out")
     out ++= diagram(m, texts, Viewer.Organizer, Phase.all.toSet, "An organizer")
 
     out ++= Seq("## Findings", "")
@@ -102,7 +102,7 @@ object Report {
     val inPhases =
       if (phases == p.phases) None
       else if (phases == Phase.setup) Some("setup")
-      else if (phases == Phase.given) Some("given")
+      else if (phases == Phase.givenOut) Some("given")
       else if (phases == Phase.all.toSet) Some("any")
       else Some(Phase.all.filter(phases).map(_.id).mkString(", "))
     (who ++ inPhases ++ c.shown.when).mkString("; ")

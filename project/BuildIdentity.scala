@@ -10,7 +10,7 @@ object BuildIdentity {
   private val Migration = "V([0-9]+(?:[._][0-9]+)*)__.+\\.sql".r
 
   /** Inputs that end up in a release, for detecting tracked and untracked changes. */
-  val SourcePaths: Seq[String] = Seq("app", "conf", "public", "project", "build.sbt")
+  val SourcePaths: Seq[String] = Seq("app", "conf", "public", "project", "build.sbt", "flow")
 
   /** @param commit    short HEAD hash, or None without git
     * @param dirty     any tracked or untracked change under [[SourcePaths]]
@@ -19,7 +19,8 @@ object BuildIdentity {
   def buildId(version: String, commit: Option[String], dirty: Boolean, requested: Option[String]): Either[String, String] =
     requested match {
       case Some(id) if dirty =>
-        Left(s"Refusing release build ID $id: app, conf, public, project or build.sbt has uncommitted or untracked changes")
+        Left(s"Refusing release build ID $id: ${SourcePaths.init.mkString(", ")} or ${SourcePaths.last} has " +
+          "uncommitted or untracked changes")
       case Some(id) =>
         commit match {
           case None => Left(s"Release build ID $id needs a git commit to identify the reviewed source")
