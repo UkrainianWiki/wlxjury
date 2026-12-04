@@ -72,8 +72,8 @@ const TOUR = [
   // a round's review page (P3): the organizer's read-only view, and a file's large view there
   ['round review', 'organizer', (f) => `/admin/rounds/${f.roundBinaryId}/review`],
   ['round review, a file', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/review/file/${f.accounts.juror.pageId}`],
-  // a round's jurors form (2026-11-16): the fixture's round is distributed, so its state without the form
-  ['round jurors form', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors`],
+  // Jurors and voting of a round given out (the fixture's): its jury, jurors per file, rating and texts
+  ['round jurors and voting', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/jurors`],
   // adding a juror to a running round: the contest's jurors outside it (none may be left), its jurors
   ['add juror page', 'admin', (f) => `/admin/rounds/${f.roundBinaryId}/add-juror`],
   // reassigning a juror's unrated files: the fixture's juror, the round's other jurors as receivers

@@ -84,8 +84,8 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
           (text(stat.selectFirst("#round-not-distributed")) ===
             "Not distributed to its jurors yet, so it has no votes. · Round files") and
           (stat.select("#round-not-distributed a#round-review-link").attr("href") === s"/admin/rounds/$r/review") and
-          // its setup line still says its step, with Distribute to jurors (its jurors form)
-          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Distribute to jurors") and
+          // its setup line still says its step, with Next: jurors and voting (its jurors form)
+          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Next: jurors and voting") and
           // one link to Round files (round flow plan D2)
           (stat.select(s"a[href='/admin/rounds/$r/review']").size === 1) and
           (voteLinks(stat, r) === 0)
@@ -103,16 +103,6 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
           (stat.select(s"a[href='/admin/rounds/$r/review']").size === 1) and
           (stat.select("table.wlx-stat-table").size === 0) and
           (voteLinks(stat, r) === 0)
-      }
-    }
-
-    "say so in the round form's Jurors panel too, without its links" in {
-      testDbApp { implicit app =>
-        val contest = setUp()
-        val r = inReview(contest, "Semi").getId
-        val table = page(app, "admin@example.com", s"/roundstat/$r/table?from=form")
-        (text(table.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
-          (table.select("a").size === 0) and (table.select("table").size === 0)
       }
     }
   }

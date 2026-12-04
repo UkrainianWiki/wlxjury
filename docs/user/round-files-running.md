@@ -59,8 +59,9 @@ page tells them so. Another admin, or root, changes the round's files then. Wher
 offered, the **Filters** section says why.
 
 1. **Edit.** The page shows the round's **File source** and **Filters**, as for a new round.
-   Change them and press **Preview the change**. The round's other settings (its name, conflicts
-   of interest, extra files, jurors) keep their own controls on the round form.
+   Change them and press **Preview the change**. The round's other settings keep their own
+   controls: its name, conflicts of interest and extra files on the round form; its jurors on
+   [Jurors and voting](round-jurors.md#a-jurors-and-voting).
 
    You can also choose or change a [file list](round-files.md#a-file-list): type or paste it, or
    use **Or upload a CSV file** ([A CSV file as the list](round-files.md#a-file-list-csv), with the
@@ -172,8 +173,9 @@ While a saved change waits for its Retry, the tool blocks every change its Retry
 
 While the change waits, a save of the round form that changes **Leave out conflicts of
 interest** (shown locked meanwhile), or the file score of a round whose files this round takes,
-is refused as a whole: nothing of it is saved. Any other save goes through (the name, the
-directions, the coordinator note, the deadline and the other details). Its **Distribute new
+is refused as a whole: nothing of it is saved. Any other save goes through (the name and the other
+details, and the directions, the coordinator note and the deadline on [Jurors and
+voting](round-jurors.md#a-jurors-and-voting)). Its **Distribute new
 files** and pasted list of files are refused, though, and the form says the round is saved and its
 new files weren't distributed.
 

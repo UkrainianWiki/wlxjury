@@ -108,6 +108,7 @@ Their sections:
 - <a id="a-add-files"></a><a id="adding-files-by-name"></a>[Adding files by name](round-files.md#a-add-files)
 - <a id="a-distribution"></a><a id="the-distribution-of-files"></a>[The distribution of files](round-create.md#a-distribution)
 - <a id="a-review"></a><a id="reviewing-a-rounds-images"></a>[Reviewing a round's files](round-review.md#a-review)
+- <a id="a-jurors-and-voting"></a>[The Jurors and voting page](round-jurors.md#a-jurors-and-voting)
 - <a id="a-round-jurors"></a><a id="choosing-the-jurors"></a>[Choosing the jurors](round-jurors.md#a-round-jurors)
 - <a id="a-distribute-new-files"></a><a id="distributing-new-files"></a>[Distributing new files](round-files-running.md#a-distribute-new-files)
 - <a id="a-edit-source"></a>[Changing the files of a running round](round-files-running.md#a-edit-source)

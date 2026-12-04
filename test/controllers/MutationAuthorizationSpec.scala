@@ -39,6 +39,10 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
       app.injector.instanceOf[services.CriteriaSwitch]
     )
 
+  // "Jurors and voting", the round's jury page, a GET of the same builder the round form's Jurors panel's table had
+  // (withAuthOn(blocking), ADMIN_ROLES, derived): its page and script requests switch the session or not as that did
+  private def jurorsPage(app: Application) = app.injector.instanceOf[RoundReviewController]
+
   /** The round form as the edit page posts it. */
   private def saveRoundRequest(email: String, contestId: Long, roundId: Option[Long], name: String) =
     FakeRequest(POST, "/admin/rounds/save")
@@ -755,8 +759,8 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         (contentAsJson(count) \ "count").as[Long] === 0L
         session(count).get(Secured.CurrentContestId) must beNone
 
-        val table = roundController(app).roundStatTable(round.getId)
-          .apply(inContest(GET, s"/admin/rounds/${round.getId}/stat-table", both.email, b.getId)).run()
+        val table = jurorsPage(app).jurors(round.getId, 0)
+          .apply(inContest(GET, s"/admin/rounds/${round.getId}/jurors", both.email, b.getId)).run()
         status(table) === OK
         session(table).get(Secured.CurrentContestId) must beNone
       }
@@ -781,8 +785,8 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
           status(count) === FORBIDDEN
           (contentAsJson(count) \ "error").as[String] === "forbidden"
 
-          status(roundController(app).roundStatTable(round.getId)
-            .apply(inContest(GET, s"/admin/rounds/${round.getId}/stat-table", admin.email, b.getId)).run()) ===
+          status(jurorsPage(app).jurors(round.getId, 0)
+            .apply(inContest(GET, s"/admin/rounds/${round.getId}/jurors", admin.email, b.getId)).run()) ===
             FORBIDDEN
         }
         services.jobs.JobJdbc.findById(job.id).map(_.status) === Some(services.jobs.JobStatus.Running)
@@ -807,12 +811,12 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         .withHeaders(headers: _*)
         .withCSRFToken
 
-    "load A's stat table by script without switching the session, but switch it for a page" in {
+    "load A's jurors page by script without switching the session, but switch it for a page" in {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (a, c, user, round) = setup()
-        def table(headers: (String, String)*) = roundController(app).roundStatTable(round.getId)
-          .apply(inC(GET, s"/roundstat/${round.getId}/table", user.email, c.getId, headers: _*)).run()
+        def table(headers: (String, String)*) = jurorsPage(app).jurors(round.getId, 0)
+          .apply(inC(GET, s"/admin/rounds/${round.getId}/jurors", user.email, c.getId, headers: _*)).run()
 
         val xhr = table("X-Requested-With" -> "XMLHttpRequest")
         status(xhr) === OK
@@ -1215,15 +1219,15 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "a round's stat table, signed out" should {
+  "a round's jurors page, signed out" should {
     "be a 401 to a script, and the login page to a page" in {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val contest = contestDao.create(None, "WLE", 2024, "Ukraine")
         val round = roundDao.create(Round(None, 1, Some("Round"), contestId = contest.getId, active = true))
-        val url = s"/roundstat/${round.getId}/table"
+        val url = s"/admin/rounds/${round.getId}/jurors"
         def table(headers: (String, String)*) =
-          call(roundController(app).roundStatTable(round.getId), FakeRequest(GET, url).withHeaders(headers: _*))
+          call(jurorsPage(app).jurors(round.getId, 0), FakeRequest(GET, url).withHeaders(headers: _*))
 
         val xhr = table("X-Requested-With" -> "XMLHttpRequest")
         status(xhr) === UNAUTHORIZED

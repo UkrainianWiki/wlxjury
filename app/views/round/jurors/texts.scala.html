@@ -1,0 +1,33 @@
+@(page: controllers.RoundJurorsPage, filter: controllers.RoundsFilter)(implicit layout: views.html.bs.Layout, messages: Messages, req: RequestHeader)
+@* "Jurors and voting", its Directions and coordinator note, and its Deadline: one form, the round form's fields
+   (round/edit/detailsTexts, detailsDeadline; their limits from EditRound's mappings), saved by one Save
+   (RoundReviewController.saveTexts, a POST with the CSRF token, keeping the Rounds page's filter) as
+   flow.RoundActions offers it (`round-texts-save`). A refused save shows what was typed, the errors listed at the top,
+   each linking to its field, and at the field. The form is named by its two headings' words (their `-title` spans),
+   not by the headings' help links. *@
+@form = @{ page.texts }
+@errors = @{ form.errors.filter(e => controllers.EditRound.DetailFields(e.key)) }
+<form method="post" action="@filter.addTo(routes.RoundReviewController.saveTexts(page.round.getId).url)" id="round-texts-save" aria-labelledby="round-jurors-texts-title round-jurors-deadline-title" data-submit-once>
+    @csrfField()
+    <section class="mb-4" id="round-jurors-texts">
+        <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-texts-heading"><span id="round-jurors-texts-title">@Messages("round.jurors.section.texts")</span>@snippets.helpLink("round-directions")</h2>
+        @if(errors.nonEmpty) {
+            <div class="alert alert-danger" role="alert" id="round-texts-errors" tabindex="-1">
+                <h3 class="h6">@Messages("round.form.errors")</h3>
+                <ul class="mb-0">
+                @for(e <- errors) {
+                    <li>@for(label <- controllers.RoundFormErrors.labelKey(e.key, form)) {<a href="#@{e.key}_field" class="alert-link">@Messages(label)</a>: }@Messages(e.messages, e.args: _*)</li>
+                }
+                </ul>
+            </div>
+        }
+        @views.html.round.edit.detailsTexts(form)
+    </section>
+    <section class="mb-3" id="round-jurors-deadline">
+        <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-deadline-heading"><span id="round-jurors-deadline-title">@Messages("round.jurors.section.deadline")</span>@snippets.helpLink("round-deadline")</h2>
+        @views.html.round.edit.detailsDeadline(form)
+    </section>
+    @views.html.round.jurors.action(page.action(controllers.RoundJurorsPage.TextsSave), "round-texts-save-refused", Seq(page.round.number)) {
+        <button type="submit" class="btn btn-primary" id="round-texts-save-button">@Messages("save")</button>
+    }
+</form>

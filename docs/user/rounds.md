@@ -77,9 +77,9 @@ distributed, the round is hidden from jurors. The setup steps:
 2. **Check the files:** the round's review page, **Round files**, shows them. If they aren't right, change
    the settings on the round form and press **Re-apply filters** ([Reviewing a round's
    files](round-review.md#a-review)).
-3. **Jurors:** **Distribute to jurors** opens the round's jurors form. There you choose the
-   jurors, the file distribution and the rating type, then press **Distribute to jurors**. The
-   tool gives each juror their share in the background ([Choosing the
+3. **Jurors and voting:** **Next: jurors and voting** opens the round's jurors form. There you
+   choose the jurors, the file distribution and the rating type, then press **Distribute to
+   jurors**. The tool gives each juror their share in the background ([Choosing the
    jurors](round-jurors.md#a-round-jurors)).
 
 After the setup:
@@ -87,7 +87,9 @@ After the setup:
 1. When all files are given, the round opens to its jurors (**Open to jurors** in the step bar):
    they see it and vote.
 2. You follow the voting on the [statistics page](statistics.md#o-statistics), as the
-   contest's organizers do.
+   contest's organizers do. The round's jury (pausing or adding a juror, the jurors per file) and
+   its directions, coordinator note and deadline change on [Jurors and
+   voting](round-jurors.md#a-jurors-and-voting).
 3. You stop the round when the voting ends. Votes are kept.
 4. You read the results and, if there is a next round, create it from these results.
 
@@ -99,16 +101,18 @@ columns for each round:
 
 - **Number** and **Name**
 - **Actions**: three buttons that open the round's [info page](#o-round-info) (an "i"), its
-  statistics (a chart) and its form (a pencil); their names show when you point at them and name
-  the round by its name in quotes, or its number if it has none, for example **Info on round
-  “Final”**, **Statistics of round “Final”** and **Edit round “Final”**
+  statistics (a chart) and its form (a pencil), and for a round given out to its jurors a fourth,
+  [Jurors and voting](round-jurors.md#a-jurors-and-voting) (two people); their names show when you
+  point at them and name the round by its name in quotes, or its number if it has none, for example
+  **Info on round “Final”**, **Statistics of round “Final”**, **Edit round “Final”** and **Jurors and
+  voting of round “Final”**
 - **Active**: whether it is started, with its Start or Stop button
 - **Jurors per file**: **All jurors**, or a number of jurors
 - **Rating type**
 - **Files**: the number of files
 - **Job**: the state of its distribution or another job of the round
 
-<img src="images/admin-rounds-actions.png" alt="The rounds list's Number, Name, Actions and Active columns for two rounds: the type icon and the Source line under each name, the info, statistics and edit buttons, and the stop button" width="704">
+<img src="images/admin-rounds-actions.png" alt="The rounds list's Number, Name, Actions and Active columns for two rounds: the type icon and the Source line under each name, the info, statistics, edit and Jurors and voting buttons, and the stop button" width="704">
 
 Under a round's name:
 
@@ -129,11 +133,11 @@ Under a round's name:
 
 A round that is still being set up has no Start button. Its **Active** column shows its step and,
 on a line under it, the button for that step: **Step 2 of 3: check the files** with **Check the
-files** (the review page, **Round files**), or **Step 3 of 3: choose jurors** with **Distribute to
-jurors** (the jurors form). The round's other pages say the same step as **Setting up – step 2 of
-3: check the files**.
+files** (the review page, **Round files**), or **Step 3 of 3: choose jurors** with **Next: jurors
+and voting** (the jurors form). The round's other pages say the same step as **Setting up – step 2
+of 3: check the files**.
 
-<img src="images/admin-rounds-list.png" alt="The rounds list: the Status, Type and Order menus in the top bar, Add round, and four rounds with their sources and deadlines; the last one, being set up, shows Step 3 of 3: choose jurors with Distribute to jurors" width="1280">
+<img src="images/admin-rounds-list.png" alt="The rounds list: the Status, Type and Order menus in the top bar, Add round, and four rounds with their sources and deadlines; the last one, being set up, shows its setup step with its button" width="1280">
 
 If a re-apply of its filters failed or was cancelled, the column says so, with **Edit round N**
 (the round form). A round whose creation was cancelled or didn't finish says so too, for example
@@ -220,31 +224,31 @@ The settings are in groups, in the order of the round form:
 
 Admins see beside each group's heading the one place where it changes now:
 
-- **Edit** opens the round form at that group's fields: the name, the directions, **Leave out
-  conflicts of interest**, the rating (the rating type if it can change, else the file score and the
-  worst mark). While the round is being set up, the directions and the rating are set with its jurors:
-  their **Edit** opens the round's jurors form (step 3), once its files are found and it can be
-  distributed; before then there's no **Edit**
+- **Edit** opens the round form at that group's fields: the name, **Leave out conflicts of
+  interest**, the rating (the rating type if it can change, else the file score and the worst mark).
+  The directions' **Edit** opens [Jurors and voting](round-jurors.md#a-jurors-and-voting) at the
+  directions once the round is given out. While the round is being set up, the directions and the
+  rating are set with its jurors: their **Edit** opens the round's jurors form (step 3), once its
+  files are found and it can be distributed; before then there's no **Edit**
 - the rating: when neither the rating type, the file score nor the worst mark can change now, the
   reason in place of **Edit**
 - the files: **Edit** opens the form's file source and filters while the round is being set up;
   once its files are given out, **Edit source and filters…** (see [Changing the files of a running
   round](round-files-running.md#a-edit-source)); the upload dates can't be changed then, as the
   line with a lock under them says
-- the jurors: **Edit** opens the jurors form while the round is waiting for review; then **Add juror…**
-  (or why a juror can't be added now), and **Change…** beside the jurors per file (see [A round's
-  jurors](round-jurors.md#a-round-jurors)).
+- the jurors: **Edit** opens the jurors form while the round is waiting for review; once the round
+  is given out, **Edit** opens [Jurors and voting](round-jurors.md#a-jurors-and-voting) at its
+  jurors, and **Change…** beside the jurors per file opens it at the jurors per file.
 
 When a setting can't change now, a lock and the reason are shown instead, beside the group's heading
 or, for a setting its group's link doesn't change, under the setting. That happens for example
 while a change to the round is half applied, or for an admin who is also a juror of the open
 round. A rating type
 or criteria that can no longer change say why under their value; the worst mark says when it
-applies (a rated round without criteria). Organizers see the values without the Edit links and
-the reasons; beside the jurors per file they also have **Change…**, as on the statistics, which
-shows them the change's figures only.
+applies (a rated round without criteria). Organizers see the values without the Edit links,
+**Change…** and the reasons.
 
-<img src="images/admin-round-info-rating.png" alt="The Rating and Jurors groups of a round's info page: the rating type and the criteria locked, with their reasons, the file score, the worst mark, Add juror…, and Jurors per file with Change…" width="1280">
+<img src="images/admin-round-info-rating.png" alt="The Rating and Jurors groups of a round's info page: the rating type and the criteria locked, with their reasons, the file score, the worst mark, the Jurors group's Edit, and Jurors per file with Change…" width="1280">
 
 Root also has, at the bottom, **Repair the round's file list**, see [Repairing a round's file
 list](round-create.md#a-image-check).

@@ -30,7 +30,7 @@ test.describe('an organizer', () => {
 test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
-  test('opens a round\'s form from the rounds list, with its jurors\' table', { tag: '@A-02' }, async ({ page, fixture }) => {
+  test('opens a round\'s form from the rounds list, its jurors on Jurors and voting', { tag: '@A-02' }, async ({ page, fixture }) => {
     await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
     await expect(page.getByRole('heading', { level: 1 })).toContainText('Contest');
     // the row's pencil button, named for the round by its name in quotes (views.RoundLabel, 2026-12-02; the number
@@ -39,17 +39,17 @@ test.describe('an admin', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
 
-    // the jurors' panel loads its table when opened (round-form.js)
-    const table = page.waitForResponse((r) => new URL(r.url()).pathname === `/roundstat/${fixture.roundBinaryId}/table`);
-    await page.getByRole('button', { name: 'Jurors', exact: true }).click();
-    expect((await table).status()).toBe(200);
+    // no Jurors panel (docs/plans/2026-12-04-jurors-and-voting.md, part 1): the texts for the jurors' line links
+    // "Jurors and voting", the round's jury page, at their section
+    await expect(page.getByRole('button', { name: 'Jurors', exact: true })).toHaveCount(0);
+    await page.locator('#round-form-jurors-texts').getByRole('link', { name: 'Jurors and voting', exact: true }).click();
+    await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${fixture.roundBinaryId}/jurors`
+      && url.hash === '#round-jurors-texts');
     await expect(page.getByRole('cell', { name: fixture.accounts.juror.login, exact: true })).toBeVisible();
-    // its pause and resume are forms of their own inside the round form (inserted as nodes: a parser drops a form
-    // nested in a form), posting back to this form (from=form; round flow plan, finding 1)
-    const pause = page.locator('#round-stat-table form[id^="set-active-form-"]').first();
+    // its jurors' pause and resume post back to that page (from=jurors)
+    const pause = page.locator('#round-jurors-jurors form[id^="set-active-form-"]').first();
     await expect(pause).toHaveAttribute('action', '/round/setrounduser');
-    await expect(pause.locator('input[name="from"]')).toHaveValue('form');
-    expect(await pause.evaluate((f) => f.querySelector('button[type="submit"]').form === f)).toBe(true);
+    await expect(pause.locator('input[name="from"]')).toHaveValue('jurors');
   });
 
   test('changes a round\'s name, cancels, and the round keeps its name', { tag: '@A-02' }, async ({ page, fixture }) => {

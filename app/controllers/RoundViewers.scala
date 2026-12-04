@@ -7,8 +7,8 @@ import flow.Viewer
   * contest ([[Secured.inContest]]) whatever contest the session is in: root; one who administers it
   * ([[Secured.administersRound]]); one who sees its organizer info ([[User.canViewOrgInfo]]); an active member of
   * its contest who judges it ([[User.isRoundJuror]]). None: nobody to the round. It adds no permission and removes
-  * none: each line is the function the pages use today. Read by specs only so far
-  * (docs/plans/2026-12-04-round-actions-core.md): no page asks for it yet.
+  * none: each line is the function the pages use today. Read by "Jurors and voting" ([[RoundJurorsPage]]) and by
+  * specs (docs/plans/2026-12-04-round-actions-core.md).
   *
   * `sessionUser` is the user as the calling action sees them: the one a [[Secured]] builder passes to the action's
   * body. A series admin has their derived role only in an action that opts in (`derived = true`, as the round

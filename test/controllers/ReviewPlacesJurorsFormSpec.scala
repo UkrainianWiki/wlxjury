@@ -221,7 +221,8 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
           // its job ran inline: on to the round's statistics (the maintainer's decision of 2026-12-01)
           (doneBack must beSome(beMatching(s"/roundstat/$r[?]distributed=[0-9]+"))) and
           (Round.findById(r).get.openToJurors must beTrue) and (VoteJdbc.byRound(r).size === 6) and
-          (after must contain("id=\"round-jurors-not-in-review\"")) and (after must not(contain("id=\"round-jurors-form\"")))
+          // given out: Jurors and voting's sections, no jurors form (docs/plans/2026-12-04-jurors-and-voting.md)
+          (after must contain("id=\"round-jurors-jurors\"")) and (after must not(contain("id=\"round-jurors-form\"")))
       }
     }
 

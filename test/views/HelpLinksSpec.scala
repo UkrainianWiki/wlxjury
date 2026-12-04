@@ -106,6 +106,14 @@ class HelpLinksSpec extends Specification {
         (paragraph("rounds.md", "a-start-stop") must not(contain("What jurors see")))
     }
 
+    "give Jurors and voting, and its files for each juror, their own paragraphs of A round's jurors" in {
+      (HelpLinks.topics.get("jurors-and-voting") must beSome(HelpTopic("round-jurors.md", "a-jurors-and-voting"))) and
+        (HelpLinks.topics.get("files-for-each-juror") must beSome(HelpTopic("round-jurors.md", "a-files-for-each-juror"))) and
+        // the page's name and the line's heading, as the tool shows them (round.tab.jurors, round.jurors.section.share)
+        (paragraph("round-jurors.md", "a-jurors-and-voting") must contain("**Jurors and voting**")) and
+        (paragraph("round-jurors.md", "a-files-for-each-juror") must contain("**Files for each juror**"))
+    }
+
     "have their link texts, and the words about the guide's language, in every language" in {
       val keys = HelpLinks.topics.keys.toSeq.map(HelpLinks.messageKey) :+ HelpLinks.EnglishKey
       val missing = for {

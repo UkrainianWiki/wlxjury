@@ -1,0 +1,6 @@
+@(form: Form[_])(implicit layout: views.html.bs.Layout, messages: Messages)
+@* A round's informational deadline (V119): a date only, which blocks nothing, from EditRound.DeadlineMin to
+   DeadlineMax. Part of detailsFields; alone under its own heading on "Jurors and voting" (round/jurors/texts). *@
+@views.html.bs.inputType("date", form("deadline"), Symbol("_label") -> Messages("round.deadline.field"),
+    Symbol("_help") -> Messages("round.deadline.help"), Symbol("_helpTopic") -> "round-deadline",
+    Symbol("min") -> controllers.EditRound.DeadlineMin.toString, Symbol("max") -> controllers.EditRound.DeadlineMax.toString)
