@@ -162,16 +162,14 @@ them with a message: try again when the job has finished.
 <a id="a-add-juror"></a>
 ## Adding a juror to a round
 
-The person must first be a juror of the contest (**Users**). Above the jurors' table in the
-**Jurors** section of [Jurors and voting](#a-jurors-and-voting), and at the top of the [statistics
-page](statistics.md#o-statistics) beside **Round info**, **Add juror…** opens a page listing the
-round's jurors (paused ones marked **paused**). Its list of people to add has only the contest's
-jurors who aren't in the round. Choose one and **Preview the change**: the page says how many files
-they get, or why they can't be added now.
+The person must first be a juror of the contest (**Users**). **Add juror…** is under the jurors'
+table in the **Jurors** section of [Jurors and voting](#a-jurors-and-voting) (the [statistics
+page](statistics.md#o-statistics)'s **Add juror…** opens it there). Its list of people to add has
+only the contest's jurors who aren't in the round. Choose one and press **Add juror…**: the preview
+opens in place, under the table, and says how many files they get, or why they can't be added now.
 
-**Add** queues the work and goes back, with a message, to the page you opened **Add juror…** from:
-**Jurors and voting** or the statistics. The page's **Back to …** link goes there too. The rounds
-list's job column shows the work, and the number of files given when it is done.
+**Add** queues the work and brings you back to the section, with a message; **Cancel** closes the
+preview. The rounds list's job column shows the work, and the number of files given when it is done.
 
 The round's own jurors aren't in that list. A paused juror is brought back from their row in the
 table (**Resume and give a fair share…**, below). An active juror can't be added again: to give them
@@ -207,8 +205,8 @@ the rest of a cancelled add, or more files, pause them (**Pause the juror's voti
 - **No juror is given their own file**: a file whose author is the new juror's wiki account isn't
   given to them, whether it is waiting, another juror's, or (with every file to every juror) one
   they don't have yet. The page's figures already leave such files out.
-- A paused juror's row in the table has **Resume and give a fair share…**. It opens the **Add
-  juror…** page for that juror, without the list of people; its **Resume …** button (with the
+- A paused juror's row in the table has **Resume and give a fair share…**. It opens the add's
+  preview for that juror under the table, without the list of people; its **Resume …** button (with the
   juror's name) resumes them with a share of the others' unrated files (their own unrated files
   counted). They can then change their earlier votes in the round, as after a plain **Resume the
   juror's voting**.
@@ -230,8 +228,8 @@ the rest of a cancelled add, or more files, pause them (**Pause the juror's voti
 When a juror can't go on, their unrated files can go to the round's other jurors. In the
 **Pause/Resume** column of the jurors' table, on [Jurors and voting](#a-jurors-and-voting) or the
 [statistics page](statistics.md#o-statistics), the button with
-two arrows next to a juror's name (**Reassign files…**) opens a page with the juror's files: how
-many they have, how many are rated (a file with a worst mark (✗) and, in a round with criteria, a
+two arrows next to a juror's name (**Reassign files…**) opens its preview under the jurors' table of
+Jurors and voting, with the juror's files: how many they have, how many are rated (a file with a worst mark (✗) and, in a round with criteria, a
 file with any criterion rated count as rated here), how many unrated, and how many set aside (files
 deleted on Commons or disqualified).
 
@@ -243,8 +241,8 @@ The button shows only when:
   contest: in a round where each file goes to N jurors, at least N others (paused ones count: they
   are resumed); in a round where every file goes to every juror, at least one other active juror
 
-Otherwise add a juror first (**Add juror…**), or resume a paused one. Opened directly, the page says
-why there is nothing to do.
+Otherwise add a juror first (**Add juror…**), or resume a paused one. Opened by its address, the
+preview says why there is nothing to do.
 
 - Only unrated files move. The juror's votes stay as they are, in every view and in the results.
   Afterwards the juror is paused in the round.
@@ -283,8 +281,8 @@ why there is nothing to do.
 - The tool refuses the change when fewer jurors are ticked than the round's jurors per file: add a
   juror first. It also refuses a juror without an active jury membership of the contest, a round
   that isn't running (start it first), and an old round with no list of jurors.
-- **Reassign** queues the work and goes back, with a message, to the page you opened it from
-  (**Jurors and voting** or the statistics); the rounds list's job column shows it. The
+- **Reassign** queues the work and brings you back to the jurors' table, with a message; the rounds
+  list's job column shows it. The
   round pauses while the job runs, as when a juror is added. If the job fails, the round is open
   again and **Retry** resumes it.
 - **Cancel** also opens the round. If no file had moved yet, the juror and any paused juror it
@@ -305,9 +303,9 @@ beside **Round info**. The round form has it too, under its locked **Jurors per 
 round's info page, **Change…** beside the jurors per file opens that section of **Jurors and
 voting**.
 
-**Change…** opens, in the same tab, a page with the round's jurors, how many of them can take new
-files now (active in the round and in the contest's jury), and the round's number now. Choose the
-new number (or **All jurors**) and **Preview the change**: nothing changes until you confirm. If you
+In the section, choose the new number (or **All jurors**) and press **Change…**: the preview opens
+in place, with the round's jurors, how many of them can take new files now (active in the round and
+in the contest's jury), and the round's number now. Nothing changes until you confirm. If you
 change the number after showing the figures, the confirm button is greyed out until you show them
 again.
 
@@ -345,7 +343,7 @@ it and those with an unrated task of it), now and after the change. Below it the
 - open tasks of paused jurors and of former jurors (no longer active jury members of the contest):
   a lower number removes their unrated tasks first; the remaining ones stay with them and count
   toward a file's jurors. On a running round the page adds how to give them to others: the button
-  with two arrows (**Reassign files…**) in the juror's row of the statistics page (above)
+  with two arrows (**Reassign files…**) in the juror's row of the jurors' table (above)
 - the rounds created from this one: they don't change, but a later round scored by the total of
   the rates scales its cut by this round's jurors per file, so check its cut afterwards
 - the effect on the scores under each rule, the round's own marked:
@@ -366,9 +364,8 @@ The details:
   (**Add juror…**). A round waiting for review sets it on its jurors form; a finished or cancelled
   round, or one of a retired contest, can't change it.
 - The round pauses while the job changes the tasks, as when a juror is added; a stopped round
-  stays stopped. Confirming goes back, with a message, to the page that opened this one (**Jurors
-  and voting**, the statistics or the round form); the rounds list's job column shows the
-  progress, and the round's change log the change, with who made it.
+  stays stopped. Confirming brings you back to the section, with a message; the rounds list's job
+  column shows the progress, and the round's change log the change, with who made it.
 - If jurors vote after you confirm and that changes the result (for example, both jurors of a file
   rated it, so it can't lose a task), nothing is changed and the job says so: show the figures
   again and confirm.

@@ -10,7 +10,8 @@
     <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-per-file-heading"><span id="round-jurors-per-file-title">@Messages("round.jurors.section.perFile")</span>@snippets.helpLink("distribution")</h2>
     <p class="mb-2" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}</p>
     @for(text <- page.noticeOf(controllers.RoundJurorsPage.Section.PerFile)) {
-        <div class="alert alert-warning" role="alert" id="round-quorum-notice">@text</div>
+        @* a refused confirm's page: the reason taken into view and focus (the page opens at its top) *@
+        <div class="alert alert-warning" role="alert" id="round-quorum-notice" tabindex="-1" autofocus>@text</div>
     }
     @views.html.round.jurors.action(page.action(controllers.RoundJurorsPage.Quorum), "round-quorum-locked", Seq(round.number)) {
         @for(p <- page.quorum) {

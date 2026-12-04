@@ -742,12 +742,15 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
         val d = page(app, c.adminJuror, round, "?perFile=1")
+        val reassign = page(app, c.adminJuror, round, s"?reassign=${c.jurors.head.getId}")
         val body = Seq("from" -> "0", "to" -> "1", "jury" -> jury(round), "outcome" -> "x")
         val posted = postTo(app, c.adminJuror, s"/admin/rounds/${round.getId}/quorum", body: _*)
         (d.select("#round-quorum-figures, #round-quorum-form, #round-quorum-choose, #round-quorum-now").size === 0) and
           (text(d, "round-quorum-locked") must contain("You are a juror of this round")) and
           // the add and the reassign stay theirs
           (d.select("#round-juror-add-choose").size === 1) and
+          (reassign.select("#round-jurors-reassign #round-juror-reassign-form").size === 1) and
+          (reassign.select("#round-juror-reassign-locked").size === 0) and
           (status(posted) === NOT_FOUND) and (roundDao.findById(round.getId).get.distribution === 0) and (rebalanceJobs() === 0L)
       }
     }
@@ -775,6 +778,9 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val badQuorum = postTo(app, c.admin, quorum, "to" -> "1")
         val codes = Seq(staleAdd, staleReassign, staleQuorum, refused, badAdd, badReassign, badQuorum).map(status(_))
         val before = rebalanceJobs()
+        // the reason taken into view: the notice focused on load; an ordinary GET of the page focuses nothing
+        def focused(r: Future[Result]) = doc(r).select("[autofocus]").asScala.map(e => e.id -> e.attr("tabindex")).toSeq
+        val plain = page(app, c.admin, round, s"?add=${cand.getId}")
         (codes === Seq(CONFLICT, CONFLICT, CONFLICT, CONFLICT, BAD_REQUEST, BAD_REQUEST, BAD_REQUEST)) and
           (section(staleAdd, "round-jurors-add") must contain("changed meanwhile")) and
           // the preview computed again, for the juror posted
@@ -787,6 +793,12 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (doc(badAdd).select("#round-juror-add-notice").size === 1) and
           (doc(badReassign).select("#round-juror-reassign-notice").size === 1) and
           (section(badQuorum, "round-quorum-notice") must contain("Choose the number")) and
+          (focused(staleAdd) === Seq("round-juror-add-notice" -> "-1")) and
+          (focused(staleReassign) === Seq("round-juror-reassign-notice" -> "-1")) and
+          (focused(staleQuorum) === Seq("round-quorum-notice" -> "-1")) and
+          (plain.select("[autofocus]").size === 0) and
+          // the add's choose form is named by its own words, not the section's heading and its help link
+          (plain.getElementById(plain.getElementById("round-juror-add-choose").attr("aria-labelledby")).text === "Add a juror") and
           (before === 0L) and (votes(round, cand) === 0L) and (jury(round) === juryNow) and
           (roundDao.findById(round.getId).get.distribution === 0) and
           // never switching the session's contest
@@ -794,7 +806,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "show a busy round's and a half-applied change's reason at the section on a confirm, changing nothing" in {
+    "show a busy round's and a half-applied change's reason at the section on a confirm of each change, changing nothing" in {
       testDbApp { app =>
         val c = phaseContest()
         val busy = roundIn(c, Phase.Open)
@@ -808,10 +820,21 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           val added = postTo(app, c.admin, s"/admin/rounds/${r.getId}/add-juror", "juror" -> cand.getId.toString, "jury" -> jury(r))
           val changed = postTo(app, c.admin, s"/admin/rounds/${r.getId}/quorum", "from" -> "0", "to" -> "1", "jury" -> jury(r),
             "outcome" -> "x")
-          (status(added), status(changed), doc(added), doc(changed))
+          val reassigned = postTo(app, c.admin, s"/admin/rounds/${r.getId}/reassign-juror", "juror" -> c.jurors.head.getId.toString,
+            "jury" -> jury(r), "receiver[]" -> c.jurors.last.getId.toString)
+          (status(added), status(changed), doc(added), doc(changed), status(reassigned), doc(reassigned))
         }
-        val Seq((busyAdd, busyQuorum, busyAddDoc, busyQuorumDoc), (halfAdd, halfQuorum, halfAddDoc, _)) = results
-        (Seq(busyAdd, busyQuorum, halfAdd, halfQuorum) === Seq(CONFLICT, CONFLICT, CONFLICT, CONFLICT)) and
+        val Seq((busyAdd, busyQuorum, busyAddDoc, busyQuorumDoc, busyReassign, busyReassignDoc),
+          (halfAdd, halfQuorum, halfAddDoc, _, halfReassign, halfReassignDoc)) = results
+        def unchanged(r: Round) =
+          (services.distribution.RoundRebalanceHandler.jurorState(r.getId, c.jurors.head.getId)(AutoSession) must beSome(true)) and
+            (votes(r, c.jurors.head) === 8L)
+        (Seq(busyAdd, busyQuorum, halfAdd, halfQuorum, busyReassign, halfReassign) === Seq.fill(6)(CONFLICT)) and
+          (busyReassignDoc.select("#round-jurors-reassign #round-juror-reassign-notice").text must contain("has a job running")) and
+          (busyReassignDoc.select("#round-juror-reassign-form").size === 0) and
+          (halfReassignDoc.select("#round-jurors-reassign #round-juror-reassign-notice").text must contain("half applied")) and
+          (halfReassignDoc.select("#round-juror-reassign-form").size === 0) and
+          unchanged(busy) and unchanged(half) and
           (busyAddDoc.select("#round-jurors-add #round-juror-add-notice").text must contain("has a job running")) and
           (busyAddDoc.select("#round-juror-add-locked").text must contain("has a job running")) and
           (busyAddDoc.select("#round-juror-add-form").size === 0) and
@@ -821,6 +844,29 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (rebalanceJobs() === jobs) and (votes(busy, cand) === 0L) and (votes(half, cand) === 0L) and
           (Seq(busy, half).map(r => roundDao.findById(r.getId).get.distribution) === Seq(0, 0))
       }
+    }
+
+    "remind, after each change queued and not yet done, that each juror's share will change" in {
+      // jobs in the background with no worker free for them: a confirmed change stays queued (an app of its own,
+      // whose tables are not truncated for it)
+      testDbApp { app =>
+        SharedTestDb.truncateAll()
+        val c = phaseContest()
+        val (forAdd, forReassign, forQuorum) = (roundIn(c, Phase.Open), roundIn(c, Phase.Open), roundIn(c, Phase.Open))
+        val cand = candidate(c)
+        val added = postTo(app, c.admin, s"/admin/rounds/${forAdd.getId}/add-juror", "juror" -> cand.getId.toString,
+          "jury" -> jury(forAdd))
+        val reassigned = postTo(app, c.admin, s"/admin/rounds/${forReassign.getId}/reassign-juror",
+          "juror" -> c.jurors.head.getId.toString, "jury" -> jury(forReassign), "receiver[]" -> c.jurors.last.getId.toString)
+        val changed = postTo(app, c.admin, s"/admin/rounds/${forQuorum.getId}/quorum", "from" -> "0", "to" -> "1",
+          "jury" -> jury(forQuorum), "outcome" -> services.distribution.RoundQuorum.preview(forQuorum, Some(1)).plan.get.outcome)
+        val will = "Each juror's share will change. Check the directions and the deadline below."
+        val flashes = Seq(added, reassigned, changed).map(r => (status(r), flash(r).get("success")))
+        (flashes.map(_._1) === Seq(SEE_OTHER, SEE_OTHER, SEE_OTHER)) and
+          (flashes.map(_._2) must contain(beSome(contain("queued") and endWith(will))).forall) and
+          (flashes.flatMap(_._2) must contain(not(contain(Shares))).forall) and
+          (votes(forAdd, cand) === 0L)
+      }(Map("jobs.mode" -> "background", "jobs.defaultConcurrency" -> "0"))
     }
 
     "send the old addresses to the page with the choice and the section's anchor, dropping the origin" in {

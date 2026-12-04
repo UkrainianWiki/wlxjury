@@ -35,7 +35,7 @@ class RoundQuorumController @Inject() (
     with play.api.i18n.I18nSupport {
 
   import RoundRebalanceService._
-  import RoundJurorsController.sharesChanged
+  import RoundJurorsController.{sharesChanged, sharesWillChange}
   import RoundJurorsPage.{Choice, Notice, Section}
 
   /** Who could open the old preview, in the round's contest: its admins and organizers. */
@@ -51,7 +51,8 @@ class RoundQuorumController @Inject() (
 
   /** Queues the change if the preview's figures still hold (`from`, `jury`, `outcome`); otherwise the page again with
     * the preview of the round as it is now. Done: the page at the jurors per file, with its message (and, when tasks
-    * were added or removed, that each juror's share changed), keeping the Rounds page's filter.
+    * were added or removed, that each juror's share changed; queued, that it will change), keeping the Rounds page's
+    * filter.
     */
   def change(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
@@ -72,7 +73,7 @@ class RoundQuorumController @Inject() (
                     val st = RoundRebalanceHandler.quorumStateOf(job)
                     messages("round.quorum.done", round.number, to, st.added, st.removed) +
                       sharesChanged(st.added + st.removed > 0)(messages)
-                  } else messages("round.quorum.queued", round.number, to)
+                  } else messages("round.quorum.queued", round.number, to) + sharesWillChange(messages)
                 Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.PerFile)).flashing("success" -> text)
               case JuryChanged    => again(messages(RoundQuorum.StaleKey))
               case Busy(_)        => again(JobError(RoundQuorum.BusyKey, Seq(round.number.toString)).message(messages))

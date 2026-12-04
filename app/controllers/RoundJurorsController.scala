@@ -35,7 +35,7 @@ class RoundJurorsController @Inject() (
     with play.api.i18n.I18nSupport {
 
   import RoundRebalanceService._
-  import RoundJurorsController.sharesChanged
+  import RoundJurorsController.{sharesChanged, sharesWillChange}
   import RoundJurorsPage.{Choice, Notice, Section}
 
   /** The old add page's address: to the page's add section, the juror chosen (`add`), the donors ticked kept. */
@@ -48,7 +48,8 @@ class RoundJurorsController @Inject() (
 
   /** Queues the add of the posted juror (`juror`) if the round's jury is still the one the preview showed (`jury`,
     * [[RoundRebalanceService.signature]]); otherwise the page again, its add's preview with fresh figures. Done: the
-    * page at the add, with its message (and, when files were given, that each juror's share changed); added to a
+    * page at the add, with its message (and, when files were given, that each juror's share changed; queued, that
+    * it will change); added to a
     * round held in review (its jurors form): that page, saying so.
     */
   def add(id: Long): EssentialAction =
@@ -70,7 +71,7 @@ class RoundJurorsController @Inject() (
                   if (job.isDone) {
                     val given = RoundRebalanceHandler.filesGiven(job)
                     messages("round.juror.add.done", name, round.number, given) + sharesChanged(given > 0)(messages)
-                  } else messages("round.juror.add.queued", name, round.number)
+                  } else messages("round.juror.add.queued", name, round.number) + sharesWillChange(messages)
                 Redirect(RoundJurorsPage.at(round, filter, Section.Add)).flashing("success" -> text)
               case AddedToReview =>
                 val name = User.findById(jurorId).map(_.fullname).getOrElse(jurorId.toString)
@@ -129,7 +130,7 @@ class RoundJurorsController @Inject() (
                           sharesChanged(st.removed + st.asideRemoved > 0)(messages)
                       else messages("round.juror.reassign.done", name, round.number, st.moved + st.asideMoved, st.waiting) +
                         sharesChanged(st.moved + st.asideMoved + st.waiting > 0)(messages)
-                    } else messages("round.juror.reassign.queued", name, round.number)
+                    } else messages("round.juror.reassign.queued", name, round.number) + sharesWillChange(messages)
                   Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.Reassign)).flashing("success" -> text)
                 case JuryChanged => again(Conflict, choice, messages("round.juror.add.jury.changed"))
                 case Busy(_) =>
@@ -210,9 +211,15 @@ object RoundJurorsController {
   /** The sentence after a change of the jury that changed the jurors' shares (decided 2026-12-04). */
   val SharesChangedKey = "round.jurors.shares.changed"
 
+  /** The same after such a change queued, not yet done (the controller's decision, task 5's review). */
+  val SharesWillChangeKey = "round.jurors.shares.will.change"
+
   /** A success message's last sentence, where the change (an add, a reassign, the jurors per file) moved, gave or
     * removed files, as its job's outcome says: each juror's share changed, and the texts may need a look.
     */
   def sharesChanged(changed: Boolean)(messages: play.api.i18n.Messages): String =
     if (changed) " " + messages(SharesChangedKey) else ""
+
+  /** The same for a change queued and not yet done: it is taken to move files, its outcome not known yet. */
+  def sharesWillChange(messages: play.api.i18n.Messages): String = " " + messages(SharesWillChangeKey)
 }
