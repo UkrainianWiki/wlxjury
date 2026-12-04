@@ -307,7 +307,7 @@ admin; takes the filter.
 | Distribute to jurors | button: done → "Statistics" | filter | ready |
 | The contest's users | → "Users" |  | ready; the contest has no jurors |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | ready |
-| Save | button: done → "Jurors" | filter | given; the section of the directions, coordinator note and deadline |
+| Save | button: done → "Jurors" | filter | given; the section of the rating, the directions, the coordinator note and the deadline |
 | Pause/Resume | button: done → "Jurors" | filter | given |
 | Add juror… | → "Add juror…" | filter | given |
 | Resume and give a fair share… | → "Add juror…" | filter | given; a paused juror |

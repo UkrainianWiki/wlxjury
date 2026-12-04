@@ -146,7 +146,7 @@ controls = [
   { id = "round-jurors-form", label = "round.review.distribute", post = "RoundReviewController.distribute", ok = "stat", refused = "jurors", carries = "filter", states = ["ready"], becomes = "open" },
   { id = "round-jurors-invite", label = "round.review.jurors.invite", to = "users", carries = "", states = ["ready"], if = "the contest has no jurors" },
   { id = "criteria-catalogue", label = "criteria.catalogue", to = "catalogue", tab = "new", carries = "", states = ["ready"] },
-  { id = "round-voting-save", label = "save", generic = true, post = "RoundController.saveRound", ok = "jurors", refused = "jurors", carries = "filter", states = "given", if = "the section of the directions, coordinator note, deadline and rating" },
+  { id = "round-voting-save", label = "save", generic = true, post = "RoundController.saveRound", ok = "jurors", refused = "jurors", carries = "filter", states = "given", if = "the section of the rating, the directions, the coordinator note and the deadline" },
   { id = "round-juror-pause", label = "juror.pause.resume", post = "RoundController.setRoundUser", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },
   { id = "round-juror-add-choose", label = "round.juror.add", generic = true, self = true, states = "given", if = "Add juror…, or a paused juror's Resume and give a fair share…: its preview opens in place" },
   { id = "round-juror-add-form", after = "round-juror-add-choose", label = "round.juror.add.confirm", post = "RoundJurorsController.add", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },

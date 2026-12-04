@@ -221,6 +221,12 @@ as model files, checked by the same rules and compared by `flow.py compare`. Not
   once the jurors and the jurors per file are chosen; and a change of the distribution (a juror added, files
   reassigned, the jurors per file) changes that number, so what the jurors were told may need changing with it.
   Today that means another page: the jury changes come back to Statistics, the texts are on the round form.
+- **The rating is on Jurors too** (its type, the criteria, the file score rule, the worst mark; what of it can
+  change in a round's state stays as it is). The maintainer's reasons: it can be planned ahead, but it depends on
+  how many files there are and how many each juror gets, since many files call for a coarser vote than few; and the
+  directions tell the jurors which kind of vote they have.
+- **The order on Jurors follows from this:** the jurors, the jurors per file, the files each juror gets, the rating,
+  the directions and coordinator note, the deadline.
 
 These hold in all four designs below.
 
@@ -321,11 +327,8 @@ What each design changes beyond links, to be checked before it is chosen:
 7. **Which design is the target:** A, B, C or D? Recommended: B as the target, built as A first (its rules: one menu,
    one home per task), then B's merges one at a time, each as its own plan with the model changed first. D's one way
    of editing does not need C's tabs: it can be B's merged page too (the form, with no read mode).
-10. **For D: where the rating and the texts for the jurors live** for the round's whole life. The maintainer's
-    view (2026-12-04): with the jurors, on the Jurors tab, as at setup step 3: the directions and the deadline are
-    about people, and how many files each juror gets is known only once the jurors and the jurors per file are
-    chosen, which is what a deadline is set by. To confirm: the rating too, and whether the tab is then named for
-    both ("Jurors and voting").
+10. **The Jurors page's name,** now that it holds the jury, the rating and what the jurors are told: "Jurors", or
+    "Jurors and voting"? (Where these settings live is decided, §10.2.)
     A gap this shows on today's jurors form: it has the matching files' count, the jurors, the jurors per file and
     the deadline, but not the number they give, the files each juror gets. A line with it (files × jurors per file ÷
     jurors, updated as the two are chosen) above the deadline is a small change of its own, in any design.
