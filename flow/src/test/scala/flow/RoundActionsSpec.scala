@@ -273,8 +273,13 @@ class RoundActionsSpec extends Specification {
 
   "the local image cache (ImageController.startRoundImageCache; the round form)" should {
     "be offered where the round form shows it: not while the round is in review" in {
-      in("round-cache-start", Phase.givenOut ++ Phase.held ++ Phase.creating) must_== Seq(Offered)
-      in("round-cache-start", Phase.setup) must_== Seq(Hidden)
+      in("round-cache-start", Phase.givenOut ++ Phase.held ++ Seq(CreationFailed, CreationCancelled, CreationIncomplete)) must_==
+        Seq(Offered)
+      in("round-cache-start", Phase.setup + Distributing) must_== Seq(Hidden)
+    }
+    "be offered while a creation that is not held in review has its files matched or given out by a job" in {
+      in("round-cache-start", Seq(Matching, Distributing), facts = RoundFacts(inReview = false)) must_== Seq(Offered)
+      in("round-cache-start", Seq(NoFiles, Unfinished, Ready), facts = RoundFacts(inReview = false)) must_== Seq(Hidden)
     }
     "be hidden where the form is the re-apply's (RoundEditState.settingUp): a list round whose creation's fill failed" in {
       of("round-cache-start", CreationFailed, facts = RoundFacts(failedListCreation = true)) must_== Hidden

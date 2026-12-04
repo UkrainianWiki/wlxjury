@@ -32,6 +32,8 @@ object Availability {
   * @param abandonable      its failed change is one root may abandon
   * @param ownVotesOnly     the viewer judges the round while it is open to its jurors: sees only their own votes in it
   * @param failedListCreation a round of a file list whose creation's fill failed: its list can be applied again
+  * @param inReview         while a job matches its files or gives them out: the round is held in review (set up in
+  *                         steps), not a creation that opens by itself
   */
 final case class RoundFacts(
     contestRetired: Boolean = false,
@@ -46,7 +48,8 @@ final case class RoundFacts(
     reassignable: Boolean = true,
     abandonable: Boolean = false,
     ownVotesOnly: Boolean = false,
-    failedListCreation: Boolean = false
+    failedListCreation: Boolean = false,
+    inReview: Boolean = true
 )
 
 /** For every action of a round: offered, refused with its reason, or hidden, from the round's phase, the viewer and
@@ -263,14 +266,15 @@ object RoundActions {
   }
 
   /** The round form shows the local image cache unless it is the form of a round being set up
-    * (RoundEditState.settingUp): held in review, or one whose filters can be re-applied.
+    * (RoundEditState.settingUp): held in review, also while a job matches its files or gives them out, or one whose
+    * filters can be re-applied.
     */
   private val imageCache: Rule = acting { (phase, facts) =>
     phase match {
-      case Matching | NoFiles | Unfinished | Ready => Hidden
-      case CreationFailed                          => if (reapplies(phase, facts)) Hidden else Offered
-      case Distributing | CreationCancelled | CreationIncomplete | Open | Stopped | HeldOpen | HeldStopped | FrozenForOther |
-          LeftFrozen =>
+      case NoFiles | Unfinished | Ready => Hidden
+      case Matching | Distributing      => if (facts.inReview) Hidden else Offered
+      case CreationFailed               => if (reapplies(phase, facts)) Hidden else Offered
+      case CreationCancelled | CreationIncomplete | Open | Stopped | HeldOpen | HeldStopped | FrozenForOther | LeftFrozen =>
         Offered
     }
   }

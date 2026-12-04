@@ -481,10 +481,12 @@ saves the state the round takes at its release; root's Abandon is listed for a r
 "hidden" against "refused" in the phases of a round being set up follows each action's own page and is not one
 rule for all.
 
-**Known gaps, for part B to decide against the real guards and pages:** the phase `matching` covers both a re-apply
-in review and the first fill of a creation held for review; the round form shows the local image cache for the
-second and not the first, and `RoundActions` hides it for both. The form's Save and the image cache in the phases
-of a creation, and an abandonable change in a held round, are a reading of the application's code.
+**After part B's review:** the phases `matching` and `distributing` each cover a round held in review (set up in
+steps: a re-apply, the review's Distribute) and a creation that opens by itself (its first fill, a one-pass
+distribution). The round form is the setup's form for the first and shows no local image cache; `RoundFacts.inReview`
+says which (the favourable default: in review, as a round set up in steps is).
+
+**Known gaps:** an abandonable change in a held round is a reading of the application's code.
 
 ## What this plan leaves to later steps
 

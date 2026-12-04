@@ -238,7 +238,7 @@ admin, root, organizer; takes the filter.
 | Save | button: done → "File rules" | filter | admin, root; matching, distributing, creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, frozen_for_other, left_frozen; the section of the name, track and conflicts of interest |
 | Preview the change | button: done → "Preview of a file change" | this page as the way back, filter | admin, root; open, stopped, frozen_for_other, left_frozen; the source and filters section |
 | N disqualified | → "Matching files" | filter | disqualified files |
-| Local image cache | button: done → "File rules" | filter | admin, root; distributing, creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
+| Local image cache | button: done → "File rules" | filter | admin, root; creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | admin; given |
 | Round N | this page again |  | its previous rounds, on their File rules |
 | *the round menu* | → the round's other pages | filter | |
