@@ -47,11 +47,12 @@ class RoundStatTableViewSpec extends PlaySpecification {
       }
     }
 
-    "disable a juror's links with no files: no href, out of the tab order" in {
+    "disable a juror's links with no files: no href, out of the tab order, still a link by its role" in {
+      // an <a> without href has no role, and its aria-label is then not allowed: the role keeps the name
       val links = filesCell(render(ratedRound), 1).select("a").asScala.toList
       (links.size must_== 2) and
         (links.forall(l => l.hasClass("disabled") && !l.hasAttr("href") && l.attr("aria-disabled") == "true" &&
-          l.attr("tabindex") == "-1") must beTrue)
+          l.attr("tabindex") == "-1" && l.attr("role") == "link" && l.attr("aria-label").nonEmpty) must beTrue)
     }
 
     "count a binary round's files with an approval, a vote yet to come and a rejection, linking each list" in {
