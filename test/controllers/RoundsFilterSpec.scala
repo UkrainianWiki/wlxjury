@@ -188,6 +188,9 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         active.select("a.round-edit-link").asScala.forall(_.attr("href").endsWith("&status=active")) must beTrue
         active.select("a.round-stat-link").size === 3
         active.select("a.round-stat-link").asScala.forall(_.attr("href").endsWith("?status=active")) must beTrue
+        // "Jurors and voting" of each round given out, as its neighbours
+        active.select("a.round-jurors-link").size === 3
+        active.select("a.round-jurors-link").asScala.forall(_.attr("href").endsWith("/jurors?status=active")) must beTrue
         active.select("form[id^=set-active-form-] input[name=status]").asScala.map(_.attr("value")).toSet === Set("active")
         // a menu's choice keeps the other menus'
         NavMenus.items(active, "rounds-type-menu").find(_.name == "Rated").flatMap(_.href) ===
@@ -312,9 +315,9 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // (the maintainer, 2026-12-02)
         doc.select("table.wlx-rounds-table thead th").asScala.map(views.HelpLinksCheck.visibleText(_).trim).toList ===
           List("Number", "Name", "Actions", "Active", "Jurors per file", "Rating type", "Files", "Job")
-        // each row: number and name plain text; the Actions cell's icon buttons, Round info, Statistics
-        // and Edit round N, each named for the round (its name, else its number) and with the same
-        // tooltip, the filter kept (none here) (the maintainer, 2026-12-02)
+        // each row: number and name plain text; the Actions cell's icon buttons, Round info, Statistics,
+        // Edit round N and, for a round given out, Jurors and voting, each named for the round (its name, else its
+        // number) and with the same tooltip, the filter kept (none here) (the maintainer, 2026-12-02)
         forall(Seq(f.pre, f.stars, f.criteria, f.comments, f.fin)) { r =>
           val row = doc.selectFirst(s"tbody tr.round-row[data-round=${r.getId}]")
           val cells = row.select("> td")
@@ -331,7 +334,8 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
             (buttons.map(b => (b.className.split(' ').last, b.attr("aria-label"), b.attr("title"), b.attr("href"), b.selectFirst("i").className, b.text)) === List(
               ("round-info-link", s"Info on round ${label(r)}", s"Info on round ${label(r)}", s"/admin/rounds/${r.getId}/info", "bi bi-info-circle", ""),
               ("round-stat-link", s"Statistics of round ${label(r)}", s"Statistics of round ${label(r)}", s"/roundstat/${r.getId}", "bi bi-bar-chart", ""),
-              ("round-edit-link", s"Edit round ${label(r)}", s"Edit round ${label(r)}", s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}", "bi bi-pencil", ""))) and
+              ("round-edit-link", s"Edit round ${label(r)}", s"Edit round ${label(r)}", s"/admin/rounds/edit?id=${r.getId}&contestId=${f.a.getId}", "bi bi-pencil", ""),
+              ("round-jurors-link", s"Jurors and voting of round ${label(r)}", s"Jurors and voting of round ${label(r)}", s"/admin/rounds/${r.getId}/jurors", "bi bi-people", ""))) and
             (buttons.forall(_.selectFirst("i").attr("aria-hidden") == "true") must beTrue) and
             (cells.get(3).select("form[id^=set-active-form-]").size === 1) and
             ((startStop.attr("aria-label"), startStop.attr("title")) === (name -> name)) and

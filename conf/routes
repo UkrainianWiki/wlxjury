@@ -246,7 +246,6 @@ GET         /roundstat                                                          
 # `distributed`: the distribute job that has just opened the round (its review page's job status goes here when it
 # ends): a notice of the files given out, shown only for a done distribute of this round
 GET         /roundstat/:round                                                       @controllers.RoundController.roundStat(round: Long, distributed: Option[Long] ?= None)
-GET         /roundstat/:round/table                                                 @controllers.RoundController.roundStatTable(round: Long)
 GET         /roundstat/:round/counts                                                @controllers.RoundController.roundStatCounts(round: Long)
 
 GET         /monuments                                                              controllers.MonumentController.list(id: Option[String] ?= None)

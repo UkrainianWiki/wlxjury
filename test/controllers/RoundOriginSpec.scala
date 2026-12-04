@@ -146,26 +146,22 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "load its Jurors panel as from the form, whose pause and resume come back to the form [finding 1]" in {
+    "have no Jurors panel: its line to Jurors and voting keeps the filter, with no origin; a pause still comes back to the page that names itself [finding 1]" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
-        val src = page(app, f.admin, form(f, "&status=active")).getElementById("round-stat-table").attr("data-src")
-        val table = page(app, f.admin, src)
-        val fields = table.select(s"form#set-active-form-${f.juror.getId} input[type=hidden]").asScala
-          .map(i => i.attr("name") -> i.attr("value")).toSet
+        val doc = page(app, f.admin, form(f, "&from=stat&status=active"))
         def pause(more: (String, String)*) = route(app, FakeRequest(POST, "/round/setrounduser")
           .withFormUrlEncodedBody(Seq("parentId" -> r.toString, "currentId" -> f.juror.getId.toString, "setActive" -> "false") ++
             more: _*)
           .withSession(Secured.UserName -> f.admin.email).withCSRFToken).get
+        // an older page's pause (the round form's panel, from=form): back to the form, as RoundOrigin names it
         val fromForm = pause("from" -> "form", "status" -> "active")
         val plain = pause()
         val bogus = pause("from" -> "https://example.org/")
         val statTable = page(app, f.admin, s"/roundstat/$r").select(s"form#set-active-form-${f.juror.getId} input[name=from]")
-        (src === s"/roundstat/$r/table?from=form&status=active") and
-          (fields must contain(allOf("from" -> "form", "status" -> "active"))) and
-          (table.select("a[href*=/add-juror], a[href*=/reassign-juror], #round-quorum-link").asScala
-            .forall(_.attr("href").contains("from=form&status=active")) must beTrue) and
+        (doc.select("#round-stat-table, #headingJurors, form[id^=set-active-form-]").size === 0) and
+          (doc.getElementById("round-form-texts-link").attr("href") === s"/admin/rounds/$r/jurors?status=active#round-jurors-texts") and
           (redirectLocation(fromForm) must beSome(form(f, "&status=active"))) and
           (redirectLocation(plain) must beSome(s"/roundstat/$r")) and
           (redirectLocation(bogus) must beSome(s"/roundstat/$r")) and

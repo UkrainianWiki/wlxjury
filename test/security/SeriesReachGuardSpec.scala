@@ -28,8 +28,9 @@ class SeriesReachGuardSpec extends Specification {
 
   /** Each action that opts in to derived roles, by file: the count of `derived = true`. */
   private val DerivedOptIns: Map[String, (Int, String)] = Map(
-    "app/controllers/RoundController.scala" -> (12, "rounds: list, create, edit, start, stop, statistics, round set, cut preview; " +
-      "Find the matching files again (saveRound's reinstating path, as the round form)"),
+    "app/controllers/RoundController.scala" -> (11, "rounds: list, create, edit, start, stop, statistics, round set, cut preview; " +
+      "Find the matching files again (saveRound's reinstating path, as the round form); the round form's jurors' table " +
+      "fragment went with its Jurors panel (\"Jurors and voting\" shows the table)"),
     "app/controllers/RoundJurorsController.scala" -> (4, "a round's jurors"),
     "app/controllers/RoundQuorumController.scala" -> (2, "a round's jurors per file: the preview (organizers read " +
       "only) and its POST (Secured.administersRound decides)"),
@@ -249,7 +250,7 @@ class SeriesReachGuardSpec extends Specification {
     ("""\b(getRoundStat|RoundService\.roundStat)\(""",
       Set("app/services/RoundService.scala", "app/controllers/RoundController.scala", "app/graphql/RoundQueries.scala",
         "app/controllers/RoundJurorsPage.scala"),
-      "each juror's tallies and the totals by vote: the round's stat table only (the edit page's panel, the " +
+      "each juror's tallies and the totals by vote: the round's stat table only (the " +
         "statistics and \"Jurors and voting\"), which hides other jurors' columns and the totals from a juror of the open round (roundStatTable); " +
         "GraphQL's roundStat (RoundQueries), which hides the same behind GalleryService.othersVotesVisible"),
     // a member import of the reader, after which a plain `roundStat(` call names it (CodeRabbit on #182): only

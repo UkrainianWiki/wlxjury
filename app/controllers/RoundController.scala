@@ -167,8 +167,8 @@ class RoundController @Inject() (
     * [[saveRound]] so a failed create/redistribute comes back as the same form with
     * the entered values intact, not a redirect that drops them.
     *
-    * The page does no expensive work: the jurors' stat table and the number of new
-    * files are loaded on demand ([[roundStatTable]], [[newFilesCount]]).
+    * The page does no expensive work: the number of new files is loaded on demand ([[newFilesCount]]); the jurors
+    * are on "Jurors and voting" (RoundReviewController.jurors).
     */
   private def roundFormView(
       user: User,
@@ -518,17 +518,6 @@ class RoundController @Inject() (
                       "message" -> messagesApi.preferred(request)(RoundController.CountCommonsUnavailableKey)))
                 }
           }
-      }
-    }
-
-  /** The jurors' stat table of a round, as an HTML fragment for the edit page's
-    * "jurors" panel, loaded when the panel is opened.
-    */
-  def roundStatTable(roundId: Long): EssentialAction =
-    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { user => implicit request =>
-      withAdminRound(user, roundId, NotFound(""), request) { round =>
-        Ok(views.html.roundStatTable(user, round, roundsService.getRoundStat(roundId, round),
-          Option.when(services.distribution.RoundQuorum.offered(round))(RoundQuorumController.mayPreview(user, round))))
       }
     }
 
@@ -945,9 +934,11 @@ class RoundController @Inject() (
                     // the field keeps it
                     if (editForm.trackShown) Round.setTrack(roundId, round.track, trackMainNames)
                     // the directions for jurors, the coordinator note and the informational deadline (V119,
-                    // round editing parity plan R2): saved in any state, also while the round's jurors vote;
-                    // a client without the fields keeps them
-                    if (editForm.detailsShown) Round.setDetails(roundId, round.directions, round.coordinatorNote, round.deadline)
+                    // round editing parity plan R2); a client without the fields keeps them. A round given out (read
+                    // again under its lock) has them on "Jurors and voting" (RoundReviewController.saveTexts), not on
+                    // its form: a stale or crafted form's are left as stored, so neither written nor logged
+                    if (editForm.detailsShown && !Round.findById(roundId).exists(RoundEditState.givenOut))
+                      Round.setDetails(roundId, round.directions, round.coordinatorNote, round.deadline)
                     leaveOutConflictsIn(roundId, round.excludeCoi, user)
                   }
                 })
@@ -1239,8 +1230,8 @@ class RoundController @Inject() (
               case (Some(roundId), Some(userId)) =>
                 withAdminRound(user, roundId, roundNotFound(user), request) { round =>
                   // under the round's lock, refused while a job holds the round (its jurors as read);
-                  // back to the page the table was on (the form's hidden fields: `from=form`, the round form's
-                  // Jurors panel; else the statistics), as filtered (RoundOrigin, round flow plan finding 1)
+                  // back to the page the table was on (the form's hidden fields: `from=jurors`, "Jurors and voting";
+                  // else the statistics), as filtered (RoundOrigin, round flow plan finding 1)
                   val back = Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat))
                   if (RoundRebalanceService.setJurorActive(roundId, userId, setRoundUser.active)) {
                     val messages = messagesApi.preferred(request)

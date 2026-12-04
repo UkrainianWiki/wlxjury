@@ -428,14 +428,15 @@ class RoundQuorumAuthorizationSpec extends PlaySpecification with PlayTestDb {
         UserContestJdbc.createMembership(two.getId, f.other, User.ADMIN_ROLE)
         val formPage = get(app, f, Some("two-admin@example.com"), form(r, f.now), contest = Some(f.other))
         val stats = get(app, f, Some("two-admin@example.com"), s"/roundstat/$r", contest = Some(f.other))
-        val table = get(app, f, Some("two-admin@example.com"), s"/roundstat/$r/table", contest = Some(f.other))
-        // the edit page's panel (a script's GET, which switches nothing; the page's GET has switched the session to the
-        // round's contest before it loads): no false reason, whatever the session's contest
+        val jurors = get(app, f, Some("two-admin@example.com"), s"/admin/rounds/$r/jurors", contest = Some(f.other))
+        // "Jurors and voting" (where the round form's panel's table went): no false reason, whatever the session's
+        // contest
         (status(formPage) === OK) and (contentAsString(formPage) must contain(FormLink)) and
           (contentAsString(formPage) must not(contain("You are a juror of this round"))) and
           (status(stats) === OK) and (contentAsString(stats) must contain("round-quorum-link")) and
           (contentAsString(stats) must not(contain("round-quorum-own-juror"))) and
-          (status(table) === OK) and (contentAsString(table) must not(contain("round-quorum-own-juror")))
+          (status(jurors) === OK) and (contentAsString(jurors) must contain("round-quorum-link")) and
+          (contentAsString(jurors) must not(contain("round-quorum-own-juror")))
       }
     }
 

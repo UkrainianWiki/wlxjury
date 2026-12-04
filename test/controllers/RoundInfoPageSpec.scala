@@ -135,14 +135,16 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val form = s"/admin/rounds/edit?id=${f.running.getId}&contestId=$contestId"
         (admin.select("a.round-info-edit").size must be_>=(4)) and
           (href(admin, "#round-info-round-edit") must beSome(s"$form&from=info#name_field")) and
-          (href(admin, "#round-info-about-edit") must beSome(s"$form&from=info#directions_field")) and
+          // the texts for the jurors of a round given out: on Jurors and voting, at their section (no Back there)
+          (href(admin, "#round-info-about-edit") must beSome(s"/admin/rounds/${f.running.getId}/jurors#round-jurors-texts")) and
           (href(admin, "#round-info-conflicts-edit") must beSome(s"$form&from=info#excludeCoi_field")) and
           (href(admin, "#round-info-rating-edit") must beSome(s"$form&section=rating&from=info#averageRule_field")) and
           (href(admin, "#round-info-form") must beSome(s"$form&from=info")) and
           (root.select("a.round-info-edit").size === admin.select("a.round-info-edit").size) and
           (organizer.select("a.round-info-edit, #round-info-form, .round-info-locked, .round-info-note").size === 0) and
-          // Change… beside the jurors per file, its figures only, as on the statistics
-          (href(organizer, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum?from=info")) and
+          // no jury link for an organizer: Jurors and voting is for those who administer the round (as the statistics
+          // give them no Change… beside the jurors per file)
+          (organizer.select("#round-info-quorum-link, #round-info-jurors-edit, a[href*='/jurors']").size === 0) and
           // the hub's links for every viewer (Q5), the Disqualified files page's conflicts of interest for both
           forall(Seq(admin, organizer)) { d =>
             (href(d, "#round-info-stat") must beSome(s"/roundstat/${f.running.getId}")) and
@@ -171,17 +173,21 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "point a distributed round's files to Edit source and filters, but tell an admin juror of it why not" in {
+    "point a distributed round's files to Edit source and filters, but tell an admin juror of it why not; its jury to Jurors and voting" in {
       testDbApp { app =>
         val f = setUp()
         val admin = page(app, "admin@example.com", info(f.running))
         val adminJuror = page(app, "admin-juror@example.com", info(f.running))
         (href(admin, "#round-info-files-source-edit") must beSome(s"/admin/rounds/${f.running.getId}/source/edit?from=info")) and
-          // its pencil, as the other groups' Edit links; Add juror's person-plus (the maintainer, 2026-12-02)
+          // its pencil, as the other groups' Edit links (the maintainer, 2026-12-02)
           (admin.select("#round-info-files-source-edit > i.bi-pencil[aria-hidden=true]").size === 1) and
-          (admin.select("#round-info-jurors-add > i.bi-person-plus[aria-hidden=true]").size === 1) and
-          (href(admin, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/quorum?from=info")) and
-          (href(admin, "#round-info-jurors-add") must beSome(s"/admin/rounds/${f.running.getId}/add-juror?from=info")) and
+          // the jury's links lead to Jurors and voting, at their sections, with no origin: the Jurors group's Edit and
+          // Change… beside the jurors per file (part 1 of docs/plans/2026-12-04-jurors-and-voting.md)
+          (href(admin, "#round-info-jurors-edit") must beSome(s"/admin/rounds/${f.running.getId}/jurors#round-jurors-jurors")) and
+          (admin.select("#round-info-jurors-edit > i.bi-pencil[aria-hidden=true]").size === 1) and
+          (href(admin, "#round-info-quorum-link") must beSome(s"/admin/rounds/${f.running.getId}/jurors#round-jurors-per-file")) and
+          (admin.select("#round-info-jurors-add, a[href*='/add-juror'], a[href*='/quorum']").size === 0) and
+          (href(adminJuror, "#round-info-jurors-edit") must beSome(s"/admin/rounds/${f.running.getId}/jurors#round-jurors-jurors")) and
           // the upload dates: not changed by the source edit, their own lock under them, in the form's locked look
           (admin.select("#round-info-uploadDates-note.wlx-locked-reason").size === 1) and
           (adminJuror.select("#round-info-uploadDates-note.wlx-locked-reason").size === 1) and
@@ -249,8 +255,11 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           r <- Seq(f.running, f.setUp)
           a <- page(app, "admin@example.com", info(r)).select("a.round-info-edit[href^=/admin/rounds/edit]").asScala.toSeq
         } yield a.attr("href")
-        // a round being set up links its name, files and conflicts there (its texts and rating: the jurors form)
-        (links.size must be_>=(7)) and forall(links) { href =>
+        // a round being set up links its name, files and conflicts there (its texts and rating: the jurors form); a
+        // distributed one its name, conflicts and rating (its texts and jurors: Jurors and voting)
+        val jurors = page(app, "admin@example.com", info(f.running)).select(
+          s"a.round-info-edit[href^=/admin/rounds/${f.running.getId}/jurors], #round-info-quorum-link").asScala.toSeq.map(_.attr("href"))
+        (links.size must be_>=(6)) and (jurors.size === 3) and forall(links ++ jurors) { href =>
           val (url, fragment) = href.span(_ != '#')
           (fragment must startWith("#")) and
             (Option(page(app, "admin@example.com", url).getElementById(fragment.drop(1))) aka href must beSome)
@@ -308,13 +317,15 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "say why nothing in a group changes now: the rating of a stopped yes/no round, a juror that can't be added" in {
+    "say why nothing in a group changes now: the rating of a stopped yes/no round; its jury on Jurors and voting" in {
       testDbApp { app =>
         val f = setUp()
         val doc = page(app, "admin@example.com", info(f.legacy))
         (doc.select("#round-info-rating-edit, #round-info-jurors-add").size === 0) and
           (doc.select("#round-info-rating-locked").text must not(beEmpty)) and
-          (doc.select("#round-info-jurors-locked").text must contain("no list of jurors"))
+          // whether a juror can be added is said there, where they are added (no reason here)
+          (doc.select("#round-info-jurors-locked").size === 0) and
+          (href(doc, "#round-info-jurors-edit") must beSome(s"/admin/rounds/${f.legacy.getId}/jurors#round-jurors-jurors"))
       }
     }
     "leave the session on the round's contest when the user came in through another (CodeRabbit on #287)" in {
@@ -384,19 +395,17 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "have Add juror… and the jurors per file beside Round info, above the jurors table, also in the form's panel" in {
+    "have Jurors and voting, Add juror… and the jurors per file beside Round info, above the jurors table" in {
       testDbApp { app =>
         val f = setUp()
-        val stat = page(app, "admin@example.com", s"/roundstat/${f.running.getId}")
+        val stat = page(app, "admin@example.com", s"/roundstat/${f.running.getId}?status=active")
         val row = stat.getElementById("round-stat-info").parent
-        val panel = page(app, "admin@example.com", s"/roundstat/${f.running.getId}/table?from=form")
-        val above = panel.getElementById("round-stat-table-actions")
-        (row.select("#round-stat-edit, #round-juror-add-link, #round-quorum-line").size === 3) and
+        (row.select("#round-stat-edit, #round-stat-jurors, #round-juror-add-link, #round-quorum-line").size === 4) and
+          (row.select("a.btn").asScala.map(_.id).toSeq.take(3) === Seq("round-stat-info", "round-stat-edit", "round-stat-jurors")) and
+          // the filter kept, no origin: the page has no Back
+          (row.select("#round-stat-jurors").attr("href") === s"/admin/rounds/${f.running.getId}/jurors?status=active") and
           (stat.select("#round-stat-table-actions").size === 0) and
-          (stat.select("#round-juror-add-link, #round-quorum-line").size === 2) and
-          (above.select("#round-juror-add-link, #round-quorum-line").size === 2) and
-          (above.nextElementSibling.is("table.wlx-stat-table") must beTrue) and
-          (above.select("#round-juror-add-link").attr("href") must contain("from=form"))
+          (stat.select("#round-juror-add-link, #round-quorum-line").size === 2)
       }
     }
 

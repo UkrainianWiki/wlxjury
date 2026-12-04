@@ -20,7 +20,7 @@ import scala.jdk.CollectionConverters._
   * → 3 "Jurors" (the jurors form) → open to jurors.
   *  - the new-round form is step 1, with one button, "Save and find matching files", and its help;
   *  - the save lands on step 2 saying "Round N is saved. Step 2 of 3: …", its step bar there, its
-  *    heading "N files match (the contest has M)" by N's plural form, "Distribute to jurors" its
+  *    heading "N files match (the contest has M)" by N's plural form, "Next: jurors and voting" its
   *    main action (RoundSetupWizardSpec: what each step's page has);
   *  - while its files are being matched, that action is disabled with its reason, step 3 isn't
   *    linked, and Distribute is refused (offered == allowed);
@@ -167,7 +167,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (text(review.selectFirst("#round-review-match")) === "2 files match (the contest has 8)") and
           (text(review.selectFirst("#round-next-step-text")) ===
             "Jurors can’t see this round yet. When the files look right, choose jurors and distribute to them.") and
-          (text(main) === "Distribute to jurors") and (main.attr("href") === s"/admin/rounds/$r/jurors") and
+          (text(main) === "Next: jurors and voting") and (main.attr("href") === s"/admin/rounds/$r/jurors") and
           (text(review.selectFirst("#round-review")) must not(beMatching(CreatedOrReady)))
       }
     }
@@ -198,6 +198,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (steps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/review")) and
           (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Step 2 of 3: check the files") and
           (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
+          // not given out: no "Jurors and voting" among its row's actions
+          (list.select(s"tr[data-round=$r] a.round-jurors-link").size === 0) and
           (status(refused) === SEE_OTHER) and (flash(refused).get("error") must beSome) and
           (Round.findById(r).get.inReview must beTrue) and (RoundUser.byRoundId(r) must beEmpty)
       }
@@ -220,8 +222,11 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           // no other line on the form states a step (the setup steps plan D3): the bar's ticks say it
           (edit.select("#round-setup-state, #round-next-step").size === 0) and
           (edit.select("#round-setup-steps").attr("data-step") === "3") and
-          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Distribute to jurors") and
+          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Next: jurors and voting") and
           (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors") and
+          // ready: "Jurors and voting" beside Round info and Edit round N, for those who administer it
+          (text(stat.selectFirst("#round-stat-info").parent.selectFirst("#round-stat-jurors")) === "Jurors and voting") and
+          (stat.select("#round-stat-jurors").attr("href") === s"/admin/rounds/$r/jurors") and
           // Round files on the line that says it has no votes yet (2026-12-02), the setup line linking the jurors form
           (stat.select("#round-not-distributed #round-review-link").size === 1) and
           (stat.select(s"a[href='/admin/rounds/$r/review']").size === 1) and
@@ -242,6 +247,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Check the files") and
           (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and
           (stat.select(s"a[href='/admin/rounds/$r/jurors']").size === 0) and
+          (stat.select("#round-stat-jurors").size === 0) and
           (conflicts.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and
           (status(get(app, "organizer@example.com", s"/admin/rounds/$r/jurors")) === FORBIDDEN) and
           (status(get(app, "organizer@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")) === FORBIDDEN) and
@@ -263,6 +269,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         (text(review.selectFirst("#round-review-match")) === "0 files match (the contest has 8)") and
           (review.select("button#round-next-distribute[disabled]").size === 1) and
           (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 2 of 3: check the files · Check the files") and
+          // nothing to do on Jurors and voting yet: no link to it
+          (stat.select("#round-stat-jurors").size === 0) and
           (list.select(s"tr[data-round=$r] a.round-start-check-files").attr("href") === s"/admin/rounds/$r/review")
       }
     }
@@ -470,7 +478,15 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (status(saved) === SEE_OTHER) and
           (text(list.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
           (list.select(s"#set-active-form-$r").size === 1) and
-          (list.select(s"tr[data-round=$r] .wlx-round-start-state").size === 0)
+          (list.select(s"tr[data-round=$r] .wlx-round-start-state").size === 0) and
+          // given out: "Jurors and voting" among the row's actions and beside Round info on the statistics, the
+          // round's jury page; no "Next" step to it
+          (list.select(s"tr[data-round=$r] a.round-jurors-link").attr("href") === s"/admin/rounds/$r/jurors") and
+          (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
+          (stat.select("#round-stat-jurors").attr("href") === s"/admin/rounds/$r/jurors") and
+          (stat.select("#round-stat-jurors").text === "Jurors and voting") and
+          // its organizer: no link to a page that is not theirs
+          (page(app, "organizer@example.com", s"/roundstat/$r").select("#round-stat-jurors, a[href*='/jurors']").size === 0)
       }
     }
   }

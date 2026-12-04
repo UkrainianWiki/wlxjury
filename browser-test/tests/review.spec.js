@@ -2,8 +2,8 @@
 // the jurors"), as the contest's admin. The round is set up in numbered steps (UI-path plan
 // §4 step 1, the maintainer's decision of 2026-11-25): the new-round form (step 1) has filters only and
 // one button, "Save and find matching files", which holds the round in review and lands on its review
-// page (step 2), "N files match (the contest has M)" once they are found; its "Distribute to jurors"
-// opens the round's jurors form (step 3), which refuses with no juror; Edit round N offers "Re-apply filters", whose narrower monument
+// page (step 2), "N files match (the contest has M)" once they are found; its "Next: jurors and voting"
+// opens the round's jurors form (step 3), whose "Distribute to jurors" refuses with no juror; Edit round N offers "Re-apply filters", whose narrower monument
 // filter (ids separated by ", ") takes files out and the review page shows by how many; a comment in
 // the review's large view; two jurors picked, one per file, Distribute opens the round and lands on its
 // statistics with a notice of the files given out (the maintainer's decision of 2026-12-01); its review
@@ -83,7 +83,9 @@ test.describe('an admin', () => {
       expect(before).toBeGreaterThan(0);
       await expect(page.locator('#round-setup-steps li[aria-current="step"]')).toHaveAttribute('data-step', '2');
 
-      // 3. Distribute opens the jurors form: the contest's jurors chosen; with none it refuses and says so
+      // 3. "Next: jurors and voting" opens the jurors form: the contest's jurors chosen; with none its Distribute refuses
+      // and says so
+      await expect(page.locator('#round-review-distribute-link')).toHaveText('Next: jurors and voting');
       await page.locator('#round-review-distribute-link').click();
       await expect(page).toHaveURL((url) => url.pathname === jurorsPath);
       await expect(page.locator('#round-jurors-images')).toContainText(String(before));
@@ -198,12 +200,15 @@ test.describe('an admin', () => {
       // nothing distributed: the round waits in review, hidden from the jurors, at step 3 on the Rounds page
       await page.locator('#round-jurors-rounds').click();
       await expect(page.locator(`#round-${roundId} .wlx-round-start-state`)).toHaveText('Step 3 of 3: choose jurors');
+      // its button to the jurors form is the next step; not given out, no "Jurors and voting" among its actions
+      await expect(page.locator(`#round-${roundId} a.round-start-distribute`)).toHaveText('Next: jurors and voting');
+      await expect(page.locator(`#round-${roundId} a.round-jurors-link`)).toHaveCount(0);
       // the state wraps in its cell, its button on a line of its own under it (the maintainer, 2026-12-02)
       const cell = await page.locator(`#round-${roundId} > td`).nth(3).evaluate((td) => ({
         wrap: getComputedStyle(td).whiteSpace,
         state: td.querySelector('.wlx-round-start-state').getBoundingClientRect().bottom,
         button: td.querySelector('a.round-start-distribute').getBoundingClientRect().top }));
       expect(cell.wrap).toBe('normal');
-      expect(cell.button, 'Distribute under the state').toBeGreaterThanOrEqual(cell.state);
+      expect(cell.button, 'Next under the state').toBeGreaterThanOrEqual(cell.state);
     });
 });

@@ -10,10 +10,12 @@ class ModelsSpec extends Specification {
     "have no model error" in {
       Validation.errors(models.AsBuilt.model, texts) must beEmpty
     }
-    "be the pilot's 14 pages and 121 controls, the two buttons of the phases it left out, and Jurors and voting's seven" in {
+    "be the pilot's 14 pages and 121 controls, the two buttons of the phases it left out, and Jurors and voting's seven, less the round form's Jurors panel" in {
       val pages = models.AsBuilt.model.pages.filterNot(_.external)
       pages.size must_== 14
-      pages.map(_.controls.size).sum must_== 130
+      // task 3 of docs/plans/2026-12-04-jurors-and-voting.md: the panel's five rows out, one line to the page in; a
+      // link to the page on Rounds and Statistics; Round info's Add juror… out, its Rating group's link in
+      pages.map(_.controls.size).sum must_== 128
     }
   }
 

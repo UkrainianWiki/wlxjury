@@ -5,10 +5,8 @@ import modules.BlockingExecutionContext
 import org.intracer.wmua.Criterion
 import play.api.i18n.Messages
 import play.api.mvc.{ControllerComponents, EssentialAction, RequestHeader}
-import scalikejdbc.AutoSession
 import services.RoundService
-import services.distribution.{RoundImageCheckHandler, RoundRebalanceHandler, RoundSourceSnapshot}
-import services.jobs.JobError
+import services.distribution.{RoundImageCheckHandler, RoundSourceSnapshot}
 
 import javax.inject.Inject
 
@@ -59,9 +57,6 @@ class RoundInfoController @Inject() (
   * @param jurors      the number of the round's jurors (their names are on the statistics): its `round_user` rows,
   *                    else, for a round from before them, those with votes in it (as [[User.distributionJurors]])
   * @param setupStep   a round being set up: its state and next step ([[RoundNextStep]])
-  * @param addJuror    "Add juror…" is offered ([[RoundRebalanceHandler.addOffered]]), for its admins
-  * @param addJurorRefusal for its admins, a round neither held for review nor offered "Add juror…": why
-  *                    ([[RoundRebalanceHandler.roundRefusal]], else a job holding it)
   * @param visible     the contest's rounds the viewer may see (the tabs, the Status, Type and Order menus)
   * @param snapshot    the round's settings as the change log stores them, its criteria by name in the viewer's
   *                    language ([[views.RoundInfoRows.snapshot]])
@@ -79,8 +74,6 @@ final case class RoundInfo(
     criteria: Seq[Criterion],
     jurors: Int,
     setupStep: Option[RoundNextStep],
-    addJuror: Boolean,
-    addJurorRefusal: Option[JobError],
     visible: Seq[Round],
     snapshot: RoundChanges.Snapshot,
     repair: Option[Option[services.jobs.Job]] = None,
@@ -113,6 +106,14 @@ final case class RoundInfo(
     Option.when(edit.settingUp && setupStep.exists(_.distributeAllowed))(
       filter.addTo(routes.RoundReviewController.jurors(round.getId).url) + "#" + fragment)
 
+  /** "Jurors and voting" at `fragment` (a section's id), keeping the Rounds page's filter, for a round given out (not
+    * being set up or created: [[RoundEditState.givenOut]]): its jury and the texts for its jurors are changed there
+    * (docs/plans/2026-12-04-jurors-and-voting.md, part 1). No origin: the page has no Back. None otherwise.
+    */
+  def jurorsPageUrl(fragment: String): Option[String] =
+    Option.when(RoundEditState.givenOut(round))(
+      filter.addTo(routes.RoundReviewController.jurors(round.getId).url) + "#" + fragment)
+
   /** The round's previous rounds (the source's and the vote filters'), in the order stored, those still there. */
   def previous: Seq[Round] = round.previousIds.flatMap(p => rounds.find(_.id.contains(p)))
 
@@ -134,7 +135,6 @@ object RoundInfo {
     val filter = lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
     val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
     val administers = Secured.administersRound(user, round)
-    val addJuror = administers && RoundRebalanceHandler.addOffered(round)
     val roundUsers = RoundUser.byRoundId(round.getId).map(_.userId).distinct.size
     RoundInfo(
       round = round,
@@ -147,11 +147,6 @@ object RoundInfo {
       criteria = criteria,
       jurors = if (roundUsers > 0) roundUsers else User.findByRoundSelection(round.getId).size,
       setupStep = if (!round.distributing) None else RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round)),
-      addJuror = addJuror,
-      addJurorRefusal = Option.when(administers && !round.inReview && !addJuror)(
-        RoundRebalanceHandler.roundRefusal(round, RoundRebalanceHandler.RoundRun(round.active, round.distributing,
-          round.freezeCount, activeBeforeFreeze = false), frozenByUs = false)(AutoSession)
-          .getOrElse(JobError(RoundRebalanceHandler.BusyKey, Seq(round.number.toString)))),
       visible = rounds.filter(user.canViewOrgInfo),
       snapshot = RoundChanges.values(round, criteria.map(_.name)),
       files = RoundImageJdbc.statusCounts(round.getId),

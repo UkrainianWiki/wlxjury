@@ -17,13 +17,15 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** A round's directions for jurors, coordinator note and informational deadline (V119, round editing
-  * parity plan R2's first item): saved on the round form (also posted for a new round or a re-apply, as an older page
-  * posts them; a round being set up's form sets them on its jurors form, RoundSetupWizardSpec) and for a distributed
-  * one while its jurors vote (the round stays open, its votes kept), each change in the round change log
-  * with who and the old and new values; kept by a client without the fields; limited (the texts'
+  * parity plan R2's first item): saved by the round form for a new round or a re-apply, as an older page posts them
+  * (a round being set up's form sets them on its jurors form, RoundSetupWizardSpec), each change in the round change
+  * log with who and the old and new values; kept by a client without the fields; limited (the texts'
   * length as a textarea counts it, line breaks normalized; the deadline a date in range), a refusal
   * saving nothing; refused, unchanged, to another contest's admin, an organizer, a juror, an inactive
-  * membership and the signed out, and without the CSRF token. Shown as plain text (a `<script>` as
+  * membership and the signed out, and without the CSRF token. A distributed round's are on "Jurors and voting"
+  * (RoundJurorsPageSpec; docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): its round form has a line
+  * linking them there, and its save leaves them as stored, also when a stale or crafted form posts them. Shown as
+  * plain text (a `<script>` as
   * text): directions and deadline to the round's jurors (galleries, large view) and its staff; the
   * coordinator note only to those who see its organisation info, never to a juror. In the galleries
   * and the large view, behind a Directions button and its dialog (the maintainer's decision of
@@ -92,6 +94,19 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
   private def details(directions: String, note: String, deadline: String): Seq[(String, String)] =
     Seq("directions" -> directions, "coordinatorNote" -> note, "deadline" -> deadline, "detailsShown" -> "true")
 
+  /** A distributed round's texts saved where they are now, on "Jurors and voting". */
+  private def saveTexts(app: Application, viewer: User, round: Round, contestId: Long,
+      directions: String, note: String, deadline: String): Future[Result] =
+    route(app, signedIn(FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/texts")
+      .withFormUrlEncodedBody("directions" -> directions, "coordinatorNote" -> note, "deadline" -> deadline),
+      viewer, contestId).withCSRFToken).get
+
+  /** The settings named in the round's change log entries. */
+  private def changedFields(f: Fixture, r: Round): Seq[String] =
+    entries(f, r).flatMap(e => (e.detail \ "changed").asOpt[JsObject]).flatMap(_.keys)
+
+  private val TextFields = Seq("directions", "coordinatorNote", "deadline")
+
   private def stored(r: Round): (Option[String], Option[String], Option[LocalDate]) = {
     val s = roundDao.findById(r.getId).get
     (s.directions, s.coordinatorNote, s.deadline)
@@ -140,49 +155,44 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
 
   "the round form's directions, coordinator note and deadline" should {
 
-    "be saved directly on a distributed round while its jurors vote, logged with who and the old and new values [A-32]" in {
+    "be left as stored by a distributed round's save, open or stopped, posted by a stale or crafted form, and logged nowhere [A-32]" in {
       testDbApp { app =>
         val f = fixture()
+        Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
+        val kept = stored(f.binary)
         val before = votes(f.binary)
-        val result = save(app, Some(f.admin), Some(f.binary), f.contest.getId,
-          details("Look at the photo,\r\nnot the monument.", "Set up from the regional lists.", "2026-12-15"): _*)
+        val posted = save(app, Some(f.admin), Some(f.binary), f.contest.getId,
+          (Seq("name" -> "Selection renamed") ++
+            details("Look at the photo,\r\nnot the monument.", "Set up from the regional lists.", "2026-12-15")): _*)
         // the save done before anything is read
-        val code = status(result)
-        val saved = roundDao.findById(f.binary.getId).get
-        val entry = entries(f, f.binary).find(_.kind == ContestChangeJdbc.RoundChanged)
-        val changed = entry.flatMap(e => (e.detail \ "changed").asOpt[JsObject]).getOrElse(JsObject.empty)
-        val stat = page(app, f.organizer, s"/roundstat/${f.binary.getId}", f.contest.getId)
-        (code === SEE_OTHER) and
-          (stored(f.binary) === ((Some("Look at the photo,\nnot the monument."), Some("Set up from the regional lists."),
-            Some(LocalDate.of(2026, 12, 15))))) and
-          // still open to its jurors, its votes as they were
-          (saved.active must beTrue) and (saved.lifecycle === Round.Status.Active) and (votes(f.binary) === before) and
-          (entry.map(_.actorId) must beSome(f.admin.getId)) and
-          (changed.keys.toSet === Set("directions", "coordinatorNote", "deadline")) and
-          ((changed \ "deadline" \ "to").as[String] === "2026-12-15") and
-          ((changed \ "directions" \ "from").toOption.map(_.toString) must beSome("null")) and
-          (stat.select(".round-change-item[data-field=deadline]").text must contain("Deadline: — → 2026-12-15")) and {
-            // a client without the fields keeps them; an empty field clears it
-            val kept = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId))
-            val cleared = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "  ", ""): _*))
-            (kept === SEE_OTHER) and (cleared === SEE_OTHER) and (stored(f.binary) === ((None, None, None))) and
-              (votes(f.binary) === before)
-          }
-      }
-    }
-
-    "be saved on a stopped round and on a new round [A-32]" in {
-      testDbApp { app =>
-        val f = fixture()
+        val code = status(posted)
+        val renamed = roundDao.findById(f.binary.getId).flatMap(_.name)
+        val cleared = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "  ", ""): _*))
         Round.setActive(f.rated.getId, active = false)
         val stopped = status(save(app, Some(f.admin), Some(f.rated), f.contest.getId,
           details("Rate composition.", "", "2027-01-31"): _*))
+        val saved = roundDao.findById(f.binary.getId).get
+        (code === SEE_OTHER) and (flash(posted).get("error") must beNone) and (cleared === SEE_OTHER) and
+          (stopped === SEE_OTHER) and
+          // the rest of the form saved, the texts as they were
+          (renamed must beSome("Selection renamed")) and
+          (stored(f.binary) === kept) and (stored(f.rated) === ((None, None, None))) and
+          (changedFields(f, f.binary) must contain("name")) and
+          (changedFields(f, f.binary) must not(containAnyOf(TextFields))) and
+          (changedFields(f, f.rated) must not(containAnyOf(TextFields))) and
+          // still open to its jurors, its votes as they were
+          (saved.active must beTrue) and (saved.lifecycle === Round.Status.Active) and (votes(f.binary) === before)
+      }
+    }
+
+    "be saved on a new round [A-32]" in {
+      testDbApp { app =>
+        val f = fixture()
         val created = status(save(app, Some(f.admin), None, f.contest.getId,
           (Seq("name" -> "Final", "previousRound[0]" -> f.binary.getId.toString) ++
             details("Choose ten.", "Jury of five.", "2027-02-01")): _*))
         val fresh = roundDao.findByContest(f.contest.getId).find(_.name.contains("Final"))
-        (stopped === SEE_OTHER) and (stored(f.rated) === ((Some("Rate composition."), None, Some(LocalDate.of(2027, 1, 31))))) and
-          (created === SEE_OTHER) and (fresh.flatMap(_.directions) must beSome("Choose ten.")) and
+        (created === SEE_OTHER) and (fresh.flatMap(_.directions) must beSome("Choose ten.")) and
           (fresh.flatMap(_.coordinatorNote) must beSome("Jury of five.")) and
           (fresh.flatMap(_.deadline) must beSome(LocalDate.of(2027, 2, 1)))
       }
@@ -206,25 +216,17 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be offered on a distributed round's form with their limits and help links, not on a new round's" in {
+    "not be on a distributed round's form, a line linking them on Jurors and voting in their place; nor on a new round's" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.binary.getId}", f.contest.getId)
-        val deadline = doc.getElementById("deadline")
-        (doc.getElementById("directions").attr("maxlength") === "2000") and
-          (doc.getElementById("coordinatorNote").attr("maxlength") === "2000") and
-          (deadline.attr("type") === "date") and (deadline.attr("min") === "2000-01-01") and (deadline.attr("max") === "2099-12-31") and
-          (doc.select("input[name=detailsShown][type=hidden]").attr("value") === "true") and
-          (doc.select("#directions_field a[data-help-topic=round-directions]").attr("href") must
-            endWith("/docs/user/round-create.md#a-round-directions")) and
-          (doc.select("#coordinatorNote_field a[data-help-topic=coordinator-note]").size === 1) and
-          (doc.select("#deadline_field a[data-help-topic=round-deadline]").size === 1) and
-          // with the jurors (the setup steps plan D7): after the Jurors panel and the jurors per file, before the rating,
-          // no longer by the name; in the form, saved with it (above)
-          (doc.select("#headingJurors, #name_field, #distribution_field, #directions_field, #coordinatorNote_field, " +
-            "#deadline_field, #voteType_field").asScala.map(_.id).toSeq === Seq("name_field", "headingJurors",
-            "distribution_field", "directions_field", "coordinatorNote_field", "deadline_field", "voteType_field")) and
-          (doc.select("#round-form #directions").size === 1) and
+        (doc.select("[name=directions], [name=coordinatorNote], [name=deadline], [name=detailsShown]").size === 0) and
+          (doc.select("#round-form-texts-link").attr("href") === s"/admin/rounds/${f.binary.getId}/jurors#round-jurors-texts") and
+          (doc.select("#round-form-jurors-texts").text ===
+            "The directions for jurors, the coordinator note and the deadline are on Jurors and voting.") and
+          // where they were: after the jurors per file, before the rating; no Jurors panel
+          (doc.select("#headingJurors, #name_field, #distribution_field, #round-form-jurors-texts, #voteType_field")
+            .asScala.map(_.id).toSeq === Seq("name_field", "distribution_field", "round-form-jurors-texts", "voteType_field")) and
           // a new round's are set on its jurors form, step 3 (the setup steps plan D2; RoundSetupWizardSpec)
           (page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}", f.contest.getId)
             .getElementById("directions") must beNull)
@@ -232,6 +234,8 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
     }
 
     "refuse a text over the limit and a date out of range, saving nothing; count a line break once" in {
+      // a distributed round's form has no such field (a stale or crafted form posts them): the errors listed at the
+      // top, linking no field
       testDbApp { app =>
         val f = fixture()
         Round.setDetails(f.binary.getId, Some("Kept"), Some("Kept note"), Some(LocalDate.of(2026, 12, 1)))
@@ -243,17 +247,20 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         val early = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "", "1999-12-31"): _*))
         val notDate = save(app, Some(f.admin), Some(f.binary), f.contest.getId, details("", "", "next week"): _*)
         val unchanged = stored(f.binary)
-        // 1,000 lines posted with CR LF: 2,999 characters sent, 1,999 stored
+        // 1,000 lines posted with CR LF: 2,999 characters sent, 1,999 stored (a new round's: a distributed one's form
+        // leaves its texts as stored)
         val lines = Seq.fill(1000)("a").mkString("\r\n")
-        val manyLines = status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details(lines, "", ""): _*))
+        val manyLines = status(save(app, Some(f.admin), None, f.contest.getId,
+          (Seq("name" -> "Lines", "previousRound[0]" -> f.binary.getId.toString) ++ details(lines, "", "")): _*))
+        val linesRound = roundDao.findByContest(f.contest.getId).find(_.name.contains("Lines")).get
         (status(long) === BAD_REQUEST) and
-          (longDoc.select("#directions_field .invalid-feedback").text must contain("2,000")) and
+          (longDoc.select("#round-form-errors li").text must contain("2,000")) and
+          (longDoc.select("#round-form-errors a").size === 0) and (longDoc.getElementById("directions") must beNull) and
           (longNote === BAD_REQUEST) and (badDate === BAD_REQUEST) and (early === BAD_REQUEST) and
           (status(notDate) === BAD_REQUEST) and
-          (Jsoup.parse(contentAsString(notDate)).select("#deadline_field .invalid-feedback").text must
-            contain("2000-01-01")) and
+          (Jsoup.parse(contentAsString(notDate)).select("#round-form-errors li").text must contain("2000-01-01")) and
           (unchanged === keptValues) and
-          (manyLines === SEE_OTHER) and (stored(f.binary)._1.map(_.length) must beSome(1999))
+          (manyLines === SEE_OTHER) and (stored(linesRound)._1.map(_.length) must beSome(1999))
       }
     }
 
@@ -281,12 +288,14 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
           .withSession(Secured.UserName -> f.admin.email, Secured.CurrentContestId -> f.contest.getId.toString,
             "csrfToken" -> csrf)
           .withFormUrlEncodedBody(form(Some(f.binary), f.contest.getId,
-            (details("With token", "", "2026-12-15") ++ extra): _*): _*)).get
+            (Seq("name" -> "With token") ++ details("With token", "", "2026-12-15") ++ extra): _*): _*)).get
+        def name = roundDao.findById(f.binary.getId).flatMap(_.name)
         val missing = status(send())
         val forged = status(send("csrfToken" -> "forged"))
-        val unchanged = stored(f.binary)
-        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (unchanged === ((None, None, None))) and
-          (status(send("csrfToken" -> csrf)) === SEE_OTHER) and (stored(f.binary)._1 must beSome("With token"))
+        val unchanged = (name, stored(f.binary))
+        // a distributed round's texts aren't the form's any more: its name tells the save that was done
+        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (unchanged === ((Some("Selection"), (None, None, None)))) and
+          (status(send("csrfToken" -> csrf)) === SEE_OTHER) and (name must beSome("With token"))
       }
     }
   }
@@ -401,8 +410,8 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         criteria.addUsers(Seq(RoundUser(criteria.getId, f.juror.getId, "jury", active = true)))
         selectionDao.batchInsert((1L to 2L).map(id => Vote(Image(id, s"File:Image$id.jpg", None, None, 640, 480,
           Some(s"12-345-$id")), f.juror, criteria, 0)))
-        val code = status(save(app, Some(f.admin), Some(criteria), f.contest.getId,
-          details("Rate each criterion.", "Two criteria", "2026-12-20"): _*))
+        val code = status(saveTexts(app, f.admin, criteria, f.contest.getId, "Rate each criterion.", "Two criteria",
+          "2026-12-20"))
         val gallery = page(app, f.juror, s"/gallery/round/${criteria.getId}/user/${f.juror.getId}/page/1", f.contest.getId)
         val large = page(app, f.juror, s"/large/round/${criteria.getId}/user/${f.juror.getId}/pageid/1", f.contest.getId)
         (code === SEE_OTHER) and (RoundCriterion.idsOf(criteria.getId) === Seq(6L, 7L)) and
@@ -456,7 +465,7 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         val hostile = "<script>alert(1)</script> <b>bold</b> **md**"
-        status(save(app, Some(f.admin), Some(f.binary), f.contest.getId, details(hostile, hostile, ""): _*)) must_== SEE_OTHER
+        status(saveTexts(app, f.admin, f.binary, f.contest.getId, hostile, hostile, "")) must_== SEE_OTHER
         val gallery = contentAsString(get(app, f.juror, s"/gallery/round/${f.binary.getId}/user/${f.juror.getId}/page/1",
           f.contest.getId))
         val stat = contentAsString(get(app, f.organizer, s"/roundstat/${f.binary.getId}", f.contest.getId))
