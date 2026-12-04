@@ -134,24 +134,38 @@ running job) to, for every control of the model: offered, refused with its reaso
 
 ## 6. The series
 
-Each PR changes the model first (the module's live model, or for the first two the pilot's), keeps the tool
-usable and releasable, and carries its own messages, guide pages, help links, stories and tests (§7). A step's
-size is a guess: S a day or two, M several days, L a week or more.
+Each PR changes the model first (the module's live model, or for the first the pilot's), keeps the tool usable and
+releasable, and carries its own messages, guide pages, help links, stories and tests (§7). A step's size is a
+guess: S a day or two, M several days, L a week or more.
+
+**The order, decided by the maintainer (2026-12-04):** what users see matters most, so "Jurors and voting" comes
+before the tabs, and the refactor of today's templates is not a step of its own. The first draft of this section
+had one large step moving the conditions of all of today's round templates into `RoundActions` before any page
+changed; about six of today's fourteen pages are removed by later steps, so that step would have converted
+templates only to delete them.
 
 | # | PR | What changes for a user | Size |
 |---|---|---|---|
 | 0 | **The module:** the phases, the model's types, today's pages as the live model (from the pilot), the rules as its tests, the report and walker from it; the script removed at parity | nothing | M |
-| 1 | **`RoundActions`** on today's pages, the templates' and controllers' conditions moved to it unchanged; the matrix's spec; a rendered-page spec with a fixture round per phase; the "offered means available" finding fixed (Round info's link to the jurors form) | nothing but that fix | L |
-| 2 | **The round's tabs and header on today's pages** (the flow model plan's variant A): one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the names "Matching files" and "Jurors and voting" | one menu everywhere; two pages renamed; fewer links | L |
-| 3 | **Jurors and voting for the round's whole life:** every jury change there, each with its preview in place; the rating and the texts' section; the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume | the jury is changed in one place | L |
+| 1 | **`RoundActions`, its core:** the function over the phases and viewers, for the 13 actions and the tabs; the matrix's spec, which needs no database; a fixture round for each phase, for the rendered-page specs of the steps that follow. No template of today's is changed | nothing | M |
+| 2 | **Jurors and voting for the round's whole life,** written on `RoundActions`: every jury change there, each with its preview in place; the rating and the texts' section; the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume; the Rounds page's link to it, and Round info's only where the page has something to do (the "offered means available" finding); the pages of Add juror, Reassign and Jurors per file removed | the jury is changed in one place | L |
+| 3 | **The round's tabs and header:** one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the name "Matching files"; these templates' conditions moved to `RoundActions` | one menu everywhere; fewer links | L |
 | 4 | **Matching files:** Disqualified files and a list's lines as its tabs; the Rounds page's filter carried through it | one page for a round's files | M |
 | 5 | **File rules:** the round form as the tab, its sections open or locked with a reason; the source and filters of a round given out changed there, then previewed; Round info and the source edit page removed | one way of editing; two pages fewer | L |
 | 6 | **The Rounds page's row** (the menu of a round's tabs, §9, 1) and the clean-up: `RoundOrigin` kept only for the preview, the message keys and help topics no page uses, the guide's contents pages | a shorter row | M |
 
-Why this order: steps 0 and 1 change nothing a user sees and make every later step checkable. Step 2 puts the frame
-up while the pages inside are still today's, so each later step moves content into a tab that already exists and
-removes a page, and none leaves two ways to the same thing. Step 3 comes first of the merges because it is the most
-decided and touches the fewest other pages.
+Why this order:
+
+- Steps 0 and 1 change nothing a user sees, are both of medium size, and make every later step checkable.
+- Step 2 is the most decided part and the first a user notices. It is written on `RoundActions` from its first
+  line, so its conditions are written once and its page is checked by the model's specs.
+- Each later step moves to `RoundActions` the templates it rebuilds. A page that a later step removes is never
+  refactored. Until its step comes, an old page keeps its own conditions: for that time the code has both styles.
+- Step 3 puts the frame up; steps 4 and 5 then move content into tabs that exist, and each removes a page.
+
+What the order costs: the links to "Jurors and voting" from Statistics, Round info and the round form are written
+in step 2 and replaced by the menu in step 3; and the guide's pages about the jury are touched in step 2 and again
+when the tabs arrive.
 
 ## 7. What every PR of the series carries
 
@@ -222,9 +236,12 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
 
 ## 10. Risks
 
-- **Step 1 is a refactor of the conditions of about fifteen templates and eight controllers.** A condition moved
-  wrongly shows or hides an action. The rendered-page spec per phase and viewer is its safety net, and it is the
-  larger part of the step: no fixture gives "a round in phase X" by name today.
+- **Two styles of conditions for a while.** Pages not yet rebuilt decide in their own templates what they offer,
+  rebuilt ones ask `RoundActions`. An action offered on both kinds of page (pause and resume, on Statistics and on
+  Jurors and voting) must agree; the model's rendered-page spec covers the rebuilt page, the old page's own specs
+  the other.
+- **The fixtures are the larger part of step 1:** no fixture gives "a round in phase X" by name today, and every
+  later step's checks stand on them.
 - **The phases must be right before anything is built on them:** a state the family misses is a page that fails for
   a real round. The module's list (§4) is checked against the rounds of the maintainer's local copy
   of production (their status, flags and latest job) before step 1 merges.
