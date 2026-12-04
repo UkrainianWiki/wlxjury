@@ -328,10 +328,9 @@ What each design changes beyond links, to be checked before it is chosen:
 
 ### 10.4 Questions for the maintainer
 
-7. **Which design is the target:** A, B, C or D? Recommended: B as the target, built as A first (its rules: one menu,
-   one home per task), then B's merges one at a time, each as its own plan with the model changed first. D's one way
-   of editing does not need C's tabs: it can be B's merged page too (the form, with no read mode).
-8. **The round menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form?
+7. **Decided (the maintainer, 2026-12-04): D is the target.** (The recommendation before the day's decisions was B,
+   built as A first; most of them describe D.) How it is built is §11.
+8. **The round menu:** D has it as its tabs. Open only as the Rounds page's popup (question 9).
 9. **The Rounds page's row** would have five links for a round given out in A (Round info, Statistics, Edit round N,
    Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The
    maintainer's idea (2026-12-04): all of them in one popup menu per round. It would be the round menu itself, the
@@ -361,3 +360,92 @@ What each design changes beyond links, to be checked before it is chosen:
 **A gap seen on the way,** on today's jurors form: it has the matching files' count, the jurors, the jurors per file
 and the deadline, but not the number they give, the files each juror gets. A line with it (files × jurors per file ÷
 jurors, updated as the two are chosen) above the deadline is a small change of its own, in any design.
+
+## 11. Building D: the matrix, the model, the tests and the guide
+
+Two questions of the maintainer (2026-12-04) after choosing D: should the `RoundActions` matrix (decided 2026-11-25,
+not built) be done with this change, and can it reuse the model, which came with a script in another language? And an
+idea: the model could drive the tests' and the documentation's matrix. This section answers and proposes; its
+questions are 12 to 14.
+
+### 11.1 The matrix now, as D's first step
+
+Yes, and before any page changes.
+
+- **D's rule is the matrix.** "Each section open for editing where the round's state allows it, and shown with the
+  reason where it does not" is the UI-path plan's `Offered | Refused(reason) | Hidden`, for every setting and every
+  action, on every tab.
+- **Its pieces exist, apart.** `RoundEditState` with `SettingLock` (`Editable`, `Elsewhere`, `Locked(reason)`) is
+  that matrix for the settings; `RoundNextStep` for the setup step; `RoundRebalanceHandler.addOffered`,
+  `RoundReassign.reassignableJurors`, `RoundQuorum.offered` and `RoundJobGate` for the jury's and the files'
+  changes. Each page asks them in its own template. `RoundActions` is one function of the round and the viewer that
+  gives all of them, which the tabs and the controllers both read.
+- **Built first, as a refactor:** the conditions moved unchanged, no page changed, checked against the model of the
+  pages as built (§11.2). D's tabs are then written on it. Written the other way round, D's templates would get
+  their own conditions and be rewritten later.
+- As the UI-path plan says, the refusals under the round's lock stay where they are; the matrix is the check before
+  them.
+
+### 11.2 The matrix and the model are one table
+
+- **The model's "who" and "when" columns are the matrix's expected table.** A control's roles and states say when
+  it is offered. `RoundActions` computes the same from a round and a viewer. With the same ids (a control's id is
+  the action's), the same state names (the setup step's four and open or stopped) and the same roles, a spec is one
+  loop: for each state and role, a fixture round, and `RoundActions` must offer exactly the model's controls. The
+  UI-path plan's "table-driven spec over state × role × condition" gets its table from the model instead of a second
+  one written in Scala.
+- **On the other language:** the model is data (TOML); the script is tooling, as the repository's other 26 Python
+  scripts are (`scripts/docs-links.py`, `scripts/story-coverage.py`, the private-strings check), run by CI. The
+  application gets no Python. What must not happen is two hand-written copies of one fact with nothing between them.
+- **Three ways to tie them,** from loose to tight:
+  1. **A spec reads the model** (recommended). `flow.py export` writes the model as JSON beside it, committed and
+     checked for freshness as the generated reports are; the spec reads it with play-json, which the application
+     has. No new dependency. Two copies (a model line, a Scala condition), and a failing test when they differ.
+  2. **Scala generated from the model** at build: the static part (ids, label keys, targets, what is carried,
+     states, roles) becomes a Scala object, and a view can only render a control the model has. One copy; a
+     generator to keep.
+  3. **Scala as the source,** exporting the model for the checks and the drawings. One copy, in the application's
+     language; a design variant then needs a compile, where today's four variants were four data files.
+- **What Scala holds either way:** `RoundActions` (the conditions are code: they read the round's jobs, votes and
+  jurors) and the round menu (D's tabs: their order, label keys, who sees them and when), rendered as the tabs and as
+  the Rounds page's popup.
+
+### 11.3 The model as the tests' and the guide's matrix
+
+The repository has the parts: the story catalogue (`docs/testing/stories.md`) with `scripts/story-coverage.py`, the
+help links' table (`views.HelpLinks`, `HelpLinksSpec`), `scripts/docs-links.py`, the guide's screenshots spec. Each
+keeps its own list of what exists. The model can give them that list.
+
+- **Tests, generated from the rows:** every control in every state for every role is a case of one spec, not a
+  hand-written example: it is offered exactly when the model says; its link has the model's target and carries what
+  the model says; its button, posted once to succeed and once to be refused, lands where the model says.
+- **Negative authorization from the same rows:** for every button, each role the model does not list (an organizer,
+  a juror, another contest's admin, signed out) is refused. The rule that a permission change has negative tests
+  gets its cases from the model.
+- **Coverage:** a report of the model's rows no test exercised, as the story coverage lists stories no test cites.
+- **Stories as paths:** a story of the catalogue names its path through the model (the controls' ids, a role, a
+  state). `flow.py` checks that each story can still be walked, so a design that breaks a story shows when it is
+  planned; the browser journeys (UI-path plan §3 c) follow the same paths, tagged with the story's id as today.
+- **The guide:** each page of the model names its guide page and anchor and its help topic. Checked: every page has
+  them; a guide section names its page's controls by their labels' words (from `conf/messages.en`), so a renamed
+  control fails the check until the guide follows; the screenshots' list is the model's pages in their states.
+- **A table the guide can take:** per page, what can be done in which state, generated from the model.
+
+### 11.4 Order (proposed)
+
+1. This PR: the plan and the pilot.
+2. The model's export, the spec that reads it, and `RoundActions` as a refactor of today's pages (§11.1, §11.2
+   way 1), with the fixes of §4 that it surfaces.
+3. D's build plan, a plan file of its own: the pages and their addresses (the old ones redirect), the messages in
+   four languages, the guide, the help links, the stories and the screenshots, as a series of PRs that each change
+   the model first. A likely series: "Jurors and voting" for the round's whole life (the texts and the rating there,
+   the files-per-juror line, the message after a jury change); "Matching files" with Disqualified as its tab; "File
+   rules" as the form, Round info removed; the tabs, the shared header and the Rounds page's popup.
+4. The tests' and the guide's checks of §11.3, each when its part of D is built.
+
+### 11.5 Questions for the maintainer
+
+12. **How the matrix and the model are tied** (§11.2): way 1 (a spec reads the model's export; recommended), 2 or 3?
+13. **Stories as paths in the model** (§11.3): with D's build plan, or later?
+14. **D's build plan** (§11.4 step 3): written next, on this branch or its own?
+
