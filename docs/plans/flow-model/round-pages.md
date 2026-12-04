@@ -329,7 +329,7 @@ admin, root; takes the filter; Back to the page that opened it, else "Rounds".
 | Save | button: done → the page that opened it | filter | matching, distributing, creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
 | Cancel | ↩ the page that opened it (else "Rounds") |  |  |
 | Round files | → "Round files" |  | given |
-| Local image cache | button: done → "Edit round N" | filter | distributing, creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
+| Local image cache | button: done → "Edit round N" | filter | creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
 | Conflicts of interest of this round | → "Disqualified files" | this page as the way back, filter |  |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | given |
 | Round N on the Rounds list | → "Rounds" (new tab) |  | the save waits for another round's job |
