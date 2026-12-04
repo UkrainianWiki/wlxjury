@@ -1,11 +1,19 @@
 @import db.scalikejdbc.User
 @(user: User, page: controllers.RoundJurorsPage)(implicit flash: Flash, messages: Messages, req: RequestHeader)
-@* "Jurors and voting", its Jurors: the statistics' table with its actions row ("Add juror…": roundStatTable with
-   round/statActions), on this page (part 1 of the plan; part 2 changes the jury here). Pause/Resume as
-   flow.RoundActions offers it (`round-juror-pause`), its reason above the table where it is refused; the table's
-   links and forms carry this page as their way back (controllers.RoundOrigin.Jurors). Its heading's help: the guide's
-   adding a juror (its Pause/Resume column has its own). *@
+@* "Jurors and voting", its Jurors: the statistics' table (roundStatTable, without its actions row), and under it the
+   jury's changes in place (part 2 of the plan): a juror's reassign, opened by the ⇄ beside them
+   (round/jurors/reassignJuror), and Add juror… with its preview (round/jurors/addJuror), which a paused juror's
+   "Resume and give a fair share…" opens for them. Each as flow.RoundActions offers it (`round-juror-pause`,
+   `round-juror-add-form`, `round-juror-reassign-form`), its reason in place where it is refused (Pause/Resume's above
+   the table); the table's pause forms carry this page as their way back (controllers.RoundOrigin.Jurors). Its
+   heading's help: the guide's adding a juror (its Pause/Resume column and the reassign have their own). *@
+@filter = @{ controllers.RoundOrigin.filterOf(req) }
 <section class="mb-4" id="round-jurors-jurors">
     <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-jurors-heading">@Messages("round.jurors.section.jurors")@snippets.helpLink("add-juror")</h2>
-    @views.html.roundStatTable(user, page.round, page.stat, page.quorumChange, jurorsPause = Some(page.action(controllers.RoundJurorsPage.Pause)))
+    @views.html.roundStatTable(user, page.round, page.stat, actions = false,
+        jurorsPause = Some(page.action(controllers.RoundJurorsPage.Pause)),
+        jurorsAdd = Some(page.action(controllers.RoundJurorsPage.AddJuror)),
+        jurorsReassign = Some(page.action(controllers.RoundJurorsPage.Reassign)))
+    @views.html.round.jurors.reassignJuror(page, filter)
+    @views.html.round.jurors.addJuror(page, filter)
 </section>

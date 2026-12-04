@@ -5,65 +5,75 @@ import modules.BlockingExecutionContext
 import play.api.data.Form
 import play.api.data.Forms.{nonEmptyText, number, tuple}
 import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
+import services.RoundService
 import services.distribution.{RoundQuorum, RoundRebalanceHandler, RoundRebalanceService}
 import services.jobs.JobError
 
 import javax.inject.Inject
 
-/** Changing a running or a stopped round's jurors per file (R5 PR 1, docs/plans/2026-11-30-round-quorum.md): the
-  * preview (GET, read-only, computed on request: [[RoundQuorum.preview]]) and its POST, which queues a
-  * [[RoundRebalanceHandler]] quorum job.
+/** Changing a running or a stopped round's jurors per file (R5 PR 1, docs/plans/2026-11-30-round-quorum.md): the POST
+  * of the preview's confirm, which queues a [[RoundRebalanceHandler]] quorum job. The preview (read-only, computed on
+  * request: [[RoundQuorum.preview]]) is in place on "Jurors and voting" (docs/plans/2026-12-04-jurors-and-voting.md,
+  * part 2: [[RoundReviewController.jurors]], `?perFile=`): done, the POST goes back to the page's section with its
+  * message; refused, the page again with the preview of the round as it is now and the reason there, nothing changed.
+  * The old preview's address (GET) sends to that section with the number chosen.
   *
-  * Authorization (§5): the page for the round's contest's admins and organizers (organizers read only: the figures,
-  * no confirm) and root, the POST for its admins and root ([[Secured.administersRound]]), the round checked in its
-  * own contest ([[Secured.inContest]], the POST never switching the session's contest); a juror and anyone else get
-  * the 403 page; a viewer who is a juror of the open round (who sees only their own votes there, and the figures
-  * count others' votes) and a missing round get the 404 page. The POST carries the CSRF token; the GET writes
-  * nothing.
+  * Authorization (§5): the old address for the round's contest's admins and organizers (the page then refuses an
+  * organizer: it is for those who administer the round), the POST for its admins and root
+  * ([[Secured.administersRound]]), the round checked in its own contest ([[Secured.inContest]], the POST never
+  * switching the session's contest); a juror and anyone else get the 403 page; a viewer who is a juror of the open
+  * round (who sees only their own votes there, and the figures count others' votes) and a missing round get the 404
+  * page. The POST carries the CSRF token; the GET writes nothing.
   */
 class RoundQuorumController @Inject() (
     cc: ControllerComponents,
     rebalance: RoundRebalanceService,
+    roundsService: RoundService,
+    criteriaSwitch: services.CriteriaSwitch,
     blocking: BlockingExecutionContext
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport {
 
   import RoundRebalanceService._
+  import RoundJurorsController.sharesChanged
+  import RoundJurorsPage.{Choice, Notice, Section}
 
-  /** Who may open the preview, in the round's contest: its admins and organizers. */
+  /** Who could open the old preview, in the round's contest: its admins and organizers. */
   private val ViewRoles: Set[String] = RoundReviewController.ViewRoles
 
+  /** The old preview's address: to the page's jurors per file, the number chosen (`to`) as `perFile`. */
   def page(id: Long, to: Option[Int]): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
-      withRound(sessionUser, id, ViewRoles, admin = false) { (user, round) =>
-        Secured.switchingContest(sessionUser, user)(Ok(view(sessionUser, user, round, to, notice = None)))
+      withRound(sessionUser, id, ViewRoles, admin = false) { (_, round) =>
+        SeeOther(RoundJurorsPage.choiceUrl(round, to.map("perFile" -> _.toString), "", request, Section.PerFile.anchor))
       }
     }
 
-  /** Queues the change if the page's figures still hold (`from`, `jury`, `outcome`); otherwise the page again with
-    * fresh figures. Back to the page that opened the page (the form action's query, [[RoundOrigin]]: the round form,
-    * Round info; else the statistics) with its message, keeping the Rounds page's filter (round flow plan D1).
+  /** Queues the change if the preview's figures still hold (`from`, `jury`, `outcome`); otherwise the page again with
+    * the preview of the round as it is now. Done: the page at the jurors per file, with its message (and, when tasks
+    * were added or removed, that each juror's share changed), keeping the Rounds page's filter.
     */
   def change(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id, User.ADMIN_ROLES, admin = true) { (user, round) =>
         val messages = messagesApi.preferred(request)
         changeForm.bindFromRequest().fold(
-          _ => BadRequest(view(sessionUser, user, round, None, Some(messages(RoundQuorum.InvalidKey)))),
+          _ => view(BadRequest, sessionUser, user, round, None, messages(RoundQuorum.InvalidKey)),
           { case (from, to, shownJury, shownOutcome) =>
             // the page again with the round as it is now: its N, so that the figures and the form's `from` are current
             // (a page built on the N the admin saw would be refused again; review of #261)
             def again(notice: String) =
-              Conflict(view(sessionUser, user, Round.findById(round.getId).getOrElse(round), Some(to), Some(notice)))
+              view(Conflict, sessionUser, user, Round.findById(round.getId).getOrElse(round), Some(Choice.PerFile(to)), notice)
             rebalance.quorum(round, from, to, user, shownJury, shownOutcome) match {
               case Queued(job) =>
                 // the new number as the messages' choice pattern words it (0: all jurors), F37 of the workflow review
                 val text =
                   if (job.isDone) {
                     val st = RoundRebalanceHandler.quorumStateOf(job)
-                    messages("round.quorum.done", round.number, to, st.added, st.removed)
+                    messages("round.quorum.done", round.number, to, st.added, st.removed) +
+                      sharesChanged(st.added + st.removed > 0)(messages)
                   } else messages("round.quorum.queued", round.number, to)
-                Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat)).flashing("success" -> text)
+                Redirect(RoundJurorsPage.at(round, RoundOrigin.filterOf(request), Section.PerFile)).flashing("success" -> text)
               case JuryChanged    => again(messages(RoundQuorum.StaleKey))
               case Busy(_)        => again(JobError(RoundQuorum.BusyKey, Seq(round.number.toString)).message(messages))
               case Refused(error) => again(error.message(messages))
@@ -74,10 +84,14 @@ class RoundQuorumController @Inject() (
       }
     }
 
-  private def view(sessionUser: User, user: User, round: Round, to: Option[Int], notice: Option[String])(implicit
-      request: Request[AnyContent]): play.twirl.api.Html =
-    views.html.round.quorum(user, round, RoundQuorum.preview(round, to), Secured.administersRound(sessionUser, round), notice,
-      Round.isPaused(round.getId))
+  /** "Jurors and voting" again with `status`, the jurors per file's preview of `choice` and the refusal's `notice`
+    * there, as `user` in the round's contest (never switching the session's).
+    */
+  private def view(status: Status, sessionUser: User, user: User, round: Round, choice: Option[Choice], notice: String)(
+      implicit request: Request[AnyContent]): Result =
+    RoundReviewController.jurorsPage(user, sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled, choice,
+      Some(Notice(Section.PerFile, notice)))(request, messagesApi.preferred(request))
+      .fold[Result](notFound(sessionUser))(status(_))
 
   /** The round, if `sessionUser` may act on it in its own contest (`admin`: administers it; else one of `roles` there)
     * and sees other jurors' votes in it: `f` with the user in that contest; the 404 page for no round or a juror of
@@ -115,8 +129,9 @@ object RoundQuorumController {
 
   /** Whether `sessionUser` sees the other jurors' votes of `round` (the conflict-of-interest rule,
     * [[services.GalleryService.othersVotesVisible]]), read as the user in the round's own contest
-    * ([[Secured.inContest]]), never in the session's: the jurors per file preview and POST answer 404 otherwise, the
-    * statistics and the round form show "Change…" only then, and an admin who is a juror of the round the reason.
+    * ([[Secured.inContest]]), never in the session's: the old preview's address and the POST answer 404 otherwise, the
+    * statistics and the round form show "Change…" only then, and an admin who is a juror of the round the reason
+    * (on "Jurors and voting", `flow.RoundActions` from `RoundActionFacts.ownVotesOnly`).
     */
   def mayPreview(sessionUser: User, round: Round): Boolean =
     services.GalleryService.othersVotesVisible(Secured.inContest(sessionUser, round.contestId), round)

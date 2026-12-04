@@ -80,17 +80,18 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Form(AsBuilt.Form, "round-cache-start", s"/contest/${c.id}/round/$id/images/cache/start"),
               // none: the model has no such row on the round form
               Form(AsBuilt.Form, "round-juror-pause", "/round/setrounduser"))),
-            // Jurors and voting: the step's Distribute while ready; given out, the texts' Save and the table's Pause/Resume
+            // Jurors and voting: the step's Distribute while ready; given out, the texts' Save and the table's Pause/Resume;
+            // the jury's changes' confirms in their sections, each with its choice (part 2: the page with that preview)
             AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors", Seq(
               Form(AsBuilt.Jurors, "round-jurors-form", s"/admin/rounds/$id/distribute"),
               Form(AsBuilt.Jurors, "round-texts-save", s"/admin/rounds/$id/jurors/texts"),
               Form(AsBuilt.Jurors, "round-juror-pause", "/round/setrounduser"))),
-            AsBuilt.Quorum -> (s"/admin/rounds/$id/quorum?to=${if (round.distribution == 1) 2 else 1}", Seq(
-              Form(AsBuilt.Quorum, "round-quorum-form", s"/admin/rounds/$id/quorum"))),
-            AsBuilt.AddJuror -> (s"/admin/rounds/$id/add-juror?juror=${candidate.getId}", Seq(
-              Form(AsBuilt.AddJuror, "round-juror-add-form", s"/admin/rounds/$id/add-juror"))),
-            AsBuilt.Reassign -> (s"/admin/rounds/$id/reassign-juror?juror=${c.jurors.head.getId}", Seq(
-              Form(AsBuilt.Reassign, "round-juror-reassign-form", s"/admin/rounds/$id/reassign-juror"))),
+            AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors?add=${candidate.getId}", Seq(
+              Form(AsBuilt.Jurors, "round-juror-add-form", s"/admin/rounds/$id/add-juror"))),
+            AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors?reassign=${c.jurors.head.getId}", Seq(
+              Form(AsBuilt.Jurors, "round-juror-reassign-form", s"/admin/rounds/$id/reassign-juror"))),
+            AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors?perFile=${if (round.distribution == 1) 2 else 1}", Seq(
+              Form(AsBuilt.Jurors, "round-quorum-form", s"/admin/rounds/$id/quorum"))),
             AsBuilt.Conflicts -> (s"/admin/rounds/$id/conflicts", Seq(
               Form(AsBuilt.Conflicts, "coi-round-stop", "/admin/setround"))),
             AsBuilt.SourceEdit -> (s"/admin/rounds/$id/source/edit", Seq(
@@ -111,7 +112,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (buttons -- seen.collect { case (_, button, _, Viewer.Admin, _, true, _) => button } must_== Set("round-release-freeze")) and
           (buttons -- seen.collect { case (_, button, _, Viewer.Root, _, true, _) => button } must beEmpty) and
           (opened(Viewer.Admin) must_== opened(Viewer.Root)) and
-          (opened(Viewer.Organizer) must_== Set("stat", "conflicts", "quorum")) and
+          (opened(Viewer.Organizer) must_== Set("stat", "conflicts")) and
           (opened(Viewer.Juror) must beEmpty)
       }
     }

@@ -17,13 +17,18 @@
    whole life. Once the round is given out (`page`, controllers.RoundJurorsPage: open, stopped, held by a job, frozen),
    its sections, each under its own heading: the jurors (the statistics' table and its actions row), the jurors per
    file, the files for each juror, the rating (read only), the directions and coordinator note, the deadline (one
-   form); a job that holds the round said above them. *@
+   form); a job that holds the round said above them. Part 2: the jury's changes in place, each previewed in its
+   section (`page.add`, `reassign`, `quorum`) with its confirm (preview-confirm.js), a refused confirm's reason there. *@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-3", "col-md-9") }
 @* the Rounds page's filter, from the link that opened the page (round flow plan D3): kept by its Rounds link and by
    Distribute (in its action), to the statistics or back here *@
 @filter = @{ controllers.RoundOrigin.filterOf(req) }
 @scripts = {
     <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
+    @* a change's preview and its confirm, which stays disabled while the choice differs from the one shown *@
+    @if(page.exists(_.previewing)) {
+        <script src="@routes.Assets.versioned("javascripts/preview-confirm.js")"></script>
+    }
     @* the texts' draft (round/jurors/texts); with a save's receipt the layout loads the script itself *@
     @for(_ <- page.flatMap(_.textsDraft) if req.flash.get(controllers.RoundFormDraft.Saved).isEmpty) {
         <script src="@routes.Assets.versioned("javascripts/round-form-draft.js")"></script>
@@ -230,7 +235,7 @@
                     <p id="round-jurors-hold" data-job="@hold.job.id">@Messages(hold.stateKey, Messages(hold.whatKey))</p>
                 }
                 @views.html.round.jurors.juryTable(user, p)
-                @views.html.round.jurors.perFile(user, p)
+                @views.html.round.jurors.perFile(p, filter)
                 @views.html.round.jurors.share(p)
                 @views.html.round.jurors.rating(p, filter)
                 @views.html.round.jurors.texts(p, filter)

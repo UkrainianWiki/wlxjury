@@ -6,19 +6,28 @@ import org.intracer.wmua.Criterion
 import play.api.data.Form
 import play.api.data.Forms.mapping
 import play.api.i18n.Messages
+import play.api.mvc.RequestHeader
 import services.RoundService
-import services.distribution.RoundJobHold
+import services.distribution.{RoundJobHold, RoundQuorum, RoundRebalanceService}
+
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 /** "Jurors and voting" of a round given out (docs/plans/2026-12-04-jurors-and-voting.md, part 1): what the page
   * shows below its heading, read once by [[RoundJurorsPage.load]]. Its buttons follow `flow.RoundActions`
-  * (`actions`: the texts' Save, Pause/Resume): one is shown where it is offered, its reason where it is refused.
+  * (`actions`: the texts' Save, Pause/Resume, and the jury's three changes): one is shown where it is offered, its
+  * reason where it is refused.
+  *
+  * The jury's changes (part 2, task 5) are previewed in place: the page asked with a choice ([[RoundJurorsPage.Choice]]:
+  * a juror to add, a juror's files to reassign, a number of jurors per file) shows that section's preview and its
+  * confirm, computed by the services' previews (`RoundRebalanceService.preview`, `reassignPreview`,
+  * `RoundQuorum.preview`), only where `RoundActions` offers the change. One who judges the open round gets no preview
+  * of the jurors per file (it counts the others' votes): `RoundActions` refuses it them.
   *
   * @param phase    the round's phase ([[RoundPhases.read]]): open, stopped, held by a job, or frozen
   * @param viewer   who the user is to the round ([[RoundViewers.of]]): Admin or Root, as the page lets in only them
   * @param actions  every action of the round for this viewer now ([[RoundActions.of]])
   * @param stat     the jurors' table, as the statistics read it (hidden there from a juror of the open round)
-  * @param quorumChange "Change…" beside the jurors per file: as the statistics compute it (None: not offered;
-  *                 Some(false): an admin who judges the open round, told why)
   * @param edit     the round form's locks ([[RoundEditState]]), for the rating's reasons and its link
   * @param snapshot the round's settings as its change log stores them, its criteria by name in the viewer's language:
   *                 the rating's values as text
@@ -27,6 +36,15 @@ import services.distribution.RoundJobHold
   * @param texts    the directions, the coordinator note and the deadline: as stored, or as a refused save posted them
   * @param textsDraft the texts' form's draft key ([[RoundJurorsPage.textsDraft]]): where its Save is offered, the form
   *                 keeps what was typed in the tab (round-form-draft.js)
+  * @param jury     where the add is offered: the round's jurors and the contest's jurors who may be added (its select)
+  * @param add      the add's preview, for the juror chosen (`?add=`), where the add is offered
+  * @param addNext  with the add's preview: the rounds created from this one, which the add doesn't change
+  * @param reassignOf the juror whose files the page was asked to reassign (`?reassign=`, a juror of the round)
+  * @param reassign the reassign's preview of that juror, unless the reassign is refused (where it is hidden, no juror's
+  *                 files can be reassigned: the preview says why for this one, with no confirm)
+  * @param quorum   where the change of the jurors per file is offered: its form's figures (`to` None), or the preview of
+  *                 the number chosen (`?perFile=`)
+  * @param notice   a confirm that was refused: why, at its section (the POSTs show the page again with it)
   */
 final case class RoundJurorsPage(
     round: Round,
@@ -34,13 +52,19 @@ final case class RoundJurorsPage(
     viewer: Viewer,
     actions: Map[String, Availability],
     stat: RoundStat,
-    quorumChange: Option[Boolean],
     edit: RoundEditState,
     snapshot: RoundChanges.Snapshot,
     criteria: Seq[Criterion],
     share: RoundJurorsPage.Share,
     texts: Form[RoundService.Details],
-    textsDraft: Option[String]
+    textsDraft: Option[String],
+    jury: Option[RoundRebalanceService.Jury] = None,
+    add: Option[RoundRebalanceService.Preview] = None,
+    addNext: Seq[Round] = Nil,
+    reassignOf: Option[User] = None,
+    reassign: Option[RoundRebalanceService.ReassignPreview] = None,
+    quorum: Option[RoundQuorum.Preview] = None,
+    notice: Option[RoundJurorsPage.Notice] = None
 ) {
 
   /** The action's availability (Hidden for an action `RoundActions` does not know). */
@@ -48,6 +72,12 @@ final case class RoundJurorsPage(
 
   /** The job of its own that holds the round, if one does: the page says it. */
   def hold: Option[RoundJobHold] = edit.hold.value
+
+  /** The refused confirm's reason, if it was `section`'s. */
+  def noticeOf(section: RoundJurorsPage.Section): Option[String] = notice.filter(_.section == section).map(_.text)
+
+  /** A preview with its confirm form is on the page (preview-confirm.js). */
+  def previewing: Boolean = add.isDefined || reassign.isDefined || quorum.exists(_.to.isDefined)
 }
 
 object RoundJurorsPage {
@@ -65,6 +95,73 @@ object RoundJurorsPage {
 
   /** Pause/Resume's action in `flow.RoundActions`. */
   val Pause = "round-juror-pause"
+
+  /** The jury's changes' actions in `flow.RoundActions`: their confirms' ids. */
+  val AddJuror = "round-juror-add-form"
+  val Reassign = "round-juror-reassign-form"
+  val Quorum   = "round-quorum-form"
+
+  /** A section of the jury's changes: where its preview opens, its confirm lands and its Cancel goes (`anchor`). */
+  sealed abstract class Section(val anchor: String)
+
+  object Section {
+    /** Add juror…: its form and preview under the jurors' table. */
+    case object Add extends Section("round-jurors-add")
+    /** A juror's reassign: its preview under the table (`PreviewAnchor`); done or cancelled, the table. */
+    case object Reassign extends Section("round-jurors-jurors")
+    /** The jurors per file. */
+    case object PerFile extends Section("round-jurors-per-file")
+
+    /** The reassign's preview, which a juror's link opens. */
+    val ReassignPreviewAnchor = "round-jurors-reassign"
+  }
+
+  /** What the page was asked to preview: at most one section, the add first, then the reassign, then the jurors per
+    * file; the others ignored.
+    */
+  sealed trait Choice
+
+  object Choice {
+    /** A juror to add (`?add=`); `donors`: those ticked, once the preview's form was sent (`picked`), else the default. */
+    final case class Add(juror: Long, donors: Option[Seq[Long]] = None) extends Choice
+    /** A juror's files to reassign (`?reassign=`); `receivers`: those ticked, once the preview's form was sent. */
+    final case class Reassign(juror: Long, receivers: Option[Seq[Long]] = None) extends Choice
+    /** A number of jurors per file (`?perFile=`; 0: every file to all jurors). */
+    final case class PerFile(n: Int) extends Choice
+
+    /** The choice of the page's query: its three parameters, and the ticks of the old pages' forms (`picked`, then
+      * each `donor` or `receiver`), as numbers.
+      */
+    def of(add: Option[Long], reassign: Option[Long], perFile: Option[Int], query: Map[String, Seq[String]]): Option[Choice] = {
+      def ticks(name: String) = Option.when(query.contains("picked"))(query.getOrElse(name, Nil).flatMap(_.toLongOption))
+      add.map(Add(_, ticks("donor")))
+        .orElse(reassign.map(Reassign(_, ticks("receiver"))))
+        .orElse(perFile.map(PerFile(_)))
+    }
+  }
+
+  /** A refused confirm's reason (its text), shown at its section. */
+  final case class Notice(section: Section, text: String)
+
+  /** The page at `section`'s anchor, with the Rounds page's filter: where a confirm lands. */
+  def at(round: Round, filter: RoundsFilter, section: Section): String =
+    filter.addTo(routes.RoundReviewController.jurors(round.getId).url) + "#" + section.anchor
+
+  /** Where an old page's address (`…/add-juror`, `…/reassign-juror`, `…/quorum`) sends: the page with the choice
+    * (`choice`, the page's parameter and its value), the old page's ticks for its preview (`picked` and each `ticks`
+    * value, as numbers, with a choice only), the Rounds page's filter, at `anchor`. Never the origin (`from`): the page
+    * takes none.
+    */
+  def choiceUrl(round: Round, choice: Option[(String, String)], ticks: String, request: RequestHeader, anchor: String): String = {
+    val query = request.queryString
+    val params = choice.toSeq ++ choice.toSeq.flatMap(_ =>
+      query.get("picked").flatMap(_.headOption).map("picked" -> _).toSeq ++
+        query.getOrElse(ticks, Nil).filter(_.toLongOption.isDefined).map(ticks -> _))
+    val path = routes.RoundReviewController.jurors(round.getId).url
+    val url = if (params.isEmpty) path
+      else path + "?" + params.map { case (k, v) => k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }.mkString("&")
+    RoundOrigin.filterOf(request).addTo(url) + "#" + anchor
+  }
 
   /** The section of the texts, where a save comes back to. */
   val TextsAnchor = "round-jurors-texts"
@@ -115,8 +212,11 @@ object RoundJurorsPage {
 
   /** The page of `round` for `sessionUser`, the user as the action's [[Secured]] builder passes them: None for a
     * round not given out (the page shows its setup step or its state) or for anyone but the round's admins and root.
+    * `choice`: the section to preview, where `flow.RoundActions` offers its change; `notice`: a refused confirm's
+    * reason, at its section.
     */
-  def load(sessionUser: User, round: Round, roundsService: RoundService, criteriaEnabled: Boolean)(implicit
+  def load(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
+      criteriaEnabled: Boolean, choice: Option[Choice] = None, notice: Option[Notice] = None)(implicit
       messages: Messages): Option[RoundJurorsPage] = {
     val phase = RoundPhases.read(round)
     for {
@@ -126,21 +226,32 @@ object RoundJurorsPage {
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
       val edit     = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
       val actions  = RoundActions.of(phase, viewer, RoundActionFacts.read(sessionUser, round))
+      def offered(action: String) = actions.get(action).contains(Availability.Offered)
+      def refused(action: String) = actions.get(action).exists(_.isInstanceOf[Availability.Refused])
+      val add = choice.collect { case Choice.Add(juror, donors) if offered(AddJuror) => rebalance.preview(round, juror, donors) }
+      val reassignOf = choice.collect { case Choice.Reassign(juror, _) => juror }.flatMap(User.findById)
       RoundJurorsPage(
         round = round,
         phase = phase,
         viewer = viewer,
         actions = actions,
         stat = roundsService.getRoundStat(round.getId, round),
-        // as the statistics read it (RoundController.roundStat): RoundQuorum.offered, and whether the viewer sees the
-        // other jurors' votes in it
-        quorumChange = edit.quorumChange,
         edit = edit,
         snapshot = RoundChanges.values(round, criteria.map(_.name)),
         criteria = criteria,
         share = Share(RoundNextStep.inCount(round), round.distribution, User.distributionJurors(round.getId).size),
         texts = textsForm.fill(RoundService.Details(round.directions, round.coordinatorNote, round.deadline)),
-        textsDraft = textsDraft(sessionUser.getId, round, actions)
+        textsDraft = textsDraft(sessionUser.getId, round, actions),
+        jury = add.map(_.jury).orElse(Option.when(offered(AddJuror))(rebalance.jury(round))),
+        add = add,
+        addNext = if (add.isDefined) RoundRebalanceService.createdFrom(round) else Nil,
+        reassignOf = reassignOf,
+        // hidden where no juror's files can be reassigned (nothing unrated, too few to take them): the juror's preview
+        // says which, with no confirm
+        reassign = choice.collect { case Choice.Reassign(juror, receivers) if !refused(Reassign) =>
+          rebalance.reassignPreview(round, juror, receivers) }.filter(_.from.isDefined),
+        quorum = Option.when(offered(Quorum))(RoundQuorum.preview(round, choice.collect { case Choice.PerFile(n) => n })),
+        notice = notice
       )
     }
   }

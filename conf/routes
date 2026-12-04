@@ -177,8 +177,9 @@ GET         /admin/rounds/:id/review                                            
 GET         /admin/rounds/:id/review/regions                                        @controllers.RoundReviewController.regions(id: Long, status: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
 GET         /admin/rounds/:id/review/file/:pageId                                   @controllers.RoundReviewController.file(id: Long, pageId: Long, status: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
 # "Jurors and voting": a round's jury page; while it is held in review, its jurors form (2026-11-16, superseding D4),
-# posted to Distribute; once given out, its texts for the jurors posted to their own save
-GET         /admin/rounds/:id/jurors                                                @controllers.RoundReviewController.jurors(id: Long, waited: Int ?= 0)
+# posted to Distribute; once given out, its texts for the jurors posted to their own save, and the jury's changes
+# previewed in their sections (`add`, `reassign`: a juror's id; `perFile`: a number), confirmed by the POSTs below
+GET         /admin/rounds/:id/jurors                                                @controllers.RoundReviewController.jurors(id: Long, waited: Int ?= 0, add: Option[Long] ?= None, reassign: Option[Long] ?= None, perFile: Option[Int] ?= None)
 POST        /admin/rounds/:id/jurors/texts                                          @controllers.RoundReviewController.saveTexts(id: Long)
 POST        /admin/rounds/:id/distribute                                            @controllers.RoundReviewController.distribute(id: Long)
 # a distributed round's source and filters previewed (R2b, round_source_preview jobs): the form and its POST by the
@@ -189,12 +190,14 @@ GET         /admin/rounds/:id/source/edit                                       
 POST        /admin/rounds/:id/source/preview                                        @controllers.RoundSourcePreviewController.preview(id: Long)
 GET         /admin/rounds/:id/source/preview/:jobId                                 @controllers.RoundSourcePreviewController.page(id: Long, jobId: Long, show: String ?= "added", page: Int ?= 1)
 POST        /admin/rounds/:id/source/apply/:jobId                                   @controllers.RoundSourcePreviewController.applyChange(id: Long, jobId: Long)
-# adding a juror to a running round (round_rebalance jobs): the page and its POST, by the round's contest's admins and root
+# adding a juror to a running or stopped round and reassigning a juror's files (round_rebalance jobs): the POSTs of
+# "Jurors and voting"'s confirms, by the round's contest's admins and root; the old pages' addresses send to its sections
 GET         /admin/rounds/:id/add-juror                                             @controllers.RoundJurorsController.addPage(id: Long, juror: Option[Long] ?= None)
 POST        /admin/rounds/:id/add-juror                                             @controllers.RoundJurorsController.add(id: Long)
-GET         /admin/rounds/:id/reassign-juror                                        @controllers.RoundJurorsController.reassignPage(id: Long, juror: Long)
+GET         /admin/rounds/:id/reassign-juror                                        @controllers.RoundJurorsController.reassignPage(id: Long, juror: Option[Long] ?= None)
 POST        /admin/rounds/:id/reassign-juror                                        @controllers.RoundJurorsController.reassign(id: Long)
-# a running or stopped round's jurors per file (R5): the preview (organizers read only) and its POST (admins)
+# a running or stopped round's jurors per file (R5): the old preview's address, sending to the page's section, and the
+# confirm's POST (admins)
 GET         /admin/rounds/:id/quorum                                                @controllers.RoundQuorumController.page(id: Long, to: Option[Int] ?= None)
 POST        /admin/rounds/:id/quorum                                                @controllers.RoundQuorumController.change(id: Long)
 # root's Release of a round left frozen with no job holding it

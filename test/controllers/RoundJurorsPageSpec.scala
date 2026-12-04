@@ -32,7 +32,12 @@ import scala.jdk.CollectionConverters._
   *  - an admin who judges the round sees only their own votes in its table while it is open or held open;
   *  - the page and its actions (`RoundJurorsPage.load`, `offered`) are for the round's admins and root only;
   *  - the texts' form keeps what was typed (part 2, task 4a): the round form's draft script, under a key of the form's
-  *    own (`RoundFormDraft.textsKey`), the receipt after a save that succeeded only.
+  *    own (`RoundFormDraft.textsKey`), the receipt after a save that succeeded only;
+  *  - the jury's changes in place (part 2, task 5): add a juror (`?add=`), reassign a juror's files (`?reassign=`) and
+  *    the jurors per file (`?perFile=`) open their preview in their section, each where `flow.RoundActions` offers it
+  *    and its reason where it refuses; the confirm lands back on the page with the shares' sentence; a confirm out of
+  *    date, refused or malformed shows the section again with its reason, changing nothing; the old addresses redirect
+  *    here with the choice.
   */
 class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -149,18 +154,28 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "show the statistics' table with its actions row, carrying the page as the way back" in {
+    "show the statistics' table, its pause carrying the page as the way back, and the jury's changes as forms of the page" in {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
-        val d = page(app, c.admin, round)
+        candidate(c)
+        val d = page(app, c.admin, round, "?status=active")
         val jurors = d.getElementById("round-jurors-jurors")
         val perFile = d.getElementById("round-jurors-per-file")
         val pause = liveForms(d, "/round/setrounduser")
+        def fields(id: String) = d.select(s"form#$id input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSet
         (jurors.select("table.wlx-stat-table tbody tr").size === 2) and
-          (jurors.select("#round-juror-add-link").attr("href") must contain("from=jurors")) and
-          (perFile.select("#round-quorum-line").text must startWith("Jurors per file: all — Change…")) and
-          (perFile.select("#round-quorum-link").attr("href") must contain("from=jurors")) and
+          // no link to another page for the jury's changes: the page's own GET forms, keeping the Rounds page's filter
+          (d.select("#round-juror-add-link, #round-quorum-link, a[href*=/add-juror], a[href*=/reassign-juror], a[href*=/quorum]")
+            .size === 0) and
+          (jurors.select("form#round-juror-add-choose[method=get]").attr("action") === jurorsPath(round) + "#round-jurors-add") and
+          (jurors.select("#round-juror-add-choose button[type=submit]").text === "Add juror…") and
+          (fields("round-juror-add-choose") === Set("status" -> "active")) and
+          (perFile.select("#round-quorum-line").text === "Jurors per file: all") and
+          (perFile.select("form#round-quorum-choose[method=get]").attr("action") === jurorsPath(round) + "#round-jurors-per-file") and
+          (perFile.select("#round-quorum-choose button[type=submit]").text === "Change…") and
+          (fields("round-quorum-choose") === Set("status" -> "active")) and
+          (jurors.select("a.round-juror-reassign").asScala.map(_.attr("href")).forall(_.contains("status=active")) must beTrue) and
           (pause.size === 2) and
           (pause.forall(_.select("input[name=from]").attr("value") == "jurors") must beTrue)
       }
@@ -339,8 +354,8 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val d = page(app, c.adminJuror, round)
         (liveForms(d, "/round/setrounduser").size === 2) and
           (liveForms(d, textsPath(round)).map(_.id) === Seq("round-texts-save")) and
-          (d.getElementById("round-quorum-link") must beNull) and
-          (text(d, "round-quorum-own-juror") must contain("You are a juror of this round"))
+          (d.getElementById("round-quorum-choose") must beNull) and
+          (text(d, "round-quorum-locked") must contain("You are a juror of this round"))
       }
     }
 
@@ -441,10 +456,13 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         implicit val messages: play.api.i18n.Messages =
           play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
         val service = services.TestRoundServices.roundService()
-        def load(u: User) = RoundJurorsPage.load(sessionOf(u, c.id), round, service, criteriaEnabled = false)
+        val rebalance = new services.distribution.RoundRebalanceService(services.TestRoundServices.inlineScheduler())
+        def load(u: User) = RoundJurorsPage.load(sessionOf(u, c.id), round, service, rebalance, criteriaEnabled = false,
+          choice = Some(RoundJurorsPage.Choice.PerFile(1)))
         def offered(u: User) = Seq(RoundJurorsPage.Pause, RoundJurorsPage.TextsSave).map(a =>
           RoundJurorsPage.offered(sessionOf(u, c.id), round, a))
         (load(c.admin).map(_.viewer) must beSome(flow.Viewer.Admin: flow.Viewer)) and
+          (load(c.admin).flatMap(_.quorum).flatMap(_.plan) must beSome) and
           (load(c.root).map(_.viewer) must beSome(flow.Viewer.Root: flow.Viewer)) and
           (offered(c.admin) === Seq(true, true)) and
           (load(c.organizer) must beNone) and (load(c.jurors.head) must beNone) and
@@ -518,6 +536,21 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "keep the texts' draft past a preview: no preview or confirm form carries the texts' fields" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val cand = candidate(c)
+        val texts = Seq("directions", "coordinatorNote", "deadline")
+        val forms = Seq(s"?add=${cand.getId}", s"?reassign=${c.jurors.head.getId}", "?perFile=1").flatMap { q =>
+          page(app, c.admin, round, q).select("form").asScala.filterNot(_.id == "round-texts-save")
+        }
+        (forms.map(_.id).toSet must containAllOf(Seq("round-juror-add-choose", "round-juror-add-form", "round-juror-reassign-form",
+          "round-quorum-choose", "round-quorum-form"))) and
+          (forms.flatMap(f => texts.flatMap(t => f.select(s"[name=$t]").asScala)) must beEmpty)
+      }
+    }
+
     "come back here from Pause/Resume pressed on it, with its warning" in {
       testDbApp { app =>
         val c = phaseContest()
@@ -534,6 +567,306 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         (body.contains("from" -> "jurors") must beTrue) and
           (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(round))) and
           (text(back, "flash-warning") must contain("is stopped: they can't vote"))
+      }
+    }
+  }
+
+  // ── part 2: the jury's changes in place (docs/plans/2026-12-04-jurors-and-voting.md, task 5) ───────────────────
+
+  private val Shares = "Each juror's share changed. Check the directions and the deadline below."
+
+  /** A juror of the contest in none of its rounds: the one to add. */
+  private def candidate(c: PhaseContest): User =
+    User.create(User(s"candidate.${c.id}@example.com", s"candidate.${c.id}@example.com", None, Set("jury"), Some("hash"),
+      c.contest.id))
+
+  private def page(app: Application, user: User, r: Round, query: String): Document = {
+    val result = get(app, Some(user), jurorsPath(r) + query)
+    status(result) aka (jurorsPath(r) + query) must_== OK
+    doc(result)
+  }
+
+  /** A POST of the form `id` of the page as it is, its hidden fields as posted (the CSRF token the request's own). */
+  private def confirm(app: Application, user: User, d: Document, id: String, extra: (String, String)*): Future[Result] = {
+    val form = d.getElementById(id)
+    val fields = form.select("input[type=hidden]").asScala.map(i => i.attr("name") -> i.attr("value")).toSeq
+      .filterNot(_._1 == "csrfToken")
+    route(app, signed(FakeRequest(POST, form.attr("action")).withFormUrlEncodedBody((fields ++ extra): _*), Some(user), None)
+      .withCSRFToken).get
+  }
+
+  private def postTo(app: Application, user: User, path: String, body: (String, String)*): Future[Result] =
+    route(app, signed(FakeRequest(POST, path).withFormUrlEncodedBody(body: _*), Some(user), None).withCSRFToken).get
+
+  private def votes(r: Round, u: User): Long =
+    DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM vote WHERE round_id = ${r.getId} AND jury_id = ${u.getId}"
+      .map(_.long(1)).single().getOrElse(0L))
+
+  private def rebalanceJobs(): Long =
+    DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = ${services.distribution.RoundRebalanceHandler.Kind}"
+      .map(_.long(1)).single().getOrElse(0L))
+
+  private def jury(r: Round): String = services.distribution.RoundRebalanceService.signature(
+    services.distribution.RoundRebalanceService.juryOf(roundDao.findById(r.getId).get).jurors)
+
+  /** A redirect's location as a request's path: without its fragment, which a browser keeps to itself. */
+  private def path(location: Option[String]): String = location.getOrElse("").takeWhile(_ != '#')
+
+  private def perFileOne(r: Round): Boolean =
+    DB.autoCommit(implicit s => sql"UPDATE round SET distribution = 1 WHERE id = ${r.getId}".update()) == 1
+
+  private def en(app: Application): play.api.i18n.Messages =
+    play.api.i18n.MessagesImpl(play.api.i18n.Lang("en"), app.injector.instanceOf[play.api.i18n.MessagesApi])
+
+  "Jurors and voting's changes" should {
+
+    "offer the add, the reassign and the jurors per file exactly where RoundActions offers them, the reason in place where it refuses" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val messages = en(app)
+        // a juror of the contest outside its rounds, whom the add's select offers
+        candidate(c)
+        val seen = for (phase <- (Phase.givenOut ++ Phase.held).toSeq.sortBy(_.id)) yield {
+          val round = roundIn(c, phase)
+          val actions = flow.RoundActions.of(phase, flow.Viewer.Admin, RoundActionFacts.read(sessionOf(c.admin, c.id), round))
+          val d = page(app, c.admin, round)
+          def check(action: String, offered: Boolean, locked: String) = actions(action) match {
+            case flow.Availability.Offered => Option.when(!offered)(s"$action offered, not shown")
+            case flow.Availability.Refused(key) =>
+              Option.when(offered || !Option(d.getElementById(locked)).exists(_.text.contains(messages(key, round.number))))(
+                s"$action refused ($key), its reason not in place")
+            case flow.Availability.Hidden => Option.when(offered || d.getElementById(locked) != null)(s"$action hidden, shown")
+          }
+          phase.id -> Seq(
+            check("round-juror-add-form", d.select("form#round-juror-add-choose #round-juror-add-select").size == 1,
+              "round-juror-add-locked"),
+            check("round-quorum-form", d.select("form#round-quorum-choose #round-quorum-to").size == 1, "round-quorum-locked"),
+            // beside a juror with unrated files; a refusal is said with the choice only (below)
+            actions("round-juror-reassign-form") match {
+              case flow.Availability.Offered => Option.when(d.select("a.round-juror-reassign").isEmpty)("no reassign link")
+              case _                         => Option.when(!d.select("a.round-juror-reassign").isEmpty)("a reassign link")
+            },
+            // a preview's confirm only with a choice
+            Option.when(d.select("#round-juror-add-form, #round-juror-reassign-form, #round-quorum-form").size > 0)("a confirm")
+          ).flatten
+        }
+        seen.filter(_._2.nonEmpty) must beEmpty
+      }
+    }
+
+    "open the add's preview in place, and land the confirm back on the page with the sentence" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val cand = candidate(c)
+        val d = page(app, c.admin, round, s"?add=${cand.getId}")
+        val section = d.getElementById("round-jurors-jurors")
+        val result = confirm(app, c.admin, d, "round-juror-add-form")
+        val back = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(result).data.toSeq))
+        (section.select("#round-jurors-add #round-juror-add-figures").size === 1) and
+          (d.select("#round-juror-add-select option[selected]").attr("value") === cand.getId.toString) and
+          (d.getElementById("round-juror-add-form").attr("action") === s"/admin/rounds/${round.getId}/add-juror") and
+          (d.select("#round-juror-add-form input[name=from], #round-juror-add-choose input[name=from]").size === 0) and
+          (d.getElementById("round-juror-add-form").attr("data-preview-form") === "round-juror-add-choose") and
+          (d.select("script[src*=preview-confirm.js]").size === 1) and
+          (d.getElementById("round-juror-add-cancel").attr("href") === jurorsPath(round) + "#round-jurors-add") and
+          (status(result) === SEE_OTHER) and
+          (redirectLocation(result) must beSome(jurorsPath(round) + "#round-jurors-add")) and
+          (flash(result).get("success") must beSome(contain("added to round") and endWith(Shares))) and
+          (votes(round, cand) === 8L) and
+          (text(back, "flash-success") must endWith(Shares))
+      }
+    }
+
+    "resume a paused juror with a fair share in place, saying the shares changed only if they did" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val paused = c.jurors.last
+        services.distribution.RoundRebalanceService.setJurorActive(round.getId, paused.getId, active = false)
+        val stat = page(app, c.admin, round)
+        val link = stat.select(s"#round-jurors-jurors a.round-juror-share").attr("href")
+        val d = page(app, c.admin, round, s"?add=${paused.getId}")
+        val result = confirm(app, c.admin, d, "round-juror-add-form")
+        (link === jurorsPath(round) + s"?add=${paused.getId}#round-jurors-add") and
+          (d.select(s"#round-juror-add-subject[data-juror=${paused.getId}]").size === 1) and
+          (d.select("#round-juror-add-form input[name=restart][value=true]").size === 1) and
+          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(round) + "#round-jurors-add")) and
+          // every file to every juror: the paused juror has them all, nothing is given
+          (flash(result).get("success") must beSome(not(contain(Shares)))) and
+          (services.distribution.RoundRebalanceHandler.jurorState(round.getId, paused.getId)(AutoSession) must beSome(true))
+      }
+    }
+
+    "open a juror's reassign in place, land its confirm on the page with the sentence; 404 for one who is not a juror of the round" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val from = c.jurors.head
+        val link = page(app, c.admin, round).select(s"#round-jurors-jurors a.round-juror-reassign").asScala.map(_.attr("href"))
+        val d = page(app, c.admin, round, s"?reassign=${from.getId}")
+        val result = confirm(app, c.admin, d, "round-juror-reassign-form")
+        val strangers = Seq(candidate(c).getId, c.organizer.getId, 99999L)
+          .map(id => status(get(app, Some(c.admin), jurorsPath(round) + s"?reassign=$id")))
+        (link must contain(jurorsPath(round) + s"?reassign=${from.getId}#round-jurors-reassign")) and
+          (d.select("#round-jurors-jurors #round-jurors-reassign #round-juror-reassign-figures").size === 1) and
+          (d.getElementById("round-juror-reassign-cancel").attr("href") === jurorsPath(round) + "#round-jurors-jurors") and
+          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(round) + "#round-jurors-jurors")) and
+          (flash(result).get("success") must beSome(endWith(Shares))) and
+          (services.distribution.RoundRebalanceHandler.jurorState(round.getId, from.getId)(AutoSession) must beSome(false)) and
+          (strangers === Seq(NOT_FOUND, NOT_FOUND, NOT_FOUND))
+      }
+    }
+
+    "open the jurors per file's preview in place, and land its confirm on the page with the sentence" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val plain = page(app, c.admin, round)
+        val d = page(app, c.admin, round, "?perFile=1")
+        val result = confirm(app, c.admin, d, "round-quorum-form")
+        (plain.select("#round-jurors-per-file form#round-quorum-choose[method=get]").size === 1) and
+          (plain.select("#round-quorum-figures, #round-quorum-form").size === 0) and
+          (d.select("#round-jurors-per-file #round-quorum-figures").size === 1) and
+          (d.select("#round-quorum-to option[selected]").attr("value") === "1") and
+          (d.getElementById("round-quorum-form").attr("action") === s"/admin/rounds/${round.getId}/quorum") and
+          (d.getElementById("round-quorum-cancel").attr("href") === jurorsPath(round) + "#round-jurors-per-file") and
+          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(round) + "#round-jurors-per-file")) and
+          (flash(result).get("success") must beSome(endWith(Shares))) and
+          (roundDao.findById(round.getId).get.distribution === 1)
+      }
+    }
+
+    "show an admin who judges the open round no preview of the jurors per file, the reason instead, and keep the POST's 404" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val d = page(app, c.adminJuror, round, "?perFile=1")
+        val body = Seq("from" -> "0", "to" -> "1", "jury" -> jury(round), "outcome" -> "x")
+        val posted = postTo(app, c.adminJuror, s"/admin/rounds/${round.getId}/quorum", body: _*)
+        (d.select("#round-quorum-figures, #round-quorum-form, #round-quorum-choose, #round-quorum-now").size === 0) and
+          (text(d, "round-quorum-locked") must contain("You are a juror of this round")) and
+          // the add and the reassign stay theirs
+          (d.select("#round-juror-add-choose").size === 1) and
+          (status(posted) === NOT_FOUND) and (roundDao.findById(round.getId).get.distribution === 0) and (rebalanceJobs() === 0L)
+      }
+    }
+
+    "show the section again with its reason on a confirm out of date, a busy round, a change half applied, a refusal or a form error, changing nothing" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val cand = candidate(c)
+        val add = s"/admin/rounds/${round.getId}/add-juror"
+        val reassign = s"/admin/rounds/${round.getId}/reassign-juror"
+        val quorum = s"/admin/rounds/${round.getId}/quorum"
+        val juryNow = jury(round)
+        def section(r: Future[Result], id: String) = Option(doc(r).getElementById(id)).map(_.text).getOrElse("")
+        // the jury changed between the preview and the confirm
+        val staleAdd = postTo(app, c.admin, add, "juror" -> cand.getId.toString, "jury" -> "1|")
+        val staleReassign = postTo(app, c.admin, reassign, "juror" -> c.jurors.head.getId.toString, "jury" -> "1|",
+          "receiver[]" -> c.jurors.last.getId.toString)
+        val staleQuorum = postTo(app, c.admin, quorum, "from" -> "0", "to" -> "1", "jury" -> juryNow, "outcome" -> "9:9:9:9:9")
+        // the service's refusal: an active juror of the round
+        val refused = postTo(app, c.admin, add, "juror" -> c.jurors.head.getId.toString, "jury" -> juryNow)
+        // form errors
+        val badAdd = postTo(app, c.admin, add, "juror" -> cand.getId.toString)
+        val badReassign = postTo(app, c.admin, reassign, "juror" -> c.jurors.head.getId.toString)
+        val badQuorum = postTo(app, c.admin, quorum, "to" -> "1")
+        val codes = Seq(staleAdd, staleReassign, staleQuorum, refused, badAdd, badReassign, badQuorum).map(status(_))
+        val before = rebalanceJobs()
+        (codes === Seq(CONFLICT, CONFLICT, CONFLICT, CONFLICT, BAD_REQUEST, BAD_REQUEST, BAD_REQUEST)) and
+          (section(staleAdd, "round-jurors-add") must contain("changed meanwhile")) and
+          // the preview computed again, for the juror posted
+          (doc(staleAdd).select("#round-jurors-add #round-juror-add-figures, #round-juror-add-form").size === 2) and
+          (section(staleReassign, "round-jurors-reassign") must contain("changed meanwhile")) and
+          (doc(staleReassign).select("#round-juror-reassign-form").size === 1) and
+          (section(staleQuorum, "round-jurors-per-file") must contain("changed since the page was shown")) and
+          (doc(staleQuorum).select("#round-quorum-form input[name=from]").attr("value") === "0") and
+          (section(refused, "round-juror-add-notice") must contain("is already an active juror")) and
+          (doc(badAdd).select("#round-juror-add-notice").size === 1) and
+          (doc(badReassign).select("#round-juror-reassign-notice").size === 1) and
+          (section(badQuorum, "round-quorum-notice") must contain("Choose the number")) and
+          (before === 0L) and (votes(round, cand) === 0L) and (jury(round) === juryNow) and
+          (roundDao.findById(round.getId).get.distribution === 0) and
+          // never switching the session's contest
+          (session(staleAdd).get(Secured.CurrentContestId) must beNone)
+      }
+    }
+
+    "show a busy round's and a half-applied change's reason at the section on a confirm, changing nothing" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val busy = roundIn(c, Phase.Open)
+        val half = roundIn(c, Phase.Stopped)
+        val cand = candidate(c)
+        job(c, busy, services.distribution.RoundRebalanceHandler.Kind, None, "add" -> c.jurors.head.getId)
+        job(c, half, services.distribution.RoundMembershipHandler.Kind, Some("failed"), "roundId" -> half.getId)
+        DB.autoCommit(implicit s => sql"""UPDATE job SET state = '{"phase": "remove", "committed": true}' WHERE kind = ${services.distribution.RoundMembershipHandler.Kind}""".update())
+        val jobs = rebalanceJobs()
+        val results = Seq(busy, half).map { r =>
+          val added = postTo(app, c.admin, s"/admin/rounds/${r.getId}/add-juror", "juror" -> cand.getId.toString, "jury" -> jury(r))
+          val changed = postTo(app, c.admin, s"/admin/rounds/${r.getId}/quorum", "from" -> "0", "to" -> "1", "jury" -> jury(r),
+            "outcome" -> "x")
+          (status(added), status(changed), doc(added), doc(changed))
+        }
+        val Seq((busyAdd, busyQuorum, busyAddDoc, busyQuorumDoc), (halfAdd, halfQuorum, halfAddDoc, _)) = results
+        (Seq(busyAdd, busyQuorum, halfAdd, halfQuorum) === Seq(CONFLICT, CONFLICT, CONFLICT, CONFLICT)) and
+          (busyAddDoc.select("#round-jurors-add #round-juror-add-notice").text must contain("has a job running")) and
+          (busyAddDoc.select("#round-juror-add-locked").text must contain("has a job running")) and
+          (busyAddDoc.select("#round-juror-add-form").size === 0) and
+          (busyQuorumDoc.select("#round-jurors-per-file #round-quorum-notice").text must contain("has a job running")) and
+          (halfAddDoc.select("#round-jurors-add #round-juror-add-notice").text must contain("half applied")) and
+          (halfAddDoc.select("#round-juror-add-form").size === 0) and
+          (rebalanceJobs() === jobs) and (votes(busy, cand) === 0L) and (votes(half, cand) === 0L) and
+          (Seq(busy, half).map(r => roundDao.findById(r.getId).get.distribution) === Seq(0, 0))
+      }
+    }
+
+    "send the old addresses to the page with the choice and the section's anchor, dropping the origin" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val r = round.getId
+        val (j1, j2) = (c.jurors.head.getId, c.jurors.last.getId)
+        val cand = candidate(c)
+        def to(path: String, user: User = c.admin) = {
+          val result = get(app, Some(user), s"/admin/rounds/$r/$path")
+          (status(result), redirectLocation(result))
+        }
+        val jp = jurorsPath(round)
+        (to("add-juror") === ((SEE_OTHER, Some(s"$jp#round-jurors-add")))) and
+          (to(s"add-juror?juror=${cand.getId}&picked=1&donor=$j1&donor=$j2&from=stat&status=active") ===
+            ((SEE_OTHER, Some(s"$jp?add=${cand.getId}&picked=1&donor=$j1&donor=$j2&status=active#round-jurors-add")))) and
+          (to("reassign-juror") === ((SEE_OTHER, Some(s"$jp#round-jurors-jurors")))) and
+          (to(s"reassign-juror?juror=$j1&picked=1&receiver=$j2&from=form") ===
+            ((SEE_OTHER, Some(s"$jp?reassign=$j1&picked=1&receiver=$j2#round-jurors-reassign")))) and
+          (to("quorum") === ((SEE_OTHER, Some(s"$jp#round-jurors-per-file")))) and
+          (to("quorum?to=1&from=info") === ((SEE_OTHER, Some(s"$jp?perFile=1#round-jurors-per-file")))) and
+          // the choice kept: the page shows it (a round of one juror per file, whose reassign has receivers to tick)
+          (perFileOne(round) must beTrue) and (page(app, c.admin, round, s"?reassign=$j1&picked=1&receiver=$j2")
+            .select(s"#round-juror-reassign-receivers input[value=$j2][checked]").size === 1) and
+          // a juror not in the round: the page's 404
+          (status(get(app, Some(c.admin), path(to(s"reassign-juror?juror=${cand.getId}")._2))) === NOT_FOUND)
+      }
+    }
+
+    "refuse the old addresses as before: another contest's admin, a juror, signed out; an organizer's jurors per file at the page (403)" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val (otherAdmin, inactive) = outsiders()
+        UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
+        val round = roundIn(c, Phase.Open)
+        val r = round.getId
+        val paths = Seq("add-juror", s"reassign-juror?juror=${c.jurors.head.getId}", "quorum?to=1").map(p => s"/admin/rounds/$r/$p")
+        val refused = for (u <- Seq(otherAdmin, c.jurors.head, inactive); p <- paths) yield status(get(app, Some(u), p))
+        val organizer = get(app, Some(c.organizer), paths(2))
+        val signedOut = paths.map(p => get(app, None, p))
+        (refused.distinct === Seq(FORBIDDEN)) and
+          (status(organizer) === SEE_OTHER) and
+          (status(get(app, Some(c.organizer), path(redirectLocation(organizer)))) === FORBIDDEN) and
+          (status(get(app, Some(c.organizer), paths.head)) === FORBIDDEN) and
+          (signedOut.map(s => redirectLocation(s).exists(_.startsWith("/auth"))) === Seq(true, true, true))
       }
     }
   }

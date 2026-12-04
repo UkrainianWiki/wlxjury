@@ -22,13 +22,15 @@ class StatsSpec extends Specification {
       // table's and the actions row's four links and the rating's link to the round form; then (task 3) the round
       // form's Jurors panel gone (four links and Pause/Resume) for one line to the page, and a link to it on Rounds and
       // Statistics; Round info's Add juror… replaced by its Rating group's own link (to the round form, the About
-      // group's now to the page)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((14, 14, 128, 91, 21, 16))
-      (today.originPages, today.originLinks) must_== ((8, 44))
-      (today.busiest, today.busiestPage) must_== ((15, "Edit round N"))
-      // flow/src/test/resources/flow/round-pages.findings.tsv: among them 11 of the rule O1, buttons the pages show
-      // where they would not be done; and the add page, open for a round in review with no link to it (R1)
-      (today.findings, today.accepted) must_== ((49, 0))
+      // group's now to the page). Part 2 (task 5): the add, reassign and jurors per file pages gone, their buttons and
+      // their choices the page's sections' (its busiest page now)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 126, 87, 21, 16))
+      (today.originPages, today.originLinks) must_== ((5, 32))
+      (today.busiest, today.busiestPage) must_== ((17, "Jurors and voting"))
+      // flow/src/test/resources/flow/round-pages.findings.tsv: among them 10 of the rule O1, buttons the pages show
+      // where they would not be done; and the statistics' links of the jury's changes, which open "Jurors and voting"
+      // until the next task takes them off (one D1, three N1)
+      (today.findings, today.accepted) must_== ((50, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       (d.pages, d.views, d.controls) must_== ((3, 7, 50))
@@ -51,7 +53,7 @@ class StatsSpec extends Specification {
 
   "the clicks" should {
     "count a button's first click on its page" in {
-      today.clicks.toMap.apply("Add a juror") must beSome(4)
+      today.clicks.toMap.apply("Add a juror") must beSome(3)
       d.clicks.toMap.apply("Add a juror") must beSome(3)
     }
     "be none for a button the model lacks" in {
