@@ -5,16 +5,17 @@ import org.specs2.mutable.Specification
 class PhaseSpec extends Specification {
 
   "the phases" should {
-    "be the thirteen a round can be in, the pilot's six in their order among them" in {
+    "be the fourteen a round can be in, the pilot's six in their order among them" in {
       Phase.all.map(_.id) must_== Seq("matching", "nofiles", "unfinished", "ready", "distributing", "creation_failed",
-        "creation_cancelled", "creation_incomplete", "open", "stopped", "held_open", "held_stopped", "left_frozen")
+        "creation_cancelled", "creation_incomplete", "open", "stopped", "held_open", "held_stopped", "frozen_for_other",
+        "left_frozen")
       Phase.all.filter(Phase.pilot).map(_.id) must_== Seq("matching", "nofiles", "unfinished", "ready", "open", "stopped")
     }
     "split into the pilot's six, those of a creation and those held" in {
       (Phase.pilot ++ Phase.creating ++ Phase.held) must_== Phase.all.toSet
       (Phase.pilot.size + Phase.creating.size + Phase.held.size) must_== Phase.all.size
       Phase.creating.map(_.id) must_== Set("distributing", "creation_failed", "creation_cancelled", "creation_incomplete")
-      Phase.held.map(_.id) must_== Set("held_open", "held_stopped", "left_frozen")
+      Phase.held.map(_.id) must_== Set("held_open", "held_stopped", "frozen_for_other", "left_frozen")
     }
     "split the pilot's into setup and given out" in {
       (Phase.setup ++ Phase.givenOut) must_== Phase.pilot
@@ -31,8 +32,8 @@ class PhaseSpec extends Specification {
   }
 
   "the viewers" should {
-    "be the five who look at a round" in {
-      Viewer.all.map(_.id) must_== Seq("admin", "root", "admin_juror", "organizer", "juror")
+    "be the four who look at a round" in {
+      Viewer.all.map(_.id) must_== Seq("admin", "root", "organizer", "juror")
     }
     "have the pilot's two among them" in {
       Viewer.pilot must_== Set[Viewer](Viewer.Admin, Viewer.Organizer)

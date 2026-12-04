@@ -4,19 +4,19 @@ import flow._
 
 /** Design D of the round pages (docs/plans/2026-12-04-round-pages-d.md): one page per round with the tabs File
   * rules, Matching files, Jurors and voting and Statistics, and one way of editing. A proposed model: nothing uses
-  * it but the reports and the rules. Its buttons are held to `RoundActions` as today's are (`ActionsMatrixSpec`);
-  * its links are listed for the pilot's two viewers and six phases.
+  * it but the reports and the rules. Each button is shown exactly where `RoundActions` says its action would be done
+  * (the rules O1 and O2, with no finding: `ActionsMatrixSpec`); its links are listed for the pilot's two viewers and
+  * six phases.
   *
   * One control per line, as the reports and a review read them: the lines are long on purpose.
   */
 object DesignD {
 
-  /** Those who administer a round; of them, those who see the other jurors' votes in it. */
-  private val Acting   = Set[Viewer](Viewer.Admin, Viewer.Root, Viewer.AdminJuror)
-  private val SeeVotes = Set[Viewer](Viewer.Admin, Viewer.Root)
+  /** Those who administer a round. */
+  private val Acting = Set[Viewer](Viewer.Admin, Viewer.Root)
 
-  /** Given out and not held by a job: a change of its jurors or files may begin. */
-  private val Free = Phase.givenOut + Phase.LeftFrozen
+  /** Given out with no job on its own key: open, stopped, or frozen for another round's job or left so. */
+  private val Free = Phase.givenOut + Phase.FrozenForOther + Phase.LeftFrozen
 
   val Rounds = PageId("rounds")
   val Add = PageId("add")
@@ -35,7 +35,7 @@ object DesignD {
     proposed = true,
     commit = "4e8bc6da",
     note = Some("the plan's section 10"),
-    entry = Map(Viewer.Admin -> Rounds, Viewer.Organizer -> Stat, Viewer.Root -> Rounds, Viewer.AdminJuror -> Rounds, Viewer.Juror -> Stat),
+    entry = Map(Viewer.Admin -> Rounds, Viewer.Organizer -> Stat, Viewer.Root -> Rounds, Viewer.Juror -> Stat),
     next = Map(Phase.Matching -> Files, Phase.NoFiles -> Files, Phase.Unfinished -> Info, Phase.Ready -> Jurors),
     nextSkip = Set(Add),
     menu = Some(RoundMenu(
@@ -97,23 +97,23 @@ object DesignD {
         Stay("round-juror-reassign-choose", Label("round.juror.reassign", generic = true), shown = Shown(phases = Some(Set[Phase](Phase.Open)), when = Some("a juror with unrated files: its preview opens in place"))),
         Button("round-juror-reassign-form", Label("round.juror.reassign.confirm"), "RoundJurorsController.reassign", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, after = Some("round-juror-reassign-choose"), says = Some("Each juror's share changed. Check the directions and the deadline below."), shown = Shown(phases = Some(Set[Phase](Phase.Open)))),
         Stay("round-quorum-choose", Label("round.quorum.change", generic = true), shown = Shown(phases = Some(Phase.givenOut), when = Some("beside the jurors per file: its preview opens in place"))),
-        Button("round-quorum-form", Label("round.quorum.confirm"), "RoundQuorumController.change", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, after = Some("round-quorum-choose"), says = Some("Each juror's share changed. Check the directions and the deadline below."), shown = Shown(viewers = Some(SeeVotes), phases = Some(Phase.givenOut)))
+        Button("round-quorum-form", Label("round.quorum.confirm"), "RoundQuorumController.change", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, after = Some("round-quorum-choose"), says = Some("Each juror's share changed. Check the directions and the deadline below."), shown = Shown(viewers = Some(Acting), phases = Some(Phase.givenOut)))
       )),
       // Info
       Page(Info, "round.tab.rules", "RoundInfoController.page", title = Some("File rules"), backText = Some("Back to File rules"), partOf = Some("round"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
         Button("round-form-reapply", Label("round.form.reapply"), "RoundController.saveRound", Landing.On(Files), Landing.On(Info), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Matching)), shown = Shown(viewers = Some(Acting), phases = Some(Phase.setup - Phase.Matching))),
         Button("round-form-save", Label("save", generic = true), "RoundController.saveRound", Landing.On(Info), Landing.On(Info), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Phase.all.toSet -- (Phase.setup - Phase.Matching)), when = Some("the section of the name, track and conflicts of interest"))),
-        Button("round-source-preview-submit", Label("round.source.preview.submit"), "RoundSourcePreviewController.preview", Landing.On(Preview), Landing.On(Info), carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(SeeVotes), phases = Some(Free), when = Some("the source and filters section"))),
+        Button("round-source-preview-submit", Label("round.source.preview.submit"), "RoundSourcePreviewController.preview", Landing.On(Preview), Landing.On(Info), carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Acting), phases = Some(Free), when = Some("the source and filters section"))),
         Link("round-info-files-dq-link", Label("round.info.files.dq", text = Some("N disqualified"), generic = true), Files, Carries.Filter, shown = Shown(when = Some("disqualified files"))),
         Button("round-cache-start", Label("local.image.cache", generic = true), "ImageController.startRoundImageCache", Landing.On(Info), Landing.On(Info), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Phase.all.toSet -- Phase.setup))),
         Link("criteria-catalogue", Label("criteria.catalogue"), Catalogue, newTab = true, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut))),
         Stay("round-info-rounds", Label("round.links.round", generic = true), get = Some("RoundInfoController.page"), shown = Shown(when = Some("its previous rounds, on their File rules")))
       )),
       // Preview
-      Page(Preview, "round.source.preview.title", "RoundSourcePreviewController.page", also = Seq("round.review.source.change.view"), takesFilter = true, takesOrigin = true, defaultBack = Some(Info), viewers = SeeVotes + Viewer.Organizer, phases = Free, controls = Seq(
+      Page(Preview, "round.source.preview.title", "RoundSourcePreviewController.page", also = Seq("round.review.source.change.view"), takesFilter = true, takesOrigin = true, defaultBack = Some(Info), viewers = Acting + Viewer.Organizer, phases = Free, controls = Seq(
         Back("round-source-preview-back-link", Label("back", generic = true)),
-        Button("round-source-preview-again", Label("round.source.preview.again"), "RoundSourcePreviewController.preview", Landing.On(Preview), Landing.On(Preview), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(SeeVotes), when = Some("the preview is out of date"))),
-        Button("round-source-apply-submit", Label("round.source.apply.submit"), "RoundSourcePreviewController.applyChange", Landing.On(Preview), Landing.On(Preview), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(SeeVotes))),
+        Button("round-source-preview-again", Label("round.source.preview.again"), "RoundSourcePreviewController.preview", Landing.On(Preview), Landing.On(Preview), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(Acting), when = Some("the preview is out of date"))),
+        Button("round-source-apply-submit", Label("round.source.apply.submit"), "RoundSourcePreviewController.applyChange", Landing.On(Preview), Landing.On(Preview), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(Acting), phases = Some(Free - Phase.FrozenForOther))),
         Stay("round-source-preview-tab", Label("round.source.preview.tab", text = Some("its tabs (added, removed, conflicts, a proposed list's lines)"), generic = true), get = Some("RoundSourcePreviewController.page"))
       )),
       // Catalogue

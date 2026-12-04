@@ -71,7 +71,8 @@ What the spec implies and no task below would otherwise test, most likely first:
 
 ## The families and the table (decided here; the tasks build them)
 
-**Phases** (13; the table is in the order of the rules: the first that matches gives the phase):
+**Phases** (13 as planned; 14 as built, with `frozen_for_other`, see "As built: part A"; the table is in the order of
+the rules: the first that matches gives the phase):
 
 | Phase (`id`) | When | From today's |
 |---|---|---|
@@ -97,7 +98,7 @@ Groups: `Phase.pilot` (the six of step 0), `Phase.setup` (matching, nofiles, unf
 (distributing and the three `creation_…`), `Phase.givenOut` (open, stopped), `Phase.held` (the two `held_…` and
 left_frozen).
 
-**Viewers** (5): `admin` (administers the round's contest and sees the other jurors' votes), `root`, `admin_juror`
+**Viewers** (5 as planned; as built four, and "judges the open round" a fact, see "As built: part A"): `admin` (administers the round's contest and sees the other jurors' votes), `root`, `admin_juror`
 (administers it and is a juror of the open round, so sees only their own votes), `organizer`, `juror`. Whether an
 admin is one by a real row or a series grant with reach (`Secured.realAdminOf`), which the source change asks for,
 is a fact, not a viewer.
@@ -399,8 +400,21 @@ is a fact, not a viewer.
 
 ## As built: part A
 
-What was decided while building, where it differs from the tasks above.
+What was decided while building, where it differs from the tasks above, and what the one review of part A's branch
+found. The tables under "The families and the table" are the plan's; this section is what was built.
 
+- **Fourteen phases.** `frozen_for_other` was added: a round given out and frozen while a job of another round reads
+  it (a next round being created from it). It is neither held by a job of its own nor left frozen; adding a juror,
+  a reassign and a change of the jurors per file are refused there, the apply of a change of its files waits for
+  the other round's job, a start or stop is saved for the freeze's end. Found while writing part B's phase adapter.
+  `Phase.held` has it.
+- **Four viewers, and a fact.** The viewers are `admin`, `root`, `organizer` and `juror`; there is no `admin_juror`.
+  That someone judges the round while it is open, and so sees only their own votes in it, is a fact
+  (`RoundFacts.ownVotesOnly`): the application's rule (`GalleryService.othersVotesVisible`) holds for an admin,
+  root and an organizer alike, and only while the round is open, which a fifth viewer could not say (the review's
+  I4). For such a person the jurors per file and the change of the files are refused with the reason the pages
+  show them in the link's place (`round.own.votes.changes`); a juror's pause, add and reassign, and root's two,
+  stay theirs.
 - **A page's phases and viewers; a link's.** A page says every phase it is open in and everyone who opens it; a
   page that says nothing is open in the pilot's six phases. The models' link rows were not rewritten to name their
   phases (task 1's "every control says its phases"). Instead a model says which phases and which viewers its links
@@ -408,30 +422,69 @@ What was decided while building, where it differs from the tasks above.
   a reload without phases or viewers of its own takes its page's within those, a button all of its page's. A link
   that names a phase or a viewer outside them is a model's error. R1 and S1 walk only those phases and viewers.
   The reports say so in one line under their counts.
-- **Offered, refused, hidden.** `Refused(key)` is "this viewer's to ask for, and refused now, with this message";
-  `Hidden` is "not theirs, or nothing to do in this state". A model lists a button exactly where its action is
-  `Offered` (task 4 said "not hidden"): a model's row is a button that works.
+- **Offered, refused, hidden.** `Offered`: shown, and it would be done. `Refused(key)`: the action's own page, or
+  the page that would link it, says why it can't be done now. `Hidden`: no page has anything to say (not this
+  viewer's; a round not given out has no jurors to change). Where a page and its POST check in different orders,
+  `RoundActions` follows the page.
+- **A button's row is the page as built; two rules hold it to `RoundActions`.** A model lists a button for the
+  viewers and phases its page shows it in. O1: a button is shown only where its action would be done. O2: an
+  action has its button wherever it would be done. Both are rules of the module like the other twelve, with
+  findings in the reports. Design D keeps both (no finding: `ActionsMatrixSpec`). Today's pages have ten O1
+  findings, all of them a button the page shows and the POST refuses (the review's I7; task 4 had first made the
+  rows equal to where the action is offered, which hid exactly these):
+
+  | Button | Page | Shown where it would be refused | The POST says |
+  |---|---|---|---|
+  | Disqualify, Requalify | Disqualified files | being set up or created | `coi.action.setup` |
+  | Disqualify, Requalify | Disqualified files | held by a job of its own | `coi.remove.distributing` |
+  | Disqualify, Requalify | Disqualified files | frozen for another round, or left frozen | `coi.disqualify.frozen` |
+  | Disqualify, Requalify | Disqualified files | open | `coi.action.open` |
+  | Pause/Resume | Statistics; the round form's Jurors panel | held by a job of its own | `round.juror.busy` |
+
+  The conflicts page says the reason above its forms and leaves them live. Only these two templates were read for
+  it; the other buttons' rows are still where the action would be done, until part B's task 8 opens every page
+  with a round of every phase and corrects the rows to what it finds.
 - **Sixteen actions.** A new round's "Save and find matching files" acts on no round and has no phase
   (`RoundActions.withoutRound`). A model's other buttons of an action (its Stop on Disqualified files, "Preview
-  again", design D's Save on "Jurors and voting") are held to be nowhere the action is not offered
-  (`RoundActions.buttons`).
+  again", design D's Save on "Jurors and voting") are held by O1 only (`RoundActions.buttons`).
 - **The facts** are `RoundFacts`: beside the plan's, `halfApplied` is the refusal's message key (it differs by the
-  job that failed), and `hasVotes` is there for the re-apply.
-- **Rows of the pilot that changed.** Disqualify and Requalify were listed for a round being set up (and Requalify
-  for an open one): `RoundConflicts.gate` refuses both there, so the rows are now a stopped round's. Whether the
-  page still shows the buttons there is part B's list (task 8). Start/Stop is also there for a round a job holds
-  or that was left frozen; Pause/Resume and a change of the files for one left frozen; the form's Save and the
-  local image cache in the phases of a creation.
+  job that failed), `hasVotes` and `failedListCreation` are there for the re-apply (a round of a file list whose
+  creation's fill failed can have its list applied again, and its form is then the re-apply's), and
+  `ownVotesOnly` (above).
 - **Two buttons the pilot left out** are rows of the Rounds page now, in both models: "Find the matching files
   again" and root's "Abandon the change". Design D has them where today's pages do, until the step that rebuilds
   the Rounds row decides (D's plan §9: root's buttons go to the tab of what they fix).
 - **The counts.** Both models have two more controls (123 and 50) and 15 actions. A round menu's button is
   counted among the buttons, no longer among the links (the pilot's count, kept in step 0 for parity): design D
-  has 20 links and 21 buttons.
-- **No finding appeared or went:** 39 on today's pages, none on design D beyond its accepted one.
-- **Left to part B:** several phase gates of `RoundActions` are a reading of the application's functions, not yet
-  held to them: the form's Save and the image cache in the phases of a creation, the conflicts' refusals, an
-  abandonable change in a held round. Tasks 7 and 8 decide them against the real guards and pages.
+  has 20 links and 21 buttons. Today's pages have 49 findings: the pilot's 39 and the ten above.
+
+**The review of part A** (one fresh reviewer, the whole branch, read against the application's code) found no
+critical issue and seven important ones, all fixed in one pass, each with its example first:
+
+- Adding a juror, a reassign and a change of the jurors per file checked "frozen" before "a job on the round's
+  key", and the last used the add's words: the application checks the job first, each with its own message
+  (`job.error.rebalance.busy`, `round.quorum.refused.busy`), then a change half applied, then the rest. A round
+  held by a job of its own is "busy", never "frozen" (I1).
+- Adding a juror and a reassign ignored a change half applied; the reassign also a job on the key (I2).
+- Adding a juror to a round held in review is not refused as "being set up": the application takes the juror's
+  row there, and no page offers it. It is hidden (I3).
+- The admin who judges the round (I4): the fact above.
+- The apply of a change of the files shared the preview's rule and message: it has its own
+  (`round.membership.refused.busy`, and `round.membership.refused.linked.running` while a round linked to it has a
+  job) (I5).
+- `RoundActions`' own description claimed the application's specs hold it to the application; they are part B's.
+  It says so now (I6).
+- A button's row meant "would be done" where today's page shows it more widely (I7): the two rules above.
+
+Smaller points of the review, not acted on: a start or stop of a round left frozen is "offered" though it only
+saves the state the round takes at its release; root's Abandon is listed for a round held by a job, which is rare;
+"hidden" against "refused" in the phases of a round being set up follows each action's own page and is not one
+rule for all.
+
+**Known gaps, for part B to decide against the real guards and pages:** the phase `matching` covers both a re-apply
+in review and the first fill of a creation held for review; the round form shows the local image cache for the
+second and not the first, and `RoundActions` hides it for both. The form's Save and the image cache in the phases
+of a creation, and an abandonable change in a held round, are a reading of the application's code.
 
 ## What this plan leaves to later steps
 

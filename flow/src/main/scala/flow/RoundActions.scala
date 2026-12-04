@@ -21,7 +21,7 @@ object Availability {
   *
   * @param contestRetired   the round's contest is retired
   * @param legacy           no jurors' rows (`round_user`): a round from before them
-  * @param busy             a job has the round's key and does not hold the round yet
+  * @param busy             a job is on the round's key, in a phase that does not say so itself
   * @param halfApplied      a change of its files or of its jurors per file failed after saving: that refusal's key
   * @param realAdmin        the viewer administers by a real row, or a series grant that reaches the contest
   * @param hasJurors        the round has jurors
@@ -30,6 +30,8 @@ object Availability {
   * @param hasVotes         a vote was cast in it
   * @param reassignable     a juror has unrated files and enough others can take them
   * @param abandonable      its failed change is one root may abandon
+  * @param ownVotesOnly     the viewer judges the round while it is open to its jurors: sees only their own votes in it
+  * @param failedListCreation a round of a file list whose creation's fill failed: its list can be applied again
   */
 final case class RoundFacts(
     contestRetired: Boolean = false,
@@ -42,14 +44,21 @@ final case class RoundFacts(
     reapplyCancelled: Boolean = false,
     hasVotes: Boolean = false,
     reassignable: Boolean = true,
-    abandonable: Boolean = false
+    abandonable: Boolean = false,
+    ownVotesOnly: Boolean = false,
+    failedListCreation: Boolean = false
 )
 
 /** For every action of a round: offered, refused with its reason, or hidden, from the round's phase, the viewer and
   * a few facts (docs/plans/2026-12-04-round-pages-d.md §5). Each action follows the function of the application
-  * that decides it today, check by check and in its order; the application's specs hold the two together. Every
-  * `match` on the phase names all of them: a phase added later does not compile until each action says what it is
-  * there.
+  * that decides it today, check by check and in its order, as its page shows it: where a page and its POST check in
+  * different orders, the page's. `RoundActionsSpec` has each rule's examples; the application's specs that hold
+  * the two together are the plan's part B. Every `match` on the phase names all of them: a phase added later does
+  * not compile until each action says what it is there.
+  *
+  * Hidden or refused: an action is `Refused` where its own page, or the page that would link it, says why it can't
+  * be done now; `Hidden` where no page has anything to say (not this viewer's; a round not given out has no jurors
+  * to change).
   */
 object RoundActions {
 
@@ -58,75 +67,116 @@ object RoundActions {
 
   private type Rule = (Phase, Viewer, RoundFacts) => Availability
 
-  /** Those who administer the round; of them, those who see the other jurors' votes in it. */
-  private def acts(v: Viewer): Boolean      = v == Viewer.Admin || v == Viewer.Root || v == Viewer.AdminJuror
-  private def seesVotes(v: Viewer): Boolean = v == Viewer.Admin || v == Viewer.Root
+  /** Those who administer the round. Of them, one who judges it while it is open (`RoundFacts.ownVotesOnly`,
+    * GalleryService.othersVotesVisible) changes neither its jurors per file nor its files.
+    */
+  private def acts(v: Viewer): Boolean = v == Viewer.Admin || v == Viewer.Root
 
   private def acting(rule: (Phase, RoundFacts) => Availability): Rule =
     (phase, viewer, facts) => if (acts(viewer)) rule(phase, facts) else Hidden
 
   private val Frozen    = "job.error.rebalance.frozen"
   private val SettingUp = "job.error.rebalance.setting.up"
+  private val OwnVotes  = "round.own.votes.changes"
 
-  /** RoundRebalanceHandler.roundRefusal, then addOffered's job on the round's key. */
+  /** What a page of the application checks first for a change of the round's jurors or files: a job on the round's
+    * key (`busyKey`: each action's own words), then a change half applied (RoundJobGate.refusal), then the rest.
+    */
+  private def unlessBusy(busyKey: String, facts: RoundFacts)(otherwise: => Availability): Availability =
+    if (facts.busy) Refused(busyKey) else facts.halfApplied.fold(otherwise)(Refused(_))
+
+  /** RoundRebalanceService.preview and add, in their order: a job on the round's key; a change half applied; a
+    * round held in review, which takes the juror's row without a job (not offered there: its jurors form chooses
+    * them); then RoundRebalanceHandler.roundRefusal (frozen by another job, being set up, retired, no jurors' rows).
+    */
   private val addJuror: Rule = acting { (phase, facts) =>
+    val Busy = "job.error.rebalance.busy"
     phase match {
-      case HeldOpen | HeldStopped | LeftFrozen                                              => Refused(Frozen)
-      case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
-        Refused(SettingUp)
+      case Matching | Distributing | HeldOpen | HeldStopped        => Refused(Busy)
+      case NoFiles | Unfinished | Ready                            => Hidden
+      case CreationFailed | CreationCancelled | CreationIncomplete => unlessBusy(Busy, facts)(Refused(SettingUp))
+      case FrozenForOther | LeftFrozen                             => unlessBusy(Busy, facts)(Refused(Frozen))
       case Open | Stopped =>
-        if (facts.contestRetired) Refused("job.error.rebalance.retired")
-        else if (facts.legacy) Refused("job.error.rebalance.legacy")
-        else if (facts.busy) Refused("job.error.rebalance.busy")
-        else Offered
-    }
-  }
-
-  /** RoundRebalanceHandler.reassignRefusal; the statistics' button by RoundReassign.reassignableJurors. */
-  private val reassign: Rule = acting { (phase, facts) =>
-    val NotRunning = Refused("job.error.rebalance.reassign.not.running")
-    phase match {
-      case HeldOpen | HeldStopped | LeftFrozen => Refused(Frozen)
-      case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete |
-          Stopped =>
-        NotRunning
-      case Open =>
-        if (facts.legacy) Refused("job.error.rebalance.reassign.legacy")
-        else if (!facts.reassignable) Hidden
-        else Offered
-    }
-  }
-
-  /** RoundQuorum.offered (not in review, addOffered, editable); RoundQuorumController.mayPreview. */
-  private val quorum: Rule = (phase, viewer, facts) =>
-    if (!seesVotes(viewer)) Hidden
-    else
-      phase match {
-        case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
-          Hidden
-        case HeldOpen | HeldStopped | LeftFrozen => Refused(Frozen)
-        case Open | Stopped =>
+        unlessBusy(Busy, facts) {
           if (facts.contestRetired) Refused("job.error.rebalance.retired")
           else if (facts.legacy) Refused("job.error.rebalance.legacy")
-          else if (facts.busy) Refused("job.error.rebalance.busy")
-          else facts.halfApplied.fold[Availability](Offered)(Refused(_))
-      }
+          else Offered
+        }
+    }
+  }
 
-  /** RoundSourcePreviewController.sourceEditState (distributed, the contest not retired, a real admin who sees the
-    * other jurors' votes, nothing half applied); a job on the round's key refuses the preview and the apply.
+  /** RoundRebalanceService.reassignPreview, in its order: a job on the round's key; a change half applied; then
+    * RoundRebalanceHandler.reassignRefusal (frozen, not running, no jurors' rows). The statistics' button by
+    * RoundReassign.reassignableJurors.
     */
-  private val sourceChange: Rule = (phase, viewer, facts) =>
-    if (!seesVotes(viewer) || !facts.realAdmin || facts.contestRetired) Hidden
+  private val reassign: Rule = acting { (phase, facts) =>
+    val Busy = "job.error.rebalance.busy"
+    phase match {
+      case Matching | Distributing | HeldOpen | HeldStopped => Refused(Busy)
+      case FrozenForOther | LeftFrozen                      => unlessBusy(Busy, facts)(Refused(Frozen))
+      case NoFiles | Unfinished | Ready | CreationFailed | CreationCancelled | CreationIncomplete | Stopped =>
+        unlessBusy(Busy, facts)(Refused("job.error.rebalance.reassign.not.running"))
+      case Open =>
+        unlessBusy(Busy, facts) {
+          if (facts.legacy) Refused("job.error.rebalance.reassign.legacy")
+          else if (!facts.reassignable) Hidden
+          else Offered
+        }
+    }
+  }
+
+  /** RoundQuorum.preview, in its order: a job on the round's key, in the change's own words; a change half
+    * applied; then RoundRebalanceHandler.roundRefusal. RoundQuorum.offered: not for a round being set up or
+    * created. One who judges the open round (RoundQuorumController.mayPreview) is told why there is no
+    * "Change…" where it would be offered (round/statActions), and has nothing elsewhere.
+    */
+  private val quorum: Rule = acting { (phase, facts) =>
+    val Busy = "round.quorum.refused.busy"
+    val seeing = phase match {
+      case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
+        Hidden
+      case HeldOpen | HeldStopped      => Refused(Busy)
+      case FrozenForOther | LeftFrozen => unlessBusy(Busy, facts)(Refused(Frozen))
+      case Open | Stopped =>
+        unlessBusy(Busy, facts) {
+          if (facts.contestRetired) Refused("job.error.rebalance.retired")
+          else if (facts.legacy) Refused("job.error.rebalance.legacy")
+          else Offered
+        }
+    }
+    if (!facts.ownVotesOnly) seeing else if (seeing == Offered) Refused(OwnVotes) else Hidden
+  }
+
+  /** RoundSourcePreviewController.sourceEditState, what the round form and the review page show beside the
+    * source: nothing unless the round is distributed, its contest not retired and the viewer a real admin; to one
+    * who judges the open round, why there is no link; a change half applied in the link's place. Then a job on the
+    * round's key refuses, in the words of the step asked for (`busyKey`); `whileOtherReads`: what a round frozen for
+    * another round's job answers.
+    */
+  private def sourceChange(busyKey: String, whileOtherReads: Availability): Rule = (phase, viewer, facts) =>
+    if (!acts(viewer) || !facts.realAdmin || facts.contestRetired) Hidden
     else {
-      val Busy = Refused("round.source.preview.busy")
+      val Busy = Refused(busyKey)
+      def unless(otherwise: Availability) =
+        facts.halfApplied.fold[Availability](if (facts.busy) Busy else otherwise)(Refused(_))
+      def seeing(a: => Availability) = if (facts.ownVotesOnly) Refused(OwnVotes) else a
       phase match {
         case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
           Hidden
-        case HeldOpen | HeldStopped => facts.halfApplied.fold[Availability](Busy)(Refused(_))
-        case Open | Stopped | LeftFrozen =>
-          facts.halfApplied.fold[Availability](if (facts.busy) Busy else Offered)(Refused(_))
+        case HeldOpen | HeldStopped      => seeing(facts.halfApplied.fold[Availability](Busy)(Refused(_)))
+        case FrozenForOther              => seeing(unless(whileOtherReads))
+        case Open | Stopped | LeftFrozen => seeing(unless(Offered))
       }
     }
+
+  /** The preview (RoundSourcePreviewController.preview) asks only about the round's own key. */
+  private val sourcePreview: Rule = sourceChange("round.source.preview.busy", Offered)
+
+  /** The apply (RoundMembershipHandler.refusal) also refuses while a job of a round linked to it runs: a next round
+    * being created from it is what freezes it for another.
+    */
+  private val sourceApply: Rule =
+    sourceChange("round.membership.refused.busy", Refused("round.membership.refused.linked.running"))
 
   /** Secured.administersRound; RoundRebalanceService.setJurorActive refuses while a job has the round's key. */
   private val pauseJuror: Rule = acting { (phase, facts) =>
@@ -134,8 +184,8 @@ object RoundActions {
     phase match {
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
         Hidden
-      case HeldOpen | HeldStopped       => Busy
-      case Open | Stopped | LeftFrozen => if (facts.busy) Busy else Offered
+      case HeldOpen | HeldStopped                         => Busy
+      case Open | Stopped | FrozenForOther | LeftFrozen => if (facts.busy) Busy else Offered
     }
   }
 
@@ -154,7 +204,7 @@ object RoundActions {
       case CreationFailed     => Refused("round.start.refused.failed")
       case CreationCancelled  => creation("round.start.refused.cancelled")
       case CreationIncomplete => creation("round.start.refused.incomplete")
-      case Open | Stopped | HeldOpen | HeldStopped | LeftFrozen =>
+      case Open | Stopped | HeldOpen | HeldStopped | FrozenForOther | LeftFrozen =>
         if (facts.contestRetired) Refused("round.start.refused.retired") else Offered
     }
   }
@@ -167,16 +217,19 @@ object RoundActions {
       case NoFiles    => Refused("round.next.no.files")
       case Unfinished => Refused("round.review.reapply.unfinished")
       case Distributing | CreationFailed | CreationCancelled | CreationIncomplete | Open | Stopped | HeldOpen | HeldStopped |
-          LeftFrozen =>
+          FrozenForOther | LeftFrozen =>
         Hidden
     }
   }
 
-  /** RoundService.reapplyable: in review, no vote, no job; the round form's button is then "Re-apply filters". */
+  /** RoundService.reapplyable: in review, or a list round whose creation's fill failed (failedListCreation); no
+    * vote, no job. The round form's button is then "Re-apply filters".
+    */
   private def reapplies(phase: Phase, facts: RoundFacts): Boolean = phase match {
     case NoFiles | Unfinished | Ready => !facts.hasVotes && !facts.busy
-    case Matching | Distributing | CreationFailed | CreationCancelled | CreationIncomplete | Open | Stopped | HeldOpen |
-        HeldStopped | LeftFrozen =>
+    case CreationFailed               => facts.failedListCreation && !facts.hasVotes && !facts.busy
+    case Matching | Distributing | CreationCancelled | CreationIncomplete | Open | Stopped | HeldOpen | HeldStopped |
+        FrozenForOther | LeftFrozen =>
       false
   }
   private val reapply: Rule  = acting((phase, facts) => if (reapplies(phase, facts)) Offered else Hidden)
@@ -187,7 +240,7 @@ object RoundActions {
     phase match {
       case CreationCancelled | CreationIncomplete => if (facts.reviewFirst && !facts.hasJurors) Offered else Hidden
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | Open | Stopped | HeldOpen | HeldStopped |
-          LeftFrozen =>
+          FrozenForOther | LeftFrozen =>
         Hidden
     }
   }
@@ -203,17 +256,20 @@ object RoundActions {
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
         Refused("coi.action.setup")
       case HeldOpen | HeldStopped => JobActive
-      case LeftFrozen             => halfAppliedOr(Refused("coi.disqualify.frozen"))
+      case FrozenForOther | LeftFrozen => halfAppliedOr(Refused("coi.disqualify.frozen"))
       case Open                   => halfAppliedOr(Refused("coi.action.open"))
       case Stopped                => halfAppliedOr(Offered)
     }
   }
 
-  /** The round form shows the local image cache of a round not in review (RoundEditState.settingUp). */
-  private val imageCache: Rule = acting { (phase, _) =>
+  /** The round form shows the local image cache unless it is the form of a round being set up
+    * (RoundEditState.settingUp): held in review, or one whose filters can be re-applied.
+    */
+  private val imageCache: Rule = acting { (phase, facts) =>
     phase match {
       case Matching | NoFiles | Unfinished | Ready => Hidden
-      case Distributing | CreationFailed | CreationCancelled | CreationIncomplete | Open | Stopped | HeldOpen | HeldStopped |
+      case CreationFailed                          => if (reapplies(phase, facts)) Hidden else Offered
+      case Distributing | CreationCancelled | CreationIncomplete | Open | Stopped | HeldOpen | HeldStopped | FrozenForOther |
           LeftFrozen =>
         Offered
     }
@@ -226,7 +282,7 @@ object RoundActions {
       phase match {
         case LeftFrozen => Offered
         case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete |
-            Open | Stopped | HeldOpen | HeldStopped =>
+            Open | Stopped | HeldOpen | HeldStopped | FrozenForOther =>
           Hidden
       }
 
@@ -235,7 +291,7 @@ object RoundActions {
     if (viewer != Viewer.Root || !facts.abandonable) Hidden
     else
       phase match {
-        case Open | Stopped | HeldOpen | HeldStopped | LeftFrozen => Offered
+        case Open | Stopped | HeldOpen | HeldStopped | FrozenForOther | LeftFrozen => Offered
         case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
           Hidden
       }
@@ -250,8 +306,8 @@ object RoundActions {
     "round-juror-add-form"        -> addJuror,
     "round-juror-reassign-form"   -> reassign,
     "round-quorum-form"           -> quorum,
-    "round-source-preview-submit" -> sourceChange,
-    "round-source-apply-submit"   -> sourceChange,
+    "round-source-preview-submit" -> sourcePreview,
+    "round-source-apply-submit"   -> sourceApply,
     "coi-disqualify"              -> conflicts,
     "coi-requalify"               -> conflicts,
     "round-cache-start"           -> imageCache,

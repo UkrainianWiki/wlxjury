@@ -27,10 +27,10 @@ class ReportSpec extends Specification {
     "draw the pilot's three diagrams" in {
       FlowTool.models.map { case (name, model) => count(report(name, model), "```mermaid") } must_== Seq(3, 3)
     }
-    "say each rule's result: fourteen for the pages as built, twelve for a design" in {
+    "say each rule's result: sixteen for the pages as built, fourteen for a design" in {
       FlowTool.models.map { case (name, model) =>
         report(name, model).split("\n").count(_.matches("""\*\*[A-Z]\d .*:\*\* .*"""))
-      } must_== Seq(14, 12)
+      } must_== Seq(16, 14)
     }
     "have a section for each page of the round, with one row per control of its own" in {
       FlowTool.models.map { case (name, model) =>

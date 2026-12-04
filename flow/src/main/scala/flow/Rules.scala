@@ -10,7 +10,9 @@ final case class Finding(rule: String, page: String, text: String, accepted: Opt
 }
 
 /** The rules a model of the round pages keeps (docs/plans/2026-12-04-flow-model.md §3.2), checked on the model
-  * alone. Each is one of the project's decisions about the round pages, or what the earlier findings imply.
+  * alone. Each is one of the project's decisions about the round pages, or what the earlier findings imply. O1 and
+  * O2 hold a model's buttons to `RoundActions`, for every viewer and phase ("offered means allowed", UI-path plan
+  * §3 a).
   */
 object Rules {
 
@@ -26,7 +28,9 @@ object Rules {
     "A1" -> "Offered means available: a link opens a page that has something to offer in that state",
     "R1" -> "Every page is reachable, and none is a dead end",
     "S1" -> "A round being set up: every page offers its next step",
-    "P1" -> "Every form says where it lands"
+    "P1" -> "Every form says where it lands",
+    "O1" -> "A button is shown only where its action would be done",
+    "O2" -> "An action has its button wherever it would be done"
   )
 
   /** The findings on `model` as it is written: it is resolved here. A button always says where it lands (its
@@ -71,8 +75,45 @@ object Rules {
       case _         => Nil
     }
 
+    /** O1, O2: each button that is a round's action, in every phase and for every viewer of its row, against
+      * `RoundActions` under the facts the action shows with. A button of another id is no round's action: the
+      * models' spec names those.
+      */
+    private def buttons(): Unit = {
+      type Cell = (Viewer, Phase)
+      val rows = for (on <- controls; b <- Seq(on.control).collect { case b: Button => b }; action <- RoundActions.buttons.get(b.id))
+        yield (on, b, action)
+      def answer(action: String)(cell: Cell): Availability =
+        RoundActions.of(cell._2, cell._1, RoundActions.showing(action))(action)
+      def cellsOf(on: On): Seq[Cell] = for (v <- Viewer.all if on.viewers(v); ph <- Phase.all if on.phases(ph)) yield (v, ph)
+      // the viewers who share their phases together, in the families' order: (viewers' ids, phases' ids)
+      def grouped(cells: Seq[Cell]): Seq[(String, String)] = {
+        val byViewer = Viewer.all.map(v => v -> Phase.all.filter(ph => cells.contains((v, ph)))).filter(_._2.nonEmpty)
+        byViewer.map(_._2).distinct.map(phases =>
+          byViewer.filter(_._2 == phases).map(_._1.id).mkString(", ") -> phases.map(_.id).mkString(" or "))
+      }
+      for ((on, b, action) <- rows) {
+        val answers = cellsOf(on).map(cell => cell -> answer(action)(cell)).filter(_._2 != Availability.Offered)
+        for (why <- answers.map(_._2).distinct; (viewers, phases) <- grouped(answers.filter(_._2 == why).map(_._1))) {
+          val reason = why match {
+            case Availability.Refused(key) => s"it would be refused ($key)"
+            case _                         => "it is not theirs, or there is nothing to do"
+          }
+          add("O1", on.page.id, s""""${words(b)}" is shown to $viewers while the round is $phases, where $reason""", Seq(b))
+        }
+      }
+      // an action's own button, where the model has one: on some page wherever the action would be done
+      for (action <- RoundActions.all; own = rows.filter(_._2.id == action) if own.nonEmpty) {
+        val shown   = own.flatMap(row => cellsOf(row._1)).toSet
+        val missing = for (v <- Viewer.all; ph <- Phase.all if answer(action)((v, ph)) == Availability.Offered && !shown((v, ph))) yield (v, ph)
+        for ((viewers, phases) <- grouped(missing))
+          add("O2", own.head._1.page.id,
+            s""""${words(own.head._2)}" would be done for $viewers while the round is $phases, and no page shows it""", own.map(_._2))
+      }
+    }
+
     def all: Seq[Finding] = {
-      names(); backNames(); oneLabelOneThing(); tabs(); filter(); ways(); oneLinkPerTarget(); offered(); reach()
+      names(); backNames(); oneLabelOneThing(); tabs(); filter(); ways(); oneLinkPerTarget(); offered(); reach(); buttons()
       merge(found.toList)
     }
 
