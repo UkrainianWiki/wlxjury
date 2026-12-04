@@ -91,7 +91,7 @@ The maintainer (2026-12-04): the project will move to Scala 3, and the model may
 do more, as a follow-up. The move is planned: a new scalawiki that targets Scala 3 only (3.9) is mostly done, and
 the tool follows it. (The dependencies practices' §3.3 still says Scala 3 is not planned; that line is corrected
 by the PR that plans the move.) The module has no dependencies, so it can be the first part of the build to move,
-and a small trial of the move. Which comes first, the move or this series, is §9's question 8.
+and a small trial of the move. This series comes first (§9, 8).
 
 What the module does now so that the move is a compile and not a rewrite: only what Scala 2.13 and 3 share. Sealed
 families of case objects and case classes, plain values for the model, no implicit conversions, no macros, no
@@ -216,12 +216,9 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
 6. **Releases.** The series spans several. Steps 0 and 1 can ship at any time; 2 to 6 each change what admins see
    during a contest's rounds. Is there a period to avoid?
 7. **This plan's home.** It is in the flow model plan's PR. Split it out, or keep the two together?
-8. **The move to Scala 3 and this series: which first?** (a) The series first: the module in what 2.13 and 3 share
-   (§4.1), moved with the rest later; nothing waits. (b) The move first: the module is written in Scala 3 from its
-   first line, with enums and union types, and steps 0 and 1 wait for the move. (c) The module alone in Scala 3 now,
-   read by the 2.13 application through the compiler's TASTy reader: possible in principle, within limits on which
-   Scala 3 features a 2.13 reader accepts, to verify before it is counted on. Proposed: (a), unless the move is a
-   matter of weeks, then (b) for steps 0 and 1 while steps that need no module go on.
+8. **Decided (the maintainer, 2026-12-04): the series first.** The move to Scala 3 will be soon, but what users
+   see matters more. The module is written in what 2.13 and 3 share (§4.1) and moves with the rest of the build;
+   nothing of this series waits for the move.
 
 ## 10. Risks
 
