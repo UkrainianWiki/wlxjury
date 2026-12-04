@@ -331,6 +331,12 @@ What each design changes beyond links, to be checked before it is chosen:
 7. **Which design is the target:** A, B, C or D? Recommended: B as the target, built as A first (its rules: one menu,
    one home per task), then B's merges one at a time, each as its own plan with the model changed first. D's one way
    of editing does not need C's tabs: it can be B's merged page too (the form, with no read mode).
+8. **The round menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form?
+9. **The Rounds page's row** would have five links for a round given out in A (Round info, Statistics, Edit round N,
+   Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The
+   maintainer's idea (2026-12-04): all of them in one popup menu per round. It would be the round menu itself, the
+   same names in the same order, shown as a popup on the Rounds row and as a row of links on the round's pages. Open:
+   whether the round's name stays a direct link (to which page), since a popup alone adds a click to every task.
 10. **The Jurors page's name,** now that it holds the jury, the rating and what the jurors are told: "Jurors", or
     "Jurors and voting"? (Where these settings live is decided, §10.2.)
 11. **The first tab's name in D.** Not "Settings", which reads as all of a round's settings (the maintainer,
@@ -342,10 +348,4 @@ What each design changes beyond links, to be checked before it is chosen:
 
 **A gap seen on the way,** on today's jurors form: it has the matching files' count, the jurors, the jurors per file
 and the deadline, but not the number they give, the files each juror gets. A line with it (files × jurors per file ÷
-jurors, updated as the two are chosen) above the deadline is a small change of its own, in any design. 8. **The round
-menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form? 9. **The Rounds page's
-row** would have five links for a round given out in A (Round info, Statistics, Edit round N, Jurors, Edit source and
-filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The maintainer's idea (2026-12-04):
-all of them in one popup menu per round. It would be the round menu itself, the same names in the same order, shown as
-a popup on the Rounds row and as a row of links on the round's pages. Open: whether the round's name stays a direct
-link (to which page), since a popup alone adds a click to every task.
+jurors, updated as the two are chosen) above the deadline is a small change of its own, in any design.
