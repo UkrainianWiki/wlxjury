@@ -105,7 +105,11 @@ which state of the round, where it leads and what it carries, is written down in
 that model in the same PR, and its report and the specs' expected files are written again (`sbt "flow/runMain
 flow.FlowTool render"`, then `expected`; testing §4.6). The module's
 rules then check the change (one name per page, the same tab, the filter kept, a way back, one link per target), and
-its view scan fails when a round template and the model no longer list the same links and forms. *Why:* the round
+its view scan fails when a round template and the model no longer list the same links and forms. A button's row
+says every viewer and every phase it is there for, and is held to `flow.RoundActions` (`flow.ActionsMatrixSpec`):
+a button shown in a new state, or to someone else, changes `RoundActions` first, with its example. A link's row
+is listed for an admin and an organizer in the six phases of a round being set up or given out, until its page
+is rebuilt. *Why:* the round
 pages contradicted each other in ways no single page's review saw
 (`docs/plans/2026-12-04-flow-model.md` §1).
 
@@ -234,7 +238,7 @@ changes after the API is prepared; the patched copy stays until then
 | 2.2 raw HTML sinks listed | `security.RawHtmlSinksSpec` | enforced |
 | 3.1 theme value parsed; switch | `ThemeViewSpec`, `ThemeSwitchSpec`, `theme-switch.test.js` | enforced |
 | 3.3 form helpers | `BsFormHelpersSpec` | enforced |
-| 3.7 the round pages' model: its rules, and the views' links and forms against it | the `flow` module's specs (`flow.RulesSpec`, `flow.ViewScanSpec`, `flow.ReportSpec`), run by `sbt test` | enforced for the links and forms a round template names; when a control shows, and where a button lands, by review until the pages are built on the model |
+| 3.7 the round pages' model: its rules, and the views' links and forms against it | the `flow` module's specs (`flow.RulesSpec`, `flow.ViewScanSpec`, `flow.ReportSpec`, `flow.ActionsMatrixSpec`), run by `sbt test` | enforced for the links and forms a round template names, and for a button's viewers and phases against `flow.RoundActions`; when a link shows, where a button lands, and whether a page shows a button as `RoundActions` says, by review until the pages are built on the model |
 | 4.2 one h1 | `views.HeadingsViewSpec` | enforced |
 | 4.4 help links: topics, ids, labels, placed | `views.HelpLinksSpec`, `controllers.HelpLinksPageSpec` | enforced (the icon on every setting: by review) |
 | 4.3 keys vote by path | `views.LargeViewControllerSpec`, `large-view-keys.test.js` | enforced |

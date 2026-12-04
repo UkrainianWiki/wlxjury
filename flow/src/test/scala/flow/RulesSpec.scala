@@ -106,6 +106,12 @@ class RulesSpec extends Specification {
       Rules.check(wide(small), texts).filter(_.rule == "R1") must beEmpty
       Rules.check(wide(small).copy(walked = Phase.all.toSet), texts).filter(_.rule == "R1").map(_.page) must_== Seq("form")
     }
+    "R1: walk only for the viewers the model says its links are for" in {
+      val lonely = Page(PageId("lonely"), "list", "Rounds.lonely", viewers = Set(Viewer.Root))
+      val model  = small.copy(pages = small.pages :+ lonely)
+      Rules.check(model, texts).filter(_.rule == "R1") must beEmpty
+      Rules.check(model.copy(walkedBy = Viewer.all.toSet), texts).filter(_.rule == "R1").map(_.page) must_== Seq("lonely")
+    }
     "S1: name a page of a round being set up with no link to its next step" in {
       val model = ((m: FlowModel) => m.copy(next = Map(Phase.Ready -> Form))) andThen
         withControls(List)(_.filterNot(_.id == "open-form"))

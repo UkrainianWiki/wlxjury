@@ -177,6 +177,10 @@ changes on purpose, these files are written again with the module's tool (`sbt "
 expected"` for the first two, `render` for the reports) and their diff is read in review: it is the change of what
 the round pages offer. They are pinned to LF (`.gitattributes`), since the specs compare line for line.
 `ViewScanSpec` fails on a view folder with no template or no route, so it can't pass by reading nothing (§4.2).
+`RoundActionsSpec` has, for each action of a round, the phases, viewers and facts in which it is offered, refused
+(with which message key) or hidden, written from the application's function that decides it;
+`ActionsMatrixSpec` holds both models' buttons to it: a model lists a button for a viewer in a phase exactly where
+its action is offered. A missed phase in `RoundActions` is a compile error in the module.
 
 ## 5. Wikimedia, live and high-load tests
 

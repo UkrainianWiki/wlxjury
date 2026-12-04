@@ -48,6 +48,14 @@ object Validation {
               case outside => Seq(s"$where: a link in ${outside.mkString(", ")}, which the model does not walk")
             }
         }
+        val unwalkedBy = c match {
+          case _: Button => Nil
+          case _ =>
+            c.shown.viewers.toSeq.flatMap(own => Viewer.all.filter(own).filterNot(model.walkedBy)).map(_.id) match {
+              case Nil     => Nil
+              case outside => Seq(s"$where: a link for ${outside.mkString(", ")}, for whom the model does not walk")
+            }
+        }
         val unseen =
           if (c.shown.viewers.exists(v => (v intersect p.viewers).isEmpty) ||
             c.shown.phases.exists(ph => (ph intersect p.phases).isEmpty))
@@ -57,7 +65,7 @@ object Validation {
           if (c.label.text.isEmpty && c.label.key != Texts.BackKey && !texts.has(c.label.key))
             Seq(s"$where: its label ${c.label.key} is no message key, and it has no text")
           else Nil
-        target ++ unwalked ++ unseen ++ words
+        target ++ unwalked ++ unwalkedBy ++ unseen ++ words
       }
       name ++ backs ++ controls
     }

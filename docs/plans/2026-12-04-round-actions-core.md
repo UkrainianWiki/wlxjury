@@ -397,6 +397,42 @@ is a fact, not a viewer.
 
 ---
 
+## As built: part A
+
+What was decided while building, where it differs from the tasks above.
+
+- **A page's phases and viewers; a link's.** A page says every phase it is open in and everyone who opens it; a
+  page that says nothing is open in the pilot's six phases. The models' link rows were not rewritten to name their
+  phases (task 1's "every control says its phases"). Instead a model says which phases and which viewers its links
+  are listed for (`FlowModel.walked`, the pilot's six; `walkedBy`, an admin and an organizer): a link, a Back or
+  a reload without phases or viewers of its own takes its page's within those, a button all of its page's. A link
+  that names a phase or a viewer outside them is a model's error. R1 and S1 walk only those phases and viewers.
+  The reports say so in one line under their counts.
+- **Offered, refused, hidden.** `Refused(key)` is "this viewer's to ask for, and refused now, with this message";
+  `Hidden` is "not theirs, or nothing to do in this state". A model lists a button exactly where its action is
+  `Offered` (task 4 said "not hidden"): a model's row is a button that works.
+- **Sixteen actions.** A new round's "Save and find matching files" acts on no round and has no phase
+  (`RoundActions.withoutRound`). A model's other buttons of an action (its Stop on Disqualified files, "Preview
+  again", design D's Save on "Jurors and voting") are held to be nowhere the action is not offered
+  (`RoundActions.buttons`).
+- **The facts** are `RoundFacts`: beside the plan's, `halfApplied` is the refusal's message key (it differs by the
+  job that failed), and `hasVotes` is there for the re-apply.
+- **Rows of the pilot that changed.** Disqualify and Requalify were listed for a round being set up (and Requalify
+  for an open one): `RoundConflicts.gate` refuses both there, so the rows are now a stopped round's. Whether the
+  page still shows the buttons there is part B's list (task 8). Start/Stop is also there for a round a job holds
+  or that was left frozen; Pause/Resume and a change of the files for one left frozen; the form's Save and the
+  local image cache in the phases of a creation.
+- **Two buttons the pilot left out** are rows of the Rounds page now, in both models: "Find the matching files
+  again" and root's "Abandon the change". Design D has them where today's pages do, until the step that rebuilds
+  the Rounds row decides (D's plan §9: root's buttons go to the tab of what they fix).
+- **The counts.** Both models have two more controls (123 and 50) and 15 actions. A round menu's button is
+  counted among the buttons, no longer among the links (the pilot's count, kept in step 0 for parity): design D
+  has 20 links and 21 buttons.
+- **No finding appeared or went:** 39 on today's pages, none on design D beyond its accepted one.
+- **Left to part B:** several phase gates of `RoundActions` are a reading of the application's functions, not yet
+  held to them: the form's Save and the image cache in the phases of a creation, the conflicts' refusals, an
+  abandonable change in a held round. Tasks 7 and 8 decide them against the real guards and pages.
+
 ## What this plan leaves to later steps
 
 - The pages reading `RoundActions`: step 2 ("Jurors and voting") is the first.

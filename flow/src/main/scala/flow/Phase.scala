@@ -61,5 +61,8 @@ object Viewer {
 
   val all: Seq[Viewer] = Seq(Admin, Root, AdminJuror, Organizer, Juror)
 
+  /** The two the pilot modelled: a model lists its links for these unless it says otherwise. */
+  val pilot: Set[Viewer] = Set(Admin, Organizer)
+
   def byId(id: String): Option[Viewer] = all.find(_.id == id)
 }

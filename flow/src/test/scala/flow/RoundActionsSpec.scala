@@ -26,6 +26,7 @@ class RoundActionsSpec extends Specification {
       (for (p <- Phase.all; v <- watching; a <- RoundActions.all) yield of(a, p, v)).distinct must_== Seq(Hidden)
     }
     "know a model's other buttons of an action" in {
+      RoundActions.buttons("round-voting-save") must_== "round-form-save"
       RoundActions.buttons("coi-round-stop") must_== "round-start-stop"
       RoundActions.buttons("round-source-preview-again") must_== "round-source-preview-submit"
       RoundActions.all.forall(a => RoundActions.buttons(a) == a) must beTrue
@@ -184,15 +185,20 @@ class RoundActionsSpec extends Specification {
     }
   }
 
-  "disqualifying and requalifying files (RoundConflictsController.refusal, RoundConflicts.Outcome)" should {
+  "disqualifying and requalifying files (RoundConflicts.gate, RoundConflictsController.refusal)" should {
+    val both = Seq("coi-disqualify", "coi-requalify")
     "be offered for a stopped round" in {
-      (for (a <- Seq("coi-disqualify", "coi-requalify"); v <- acting) yield of(a, Stopped, v)).distinct must_== Seq(Offered)
+      (for (a <- both; v <- acting) yield of(a, Stopped, v)).distinct must_== Seq(Offered)
     }
-    "be refused while the round is open, frozen, or set up or created" in {
-      (for (a <- Seq("coi-disqualify", "coi-requalify")) yield Seq(
-        of(a, Open), of(a, HeldOpen), of(a, LeftFrozen), of(a, Ready), of(a, Distributing))).distinct must_== Seq(Seq(
-        Refused("coi.action.open"), Refused("coi.disqualify.frozen"), Refused("coi.disqualify.frozen"),
-        Refused("coi.action.setup"), Refused("coi.action.setup")))
+    "be refused, in the gate's order: being set up, a job on its key, a change half applied, frozen, open" in {
+      (for (a <- both) yield in(a, Phase.setup ++ Phase.creating)).flatten.distinct must_== Seq(Refused("coi.action.setup"))
+      (for (a <- both) yield in(a, Seq(HeldOpen, HeldStopped))).flatten.distinct must_== Seq(Refused("coi.remove.distributing"))
+      (for (a <- both) yield of(a, Stopped, facts = RoundFacts(busy = true, halfApplied = Some("round.half.applied.x")))).distinct must_==
+        Seq(Refused("coi.remove.distributing"))
+      (for (a <- both) yield of(a, Open, facts = RoundFacts(halfApplied = Some("round.half.applied.x")))).distinct must_==
+        Seq(Refused("round.half.applied.x"))
+      (for (a <- both) yield of(a, LeftFrozen)).distinct must_== Seq(Refused("coi.disqualify.frozen"))
+      (for (a <- both) yield of(a, Open)).distinct must_== Seq(Refused("coi.action.open"))
     }
   }
 

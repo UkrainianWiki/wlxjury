@@ -48,6 +48,19 @@ class ReportSpec extends Specification {
     }
   }
 
+  "a report's rows" should {
+    val wide = small.copy(pages = small.pages.map(p =>
+      if (p.id == List) p.copy(viewers = p.viewers + Viewer.Root, phases = Phase.all.toSet) else p))
+    val text = Report.markdown(wide, "small", Fixtures.texts, Nil, Stats.of(wide, Fixtures.texts, Nil))
+    "say who sees a control and when only where that differs from what its page gives it" in {
+      text must contain("""| Round files | → "Round files" | filter |  |""")
+      text must contain("admin, root; takes the filter")
+    }
+    "say whom and which phases the links are listed for" in {
+      text must contain("are listed for admin, organizer while the round is matching, nofiles, unfinished, ready, open, stopped;")
+    }
+  }
+
   "the walker's page" should {
     "have the model in place of the template's mark" in {
       val page = Walker.page(small, Fixtures.texts, Nil, "x /*MODEL*/null y")

@@ -41,6 +41,9 @@ object Report {
         s", ${stats.controls} controls, ${open.size} findings" +
         (if (accepted.nonEmpty) s", ${accepted.size} accepted with a reason." else "."),
       "",
+      s"Links, Backs and reloads are listed for ${Viewer.all.filter(m.walkedBy).map(_.id).mkString(", ")} while the round is " +
+        s"${Phase.all.filter(m.walked).map(_.id).mkString(", ")}; a button for everyone it is offered to, in every phase.",
+      "",
       "## Diagrams",
       "",
       "A solid arrow is a link, a dotted one a button's success; ↗ opens a new tab. Back and Cancel are not drawn: " +
@@ -80,7 +83,7 @@ object Report {
       out ++= Seq(s"### ${title(p)} (`${p.id.id}`)", "", facts.mkString("; ") + ".", "",
         "| Control | Does | Carries | When |", "|---|---|---|---|")
       for (c <- p.controls if !c.shown.fromMenu)
-        out += s"| ${texts.of(c.label)} | ${does(p, c, titleOf)} | ${CarriesWords(carries(c))} | ${when(p, c)} |"
+        out += s"| ${texts.of(c.label)} | ${does(p, c, titleOf)} | ${CarriesWords(carries(c))} | ${when(m, p, c)} |"
       if (p.controls.exists(_.shown.fromMenu)) out += "| *the round menu* | → the round's other pages | filter | |"
       out += ""
     }
@@ -94,13 +97,19 @@ object Report {
     case _: Back   => Carries.All
   }
 
-  /** Who sees a control and when, where that differs from its page. */
-  private def when(p: Page, c: Control): String = {
-    val viewers = c.shown.viewers.getOrElse(p.viewers)
-    val phases  = c.shown.phases.getOrElse(p.phases)
-    val who     = if (viewers != p.viewers) Some(Viewer.all.filter(viewers).map(_.id).mkString(", ")) else None
+  /** Who sees a control and when, where that differs from what its page gives it: a button all of the page's
+    * viewers and phases, a link those of them the model walks.
+    */
+  private def when(m: FlowModel, p: Page, c: Control): String = {
+    val (pageViewers, pagePhases) = c match {
+      case _: Button => (p.viewers, p.phases)
+      case _         => (p.viewers intersect m.walkedBy, p.phases intersect m.walked)
+    }
+    val viewers = c.shown.viewers.getOrElse(pageViewers)
+    val phases  = c.shown.phases.getOrElse(pagePhases)
+    val who     = if (viewers != pageViewers) Some(Viewer.all.filter(viewers).map(_.id).mkString(", ")) else None
     val inPhases =
-      if (phases == p.phases) None
+      if (phases == pagePhases) None
       else if (phases == Phase.setup) Some("setup")
       else if (phases == Phase.givenOut) Some("given")
       else if (phases == Phase.all.toSet) Some("any")

@@ -34,6 +34,9 @@ class PhaseSpec extends Specification {
     "be the five who look at a round" in {
       Viewer.all.map(_.id) must_== Seq("admin", "root", "admin_juror", "organizer", "juror")
     }
+    "have the pilot's two among them" in {
+      Viewer.pilot must_== Set[Viewer](Viewer.Admin, Viewer.Organizer)
+    }
   }
 
   "a page" should {

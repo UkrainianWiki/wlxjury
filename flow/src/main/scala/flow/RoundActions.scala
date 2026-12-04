@@ -192,16 +192,20 @@ object RoundActions {
     }
   }
 
-  /** RoundConflicts' outcomes as RoundConflictsController.refusal says them: open, frozen, being set up; a change
-    * half applied.
+  /** RoundConflicts.gate, under the round's lock, in its order: being created (`distributing`) or a job on its key;
+    * a change half applied; frozen; open. RoundConflictsController.refusal has the words.
     */
   private val conflicts: Rule = acting { (phase, facts) =>
+    val JobActive = Refused("coi.remove.distributing")
+    def halfAppliedOr(otherwise: Availability) =
+      if (facts.busy) JobActive else facts.halfApplied.fold(otherwise)(Refused(_))
     phase match {
-      case Open                                => Refused("coi.action.open")
-      case HeldOpen | HeldStopped | LeftFrozen => Refused("coi.disqualify.frozen")
       case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
         Refused("coi.action.setup")
-      case Stopped => facts.halfApplied.fold[Availability](Offered)(Refused(_))
+      case HeldOpen | HeldStopped => JobActive
+      case LeftFrozen             => halfAppliedOr(Refused("coi.disqualify.frozen"))
+      case Open                   => halfAppliedOr(Refused("coi.action.open"))
+      case Stopped                => halfAppliedOr(Offered)
     }
   }
 
@@ -261,10 +265,11 @@ object RoundActions {
   val all: Seq[String] = rules.map(_._1)
 
   /** A model's buttons that are another action's on another page: its Stop on Disqualified files, "Preview again"
-    * on a preview. Every action is its own.
+    * on a preview, design D's Save of the texts and the rating on "Jurors and voting". Every action is its own.
     */
   val buttons: Map[String, String] =
-    all.map(a => a -> a).toMap ++ Map("coi-round-stop" -> "round-start-stop", "round-source-preview-again" -> "round-source-preview-submit")
+    all.map(a => a -> a).toMap ++ Map("coi-round-stop" -> "round-start-stop",
+      "round-source-preview-again" -> "round-source-preview-submit", "round-voting-save" -> "round-form-save")
 
   /** Buttons of the models that act on no round yet. */
   val withoutRound: Set[String] = Set("round-form-save-find")

@@ -31,7 +31,9 @@ One page per round, "Round N", with four tabs in the order of a round's setup, a
 - Beside Rounds and Round N, one more page: the preview of a file change (a job with its own lists), then Apply.
 
 Against today, by the model: 14 pages and 121 controls become 3 pages (7 views) and 48 controls, with the same 13
-actions (flow model plan §10.3).
+actions (flow model plan §10.3). (The pilot's count. With the two buttons of the phases it left out, "Find the
+matching files again" and root's "Abandon the change", both models have two more: 123 and 50 controls, 15 actions;
+`flow/src/test/resources/flow/compare.md` has the numbers as the module counts them now.)
 
 ## 2. Decisions carried in
 

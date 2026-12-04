@@ -56,6 +56,15 @@ class ModelSpec extends Specification {
         case l: Link if l.id == "menu-files" => l.shown.phases.get
       }.reduce(_ ++ _) must_== Phase.all.toSet
     }
+    "keep a link of a widened page within the viewers the model walks, and give a button all of its page's" in {
+      val wide = small.copy(pages = small.pages.map(p => p.copy(viewers = p.viewers + Viewer.Root)))
+      def links(m: FlowModel, id: PageId) = m.resolved.page(id).get.controls.collect { case l: Link => l.shown.viewers.get }.distinct
+      links(wide, List) must_== Seq(Set[Viewer](Viewer.Admin))
+      links(wide, Form) must_== Seq(Set[Viewer](Viewer.Admin)) // the menu's
+      wide.resolved.page(Form).get.controls.find(_.id == "save").get.shown.viewers must_== Some(Set[Viewer](Viewer.Admin, Viewer.Root))
+      links(wide.copy(walkedBy = Viewer.all.toSet), List) must_== Seq(Set[Viewer](Viewer.Admin, Viewer.Root))
+      links(wide.copy(walkedBy = Viewer.all.toSet), Form) must_== Seq(Set[Viewer](Viewer.Admin, Viewer.Root))
+    }
     "find a page by its id" in {
       resolved.page(List).map(_.name) must beSome("list")
       resolved.page(PageId("nowhere")) must beNone
