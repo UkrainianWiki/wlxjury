@@ -36,7 +36,8 @@ object RoundChanges {
     /** The rounds list's stop of a round held by a job of its own (F11): saved for the job's end. */
     val StopDuringJob = "stop_during_job"
     /** The round's jurors form, before its distribute: the jurors per file, the rating, and the texts for the jurors
-      * (directions, coordinator note, deadline; the setup steps plan D2).
+      * (directions, coordinator note, deadline; the setup steps plan D2). Its entry is now written at every Distribute,
+      * with the distribution ([[Distributed]]) as `extra`; older ones have none.
       */
     val Jurors = "jurors"
     /** "Distribute new files" on a cancelled creation: reinstated (`draft`). */
@@ -256,6 +257,19 @@ object RoundChanges {
     Seq((ToContestAdded, JsNull, JsNumber(added))) ++ ownList.map { case (from, copied) =>
       (ToContestOwnList, JsNull, Json.obj("from" -> from, "copied" -> copied))
     }
+
+  /** A [[Path.Jurors]] entry's key of the distribution its Distribute queued (`{"jurors": n, "perFile": n, "atSetup":
+    * bool}`), written whether or not a setting changed: entries of that path written before it have none, and read as
+    * before (`round_changed`).
+    */
+  val Distributed = "distributed"
+
+  /** A jurors form's distribution ([[Distributed]]), as `record`'s `extra`: the jurors the round's files go to, the
+    * jurors per file (0: every juror gets every file), and whether it is the round's first distribute (its setup), whose
+    * settings were first chosen on that form: they read as chosen, not changed ([[views.RoundChangeText]]).
+    */
+  def distributed(jurors: Int, perFile: Int, atSetup: Boolean): JsObject =
+    Json.obj(Distributed -> Json.obj("jurors" -> jurors, "perFile" -> perFile, "atSetup" -> atSetup))
 
   /** Writes the entry, if anything changed and an account did it: its id. A changed track label is
     * an entry of its own ([[ContestChangeJdbc.RoundTrackChanged]], with the same path), after the

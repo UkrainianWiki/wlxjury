@@ -89,20 +89,28 @@ object RoundChangeText {
       .fold(how)(n => messages("top.n.basis.threshold", n) + "; " + how)
   }
 
-  /** The entry's changed settings, known ones first in their order; a creation's without "from". */
+  /** The entry's changed settings, known ones first in their order; a creation's without "from". A jurors form's
+    * distribution ([[distribution]]) first says its jurors and jurors per file (the latter, if it changed, as its
+    * change); at the round's setup (its first distribute) its settings read as chosen, without "from", since the
+    * round's values before it were a new round's placeholders, never chosen (a yes/no rating, the default score rule).
+    */
   def items(c: ContestChange)(implicit messages: Messages): Seq[Item] = {
     val changed = (c.detail \ "changed").asOpt[JsObject].getOrElse(Json.obj())
+    val dist = distribution(c)
     val known = RoundChanges.Fields.filter(changed.keys.contains)
-    val order = known ++ changed.keys.toSeq.filterNot(RoundChanges.Fields.contains).sorted
+    // a distribution's jurors per file is said first, with its jurors
+    val order = (known ++ changed.keys.toSeq.filterNot(RoundChanges.Fields.contains).sorted)
+      .filterNot(f => dist.isDefined && f == PerFileField)
     val created = c.kind == db.scalikejdbc.ContestChangeJdbc.RoundCreated
+    val asChosen = created || dist.exists(d => (d \ "atSetup").asOpt[Boolean].contains(true))
     val basisJson = (c.detail \ RoundChanges.TopImagesBasis).asOpt[JsObject]
     val topBasis = basisJson.map(basis)
     // beside the setting the cut is kept in: its threshold, or its top N
     val basisField = if (basisJson.exists(b => (b \ "threshold").toOption.isDefined)) "prevMinAvgRate" else "topImages"
-    order.map { f =>
+    val settings = order.map { f =>
       val entry = changed \ f
       // a result (what a search added to the contest's files) has its value only
-      val from = Option.when(!created && !RoundChanges.ResultFields(f))(value(f, (entry \ "from").getOrElse(JsNull)))
+      val from = Option.when(!asChosen && !RoundChanges.ResultFields(f))(value(f, (entry \ "from").getOrElse(JsNull)))
       val to = value(f, (entry \ "to").getOrElse(JsNull))
       val item = Item(f, label(f), from.map(short), short(to), from, to, topBasis.filter(_ => f == basisField))
       // the same text shown for two different values (cut, or a list whose texts hold its commas): each
@@ -115,7 +123,38 @@ object RoundChangeText {
         item.copy(from = item.from.map(tagged("from", _)), to = tagged("to", item.to))
       }
     }
+    dist.fold(settings)(d => distributedItems(d, (changed \ PerFileField).asOpt[JsObject], asChosen) ++ settings)
   }
+
+  /** The jurors per file's setting (`round.distribution`). */
+  private val PerFileField = "distribution"
+
+  /** A jurors per file as a distribution's entry says it: "all" for 0 (every juror gets every file). */
+  private def perFile(v: JsValue)(implicit messages: Messages): String = v match {
+    case JsNumber(n) if n.signum == 0 => messages("round.change.per.file.all")
+    case other                        => value(PerFileField, other)
+  }
+
+  /** A distribution's jurors and its jurors per file: the latter as its change (`perFileChange`, "from → to" unless
+    * read `asChosen`), else as the distribution stored it.
+    */
+  private def distributedItems(d: JsObject, perFileChange: Option[JsObject], asChosen: Boolean)(implicit
+      messages: Messages): Seq[Item] = {
+    val jurors = value("jurors", (d \ "jurors").getOrElse(JsNull))
+    val (from, to) = perFileChange match {
+      case Some(change) => (Option.when(!asChosen)(perFile((change \ "from").getOrElse(JsNull))),
+        perFile((change \ "to").getOrElse(JsNull)))
+      case None => (None, perFile((d \ "perFile").getOrElse(JsNull)))
+    }
+    Seq(Item("jurors", label("jurors"), None, jurors, None, jurors), Item(PerFileField, label(PerFileField), from, to, from, to))
+  }
+
+  /** A jurors form's distribution ([[RoundChanges.Distributed]]), on its path only: the jurors form's entries written
+    * before it have none and read as they did, as a change of settings.
+    */
+  def distribution(c: ContestChange): Option[JsObject] =
+    (c.detail \ "path").asOpt[String].filter(_ == RoundChanges.Path.Jurors)
+      .flatMap(_ => (c.detail \ RoundChanges.Distributed).asOpt[JsObject])
 
   /** The round's number, as the entry stored it. */
   def number(c: ContestChange): String = (c.detail \ "number").asOpt[Long].fold("?")(_.toString)
@@ -139,12 +178,21 @@ object RoundChangeText {
     // what a search for the round's files added to the contest's files (V123): no setting changed by the account
     RoundChanges.Path.ToContest -> ("round.change.to.contest", "to_contest"))
 
+  /** A jurors form's distribution ([[distribution]]): its line's keys, as [[PathKeys]]'. */
+  private val DistributedKeys = ("round.change.distributed", "distributed")
+
+  /** The keys [[headKey]] and [[logKey]] read by an entry's path or its distribution, and the label of a distribution's
+    * jurors: each in the four messages files (`MessagesCompletenessSpec`).
+    */
+  val Keys: Seq[String] = (PathKeys.values.toSeq :+ DistributedKeys).flatMap { case (head, log) =>
+    Seq(head, "series.change." + log) } :+ "round.change.field.jurors"
+
   private def pathKeys(c: ContestChange): Option[(String, String)] =
-    (c.detail \ "path").asOpt[String].flatMap(PathKeys.get)
+    (c.detail \ "path").asOpt[String].flatMap(PathKeys.get).orElse(distribution(c).map(_ => DistributedKeys))
 
   /** The entry's line's message key (its round's number and who are its arguments): by its kind, but R4's source
     * edit, its Abandon and an apply that ended out of date, and R5's change of the jurors per file and its Abandon,
-    * by their path ([[PathKeys]]).
+    * by their path ([[PathKeys]]), and a jurors form's distribution by it ("distributed to its jurors").
     */
   def headKey(c: ContestChange): String = pathKeys(c).fold("round.change." + c.kind)(_._1)
 

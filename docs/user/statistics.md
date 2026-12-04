@@ -200,9 +200,15 @@ entries, and each shows the latest 20.
   defaults (the rating type always);
 - **Round 3 changed by** a name: a save of the round form, a start or stop on the rounds list
   (also one pressed while the tool was updating the round's files, applied once that was done),
-  the jurors per file and the rating settings on the round's jurors form, or a setup cancelled
-  with **Cancel** and started again with **Find the matching files again** (the entry shows the
-  state);
+  or a setup cancelled with **Cancel** and started again with **Find the matching files again**
+  (the entry shows the state). Older entries of the round's jurors form read this way too;
+- **Round 3 distributed to its jurors by** a name: **Distribute** on the round's jurors form, also
+  when no setting changed. The entry shows **Jurors**, how many jurors get the files, and
+  **Jurors per file**, "all" when every juror gets every file. It also lists the settings that
+  form changed: the rating, the file score, the worst mark, the criteria and the texts for the
+  jurors. The first time a round is given out, they read as chosen, for example "Rating type:
+  1-20 rating", not as a change from the Yes/No a new round starts with. Pressed again after a
+  distribution that failed or was cancelled, a changed setting shows "old → new";
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);
 - **Round 3: source and filters changed by** a name: a change applied with [Edit source and
@@ -224,7 +230,7 @@ entries, and each shows the latest 20.
 
 Each entry lists the settings that changed, as "setting: old → new", for example "File score:
 Average over the jurors who rated it → Total of the rates". A save that changes nothing adds no
-entry. The settings followed are:
+entry; **Distribute** always adds one. The settings followed are:
 
 - the name and the rating: the rating type, half stars, the criteria, the file score and the worst
   mark;

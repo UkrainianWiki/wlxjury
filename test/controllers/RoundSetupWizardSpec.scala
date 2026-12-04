@@ -293,6 +293,25 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "list Distribute in the round's changes once, by who pressed it, the rating chosen there read as chosen" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
+        val result = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
+          replaced(posted(form), "voteType" -> RatingChoice.Rated, "maxRate" -> "20"))
+        val code = status(result)
+        val jurorsEntries = entries(contest, held).filter(e => (e.detail \ "path").asOpt[String].contains(RoundChanges.Path.Jurors))
+        val lines = page(app, "admin@example.com", contest, s"/roundstat/${held.getId}")
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+        (flash(result).get("error") must beNone) and (code === SEE_OTHER) and
+          (roundDao.findById(held.getId).get.rates.id === 20) and
+          (jurorsEntries.map(_.actorId) === Seq(user("admin@example.com").getId)) and
+          (lines.headOption must beSome(s"Round ${held.number} distributed to its jurors by admin@example.com: Jurors: 2; " +
+            "Jurors per file: all; Rating type: 1-20 rating"))
+      }
+    }
+
     "refuse a text over the limit or a date out of range, shown as typed, saving and distributing nothing" in {
       testDbApp { app =>
         val contest = setUp()
