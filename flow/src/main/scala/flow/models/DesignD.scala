@@ -1,0 +1,119 @@
+package flow.models
+
+import flow._
+
+/** Design D of the round pages (docs/plans/2026-12-04-round-pages-d.md): one page per round with the tabs File
+  * rules, Matching files, Jurors and voting and Statistics, and one way of editing. A proposed model: nothing uses
+  * it but the reports and the rules.
+  *
+  * One control per line, as the reports and a review read them: the lines are long on purpose.
+  */
+object DesignD {
+
+  val Rounds = PageId("rounds")
+  val Add = PageId("add")
+  val Stat = PageId("stat")
+  val Files = PageId("files")
+  val Jurors = PageId("jurors")
+  val Info = PageId("info")
+  val Preview = PageId("preview")
+  val Catalogue = PageId("catalogue")
+  val Users = PageId("users")
+  val Authors = PageId("authors")
+  val ContestFiles = PageId("contestfiles")
+
+  val model: FlowModel = FlowModel(
+    title = "Variant D: one page per round, one form",
+    proposed = true,
+    commit = "4e8bc6da",
+    note = Some("the plan's section 10"),
+    entry = Map(Viewer.Admin -> Rounds, Viewer.Organizer -> Stat),
+    next = Map(Phase.Matching -> Files, Phase.NoFiles -> Files, Phase.Unfinished -> Info, Phase.Ready -> Jurors),
+    nextSkip = Set(Add),
+    menu = Some(RoundMenu(
+      items = Seq(
+        MenuItem(Info, Label("round.tab.rules", text = Some("File rules"))),
+        MenuItem(Files, Label("round.tab.files", text = Some("Matching files"))),
+        MenuItem(Jurors, Label("round.tab.jurors", text = Some("Jurors and voting"))),
+        MenuItem(Stat, Label("statistics"))
+      ),
+      buttons = Seq(
+        Button("round-start-stop", Label("rounds.action.start"), "RoundController.setRound", Landing.Origin, Landing.Origin, becomes = Some(Becomes.Toggle), shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.given)))
+      )
+    )),
+    pages = Seq(
+      // Rounds
+      Page(Rounds, "rounds", "RoundController.rounds", takesFilter = true, inTopMenu = true, viewers = Set[Viewer](Viewer.Admin), controls = Seq(
+        Link("add-round", Label("add.round"), Add, Carries.Filter),
+        Link("round-link", Label("round.links.round", generic = true), Stat, Carries.Filter, shown = Shown(when = Some("the round's name"))),
+        Link("round-jurors-link", Label("round.tab.jurors", text = Some("Jurors and voting")), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.given))),
+        Link("round-source-link", Label("round.tab.rules", text = Some("File rules")), Info, Carries.Filter, shown = Shown(phases = Some(Phase.given))),
+        Link("round-start-check-files", Label("round.tab.files", text = Some("Matching files")), Files, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Matching, Phase.NoFiles)))),
+        Link("round-start-settings", Label("round.tab.rules", text = Some("File rules")), Info, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Unfinished)))),
+        Link("round-start-jurors", Label("round.next.jurors", text = Some("Next: jurors and voting")), Jurors, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
+        Button("round-start-stop", Label("rounds.action.start"), "RoundController.setRound", Landing.On(Rounds), Landing.On(Rounds), carries = Carries.Filter, becomes = Some(Becomes.Toggle), shown = Shown(phases = Some(Phase.given))),
+        Link("flash-coi-round", Label("round.tab.files", text = Some("Matching files: disqualified")), Files, Carries.Filter, variant = Some("the Disqualified tab"), shown = Shown(when = Some("after a save that disqualified files"))),
+        Button("round-release-freeze", Label("round.freeze.release"), "RoundJurorsController.releaseFreeze", Landing.On(Rounds), Landing.On(Rounds), carries = Carries.Filter, shown = Shown(when = Some("root, a round left frozen")))
+      )),
+      // Add
+      Page(Add, "add.round", "RoundController.editRound", partOf = Some("round"), takesFilter = true, takesOrigin = true, defaultBack = Some(Rounds), viewers = Set[Viewer](Viewer.Admin), controls = Seq(
+        Button("round-form-save-find", Label("round.form.save.find"), "RoundController.saveRound", Landing.On(Files), Landing.On(Add), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Matching))),
+        Back("round-form-cancel", Label("cancel", generic = true))
+      )),
+      // Stat
+      Page(Stat, "statistics", "RoundController.roundStat", partOf = Some("round"), takesFilter = true, inTopMenu = true, viewers = Set[Viewer](Viewer.Admin, Viewer.Organizer), controls = Seq(
+        Button("round-juror-pause", Label("juror.pause.resume"), "RoundController.setRoundUser", Landing.On(Stat), Landing.On(Stat), carries = Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.given), when = Some("beside a juror's votes: the one change repeated here"))),
+        Stay("round-links", Label("round.links.round", generic = true), get = Some("RoundController.roundStat"), shown = Shown(when = Some("the rounds it was created from, and those created from it: their statistics"))),
+        Link("round-authors-link", Label("authors.round.link"), Authors, Carries.Filter),
+        Link("round-deleted-files", Label("round.stat.deleted", text = Some("the count of files deleted on Commons"), generic = true), ContestFiles, shown = Shown(when = Some("files deleted on Commons")))
+      )),
+      // Files
+      Page(Files, "round.tab.files", "RoundReviewController.review", title = Some("Matching files"), backText = Some("Back to Matching files"), partOf = Some("round"), takesFilter = true, viewers = Set[Viewer](Viewer.Admin, Viewer.Organizer), controls = Seq(
+        Link("round-review-next", Label("round.next.jurors", text = Some("Next: jurors and voting")), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Ready)), accept = Some("the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3"))),
+        Link("round-review-source-change", Label("round.review.source.change.view"), Preview, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.given), when = Some("its source or filters were changed, or a change previewed"))),
+        Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines)"), generic = true), get = Some("RoundReviewController.review")),
+        Button("coi-disqualify", Label("coi.disqualify"), "RoundConflictsController.disqualify", Landing.On(Files), Landing.On(Files), carries = Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Matching, Phase.NoFiles, Phase.Unfinished, Phase.Ready, Phase.Stopped)), when = Some("on the Disqualified tab"))),
+        Button("coi-requalify", Label("coi.requalify"), "RoundConflictsController.requalify", Landing.On(Files), Landing.On(Files), carries = Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), when = Some("on the Disqualified tab")))
+      )),
+      // Jurors
+      Page(Jurors, "round.tab.jurors", "RoundReviewController.jurors", title = Some("Jurors and voting"), partOf = Some("round"), also = Seq("round.setup.step.3", "round.next.jurors"), takesFilter = true, viewers = Set[Viewer](Viewer.Admin), phases = Set[Phase](Phase.Ready, Phase.Open, Phase.Stopped), controls = Seq(
+        Button("round-jurors-form", Label("round.review.distribute"), "RoundReviewController.distribute", Landing.On(Stat), Landing.On(Jurors), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Open)), shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
+        Link("round-jurors-invite", Label("round.review.jurors.invite"), Users, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("the contest has no jurors"))),
+        Link("criteria-catalogue", Label("criteria.catalogue"), Catalogue, newTab = true, shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
+        Button("round-voting-save", Label("save", generic = true), "RoundController.saveRound", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, shown = Shown(phases = Some(Phase.given), when = Some("the section of the rating, the directions, the coordinator note and the deadline"))),
+        Button("round-juror-pause", Label("juror.pause.resume"), "RoundController.setRoundUser", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, shown = Shown(phases = Some(Phase.given))),
+        Stay("round-juror-add-choose", Label("round.juror.add", generic = true), shown = Shown(phases = Some(Phase.given), when = Some("Add juror…, or a paused juror's Resume and give a fair share…: its preview opens in place"))),
+        Button("round-juror-add-form", Label("round.juror.add.confirm"), "RoundJurorsController.add", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, after = Some("round-juror-add-choose"), says = Some("Each juror's share changed. Check the directions and the deadline below."), shown = Shown(phases = Some(Phase.given))),
+        Stay("round-juror-reassign-choose", Label("round.juror.reassign", generic = true), shown = Shown(phases = Some(Set[Phase](Phase.Open)), when = Some("a juror with unrated files: its preview opens in place"))),
+        Button("round-juror-reassign-form", Label("round.juror.reassign.confirm"), "RoundJurorsController.reassign", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, after = Some("round-juror-reassign-choose"), says = Some("Each juror's share changed. Check the directions and the deadline below."), shown = Shown(phases = Some(Set[Phase](Phase.Open)))),
+        Stay("round-quorum-choose", Label("round.quorum.change", generic = true), shown = Shown(phases = Some(Phase.given), when = Some("beside the jurors per file: its preview opens in place"))),
+        Button("round-quorum-form", Label("round.quorum.confirm"), "RoundQuorumController.change", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, after = Some("round-quorum-choose"), says = Some("Each juror's share changed. Check the directions and the deadline below."), shown = Shown(phases = Some(Phase.given)))
+      )),
+      // Info
+      Page(Info, "round.tab.rules", "RoundInfoController.page", title = Some("File rules"), backText = Some("Back to File rules"), partOf = Some("round"), takesFilter = true, viewers = Set[Viewer](Viewer.Admin, Viewer.Organizer), controls = Seq(
+        Button("round-form-reapply", Label("round.form.reapply"), "RoundController.saveRound", Landing.On(Files), Landing.On(Info), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Matching)), shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.setup))),
+        Button("round-form-save", Label("save", generic = true), "RoundController.saveRound", Landing.On(Info), Landing.On(Info), carries = Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.given), when = Some("the section of the name, track and conflicts of interest"))),
+        Button("round-source-preview-submit", Label("round.source.preview.submit"), "RoundSourcePreviewController.preview", Landing.On(Preview), Landing.On(Info), carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.given), when = Some("the source and filters section"))),
+        Link("round-info-files-dq-link", Label("round.info.files.dq", text = Some("N disqualified"), generic = true), Files, Carries.Filter, shown = Shown(when = Some("disqualified files"))),
+        Button("round-cache-start", Label("local.image.cache", generic = true), "ImageController.startRoundImageCache", Landing.On(Info), Landing.On(Info), carries = Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.given))),
+        Link("criteria-catalogue", Label("criteria.catalogue"), Catalogue, newTab = true, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.given))),
+        Stay("round-info-rounds", Label("round.links.round", generic = true), get = Some("RoundInfoController.page"), shown = Shown(when = Some("its previous rounds, on their File rules")))
+      )),
+      // Preview
+      Page(Preview, "round.source.preview.title", "RoundSourcePreviewController.page", also = Seq("round.review.source.change.view"), takesFilter = true, takesOrigin = true, defaultBack = Some(Info), viewers = Set[Viewer](Viewer.Admin, Viewer.Organizer), phases = Phase.given, controls = Seq(
+        Back("round-source-preview-back-link", Label("back", generic = true)),
+        Button("round-source-preview-again", Label("round.source.preview.again"), "RoundSourcePreviewController.preview", Landing.On(Preview), Landing.On(Preview), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), when = Some("the preview is out of date"))),
+        Button("round-source-apply-submit", Label("round.source.apply.submit"), "RoundSourcePreviewController.applyChange", Landing.On(Preview), Landing.On(Preview), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)))),
+        Stay("round-source-preview-tab", Label("round.source.preview.tab", text = Some("its tabs (added, removed, conflicts, a proposed list's lines)"), generic = true), get = Some("RoundSourcePreviewController.page"))
+      )),
+      // Catalogue
+      Page(Catalogue, "criteria.catalogue", "CriteriaController.list", external = true, reference = true),
+      // Users
+      Page(Users, "users", "UserController.users", external = true),
+      // Authors
+      Page(Authors, "authors.round.link", "AuthorsController.list", external = true),
+      // ContestFiles
+      Page(ContestFiles, "contest.files", "GalleryController.contestFiles", external = true)
+    )
+  )
+}

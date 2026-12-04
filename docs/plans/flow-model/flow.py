@@ -742,8 +742,170 @@ def cmd_render(args):
     print(f"wrote {walker.relative_to(ROOT)}")
 
 
+# ----------------------------------------------------------------------------------------------- to the Scala module
+
+def cmd_findings(args):
+    """One line per finding, sorted: rule, page id, the accepted reason or -, text, joined by tabs. The Scala
+    module's tests expect these lines (docs/plans/2026-12-04-flow-module.md, task 3)."""
+    m = model_arg(args)
+    findings, accepted = findings_of(m)
+    for line in sorted("\t".join([f["rule"], f["screen"], f.get("accepted") or "-", f["text"]])
+                       for f in findings + accepted):
+        print(line)
+
+
+SCALA_NAMES = {"addjuror": "AddJuror", "srcedit": "SourceEdit", "contestfiles": "ContestFiles"}
+CARRIES = {"": "Carries.Nothing", "filter": "Carries.Filter", "origin+filter": "Carries.OriginAndFilter",
+           "pass+filter": "Carries.PassAndFilter", "all": "Carries.All"}
+
+
+def cmd_emit_scala(args):
+    """The model as a Scala object of the flow module's types, as it is written (no defaults filled in): used once,
+    to move the pilot's models into the module."""
+    m = model_arg(args)
+    raw = m.raw
+    name = lambda sid: SCALA_NAMES.get(sid, sid[:1].upper() + sid[1:])
+    q = lambda text: json.dumps(text, ensure_ascii=False)
+    phase = lambda st: "Phase." + {"matching": "Matching", "nofiles": "NoFiles", "unfinished": "Unfinished",
+                                   "ready": "Ready", "open": "Open", "stopped": "Stopped"}[st]
+    viewer = lambda r: "Viewer." + r[:1].upper() + r[1:]
+
+    def phases(states):
+        if states in ("setup", "given"):
+            return "Phase." + states
+        if states == "any":
+            return "Phase.all.toSet"
+        return "Set[Phase](" + ", ".join(phase(st) for st in m.expand(states)) + ")"
+
+    def label(key, text=None, generic=False):
+        return "Label(" + ", ".join([q(key)] + (["text = Some(" + q(text) + ")"] if text else []) +
+                                    (["generic = true"] if generic else [])) + ")"
+
+    def shown(c):
+        parts = []
+        if "roles" in c:
+            parts.append("viewers = Some(Set[Viewer](" + ", ".join(viewer(r) for r in c["roles"]) + "))")
+        if "states" in c:
+            parts.append("phases = Some(" + phases(c["states"]) + ")")
+        for key, field in (("if", "when"), ("view", "view"), ("accept", "accept")):
+            if key in c:
+                parts.append(field + " = Some(" + q(c[key]) + ")")
+        return ["shown = Shown(" + ", ".join(parts) + ")"] if parts else []
+
+    def landing(target):
+        return "Landing.Origin" if target == "origin" else "Landing.On(" + name(target) + ")"
+
+    def control(c):
+        lab = label(c["label"], c.get("text"), c.get("generic"))
+        if "to" in c:
+            parts = [q(c["id"]), lab, name(c["to"])]
+            if c.get("carries"):
+                parts.append(CARRIES[c["carries"]])
+            elif c.get("tab") == "new" or "variant" in c:
+                pass
+            if c.get("tab") == "new":
+                parts.append("newTab = true")
+            if "variant" in c:
+                parts.append("variant = Some(" + q(c["variant"]) + ")")
+            return "Link(" + ", ".join(parts + shown(c)) + ")"
+        if "post" in c:
+            parts = [q(c["id"]), lab, q(c["post"]), landing(c["ok"]), landing(c["refused"])]
+            if c.get("carries"):
+                parts.append("carries = " + CARRIES[c["carries"]])
+            if "becomes" in c:
+                parts.append("becomes = Some(" + ("Becomes.Toggle" if c["becomes"] == "toggle"
+                                                   else "Becomes.To(" + phase(c["becomes"]) + ")") + ")")
+            for key in ("after", "says"):
+                if key in c:
+                    parts.append(key + " = Some(" + q(c[key]) + ")")
+            return "Button(" + ", ".join(parts + shown(c)) + ")"
+        if c.get("back"):
+            return "Back(" + ", ".join([q(c["id"]), lab] + shown(c)) + ")"
+        parts = [q(c["id"]), lab]
+        if "get" in c:
+            parts.append("get = Some(" + q(c["get"]) + ")")
+        if "carries" in c:
+            parts.append("carries = " + CARRIES[c["carries"]])
+        return "Stay(" + ", ".join(parts + shown(c)) + ")"
+
+    out = ["package flow.models", "", "import flow._", "", "object " + (args[args.index("--object") + 1] if "--object" in args else "Model") + " {", ""]
+    out += ["  val {} = PageId({})".format(name(sid), q(sid)) for sid in raw["screen"]]
+    out += ["", "  val model: FlowModel = FlowModel(",
+            "    title = {},".format(q(raw["meta"]["title"])),
+            "    proposed = {},".format("true" if m.proposed else "false"),
+            "    commit = {},".format(q(raw["meta"]["commit"]))]
+    if raw["meta"].get("note"):
+        out.append("    note = Some({}),".format(q(raw["meta"]["note"])))
+    out.append("    entry = Map(" + ", ".join("{} -> {}".format(viewer(r), name(sid)) for r, sid in raw["entry"].items()) + "),")
+    nxt = {k: v for k, v in raw["next"].items() if k != "skip"}
+    out.append("    next = Map(" + ", ".join("{} -> {}".format(phase(st), name(sid)) for st, sid in nxt.items()) + "),")
+    if raw["next"].get("skip"):
+        out.append("    nextSkip = Set(" + ", ".join(name(sid) for sid in raw["next"]["skip"]) + "),")
+    if raw.get("ignore", {}).get("routes"):
+        out.append("    ignoreRoutes = Set(\n      " + ",\n      ".join(q(r) for r in raw["ignore"]["routes"]) + "\n    ),")
+    if raw.get("unmodelled"):
+        out.append("    unmodelled = Seq(")
+        for u in raw["unmodelled"]:
+            out.append("      Unmodelled({}, Seq({}), {}),".format(q(u["view"]), ", ".join(q(r) for r in u["routes"]), q(u["why"])))
+        out[-1] = out[-1].rstrip(",")
+        out.append("    ),")
+    menu = raw.get("menu")
+    if menu:
+        out.append("    menu = Some(RoundMenu(")
+        out.append("      items = Seq(")
+        for i in menu["items"]:
+            parts = [name(i["to"]), label(i["label"], i.get("text"))]
+            if "setup_label" in i:
+                parts.append("setupLabel = Some(" + label(i["setup_label"]) + ")")
+            if "carries" in i:
+                parts.append("carries = Some(" + CARRIES[i["carries"]] + ")")
+            out.append("        MenuItem(" + ", ".join(parts) + "),")
+        out[-1] = out[-1].rstrip(",")
+        out.append("      )" + ("," if menu.get("buttons") else ""))
+        if menu.get("buttons"):
+            out.append("      buttons = Seq(")
+            for b in menu["buttons"]:
+                out.append("        " + control(dict(b, ok="origin", refused="origin")) + ",")
+            out[-1] = out[-1].rstrip(",")
+            out.append("      )")
+        out.append("    )),")
+    out.append("    pages = Seq(")
+    for sid, sc in raw["screen"].items():
+        parts = [name(sid), q(sc["name"]), q(sc["route"])]
+        for key, field in (("title", "title"), ("back_key", "backKey"), ("back_text", "backText"), ("page", "partOf")):
+            if key in sc:
+                parts.append(field + " = Some(" + q(sc[key]) + ")")
+        if sc.get("also"):
+            parts.append("also = Seq(" + ", ".join(q(a) for a in sc["also"]) + ")")
+        if sc.get("views"):
+            parts.append("views = Seq(" + ", ".join(q(v) for v in sc["views"]) + ")")
+        for key, field in (("filter", "takesFilter"), ("origin", "takesOrigin"), ("nav", "inTopMenu"),
+                           ("external", "external"), ("reference", "reference")):
+            if sc.get(key):
+                parts.append(field + " = true")
+        if "default_back" in sc:
+            parts.append("defaultBack = Some(" + name(sc["default_back"]) + ")")
+        if "default_back_organizer" in sc:
+            parts.append("defaultBackFor = Map(Viewer.Organizer -> " + name(sc["default_back_organizer"]) + ")")
+        if "roles" in sc:
+            parts.append("viewers = Set[Viewer](" + ", ".join(viewer(r) for r in sc["roles"]) + ")")
+        if "states" in sc and sc["states"] != "any":
+            parts.append("phases = " + phases(sc["states"]))
+        if sc.get("controls"):
+            out.append("      Page(" + ", ".join(parts) + ", controls = Seq(")
+            out += ["        " + control(c) + "," for c in sc["controls"]]
+            out[-1] = out[-1].rstrip(",")
+            out.append("      )),")
+        else:
+            out.append("      Page(" + ", ".join(parts) + "),")
+    out[-1] = out[-1].rstrip(",")
+    out += ["    )", "  )", "}"]
+    print("\n".join(out))
+
+
 if __name__ == "__main__":
-    commands = {"extract": cmd_extract, "check": cmd_check, "render": cmd_render, "compare": cmd_compare}
+    commands = {"extract": cmd_extract, "check": cmd_check, "render": cmd_render, "compare": cmd_compare,
+                "findings": cmd_findings, "emit-scala": cmd_emit_scala}
     if len(sys.argv) < 2 or sys.argv[1] not in commands:
         sys.exit(__doc__)
     sys.exit(commands[sys.argv[1]](sys.argv[2:]) or 0)
