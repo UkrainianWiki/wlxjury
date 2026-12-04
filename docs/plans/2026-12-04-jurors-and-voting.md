@@ -3,9 +3,9 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** being built, part 1 first (2026-12-04). The maintainer saw the plan and its four questions with their
-recommendations and said to continue; none was changed, so the plan is built as written, and "Questions for the
-maintainer" stays open for a later change of mind.
+**Status:** part 1 built (2026-12-04, "As built: part 1" below), in review; parts 2 and 3 not started. The
+maintainer saw the plan and its four questions with their recommendations and said to continue; none was changed,
+so the plan is built as written, and "Questions for the maintainer" stays open for a later change of mind.
 
 **Goal:** One page, "Jurors and voting", holds a round's jury for its whole life: the jurors and every change of
 them, the jurors per file, the files each juror gets, the rating, and what the jurors are told. Statistics becomes a
@@ -303,6 +303,103 @@ later round takes its files.
 - [ ] `docs/user/round-jurors.md` (`a-rating-type`), `round-create.md`, `rounds.md`: "until a juror votes"; the
   locked texts of #286 that this rule replaces; the rating lock plan's status; a changelog fragment; the roadmap.
   One fresh review of the branch, then its fixes.
+
+---
+
+## As built: part 1
+
+- **The page** (`RoundReviewController.jurors`, `controllers.RoundJurorsPage`, `app/views/round/jurors/`): before
+  the round is given out, what the jurors form showed before (the job, the state, step 3's form while the round is
+  ready); once it is given out (open, stopped, held by a job, frozen), six sections under their own headings:
+  Jurors, Jurors per file, Files for each juror, Rating, Directions and coordinator note, Deadline. A job of the
+  round's own that holds it is said above them. The texts and the deadline are one form with one Save
+  (`POST /admin/rounds/{id}/jurors/texts`, `RoundReviewController.saveTexts`: the round's contest checked without
+  switching the session, the save under the round's lock, logged in the round's change log).
+- **The links** (task 3): the Rounds row's fourth icon button for a round given out; "Next: jurors and voting" on
+  the Rounds row, the setup line and the review page's next step of a round waiting for its jurors (the jurors
+  form's own submit keeps "Distribute to jurors"); "Jurors and voting" on Statistics once the round is given out;
+  the round form's line in the texts' place; Round info's Edit of the texts and of the jurors and its "Change…".
+  The round form of a round given out lost its Jurors panel (with `GET /roundstat/{id}/table`, its lazy load and
+  its message) and its texts; a stale or crafted round form's posted texts are dropped before the form is bound.
+- **Help and guide** (task 4): a help icon on every section heading of the page, two new topics
+  (`jurors-and-voting`, `files-for-each-juror`, both in `docs/user/round-jurors.md`); the guide, the stories A-32
+  and A-40, the UI practices (§3.7: a rebuilt page asks `RoundActions` through one helper) and the testing practices
+  (§4.6) follow the page.
+
+**Decided while building.**
+
+- The model's rows changed with their templates: task 1 added only the module's action and design D's row, and the
+  live model's rows came with the page (task 2) and with the links (task 3), since two specs hold the live model to
+  the templates and the suite had to pass after every task.
+- The texts' save is an action of its own, `round-texts-save`, not the round form's save under another name. It is
+  offered to those who administer the round in the six phases of a round given out and hidden before (while the
+  round is ready, Distribute saves the texts, with no button of their own). Design D's `round-voting-save` is
+  `round-texts-save` in those phases; `RoundActions` has 17 actions.
+- In part 1 the page's Jurors and Jurors per file are the statistics' table with its actions row, shown with this
+  page as their way back (`RoundOrigin.Jurors`, which Pause/Resume's return uses too). The jury's changes open their
+  own pages and come back here. No new table was built, since part 2 replaces those links by sections.
+- The rating is shown read only (with the lock's reason, and an Edit to the round form's field where something can
+  still change), and the round form keeps its rating fields: the rating's POST is part 3's. Only the Jurors panel
+  and the texts left the round form.
+- No guard for unsaved text was made: the round form's draft script is tied to that form and its server key. Text
+  typed in the directions is lost if another button of the page is pressed first; the guide says to save first.
+- Statistics links the page only once the round is given out. While it is ready, the setup line's "Next: jurors and
+  voting" already links it, and a second link would be the model's D1.
+- Organizers no longer get "Change…" beside the jurors per file on Round info: it leads to this page, which is for
+  those who administer the round (the plan's question 1, taken as recommended). It comes back with step 3's "who
+  may open which tab" if wanted.
+- The Rounds row's link is an icon button named "Jurors and voting of round X", like its three neighbours; the name
+  contains the page's name, so N1 holds.
+- The stories are updated as text in `docs/testing/stories.md`. Design D's plan §9 (item 9) wanted the stories this
+  step touches as paths in the model; the module has no notion of a path yet, so a story the pages no longer allow
+  is not caught by the model until paths exist.
+
+**The task reviews.** Task 1 and task 2 were reviewed clean. Before task 3's review, two of its own concerns were
+fixed: Statistics' link in `ready` (above) and a stale round form's texts (they were validated and could refuse
+the form; now they are dropped). Its review found no critical or important issue and three gaps in the tests, fixed
+in one round: the jurors form's submit label is asserted in `ready`, `nofiles` and `unfinished`; the round form's
+line is asserted absent for a new round, one being set up and one being created; the texts' save checks the change
+log's old and new values and the statistics' entry.
+
+**The model's findings.** Today's pages had 52 findings before; they have 49. Gone: the round form's O1
+(Pause/Resume shown while a job holds the round), its D1 (two "Change…" links to the jurors per file, the panel's
+and the form's) and the jurors page's N3 ("Distribute to jurors" both a link and a button). None came. On the way,
+task 2 added five N1 ("Distribute to jurors" opening a page named "Jurors and voting", on Rounds, Round info,
+Statistics, Round files and Disqualified files) and one R1 (no link to the page once the round is given out); task
+3's links removed them, and its first version's D1 on Statistics (two links to the page in `ready`) went with the
+fix above.
+
+**Not done in part 1.**
+
+- No warning about unsaved text on the page (above).
+- The rating is read only; its editing moves to the page in part 3.
+- An organizer's "Change…" on Round info is gone (above).
+- Round info no longer says why a juror can't be added (a legacy round with no list of jurors, for one); the page
+  shows the round's state, and "Add juror…" is simply absent there.
+- On a held round, "Add juror…" and "Change…" are absent from the page with no reason in their place; only
+  Pause/Resume and the texts' Save go through the `RoundActions` helper. Part 2's sections can show the reasons.
+- The screenshots: `docs-screenshots.spec.js` makes the shots of the page; the set is made again on CI.
+
+**Smaller points left open.**
+
+- Tests: the stopped round's save asserts its message loosely (`contain("saved")`); no example that the texts' POST
+  for an unknown round answers 404; the page's spec doesn't check the texts' length and date limits (the same
+  partial is checked on the jurors form); the browser test `organizer.spec.js` no longer checks that the pause
+  button posts its own form; `ActionsMatrixSpec` has a comment line of about 200 characters.
+- Code: a third copy of the `Details` constructor (the page, the review controller, the round form); `saveTexts`
+  reads the messages twice and, on its error path, the facts and the phase twice; `RoundFormErrors`' `Texts` and
+  `Shown.givenOut` can no longer be reached (the texts are dropped before binding), and `Texts` repeats
+  `EditRound.DetailFields`; `rounds.scala.html` writes `!round.distributing` where the other places use
+  `RoundEditState.givenOut`; the live model's Jurors page lists `round.next.jurors` in `also`, which N1 does not
+  need; the page reuses `roundStatTable` and `round/statActions`, which call DAOs while rendering, so the "templates
+  run no queries" debt grows by one page.
+- Words: `round.texts.refused` says the texts are "saved with Distribute" also for a creation that failed, was
+  cancelled or did not finish; Russian "роздан" for "раздан" there; the English `round.form.texts.elsewhere` ends
+  "…are on Jurors and voting." where the other languages say "on the page «…»"; French "Les consignes pour les
+  jurés" where the labels say "Consignes aux jurés".
+- Elsewhere: `docs/performance/data/large-view-timing/scripts/scenarios.json` still has the removed table fragment
+  as a scenario; a page opened before the deploy that posts Pause with `from=form` lands on the round form without
+  its warning, which the form no longer shows.
 
 ---
 

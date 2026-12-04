@@ -191,11 +191,13 @@ mixes it in and loops over `flow.Phase.all` rather than building its own rounds 
 are not: a job there is a row, never run). `RoundActionsParitySpec` compares `RoundActions`' answer, for the
 actions whose decision is a function of the application, in every phase and for each account, with that function;
 `RoundActionsPagesSpec` opens today's pages for a round of every phase and holds the model's button rows to what
-they show (a submit that is disabled with its reason beside it counts as not shown). Four buttons' rows it does
-not open, and they are read from their templates (the conflicts page's two forms, a preview's two, the round
-form's Pause/Resume, root's Abandon). Both specs fail if they compared nothing: an action offered in no case, a
-button found on no page, an account that opens no page it may. A page rebuilt on `RoundActions` gets its rows
-checked the same way, and then has no O1 finding.
+they show (a submit that is disabled with its reason beside it counts as not shown). Some buttons' rows it does
+not open, and they are read from their templates (the conflicts page's two forms, a preview's two, root's
+Abandon). Both specs fail if they compared nothing: an action offered in no case, a button found on no page, an
+account that opens no page it may. A page rebuilt on `RoundActions` gets its rows checked the same way, and then
+has no O1 finding. A rebuilt page's own spec loops over the phases too: `RoundJurorsPageSpec` opens "Jurors and
+voting" for a round of every phase from `RoundPhaseFixtures`, as its admin and root, checks which sections and
+buttons each phase shows and the reason in a refused button's place, and posts its save as every account.
 
 ## 5. Wikimedia, live and high-load tests
 
