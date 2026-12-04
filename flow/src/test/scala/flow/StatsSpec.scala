@@ -34,7 +34,7 @@ class StatsSpec extends Specification {
 
   "a round menu" should {
     "have its links counted once among the links, and its button once among the buttons" in {
-      (d.links, d.buttons, d.actions) must_== ((20, 21, 15))
+      (d.links, d.buttons, d.actions) must_== ((20, 21, 16))
       val menu = small.menu.get
       val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
       val all  = Stats.of(small, Fixtures.texts, Nil)

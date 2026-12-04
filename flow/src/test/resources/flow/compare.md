@@ -5,7 +5,7 @@
 | Controls (a round menu's counted once) | 123 | 50 |
 | of them links | 87 | 20 |
 | of them buttons | 20 | 21 |
-| Different actions behind the buttons | 15 | 15 |
+| Different actions behind the buttons | 15 | 16 |
 | Pages with a Back to the page that opened them | 8 | 2 |
 | Links that must carry the way back | 45 | 4 |
 | Most controls an admin sees on one page | 19 (Edit round N) | 12 (Jurors and voting) |

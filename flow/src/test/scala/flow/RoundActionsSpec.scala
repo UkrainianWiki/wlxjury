@@ -35,10 +35,28 @@ class RoundActionsSpec extends Specification {
       (for (p <- Phase.all; v <- watching; a <- RoundActions.all) yield of(a, p, v)).distinct must_== Seq(Hidden)
     }
     "know a model's other buttons of an action" in {
-      RoundActions.buttons("round-voting-save") must_== "round-form-save"
+      RoundActions.buttons.contains("round-voting-save") must beFalse
       RoundActions.buttons("coi-round-stop") must_== "round-start-stop"
       RoundActions.buttons("round-source-preview-again") must_== "round-source-preview-submit"
       RoundActions.all.forall(a => RoundActions.buttons(a) == a) must beTrue
+    }
+  }
+
+  "saving the round's texts (the directions, the coordinator note and the deadline: saved in any state of a round given out)" should {
+    val texts   = "round-texts-save"
+    val saving  = Phase.givenOut ++ Phase.held
+    val others  = Phase.all.filterNot(saving)
+    val changed = RoundFacts(busy = true, ownVotesOnly = true, contestRetired = true)
+    "be offered to those who administer the round in the six phases of a round given out" in {
+      saving.size must_== 6
+      (for (v <- acting; f <- Seq(RoundFacts(), changed)) yield in(texts, saving, v, f)).flatten.distinct must_== Seq(Offered)
+    }
+    "be hidden in every other phase: a round held in review saves them with its Distribute form" in {
+      others.size must_== 8
+      (for (v <- acting; f <- Seq(RoundFacts(), changed)) yield in(texts, others, v, f)).flatten.distinct must_== Seq(Hidden)
+    }
+    "be hidden from an organizer and a juror in every phase" in {
+      (for (v <- watching; f <- Seq(RoundFacts(), changed)) yield in(texts, Phase.all, v, f)).flatten.distinct must_== Seq(Hidden)
     }
   }
 
