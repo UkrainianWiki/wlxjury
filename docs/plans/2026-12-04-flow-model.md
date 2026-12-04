@@ -89,8 +89,9 @@ Today, by the pilot (static, both directions):
 
 - **V1:** every `routes.Controller.method` a round template uses is a control of the model in that template, and
   every control of the model is found in its template. A link added to a template without a line in the model fails,
-  and so does a line whose link was removed. Data endpoints and what the pilot leaves out are listed in the model
-  with a reason (`[ignore]`, `[[unmodelled]]`).
+  and so does a line whose link was removed. It compares by presence, a template and a route at a time, not by
+  count: of two links of one template to the same route, one removed is not seen. Data endpoints and what the
+  pilot leaves out are listed in the model with a reason (`[ignore]`, `[[unmodelled]]`).
 - **V2:** a new tab, and what a link carries, where the URL is written in the `href` itself.
 - Tried by changing the model: a control dropped, a new tab added and a filter removed were each reported.
 
