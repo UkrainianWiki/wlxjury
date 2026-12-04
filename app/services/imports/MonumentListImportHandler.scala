@@ -202,6 +202,12 @@ object MonumentListImportHandler {
   def dedupeKey(contest: Contest): String =
     s"$Kind:${contest.listsHost.getOrElse("")}:${contest.listTemplate.getOrElse("")}"
 
+  /** The dedupe key of the import of the contest's monument lists ([[MonumentListImportHandler.newJob]]'s),
+    * if it has lists: also another contest's import of the same lists holds it.
+    */
+  def dedupeKeyOf(contest: ContestJury): Option[String] =
+    listsOf(contest).map(lists => dedupeKey(listContest(lists, contest.year)))
+
   val DefaultPageSize = 20
 
   /** The ids the contests use: region, district, number. */

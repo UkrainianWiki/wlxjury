@@ -53,14 +53,18 @@ object HealthFixtures {
       CategoryLinkJdbc.addCountries(byCountry.flatMap { case (country, ids) => ids.map(_ -> (prefix + country)) })
     }
 
-  /** A done (or `status`) import job of the contest from `source`, with its state's counts. */
+  /** A done (or `status`) import job of the contest from `source`, with its state's counts; with the
+    * contest's dedupe key, as [[ImageImportHandler.newJob]] gives every import: a queued or running one
+    * holds the contest's imports.
+    */
   def importJob(contest: ContestJury, source: String, state: ImportState, status: String = JobStatus.Done,
       createdBy: Option[Long] = None, error: Option[String] = None, daysAgo: Int = 0,
       at: Option[java.time.Instant] = None): Long =
     DB.localTx { implicit s =>
       val params = ImportParams(contest.getId, ImageImportHandler.Mode.Import, source, contest.categoryId)
       val id = JobJdbc.insert(NewJob(ImageImportHandler.Kind, contest.id, Some(ImageImportHandler.SubjectType), contest.id,
-        params = Json.toJsObject(params), createdBy = createdBy), None)
+        dedupeKey = Some(ImageImportHandler.dedupeKey(contest.getId)), params = Json.toJsObject(params),
+        createdBy = createdBy), None)
       JobJdbc.update(id, status, Json.toJsObject(state), Progress(), error)
       if (daysAgo > 0) sql"UPDATE job SET created_at = NOW(3) - INTERVAL $daysAgo DAY WHERE id = $id".update()
       at.foreach(t => sql"UPDATE job SET created_at = ${java.sql.Timestamp.from(t)} WHERE id = $id".update())

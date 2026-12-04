@@ -12,9 +12,31 @@ Deploy dates come from production's migration history, as described at the end.
 
 ## Unreleased (on master, not yet deployed)
 
-Merged after the 26.12.1 build, for the release after it.
+Merged after the 26.12.2 build, for the release after it: its lines are the fragments in `changes/unreleased/` until the release folds them in.
 
 ## Deployed releases
+
+### 26.12.2 (2026-12-04)
+
+Built from master `a7c05df2` on `release/26.12.2`: what was merged after the 26.12.1 build. No database migration.
+
+**Features**
+
+- Help links: a help icon on every setting and page of the admins' and organizers' pages, each opening the guide's paragraph about exactly that setting (#298).
+- Round statistics: **Add juror…** and the jurors per file are at the top, beside **Round info** and **Edit round**, not under the jurors table (#302).
+- The "thumbnail urls" links and their lists are gone: thumbnails come through the tool's image proxy, so nothing needs them (#303).
+- Round form: a running round's jurors per file read as text with a **Change…** button, not a locked list with a note (#305).
+
+**Fixes**
+
+- A help icon stays on the line of its label's last word, never alone on the next line (#298).
+- Older rounds without previous rounds or a category show "Source: all contest files" instead of "not recorded", and their forms preselect it (#300).
+- Round form: the file source and the Filters card's "Edit source and filters…" line up with the fields below (#306).
+- Round form: the file score's help and its French option say "assigned jurors", as the option does (#307).
+- Help texts on the round form and other pages: clearer wording (#308).
+- Round form: the "Media type" filter in sentence case, as the other labels (#311).
+- Round statistics: organizers see the jurors per file without **Change…**, which only admins can use; the page's help icon is in the top bar after the page's name, not beside the jurors per file (#316).
+- Round statistics: the help icon's tooltip in the top bar stays inside the window (#318).
 
 ### 26.12.1 (2026-12-02)
 
