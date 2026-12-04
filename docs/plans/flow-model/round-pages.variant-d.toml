@@ -3,14 +3,15 @@
 # format is round-pages.variant-a.toml's.
 #
 # Against variant C:
-# - No read page and no "Edit" click: the Settings tab is the round form. Each of its sections has its fields open
+# - No read page and no "Edit" click: the round form is the page, on two tabs. Each of its sections has its fields open
 #   where the round's state allows a change, and shown with the reason where it does not. Round info as a page of
 #   its own goes; an organizer sees the same tab with nothing to change.
 # - A section's button says what it does in the round's state: Save; "Save and find matching files" or "Re-apply
 #   filters" before distribution; "Preview the change" for the source and filters of a round given out.
 # - A new round is the same tab before the round exists: setup step 1.
-# - One place per setting for the round's whole life, split as the setup steps split them: the Settings tab has what
-#   decides the round's files (name, track, source, filters, upload dates, conflicts of interest); the Jurors tab
+# - One place per setting for the round's whole life, split as the setup steps split them: the "Source and filters" tab
+#   has what decides the round's files (source, filters, upload dates, conflicts of interest), under the round's
+#   name and track ("Settings" would read as all of a round's settings: the maintainer, 2026-12-04); the Jurors tab
 #   has what is about the jurors and their voting (the jurors, the jurors per file, the rating, and the directions,
 #   coordinator note and deadline: the maintainer, 2026-12-04, "directions and deadline is also about people").
 
@@ -54,7 +55,7 @@ items = [
   { to = "stat", label = "statistics" },
   { to = "files", label = "round.review", setup_label = "round.setup.step.2" },
   { to = "jurors", label = "jurors", setup_label = "round.setup.step.3" },
-  { to = "info", label = "round.tab.settings", text = "Settings", setup_label = "round.setup.step.1" },
+  { to = "info", label = "round.tab.source", text = "Source and filters", setup_label = "round.setup.step.1" },
 ]
 buttons = [
   { id = "round-start-stop", label = "rounds.action.start", post = "RoundController.setRound", roles = ["admin"], states = "given", becomes = "toggle" },
@@ -75,7 +76,7 @@ controls = [
   { id = "round-jurors-link", label = "jurors", text = "Jurors of round N", to = "jurors", carries = "filter", states = "given" },
   { id = "round-source-link", label = "round.source.edit.link", to = "info", carries = "filter", states = "given", variant = "the source and filters section" },
   { id = "round-start-check-files", label = "round.next.files", to = "files", carries = "filter", states = ["matching", "nofiles"] },
-  { id = "round-start-settings", label = "round.tab.settings", text = "Settings: change them", to = "info", carries = "filter", states = ["unfinished"] },
+  { id = "round-start-settings", label = "round.tab.source", text = "Source and filters: change them", to = "info", carries = "filter", states = ["unfinished"] },
   { id = "round-start-jurors", label = "round.next.jurors", text = "Next: jurors", to = "jurors", carries = "filter", states = ["ready"] },
   { id = "round-start-stop", label = "rounds.action.start", post = "RoundController.setRound", ok = "rounds", refused = "rounds", carries = "filter", states = "given", becomes = "toggle" },
   { id = "flash-coi-round", label = "round.review", text = "Round files: disqualified", to = "files", carries = "filter", variant = "the Disqualified tab", if = "after a save that disqualified files" },
@@ -156,13 +157,13 @@ controls = [
   { id = "round-quorum-form", says = "Each juror's share changed. Check the directions and the deadline below.", after = "round-quorum-choose", label = "round.quorum.confirm", post = "RoundQuorumController.change", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },
 ]
 
-# ------------------------------------------------------------------------------------------------ Round N: the Settings tab (the round form)
+# ------------------------------------------------------------------------------------------------ Round N: the Source and filters tab
 
 [screen.info]
-title = "Settings"
-name = "round.tab.settings"
+title = "Source and filters"
+name = "round.tab.source"
 also = ["round.setup.step.1", "round.source.edit.link"]
-back_text = "Back to Settings"
+back_text = "Back to Source and filters"
 route = "RoundInfoController.page"
 page = "round"
 filter = true
@@ -175,7 +176,7 @@ controls = [
   { id = "round-info-files-dq-link", label = "round.info.files.dq", text = "N disqualified", generic = true, to = "files", carries = "filter", if = "disqualified files" },
   { id = "round-cache-start", label = "local.image.cache", generic = true, post = "ImageController.startRoundImageCache", ok = "info", refused = "info", carries = "filter", roles = ["admin"], states = "given" },
   { id = "criteria-catalogue", label = "criteria.catalogue", to = "catalogue", tab = "new", carries = "", roles = ["admin"], states = "given" },
-  { id = "round-info-rounds", label = "round.links.round", generic = true, self = true, get = "RoundInfoController.page", if = "its previous rounds, on their Settings" },
+  { id = "round-info-rounds", label = "round.links.round", generic = true, self = true, get = "RoundInfoController.page", if = "its previous rounds, on their Source and filters" },
 ]
 
 # ------------------------------------------------------------------------------------------------ the preview of a file change

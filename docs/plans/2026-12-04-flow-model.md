@@ -254,8 +254,9 @@ step bar is part of it).
   beside Rounds and Round N.
 - **D: C with one way of editing** ([model](flow-model/round-pages.variant-d.toml), [report](flow-model/round-pages.variant-d.md)).
   The maintainer's idea (2026-12-04): the same editing when a round is created and when it is changed, each section
-  open for editing where the round's state allows it, with no read page and no "Edit" click. The Settings tab is the
-  round form; Round info as a page of its own goes, and an organizer sees the same tab with nothing to change. A
+  open for editing where the round's state allows it, with no read page and no "Edit" click. The round form is the
+  page, on two tabs ("Source and filters" and Jurors); Round info as a page of its own goes, and an organizer sees
+  the same tabs with nothing to change. A
   section's button says what it does in the round's state: Save; "Save and find matching files" or "Re-apply
   filters" before distribution; "Preview the change" for the source and filters of a round given out.
 
@@ -318,8 +319,8 @@ What each design changes beyond links, to be checked before it is chosen:
   goes as a page; what it shows moves into the form's sections.
 - D: one way of editing also asks for one place per setting. Today the texts for the jurors and the rating are on
   setup step 3 (the jurors form) before distribution and on the round form after it (the setup steps plan, D1). In
-  the model they stay on the Jurors tab for the round's whole life, split as the setup steps split them: Settings
-  has what decides the round's files, Jurors what is about the jurors and their voting (the maintainer, 2026-12-04:
+  the model they stay on the Jurors tab for the round's whole life, split as the setup steps split them: the first
+  tab has what decides the round's files, Jurors what is about the jurors and their voting (the maintainer, 2026-12-04:
   the directions and the deadline are about people too). The Jurors tab is then the longest page: the jury and its
   changes, the rating, the texts (12 controls for an admin of an open round, as in C).
 - D: a tab with sections of different buttons (Save here, "Preview the change" there) needs each section's button
@@ -332,13 +333,19 @@ What each design changes beyond links, to be checked before it is chosen:
    of editing does not need C's tabs: it can be B's merged page too (the form, with no read mode).
 10. **The Jurors page's name,** now that it holds the jury, the rating and what the jurors are told: "Jurors", or
     "Jurors and voting"? (Where these settings live is decided, §10.2.)
-    A gap this shows on today's jurors form: it has the matching files' count, the jurors, the jurors per file and
-    the deadline, but not the number they give, the files each juror gets. A line with it (files × jurors per file ÷
-    jurors, updated as the two are chosen) above the deadline is a small change of its own, in any design.
-8. **The round menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form?
-9. **The Rounds page's row** would have five links for a round given out in A (Round info, Statistics, Edit round N,
-   Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The
-   maintainer's idea (2026-12-04): all of them in one popup menu per round. It would be the round menu itself, the
-   same names in the same order, shown as a popup on the Rounds row and as a row of links on the round's pages. Open:
-   whether the round's name stays a direct link (to which page), since a popup alone adds a click to every task.
+11. **The first tab's name in D.** Not "Settings", which reads as all of a round's settings (the maintainer,
+    2026-12-04). The model says **"Source and filters"**: the words the tool already uses for this content ("Edit
+    source and filters…", "File source", "Filters"), and clear beside "Round files", the list they give. Open: (a)
+    that name; (b) "Which files", setup step 1's name, kept for the round's whole life; and whether setup step 1 is
+    then renamed to match, one name before and after distribution. The round's name and track are the tab's first
+    short section either way.
 
+**A gap seen on the way,** on today's jurors form: it has the matching files' count, the jurors, the jurors per file
+and the deadline, but not the number they give, the files each juror gets. A line with it (files × jurors per file ÷
+jurors, updated as the two are chosen) above the deadline is a small change of its own, in any design. 8. **The round
+menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form? 9. **The Rounds page's
+row** would have five links for a round given out in A (Round info, Statistics, Edit round N, Jurors, Edit source and
+filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The maintainer's idea (2026-12-04):
+all of them in one popup menu per round. It would be the round menu itself, the same names in the same order, shown as
+a popup on the Rounds row and as a row of links on the round's pages. Open: whether the round's name stays a direct
+link (to which page), since a popup alone adds a click to every task.

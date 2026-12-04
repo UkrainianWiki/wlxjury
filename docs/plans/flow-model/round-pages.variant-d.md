@@ -15,7 +15,7 @@ flowchart LR
   rounds -->|"Add round"| add
   rounds -->|"Round N"| stat
   rounds -->|"Check the files / Round files: disqualified"| files
-  rounds -->|"Settings: change them"| info
+  rounds -->|"Source and filters: change them"| info
   rounds -->|"Next: jurors"| jurors
   add -.->|"Save and find matching files"| files
   stat -->|"Check the files"| files
@@ -41,7 +41,7 @@ flowchart LR
   catalogue(["Criteria catalogue"])
   contestfiles(["Contest files"])
   files["Round files"]
-  info["Settings"]
+  info["Source and filters"]
   jurors["Jurors"]
   rounds["Rounds"]
   stat["Statistics"]
@@ -60,16 +60,16 @@ flowchart LR
   add -.->|"Save and find matching files"| files
   stat -->|"Round files"| files
   stat -->|"Jurors"| jurors
-  stat -->|"Settings"| info
+  stat -->|"Source and filters"| info
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
   files -->|"Statistics"| stat
   files -->|"Jurors"| jurors
-  files -->|"Settings"| info
+  files -->|"Source and filters"| info
   files -->|"View the preview"| preview
   jurors -->|"Statistics"| stat
   jurors -->|"Round files"| files
-  jurors -->|"Settings"| info
+  jurors -->|"Source and filters"| info
   info -->|"Statistics"| stat
   info -->|"Round files / N disqualified"| files
   info -->|"Jurors"| jurors
@@ -80,7 +80,7 @@ flowchart LR
   catalogue(["Criteria catalogue"])
   contestfiles(["Contest files"])
   files["Round files"]
-  info["Settings"]
+  info["Source and filters"]
   jurors["Jurors"]
   preview["Preview of a file change<br/>↩ Back to the page that opened it"]
   rounds["Rounds"]
@@ -92,18 +92,18 @@ flowchart LR
 ```mermaid
 flowchart LR
   stat -->|"Round files / Check the files"| files
-  stat -->|"Settings / Which files"| info
+  stat -->|"Source and filters / Which files"| info
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
   files -->|"Statistics"| stat
-  files -->|"Settings / Which files"| info
+  files -->|"Source and filters / Which files"| info
   files -->|"View the preview"| preview
   info -->|"Statistics"| stat
   info -->|"Round files / Check the files / N disqualified"| files
   authors(["Authors of this round"])
   contestfiles(["Contest files"])
   files["Round files"]
-  info["Settings"]
+  info["Source and filters"]
   preview["Preview of a file change<br/>↩ Back to the page that opened it"]
   stat["Statistics"]
 ```
@@ -145,7 +145,7 @@ The same links on each of these pages, to the others (in brackets, a link's word
 - Statistics
 - Round files (Check the files)
 - Jurors (Jurors)
-- Settings (Which files)
+- Source and filters (Which files)
 - the button Start round N
 
 ## Pages
@@ -159,9 +159,9 @@ admin; takes the filter.
 | Add round | → "Add round" | filter |  |
 | Round N | → "Statistics" | filter | the round's name |
 | Jurors of round N | → "Jurors" | filter | given |
-| Edit source and filters… | → "Settings" | filter | given |
+| Edit source and filters… | → "Source and filters" | filter | given |
 | Check the files | → "Round files" | filter | matching, nofiles |
-| Settings: change them | → "Settings" | filter | unfinished |
+| Source and filters: change them | → "Source and filters" | filter | unfinished |
 | Next: jurors | → "Jurors" | filter | ready |
 | Start round N | button: done → "Rounds" | filter | given |
 | Round files: disqualified | → "Round files" | filter | after a save that disqualified files |
@@ -220,28 +220,28 @@ admin; takes the filter.
 | Change to N | button: done → "Jurors"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
 | *the round menu* | → the round's other pages | filter | |
 
-### Settings (`info`)
+### Source and filters (`info`)
 
 admin, organizer; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Re-apply filters | button: done → "Round files" | filter | admin; setup |
-| Save | button: done → "Settings" | filter | admin; given; the section of the name, track and conflicts of interest |
+| Save | button: done → "Source and filters" | filter | admin; given; the section of the name, track and conflicts of interest |
 | Preview the change | button: done → "Preview of a file change" | this page as the way back, filter | admin; given; the source and filters section |
 | N disqualified | → "Round files" | filter | disqualified files |
-| Local image cache | button: done → "Settings" | filter | admin; given |
+| Local image cache | button: done → "Source and filters" | filter | admin; given |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | admin; given |
-| Round N | this page again |  | its previous rounds, on their Settings |
+| Round N | this page again |  | its previous rounds, on their Source and filters |
 | *the round menu* | → the round's other pages | filter | |
 
 ### Preview of a file change (`preview`)
 
-admin, organizer; takes the filter; Back to the page that opened it, else "Settings".
+admin, organizer; takes the filter; Back to the page that opened it, else "Source and filters".
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Back to … (the page that opened this one) | ↩ the page that opened it (else "Settings") |  |  |
+| Back to … (the page that opened this one) | ↩ the page that opened it (else "Source and filters") |  |  |
 | Preview again | button: done → "Preview of a file change" | the origin it was opened with, filter | admin; the preview is out of date |
 | Apply the change | button: done → "Preview of a file change" | the origin it was opened with, filter | admin |
 | its tabs (added, removed, conflicts, a proposed list's lines) | this page again |  |  |
