@@ -12,6 +12,8 @@ list), the round can take them. Open the round form: the box **Distribute new fi
 and **Count new files** shows how many files the round would take. Tick the box and press
 **Save** to give these files to the round's jurors, by the same filters as before.
 
+<img src="images/admin-round-new-files.png" alt="The box Distribute new files and, under it, Count new files pressed, with its count, 0" width="877">
+
 For a round whose source is a [Commons category](round-files.md#a-commons-category), the tool
 reads the category's files from Commons again each time (a new reading). **Distribute new
 files**, and **Find the matching files again** on the Rounds page, both save a new reading and
@@ -91,6 +93,9 @@ offered, the **Filters** section says why.
 
    Older files of the round, from before the tool recorded how a file was added, are judged like
    any other and marked "older entry".
+
+   <img src="images/admin-source-preview.png" alt="A preview's counts, the files in the round when previewed and after the change, with the voted files kept or disqualified, and its settings before and after: Minimum resolution — and 3" width="1280">
+
 3. **Apply.** <a id="a-apply-source"></a>Under the counts, **Apply this change** repeats what the
    change does, with the number of cast votes of the voted files that no longer match. It warns
    about:
@@ -108,6 +113,8 @@ offered, the **Filters** section says why.
    - <a id="a-apply-reason"></a>**Reason for the change** (required, at most 255 characters): kept
      with the change in the round's change log, with your name, and shown there as "Reason: …"
      ([Changes to a round](statistics.md#o-round-changes)).
+
+   <img src="images/admin-source-apply.png" alt="Apply this change: the counts of files added, leaving, voted and unchanged, the warning about the cast votes, the choice for the voted files that no longer match, Reason for the change and the button Apply the change" width="1270">
 
    Pressing **Apply the change** then starts a job:
    - The round is paused for its jurors while the job runs. When the job ends, the round is open

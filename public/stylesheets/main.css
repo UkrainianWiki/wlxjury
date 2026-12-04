@@ -665,6 +665,17 @@ div.thumb_small.wlx-thumb-failed img {
 .help-link::after { content: attr(data-tooltip); content: attr(data-tooltip) / ""; display: none; position: absolute; z-index: 10; inset-block-start: 100%; inset-inline-start: 0; width: 16rem; padding: .35rem .5rem; border-radius: .25rem; background: var(--bs-body-color); color: var(--bs-body-bg); font-size: .875rem; font-weight: normal; white-space: normal; }
 .help-link:hover::after, .help-link:focus-visible::after { display: block; }
 .navbar .help-link::after { inset-inline-start: auto; inset-inline-end: 0; }
+/* the round statistics' page help, right after the page's name at the bar's start (navbar, #nav-page-help): its
+   tooltip opens toward the page's end, not past the window's start edge as the bar's end-side help does. A static
+   rule: anchor positioning, which would flip it by itself, is newer than the browser floor (UI practices §6.1a) */
+.navbar #nav-page-help .help-link::after { inset-inline-start: 0; inset-inline-end: auto; }
+/* on a phone (below 576 px) the bar clips sideways (overflow-x above) and the icon may sit far enough along it that a
+   16 rem tooltip opening from it runs past the window's end: there the tooltip hangs below the whole bar, as wide as
+   the bar less a margin each side (the link not positioned, so the bar, positioned by Bootstrap or sticky, holds it) */
+@media (max-width: 575.98px) {
+    .navbar #nav-page-help .help-link { position: static; }
+    .navbar #nav-page-help .help-link::after { inset-inline: .5rem; width: auto; }
+}
 /* A field label followed by its help link (bs/fieldGroup, the top-N and file-list fields): inline, so a long label's last line and the icon share a
    line; Bootstrap's reboot makes labels inline-block, whose box filled the column and pushed the icon down */
 .wlx-label-with-help { display: inline; }

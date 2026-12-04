@@ -12,6 +12,8 @@ and stars on the left. First come three buttons: the grid of squares (**Back to 
 upward arrow (**Previous image**) and the downward arrow (**Next image**). Pointing at a button
 shows its name. Then come the vote buttons or stars.
 
+<img src="images/juror-large-view-yes-no.png" alt="The large view of a yes/no round: Back to gallery, Previous image and Next image, the select and reject buttons with select pressed, the vote time, File details and Next files beside the photo" width="820">
+
 Click the image to open the file's page on Commons in a new tab. Videos play in the large view.
 
 The left column also has **File details**: the full resolution with a link to the original
@@ -25,6 +27,8 @@ column ends with a **Directions** button, as in the gallery's top bar (see [The 
 deadline](juror-gallery.md#j-round-directions)). It opens a window with them; while it is open, the
 keys don't vote or move, and Esc closes the window, not the large view. A dot on the button means
 the directions are new to you, or changed since you last opened them.
+
+<img src="images/juror-large-view-directions.png" alt="The row of buttons of the large view, ending with Directions and its dot" width="200">
 
 <a id="j-monument-page"></a>
 ## The monument's page
@@ -52,11 +56,7 @@ small box with the monument's id and **Gallery N**, without a link to a monument
 shows the id alone when this file is your only one of the monument, or when your gallery already
 shows only this monument.
 
-<img src="images/juror-large-view-yes-no.png" alt="The large view of a yes/no round" width="820">
-
-<img src="images/juror-large-view-rated.png" alt="The large view of a rated round" width="820">
-
-<img src="images/juror-large-view-worst-mark.png" alt="The large view of a file with the worst mark: the worst-mark button and the eraser under the stars" width="820">
+<img src="images/juror-large-view-monument.png" alt="File details of a file whose monument isn't in the tool's lists: the box with its id and Gallery 9, and Full resolution" width="213">
 
 <a id="j-vote-large-view"></a>
 ## Voting in the large view
@@ -74,10 +74,14 @@ In a rated round, click the stars. The number above them shows the file's rate, 
 has none. While you point at a star, it shows the rate a click gives. The circled cross removes
 your rating.
 
+<img src="images/juror-large-view-rated.png" alt="The large view's controls in a rated round: the rate 8 above the stars, the circled cross, and the vote time" width="203">
+
 In a round with the worst mark, the stars have no circled cross. Under them are two buttons: the
 button with the X icon (**Worst mark**) gives the file the worst mark, and the eraser (**Clear
 the vote**), shown once the file has a vote, removes it. Above the stars, a file you gave the
 worst mark shows the X icon instead of a number.
+
+<img src="images/juror-large-view-worst-mark.png" alt="The controls of a file with the worst mark: the X icon above the empty stars, the pressed Worst mark button and the eraser under them" width="221">
 
 After you vote, the large view moves on to the next file, so you can go through your files one
 after another, even after you undo a vote. At the end of the list it goes to the file before
@@ -93,7 +97,7 @@ to go back to that file.
 In a round with criteria, the large view lists the criteria, each with its own stars and
 number. Click the stars of each criterion.
 
-<img src="images/juror-large-view-criteria.png" alt="The large view of a round with criteria: each criterion's name, number and stars" width="820">
+<img src="images/juror-large-view-criteria.png" alt="The large view of a round with criteria: each criterion's name, number and stars" width="207">
 
 The view stays on the file while you rate its criteria. Go to the next file yourself with the
 buttons or the Down key.

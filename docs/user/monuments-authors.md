@@ -109,6 +109,8 @@ table's columns have their own sort, not the statistics page's. A round's list c
 files in that round. Once the round has votes, it also counts them per author, over all its
 jurors.
 
+<img src="images/organizer-authors-list.png" alt="A round's authors list: the round tabs, the line with the numbers of authors and files, the help on the columns, and the first three authors with their files, approved, rejected by all, not voted yet and approval rate" width="1240">
+
 In a yes/no round, each file counts once, so the three columns add up to the author's files, each
 with its share of them:
 

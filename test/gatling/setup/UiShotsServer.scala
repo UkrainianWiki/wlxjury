@@ -488,8 +488,10 @@ object UiShotsServer {
     }
     // the round tabs grouped by track (round-tabs.spec.js): a contest of its own whose rounds are
     // on tracks, as WLM Ukraine's: Quality and Quantity first rounds, a second Quality round, the
-    // merge of both (Main) and a special nomination's round; its tabs' ids (round, track)
-    val tracksContest: Option[(Long, Seq[Long])] = Option.when(f.docsPhotos.isEmpty) {
+    // merge of both (Main) and a special nomination's round; its tabs' ids (round, track). In docs
+    // mode too (F8 of docs/plans/2026-11-30-release-26-11-18-docs.md): the guides' round tabs, Track
+    // menu, chips and authors list
+    val tracksContest: Option[(Long, Seq[Long])] = Some {
       import db.scalikejdbc.Round
       val name = "Round tracks"
       val contest = db.scalikejdbc.ContestJuryJdbc.findAll().find(c => c.name == name && c.year == 2019).getOrElse {
@@ -534,6 +536,14 @@ object UiShotsServer {
       }
       (round.getId, firstPage(jurorId, round.getId))
     }
+    // F1 (docs plan §3.3): the docs criteria round's directions for jurors, coordinator note and deadline, for the
+    // guides' round details (statistics, galleries, the large view's side column); the yes/no and rated rounds
+    // stay as the other shots show them
+    docsCriteria.foreach { case (roundId, _) =>
+      db.scalikejdbc.Round.setDetails(roundId,
+        Some("Rate how well each photo meets each criterion.\nUse the whole scale: 1 is weak, 5 is excellent."),
+        Some("Shortlist for the national jury."), Some(java.time.LocalDate.of(2026, 12, 15)))
+    }
     // in one transaction: as autocommitted statements (a commit per row) it took about 2.5 minutes
     val filled = DB.localTx { tx => CommonsFileUrl.fillMissing()(tx) }
     println(s"[ui-shots] set the Commons url of $filled images")
@@ -567,6 +577,7 @@ object UiShotsServer {
       }
       println(s"[images] $resized files take their docs photo's aspect ratio")
     }
+    val docs = docsStates(f, jurorId)
     // the stub's mode, which docs-screenshots.spec.js checks: "docs", "stub", or "commons" (none)
     val images = if (f.docsPhotos.isDefined) "docs" else sys.props.get("ui.images").filter(_ == "stub").getOrElse("commons")
 
@@ -595,6 +606,7 @@ object UiShotsServer {
          |  "tracksContest": ${tracksContest.fold("null") { case (c, rs) => s"""{"contestId": $c, "roundIds": [${rs.mkString(", ")}]}""" }},
          |  "oneCriterion": $oneCriterion,
          |  "docsCriteria": ${docsCriteria.fold("null") { case (r, p) => s"""{"roundId": $r, "pageId": $p}""" }},
+         |  "docs": ${docs.getOrElse("null")},
          |  "closedRoundJurors": [${closedRoundJurors.mkString(", ")}],
          |  "aloneRound": ${aloneRound.fold("null") { case (r, j) => s"""{"roundId": $r, "jurorId": $j}""" }},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},
@@ -611,6 +623,120 @@ object UiShotsServer {
     readyFile.delete()
     println("[ui-shots] stopping")
   }
+
+  /** The guides' screenshots' own states (docs mode only, docs/plans/2026-11-30-release-26-11-18-docs.md §3.3), in
+    * this run's container only, as JSON for `server.json`'s `docs` (None outside docs mode):
+    *  - F2: the contest's upload period (September of its year, Europe/Kyiv), every file's first upload inside it
+    *    and checked (so no fill asks Commons), and a round set up to step 2 ("Regional selection": all contest
+    *    files, the contest's upload dates, a deadline), its files found by its fill job, no juror;
+    *  - F3: a file-list round whose list version is stored with each line status (eligible, not eligible, not found,
+    *    a duplicate), as a fill would leave it: no lookup, so no network;
+    *  - F6: a round paused for its jurors ("Paused", the juror above one of its jurors): frozen open, its round key
+    *    held by a `round_rebalance` job row that no scheduler claims (its lease renewed ten years ahead);
+    *  - F7: a few comments by two jurors on two of the juror's yes/no files past the first page of the gallery
+    *    (the top of the galleries' shots shows none of them), for the comments report and the Comments menu.
+    *  - F4: the yes/no round's files as its filters' fill adds them ('fill'), not as the fixture's votes left them
+    *    ('manual', which a change of the round's files keeps as exceptions), so that the spec's preview of a change
+    *    (F4, F5: made by the spec, not applied) takes some of them out.
+    * F1 and F8 above.
+    */
+  private def docsStates(f: GatlingTestFixture.type, jurorId: Long)(implicit session: DBSession): Option[String] =
+    f.docsPhotos.map { _ =>
+      import db.scalikejdbc.{ContestJuryJdbc, Round, RoundUser, User, VoteJdbc}
+      import org.intracer.wmua.UploadWindow
+      val contestId = f.contestId
+      val year = ContestJuryJdbc.findById(contestId).map(_.year).getOrElse(2026)
+      val zone = java.time.ZoneId.of(UploadWindow.DefaultZone)
+      val (first, last) = (java.time.LocalDate.of(year, 9, 1), java.time.LocalDate.of(year, 9, 30))
+      val organizerId = f.organizer._1
+      def nextNumber = Round.findByContest(contestId).map(_.number).maxOption.getOrElse(0L) + 1
+      def named(name: String) = Round.findByContest(contestId).find(_.name.contains(name))
+
+      // F2: the contest's upload period, every file uploaded inside it, and a round at step 2
+      ContestJuryJdbc.setUploadPeriod(contestId, Some(first), Some(last), zone.getId)
+      val inside = first.plusDays(9).atStartOfDay(zone).toInstant.toEpochMilli
+      sql"UPDATE images SET first_upload_ms = $inside, first_upload_checked = TRUE WHERE first_upload_ms IS NULL".update()
+      val setUp = named("Regional selection").getOrElse {
+        val rounds = f.application.injector.instanceOf[services.RoundService]
+        val round = rounds.submit(Round(None, nextNumber, Some("Regional selection"), contestId, active = true,
+            uploadWindow = Some(UploadWindow.of(UploadWindow.Contest, first, last, zone))),
+          Nil, createdBy = Some(organizerId), review = true, explicitSource = Some("all")).round
+        Round.setDetails(round.getId, None, None, Some(java.time.LocalDate.of(year, 12, 1)))
+        round
+      }
+
+      // F4: the yes/no round's files as a fill adds them, so that a preview's filter takes some out
+      sql"""UPDATE round_image SET added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Fill}
+            WHERE round_id = ${f.roundBinaryId} AND added_how = ${db.scalikejdbc.RoundImageJdbc.AddedHow.Manual}""".update()
+
+      // F3: a file-list round, its version's lines with each status
+      val listRound = named("File list").getOrElse(Round.create(Round(None, nextNumber, Some("File list"), contestId,
+        active = false)))
+      val sourceId = sql"SELECT MAX(id) FROM round_source WHERE round_id = ${listRound.getId} AND mode = 'list'"
+        .map(_.longOpt(1)).single().flatten.getOrElse {
+          val files = sql"SELECT page_id, title FROM images ORDER BY page_id LIMIT 4 OFFSET 40"
+            .map(r => (r.long(1), r.string(2))).list()
+          val lines = (files.map(_._2) :+ "File:Not on Commons 2026.jpg" :+ files.head._2).mkString("\n")
+          DB.localTx { tx =>
+            Round.lock(Seq(listRound.getId))(tx)
+            val id = services.distribution.RoundSourceSnapshot.write(listRound.getId, contestId, organizerId, "list",
+              Some(lines))(tx)
+            // the lookup's outcome: the files found (the last of them not eligible), the made-up name not found;
+            // the repeated line stays a duplicate, as saving made it. Each found file's information as Commons gave
+            // it (checked_info), here the shared row's
+            val known = db.scalikejdbc.ImageJdbc.findByPageIds(files.map(_._1))(tx)
+            files.zipWithIndex.foreach { case ((pageId, title), i) =>
+              sql"""UPDATE round_source_input SET outcome = 'found', page_id = $pageId
+                    WHERE source_id = $id AND line_number = ${i + 1}""".update.apply()(tx)
+              val disposition = if (i == files.size - 1) "ineligible" else "eligible"
+              val info = known.get(pageId).map(im => play.api.libs.json.Json.stringify(
+                play.api.libs.json.Json.toJson(im)(services.distribution.RoundSourceSnapshot.imageFormat)))
+              sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition)
+                    VALUES ($id, $pageId, $title, $info, $disposition)""".update.apply()(tx)
+            }
+            sql"""UPDATE round_source_input SET outcome = 'missing'
+                  WHERE source_id = $id AND line_number = ${files.size + 1}""".update.apply()(tx)
+            id
+          }
+        }
+
+      // F6: a round paused for its jurors, the juror among them
+      val paused = named("Paused").getOrElse {
+        val r = Round.create(Round(None, nextNumber, Some("Paused"), contestId, active = true))
+        // the job a round is paused by: a juror being added (round_rebalance's params name them)
+        val added = f.jurorsIn(Some(f.roundBinaryId)).map(_._1).find(_ != jurorId).getOrElse(jurorId)
+        r.addUsers(Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
+        sql"SELECT page_id FROM images ORDER BY page_id LIMIT 6 OFFSET 60".map(_.long(1)).list()
+          .foreach(p => VoteJdbc.create(p, 0, jurorId, r.getId))
+        DB.localTx { tx =>
+          Round.freeze(Seq(r.getId))(tx)
+          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, dedupe_key, status, params, state, owner,
+                  started_at, heartbeat_at, attempts, updated_at)
+                VALUES (${services.distribution.RoundRebalanceHandler.Kind}, $contestId,
+                  ${services.distribution.RoundDistributionHandler.SubjectType}, ${r.getId},
+                  ${services.distribution.RoundDistributionHandler.dedupeKey(r.getId)}, 'running',
+                  ${s"""{"roundId": ${r.getId}, "add": $added}"""}, '{}',
+                  'docs-fixture', NOW(3), NOW(3) + INTERVAL 10 YEAR, 1, NOW(3))""".update.apply()(tx)
+        }
+        r
+      }
+
+      // F7: comments by two jurors on two of the juror's yes/no files past the gallery's first page
+      val commentFiles = sql"""SELECT page_id FROM vote WHERE jury_id = $jurorId AND round_id = ${f.roundBinaryId}
+                               ORDER BY page_id LIMIT 2 OFFSET ${DocsPhotos.ShownPerList + 10}"""
+        .map(_.long(1)).list()
+      val other = f.jurorsIn(Some(f.roundBinaryId)).map(_._1).find(_ != jurorId)
+      if (sql"SELECT COUNT(*) FROM comment WHERE room IN ($commentFiles)".map(_.long(1)).single().contains(0L))
+        for {
+          (page, i) <- commentFiles.zipWithIndex
+          (author, body) <- Seq(jurorId -> (if (i == 0) "The monument is cut off on the left." else "Strong light, good detail."),
+            other.getOrElse(jurorId) -> (if (i == 0) "Agreed: a crop would help." else "One of the best of this set."))
+          name = User.findById(author).map(_.fullname).getOrElse("Juror")
+        } org.intracer.wmua.CommentJdbc.create(author, name, f.roundBinaryId, Some(contestId), page, body)
+
+      s"""{"setUpRoundId": ${setUp.getId}, "listRoundId": ${listRound.getId}, "listSourceId": $sourceId, """ +
+        s""""pausedRoundId": ${paused.getId}, "commentPageIds": [${commentFiles.mkString(", ")}]}"""
+    }
 
   /** The titles of the files the guides' shots (docs-screenshots.spec.js) show near the top of a
     * page: the first [[DocsPhotos.ShownPerList]] of each juror's gallery of both rounds (the

@@ -15,6 +15,8 @@ Open the link within the number of days the email says. A page, **Set your passw
 you to choose a password. Type it in **New password** and again in **Repeat your password**, then
 press **Set password and sign in**. Your email address is your login from then on.
 
+<img src="images/juror-set-password.png" alt="The page Set your password: New password, Repeat your password and Set password and sign in" width="664">
+
 If the page says **This link cannot be used**, the link has expired or has been used
 already. Ask your contest admin to send you a new one.
 
@@ -22,13 +24,13 @@ If you already have an account in the tool, for example from an earlier contest,
 contest admin may add you to the new contest directly. You then sign in as before and find the
 new contest in the contest menu at the top of the page.
 
-<img src="images/juror-set-password.png" alt="The Set your password page" width="1280">
-
 <a id="j-password"></a>
 ## Signing in with your password
 
 On the sign-in page, type your email address (or your wiki user name, if your contest admin
 set one for you) and your password, then press **Sign in**.
+
+<img src="images/juror-sign-in.png" alt="The sign-in form: Login, Your password, Keep me signed in, Sign in, and the Theme buttons" width="664">
 
 **Keep me signed in** is ticked by default. On a shared computer, untick it and choose
 **Logout** before you leave (see [Signing out](#j-sign-out)): closing the browser may not sign
@@ -45,8 +47,6 @@ then says **Invalid user or password** even when you typed it right.
 
 If several jury accounts have the same wiki user name, signing in with that name doesn't work.
 Sign in with your email address instead.
-
-<img src="images/juror-sign-in.png" alt="The sign-in page" width="1280">
 
 <a id="a-password"></a>
 **Admins:** a person signs in with the wiki user name only if you set one for them. When a password
@@ -120,7 +120,7 @@ To sign out on every computer and browser at once, open your **Profile** and pre
 everywhere** under **Sessions**. Changing your password does this too, except in the browser
 you changed it in.
 
-<img src="images/juror-profile.png" alt="The profile page, with its theme and sessions" width="450">
+<img src="images/juror-profile.png" alt="The Sessions section of the profile, with Sign out everywhere" width="426">
 
 <a id="a-sessions"></a>
 ## How long a session lasts

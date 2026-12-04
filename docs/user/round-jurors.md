@@ -42,6 +42,8 @@ places, the number in each country (region). Then:
   finished. You go to the review page, which shows the progress, and then to the round's
   [statistics](statistics.md#o-statistics), which say how many files went to how many jurors.
 
+<img src="images/admin-jurors-form.png" alt="The jurors form: Jurors (all selected), Jurors per file, Vote type Rating, Highest rate 5, File score, the Criteria section and the Worst mark box, each with its help" width="1078">
+
 A new round starts as **Yes/No**, or, if the contest's latest round has criteria, with that round's
 criteria and rating type. While criteria are [turned off](scoring.md#a-criteria-off), a new round
 starts without them, and a round that has criteria keeps **Rating** as its vote type: only the
@@ -81,6 +83,8 @@ and the same button resumes it (**Resume the juror's voting**). The round disapp
 juror's view while they are paused; their votes are kept, and the juror's files stay assigned to
 them. Organizers don't have the buttons: their column, **Voting**, shows each juror as
 **Active** or **Paused**.
+
+<img src="images/admin-pause-juror.png" alt="The statistics' Pause/Resume column, with the pause button in each juror's row" width="629">
 
 While a background job holds the round (its distribution, a juror being added, or a juror's
 files being reassigned), the tool refuses pausing and resuming, with a message: try again when the
@@ -261,6 +265,8 @@ For example, in a round where every file went to all 13 jurors and every file ha
 lowering to 1 juror per file adds no task and removes no vote: it only takes the unrated tasks away
 from the jurors who hadn't voted on those files, and the files keep their 8 to 13 jurors.
 
+<img src="images/admin-jurors-per-file.png" alt="What the change does, for a round whose files all have 10 jurors who voted, going to 2: nothing changes for the jurors, and the table of files by number of jurors, now and after" width="1058">
+
 Then a table counts the round's files by their number of jurors (a file's jurors: those who voted on
 it and those with an unrated task of it), now and after the change. Below it the page shows:
 
@@ -308,4 +314,6 @@ The details:
   the other details) go through. <a id="a-abandon-quorum"></a>If it can't be retried (the round was
   finished meanwhile), root can **Abandon the change**: the new number stays, with the tasks as the
   job left them.
-- Organizers see the page and its figures, without the button.
+- Organizers see the round's jurors per file on the statistics page, without **Change…**. The
+  page itself, opened by its address, lets them choose a number and then shows its figures,
+  without the button.

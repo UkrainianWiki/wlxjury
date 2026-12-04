@@ -3,9 +3,11 @@
 Choose a file source, then use **Filters** and the other controls to narrow the round's files. This
 page also covers the top-files cut, the rejection filter and adding files by name.
 
-On a round whose source can no longer be changed on its form, the filters are under **Media
-filtering**. To change a running round's source and filters, use
+On a round whose source can no longer be changed on its form, its **Filters** are shown read only.
+To change a running round's source and filters, use
 [Edit source and filters](round-files-running.md#a-edit-source).
+
+<img src="images/admin-round-filters-source-edit.png" alt="The Filters section of a distributed round's form, with the button Edit source and filters… at its top" width="851">
 
 While a round waits for review and has no votes, you can change its source and filters and re-apply
 them. Re-applying a list round looks its list up again, so files that weren't eligible are
@@ -50,6 +52,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
     Commons since; files that left it stay in the round. **Count new files** uses the category as
     last read, so it can show fewer files than **Distribute new files** then takes.
 
+  <img src="images/admin-round-commons-category.png" alt="File source with Commons category (all its files) chosen: its help, Category:Castles in Ukraine typed in Category, Leave out files in category, More category options, and Also add these files to the contest's files" width="853">
+
   Files added to the category or removed from it on Commons don't change the round by themselves:
   they reach it only when the tool reads the category again:
 
@@ -64,6 +68,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   Commons files outside the contest's files. Enter up to 100,000 non-empty lines, one file name or
   Commons link per line, in the box **Files for the source list** under the choice, and press
   **Save and find matching files**.
+
+  <img src="images/admin-round-source.png" alt="File source with File list chosen: three file names in Files for the source list, Or upload a CSV file, and Also add these files to the contest's files" width="853">
 
   The box takes about 30,000 lines (the form sends at most 2 MB): for a longer list, upload it as a
   [CSV file](#a-file-list-csv); the form says so if a pasted list is too large. For all the files
@@ -90,6 +96,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
     counts as the file it was renamed to)
   - **Not taken (export status)**, in a list uploaded from a round's files CSV: rows for files that
     weren't in that round (disqualified or deleted there); the list doesn't take them
+
+  <img src="images/admin-round-file-list-lines.png" alt="A file list's lines: the tabs All lines 6, Eligible 3, Not eligible 1 and Not found 1, and each line with what it was found as: three eligible files, one not eligible, one missing and one duplicate" width="1280">
 
   With [upload dates](#a-upload-dates), a line can also have one of these statuses:
 
@@ -125,6 +133,8 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   A column named `file_id` in the header, the file's Commons page id, is read too; other columns
   are ignored. A column named `filename` (or `img_name`) is the list whatever it holds. The round's
   export (see [The round's files as CSV](results.md#o-round-entries)) is such a file.
+
+  <img src="images/admin-round-file-list-csv.png" alt="Or upload a CSV file with a file chosen, regional-shortlist.csv, and its help" width="853">
 
   For example, each of these two files gives the list `Castle.jpg`, `File:Tower.png`. One name per
   line:
@@ -277,6 +287,8 @@ Filters on the file itself:
 - <a id="a-min-size"></a>**Minimum resolution (Mpx)** (megapixels) and **Minimum file size (MB)**: leave out small files.
 - <a id="a-special-nomination"></a>**Special nomination**: only the files of one special nomination, for contests that have them.
 
+<img src="images/admin-round-filters.png" alt="The Filters section of a new round: Leave out files that are in round(s), Media type, Category:Castles in Ukraine in Only files in category, More category options open with Leave its files out chosen, Regions, Monument ids, Minimum resolution, Minimum file size and Special nomination" width="851">
+
 <a id="a-upload-dates"></a>
 ## Taking files by upload date
 
@@ -289,6 +301,8 @@ uploaded to Commons. Choose one:
   chosen while the contest has none.
 - **Custom upload range**: a **First day** and a **Last day** of your own, read in the contest's
   timezone.
+
+<img src="images/admin-round-upload-dates.png" alt="Upload dates with Custom upload range chosen and both days set; under Use contest upload dates, the contest's upload period and its timezone" width="853">
 
 Both days are included: the period runs from midnight at the start of the first day to midnight at
 the end of the last day, in the contest's timezone (Europe/Kyiv unless the contest's admins changed
@@ -380,6 +394,8 @@ already has one selected. Each option shows the number of files and the last sco
 as **top 88 · score ≥ 8.0**. For a yes/no round it shows the last vote level included, such as
 **top 88 · 3 yes, 0 no**.
 
+<img src="images/admin-round-previous.png" alt="Previous rounds with a rated round chosen, and Number of top files from the previous rounds open: No top N, then top 1 · score ≥ 9.0, top 3 · score ≥ 8.8 and more; under it, Cuts available: 69" width="829">
+
 - Files with the same score are never split, so only cuts between two different scores are
   listed: you can't pick a number that falls inside a tie. Under the list, the form says how many
   files can be taken in all.
@@ -468,3 +484,5 @@ to the round whatever its filters say, with these exceptions:
 
 Tick **Also add these files to the contest's files** beside them to add them to the contest's files
 too ([what that does](#a-files-to-contest)).
+
+<img src="images/admin-round-add-files.png" alt="Add extra files open, with two file names in Files to add, and the box Also add these files to the contest's files" width="851">
