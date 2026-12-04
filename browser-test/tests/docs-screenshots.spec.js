@@ -441,7 +441,9 @@ test.describe('the guides\' screenshots', () => {
       margin: 0, // the cells only: a margin shows the next column and row
       prepare: async (page) => {
         await expect(page.locator(`${roundsTable} thead th`).nth(2)).toHaveText('Actions');
-        await expect(page.locator('.wlx-round-actions').first().locator('a')).toHaveCount(3);
+        // a round given out: Round info, Statistics, Edit round and Jurors and voting
+        await expect(page.locator('.wlx-round-actions').first().locator('a')).toHaveCount(4);
+        await expect(page.locator('.wlx-round-actions').first().locator('a.round-jurors-link')).toHaveCount(1);
       },
     });
     // the contest's files page as three crops, each under its section (contest-files.md)
@@ -823,13 +825,23 @@ test.describe('the guides\' screenshots', () => {
       { crop: ['#round-info-title', '#round-info-about'], cropTop: 4 });
     await shot(contextAs, 'admin', `/admin/rounds/${fixture.docsCriteria.roundId}/info`, 'admin-round-info-rating',
       { crop: ['#round-info-rating', '#round-info-jurors'] });
-    // the statistics' Pause/Resume column with the jurors' names: the header and two rows (round-jurors.md
-    // #a-pause-juror; Add juror… is above the table, with its own paragraph)
-    await shot(contextAs, 'admin', `/roundstat/${fixture.roundBinaryId}`, 'admin-pause-juror', {
-      crop: ['table.wlx-stat-table thead th >> nth=0', 'table.wlx-stat-table tbody tr >> nth=1 >> td >> nth=3'],
+    // Jurors and voting of the yes/no round, given out (round-jurors.md #a-jurors-and-voting): its Pause/Resume column
+    // with the jurors' names, the header and two rows (#a-pause-juror; Add juror… is above the table, with its own
+    // paragraph); the statistics show the same table
+    const jurorsPage = `/admin/rounds/${fixture.roundBinaryId}/jurors`;
+    await shot(contextAs, 'admin', jurorsPage, 'admin-pause-juror', {
+      crop: ['#round-jurors-jurors table.wlx-stat-table thead th >> nth=0',
+        '#round-jurors-jurors table.wlx-stat-table tbody tr >> nth=1 >> td >> nth=3'],
       margin: 0, // the cells only: a margin shows the buttons above, the next column and the next row
       prepare: async (page) => {
-        await expect(page.locator('table.wlx-stat-table thead th').nth(3)).toHaveText(/Pause\/Resume/);
+        await expect(page.locator('#round-jurors-jurors table.wlx-stat-table thead th').nth(3)).toHaveText(/Pause\/Resume/);
+      },
+    });
+    // its Jurors per file and Files for each juror, under their headings (#a-files-for-each-juror)
+    await shot(contextAs, 'admin', jurorsPage, 'admin-jurors-page-share', {
+      crop: ['#round-jurors-per-file', '#round-jurors-share'],
+      prepare: async (page) => {
+        await expect(page.locator('#round-jurors-share-line')).toBeVisible();
       },
     });
     // rounds.md: the rounds list (F2's step 2 round, recorded sources, a deadline); its Type menu open
