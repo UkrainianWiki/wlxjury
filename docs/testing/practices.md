@@ -169,6 +169,15 @@ pushes, weekly and manual runs, `release/*` PRs and PRs labelled `query-plans` (
 queries or indexes; the maintainer, 2026-12-02). Outside its group, or on 10.11, it skips and says
 why; `testOnly db.*` doesn't include it. Its report: `target/query-plans/summary.md`.
 
+**4.6 The flow module's specs.** The `flow` project (the round pages' flow model, UI practices §3.7) has specs of its
+own: no database, no Play, a few seconds (`sbt flow/test`; `sbt test` runs them too). Three of them compare with
+files: `RulesSpec` with the findings expected of each model (`flow/src/test/resources/flow/*.findings.tsv`),
+`StatsSpec` with the models' comparison (`compare.md`), `ReportSpec` with the reports beside the plans. When a model
+changes on purpose, these files are written again with the module's tool (`sbt "flow/runMain flow.FlowTool
+expected"` for the first two, `render` for the reports) and their diff is read in review: it is the change of what
+the round pages offer. They are pinned to LF (`.gitattributes`), since the specs compare line for line.
+`ViewScanSpec` fails on a view folder with no template or no route, so it can't pass by reading nothing (§4.2).
+
 ## 5. Wikimedia, live and high-load tests
 
 **5.1 Tests are anonymous to Wikimedia.** The test config sets `commons.user`/`commons.password`

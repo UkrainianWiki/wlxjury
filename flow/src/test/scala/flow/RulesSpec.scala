@@ -1,0 +1,110 @@
+package flow
+
+import org.specs2.mutable.Specification
+import Fixtures._
+
+class RulesSpec extends Specification {
+
+  private val real = new Texts(Texts.parse(read("conf/messages.en")))
+
+  private def expected(file: String) =
+    read(s"flow/src/test/resources/flow/$file").split("\n").toSeq.filter(_.nonEmpty).filterNot(_.startsWith("V")).sorted
+
+  private def lines(model: FlowModel) = Rules.check(model, real).map(_.line).sorted
+
+  /** The pages of `rule`'s findings on the small model after `change`. */
+  private def broken(rule: String)(change: FlowModel => FlowModel): Seq[String] =
+    Rules.check(change(small), texts).filter(_.rule == rule).map(_.page)
+
+  private def onPage(id: PageId)(change: Page => Page)(model: FlowModel) =
+    model.copy(pages = model.pages.map(p => if (p.id == id) change(p) else p))
+
+  private def withControls(id: PageId)(controls: Seq[Control] => Seq[Control]) =
+    onPage(id)(p => p.copy(controls = controls(p.controls))) _
+
+  "the rules" should {
+    "be the pilot's twelve, in its order" in {
+      Rules.titles.map(_._1) must_== Seq("N1", "N2", "N3", "T1", "F1", "B1", "B2", "D1", "A1", "R1", "S1", "P1")
+    }
+    "give the pilot's findings on today's pages" in {
+      lines(models.AsBuilt.model) must_== expected("round-pages.findings.tsv")
+    }
+    "give the pilot's findings on design D: none, and one accepted" in {
+      val found = Rules.check(models.DesignD.model, real)
+      found.map(_.line).sorted must_== expected("round-pages.variant-d.findings.tsv")
+      found.filter(_.accepted.isEmpty) must beEmpty
+      found.size must_== 1
+    }
+    "find nothing on a model that keeps them" in {
+      Rules.check(small, texts) must beEmpty
+    }
+    "write a finding as one line of four fields" in {
+      Finding("N1", "list", "words", None).line must_== "N1\tlist\t-\twords"
+      Finding("D1", "list", "words", Some("why")).line must_== "D1\tlist\twhy\twords"
+    }
+  }
+
+  "each rule" should {
+    "N1: name a link that says another name than its page's" in {
+      broken("N1")(withControls(List)(_ :+ Link("other", Label("save"), Files2, Carries.Filter,
+        variant = Some("other")))) must_== Seq("list")
+    }
+    "N2: name a way back that doesn't say its page's name" in {
+      broken("N2")(onPage(Form)(_.copy(backText = Some("Back to the settings")))) must_== Seq("form")
+    }
+    "N3: name words that are a link here and a button there" in {
+      broken("N3")(withControls(List)(_ :+ Link("stop-link", Label("stop"), Files2, Carries.Filter,
+        variant = Some("other")))) must_== Seq("files")
+    }
+    "T1: name a new tab to a page that is no reference" in {
+      broken("T1")(withControls(List)(_.map {
+        case l: Link if l.id == "open-files" => l.copy(newTab = true)
+        case other                           => other
+      })) must_== Seq("list")
+    }
+    "F1: name a link that drops the filter between two pages that take it" in {
+      broken("F1")(withControls(List)(_.map {
+        case l: Link if l.id == "open-files" => l.copy(carries = Carries.Nothing)
+        case other                           => other
+      })) must_== Seq("list")
+    }
+    "B1: name a link into a page with a Back that doesn't say where from" in {
+      val form = onPage(Form)(p => p.copy(takesOrigin = true, defaultBack = Some(Files2),
+        controls = p.controls :+ Back("cancel", Label("back")))) _
+      broken("B1")(form) must_== Seq("list")
+    }
+    "B1: name a page that takes an origin and has no Back" in {
+      val form = onPage(Form)(_.copy(takesOrigin = true, defaultBack = Some(List))) _
+      broken("B1")(form) must contain("form")
+    }
+    "B2: name a page with no Back and no link to a page that opens it" in {
+      // the form links the list, the list no longer the form; the list also opens the files page, which has no
+      // link back to it either
+      val model = withControls(Form)(_ :+ Link("to-list", Label("list"), List, Carries.Filter)) andThen
+        withControls(List)(_.filterNot(_.id == "open-form")) andThen onPage(List)(_.copy(inTopMenu = false))
+      broken("B2")(model) must_== Seq("files", "list")
+    }
+    "D1: name two links of one page to one target" in {
+      broken("D1")(withControls(List)(_ :+ Link("again", Label("step.2"), Files2, Carries.Filter))) must_== Seq("list")
+    }
+    "A1: name a link to a page that has nothing to do in that phase" in {
+      broken("A1")(onPage(Form)(_.copy(phases = Phase.givenOut))) must_== Seq("list")
+    }
+    "R1: name a page no path leads to" in {
+      val lonely = Page(PageId("lonely"), "list", "Rounds.lonely", viewers = Set(Viewer.Admin))
+      broken("R1")(m => m.copy(pages = m.pages :+ lonely)) must_== Seq("lonely")
+    }
+    "R1: name a dead end" in {
+      val end = Page(PageId("end"), "list", "Rounds.end", viewers = Set(Viewer.Admin))
+      val model = (m: FlowModel) => withControls(List)(_ :+ Link("to-end", Label("list", generic = true), PageId("end")))(
+        m.copy(pages = m.pages :+ end))
+      Rules.check(model(small), texts).filter(f => f.rule == "R1" && f.page == "end").map(_.text) must_==
+        Seq("a dead end for admin while the round is matching or nofiles or unfinished or ready or open or stopped")
+    }
+    "S1: name a page of a round being set up with no link to its next step" in {
+      val model = ((m: FlowModel) => m.copy(next = Map(Phase.Ready -> Form))) andThen
+        withControls(List)(_.filterNot(_.id == "open-form"))
+      broken("S1")(model) must_== Seq("list")
+    }
+  }
+}

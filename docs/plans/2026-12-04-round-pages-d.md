@@ -4,9 +4,9 @@
 [flow model plan](2026-12-04-flow-model.md): design D and its names and rules (its §10.2, §10.4), the `RoundActions`
 matrix as the first step (§11.1), and the model in Scala as a module of its own (§12.4). This file says how D is
 built, as a series of PRs, and records the maintainer's decisions on its own questions (§9). Nothing of it is
-built; the next step is the series' step 0.
+built but step 0, the module (on `feature/flow-module`); the next step is step 1.
 
-The design as a model: [round-pages.variant-d.toml](flow-model/round-pages.variant-d.toml), with its generated
+The design as a model: `flow/src/main/scala/flow/models/DesignD.scala` in the flow module, with its generated
 [report](flow-model/round-pages.variant-d.md) (the diagrams and every page's controls).
 
 ## 1. D in one screen
@@ -83,8 +83,9 @@ of Play or the database, so it compiles in a small heap, and it is a first, cycl
   another value beside it that nothing uses (flow model plan §12.3).
 - **The rules** of the flow model plan §3.2, as the module's tests; the report and the walker's page written from
   the model by a task.
-- **The move from the pilot:** `flow.py` writes the TOML models out as Scala values once. Parity before the script
-  goes: the same findings on the pages as built, none on D beyond its accepted one.
+- **The move from the pilot** (done in step 0): the pilot's script wrote its two models out as Scala values once;
+  the module gives the same findings on the pages as built and none on D beyond its accepted one, and the script
+  is gone.
 
 ### 4.1 Written for a later move to Scala 3
 
@@ -147,7 +148,7 @@ templates only to delete them.
 
 | # | PR | What changes for a user | Size |
 |---|---|---|---|
-| 0 | **The module:** the pilot's six phases and two viewers, the model's types, today's pages as the live model (from the pilot), the rules as its tests, the report and walker from it; the script removed at parity. Its tasks: [the flow module](2026-12-04-flow-module.md) | nothing | M |
+| 0 | **The module:** the pilot's six phases and two viewers, the model's types, today's pages as the live model (from the pilot), the rules as its tests, the report and walker from it; the script removed at parity. **Built** on `feature/flow-module`; its tasks: [the flow module](2026-12-04-flow-module.md) | nothing | M |
 | 1 | **`RoundActions`, its core:** the phases the pilot left out and the other viewers (§4), and the function that gives a round its phase; the function over the phases and viewers, for the 13 actions and the tabs; the matrix's spec, which needs no database; a fixture round for each phase, for the rendered-page specs of the steps that follow. No template of today's is changed | nothing | M |
 | 2 | **Jurors and voting for the round's whole life,** written on `RoundActions`: every jury change there, each with its preview in place; the rating and the texts' section; the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume; the Rounds page's link to it, and Round info's only where the page has something to do (the "offered means available" finding); the pages of Add juror, Reassign and Jurors per file removed | the jury is changed in one place | L |
 | 3 | **The round's tabs and header:** one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the name "Matching files"; these templates' conditions moved to `RoundActions` | one menu everywhere; fewer links | L |

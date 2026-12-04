@@ -69,8 +69,30 @@ coverageExcludedFiles := ".*/target/.*"
 // Report only: no build fails on coverage yet
 coverageFailOnMinimum := false
 
+// The round pages' flow model (docs/plans/2026-12-04-round-pages-d.md §4): the round's phases, the
+// viewers, the pages and their controls as values, and the rules that check them. No library
+// dependency, and only what Scala 2.13 and 3 share, so that it moves to Scala 3 by a recompile.
+// Its tests and its tool (flow.FlowTool) read app/views, conf/messages.en and docs/plans/flow-model
+// by paths from the repository's root: both are forked there.
+lazy val flow =
+  (project in file("flow"))
+    .settings(
+      name         := "wlxjury-flow",
+      // the application's own: its jar is in the release beside wlxjury's (Docker's layer of our jars, by this prefix)
+      organization := (LocalRootProject / organization).value,
+      version      := (LocalRootProject / version).value,
+      scalaVersion := (LocalRootProject / scalaVersion).value,
+      libraryDependencies += "org.specs2" %% "specs2-core" % "4.20.9" % Test,
+      Test / fork          := true,
+      Test / baseDirectory := (LocalRootProject / baseDirectory).value,
+      run / fork           := true,
+      run / baseDirectory  := (LocalRootProject / baseDirectory).value
+    )
+
 lazy val root =
   (project in file("."))
+    .dependsOn(flow)
+    .aggregate(flow)
     .enablePlugins(
       PlayScala,
       PlayNettyServer,
