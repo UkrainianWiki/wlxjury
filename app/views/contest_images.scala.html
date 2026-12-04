@@ -7,7 +7,9 @@
         sourceCheck: Option[controllers.ImageController.SourceCheck] = None,
         identityWarning: Option[services.diagnostics.ContestIdentity.SourceCheck] = None,
         // the upload period's form as posted (a refusal); else the contest's stored values
-        periodForm: Option[Form[(Option[String], Option[String], String)]] = None
+        periodForm: Option[Form[(Option[String], Option[String], String)]] = None,
+        // the queued or running jobs that hold "Import files" and "Update monuments"
+        busy: services.ImageService.Busy = services.ImageService.Busy()
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
     @import helper._
     @import services.imports.{ImageImportHandler, SourceName}
@@ -17,6 +19,9 @@
     @* the box's warning for the form's source, unless the flash above says the same *@
     @shownWarning = @{ identityWarning.map(ImageController.identityWarningText(contest, _))
         .filterNot(w => flash.get(ImageController.SourceWarningFlash).contains(w)) }
+
+    @* the ids of the reasons "Update monuments" is disabled for *@
+    @monumentsWhy = @{ (busy.files.map(_ => "import-busy-files") ++ busy.lists.map(_ => "import-busy-lists")).mkString(" ") }
 
     @* the source's Commons suggestions (category-suggest.js) are a Tom Select control *@
     @mainAdmin("contest.files", user, user.getId, contestId = contest.id, head = snippets.tomSelectScripts()) {
@@ -109,17 +114,40 @@
             <br>
             @Messages("files.in.database"): @dbImages
 
+            @* A button is disabled while a job holds what it starts (ImageService.busy, by the jobs'
+               dedupe keys): a second start would be refused and lose what was typed. Its reason is
+               beside it and tied to it (aria-describedby); job-wait.js gives the button back when
+               the job has ended in any way. After a failed or cancelled job the form is as typed;
+               after one that ends done this page is loaded again (job-status.js, above, to show
+               the import's counts), and what was typed is lost. Another contest's job (its update
+               of the same monument lists) is not polled: this contest's admin may not read it
+               (JobController would answer 404 and log a denial), so its reason says to reload the
+               page. autocomplete="off": a reload never restores a disabled state the server did
+               not render (Firefox keeps a form control's). The POST refuses all the same *@
+            @defining(services.regions.ContestKind.monumentIdTemplate(contest).isDefined) { monuments =>
             <div>
-                <button type="submit" id="import-btn" class="btn btn-primary" name="action" value="import.files">
+                <button type="submit" id="import-btn" class="btn btn-primary" name="action" value="import.files" autocomplete="off"
+                    @if(busy.importFiles.nonEmpty) {disabled aria-describedby="import-busy-files"}>
                     @Messages("import.files")
                 </button>
-                @if(services.regions.ContestKind.monumentIdTemplate(contest).isDefined) {
+                @if(monuments) {
                     <button type="submit" id="update-monuments-btn" class="btn btn-outline-secondary" name="action"
-                    value="update.monuments">
+                    value="update.monuments" autocomplete="off"
+                    @if(busy.updateMonuments.nonEmpty) {disabled aria-describedby="@monumentsWhy"}>
                         @Messages("update.monuments")
                     </button>
                 }
+                @for(job <- busy.files) {
+                    @snippets.jobWait(job, "import-busy-files", Seq("import-btn") ++ Option.when(monuments)("update-monuments-btn"), Messages("import.busy.files"), poll = job.contestId == contest.id)
+                }
+                @for(job <- busy.lists; if monuments) {
+                    @snippets.jobWait(job, "import-busy-lists", Seq("update-monuments-btn"), Messages("import.busy.lists"), poll = job.contestId == contest.id)
+                }
             </div>
+            }
+        }
+        @if(busy.updateMonuments.nonEmpty) {
+            <script src="@routes.Assets.versioned("javascripts/job-wait.js")"></script>
         }
         <script src="@routes.Assets.versioned("javascripts/category-suggest.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/source-identity.js")"></script>

@@ -1,6 +1,6 @@
 package services.imports
 
-import db.scalikejdbc.{MonumentJdbc, SharedTestDb, TestDb}
+import db.scalikejdbc.{LockWaits, MonumentJdbc, SharedTestDb, TestDb}
 import org.intracer.wmua.ContestJury
 import org.scalawiki.wlx.dto.Monument
 import org.specs2.mutable.Specification
@@ -8,6 +8,9 @@ import org.specs2.specification.{BeforeAll, BeforeEach}
 import services.TestImportServices
 import services.jobs.{JobJdbc, JobStatus}
 
+import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
+import scala.concurrent.duration._
+import scala.concurrent.{Await, ExecutionContext, Future}
 import scala.jdk.CollectionConverters._
 
 /** The lists' half of "Update monuments", as a background job run inline over fake lists. */
@@ -47,6 +50,70 @@ class MonumentListImportSpec extends Specification with TestDb with BeforeAll wi
   }
 
   private def name(id: String) = MonumentJdbc.find(id).map(_.name)
+
+  "Update monuments, which queues the lists' update and the files' monument ids" should {
+
+    /** The jobs of a kind, of any contest. */
+    def jobs(kind: String): Int = {
+      import scalikejdbc._
+      DB.readOnly(implicit s => sql"SELECT COUNT(*) FROM job WHERE kind = $kind".map(_.int(1)).single()).getOrElse(0)
+    }
+
+    /** An import of the contest's files, as "Import files" queues it. */
+    def importOf(services: TestImportServices, contest: ContestJury) =
+      services.imageImport.newJob(ImportParams(contest.getId, ImageImportHandler.Mode.Import, "Category:Other"), None)
+
+    "queue neither when either is running already, and return every running job" in {
+      val services = new TestImportServices(new FakeCommonsSource(Nil), lists = wlmLists())
+      val wlm = contest("Wiki Loves Monuments")
+      // the contest's import holds the second of the two keys: the lists' job, queued first, goes again
+      val importing = scalikejdbc.DB.localTx(implicit s => JobJdbc.insert(importOf(services, wlm), None))
+      services.imageService.updateMonuments(wlm, "Category:X").map(_.left.map(_.id)) === Seq(Left(importing))
+      jobs(MonumentListImportHandler.Kind) === 0
+      jobs(ImageImportHandler.Kind) === 1
+      name("01-101-0001") must beNone // no list was read
+
+      // another year's update of the same lists as well: both are named, nothing is queued
+      val otherYear = contest("Wiki Loves Monuments", 2024)
+      val updating = scalikejdbc.DB.localTx(implicit s =>
+        JobJdbc.insert(services.monumentLists.newJob(otherYear, None).get, None))
+      services.imageService.updateMonuments(wlm, "Category:X").map(_.left.map(_.id)) === Seq(Left(updating), Left(importing))
+      jobs(MonumentListImportHandler.Kind) === 1
+      jobs(ImageImportHandler.Kind) === 1
+      Seq(importing, updating).map(JobJdbc.findById(_).map(_.status)) === Seq(Some(JobStatus.Queued), Some(JobStatus.Queued))
+    }
+
+    "queue neither when an import of the contest is queued at the same moment (its key taken while both are queued)" in {
+      val pool = Executors.newFixedThreadPool(2)
+      implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
+      try {
+        val services = new TestImportServices(new FakeCommonsSource(Nil), lists = wlmLists())
+        val wlm = contest("Wiki Loves Monuments")
+        val ready = new CountDownLatch(1)
+        val go = new CountDownLatch(1)
+        // another request's "Import files": its job inserted, not yet committed, so nothing read before
+        // the update's own inserts can see it
+        val importing = Future(scalikejdbc.DB.localTx { implicit s =>
+          val id = JobJdbc.insert(importOf(services, wlm), None)
+          ready.countDown()
+          go.await(30, TimeUnit.SECONDS)
+          id
+        })
+        ready.await(30, TimeUnit.SECONDS) must beTrue
+        // the lists' job goes in, then the files' insert waits for the import's key
+        val updating = Future(services.imageService.updateMonuments(wlm, "Category:X"))
+        // the import commits whatever the wait found, so that a failure is reported at once
+        val waited = try LockWaits.lockWait(updating) finally go.countDown()
+        val running = Await.result(importing, 30.seconds)
+        waited === "LOCK WAIT"
+        Await.result(updating, 30.seconds).map(_.left.map(_.id)) === Seq(Left(running))
+        // the lists' job was rolled back with the refusal: neither half started
+        jobs(MonumentListImportHandler.Kind) === 0
+        jobs(ImageImportHandler.Kind) === 1
+        name("01-101-0001") must beNone
+      } finally pool.shutdownNow(): Unit
+    }
+  }
 
   "a monument list import" should {
 

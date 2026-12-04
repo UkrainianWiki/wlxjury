@@ -150,6 +150,60 @@ class ReuseReportControllerSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "disable Scan every contest, with the reason beside it, while a scan is queued or running, and only then" in {
+      testDbApp { implicit app =>
+        db.scalikejdbc.SharedTestDb.truncateAll()
+        val root = rootUser
+        def page() = Jsoup.parse(contentAsString(send(GET, "/admin/contests/reuse", Some(root))))
+        def setStatus(job: Long, status: String): Unit = DB.localTx(implicit s => services.jobs.JobJdbc.update(job, status,
+          play.api.libs.json.Json.toJsObject(services.series.ReuseScanState()), services.jobs.Progress(), None))
+        def usable(doc: org.jsoup.nodes.Document) = {
+          doc.select("#reuse-scan-button").size === 1
+          val button = doc.select("#reuse-scan-button").first
+          // autocomplete off: a reload never restores a disabled state the server did not render (Firefox)
+          (button.hasAttr("disabled") must beFalse) and (button.hasAttr("aria-describedby") must beFalse) and
+            (button.attr("autocomplete") === "off") and (doc.select("[data-job-wait]").size === 0)
+        }
+
+        val idle = page()
+        usable(idle)
+        // its form is sent once: the script that does it is on the page
+        idle.select("form[data-submit-once] #reuse-scan-button").size === 1
+        idle.select("script[src*=javascripts/submit-once]").size === 1
+
+        val pending = DB.localTx(implicit s => services.jobs.JobJdbc.insert(ReuseScanHandler.newJob(root), None))
+        forall(Seq(JobStatus.Queued, JobStatus.Running)) { held =>
+          setStatus(pending, held)
+          val doc = page()
+          doc.select("#reuse-scan-button").size === 1
+          val button = doc.select("#reuse-scan-button").first
+          button.hasAttr("disabled") must beTrue
+          button.attr("aria-describedby") === "reuse-scan-busy"
+          doc.select("#reuse-scan-busy").size === 1
+          val why = doc.select("#reuse-scan-busy").first
+          why.text must contain("A scan is queued or running.")
+          why.hasAttr("data-job-wait") must beTrue
+          why.attr("data-src") === s"/admin/jobs/$pending"
+          why.attr("data-status") === held
+          why.attr("data-buttons") === "reuse-scan-button"
+          // the page is loaded again when the scan ends: its status line and results are the scan's
+          why.attr("data-reload") === "true"
+          doc.select("script[src*=javascripts/job-wait]").size === 1
+        }
+
+        // a second tab can still post: refused as before, nothing queued
+        val refused = send(POST, "/admin/contests/reuse/scan", Some(root))
+        status(refused) === SEE_OTHER
+        flash(refused).get("error") must beSome(contain("already queued or running"))
+        scans === 1L
+
+        forall(Seq(JobStatus.Failed, JobStatus.Cancelled, JobStatus.Done)) { ended =>
+          setStatus(pending, ended)
+          usable(page())
+        }
+      }
+    }
+
     "refuse the scan without the CSRF token" in {
       controllers.CsrfTestApp.withCsrfApp { app =>
         implicit val a: Application = app
