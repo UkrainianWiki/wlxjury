@@ -182,7 +182,7 @@ class Model:
                         made.append({"id": "menu-" + item["to"], "label": label, "to": item["to"], "on": sid, "menu": True,
                                      "kind": "link", "roles": roles, "states": sts, "view": "round/menu",
                                      "carries": item.get("carries", "filter" if target.get("filter") else ""),
-                                     "text": self.text(label)})
+                                     "text": item.get("text", self.text(label)) if label == item["label"] else self.text(label)})
             for b in menu.get("buttons", []):  # the shared header's buttons: back on the page they were pressed on
                 roles = [r for r in b.get("roles", self.roles) if r in page["roles"]]
                 states = [st for st in self.expand(b.get("states", "any")) if st in page["states"]]
@@ -288,7 +288,8 @@ def check_model(m):
     # N2
     for s in m.screens.values():
         back = s.get("back_text") or ("back_key" in s and m.text(s["back_key"]))
-        if back and plain(m.text(s["name"])) not in plain(back):
+        named = m.text(s["name"]) if s["name"] in m.messages else s["title"]  # a proposed page's name is its title
+        if back and plain(named) not in plain(back):
             add("N2", s["id"], f'the way back to "{s["title"]}" is named "{back}"')
     # N3
     uses = defaultdict(lambda: defaultdict(list))
@@ -699,7 +700,7 @@ def cmd_render(args):
     if menu:
         md += ["## The round menu", "", "The same links on each of these pages, to the others (in brackets, a link's words "
                "while the round is being set up):", ""]
-        md += [f"- {m.text(i['label'])}" + (f" ({m.text(i['setup_label'])})" if "setup_label" in i else "") for i in menu["items"]]
+        md += [f"- {i.get('text', m.text(i['label']))}" + (f" ({m.text(i['setup_label'])})" if "setup_label" in i else "") for i in menu["items"]]
         md += [f"- the button {m.text(b['label'])}" for b in menu.get("buttons", [])]
         md.append("")
     md += ["## Pages", ""]

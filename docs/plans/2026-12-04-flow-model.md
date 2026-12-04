@@ -217,11 +217,11 @@ as model files, checked by the same rules and compared by `flow.py compare`. Not
   Statistics repeats one of them in place, as a helper: pause and resume, beside the juror's votes.
 - **The Rounds page links Jurors and "Edit source and filters…"** for a round given out, one click from the list.
 
-These hold in all three designs below.
+These hold in all four designs below.
 
-### 10.3 Three designs
+### 10.3 Four designs
 
-Each keeps the 13 actions. All three have one **round menu** on the round's main pages in place of the pages' own
+Each keeps the 13 actions. All four have one **round menu** on the round's main pages in place of the pages' own
 links to each other; while a round is being set up, the menu shows its three step pages as the numbered steps (the
 step bar is part of it).
 
@@ -238,29 +238,35 @@ step bar is part of it).
   B as one page "Round N" with four tabs (Statistics, Round files, Jurors, Round info) and a shared header with the
   round's state, Start and Stop. The source edit opens in Round info's Files group; its preview is the one page
   beside Rounds and Round N.
+- **D: C with one way of editing** ([model](flow-model/round-pages.variant-d.toml), [report](flow-model/round-pages.variant-d.md)).
+  The maintainer's idea (2026-12-04): the same editing when a round is created and when it is changed, each section
+  open for editing where the round's state allows it, with no read page and no "Edit" click. The Settings tab is the
+  round form; Round info as a page of its own goes, and an organizer sees the same tab with nothing to change. A
+  section's button says what it does in the round's state: Save; "Save and find matching files" or "Re-apply
+  filters" before distribution; "Preview the change" for the source and filters of a round given out.
 
-| | As built | A: one home per task | B: the same things merged | C: one page per round |
-|---|---|---|---|---|
-| Pages | 14 | 13 | 8 | 3 |
-| Views (a page's tabs counted each) | 14 | 13 | 8 | 7 |
-| Controls (a round menu's links counted once) | 121 | 68 | 51 | 48 |
-| of them links | 87 | 36 | 22 | 21 |
-| of them buttons | 18 | 18 | 18 | 17 |
-| Different actions behind the buttons | 13 | 13 | 13 | 13 |
-| Pages with a Back to the page that opened them | 8 | 7 | 3 | 2 |
-| Links that must carry the way back | 45 | 11 | 4 | 4 |
-| Most controls an admin sees on one page | 19 (Edit round N) | 10 (Edit round N) | 10 (Round info) | 11 (Jurors) |
-| Findings | 39 | 0 | 0 | 0 |
-| Findings accepted with a reason | 0 | 2 | 2 | 1 |
-| **Clicks from Rounds to the button, with it** |  |  |  |  |
-| Distribute a round to its jurors | 2 | 2 | 2 | 2 |
-| Change a running round's settings | 2 | 2 | 3 | 3 |
-| Pause or resume a juror | 2 | 2 | 2 | 2 |
-| Add a juror | 4 | 4 | 3 | 3 |
-| Reassign a juror's files | 4 | 4 | 3 | 3 |
-| Change the jurors per file | 4 | 4 | 3 | 3 |
-| Change the source or filters | 4 | 3 | 3 | 4 |
-| Disqualify files | 2 | 2 | 2 | 2 |
+| | As built | A: one home per task | B: the same things merged | C: one page per round | D: C with one form |
+|---|---|---|---|---|---|
+| Pages | 14 | 13 | 8 | 3 | 3 |
+| Views (a page's tabs counted each) | 14 | 13 | 8 | 7 | 7 |
+| Controls (a round menu's links counted once) | 121 | 68 | 51 | 48 | 47 |
+| of them links | 87 | 36 | 22 | 21 | 21 |
+| of them buttons | 18 | 18 | 18 | 17 | 17 |
+| Different actions behind the buttons | 13 | 13 | 13 | 13 | 13 |
+| Pages with a Back to the page that opened them | 8 | 7 | 3 | 2 | 2 |
+| Links that must carry the way back | 45 | 11 | 4 | 4 | 4 |
+| Most controls an admin sees on one page | 19 (Edit round N) | 10 (Edit round N) | 10 (Round info) | 11 (Jurors) | 11 (Jurors) |
+| Findings | 39 | 0 | 0 | 0 | 0 |
+| Findings accepted with a reason | 0 | 2 | 2 | 1 | 1 |
+| **Clicks from Rounds to the button, with it** |  |  |  |  |  |
+| Distribute a round to its jurors | 2 | 2 | 2 | 2 | 2 |
+| Change a running round's settings | 2 | 2 | 3 | 3 | 2 |
+| Pause or resume a juror | 2 | 2 | 2 | 2 | 2 |
+| Add a juror | 4 | 4 | 3 | 3 | 3 |
+| Reassign a juror's files | 4 | 4 | 3 | 3 | 3 |
+| Change the jurors per file | 4 | 4 | 3 | 3 | 3 |
+| Change the source or filters | 4 | 3 | 3 | 4 | 3 |
+| Disqualify files | 2 | 2 | 2 | 2 | 2 |
 
 How to read it:
 
@@ -278,6 +284,8 @@ How to read it:
 To click through one: `python3 docs/plans/flow-model/flow.py render --model
 docs/plans/flow-model/round-pages.variant-b.toml`, then open the page it writes under `target/flow-model/`.
 
+- **D is C without the "Edit" click:** a settings change is two clicks again, a source change three.
+
 What each design changes beyond links, to be checked before it is chosen:
 
 - All three: Round files takes the Rounds page's filter along (today its `status` parameter is its own tab's).
@@ -292,10 +300,21 @@ What each design changes beyond links, to be checked before it is chosen:
   everything: its step 1 stays the full form, as a second mode of the page.
 - B, C: with each jury change's preview in place, Jurors has 10 (B) or 11 (C) controls for an admin of an open round.
 
+- D: Round info, built as the page that shows a round's settings as read (the Round info plan, decided 2026-12-01),
+  goes as a page; what it shows moves into the form's sections.
+- D: one way of editing also asks for one place per setting. Today the texts for the jurors and the rating are on
+  setup step 3 (the jurors form) before distribution and on the round form after it (the setup steps plan, D1).
+  Either they stay on the Jurors tab for the round's whole life, or they are on the Settings tab from the start.
+- D: a tab with sections of different buttons (Save here, "Preview the change" there) needs each section's button
+  beside its fields, not one Save for the page.
+
 ### 10.4 Questions for the maintainer
 
-7. **Which design is the target:** A, B or C? Recommended: B as the target, built as A first (its rules: one menu,
-   one home per task), then B's merges one at a time, each as its own plan with the model changed first.
+7. **Which design is the target:** A, B, C or D? Recommended: B as the target, built as A first (its rules: one menu,
+   one home per task), then B's merges one at a time, each as its own plan with the model changed first. D's one way
+   of editing does not need C's tabs: it can be B's merged page too (the form, with no read mode).
+10. **For D: where the rating and the texts for the jurors live** for the round's whole life, the Jurors tab or the
+    Settings tab.
 8. **The round menu:** is one shared menu on the round's pages wanted, with the step bar as its setup form?
 9. **The Rounds page's row** would have five links for a round given out in A (Round info, Statistics, Edit round N,
    Jurors, Edit source and filters…). Keep all five, or drop one that the menu reaches (B has four, C three)? The
