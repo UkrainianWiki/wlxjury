@@ -56,6 +56,9 @@ class ReportSpec extends Specification {
       text must contain("""| Round files | → "Round files" | filter |  |""")
       text must contain("admin, root; takes the filter")
     }
+    "say to whom and when the round menu's button is shown" in {
+      text must contain("- the button Stop (admin; given)")
+    }
     "say whom and which phases the links are listed for" in {
       text must contain("are listed for admin, organizer while the round is matching, nofiles, unfinished, ready, open, stopped;")
     }

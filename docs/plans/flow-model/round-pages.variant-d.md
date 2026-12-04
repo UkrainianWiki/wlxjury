@@ -152,7 +152,7 @@ The same links on each of these pages, to the others (in brackets, a link's word
 - Matching files
 - Jurors and voting
 - Statistics
-- the button Start round N
+- the button Start round N (admin, root; open, stopped, held_open, held_stopped, frozen_for_other, left_frozen)
 
 ## Pages
 

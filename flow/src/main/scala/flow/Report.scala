@@ -71,7 +71,12 @@ object Report {
       out ++= Seq("## The round menu", "",
         "The same links on each of these pages, to the others (in brackets, a link's words while the round is being set up):", "")
       out ++= menu.items.map(i => s"- ${texts.of(i.label)}" + i.setupLabel.fold("")(l => s" (${texts.of(l)})"))
-      out ++= menu.buttons.map(b => s"- the button ${texts.of(b.label)}")
+      // the model's row as written: on each menu page the button is there for these of the page's viewers and phases
+      out ++= menu.buttons.map { b =>
+        val shown = (b.shown.viewers.map(vs => Viewer.all.filter(vs).map(_.id).mkString(", ")) ++
+          b.shown.phases.map(phaseWords) ++ b.shown.when).mkString("; ")
+        s"- the button ${texts.of(b.label)}" + (if (shown.isEmpty) "" else s" ($shown)")
+      }
       out += ""
     }
 
@@ -108,14 +113,15 @@ object Report {
     val viewers = c.shown.viewers.getOrElse(pageViewers)
     val phases  = c.shown.phases.getOrElse(pagePhases)
     val who     = if (viewers != pageViewers) Some(Viewer.all.filter(viewers).map(_.id).mkString(", ")) else None
-    val inPhases =
-      if (phases == pagePhases) None
-      else if (phases == Phase.setup) Some("setup")
-      else if (phases == Phase.givenOut) Some("given")
-      else if (phases == Phase.all.toSet) Some("any")
-      else Some(Phase.all.filter(phases).map(_.id).mkString(", "))
+    val inPhases = if (phases == pagePhases) None else Some(phaseWords(phases))
     (who ++ inPhases ++ c.shown.when).mkString("; ")
   }
+
+  private def phaseWords(phases: Set[Phase]): String =
+    if (phases == Phase.setup) "setup"
+    else if (phases == Phase.givenOut) "given"
+    else if (phases == Phase.all.toSet) "any"
+    else Phase.all.filter(phases).map(_.id).mkString(", ")
 
   private def does(p: Page, c: Control, titleOf: PageId => String): String = {
     def name(l: Landing) = l match {
