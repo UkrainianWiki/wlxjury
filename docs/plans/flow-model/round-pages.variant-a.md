@@ -16,24 +16,24 @@ flowchart LR
   rounds -->|"Round info of round N"| info
   rounds -->|"Statistics of round N"| stat
   rounds -->|"Edit round N"| form
-  rounds -->|"Check the files"| review
+  rounds -->|"Matching files"| review
   rounds -->|"Next: jurors and voting"| jurors
   rounds -->|"Disqualified files"| conflicts
   add -.->|"Save and find matching files"| review
   form -->|"Round info"| info
   form -->|"Statistics"| stat
-  form -->|"Check the files"| review
+  form -->|"Matching files"| review
   form -->|"Jurors and voting"| jurors
   form -->|"Disqualified files"| conflicts
   form -.->|"Re-apply filters"| review
   info -->|"Statistics"| stat
   info -->|"Which files / Edit"| form
-  info -->|"Check the files"| review
+  info -->|"Matching files"| review
   info -->|"Jurors and voting / Edit"| jurors
   info -->|"Disqualified files / N disqualified"| conflicts
   stat -->|"Round info"| info
   stat -->|"Which files"| form
-  stat -->|"Check the files"| review
+  stat -->|"Matching files"| review
   stat -->|"Jurors and voting"| jurors
   stat -->|"Disqualified files"| conflicts
   stat -->|"Authors of this round"| authors
@@ -46,7 +46,7 @@ flowchart LR
   jurors -->|"Round info"| info
   jurors -->|"Statistics"| stat
   jurors -->|"Which files"| form
-  jurors -->|"Check the files"| review
+  jurors -->|"Matching files"| review
   jurors -->|"Disqualified files"| conflicts
   jurors -.->|"Distribute to jurors"| stat
   jurors -->|"The contest's users"| users
@@ -54,7 +54,7 @@ flowchart LR
   conflicts -->|"Round info"| info
   conflicts -->|"Statistics"| stat
   conflicts -->|"Which files"| form
-  conflicts -->|"Check the files"| review
+  conflicts -->|"Matching files"| review
   conflicts -->|"Jurors and voting"| jurors
   add["Add round<br/>↩ Back to the page that opened it"]
   authors(["Authors of this round"])
@@ -64,7 +64,7 @@ flowchart LR
   form["Edit round N<br/>↩ Back to the page that opened it"]
   info["Round info"]
   jurors["Jurors and voting"]
-  review["Round files"]
+  review["Matching files"]
   rounds["Rounds"]
   stat["Statistics"]
   users(["Users"])
@@ -84,20 +84,20 @@ flowchart LR
   add -.->|"Save and find matching files"| review
   form -->|"Round info"| info
   form -->|"Statistics"| stat
-  form -->|"Round files"| review
+  form -->|"Matching files"| review
   form -->|"Jurors and voting"| jurors
   form -->|"Disqualified files"| conflicts
   form -->|"Edit source and filters…"| srcedit
   form -->|"Criteria catalogue ↗"| catalogue
   info -->|"Statistics"| stat
   info -->|"Edit round N / Edit"| form
-  info -->|"Round files"| review
+  info -->|"Matching files"| review
   info -->|"Jurors and voting / Edit"| jurors
   info -->|"Disqualified files / N disqualified"| conflicts
   info -->|"Edit source and filters…"| srcedit
   stat -->|"Round info"| info
   stat -->|"Edit round N"| form
-  stat -->|"Round files"| review
+  stat -->|"Matching files"| review
   stat -->|"Jurors and voting"| jurors
   stat -->|"Disqualified files"| conflicts
   stat -->|"Authors of this round"| authors
@@ -112,7 +112,7 @@ flowchart LR
   jurors -->|"Round info"| info
   jurors -->|"Statistics"| stat
   jurors -->|"Edit round N"| form
-  jurors -->|"Round files"| review
+  jurors -->|"Matching files"| review
   jurors -->|"Disqualified files"| conflicts
   jurors -->|"Add juror… / Resume and give a fair share…"| addjuror
   jurors -->|"Reassign files…"| reassign
@@ -123,7 +123,7 @@ flowchart LR
   conflicts -->|"Round info"| info
   conflicts -->|"Statistics"| stat
   conflicts -->|"Edit round N"| form
-  conflicts -->|"Round files"| review
+  conflicts -->|"Matching files"| review
   conflicts -->|"Jurors and voting"| jurors
   srcedit -.->|"Preview the change"| preview
   preview -->|"Edit source and filters…"| srcedit
@@ -139,7 +139,7 @@ flowchart LR
   preview["Preview of a file change<br/>↩ Back to the page that opened it"]
   quorum["Jurors per file<br/>↩ Back to the page that opened it"]
   reassign["Reassign files…<br/>↩ Back to the page that opened it"]
-  review["Round files"]
+  review["Matching files"]
   rounds["Rounds"]
   srcedit["Edit source and filters…<br/>↩ Back to the page that opened it"]
   stat["Statistics"]
@@ -150,10 +150,10 @@ flowchart LR
 ```mermaid
 flowchart LR
   info -->|"Statistics"| stat
-  info -->|"Round files / Check the files"| review
+  info -->|"Matching files"| review
   info -->|"Disqualified files / N disqualified"| conflicts
   stat -->|"Round info"| info
-  stat -->|"Round files / Check the files"| review
+  stat -->|"Matching files"| review
   stat -->|"Disqualified files"| conflicts
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
@@ -163,13 +163,13 @@ flowchart LR
   review -->|"View the preview"| preview
   conflicts -->|"Round info"| info
   conflicts -->|"Statistics"| stat
-  conflicts -->|"Round files / Check the files"| review
+  conflicts -->|"Matching files"| review
   authors(["Authors of this round"])
   conflicts["Disqualified files"]
   contestfiles(["Contest files"])
   info["Round info"]
   preview["Preview of a file change<br/>↩ Back to the page that opened it"]
-  review["Round files"]
+  review["Matching files"]
   stat["Statistics"]
 ```
 
@@ -202,7 +202,7 @@ flowchart LR
 **Accepted, each with its reason:**
 
 - B1 Preview of a file change: "Edit source and filters…" opens "Edit source and filters…" with this page's own origin: its Back skips "Preview of a file change" *a loop inside one source change: its Cancel leaves the whole change, to the page that started it*
-- D1 Round files: 2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready) *the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3*
+- D1 Matching files: 2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready) *the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3*
 
 ## The round menu
 
@@ -211,7 +211,7 @@ The same links on each of these pages, to the others (in brackets, a link's word
 - Round info
 - Statistics
 - Edit round N (Which files)
-- Round files (Check the files)
+- Matching files
 - Jurors and voting
 - Disqualified files
 
@@ -229,7 +229,7 @@ admin; takes the filter.
 | Edit round N | → "Edit round N" | filter |  |
 | Jurors and voting | → "Jurors and voting" | filter | given |
 | Edit source and filters… | → "Edit source and filters…" | this page as the way back, filter | given |
-| Check the files | → "Round files" | filter | matching, nofiles |
+| Matching files | → "Matching files" | filter | matching, nofiles |
 | Next: jurors and voting | → "Jurors and voting" | filter | ready |
 | Start round N | button: done → "Rounds" | filter | given |
 | Disqualified files | → "Disqualified files" | filter | after a save that disqualified files |
@@ -241,7 +241,7 @@ admin; takes the filter; Back to the page that opened it, else "Rounds".
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Save and find matching files | button: done → "Round files" | filter |  |
+| Save and find matching files | button: done → "Matching files" | filter |  |
 | Cancel | ↩ the page that opened it (else "Rounds") |  |  |
 
 ### Edit round N (`form`)
@@ -251,7 +251,7 @@ admin; takes the filter; Back to the page that opened it, else "Rounds".
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Edit source and filters… | → "Edit source and filters…" | this page as the way back, filter | given; in the Filters section |
-| Re-apply filters | button: done → "Round files" | filter | setup |
+| Re-apply filters | button: done → "Matching files" | filter | setup |
 | Save | button: done → the page that opened it | filter | given |
 | Cancel | ↩ the page that opened it (else "Rounds") |  |  |
 | Local image cache | button: done → "Edit round N" | filter | given |
@@ -285,7 +285,7 @@ admin, organizer; takes the filter.
 | the count of files deleted on Commons | → "Contest files" |  | files deleted on Commons |
 | *the round menu* | → the round's other pages | filter | |
 
-### Round files (`review`)
+### Matching files (`review`)
 
 admin, organizer; takes the filter.
 
@@ -358,20 +358,20 @@ admin, organizer; takes the filter.
 
 ### Edit source and filters… (`srcedit`)
 
-admin; takes the filter; Back to the page that opened it, else "Round files".
+admin; takes the filter; Back to the page that opened it, else "Matching files".
 
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Preview the change | button: done → "Preview of a file change" | the origin it was opened with, filter |  |
-| Cancel | ↩ the page that opened it (else "Round files") |  |  |
+| Cancel | ↩ the page that opened it (else "Matching files") |  |  |
 
 ### Preview of a file change (`preview`)
 
-admin, organizer; takes the filter; Back to the page that opened it, else "Round files".
+admin, organizer; takes the filter; Back to the page that opened it, else "Matching files".
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Back to … (the page that opened this one) | ↩ the page that opened it (else "Round files") |  |  |
+| Back to … (the page that opened this one) | ↩ the page that opened it (else "Matching files") |  |  |
 | Edit source and filters… | → "Edit source and filters…" | the origin it was opened with, filter | admin; the preview is out of date or was refused |
 | Preview again | button: done → "Preview of a file change" | the origin it was opened with, filter | admin; the preview is out of date |
 | Apply the change | button: done → "Preview of a file change" | the origin it was opened with, filter | admin |

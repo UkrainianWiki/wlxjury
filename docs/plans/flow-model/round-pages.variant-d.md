@@ -14,34 +14,34 @@ A solid arrow is a link, a dotted one a button's success; ↗ opens a new tab. B
 flowchart LR
   rounds -->|"Add round"| add
   rounds -->|"Round N"| stat
-  rounds -->|"Check the files / Round files: disqualified"| files
-  rounds -->|"Which files"| info
+  rounds -->|"Matching files / Matching files: disqualified"| files
+  rounds -->|"File rules"| info
   rounds -->|"Next: jurors and voting"| jurors
   add -.->|"Save and find matching files"| files
-  stat -->|"Check the files"| files
+  stat -->|"File rules"| info
+  stat -->|"Matching files"| files
   stat -->|"Jurors and voting"| jurors
-  stat -->|"Which files"| info
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
-  files -->|"Statistics"| stat
+  files -->|"File rules"| info
   files -->|"Jurors and voting / Next: jurors and voting"| jurors
-  files -->|"Which files"| info
+  files -->|"Statistics"| stat
+  jurors -->|"File rules"| info
+  jurors -->|"Matching files"| files
   jurors -->|"Statistics"| stat
-  jurors -->|"Check the files"| files
-  jurors -->|"Which files"| info
   jurors -.->|"Distribute to jurors"| stat
   jurors -->|"The contest's users"| users
   jurors -->|"Criteria catalogue ↗"| catalogue
-  info -->|"Statistics"| stat
-  info -->|"Check the files / N disqualified"| files
+  info -->|"Matching files / N disqualified"| files
   info -->|"Jurors and voting"| jurors
+  info -->|"Statistics"| stat
   info -.->|"Re-apply filters"| files
   add["Add round<br/>↩ Back to the page that opened it"]
   authors(["Authors of this round"])
   catalogue(["Criteria catalogue"])
   contestfiles(["Contest files"])
-  files["Round files"]
-  info["Which files"]
+  files["Matching files"]
+  info["File rules"]
   jurors["Jurors and voting"]
   rounds["Rounds"]
   stat["Statistics"]
@@ -55,32 +55,32 @@ flowchart LR
   rounds -->|"Add round"| add
   rounds -->|"Round N"| stat
   rounds -->|"Jurors and voting"| jurors
-  rounds -->|"Which files"| info
-  rounds -->|"Round files: disqualified"| files
+  rounds -->|"File rules"| info
+  rounds -->|"Matching files: disqualified"| files
   add -.->|"Save and find matching files"| files
-  stat -->|"Round files"| files
+  stat -->|"File rules"| info
+  stat -->|"Matching files"| files
   stat -->|"Jurors and voting"| jurors
-  stat -->|"Which files"| info
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
-  files -->|"Statistics"| stat
+  files -->|"File rules"| info
   files -->|"Jurors and voting"| jurors
-  files -->|"Which files"| info
+  files -->|"Statistics"| stat
   files -->|"View the preview"| preview
+  jurors -->|"File rules"| info
+  jurors -->|"Matching files"| files
   jurors -->|"Statistics"| stat
-  jurors -->|"Round files"| files
-  jurors -->|"Which files"| info
-  info -->|"Statistics"| stat
-  info -->|"Round files / N disqualified"| files
+  info -->|"Matching files / N disqualified"| files
   info -->|"Jurors and voting"| jurors
+  info -->|"Statistics"| stat
   info -.->|"Preview the change"| preview
   info -->|"Criteria catalogue ↗"| catalogue
   add["Add round<br/>↩ Back to the page that opened it"]
   authors(["Authors of this round"])
   catalogue(["Criteria catalogue"])
   contestfiles(["Contest files"])
-  files["Round files"]
-  info["Which files"]
+  files["Matching files"]
+  info["File rules"]
   jurors["Jurors and voting"]
   preview["Preview of a file change<br/>↩ Back to the page that opened it"]
   rounds["Rounds"]
@@ -91,19 +91,19 @@ flowchart LR
 
 ```mermaid
 flowchart LR
-  stat -->|"Round files / Check the files"| files
-  stat -->|"Which files"| info
+  stat -->|"File rules"| info
+  stat -->|"Matching files"| files
   stat -->|"Authors of this round"| authors
   stat -->|"the count of files deleted on Commons"| contestfiles
+  files -->|"File rules"| info
   files -->|"Statistics"| stat
-  files -->|"Which files"| info
   files -->|"View the preview"| preview
+  info -->|"Matching files / N disqualified"| files
   info -->|"Statistics"| stat
-  info -->|"Round files / Check the files / N disqualified"| files
   authors(["Authors of this round"])
   contestfiles(["Contest files"])
-  files["Round files"]
-  info["Which files"]
+  files["Matching files"]
+  info["File rules"]
   preview["Preview of a file change<br/>↩ Back to the page that opened it"]
   stat["Statistics"]
 ```
@@ -136,16 +136,16 @@ flowchart LR
 
 **Accepted, each with its reason:**
 
-- D1 Round files: 2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready) *the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3*
+- D1 Matching files: 2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready) *the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3*
 
 ## The round menu
 
 The same links on each of these pages, to the others (in brackets, a link's words while the round is being set up):
 
-- Statistics
-- Round files (Check the files)
+- File rules
+- Matching files
 - Jurors and voting
-- Which files
+- Statistics
 - the button Start round N
 
 ## Pages
@@ -159,12 +159,12 @@ admin; takes the filter.
 | Add round | → "Add round" | filter |  |
 | Round N | → "Statistics" | filter | the round's name |
 | Jurors and voting | → "Jurors and voting" | filter | given |
-| Which files | → "Which files" | filter | given |
-| Check the files | → "Round files" | filter | matching, nofiles |
-| Which files | → "Which files" | filter | unfinished |
+| File rules | → "File rules" | filter | given |
+| Matching files | → "Matching files" | filter | matching, nofiles |
+| File rules | → "File rules" | filter | unfinished |
 | Next: jurors and voting | → "Jurors and voting" | filter | ready |
 | Start round N | button: done → "Rounds" | filter | given |
-| Round files: disqualified | → "Round files" | filter | after a save that disqualified files |
+| Matching files: disqualified | → "Matching files" | filter | after a save that disqualified files |
 | Release | button: done → "Rounds" | filter | root, a round left frozen |
 
 ### Add round (`add`)
@@ -173,7 +173,7 @@ admin; takes the filter; Back to the page that opened it, else "Rounds".
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Save and find matching files | button: done → "Round files" | filter |  |
+| Save and find matching files | button: done → "Matching files" | filter |  |
 | Cancel | ↩ the page that opened it (else "Rounds") |  |  |
 
 ### Statistics (`stat`)
@@ -188,7 +188,7 @@ admin, organizer; takes the filter.
 | the count of files deleted on Commons | → "Contest files" |  | files deleted on Commons |
 | *the round menu* | → the round's other pages | filter | |
 
-### Round files (`files`)
+### Matching files (`files`)
 
 admin, organizer; takes the filter.
 
@@ -197,8 +197,8 @@ admin, organizer; takes the filter.
 | Next: jurors and voting | → "Jurors and voting" | filter | admin; ready |
 | View the preview | → "Preview of a file change" | this page as the way back, filter | given; its source or filters were changed, or a change previewed |
 | its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines) | this page again |  |  |
-| Disqualify the selected files | button: done → "Round files" | filter | admin; matching, nofiles, unfinished, ready, stopped; on the Disqualified tab |
-| Requalify the selected files | button: done → "Round files" | filter | admin; on the Disqualified tab |
+| Disqualify the selected files | button: done → "Matching files" | filter | admin; matching, nofiles, unfinished, ready, stopped; on the Disqualified tab |
+| Requalify the selected files | button: done → "Matching files" | filter | admin; on the Disqualified tab |
 | *the round menu* | → the round's other pages | filter | |
 
 ### Jurors and voting (`jurors`)
@@ -220,28 +220,28 @@ admin; takes the filter.
 | Change to N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |
 | *the round menu* | → the round's other pages | filter | |
 
-### Which files (`info`)
+### File rules (`info`)
 
 admin, organizer; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Re-apply filters | button: done → "Round files" | filter | admin; setup |
-| Save | button: done → "Which files" | filter | admin; given; the section of the name, track and conflicts of interest |
+| Re-apply filters | button: done → "Matching files" | filter | admin; setup |
+| Save | button: done → "File rules" | filter | admin; given; the section of the name, track and conflicts of interest |
 | Preview the change | button: done → "Preview of a file change" | this page as the way back, filter | admin; given; the source and filters section |
-| N disqualified | → "Round files" | filter | disqualified files |
-| Local image cache | button: done → "Which files" | filter | admin; given |
+| N disqualified | → "Matching files" | filter | disqualified files |
+| Local image cache | button: done → "File rules" | filter | admin; given |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | admin; given |
-| Round N | this page again |  | its previous rounds, on their Which files |
+| Round N | this page again |  | its previous rounds, on their File rules |
 | *the round menu* | → the round's other pages | filter | |
 
 ### Preview of a file change (`preview`)
 
-admin, organizer; takes the filter; Back to the page that opened it, else "Which files".
+admin, organizer; takes the filter; Back to the page that opened it, else "File rules".
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Back to … (the page that opened this one) | ↩ the page that opened it (else "Which files") |  |  |
+| Back to … (the page that opened this one) | ↩ the page that opened it (else "File rules") |  |  |
 | Preview again | button: done → "Preview of a file change" | the origin it was opened with, filter | admin; the preview is out of date |
 | Apply the change | button: done → "Preview of a file change" | the origin it was opened with, filter | admin |
 | its tabs (added, removed, conflicts, a proposed list's lines) | this page again |  |  |

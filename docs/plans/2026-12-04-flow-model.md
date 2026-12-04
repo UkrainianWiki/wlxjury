@@ -255,7 +255,7 @@ step bar is part of it).
 - **D: C with one way of editing** ([model](flow-model/round-pages.variant-d.toml), [report](flow-model/round-pages.variant-d.md)).
   The maintainer's idea (2026-12-04): the same editing when a round is created and when it is changed, each section
   open for editing where the round's state allows it, with no read page and no "Edit" click. The round form is the
-  page, on two tabs ("Which files" and Jurors); Round info as a page of its own goes, and an organizer sees
+  page, on two tabs ("File rules" and "Jurors and voting"); Round info as a page of its own goes, and an organizer sees
   the same tabs with nothing to change. A
   section's button says what it does in the round's state: Save; "Save and find matching files" or "Re-apply
   filters" before distribution; "Preview the change" for the source and filters of a round given out.
@@ -340,12 +340,23 @@ What each design changes beyond links, to be checked before it is chosen:
 10. **Decided (the maintainer, 2026-12-04): the Jurors page is named "Jurors and voting",** in every design, since
     it holds the jury, the rating and what the jurors are told. Not "Jurors and votes": the votes themselves are on
     Statistics. In the models it has that name for the round's whole life, setup step 3 included ("3 Jurors and
-    voting"), as "Which files" has; below, "Jurors" is short for it.
-11. **Decided (the maintainer, 2026-12-04): D's first tab is "Which files",** setup step 1's name, for the round's
-    whole life. Not "Settings", which reads as all of a round's settings, and not "Source and filters", which is
-    more technical. A link to the tab says "Which files" too: in D the Rounds page's second link for a round given
-    out is "Which files", not "Edit source and filters…" (no page of that name is left). The round's name and track
-    are the tab's first short section.
+    voting"); elsewhere in this section "Jurors" is short for it.
+11. **Decided (the maintainer, 2026-12-04): the first two tabs are "File rules" and "Matching files".** One is the
+    rules, the other their result, and the names say so: different head words, and "matching" has its object, the
+    rules.
+    - **"Matching files"** is the page of a round's files in every design, for the round's whole life: today's
+      "Round files" and setup step 2's "Check the files", one page under two names. The tool already calls its
+      content that ("Save and find matching files", "Matching files: N" on the Rounds page). "Check the files" stops
+      being a name and becomes the step's sentence. The page lists a round's files by status and where they came
+      from, with no votes; the galleries and lists on Statistics list the votes on them.
+    - **"File rules"** is D's first tab, setup step 1 included: the source, the filters, the upload dates and the
+      conflicts of interest, under the round's name and track. Not "Settings", which reads as all of a round's
+      settings; not "Source and filters", which is more technical; not "Which files", which beside "Matching files"
+      does not tell the rules from their result (it can stay as the tab's heading or help line). A link to the tab
+      says "File rules": in D the Rounds page's second link for a round given out is that, not "Edit source and
+      filters…".
+    - D's tabs, in the order of the setup steps: File rules, Matching files, Jurors and voting, Statistics.
+    - In §10.3 above, "Round files" is this page under its name of today.
 
 **A gap seen on the way,** on today's jurors form: it has the matching files' count, the jurors, the jurors per file
 and the deadline, but not the number they give, the files each juror gets. A line with it (files × jurors per file ÷

@@ -8,7 +8,7 @@
 #   back_text  a page's proposed "Back to …" words
 #
 # What changes against the pages as built (round-pages.toml):
-# - A round menu on the round's six main pages: Round info, Statistics, Round files, Disqualified files, Jurors,
+# - A round menu on the round's six main pages: Round info, Statistics, Matching files, Disqualified files, Jurors,
 #   Edit round N. While the round is being set up, the three step pages show in it as the numbered steps: the step
 #   bar is part of the menu. The pages' own links to each other go.
 # - Jurors is a page for the round's whole life: before distribution it chooses the jurors and distributes (setup
@@ -18,8 +18,8 @@
 # - The round form loses its Jurors panel and keeps one "Edit source and filters…".
 # - Add juror, Reassign and Jurors per file open from Jurors only and come back to it.
 # - Disqualified files needs no Back: it is a page of the menu.
-# - A file list's lines are a tab of Round files and of the preview, not a page.
-# - Round files takes the Rounds page's filter along (today its `status` parameter is its own tab's).
+# - A file list's lines are a tab of Matching files and of the preview, not a page.
+# - Matching files takes the Rounds page's filter along (today its `status` parameter is its own tab's).
 # - The Rounds page has two more links per round given out, Jurors and Edit source and filters… (the maintainer,
 #   2026-12-04): the jury's and the files' changes start one click from the list.
 # - The setup line on Statistics, Round info and Disqualified files is text: the menu has the step's link.
@@ -64,7 +64,7 @@ items = [
   { to = "info", label = "round.info" },
   { to = "stat", label = "statistics" },
   { to = "form", label = "edit.round.n", setup_label = "round.setup.step.1", carries = "origin+filter" },
-  { to = "review", label = "round.review", setup_label = "round.setup.step.2" },
+  { to = "review", label = "round.tab.files", text = "Matching files" },
   { to = "jurors", label = "round.tab.jurors", text = "Jurors and voting" },
   { to = "conflicts", label = "coi.round.title" },
 ]
@@ -86,7 +86,7 @@ controls = [
   { id = "round-edit-link", label = "rounds.action.edit", to = "form", carries = "filter" },
   { id = "round-jurors-link", label = "round.tab.jurors", text = "Jurors and voting", to = "jurors", carries = "filter", states = "given" },
   { id = "round-source-link", label = "round.source.edit.link", to = "srcedit", carries = "origin+filter", states = "given" },
-  { id = "round-start-check-files", label = "round.next.files", to = "review", carries = "filter", states = ["matching", "nofiles"] },
+  { id = "round-start-check-files", label = "round.tab.files", text = "Matching files", to = "review", carries = "filter", states = ["matching", "nofiles"] },
   { id = "round-start-jurors", label = "round.next.jurors", text = "Next: jurors and voting", to = "jurors", carries = "filter", states = ["ready"] },
   { id = "round-start-stop", label = "rounds.action.start", post = "RoundController.setRound", ok = "rounds", refused = "rounds", carries = "filter", states = "given", becomes = "toggle" },
   { id = "flash-coi-round", label = "coi.round.title", to = "conflicts", carries = "filter", if = "after a save that disqualified files" },
@@ -163,12 +163,12 @@ controls = [
   { id = "round-deleted-files", label = "round.stat.deleted", text = "the count of files deleted on Commons", generic = true, to = "contestfiles", carries = "", if = "files deleted on Commons" },
 ]
 
-# ------------------------------------------------------------------------------------------------ Round files
+# ------------------------------------------------------------------------------------------------ Matching files
 
 [screen.review]
-name = "round.review"
-also = ["round.setup.step.2", "round.next.files"]
-back_key = "round.back.review"
+title = "Matching files"
+name = "round.tab.files"
+back_text = "Back to Matching files"
 route = "RoundReviewController.review"
 filter = true
 roles = ["admin", "organizer"]

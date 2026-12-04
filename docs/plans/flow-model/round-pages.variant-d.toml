@@ -9,10 +9,11 @@
 # - A section's button says what it does in the round's state: Save; "Save and find matching files" or "Re-apply
 #   filters" before distribution; "Preview the change" for the source and filters of a round given out.
 # - A new round is the same tab before the round exists: setup step 1.
-# - One place per setting for the round's whole life, split as the setup steps split them: the "Which files" tab has
+# - One place per setting for the round's whole life, split as the setup steps split them: the "File rules" tab has
 #   what decides the round's files (source, filters, upload dates, conflicts of interest), under the round's name
-#   and track. Its name is setup step 1's, for the round's whole life (the maintainer, 2026-12-04: not "Settings",
-#   which reads as all of a round's settings; "Which files" is clearer and less technical than "Source and filters"); the Jurors tab
+#   and track; "Matching files" is their result, the list. The two names, for the round's whole life, setup steps
+#   1 and 2 included (the maintainer, 2026-12-04: not "Settings", which reads as all of a round's settings; not
+#   "Which files" beside "Matching files", which does not tell the rules from their result); the Jurors tab
 #   has what is about the jurors and their voting (the jurors, the jurors per file, the rating, and the directions,
 #   coordinator note and deadline: the maintainer, 2026-12-04, "directions and deadline is also about people").
 
@@ -53,10 +54,10 @@ skip = ["add"]
 
 [menu]
 items = [
-  { to = "stat", label = "statistics" },
-  { to = "files", label = "round.review", setup_label = "round.setup.step.2" },
+  { to = "info", label = "round.tab.rules", text = "File rules" },
+  { to = "files", label = "round.tab.files", text = "Matching files" },
   { to = "jurors", label = "round.tab.jurors", text = "Jurors and voting" },
-  { to = "info", label = "round.setup.step.1" },
+  { to = "stat", label = "statistics" },
 ]
 buttons = [
   { id = "round-start-stop", label = "rounds.action.start", post = "RoundController.setRound", roles = ["admin"], states = "given", becomes = "toggle" },
@@ -75,12 +76,12 @@ controls = [
   { id = "add-round", label = "add.round", to = "add", carries = "filter" },
   { id = "round-link", label = "round.links.round", generic = true, to = "stat", carries = "filter", if = "the round's name" },
   { id = "round-jurors-link", label = "round.tab.jurors", text = "Jurors and voting", to = "jurors", carries = "filter", states = "given" },
-  { id = "round-source-link", label = "round.setup.step.1", to = "info", carries = "filter", states = "given" },
-  { id = "round-start-check-files", label = "round.next.files", to = "files", carries = "filter", states = ["matching", "nofiles"] },
-  { id = "round-start-settings", label = "round.setup.step.1", to = "info", carries = "filter", states = ["unfinished"] },
+  { id = "round-source-link", label = "round.tab.rules", text = "File rules", to = "info", carries = "filter", states = "given" },
+  { id = "round-start-check-files", label = "round.tab.files", text = "Matching files", to = "files", carries = "filter", states = ["matching", "nofiles"] },
+  { id = "round-start-settings", label = "round.tab.rules", text = "File rules", to = "info", carries = "filter", states = ["unfinished"] },
   { id = "round-start-jurors", label = "round.next.jurors", text = "Next: jurors and voting", to = "jurors", carries = "filter", states = ["ready"] },
   { id = "round-start-stop", label = "rounds.action.start", post = "RoundController.setRound", ok = "rounds", refused = "rounds", carries = "filter", states = "given", becomes = "toggle" },
-  { id = "flash-coi-round", label = "round.review", text = "Round files: disqualified", to = "files", carries = "filter", variant = "the Disqualified tab", if = "after a save that disqualified files" },
+  { id = "flash-coi-round", label = "round.tab.files", text = "Matching files: disqualified", to = "files", carries = "filter", variant = "the Disqualified tab", if = "after a save that disqualified files" },
   { id = "round-release-freeze", label = "round.freeze.release", post = "RoundJurorsController.releaseFreeze", ok = "rounds", refused = "rounds", carries = "filter", if = "root, a round left frozen" },
 ]
 
@@ -115,12 +116,12 @@ controls = [
   { id = "round-deleted-files", label = "round.stat.deleted", text = "the count of files deleted on Commons", generic = true, to = "contestfiles", carries = "", if = "files deleted on Commons" },
 ]
 
-# ------------------------------------------------------------------------------------------------ Round N: the Round files tab
+# ------------------------------------------------------------------------------------------------ Round N: the Matching files tab
 
 [screen.files]
-name = "round.review"
-also = ["round.setup.step.2", "round.next.files"]
-back_text = "Back to Round files"
+title = "Matching files"
+name = "round.tab.files"
+back_text = "Back to Matching files"
 route = "RoundReviewController.review"
 filter = true
 roles = ["admin", "organizer"]
@@ -159,11 +160,12 @@ controls = [
   { id = "round-quorum-form", says = "Each juror's share changed. Check the directions and the deadline below.", after = "round-quorum-choose", label = "round.quorum.confirm", post = "RoundQuorumController.change", ok = "jurors", refused = "jurors", carries = "filter", states = "given" },
 ]
 
-# ------------------------------------------------------------------------------------------------ Round N: the Which files tab
+# ------------------------------------------------------------------------------------------------ Round N: the File rules tab
 
 [screen.info]
-name = "round.setup.step.1"
-back_text = "Back to Which files"
+title = "File rules"
+name = "round.tab.rules"
+back_text = "Back to File rules"
 route = "RoundInfoController.page"
 page = "round"
 filter = true
@@ -176,7 +178,7 @@ controls = [
   { id = "round-info-files-dq-link", label = "round.info.files.dq", text = "N disqualified", generic = true, to = "files", carries = "filter", if = "disqualified files" },
   { id = "round-cache-start", label = "local.image.cache", generic = true, post = "ImageController.startRoundImageCache", ok = "info", refused = "info", carries = "filter", roles = ["admin"], states = "given" },
   { id = "criteria-catalogue", label = "criteria.catalogue", to = "catalogue", tab = "new", carries = "", roles = ["admin"], states = "given" },
-  { id = "round-info-rounds", label = "round.links.round", generic = true, self = true, get = "RoundInfoController.page", if = "its previous rounds, on their Which files" },
+  { id = "round-info-rounds", label = "round.links.round", generic = true, self = true, get = "RoundInfoController.page", if = "its previous rounds, on their File rules" },
 ]
 
 # ------------------------------------------------------------------------------------------------ the preview of a file change
