@@ -248,9 +248,13 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                 Option.when(tabs != h.tabs.map(t => s"round-header-tab-${t.tab.id}"))(s"$where: tabs $tabs"),
                 Option.when(d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq("round-header-tab-stat"))(
                   s"$where: the current tab"),
+                // no link of the page's own to another tab's page: the review page, Round info or the round form are the
+                // header's tabs (its File rules tab is the one link to either)
                 Option.when(d.select("#round-setup-state").size > 0 || d.select("a[href]").asScala.exists(a =>
-                    !a.parents.asScala.exists(_.id == "round-header") && a.attr("href").startsWith(s"/admin/rounds/$id/review")))(
-                  s"$where: a removed link or line"),
+                    !a.parents.asScala.exists(_.id == "round-header") && a.attr("href").startsWith(s"/admin/rounds/$id/review")) ||
+                    Seq(s"/admin/rounds/$id/info", "/admin/rounds/edit").flatMap(outsideHeader(d, _)).nonEmpty)(
+                  s"$where: a removed link or line: ${Seq(s"/admin/rounds/$id/info", "/admin/rounds/edit").flatMap(outsideHeader(d, _))}"),
+                skippedHeading(d).map(h => s"$where: $h"),
                 Option.when(!(d.getElementById("round-header-state") != null && h.state.nonEmpty))(s"$where: no state"),
                 button("start-stop", h.startStop, "/admin/setround"),
                 button("release", h.release, s"/admin/rounds/$id/release-freeze"),
@@ -380,6 +384,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                     s"$where: the step bar or a removed link"),
                   Option.when(d.select("#round-form #round-header").size > 0 || d.getElementById("round-form") == null)(
                     s"$where: the header inside the round form's form, or no form"),
+                  skippedHeading(d).map(h => s"$where: $h"),
                   Option.when(!Option(d.selectFirst("#round-header + #round-rules-help")).exists(_.text.startsWith(messages("round.rules.help"))))(
                     s"$where: no help line under the menu"),
                   Option.when(!(d.getElementById("round-header-state") != null && h.state.nonEmpty))(s"$where: no state"),
@@ -445,7 +450,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               Seq(("1", 1), ("2", 0), ("3", 0))) and
             (d.select("#round-header-menu a, #round-header form, #round-header-state").size === 0) and
             (d.select("#round-setup-steps").size === 0) and
-            (views.HelpLinksCheck.visibleText(d.selectFirst("#round-header + #round-rules-help")) === "Which files this round takes")
+            (views.HelpLinksCheck.visibleText(d.selectFirst("#round-header + #round-rules-help")) === "Which files this round takes") and
+            (skippedHeading(d) must beNone)
         }
       }
     }
@@ -477,6 +483,16 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (redirectLocation(refused) must beSome(formPath(c, ready, filter))) and
           (Option(landed(refused).getElementById("flash-error")).map(_.text) must beSome(contain("hasn't been distributed to jurors yet")))
       }
+    }
+  }
+
+  /** A heading level skipped on the page: a heading more than one level below the heading before it (an h3 right after
+    * the header's h1). None where each heading's level is at most one more than the one before it.
+    */
+  private def skippedHeading(d: Document): Option[String] = {
+    val headings = d.select("h1, h2, h3, h4, h5, h6").asScala.toSeq.map(h => h.tagName.drop(1).toInt -> h.text.take(60))
+    headings.zip(headings.drop(1)).collectFirst { case ((a, before), (b, heading)) if b > a + 1 =>
+      s"heading h$b \"$heading\" right after h$a \"$before\""
     }
   }
 
@@ -526,6 +542,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           s"the current tab ${current.map(_.outerHtml.take(120))}"),
         // the step bar's list gone: the menu's is the one list of steps
         Option.when(d.select(".wlx-setup-steps").size != 1)("the step bar"),
+        skippedHeading(d),
         Option.when(!(d.getElementById("round-header-state") != null && header.state.nonEmpty))("no state"),
         button("start-stop", header.startStop, "/admin/setround"),
         button("release", header.release, s"/admin/rounds/$id/release-freeze"),
@@ -571,7 +588,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
               // the forward button stays, for those who administer the round, once its files are checked
               Option.when((phase == Phase.Ready && account != c.organizer) != (d.select("a#round-review-distribute-link").size == 1))(
                 "the forward button"),
-              Option.when(d.getElementById("round-review-tabs") == null)("the page's own tabs of files")
+              Option.when(d.getElementById("round-review-tabs") == null)("the page's own tabs of files"),
+              // the contest's Import and Authors buttons, where the viewer has one, above the page's tabs of files
+              Option.when(d.select("#round-review-contest-links").size > 0 &&
+                  d.select("#round-review > #round-review-contest-links ~ #round-review-tabs").size != 1)(
+                "the contest's buttons not above the tabs of files")
             )
           }
           (phase, account, shown.map(_._1.startStop).toOption, shown.fold(code => Seq(s"$where: refused ($code)"), _._2.map(p => s"$where: $p")))

@@ -32,10 +32,12 @@ object RoundActionFacts {
     * (`RoundHeaderSpec` holds them so), for one statement instead of about twenty.
     */
   def forHeader(round: Round, latestJob: Option[services.jobs.Job])(implicit session: DBSession): RoundFacts =
-    RoundFacts(
-      contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
-      abandonable = latestJob.exists(RoundJobGate.abandonOffered)
-    )
+    ContestJuryJdbc.findById(round.contestId).fold(RoundFacts(abandonable = latestJob.exists(RoundJobGate.abandonOffered)))(
+      forHeader(_, latestJob))
+
+  /** [[forHeader]], with the round's contest as the page read it already: no statement. */
+  def forHeader(contest: org.intracer.wmua.ContestJury, latestJob: Option[services.jobs.Job]): RoundFacts =
+    RoundFacts(contestRetired = contest.retired, abandonable = latestJob.exists(RoundJobGate.abandonOffered))
 
   def read(sessionUser: User, round: Round)(implicit session: DBSession = AutoSession): RoundFacts = {
     val byKind = RoundStartBlock.latestByKind(round.id.toSeq)

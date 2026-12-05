@@ -1,6 +1,6 @@
 @import controllers.{ContestFilesView, RoundReview, RoundReviewController}
 @import db.scalikejdbc.RoundImageJdbc
-@(r: RoundReview, view: ContestFilesView)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+@(r: RoundReview, view: ContestFilesView, contestLinks: Option[Html] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
 @* A round's review page's head, "Matching files" (P3, RoundReviewController): the round's header and menu
    (round/menu, design D step 3: the round as the page's one h1, its state, its Start or Stop landing back here,
@@ -35,6 +35,9 @@
             <span id="round-review-state">@Messages("round.review.distributed")@snippets.helpLink("review")</span>
         </div>
     }
+    @* the contest's Import and Authors buttons (contestFiles' `contestLinks`, those the viewer has; none: no line): a line of their own
+       under the menu and its help or the notice, above the page's tabs of files, never between them and the files *@
+    @for(links <- contestLinks) {<p class="mb-2" id="round-review-contest-links">@links</p>}
     @snippets.roundLinks(r.links)
     @* its deadline and directions for jurors, its coordinator note for those who see its organisation info (V119) *@
     @snippets.roundDetails(r.round, showNote = r.showNote)
@@ -104,7 +107,7 @@
     @flash.get(controllers.RoundController.WarningFlash).map { msg => <div class="alert alert-warning" role="status" id="flash-warning">@msg</div> }
 
     @if(r.nextStep.exists(_.state != controllers.RoundNextStep.Matching)) {
-        <h3 class="h5" id="round-review-match" data-in="@r.count(RoundImageJdbc.Status.In)" data-files="@r.contestFiles">@Messages("round.review.match." + views.Plural.form(r.count(RoundImageJdbc.Status.In), messages.lang.language), r.count(RoundImageJdbc.Status.In), r.contestFiles)</h3>
+        <h2 class="h5" id="round-review-match" data-in="@r.count(RoundImageJdbc.Status.In)" data-files="@r.contestFiles">@Messages("round.review.match." + views.Plural.form(r.count(RoundImageJdbc.Status.In), messages.lang.language), r.count(RoundImageJdbc.Status.In), r.contestFiles)</h2>
     } else if(!r.distributed) {
     @* its state from its RoundStartBlock, as the Rounds page says it: its files being selected, being
        distributed (also a creation's fill that opens it when done), its creation failed, cancelled or

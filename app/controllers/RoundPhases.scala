@@ -51,12 +51,29 @@ object RoundPhases {
   final case class Reading(phase: Phase, latestJob: Option[Job], latestDistribution: Option[Job], hold: Option[RoundJobHold])
 
   /** [[of]], its inputs read now, with them. */
-  def reading(round: Round)(implicit session: DBSession = AutoSession): Reading = {
-    val byKind    = RoundStartBlock.latestByKind(round.id.toSeq)
+  def reading(round: Round)(implicit session: DBSession = AutoSession): Reading =
+    readingOf(round, RoundStartBlock.latestByKind(round.id.toSeq), RoundNextStep.inCount(round))
+
+  /** [[reading]], with what the caller read already: the round's latest distribution job (`distribution`, as
+    * [[RoundStartBlock.latestByKind]] reads it: the latest of its kind, any status) and its matching files
+    * (`filesIn`, its `in` files of `round_image`); only the latest jobs of the pausing kinds, the hold and the freeze
+    * are read. The review page passes the job and the counts it reads for itself, so the header shows the round as the
+    * page does.
+    */
+  def reading(round: Round, distribution: Option[Job], filesIn: => Int)(implicit session: DBSession): Reading = {
+    val ids     = round.id.toSeq
+    val pausing = services.distribution.RoundRebalanceHandler.PausingKinds.map(kind =>
+      kind -> services.jobs.JobJdbc.latestBySubjects(kind, services.distribution.RoundDistributionHandler.SubjectType, ids)).toMap
+    readingOf(round, pausing + (services.distribution.RoundDistributionHandler.Kind ->
+      round.id.flatMap(id => distribution.map(id -> _)).toMap), filesIn)
+  }
+
+  private def readingOf(round: Round, byKind: Map[String, Map[Long, Job]], filesIn: => Int)(implicit
+      session: DBSession): Reading = {
     val jobs      = RoundStartBlock.latestOf(byKind)
     val latestJob = round.id.flatMap(jobs.get)
     val hold      = round.id.flatMap(RoundJobHold.of(Seq(round), jobs).get)
-    Reading(of(round, latestJob, hold, RoundFreezes.leftFrozen(Seq(round)).nonEmpty, RoundNextStep.inCount(round)),
+    Reading(of(round, latestJob, hold, RoundFreezes.leftFrozen(Seq(round)).nonEmpty, filesIn),
       latestJob, round.id.flatMap(id => byKind.get(services.distribution.RoundDistributionHandler.Kind).flatMap(_.get(id))), hold)
   }
 

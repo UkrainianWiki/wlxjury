@@ -170,6 +170,43 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       }
     }
 
+    "answer its three buttons as flow.RoundActions does with the full facts also where the facts it reads matter: a retired contest, and rounds with a failed change root may abandon, for every phase and each kind of account [fix round 1]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val (seriesAdmin, seriesOrganizer) = seriesAccounts(c)
+        val accounts = Seq(c.admin, c.root, c.organizer, c.jurors.head, c.adminJuror, seriesAdmin, seriesOrganizer)
+        val rounds = Phase.all.map(phase => phase -> roundIn(c, phase))
+        // the header's answers against the full facts' (RoundActionFacts.read), one button at a time, the phase as read
+        def compare(label: String) = for {
+          (phase, round) <- rounds
+          account        <- accounts
+          user            = builderUser(account, c.id)
+          r               = stored(round)
+          viewer         <- RoundViewers.of(user, r).toSeq
+          h              <- RoundHeader.load(r, user, MenuTab.Files, filter).toSeq
+        } yield {
+          val read    = RoundPhases.read(r)
+          val actions = RoundActions.of(read, viewer, RoundActionFacts.read(user, r))
+          val problems = Seq(
+            Option.when(h.startStop != (if (StartStopPhases(read)) actions("round-start-stop") else Availability.Hidden))(s"start/stop ${h.startStop}"),
+            Option.when(h.release != actions("round-release-freeze"))(s"release ${h.release}"),
+            Option.when(h.abandon != actions("round-job-abandon"))(s"abandon ${h.abandon}")
+          ).flatten.map(p => s"$label, ${phase.id}, ${account.email}: $p")
+          (h, problems)
+        }
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
+        val retired = compare("retired")
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NULL WHERE id = ${c.id}".update())
+        // a change that failed after saving, on each round given out or held (where root may abandon one)
+        rounds.filter { case (phase, _) => StartStopPhases(phase) }.foreach { case (_, r) => failedChange(c, stored(r)) }
+        val failed = compare("failed change")
+        // not by comparing nothing: the retired contest's Start refused somewhere, root offered an abandon somewhere
+        (retired.flatMap(_._2) must beEmpty) and (failed.flatMap(_._2) must beEmpty) and
+          (retired.exists(_._1.startStop == Availability.Refused("round.start.refused.retired")) must beTrue) and
+          (failed.exists(_._1.abandon == Availability.Offered) must beTrue)
+      }
+    }
+
     "lead each tab to its page with the Rounds page's filter (the review page without its Status), File rules to the round form for an admin, carrying the page it is on, and to Round info for an organizer" in {
       testDbApp { app =>
         val c  = phaseContest()

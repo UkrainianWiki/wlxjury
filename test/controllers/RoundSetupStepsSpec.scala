@@ -169,7 +169,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (review.title === "Matching files: round “Final”") and
           (text(review.selectFirst("#round-header + #round-files-help")) === "Check the matching files, then go on to the jurors") and
           (review.select("#round-files-help a[data-help-topic=review]").size === 1) and
-          (review.select("#round-review-match").first().tagName === "h3") and
+          (review.select("#round-review-match").first().tagName === "h2") and
           (text(review.selectFirst("#round-review-match")) === "2 files match (the contest has 8)") and
           (text(review.selectFirst("#round-next-step-text")) ===
             "Jurors can’t see this round yet. When the files look right, choose jurors and distribute to them.") and

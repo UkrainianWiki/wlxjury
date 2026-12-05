@@ -334,7 +334,12 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
             Seq("round-header-tab-rules" -> s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}&from=review")) and
           (text(review.selectFirst("#round-header + #round-files-help")) === "Check the matching files, then go on to the jurors") and
           (review.select("#round-review-distribute-link").size === 1) and
-          (review.select("#round-review-distributed").size === 0)
+          (review.select("#round-review-distributed").size === 0) and
+          // the contest's Import and Authors buttons on a line of their own, under the header and its help line, above
+          // the page's tabs of files (not between the tabs and the files)
+          (review.select("#round-review > #round-review-contest-links #import-files").size === 1) and
+          (review.select("#round-review > #round-review-contest-links ~ #round-review-tabs").size === 1) and
+          (review.select("#round-review-tabs ~ #round-review-contest-links, #round-review-tabs ~ * #round-review-contest-links").size === 0)
       }
     }
   }

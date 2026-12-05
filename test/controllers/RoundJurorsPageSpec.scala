@@ -65,6 +65,8 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
 
   private def doc(result: Future[Result]): Document = Jsoup.parse(contentAsString(result))
 
+  private def get_(app: Application, user: User, r: Round): Future[Result] = get(app, Some(user), jurorsPath(r))
+
   private def page(app: Application, user: User, r: Round): Document = {
     val result = get(app, Some(user), jurorsPath(r))
     status(result) aka jurorsPath(r) must_== OK
@@ -290,6 +292,32 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "read the viewer, the phase and the facts once on a refused texts' save, as its GET does, its header included [fix round 1]" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val r     = roundDao.findById(round.getId).get
+        val user  = Secured.withDerivedRoles(sessionOf(c.admin, c.id))
+        def statements(run: => Any): Seq[String] = {
+          val seen     = scala.collection.mutable.ListBuffer.empty[String]
+          val previous = GlobalSettings.queryCompletionListener
+          GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms) }
+          try run
+          finally GlobalSettings.queryCompletionListener = previous
+          seen.synchronized(seen.toList)
+        }
+        // what reading the viewer, the phase and the facts runs
+        val reads = statements { RoundViewers.of(user, r); val rd = RoundPhases.reading(r)
+          RoundActionFacts.read(user, r, rd.latestJob, rd.latestDistribution)(AutoSession) }.toSet
+        def counted(all: Seq[String]) = all.filter(reads).groupBy(identity).map { case (sql, n) => sql -> n.size }
+        val get     = counted(statements(contentAsString(get_(app, c.admin, round))))
+        val refused = counted(statements(contentAsString(post(app, Some(c.admin), round, texts("x" * 2001, "", "")))))
+        // each such statement no more often than on the page's GET, which reads them once for its sections and header
+        val more = refused.collect { case (sql, n) if n > get.getOrElse(sql, 0) => s"${n}x (GET ${get.getOrElse(sql, 0)}x) $sql" }
+        (reads.size must beGreaterThan(5)) and (get.nonEmpty must beTrue) and (more must beEmpty)
+      }
+    }
+
     "refuse the texts' save, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out" in {
       testDbApp { app =>
         val c = phaseContest()
@@ -352,13 +380,19 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val c = phaseContest()
         val round = roundIn(c, Phase.HeldOpen)
         val d = page(app, c.admin, round)
+        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        // the hold as the line the header replaced read it (RoundJobHold.of the round, its key's active job)
+        val hold = services.distribution.RoundJobHold.of(roundDao.findById(round.getId).get)
         (liveForms(d, "/round/setrounduser") must beEmpty) and
           (text(d, "round-juror-pause-refused") must contain("has a job running")) and
           (d.select("td.juror-voting").size === 2) and
           // the job's hold said once, by the header's state (its words and what happens when the job ends), not by a
           // line of the page's own that repeated them
           (d.getElementById("round-jurors-hold") must beNull) and
-          (Option(d.getElementById("round-header-state-after")) must beSome) and
+          (hold must beSome) and
+          (text(d, "round-header-state") ===
+            (messages(hold.get.stateKey, messages(hold.get.whatKey)) + " " + messages(hold.get.afterKey))) and
+          (text(d, "round-header-state-after") === messages(hold.get.afterKey)) and
           (liveForms(d, textsPath(round)).map(_.id) === Seq("round-texts-save"))
       }
     }

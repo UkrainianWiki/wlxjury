@@ -17,8 +17,8 @@
    are never taken for its result (the maintainer, 2026-12-02) *@
 @searching = @{ review.exists(_.searching) }
 @* the contest's files' import and local cache, for the contest's admins; the contest's authors with their files, for
-   those who may see authors: in the contest files page's h1, and on a round's review page in a line of its own (the
-   page's h1 is the round's header's) *@
+   those who may see authors: in the contest files page's h1, and on a round's review page in a line of its own above
+   its tabs of files (roundReviewHead; the page's h1 is the round's header's) *@
 @contestLinks = {@if(user.canManageContestFiles(view.contest.getId)) {
                 <a id="import-files" class="btn btn-outline-secondary btn-sm ms-2"
                    href="@routes.ImageController.images(view.contest.getId)">@Messages("files.import.cache")</a>
@@ -35,8 +35,7 @@
         @review match {
             case Some(r) => {
                 @* a round's review page, Matching files: the round's header is its h1 (roundReviewHead) *@
-                @roundReviewHead(r, view)
-                @if(contestLinks.body.trim.nonEmpty) {<p class="mb-2" id="round-review-contest-links">@contestLinks</p>}
+                @roundReviewHead(r, view, Some(contestLinks).filter(_.body.trim.nonEmpty))
             }
             case None => {
                 <h1 class="h4">@Messages("contest") @view.contest.fullName
