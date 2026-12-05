@@ -4,7 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** decided (the maintainer, 2026-12-05: "Go with your recommendations", on all seven questions below);
-being built, part 1 first. The tasks are written for the recommendations.
+part 1 built (2026-12-05, "As built: part 1" below, #340), in review; part 2 not started. The tasks are written
+for the recommendations.
 
 **Goal:** Every page of a round carries one header (the round's name and state, Start and Stop) and one menu of
 four tabs, "File rules", "Matching files", "Jurors and voting" and "Statistics", in place of the links these pages
@@ -428,3 +429,77 @@ Then, for the PR: the review, the full suite, the browser tests and the screensh
   page keeps them too.
 - Stories as paths in the model (design D's plan §9, 9) are not built here, as in step 2: the module has no notion
   of a path yet. The stories this step touches change as text, and the browser tests keep their tags.
+
+## As built: part 1
+
+Built on `feature/round-menu` (2026-12-05), PR #340: tasks 1 to 7, each reviewed against its brief, then one
+review of the whole branch and one fix wave. The header and menu are on the four tabs' pages. Where the build
+differs from the tasks above, this section holds.
+
+**What differs from the plan, each decided while building:**
+
+- **Start and Stop show only for a round given out or held by a job** (`RoundHeader.StartStopPhases`). Before
+  that the header shows the state and nothing in their place: `RoundActions`' refusals for those phases are the
+  Rounds page's texts ("Retry its job in its row"). The constraint "its reason where `Refused`" holds for the
+  header's buttons in the phases where they show (a retired contest's Start), not in the setup's.
+- **The "File rules" tab carries the page it is on** (`from=`, with the filter), as the links it replaces did, so
+  the round form's Save and Cancel come back there. "What this step leaves to later steps" said a form opened by
+  its tab would cancel to Rounds until step 5: that line no longer holds. What is left for step 5: a header button
+  pressed on the round form lands on the form without the origin the form was opened with (it needs a second
+  field).
+- **The current tab is text with `aria-current`, not a link.** As a link to its own address it dropped the page's
+  origin.
+- **A juror has no page of a round at all** (the statistics answer a juror "access denied" today): question 1's
+  first wording was wrong, and task 3's spec found it.
+- **Organizers see the header's state line in every phase,** the creation's and the frozen states' texts
+  included, which only admins saw before.
+- **The header reads less than first built.** `RoundHeader.factsNeeded`: the round's facts are read only for
+  those who administer a round given out or held; `RoundActionFacts.forHeader`: only what the three buttons need.
+  A page that has the viewer, the phase or the facts builds the header from them (`RoundHeader.of`).
+- **The model got what it lacked:** `RoundMenu.on` (the pages that render the menu), `MenuItem.viewers` (File
+  rules is the round form for those who administer, Round info for an organizer) and what a tab carries;
+  `ViewScan` skips "listed, not in the template" for the menu's links only, since `RoundHeader` builds their
+  addresses; `AsBuiltMenuSpec` holds the model's menu to `RoundMenuRule` and to the header's buttons. The
+  new-round form is not in `on`: it shows the steps without links, which the model cannot say; a spec holds it.
+- **`flow.RoundActions` was wrong for a retired contest:** it refused a Stop of an open round, which the
+  application does (`Round.setActiveOutcome` refuses only a Start). Corrected, with a parity example.
+- **The page's title** is a value, `views.PageTitle` (the navbar's name and the browser's title), on `main` and
+  `mainAdmin`; a key converts to it at the other call sites. The first version (the title a key, or a composed
+  title) made the navbar's page button show "Matching files: round “name”" and widened the page for a long name.
+- **The bar of rounds wraps a long name** (an older fault the new browser test found).
+- **Help:** two icons in the header: the menu's (`round-menu`) after the round's name, and, while a round is set
+  up, the setup steps' (`setup-steps`) on the state line; on the new-round form after the steps.
+- **Start and Stop are a button with its words** beside the state line.
+
+**The model's findings on today's pages: 46 before, 60 after.** All of the new ones are of three kinds, true
+until a later step: a name (links elsewhere still say "Edit round N" and "Check the files"; an organizer's File
+rules tab opens Round info), the filter (links into and out of Matching files, which now takes it), and two links
+to one page that the design keeps (the form's pointers to a section of Jurors and voting; the review page's
+"Next: jurors and voting"). One finding of the rule N3 ("File rules" names two pages, one per kind of viewer)
+cannot be accepted without changing the rule.
+
+**Statements per page GET for an open round, before the header and after:** the round form 41 and 45, Matching
+files 33 and 36, Jurors and voting 102 and 99, Statistics 65 and 62 (each counted when its page was built).
+
+**Open points for the maintainer:**
+
+- On Matching files the Rounds filter's Status is not carried, and the page's own links (its tabs of files, the
+  pager, the region menu) drop the rest of the filter: step 4.
+- While a round is set up an organizer sees steps 1 and 2 only, though the state says "step 3 of 3": showing the
+  third step as text needs a third state of a tab in the rule, the model and the specs.
+- Start pressed on a round frozen by a job is saved for after the freeze with no message, as on the Rounds page
+  today; it is now on four more pages.
+- The not-yet tab's reason is read by a screen reader only; the line under the menu says what to do.
+- The words "File rules" and "Matching files" in Ukrainian, Russian and French, and the other new texts, are
+  proposals for translation review.
+- `views.PageTitle`'s conversion from a key is an `implicit def`: under Scala 3 it may have to become a
+  `Conversion`, or the call sites pass the value.
+- Statistics and the round form read the round before its jobs, so a distribute that commits between the two
+  reads shows a stale state until the next load; the review page reads the job first. Not changed: it needs a
+  new entry point to the phase's reading.
+
+**For part 2** (tasks 8 and 9): the origin as an argument of the header (task 8, as written); keys and templates
+with no reader since part 1: `round.review.stats.open`, `round.jurors.setup.heading`, `round.setup.steps`,
+`round.setup.step.1` to `.3` and `.open`, the headings only the header-less fallbacks read
+(`round.review.title`, `round.review.given.out.title`, `round.jurors.heading`, `edit.round`), the template
+`round/setupSteps` and `round/nextStep`'s unreached branch.
