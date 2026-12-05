@@ -308,8 +308,15 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
             (flash(result).get(LargeViewController.VoteRatingChanged) must beNone)
         outdated(largeVote(app, c, juror, never, p.pageId, 1, None), p.pageId) and (rateOf(never, juror, p.pageId) === Some(0)) and
           outdated(largeVote(app, c, juror, changed, q.pageId, 1, None), q.pageId) and (rateOf(changed, juror, q.pageId) === Some(0)) and
-          // a clear and a criterion's mark the same way
-          outdated(largeVote(app, c, juror, never, p.pageId, 0, None), p.pageId) and {
+          // a clear the same way: a vote stored with its rating first, then kept
+          {
+            val voted = rows(never, juror)(1)
+            status(largeVote(app, c, juror, never, voted.pageId, 1, Some("1"))) must_=== SEE_OTHER
+            (rateOf(never, juror, voted.pageId) === Some(1)) and
+              outdated(largeVote(app, c, juror, never, voted.pageId, 0, None), voted.pageId) and
+              (rateOf(never, juror, voted.pageId) === Some(1))
+          } and {
+            // and a criterion's mark
             val criteriaRound = ratedAs(roundIn(c, Phase.Open), Rated10, criteria(2))
             val r = rows(criteriaRound, juror).head
             outdated(largeVote(app, c, juror, criteriaRound, r.pageId, 7, None, Some(criteria(2).head)), r.pageId) and
@@ -395,6 +402,108 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
         val p     = rows(round, juror).head
         val page  = get(app, c, juror, s"/large/round/${round.getId}/user/${juror.getId}/pageid/${p.pageId}")
         page.select("#vote-form input[name=rates]").attr("value") === "5"
+      }
+    }
+  }
+
+  // A request that names no rating from one who may not vote, or on a round that takes no vote now, gets the answer it
+  // got before the rule: authorization and the round's checks come first, so it never learns more than before (never
+  // invalid_rate, never the "out of date" note), and nothing is stored
+  "a vote that names no rating, from one who may not vote or on a round that takes none now [J-40]" should {
+
+    def noVotes(r: Round) = VoteJdbc.byRound(r.getId).map(_.rate).toSet === Set(0)
+
+    def notOutdated(result: Future[Result]) =
+      flash(result).get(LargeViewController.VoteOutdated) must beNone
+
+    "be answered as signed out: 401 in the gallery, the sign-in page from the large view" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, c.jurors.head).head
+        val tile  = route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${p.pageId}/select/1")
+          .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+        val large = route(app, FakeRequest(POST, s"/large/round/${round.getId}/pageid/${p.pageId}/select/1")
+          .withFormUrlEncodedBody().withCSRFToken).get
+        (status(tile) === UNAUTHORIZED) and (error(tile) === "unauthenticated") and
+          (status(large) === SEE_OTHER) and (redirectLocation(large) must beSome(startWith(routes.LoginController.login(None).url))) and
+          notOutdated(large) and noVotes(round)
+      }
+    }
+
+    "be refused to an organizer of the contest (403)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, c.jurors.head).head
+        val tile  = tileVote(app, c, c.organizer, round, p.pageId, 1, None)
+        val large = largeVote(app, c, c.organizer, round, p.pageId, 1, None)
+        (status(tile) === FORBIDDEN) and (error(tile) === "forbidden") and
+          (status(large) === FORBIDDEN) and noVotes(round)
+      }
+    }
+
+    "be refused to a member of another contest (403)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val other = phaseContest("WLE", "Poland")
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, c.jurors.head).head
+        val tile  = tileVote(app, other, other.jurors.head, round, p.pageId, 1, None)
+        val large = largeVote(app, other, other.jurors.head, round, p.pageId, 1, None)
+        (status(tile) === FORBIDDEN) and (error(tile) === "forbidden") and
+          (status(large) === FORBIDDEN) and noVotes(round)
+      }
+    }
+
+    // The vote permission is the round's contest's (User.mayVoteIn): such a juror holds it. A request without the rating
+    // gets the one answer everyone holding it gets, before any vote row is read (as a wrong rating's 409): it tells them
+    // nothing about the round or the file, less than the 404 a request with the rating gets
+    "be answered to a juror of the contest who is not the round's as to any holder of the vote permission (400 invalid_rate; the out-of-date page, then the round's refusal)" in {
+      testDbApp { app =>
+        val c       = phaseContest()
+        val round   = roundIn(c, Phase.Open)
+        val outside = User.create(User("outside.juror@example.com", "outside.juror@example.com", None, Set("jury"),
+          Some("hash"), c.contest.id))
+        val p     = rows(round, c.jurors.head).head
+        val tile  = tileVote(app, c, outside, round, p.pageId, 1, None)
+        val large = largeVote(app, c, outside, round, p.pageId, 1, None)
+        val shown = redirectLocation(large).map(path =>
+          status(route(app, signed(FakeRequest(GET, path), outside, c).withCSRFToken).get))
+        (status(tile) === BAD_REQUEST) and (error(tile) === "invalid_rate") and
+          (status(large) === SEE_OTHER) and (redirectLocation(large) must beSome(contain(s"/pageid/${p.pageId}"))) and
+          (flash(large).get(LargeViewController.VoteOutdated) must beSome) and
+          (shown must beSome(FORBIDDEN)) and noVotes(round) and
+          (VoteJdbc.byRound(round.getId).exists(_.juryId == outside.getId) must beFalse)
+      }
+    }
+
+    "be answered round_paused on a round paused for its jurors, and in the large view as before (the list's first page)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.HeldOpen)
+        val p     = rows(round, juror).head
+        val tile  = tileVote(app, c, juror, round, p.pageId, 1, None)
+        val large = largeVote(app, c, juror, round, p.pageId, 1, None)
+        (status(tile) === CONFLICT) and (error(tile) === "round_paused") and
+          (status(large) === SEE_OTHER) and (redirectLocation(large) must beSome(not(contain(s"/pageid/${p.pageId}")))) and
+          notOutdated(large) and noVotes(round)
+      }
+    }
+
+    "be answered round_closed to a juror stopped on the round, and in the large view as before (the list's first page)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, juror).head
+        RoundUser.setActive(round.getId, juror.getId, active = false)
+        val tile  = tileVote(app, c, juror, round, p.pageId, 1, None)
+        val large = largeVote(app, c, juror, round, p.pageId, 1, None)
+        (status(tile) === CONFLICT) and (error(tile) === "round_closed") and
+          (status(large) === SEE_OTHER) and (redirectLocation(large) must beSome(not(contain(s"/pageid/${p.pageId}")))) and
+          notOutdated(large) and noVotes(round)
       }
     }
   }

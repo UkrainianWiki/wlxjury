@@ -302,7 +302,7 @@ object GatlingTestFixture {
   }
 
   /** A round's rating (its rates id), which the pages send with each vote (tile-votes.js' `rates`, the large view's
-    * vote form's field `rates`): a vote without it takes the path of a page opened before they sent it. */
+    * vote form's field `rates`): a vote without it is refused, as from a page opened before they sent it. */
   def ratesOf(roundId: Long): Int = managedRounds.find(_._1 == roundId).map(_._4).getOrElse(
     sys.error(s"round $roundId is none of the fixture's"))
 

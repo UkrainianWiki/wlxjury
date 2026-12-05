@@ -84,7 +84,7 @@ class LargeViewController @Inject() (
       // date, not that the rating changed, which it may not have; before its rate is judged by the round's rating
       case None =>
         LargeViewController.outdated(RoundList.of(round, user, user.getId, region, GalleryView.of(request)), pageId)
-      // no rating at all, a bad request
+      // a value that is no rating, a bad request
       case Some(None) =>
         BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
       // another rating than the round's now (its vote type or highest rate changed since the page): the same file
@@ -117,7 +117,7 @@ class LargeViewController @Inject() (
             VoteJdbc
               .findBy(pageId, user.getId, round.getId)
               .fold[Either[Round.VoteGate, Option[Int]]](Right(None))(vote =>
-                CriteriaRate.rateCriterionIfOpen(round.getId, vote.getId, criterion, select, shown))
+                CriteriaRate.rateCriterionIfOpen(round.getId, vote.getId, criterion, rate = select, shown = shown))
         }
         val voted = gated.toOption.flatten
 

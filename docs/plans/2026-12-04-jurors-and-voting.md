@@ -331,7 +331,7 @@ Added 2026-12-05 (the maintainer; Review Focus 6). After task 8, which leaves th
   as its other refusals are shown. **No marker on the round** (the maintainer: "marking a round just for that
   seems redundant"): a request that names no rating (a page opened before this release) is stored as today
   unless the round's change log holds a rating change made after the round was given out (task 8's entry), read
-  only for such a request.
+  only for such a request (superseded 2026-12-05: always refused; see As built: part 3).
 - [ ] **The jurors' notice.** A juror of a round whose vote type or highest rate changed after it was given out
   sees, on the round's gallery and large view, what changed and when ("This round's rating changed on …: it is
   now …, it was …"), from task 8's entry in the round's change log, until they cast their first vote in the

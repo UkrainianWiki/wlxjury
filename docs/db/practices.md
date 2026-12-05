@@ -401,7 +401,7 @@ paused, a `job` lookup, is a plain read after it: `job` comes before `round`). T
 reads the round's rating (`rates`), compared with the one the vote's page showed: another one
 refuses the vote before any `vote` row is read (`VoteGate.RatingChanged`). Every vote names its
 page's rating; a request that names none is refused by its controller before the gate (the
-maintainer's decision of 2026-12-05), so the vote path reads nothing else. The counts' recompute locks the round
+maintainer's decision of 2026-12-05), so no vote reads `contest_change`. The counts' recompute locks the round
 (a file window shared, `LOCK IN SHARE MODE NOWAIT`, beside the votes; a full recount for update,
 `FOR UPDATE NOWAIT`), then a window's `round_image` rows, then their dirty entries, and reads `vote`
 plainly; a bulk writer bumps its round's `counts_gen` under the round lock it holds. A

@@ -526,7 +526,7 @@ class GalleryController @Inject() (
       // script explains as "This round doesn't take that rate. Reload the page and vote again."
       // (vote.error.invalid.rate); the reload then sends the rating
       case None => BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
-      // no rating at all, a bad request
+      // a value that is no rating, a bad request
       case Some(id) if !Round.ratesById.contains(id) => BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rates"))
       // another rating than the round's now (its vote type or highest rate changed since the page), refused at once,
       // before its rate is judged by the new one. The check that counts is the gate's, under the round's lock
@@ -542,7 +542,7 @@ class GalleryController @Inject() (
           case None => VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select, shown = shown).map(_ > 0)
           case Some(criterion) =>
             VoteJdbc.findBy(pageId, user.getId, roundId).fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
-              CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, select, shown).map(_.isDefined))
+              CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, rate = select, shown = shown).map(_.isDefined))
         }
         voted match {
           // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
