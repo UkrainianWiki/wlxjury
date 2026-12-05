@@ -31,7 +31,9 @@ The **Rating type** of a round is one of:
 You choose a new round's rating type on its jurors form, step 3 of its setup ([Choosing the
 jurors](round-jurors.md#a-round-jurors)), together with the [file score](scoring.md#a-score-rule),
 the criteria and the worst mark. You can change it there, or on the round form, until the round is
-distributed, unless a later round already takes its files; after that it can't be changed.
+distributed, unless a later round already takes its files; once the round is given out, in the
+**Rating** section of [Jurors and voting](round-jurors.md#a-jurors-and-voting), until its first vote
+is cast.
 
 A **rated round with criteria** (for example Aesthetics, Technical quality, Usefulness for
 Wikipedia) asks for stars on each criterion; a file's rate is the sum. **For now criteria are
@@ -226,9 +228,9 @@ The settings are in groups, in the order of the round form:
 Admins see beside each group's heading the one place where it changes now:
 
 - **Edit** opens the round form at that group's fields: the name, **Leave out conflicts of
-  interest**, the rating (the rating type if it can change, else the file score and the worst mark).
-  The directions' **Edit** opens [Jurors and voting](round-jurors.md#a-jurors-and-voting) at the
-  directions once the round is given out. While the round is being set up, the directions and the
+  interest**. The directions' and the rating's **Edit** open [Jurors and
+  voting](round-jurors.md#a-jurors-and-voting) at their sections once the round is given out (the
+  rating's where the rating type, the file score or the worst mark can change). While the round is being set up, the directions and the
   rating are set with its jurors: their **Edit** opens the round's jurors form (step 3), once its
   files are found and it can be distributed; before then there's no **Edit**
 - the rating: when neither the rating type, the file score nor the worst mark can change now, the
