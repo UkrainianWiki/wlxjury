@@ -94,6 +94,9 @@ test.describe('the cut control', () => {
       expect(list.y).toBeGreaterThanOrEqual(field.y + field.height - 1);
       await combo.pressSequentially(String(n));
       await listbox.locator(`[role="option"][data-value="${n}"]`).click();
+      // the pick closes the list for good: a search still pending from the typing opened it again over the
+      // link (CI, 2026-12-05), and the link's click below then landed on the list
+      await expect(listbox).toBeHidden();
       await expect(control).toHaveValue(String(n));
       await expect(page.locator('#topImages_field .ts-control .item')).toHaveText(cutText);
       await expect(link).toBeVisible();
