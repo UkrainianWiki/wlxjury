@@ -73,8 +73,12 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
     (s.directions, s.coordinatorNote, s.deadline)
   }
 
+  /** The round's settings entries but the one its Distribute wrote (the fixture gives the round out through the
+    * jurors form, which logs the distribution: `distributed` in the detail): those the page's own saves write.
+    */
   private def entries(c: PhaseContest, r: Round): Seq[ContestChange] =
     ContestChangeJdbc.findByRound(c.id, r.getId, 50, ContestChangeJdbc.RoundSettingKinds)
+      .filter(e => (e.detail \ "distributed").toOption.isEmpty)
 
   /** The forms posting to a route that start with `action`, with a submit that is not disabled. */
   private def liveForms(d: Document, action: String) =

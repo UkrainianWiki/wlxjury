@@ -4,7 +4,7 @@ import db.scalikejdbc._
 import org.intracer.wmua.{ContestJury, Image}
 import org.specs2.mutable.Specification
 import org.specs2.specification.{BeforeAll, BeforeEach}
-import play.api.libs.json.{JsBoolean, JsNull, JsNumber, JsObject, JsString, JsValue}
+import play.api.libs.json.{JsBoolean, JsNull, JsNumber, JsObject, JsString, JsValue, Json}
 import scalikejdbc._
 
 import scala.util.Try
@@ -46,6 +46,13 @@ class RoundChangesServiceSpec extends Specification with TestDb with BeforeAll w
     (c.detail \ "changed").as[JsObject].fields.map { case (f, v) => f -> ((v \ "from").get, (v \ "to").get) }.toMap
 
   private def path(c: ContestChange): String = (c.detail \ "path").as[String]
+
+  /** The jurors form's distribution in the entry (its jurors, jurors per file, whether at the round's setup). */
+  private def distributed(c: ContestChange): Option[JsObject] = (c.detail \ "distributed").asOpt[JsObject]
+
+  /** No message files: a label or a value reads as its key, which these checks compare. */
+  private implicit val messages: play.api.i18n.Messages =
+    play.api.test.Helpers.stubMessagesApi().preferred(Seq(play.api.i18n.Lang("en")))
 
   "a new round" should {
 
@@ -112,7 +119,87 @@ class RoundChangesServiceSpec extends Specification with TestDb with BeforeAll w
       (refused must beAnInstanceOf[RoundService.ReviewDistribution.Refused]) and
         (started must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
         (logged.map(e => (e.kind, path(e))) === Seq((ContestChangeJdbc.RoundChanged, "jurors"))) and
-        (changed(logged.head) === Map("distribution" -> (JsNumber(0), JsNumber(2))))
+        (changed(logged.head) === Map("distribution" -> (JsNumber(0), JsNumber(2)))) and
+        (distributed(logged.head) === Some(Json.obj("jurors" -> 3, "perFile" -> 2, "atSetup" -> true,
+          "settings" -> Json.obj("rates" -> Json.obj("to" -> "Yes/No")))))
+    }
+
+    "log the distribution once, by who pressed Distribute, with the jurors and the jurors per file, no setting changed" in {
+      val (contest, jurors, admin) = setUp()
+      val service = TestRoundServices.roundService()
+      val r = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
+      val started = service.distributeReviewed(r, Some(admin.getId))
+      val logged = entries(round(r))
+      (started must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
+        (logged.map(e => (e.kind, e.actorId, path(e))) === Seq((ContestChangeJdbc.RoundChanged, admin.getId, "jurors"))) and
+        (changed(logged.head) must beEmpty) and
+        (distributed(logged.head) === Some(Json.obj("jurors" -> 3, "perFile" -> 0, "atSetup" -> true,
+          "settings" -> Json.obj("rates" -> Json.obj("to" -> "Yes/No"))))) and
+        (views.RoundChangeText.headKey(logged.head) === "round.change.distributed") and
+        // the rating kept is stated as chosen
+        (views.RoundChangeText.items(logged.head).map(i => (i.field, i.from, i.to)) ===
+          Seq(("jurors", None, "3"), ("distribution", None, "each.file.to.all.jurors"), ("rates", None, "rating.yes.no")))
+    }
+
+    "log the rating chosen at setup in that one entry, read as chosen (no placeholder → rating)" in {
+      val (contest, jurors, admin) = setUp()
+      val service = TestRoundServices.roundService()
+      val r = service.submit(newRound(contest, "R"), Nil, None, review = true).round.getId
+      val started = service.distributeReviewed(r, Some(admin.getId), jurors = Some(jurors.map(_.getId)),
+        rates = Some(Round.ratesById(20)))
+      val logged = entries(round(r))
+      (started must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and (round(r).rates.id === 20) and
+        (logged.map(e => (e.kind, path(e))) === Seq((ContestChangeJdbc.RoundChanged, "jurors"))) and
+        // stored whole, from and to, for the record
+        (changed(logged.head) === Map("rates" -> (JsString("Yes/No"), JsString("1-20 rating")))) and
+        // a rating's settings stated too, kept ones included: its file score and, without criteria, its worst mark
+        (views.RoundChangeText.items(logged.head).map(i => (i.field, i.from, i.to)) ===
+          Seq(("jurors", None, "3"), ("distribution", None, "each.file.to.all.jurors"), ("rates", None, "1-x.rating"),
+            ("averageRule", None, "rated"), ("worstMark", None, "no")))
+    }
+
+    "state the rating kept at the first Distribute; pressed again after its job was cancelled, read a change from it" in {
+      val (contest, jurors, admin) = setUp()
+      // its jobs queued, never run (a scheduler not started): the first distribute is cancelled as the job page does
+      val handler = TestRoundServices.handler()
+      val scheduler = new services.jobs.JobScheduler(Seq(handler),
+        services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Background))
+      val service = new RoundService(Round, scheduler, handler)
+      val r = TestRoundServices.roundService().submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
+      val first = service.distributeReviewed(r, Some(admin.getId))
+      val firstJob = first match { case RoundService.ReviewDistribution.Started(job) => Some(job.id); case _ => None }
+      val cancelled = firstJob.flatMap(id => scheduler.cancel(id, Some(admin.getId)))
+      val second = service.distributeReviewed(r, Some(admin.getId), rates = Some(Round.ratesById(20)), distribution = Some(2))
+      val logged = entries(round(r))
+      def line(c: ContestChange) = views.RoundChangeText.items(c).map(i => (i.field, i.from, i.to))
+      (cancelled.map(_.status) must beSome(services.jobs.JobStatus.Cancelled)) and
+        (second must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
+        (logged.map(path) === Seq("jurors", "jurors")) and
+        // first: the kept Yes/No stated as chosen
+        (line(logged.head) === Seq(("jurors", None, "3"), ("distribution", None, "each.file.to.all.jurors"),
+          ("rates", None, "rating.yes.no"))) and
+        // then: a change from it, after the line that stated it
+        (distributed(logged(1)) === Some(Json.obj("jurors" -> 3, "perFile" -> 2, "atSetup" -> false))) and
+        (line(logged(1)) === Seq(("jurors", None, "3"), ("distribution", Some("each.file.to.all.jurors"), "2"),
+          ("rates", Some("rating.yes.no"), "1-x.rating")))
+    }
+
+    "write nothing and change nothing when refused: the jury changed since the page was shown, the rating changed" in {
+      val (contest, jurors, admin) = setUp()
+      val service = TestRoundServices.roundService()
+      val r = service.submit(newRound(contest, "R"), jurors.map(_.getId), None, review = true).round.getId
+      val juryChanged = service.distributeReviewed(r, Some(admin.getId), jurors = Some(jurors.take(2).map(_.getId)),
+        shownJury = Some("stale"), rates = Some(Round.ratesById(5)), distribution = Some(1))
+      val ratingChanged = service.distributeReviewed(r, Some(admin.getId), shownRating = Some("stale"),
+        rates = Some(Round.ratesById(5)), distribution = Some(1))
+      val after = round(r)
+      (juryChanged must beLike { case RoundService.ReviewDistribution.Refused(key, _) => key === "round.review.distribute.jurors.changed" }) and
+        (ratingChanged must beLike { case RoundService.ReviewDistribution.Refused(key, _) => key === "round.review.rating.changed" }) and
+        (entries(after) must beEmpty) and (after.inReview must beTrue) and (after.rates.id === 1) and
+        (after.distribution === 0) and (User.distributionJurors(r).size === 3) and
+        (services.jobs.JobJdbc.latestBySubjects(services.distribution.RoundDistributionHandler.Kind,
+          services.distribution.RoundDistributionHandler.SubjectType, Seq(r)).get(r)
+          .exists(j => services.distribution.RoundDistributionHandler.distributeMode(j)) must beFalse)
     }
   }
 
