@@ -212,11 +212,11 @@ The header shows:
 - **Start or Stop**: for a round given out to its jurors, also while a job holds it, the same
   button as in the rounds list (see [Starting and stopping a round](#a-start-stop))
 
-In the header, root also has two buttons of the rounds list: **Release** for a round left inactive after a job, and **Abandon the change**, with a reason, for a
-change of the round's files or of its jurors per file that failed after it was saved.
+In the header, root also has two buttons of the rounds list: **Release** for a round left
+inactive after a job, and **Abandon the change**, with a reason, for a change of the round's
+files or of its jurors per file that failed after it was saved.
 
-<!-- screenshot to add: the header and menu of an open round, for an admin: Round 3, Active, the
-stop button, and the four tabs with Statistics marked -->
+<img src="images/admin-round-menu-open.png" alt="The header and menu of an open round, for an admin: the round's name with its question mark, Active, the stop button, and the four tabs with Statistics marked">
 
 Under the header, the menu has four tabs:
 
@@ -239,9 +239,11 @@ passed. **Jurors and voting** isn't a link until the round's files are found and
 at it says "Open once the round’s files are found and checked". **Statistics** has no number. The
 header's state says which step the round waits at. See [The setup's steps](round-create.md#a-setup-steps).
 
-<!-- screenshot to add: the header and menu of a round being set up, on Matching files: Setting up
-– step 3 of 3: choose jurors, 1 File rules ticked, 2 Matching files marked, 3 Jurors and voting,
-and Statistics without a number -->
+The question mark right after the round's name opens this section of the guide. While the round
+is being set up, a second one, after its state, opens [The setup's
+steps](round-create.md#a-setup-steps).
+
+<img src="images/admin-round-menu-setup.png" alt="The header and menu of a round being set up, on Matching files: Setting up – step 3 of 3: choose jurors with its question mark, then 1 File rules ticked, 2 Matching files marked, 3 Jurors and voting, and Statistics without a number">
 
 <a id="o-round-menu"></a>
 **Organizers:** the menu on a round's **Statistics** and **Matching files** has three tabs. **File
@@ -262,7 +264,7 @@ At the top: the round's number and name, its type, whether it is **Active**, its
 round being set up its step. **Statistics** and **Matching files** open the round's other pages;
 admins also have **Edit round N** (the round form).
 
-<img src="images/admin-round-info.png" alt="The top of a round's info page: its title, type and Active, the buttons Statistics, Round files and Edit round 3, and the groups Round and About the round, each with Edit" width="1280">
+<img src="images/admin-round-info.png" alt="The top of a round's info page: its title, type and Active, the buttons Statistics, Matching files and Edit round 3, and the groups Round and About the round, each with Edit" width="1280">
 
 The settings are in groups, in the order of the round form:
 

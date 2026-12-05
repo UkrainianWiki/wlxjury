@@ -131,7 +131,8 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         def topic(heading: String) = doc.select(s"#$heading a.help-link").attr("data-help-topic")
         // the page's help under the round's header (design D, step 3)
         (doc.select("#round-header + #round-jurors-help a.help-link").attr("data-help-topic") === "jurors-and-voting") and
-          (doc.select("#round-header a.help-link").size === 0) and
+          // the header's own help is the menu's, after the round's name ("the round's header" below)
+          (doc.select("#round-header a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq("round-menu")) and
           (topic("round-jurors-jurors-heading") === "add-juror") and
           (topic("round-jurors-per-file-heading") === "distribution") and
           (topic("round-jurors-share-heading") === "files-for-each-juror") and
@@ -142,6 +143,43 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
           (doc.select("#round-texts-save").attr("aria-labelledby") === "round-jurors-texts-title round-jurors-deadline-title") and
           (doc.select("#round-jurors-texts-title a.help-link, #round-jurors-deadline-title a.help-link").size === 0) and
           linksRight(doc)
+      }
+    }
+  }
+
+  "the round's header" should {
+    "link the round's name to the guide's header and menu on each of its pages, and its state to the setup's steps while the round is set up" in {
+      testDbApp { app =>
+        val f = fixture()
+        // a round being set up: its jurors form (step 3), as in the round form's example above
+        val setUp = roundDao.create(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
+          status = Some(Round.Status.Paused)))
+        val c = f.contest.getId
+        def four(r: Round) = Seq(s"/admin/rounds/edit?contestId=$c&id=${r.getId}", s"/admin/rounds/${r.getId}/review",
+          s"/admin/rounds/${r.getId}/jurors", s"/roundstat/${r.getId}")
+        val given = four(f.round).map(p => p -> page(app, f.admin, p)) ++
+          Seq(s"/admin/rounds/${f.round.getId}/review", s"/roundstat/${f.round.getId}").map(p => s"$p (organizer)" -> page(app, f.organizer, p))
+        val settingUp = four(setUp).map(p => p -> page(app, f.admin, p)) :+
+          (s"/roundstat/${setUp.getId} (organizer)" -> page(app, f.organizer, s"/roundstat/${setUp.getId}"))
+        val newRound = page(app, f.admin, s"/admin/rounds/edit?contestId=$c")
+        def topicsOf(doc: Document, selector: String) = doc.select(selector).asScala.toSeq.map(_.attr("data-help-topic"))
+        /** The header's help links: all of them, the one after the round's name (outside the h1, whose name is the
+          * round's), the one after its state line's words. */
+        def header(doc: Document) = (topicsOf(doc, "#round-header a.help-link"), topicsOf(doc, "#round-header-name ~ a.help-link"),
+          topicsOf(doc, "#round-header-state ~ a.help-link"), doc.select("h1 a.help-link").size)
+        val wrong = given.collect { case (p, d) if header(d) != ((Seq("round-menu"), Seq("round-menu"), Nil, 0)) => s"$p: ${header(d)}" } ++
+          settingUp.collect { case (p, d) if header(d) != ((Seq("round-menu", "setup-steps"), Seq("round-menu"), Seq("setup-steps"), 0)) =>
+            s"$p: ${header(d)}" } ++
+          // a new round: no state line, the menu's help only
+          Option.when(header(newRound) != ((Seq("round-menu"), Seq("round-menu"), Nil, 0)))(s"new round: ${header(newRound)}")
+        val links = ((given ++ settingUp).map(_._2) :+ newRound).map { d =>
+          linksRight(d, d.select("#round-jurors-form a[href^='/admin/criteria?']").asScala.toSet).toResult
+        }.reduce(_ and _)
+        (wrong must beEmpty).toResult and
+          // the state line's words are the state's only (the specs that read them, RoundSetupStepsSpec …)
+          (settingUp.map(_._2.selectFirst("#round-header-state").select("a").size).distinct === Seq(0)).toResult and
+          (views.HelpLinks.url("round-menu").getOrElse("") must endWith("/docs/user/rounds.md#a-round-menu")).toResult and
+          links
       }
     }
   }

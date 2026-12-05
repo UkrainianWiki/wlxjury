@@ -11,7 +11,11 @@
    text with its reason, shown on hover and read by a screen reader. Anything long in the header wraps (main.css, #round-header). Before the round
    is given out there is no Start: controllers.RoundHeader.StartStopPhases. #round-header-start-stop is the button's
    place: the wrapper of Start's or Stop's form where it is offered, its reason where it is refused. A section named by
-   its h1, not a header element: outside sectioning content that would be the page's banner landmark. *@
+   its h1, not a header element: outside sectioning content that would be the page's banner landmark. The header's help
+   (design D, step 3, task 7): the menu's topic right after the round's name, outside the h1, whose words (the
+   section's name) stay the round's, on a line of the heading's size (the icon as beside other pages' headings); while
+   the round is set up, the setup's steps (the step bar's help before) after the state line's words, outside
+   #round-header-state, which the release's aria-describedby and the specs read. *@
 @import helper._
 @originFields = {@for((name, value) <- controllers.RoundOrigin.fields(header.origin, header.filter)) {<input type="hidden" name="@name" value="@value">}}
 @stateArg(arg: Any) = @{ arg match {
@@ -21,9 +25,9 @@
 <section class="wlx-round-header mb-3" id="round-header" aria-labelledby="round-header-name">
     <div class="wlx-round-header-top">
         <div class="wlx-round-header-title">
-            <h1 class="h3 mb-1 wlx-round-header-name" id="round-header-name">@header.round.fold(Messages("add.round"))(r => Messages("round.links.round", views.RoundLabel.of(r)))</h1>
+            <div class="mb-1 fs-3 lh-sm wlx-round-header-heading"><h1 class="h3 mb-0 d-inline wlx-round-header-name" id="round-header-name">@header.round.fold(Messages("add.round"))(r => Messages("round.links.round", views.RoundLabel.of(r)))</h1>@snippets.helpLink("round-menu")</div>
             @for(state <- header.state) {
-                <p class="mb-1" id="round-header-state">@Messages(state.key, state.args.map(stateArg): _*)@for(after <- state.afterKey) { <span class="text-body-secondary" id="round-header-state-after">@Messages(after)</span>}</p>
+                <p class="mb-1 wlx-round-header-state-line"><span id="round-header-state">@Messages(state.key, state.args.map(stateArg): _*)@for(after <- state.afterKey) { <span class="text-body-secondary" id="round-header-state-after">@Messages(after)</span>}</span>@if(header.setup) {@snippets.helpLink("setup-steps")}</p>
             }
         </div>
         @for(round <- header.round) {

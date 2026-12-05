@@ -698,9 +698,14 @@ test.describe('the guides\' screenshots', () => {
     const docs = docsStates(fixture);
     const newForm = `/admin/rounds/edit?contestId=${contest}`;
     const editForm = (id) => `/admin/rounds/edit?id=${id}&contestId=${contest}`;
-    // round-create.md: the steps of a new round in the round's header (design D, step 3; step 1, its files' settings
-    // only)
-    await shot(contextAs, 'admin', newForm, 'admin-round-steps', { crop: '#round-header-menu' });
+    // round-create.md: the new-round form's header (design D, step 3): Add round and the menu's three steps, File rules
+    // current, none a link (step 1, its files' settings only)
+    await shot(contextAs, 'admin', newForm, 'admin-round-steps', {
+      crop: '#round-header',
+      prepare: async (page) => {
+        await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(3);
+      },
+    });
     // an existing distributed round (round-create.md #a-edit-round): its source line with Edit source and filters…,
     // and the same button at the top of its Filters
     await shot(contextAs, 'admin', editForm(fixture.roundBinaryId), 'admin-round-edit-locked', {
@@ -799,6 +804,25 @@ test.describe('the guides\' screenshots', () => {
       crop: ['#round-header', '#round-next-step'],
       prepare: async (page) => {
         await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
+      },
+    });
+    // rounds.md #a-round-menu: the header and menu of F2's round being set up, on Matching files: step 3 of 3, File
+    // rules ticked, Matching files marked, Jurors and voting a link, Statistics without a number
+    await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/review`, 'admin-round-menu-setup', {
+      crop: '#round-header',
+      prepare: async (page) => {
+        await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
+        await expect(page.locator('#round-header-state')).toHaveText('Setting up – step 3 of 3: choose jurors');
+      },
+    });
+    // rounds.md #a-round-menu: the header and menu of an open round for an admin, on its statistics: Active, the stop
+    // button, the four tabs with Statistics marked
+    await shot(contextAs, 'admin', `/roundstat/${fixture.roundBinaryId}`, 'admin-round-menu-open', {
+      crop: '#round-header',
+      prepare: async (page) => {
+        await expect(page.locator('#round-header-state')).toHaveText('Active');
+        await expect(page.locator('#round-header-start-stop button')).toBeVisible();
+        await expect(page.locator('#round-header-menu [id^="round-header-tab-"]')).toHaveCount(4);
       },
     });
     // round-jurors.md: step 3, the jurors form of F2's round, from its file count to the rating with Rating chosen

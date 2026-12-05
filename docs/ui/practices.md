@@ -159,9 +159,12 @@ itself; which tab a viewer gets in a phase is `flow.RoundMenuRule`, which `Round
 each tab's page lets that viewer open; while a round is set up its first three tabs are the numbered steps, and
 there is no step bar of its own. Links between a round's pages go through the menu: a page's own link to another
 tab's page is a finding of the flow model (D1, one link per target; the model's `RoundMenu` puts the menu's links
-on the pages in `RoundMenu.on`). A pointer to a section of another tab's page (the form's lines to "Jurors and
-voting"'s directions and rating) and the review page's forward button ("Next: jurors and voting") stay beside the
-menu: they name a section or the next step, not the page. *Why:*
+on the pages in `RoundMenu.on`). Two kinds of link stay on their pages deliberately: the form's pointers to a section
+of "Jurors and voting" (its directions and rating) and the review page's forward button "Next: jurors and voting".
+Each names a section or the next step, not the page. The model does not allow them: it lists each as a D1 finding,
+two links to one page. The header's help is the menu's topic (`round-menu`), right after the round's name and outside
+the `h1`, so the heading's words stay the round's; while a round is set up, the setup's steps (`setup-steps`) follow
+the state line's words. *Why:*
 one way between a round's pages, the same on each, where each page linked the others by its own rules and names.
 
 A rebuilt round page (the first: "Jurors and voting", `controllers.RoundJurorsPage`) asks the model, not its own

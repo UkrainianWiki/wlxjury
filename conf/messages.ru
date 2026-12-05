@@ -2337,6 +2337,7 @@ help.more.min-size = Подробнее о минимальном размере
 help.more.special-nomination = Подробнее о специальных номинациях
 help.more.waiting-files = Подробнее о файлах, ожидающих члена жюри
 help.more.setup-steps = Подробнее о шагах настройки раунда
+help.more.round-menu = Подробнее о заголовке и меню раунда
 help.more.round-jurors = Подробнее о выборе членов жюри
 help.more.jurors-and-voting = Подробнее о странице «Жюри и голосование»
 help.more.files-for-each-juror = Подробнее о файлах для каждого члена жюри

@@ -47,10 +47,11 @@ that step's settings only:
 The menu marks the step of the page you are on, ticks the steps the round has passed, and links the
 steps you can open now: **Jurors and voting** once the round's files are found and checked. The
 header's state says where the round is, for example **Setting up – step 3 of 3: choose jurors**;
-once its files are given out, it says **Active**. On **Add round** no step is a link yet: the round
-doesn't exist until you save it.
+once its files are given out, it says **Active**. While the round is set up, the question mark
+after its state opens this section. On **Add round** no step is a link yet: the round doesn't exist
+until you save it.
 
-<img src="images/admin-round-steps.png" alt="The step bar of a new round: 1 Which files, the current step, then 2 Check the files, 3 Jurors and voting, and Open to jurors" width="853">
+<img src="images/admin-round-steps.png" alt="The header of a new round: Add round with its question mark, then the menu's three steps, 1 File rules current, 2 Matching files and 3 Jurors and voting, none a link" width="853">
 
 The form ends with one button, **Save and find matching files**: the tool picks the contest's files
 that match the settings, for you to check, which can take a few minutes. The tool then opens

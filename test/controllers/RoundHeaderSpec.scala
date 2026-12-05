@@ -245,7 +245,10 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           (doc.select("#round-header-menu li").size === 3) and
           (doc.select("#round-header-menu .wlx-setup-num").asScala.map(_.text).toSeq === Seq("1", "2", "3")) and
           (doc.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
-          (doc.select("a").size === 0) and (doc.select("form").size === 0) and
+          // no link that needs a round: the one link is the menu's help, to the guide (task 7)
+          (doc.select("a:not(.help-link)").size === 0) and
+          (doc.select("a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq("round-menu")) and
+          (doc.select("form").size === 0) and
           (doc.getElementById("round-header-state") must beNull)
       }
     }

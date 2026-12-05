@@ -12,7 +12,7 @@ a line says how many match, for example "12 files match (the contest has 340)". 
 button is **Next: jurors and voting**, which opens the jurors form (step 3). While the files are
 being found, or if none matches, that button is disabled and says why.
 
-<img src="images/admin-review-head.png" alt="The review page of a round at step 2: its heading, deadline, source, the contest's upload dates, 38,367 files match, Download the round's files (CSV), the conflicts of interest among them, and the buttons Edit round, Check the files and Next: jurors and voting" width="1280">
+<img src="images/admin-review-head.png" alt="The review page of a round whose files are found: its header with Setting up – step 3 of 3: choose jurors and the menu, File rules ticked and Matching files marked; the line Check the matching files, then go on to the jurors; its deadline, source and the contest's upload dates, the number of files that match, Download the round's files (CSV), the conflicts of interest among them, and Next: jurors and voting" width="1280">
 
 The rounds list shows a round being set up as **Step 2 of 3: check the files** (with **Check the
 files**) or **Step 3 of 3: choose jurors** (with **Next: jurors and voting**) in place of Start.

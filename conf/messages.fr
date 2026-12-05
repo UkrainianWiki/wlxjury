@@ -2360,6 +2360,7 @@ help.more.min-size = En savoir plus sur la taille minimale
 help.more.special-nomination = En savoir plus sur les nominations spéciales
 help.more.waiting-files = En savoir plus sur les fichiers en attente d''un juré
 help.more.setup-steps = En savoir plus sur les étapes de préparation d''un tour
+help.more.round-menu = En savoir plus sur l''en-tête et le menu d''un tour
 help.more.round-jurors = En savoir plus sur le choix des jurés
 help.more.jurors-and-voting = En savoir plus sur la page « Jurés et vote »
 help.more.files-for-each-juror = En savoir plus sur les fichiers pour chaque juré
