@@ -103,11 +103,13 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   and under the tabs (and beside the source on the review page) the files that aren't eligible are counted
   by reason. If a file breaks several rules, it shows the first one in the order of this list:
 
-  - **Not eligible: conflict of interest (the author is a member of the contest)**: the round leaves out
-    conflicts of interest, and the file's author is one of the contest's people (jurors, organizers,
-    admins, board, auditors, staff). The line doesn't say who; the round's conflicts page does. To take
-    such files, untick **Leave out conflicts of interest** on the round form. Only those who may open the
-    conflicts page see this reason; anyone else sees **Not eligible**.
+  - **Not eligible: conflict of interest (the author is one of the contest's members, series admins or
+    root users)**: the round leaves out conflicts of interest, and the file's author is one of those
+    people (members of any role but "no": jurors, organizers, admins, board, auditors, staff). The
+    reason doesn't name the person, and the round's conflicts page doesn't list the file either: it
+    covers only the files in the round. To take such files, untick **Leave out conflicts of interest**
+    on the round form. Only those who may open the round's conflicts page see this reason; anyone else
+    sees **Not eligible**.
   - **Not eligible: in a round this round leaves out**: the file is in a round chosen under **Leave out
     files that are in round(s)** on the round form. Change that choice to take it.
   - **Not eligible: not taken by the round's category rule**, **not in the round's regions**, **not one
@@ -115,8 +117,10 @@ you, and a round can't be saved without one. Each choice shows its own settings 
     type**, **smaller than the round's minimum file size**, **fewer megapixels than the round's
     minimum**: the round filter of that name leaves the file out. Change the filter on the round form
     to take it.
-  - **Not eligible: below the previous rounds' thresholds**: the round takes files from previous rounds
-    with a minimum of approvals or rating, and a listed file has none.
+
+  A line shows only the first reason. A file that also breaks a rule further down this list stays out
+  after you change the setting of its first one, and then shows that next reason once the list is
+  looked up again.
 
   A list checked before the tool recorded reasons shows **Not eligible** alone, and is counted as **no
   reason given**. Re-applying the round looks the list up again, with its reasons. The **Not eligible**
