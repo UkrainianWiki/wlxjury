@@ -97,7 +97,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   - **Not taken (export status)**, in a list uploaded from a round's files CSV: rows for files that
     weren't in that round (disqualified or deleted there); the list doesn't take them
 
-  <img src="images/admin-round-file-list-lines.png" alt="A file list's lines: the tabs All lines 6, Eligible 3, Not eligible 1 and Not found 1, and each line with what it was found as: three eligible files, one not eligible, one missing and one duplicate" width="1280">
+  <img src="images/admin-round-file-list-lines.png" alt="A file list's lines: the tabs All lines 6, Eligible 3, Not eligible 1 and Not found 1, and each line with what it was found as: three eligible files, one not eligible with its reason (fewer megapixels than the round's minimum), one missing and one duplicate" width="1280">
 
   <a id="a-file-list-reasons"></a>A file that isn't eligible says which of the round's rules left it out,
   and under the tabs (and beside the source on the review page) the files that aren't eligible are counted

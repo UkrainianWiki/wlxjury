@@ -689,10 +689,12 @@ object UiShotsServer {
               sql"""UPDATE round_source_input SET outcome = 'found', page_id = $pageId
                     WHERE source_id = $id AND line_number = ${i + 1}""".update.apply()(tx)
               val disposition = if (i == files.size - 1) "ineligible" else "eligible"
+              // the not-eligible line's reason (V124), as a list step records it: the guide's shot shows it
+              val reason = Option.when(disposition == "ineligible")(org.intracer.wmua.cmd.FilterReason.Mpx)
               val info = known.get(pageId).map(im => play.api.libs.json.Json.stringify(
                 play.api.libs.json.Json.toJson(im)(services.distribution.RoundSourceSnapshot.imageFormat)))
-              sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition)
-                    VALUES ($id, $pageId, $title, $info, $disposition)""".update.apply()(tx)
+              sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition, reason)
+                    VALUES ($id, $pageId, $title, $info, $disposition, $reason)""".update.apply()(tx)
             }
             sql"""UPDATE round_source_input SET outcome = 'missing'
                   WHERE source_id = $id AND line_number = ${files.size + 1}""".update.apply()(tx)
