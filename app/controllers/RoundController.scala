@@ -216,7 +216,8 @@ class RoundController @Inject() (
       job,
       Some(coiCounts(contestId, round.id)),
       CriterionJdbc.all(),
-      round.id.flatMap(id => RoundController.ScoreRuleWarning.of(id, rounds)),
+      // only where the form shows the score rule: neither being set up (its jurors form) nor given out (Jurors and voting)
+      round.id.filter(_ => !edit.settingUp && !edit.givenOut).flatMap(id => RoundController.ScoreRuleWarning.of(id, rounds)),
       RoundFormState(
         edit = edit,
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
@@ -911,6 +912,11 @@ class RoundController @Inject() (
                   lazy val rounds = Round.findByContest(stored.contestId)
                   val takers = if (!ruleChanged) Nil else RoundJobGate.scoreRuleReaders(stored, rounds)
                   Round.lock((roundId +: takers).distinct.sorted)
+                  // a round given out (read again under its lock): its score rule and worst mark are its Rating section's
+                  // on "Jurors and voting" (part 3), which this form neither shows nor posts. Written as they are now, not as
+                  // read before the lock: a section's save that committed in between is kept
+                  val toWrite = Round.findById(roundId).filter(RoundEditState.givenOut)
+                    .fold(edited)(now => edited.copy(averageRule = now.averageRule, worstMark = now.worstMark))
                   // while a change of files or jurors per file is half applied (R4, R5): only the settings its Retry
                   // reads are refused, so that it can finish it (decision Q2 of 2026-11-30), and the whole save with
                   // them. Of this save's: "Leave out conflicts of interest" (in the round's settings hash), and the
@@ -931,7 +937,7 @@ class RoundController @Inject() (
                     // #184: its rating type, only for a round not given out, checked under the lock by the rule the
                     // form and the check before this transaction read (writeRating)
                     writeRating(stored, edited)
-                    Round.updateRound(roundId, edited)
+                    Round.updateRound(roundId, toWrite)
                     // the track label (round lineage decision 4), by its own setter; a client without
                     // the field keeps it
                     if (editForm.trackShown) Round.setTrack(roundId, round.track, trackMainNames)
