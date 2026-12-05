@@ -1,0 +1,261 @@
+package controllers
+
+import db.scalikejdbc._
+import flow.{MenuTab, Phase, RoundMenuRule}
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import play.api.Application
+import play.api.i18n.{Lang, Messages, MessagesApi}
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+import services.series.{ContestSeries, SeriesAdmins}
+
+import java.net.URLDecoder
+import java.nio.charset.StandardCharsets
+import scala.concurrent.Future
+
+/** The round's menu against the round's pages (design D, step 3, task 3; docs/plans/2026-12-04-round-pages-d.md §1):
+  * a tab shown is a page that opens. For a round of each of the 14 phases (`RoundPhaseFixtures`) and each kind of
+  * account:
+  *  - every tab `RoundHeader.load` gives as a link answers 200 at its address, as that round's page;
+  *  - every tab it hides, and every tab when it gives no menu, is refused at the address it would have, with the
+  *    status that page gives that account today (written below per page and account), never 200;
+  *  - "Jurors and voting" while the round's files are not checked yet is text with its reason in the header, and its
+  *    page answers as it does today in that phase: 200, with its own "not yet" content;
+  *  - with the Rounds page's filter, each tab's address carries it (Matching files without its Status, until step 4).
+  *
+  * Where the menu and a page disagree, the page is right: `flow.RoundMenuRule` is corrected to it, never a page.
+  *
+  * A juror of the round has no menu, and the statistics page refuses them too (403, as `RoundActionsPagesSpec` has it):
+  * a juror's own votes are on the round's gallery, not on `/roundstat`, so the menu and the pages agree for a juror
+  * without an exception.
+  *
+  * The header is read for the user as the page's `Secured` builder passes them, with a series grant's derived role
+  * (`Secured.withDerivedRoles`: each tab's page opts in to it). Read for the session's user without it, a series admin
+  * gets no menu on pages that open for them.
+  */
+class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
+
+  sequential
+
+  private def en(app: Application): Messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+
+  /** An account as a request has it: signed in as `user` (None: signed out), the session's contest `current`. */
+  private final case class Who(name: String, user: Option[User], current: Option[Long]) {
+
+    /** The user as the pages' `Secured` builder passes them: the session's user, with the derived role of a series
+      * grant, since each of the tabs' pages opts in to it (`derived = true`).
+      */
+    def sessionUser: Option[User] =
+      user.map(u => Secured.withDerivedRoles(current.fold(Secured.withSeries(User.findById(u.getId).get, None))(sessionOf(u, _))))
+  }
+
+  /** What a page answers: "200", "403", "404", "sign-in" (a redirect to the sign-in page), or another redirect. */
+  private def answer(result: Future[Result]): String = status(result) match {
+    case SEE_OTHER | FOUND if redirectLocation(result).exists(_.startsWith("/auth")) => "sign-in"
+    case SEE_OTHER | FOUND => s"${status(result)} to ${redirectLocation(result).getOrElse("")}"
+    case code => code.toString
+  }
+
+  private def get(app: Application, who: Who, path: String): Future[Result] = {
+    val base = FakeRequest(GET, path)
+    val signed = who.user.fold(base)(u =>
+      base.withSession((Seq(Secured.UserName -> u.email) ++ who.current.map(Secured.CurrentContestId -> _.toString)): _*))
+    route(app, signed.withCSRFToken).get
+  }
+
+  /** The accounts: those the menu is for, and those it is not for. */
+  private final case class Accounts(admin: Who, root: Who, organizer: Who, juror: Who, adminJuror: Who, seriesAdmin: Who,
+      seriesOrganizer: Who, otherAdmin: Who, inactive: Who, signedOut: Who) {
+    def all: Seq[Who] = Seq(admin, root, organizer, juror, adminJuror, seriesAdmin, seriesOrganizer, otherAdmin, inactive, signedOut)
+  }
+
+  /** The accounts of `c`'s rounds: its admin, root, its organizer, a juror of its rounds given out, the admin who judges
+    * them; a series admin whose grant reaches `c` as its admin (from `c`'s year on), and one whose grant starts the year
+    * after `c`'s, reaching it as its organizer (neither with a row of `c`'s members); another contest's admin; a former
+    * admin of `c` whose membership is inactive (the edit form's "no role"); and the signed out. Each session in `c`,
+    * the other contest's admin's in theirs.
+    */
+  private def accounts(c: PhaseContest): Accounts = {
+    val other  = phaseContest("WLE", "Nepal")
+    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
+    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
+    def member(account: String, role: String) =
+      User.create(User(s"$account@example.com", s"$account@example.com", None, Set(role), Some("hash"), c.contest.id))
+    // a member of a contest of the series when granted (the grant's rule), then no longer
+    def granted(account: String, fromYear: Int) = {
+      val u = member(account, User.ORG_COM_ROLES.head)
+      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
+      UserContestJdbc.delete(u.getId, c.id)
+      u
+    }
+    val seriesAdmin     = granted("series-admin", c.contest.year)
+    val seriesOrganizer = granted("series-organizer", c.contest.year + 1)
+    val former          = member("former-admin", User.ADMIN_ROLE)
+    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
+    def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
+    Accounts(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
+      in("admin-juror", c.adminJuror), in("series-admin", seriesAdmin), in("series-organizer", seriesOrganizer),
+      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None))
+  }
+
+  /** A tab's page, as an address; `Info` is Round info, File rules for an organizer until step 5. */
+  private sealed abstract class Page(val id: String)
+  private case object Form   extends Page("form")
+  private case object Info   extends Page("info")
+  private case object Review extends Page("review")
+  private case object Jurors extends Page("jurors")
+  private case object Stat   extends Page("stat")
+
+  private def address(page: Page, r: Round): String = page match {
+    case Form   => RoundOrigin.url(RoundOrigin.Form, r, RoundsFilter.Default)
+    case Info   => RoundOrigin.url(RoundOrigin.Info, r, RoundsFilter.Default)
+    case Review => routes.RoundReviewController.review(r.getId).url
+    case Jurors => RoundOrigin.url(RoundOrigin.Jurors, r, RoundsFilter.Default)
+    case Stat   => RoundOrigin.url(RoundOrigin.Stat, r, RoundsFilter.Default)
+  }
+
+  /** The addresses a tab the viewer does not get would have. File rules is the round form for those who administer the
+    * round and Round info for an organizer: for an account with no menu, both.
+    */
+  private def addresses(tab: MenuTab, organizer: Boolean, menu: Boolean): Seq[Page] = tab match {
+    case MenuTab.Rules      => if (!menu) Seq(Form, Info) else if (organizer) Seq(Info) else Seq(Form)
+    case MenuTab.Files      => Seq(Review)
+    case MenuTab.Jurors     => Seq(Jurors)
+    case MenuTab.Statistics => Seq(Stat)
+  }
+
+  /** What a page answers today to an account that gets no tab for it, from the pages' own checks:
+    *  - signed out: every page sends to the sign-in page (`Secured`);
+    *  - a juror, another contest's admin, an inactive membership: 403 from every page (the round form's contest
+    *    permission; the review page's, Round info's and the statistics' admins and organizers of the round's contest;
+    *    "Jurors and voting"'s admins of it);
+    *  - an organizer, and a series admin reaching the contest as its organizer: 403 from "Jurors and voting" (its
+    *    admins only).
+    */
+  private def refusal(who: Who, a: Accounts): String = if (who == a.signedOut) "sign-in" else "403"
+
+  /** "Jurors and voting" before the round's files are checked, today: the page with its own "not yet" content, by
+    * phase. Matching: its files being selected; no files: the form with its "no files" warning; a re-apply that did
+    * not finish: the form with that warning.
+    */
+  private val NotYetContent: Map[Phase, String] = Map(
+    Phase.Matching   -> "#round-jurors-filling",
+    Phase.NoFiles    -> "#round-jurors-no-files",
+    Phase.Unfinished -> "#round-jurors-reapply-unfinished")
+
+  /** A page opened as `r`'s: the round form of `r` (not the new-round form), or another page of `r` by its address. */
+  private def ofRound(page: Page, r: Round, doc: Document): Boolean = page match {
+    case Form => Option(doc.getElementById("id")).exists(_.attr("value") == r.getId.toString)
+    case _    => true
+  }
+
+  private def pageOf(url: String): Page =
+    if (url.startsWith("/admin/rounds/edit")) Form
+    else if (url.contains("/info")) Info
+    else if (url.contains("/review")) Review
+    else if (url.contains("/jurors")) Jurors
+    else Stat
+
+  "the round's menu" should {
+
+    "show a tab as a link exactly where its page opens, for a round of every phase and each kind of account; a hidden tab's page refuses as today" in {
+      testDbApp { app =>
+        val messages = en(app)
+        val c        = phaseContest()
+        val a        = accounts(c)
+        val organizers = Set(a.organizer, a.seriesOrganizer)
+        val seen = for {
+          phase <- Phase.all
+          round  = roundIn(c, phase)
+          who   <- a.all
+        } yield {
+          val r      = roundDao.findById(round.getId).get
+          val header = who.sessionUser.flatMap(RoundHeader.load(r, _, MenuTab.Statistics, RoundsFilter.Default))
+          val where  = s"${phase.id}, ${who.name}"
+          val checks: Seq[(String, Option[String])] = MenuTab.all.flatMap { tab =>
+            header.flatMap(_.tabs.find(_.tab == tab)) match {
+              case Some(t) if t.url.isDefined =>
+                val url    = t.url.get
+                val result = get(app, who, url)
+                val got    = answer(result)
+                val opened = got == "200" && ofRound(pageOf(url), r, Jsoup.parse(contentAsString(result)))
+                Seq("open" -> Option.when(!opened)(s"$where: ${tab.id} is a link to $url, which answers $got"))
+              case Some(t) =>
+                // not yet: text with its reason in the header; the page as it answers in that phase today
+                val key     = t.notYetKey.getOrElse("")
+                val doc     = Jsoup.parse(views.html.round.menu(header.get)(messages, FakeRequest(GET, "/").withCSRFToken).body)
+                val shown   = Option(doc.getElementById(s"round-menu-${tab.id}"))
+                val result  = get(app, who, address(addresses(tab, organizer = false, menu = true).head, r))
+                val got     = answer(result)
+                val content = NotYetContent.get(phase)
+                Seq("not yet" -> Option.when(!(
+                  shown.exists(e => e.tagName != "a" && e.attr("title") == messages(key)) &&
+                    doc.select("#round-menu .wlx-round-menu-why").text.contains(messages(key)) &&
+                    got == "200" && content.exists(sel => !Jsoup.parse(contentAsString(result)).select(sel).isEmpty)))(
+                  s"$where: ${tab.id} not yet ($key): shown ${shown.map(_.outerHtml.take(200))}, its page answers $got"))
+              case None =>
+                val expected = refusal(who, a)
+                addresses(tab, organizers(who), header.isDefined).map { page =>
+                  val got = answer(get(app, who, address(page, r)))
+                  "refused" -> Option.when(got != expected || got == "200")(
+                    s"$where: ${tab.id} hidden; ${page.id} answers $got, today's refusal is $expected")
+                }
+            }
+          }
+          (phase, who, header.isDefined, checks)
+        }
+        def count(who: Who, kind: String) = seen.collect { case (_, `who`, _, cs) => cs.count(_._1 == kind) }.sum
+        val problems = seen.flatMap(_._4.flatMap(_._2))
+        val links    = a.all.map(w => w.name -> count(w, "open")).toMap
+        val notYet   = Phase.all.count(p => RoundMenuRule.of(p, flow.Viewer.Admin).exists(_.exists(_._2.isInstanceOf[flow.TabState.NotYet])))
+        // not by seeing nothing: those who administer the round follow every tab of every phase but the three "not yet";
+        // organizers three tabs in every phase; nobody else a link, and every hidden tab tried
+        (problems must beEmpty) and
+          (links === Map(
+            "admin" -> (4 * Phase.all.size - notYet), "root" -> (4 * Phase.all.size - notYet),
+            "admin-juror" -> (4 * Phase.all.size - notYet), "series-admin" -> (4 * Phase.all.size - notYet),
+            "organizer" -> 3 * Phase.all.size, "series-organizer" -> 3 * Phase.all.size,
+            "juror" -> 0, "other-admin" -> 0, "inactive" -> 0, "signed-out" -> 0)) and
+          (notYet === 3) and
+          (Seq(a.admin, a.root, a.adminJuror, a.seriesAdmin).map(count(_, "not yet")) === Seq(3, 3, 3, 3)) and
+          (Seq(a.organizer, a.seriesOrganizer).map(count(_, "refused")) === Seq(Phase.all.size, Phase.all.size)) and
+          (Seq(a.juror, a.otherAdmin, a.inactive, a.signedOut).map(count(_, "refused")) === Seq.fill(4)(5 * Phase.all.size)) and
+          (seen.collect { case (_, w, true, _) => w.name }.toSet ===
+            Set("admin", "root", "admin-juror", "series-admin", "organizer", "series-organizer"))
+      }
+    }
+
+    "carry the Rounds page's filter on every tab, Matching files without its Status, and each tab so opens" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val r = roundDao.findById(roundIn(c, Phase.Open).getId).get
+        val query  = Map("status" -> "active", "type" -> "binary", "track" -> "category:Quality", "order" -> "newest")
+        val filter = RoundsFilter.of(query.get)
+        def params(url: String): Map[String, String] =
+          url.split('?').drop(1).headOption.toSeq.flatMap(_.split('&')).map { kv =>
+            val Array(k, v) = kv.split("=", 2)
+            k -> URLDecoder.decode(v, StandardCharsets.UTF_8)
+          }.toMap
+        val seen = for {
+          who <- Seq(a.admin, a.organizer)
+          tab <- RoundHeader.load(r, who.sessionUser.get, MenuTab.Statistics, filter).toSeq.flatMap(_.tabs)
+          url  = tab.url.get
+        } yield (who.name, tab.tab, params(url), answer(get(app, who, url)))
+        // design D's step 4 decides how Matching files carries the Status: until then `status` is the review page's own
+        // parameter (its tab of files: in, out, deleted, ...), and the Rounds page's Status is left out of its address
+        val withoutStatus = query - "status"
+        (seen.map(s => (s._1, s._2.id)) === Seq("admin" -> "rules", "admin" -> "files", "admin" -> "jurors", "admin" -> "stat",
+          "organizer" -> "rules", "organizer" -> "files", "organizer" -> "stat")) and
+          forall(seen) { case (who, tab, ps, got) =>
+            val carried = if (tab == MenuTab.Files) withoutStatus else query
+            ((who, tab.id, carried.toSeq.filterNot { case (k, v) => ps.get(k).contains(v) }) === ((who, tab.id, Nil))) and
+              ((who, tab.id, tab == MenuTab.Files && ps.contains("status")) === ((who, tab.id, false))) and
+              ((who, tab.id, got) === ((who, tab.id, "200")))
+          }
+      }
+    }
+  }
+}
