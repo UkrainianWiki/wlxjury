@@ -148,6 +148,7 @@ class MessagesCompletenessSpec extends Specification {
     db.scalikejdbc.ContestChangeJdbc.Kinds.map("series.change." + _),  // series/changeLog.scala.html, a contest's rows
     Seq("created", "identity", "retired", "unretired").map("series.change.series." + _), // and a series' own rows
     db.scalikejdbc.RoundChanges.Fields.map("round.change.field." + _), // RoundChangeText.label, a settings entry's fields
+    views.RoundChangeText.Keys,                                 // headKey and logKey by path or distribution, its jurors' label
     User.FORM_ROLES.map("role." + _),                           // every role name, as Messages("role." + r)
     Seq("role." + User.ROOT_ROLE),                              // editUser offers root to root
     MediaType.mediaTypes,
