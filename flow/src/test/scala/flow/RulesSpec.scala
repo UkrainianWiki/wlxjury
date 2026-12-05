@@ -25,12 +25,20 @@ class RulesSpec extends Specification {
   /** B2's findings on the small model with two pages more, open to an admin and an organizer: src opens dst, shown
     * as `in` says, and dst, with no Back, links back to src, shown as `back` says.
     */
-  private def b2(in: Shown, back: Shown): Seq[Finding] = {
+  private def b2(in: Shown, back: Shown, everyone: Boolean = false): Seq[Finding] =
+    b2Links(Seq(Link("to-dst", Label("files"), PageId("dst"), shown = in)), Some(back), everyone)
+
+  /** B2's findings as [[b2]]'s, src opening dst by `in` and dst linking back as `back` says (None: no link back);
+    * `everyone`: both pages open to every viewer in every phase, so that only the model's walked viewers and phases
+    * narrow what a link asks.
+    */
+  private def b2Links(in: Seq[Link], back: Option[Shown], everyone: Boolean = false): Seq[Finding] = {
     val (src, dst) = (PageId("src"), PageId("dst"))
-    val both       = Set[Viewer](Viewer.Admin, Viewer.Organizer)
-    val pages = Seq(
-      Page(src, "list", "Rounds.src", viewers = both, controls = Seq(Link("to-dst", Label("files"), dst, shown = in))),
-      Page(dst, "files", "Rounds.dst", viewers = both, controls = Seq(Link("to-src", Label("list"), src, shown = back))))
+    val viewers    = if (everyone) Viewer.all.toSet else Set[Viewer](Viewer.Admin, Viewer.Organizer)
+    def page(id: PageId, name: String, controls: Seq[Control]) =
+      if (everyone) Page(id, name, s"Rounds.${id.id}", viewers = viewers, phases = Phase.all.toSet, controls = controls)
+      else Page(id, name, s"Rounds.${id.id}", viewers = viewers, controls = controls)
+    val pages = Seq(page(src, "list", in), page(dst, "files", back.toSeq.map(b => Link("to-src", Label("list"), src, shown = b))))
     Rules.check(small.copy(pages = small.pages ++ pages), texts).filter(_.rule == "B2")
   }
 
@@ -131,8 +139,20 @@ class RulesSpec extends Specification {
     }
     "B2: ask a link back only of the viewers and phases the model walks" in {
       // root and the phases of a round being created are not walked: a link shown to them asks nothing of them
+      // (both pages open to every viewer in every phase: only the walked viewers and phases leave root and the phases
+      // of a round being created out, not the pages' own viewers and phases)
       val wide = Shown(viewers = Some(Set(Viewer.Admin, Viewer.Root)), phases = Some(Phase.all.toSet))
-      b2(wide, Shown(viewers = Some(Set(Viewer.Admin)))) must beEmpty
+      val back = Shown(viewers = Some(Set(Viewer.Admin)), phases = Some(Phase.all.toSet.filter(small.walked)))
+      b2(wide, back, everyone = true) must beEmpty
+    }
+    "B2: accept a pair's finding only if every link left without a way back is accepted [fix round 1, M1]" in {
+      // two links from src to dst, one shown to an admin, one to an organizer, and no link back: one finding for both
+      def link(id: String, viewer: Viewer, accept: Option[String]) =
+        Link(id, Label("files"), PageId("dst"), shown = Shown(viewers = Some(Set(viewer)), accept = accept))
+      val one  = b2Links(Seq(link("x", Viewer.Admin, Some("why x")), link("y", Viewer.Organizer, None)), None)
+      val both = b2Links(Seq(link("x", Viewer.Admin, Some("why x")), link("y", Viewer.Organizer, Some("why y"))), None)
+      (one.map(_.page) must_== Seq("dst")) and (one.map(_.accepted) must_== Seq(None)) and
+        (both.map(_.accepted) must_== Seq(Some("why x")))
     }
     "D1: name two links of one page to one target" in {
       broken("D1")(withControls(List)(_ :+ Link("again", Label("step.2"), Files2, Carries.Filter))) must_== Seq("list")

@@ -60,6 +60,13 @@ object Rules {
     private def add(rule: String, page: PageId, text: String, about: Seq[Control] = Nil): Unit =
       found += Finding(rule, page.id, text, about.flatMap(_.shown.accept).headOption)
 
+    /** One finding about several controls together, accepted only if each of them carries an accept (the first one's
+      * reason): an accepted control must not hide another's gap.
+      */
+    private def addAll(rule: String, page: PageId, text: String, about: Seq[Control]): Unit =
+      found += Finding(rule, page.id, text,
+        if (about.nonEmpty && about.forall(_.shown.accept.isDefined)) about.flatMap(_.shown.accept).headOption else None)
+
     private def available(p: Page, viewer: Viewer, phase: Phase): Boolean =
       p.external || (p.viewers(viewer) && p.phases(phase))
 
@@ -218,7 +225,8 @@ object Rules {
             .filter(_._2.nonEmpty)
           for (first <- left.headOption.map(_._1)) {
             val cells = left.flatMap(_._2).distinct
-            add("B2", b.id, s"""opened from "${title(a)}" ("${words(first)}"), it has no link back there """ +
+            // accepted only if every link left without a way back is
+            addAll("B2", b.id, s"""opened from "${title(a)}" ("${words(first)}"), it has no link back there """ +
               s"(${leftOut(cells, in.flatMap(o => shownIn(o._1)).map(_._2).toSet)})", left.map(_._1))
           }
         }

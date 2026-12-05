@@ -184,6 +184,9 @@ changes on purpose, these files are written again with the module's tool (`sbt "
 expected"` for the first two, `render` for the reports) and their diff is read in review: it is the change of what
 the round pages offer. They are pinned to LF (`.gitattributes`), since the specs compare line for line.
 `ViewScanSpec` fails on a view folder with no template or no route, so it can't pass by reading nothing (§4.2).
+It compares what a link carries only where the URL is written in the link's `href` itself: a template that builds an
+address in a def (the lineage links' `snippets/roundLinks`) is matched by route alone, and a controller spec holds what
+its links carry (`RoundFilesPageSpec` for Matching files), as the model's rows say.
 The round menu's links are addresses `controllers.RoundHeader` builds, not routes its template writes, so the scan
 does not look for them in the template (it still reports a route the template writes that the model lacks);
 `AsBuiltMenuSpec` holds them to `RoundMenuRule` for every phase and viewer on each page that shows the menu
