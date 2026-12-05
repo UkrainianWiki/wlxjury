@@ -1427,7 +1427,7 @@ class RoundController @Inject() (
               // round, once it is given out), which is also where Pause/Resume can be shown
               val facts   = viewer.filter(RoundHeader.factsNeeded(_, reading.phase)).map(_ =>
                 RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution)(scalikejdbc.AutoSession))
-              val header  = viewer.flatMap(RoundHeader.of(round, _, reading, facts, flow.MenuTab.Statistics, filter))
+              val header  = viewer.flatMap(RoundHeader.of(round, _, reading, facts, flow.MenuTab.Statistics, Some(RoundOrigin.Stat), filter))
               // the jurors' Pause/Resume as flow.RoundActions has it for the viewer, as on "Jurors and voting"
               // (docs/plans/2026-12-04-jurors-and-voting.md, part 2): Hidden for an organizer, and where the facts
               // are not read (flow.RoundActions hides it outside a round given out); read only for a round with the
@@ -1544,8 +1544,8 @@ object RoundController {
       case Some(_) =>
         for {
           s      <- stored
-          header <- reading.fold(RoundHeader.load(s, user, flow.MenuTab.Rules, filter))(r =>
-                      RoundHeader.load(s, user, flow.MenuTab.Rules, filter, r)(scalikejdbc.AutoSession))
+          header <- reading.fold(RoundHeader.load(s, user, flow.MenuTab.Rules, Some(RoundOrigin.Form), filter))(r =>
+                      RoundHeader.load(s, user, flow.MenuTab.Rules, Some(RoundOrigin.Form), filter, r)(scalikejdbc.AutoSession))
         } yield header
     }
 

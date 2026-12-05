@@ -97,7 +97,7 @@ test.describe('an admin', () => {
       // "Edit source and filters…" beside the round's source: the form, one monument kept
       await page.getByRole('link', { name: 'Edit source and filters…' }).click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/source/edit`);
-      await expect(page.getByRole('heading', { level: 1 })).toContainText('Source and filters of round');
+      await expect(page.getByRole('heading', { level: 2, name: 'Edit source and filters' })).toBeVisible();
       const all = page.getByRole('radio', { name: /^All contest files/ });
       if (!(await page.locator('input[name="sourceMode"]:checked').count())) await all.check();
       await openFiltering(page);

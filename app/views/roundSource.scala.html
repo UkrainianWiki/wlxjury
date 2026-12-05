@@ -4,13 +4,17 @@
 @import services.distribution.RoundSourceSnapshot
 @(user: User, round: Round, sourceId: Long, pager: Pager, lines: Seq[RoundSourceSnapshot.Line], show: String,
   summary: Option[RoundSourceSnapshot.Summary], previewJob: Option[Long] = None, total: Long = 0L,
-  showCoi: Boolean = false, reasons: Seq[(String, Int)] = Nil)(implicit messages: Messages, request: RequestHeader)
+  showCoi: Boolean = false, reasons: Seq[(String, Int)] = Nil, header: Option[controllers.RoundHeader] = None)(implicit
+  messages: Messages, request: RequestHeader)
 
 @* A round's list source, read only (RoundSourceController.browse): its lines with what the round's fill
    found for each, paged; all of them or those of one status, each status tab with its count. A source
-   preview's proposed list (`previewJob`, V120) says so and links back to its preview, not to the review. A file not
+   preview's proposed list (`previewJob`, V120) says so and links back to its preview. A file not
    eligible says why (V124), a conflict of interest only if `showCoi` (the viewer may see the round's conflicts);
-   `reasons`, the not-eligible count by why (RoundSourceSnapshot.breakdown), under the tabs. *@
+   `reasons`, the not-eligible count by why (RoundSourceSnapshot.breakdown), under the tabs. Under the round's header
+   (round/menu, design D step 3, part 2): the round as the page's one h1, its state and its tabs, Matching files marked,
+   a link to it (the review page: the page has no link of its own to it); no button, as no origin names this page. The
+   list's name is its h2. *@
 @counted(filter: String) = @{
     summary.flatMap(s => filter match {
         case RoundSourceSnapshot.Show.Eligible      => Some(s.eligible)
@@ -20,22 +24,25 @@
         case _                                    => None
     }).map(_.toLong).orElse(Option.when(filter == RoundSourceSnapshot.Show.All)(total))
 }
-@mainAdmin("round.source.checked", user, contestId = Some(round.contestId),
+@* the page's title: the browser's its name and the round ("Round file list: round 3"), the navbar's its name *@
+@mainAdmin(header.fold(views.PageTitle("round.source.checked"))(_.titleOf("round.source.checked")), user, contestId = Some(round.contestId),
     pager = pagerNav(pager, page => routes.RoundSourceController.browse(sourceId, page, show).url), stickyBar = true) {
+    @* the round's header and menu; without one (no viewer of this page lacks it: kept safe), the page's name for screen
+       readers as its h1 *@
+    @header match {
+        case Some(h) => {@views.html.round.menu(h)}
+        case None => {<h1 class="visually-hidden">@Messages("round.source.checked")</h1>}
+    }
     @* R6b: a Commons category's files are its lines *@
     @if(summary.exists(_.mode.contains(RoundSourceSnapshot.CommonsCategory))) {
-        <h1 class="h4">@Messages("round.source.page.title.commons_category", views.RoundLabel.of(round))@snippets.helpLink("commons-category")</h1>
+        <h2 class="h4" id="round-source-title">@Messages("round.source.page.title.commons_category", views.RoundLabel.of(round))@snippets.helpLink("commons-category")</h2>
     } else {
-        <h1 class="h4">@Messages("round.source.page.title", views.RoundLabel.of(round))@snippets.helpLink("file-list-lines")</h1>
+        <h2 class="h4" id="round-source-title">@Messages("round.source.page.title", views.RoundLabel.of(round))@snippets.helpLink("file-list-lines")</h2>
     }
-    @previewJob match {
-        case Some(jobId) => {
-            <p id="round-source-proposed">@Messages("round.source.proposed")</p>
-            <p><a id="round-source-preview" href="@routes.RoundSourcePreviewController.page(round.getId, jobId)">@Messages("round.source.preview.back")</a></p>
-        }
-        case None => {
-            <p><a id="round-source-review" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a></p>
-        }
+    @* a preview's proposed list: back to its preview (the round's own list: Matching files is the header's tab) *@
+    @for(jobId <- previewJob) {
+        <p id="round-source-proposed">@Messages("round.source.proposed")</p>
+        <p><a id="round-source-preview" href="@routes.RoundSourcePreviewController.page(round.getId, jobId)">@Messages("round.source.preview.back")</a></p>
     }
     <p><a id="round-source-report" href="@routes.RoundSourceController.report(sourceId)" download>@Messages("round.source.report.download")</a></p>
     @for(s <- summary if s.pending > 0) {

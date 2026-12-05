@@ -166,7 +166,7 @@ class RoundReviewController @Inject() (
                   val reading = RoundPhases.reading(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))(scalikejdbc.AutoSession)
                   RoundHeader.of(round, viewer, reading,
                     Option.when(RoundHeader.factsNeeded(viewer, reading.phase))(RoundActionFacts.forHeader(view.contest, reading.latestJob)),
-                    flow.MenuTab.Files, filter)
+                    flow.MenuTab.Files, Some(RoundOrigin.Review), filter)
                 },
                 filter = filter
               )
@@ -434,7 +434,7 @@ class RoundReviewController @Inject() (
           // design D step 3) and its body, so that the two say the same, as on its GET
           lazy val read = new JurorsReading(sessionUser, round)
           def header = read.viewer.flatMap(v => RoundHeader.of(round, v, read.reading,
-            Option.when(RoundHeader.factsNeeded(v, read.reading.phase))(read.facts), flow.MenuTab.Jurors, filter))
+            Option.when(RoundHeader.factsNeeded(v, read.reading.phase))(read.facts), flow.MenuTab.Jurors, Some(RoundOrigin.Jurors), filter))
           // the jurors form as it shows the round now, if it shows a form (in review, no job running)
           def readyView: Option[JurorsFormView] =
             ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round, roundsService, criteriaSwitch.enabled,
@@ -655,7 +655,8 @@ object RoundReviewController {
       // the round's header and menu (round/menu, design D step 3), Jurors and voting current, with the Rounds page's
       // filter the page keeps
       val header = r.viewer.flatMap(v => RoundHeader.of(round, v, r.reading,
-        Option.when(RoundHeader.factsNeeded(v, r.reading.phase))(r.facts), flow.MenuTab.Jurors, RoundOrigin.filterOf(request)))
+        Option.when(RoundHeader.factsNeeded(v, r.reading.phase))(r.facts), flow.MenuTab.Jurors, Some(RoundOrigin.Jurors),
+        RoundOrigin.filterOf(request)))
       views.html.round.jurorsForm(user, if (page.isEmpty) view.copy(error = notice.map(_.text).orElse(view.error)) else view,
         page, header)(request.flash, messages, request)
     }

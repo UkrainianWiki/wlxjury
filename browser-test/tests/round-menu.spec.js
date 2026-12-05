@@ -362,7 +362,9 @@ test.describe('an organizer', () => {
       await page.locator('#round-header-tab-rules').click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/info`);
       await expect(page.locator('h1')).toHaveCount(1);
-      await expect(page.locator('#round-info-title')).toBeVisible();
+      // under the round's header (design D, step 3, part 2): File rules is this page for an organizer, as text
+      await current(page, 'rules', 'page');
+      await expect(page.locator('h2#round-info-title')).toHaveText('Round info');
       await expect(page.getByRole('link', { name: 'Edit', exact: true })).toHaveCount(0);
 
       // and back to Statistics by its tab

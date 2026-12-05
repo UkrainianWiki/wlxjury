@@ -133,31 +133,25 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
       }
     }
 
-    "go back to the page that opened it, with the filter: the round form by default for its admin, the statistics for its organizer [D1, 2026-12-02]" in {
+    "keep the page that opened it and the filter through its forms, with no Back of its own: the header's Matching files tab, marked, leads back to the round's files, with the filter [D1, 2026-12-02; design D, step 3, part 2]" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
-        def back(email: String, query: String = "") = {
-          val doc = org.jsoup.Jsoup.parse(contentAsString(get(app, email, page(r) + query)))
-          Option(doc.getElementById("coi-round-back")).map(a => a.attr("href") -> a.text)
-        }
+        def doc(email: String, query: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, email, page(r) + query)))
         val form = s"/admin/rounds/edit?id=$r&contestId=$contestId"
-        val adminDoc = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", page(r) + "?from=info&status=active")))
+        val adminDoc = doc("admin@example.com", "?from=info&status=active&type=rated")
+        val organizerDoc = doc("organizer@example.com", "?from=stat&status=active")
+        def tab(d: org.jsoup.nodes.Document, id: String) =
+          Option(d.selectFirst(s"a#round-header-tab-$id")).map(a => (a.attr("href"), a.attr("aria-current")))
         // a disqualify keeps them (the form's hidden fields) on its way back to the page
         val dq = post(app, Some("admin@example.com"), disqualify(r), (both ++ Seq("from" -> "info", "status" -> "active")): _*)
-        (back("admin@example.com") must beSome(form -> "Back to File rules")) and
-          (back("organizer@example.com") must beSome(s"/roundstat/$r" -> "Back to the round's statistics")) and
-          (back("admin@example.com", "?from=stat&status=active") must beSome(s"/roundstat/$r?status=active" -> "Back to the round's statistics")) and
-          (back("admin@example.com", "?from=info&order=newest") must beSome(s"/admin/rounds/$r/info?order=newest" -> "Back to Round info")) and
-          (back("admin@example.com", "?from=rounds&status=active") must beSome(s"/admin/rounds?contestId=$contestId&status=active" -> "Back to Rounds")) and
-          (back("admin@example.com", "?from=review") must beSome(s"/admin/rounds/$r/review" -> "Back to Matching files")) and
-          // the review page takes the filter without its Status (its `status` is its own tab of files): design D, step 3
-          (back("admin@example.com", "?from=review&status=active&type=rated") must
-            beSome(s"/admin/rounds/$r/review?type=rated" -> "Back to Matching files")) and
-          // an organizer can't open the form: the statistics instead
-          (back("organizer@example.com", "?from=form") must beSome(s"/roundstat/$r" -> "Back to the round's statistics")) and
-          // only those names, never a URL
-          (back("admin@example.com", "?from=%2F%2Fevil.example") must beSome(form -> "Back to File rules")) and
+        (adminDoc.getElementById("coi-round-back") must beNull) and (organizerDoc.getElementById("coi-round-back") must beNull) and
+          // the page belongs to Matching files: its tab a link to it, marked; the review page without the Status
+          (tab(adminDoc, "files") must beSome((s"/admin/rounds/$r/review?type=rated", "true"))) and
+          (tab(organizerDoc, "files") must beSome((s"/admin/rounds/$r/review", "true"))) and
+          // File rules: the form for its admin (no origin names this page: the filter only), Round info for its organizer
+          (tab(adminDoc, "rules") must beSome((s"$form&status=active&type=rated", ""))) and
+          (tab(organizerDoc, "rules") must beSome((s"/admin/rounds/$r/info?status=active", ""))) and
           (adminDoc.select("#coi-disqualify input[name=from]").attr("value") === "info") and
           (adminDoc.select("#coi-disqualify input[name=status]").attr("value") === "active") and
           (redirectLocation(dq) must beSome(s"${page(r)}?from=info&status=active"))
@@ -188,8 +182,10 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         val review = doc(s"/admin/rounds/$r/review")
         val rounds = doc(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
         (conflicts.title must contain("Disqualified files")) and
-          (conflicts.select("h1").text must startWith("Round “R”: disqualified files")) and
-          (views.HelpLinksCheck.visibleText(conflicts.selectFirst("h2#coi")) === "Conflicts of interest in the round") and
+          // the round its h1 (the header's), the page's name its h2, its parts h3 (design D, step 3, part 2)
+          (conflicts.select("h1").text === "Round “R”") and
+          (views.HelpLinksCheck.visibleText(conflicts.selectFirst("h2#coi-round-title")) === "Disqualified files") and
+          (views.HelpLinksCheck.visibleText(conflicts.selectFirst("h3#coi")) === "Conflicts of interest in the round") and
           // the statistics' link names both, and opens the page at its top
           (stat.select("#round-conflicts-link a").text === "Disqualified files and conflicts of interest") and
           (stat.select("#round-conflicts-link a").attr("href") === s"${page(r)}?from=stat") and
@@ -325,17 +321,19 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         }
         val setup = "Round 1 is being set up: its jurors don't see it yet, and files can't be disqualified or requalified " +
           "here until it has been distributed."
-        // held in review (P3): distributing, paused, no job, its three files matched (step 3); its setup step's
-        // line (#205) is its state, the alert adds none (never "waiting for distribution" beside the step)
+        // held in review (P3): distributing, paused, no job, its three files matched (step 3); the header's state is
+        // its step, the alert adds none (never "waiting for distribution" beside the step)
         setState(Round.Status.Paused)
         val (html, doc) = pageOf()
         val result = post(app, Some("admin@example.com"), disqualify(r), both: _*)
-        // a creation that didn't finish, no job: no setup step, its RoundStartBlock state in the alert
+        // a creation that didn't finish, no job: no setup step, its RoundStartBlock state in the header, not the alert
         setState(Round.Status.Draft)
         val (draftHtml, draft) = pageOf()
 
         (Option(doc.getElementById("coi-round-setup")).map(_.ownText) must beSome(setup)) and
-          (Option(doc.getElementById("round-setup-state")).map(_.text) must beSome(startWith("Setting up – step 3 of 3: choose jurors"))) and
+          // its state is the header's (design D, step 3, part 2): no setup line of its own
+          (Option(doc.getElementById("round-header-state")).map(_.text) must beSome(startWith("Setting up – step 3 of 3: choose jurors"))) and
+          (doc.getElementById("round-setup-state") must beNull) and
           (doc.select("#coi-round-setup .wlx-round-start-state").isEmpty must beTrue) and
           (html must not(contain("waiting for distribution"))) and
           (doc.getElementById("coi-round-open") must beNull) and (html must not(contain("is open to its jurors"))) and
@@ -344,8 +342,8 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
           (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L)) and
           (Option(draft.getElementById("coi-round-setup")).map(_.ownText) must beSome(setup)) and
           (draft.getElementById("round-setup-state") must beNull) and
-          (draft.select("#coi-round-setup .wlx-round-start-state").attr("data-state") === "incomplete") and
-          (draft.select("#coi-round-setup .wlx-round-start-state").text === "Not started – its creation didn't finish") and
+          (draft.select("#coi-round-setup .wlx-round-start-state").isEmpty must beTrue) and
+          (Option(draft.getElementById("round-header-state")).map(_.text) must beSome("Not started – its creation didn't finish")) and
           (draftHtml must not(contain("is open to its jurors")))
       }
     }

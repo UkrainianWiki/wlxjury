@@ -153,9 +153,13 @@ final case class MenuItem(to: PageId, label: Label, setupLabel: Option[Label] = 
 
 /** The same links on each of the menu's pages, to the others, and the shared header's buttons, which land on the
   * page they were pressed on. `on`: the pages that show the menu, while not all of its pages do yet; empty: every
-  * page it links.
+  * page it links. A page of `on` may be a tab's page or a page of a tab (Round info, a list's lines): on it, as on any
+  * menu page, every item but its own is a link. `noOrigin`: the pages of the menu no origin names (a button pressed
+  * there could not land back on it): their header has no button, and an item that names its page as the way back
+  * (`Carries.OriginAndFilter`) carries the filter only.
   */
-final case class RoundMenu(items: Seq[MenuItem], buttons: Seq[Button] = Nil, on: Set[PageId] = Set.empty) {
+final case class RoundMenu(items: Seq[MenuItem], buttons: Seq[Button] = Nil, on: Set[PageId] = Set.empty,
+    noOrigin: Set[PageId] = Set.empty) {
 
   /** The pages that show the menu. */
   def pages: Set[PageId] = if (on.isEmpty) items.map(_.to).toSet else on
@@ -231,11 +235,14 @@ final case class FlowModel(
             id = "menu-" + item.to.id,
             label = label,
             to = item.to,
-            carries = item.carries.getOrElse(if (target.takesFilter) Carries.Filter else Carries.Nothing),
+            // on a page no origin names, a tab that names its page as the way back has none to name: the filter only
+            carries = item.carries.map(c => if (m.noOrigin(p.id) && c.namesThisPage) Carries.Filter else c)
+              .getOrElse(if (target.takesFilter) Carries.Filter else Carries.Nothing),
             shown = Shown(viewers = Some(viewers), phases = Some(shownIn), view = Some(FlowModel.MenuView), fromMenu = true)
           )
+          // a page no origin names has no header button: it could not land back on it
           val buttons = for {
-            b <- m.buttons
+            b <- m.buttons if !m.noOrigin(p.id)
             viewers = b.shown.viewers.getOrElse(Viewer.all.toSet) intersect p.viewers
             phases  = b.shown.phases.getOrElse(Phase.all.toSet) intersect p.phases
             if viewers.nonEmpty && phases.nonEmpty

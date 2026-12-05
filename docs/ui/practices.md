@@ -166,7 +166,13 @@ of "Jurors and voting" (its directions and rating) and the review page's forward
 Each names a section or the next step, not the page. The model does not allow them: it lists each as a D1 finding,
 two links to one page. The header's help is the menu's topic (`round-menu`), right after the round's name and outside
 the `h1`, so the heading's words stay the round's; while a round is set up, the setup's steps (`setup-steps`) follow
-the state line's words. *Why:*
+the state line's words. The pages of a tab (Round info and "Edit source and filters…" of File rules, Disqualified
+files and a list's lines of Matching files, a preview of the tab that opened it) render the same header with the tab
+they belong to as `here` and the page as its `origin`: there the tab is a link to the tab's page, marked
+`aria-current="true"` with the current tab's look, and text only where its address is the page itself (an
+organizer's File rules on Round info, `RoundHeader.ownPage`). Only a page an origin names has the header's buttons
+(Round info, `RoundOrigin.Info`); on the others (origin none) the header has none and reads no fact for them. Each
+such page's own name is its `h2` and its browser's title with the round (`RoundHeader.titleOf`). *Why:*
 one way between a round's pages, the same on each, where each page linked the others by its own rules and names.
 
 A rebuilt round page (the first: "Jurors and voting", `controllers.RoundJurorsPage`) asks the model, not its own

@@ -6,7 +6,7 @@ import modules.BlockingExecutionContext
 import play.api.Logging
 import play.api.data.Form
 import play.api.i18n.Messages
-import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
+import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
 import services.RoundService
 import services.distribution.{DistributionSource, RoundDistributionHandler, RoundJobGate, RoundMembershipHandler,
   RoundMembershipService, RoundSourceSnapshot, SourcePreview, SourcePreviewService}
@@ -59,7 +59,7 @@ class RoundSourcePreviewController @Inject() (
           case Some(key) => Conflict(views.html.errorPage(Some(user), "error.title", key))
           case None =>
             Secured.switchingContest(sessionUser, Secured.inContest(sessionUser, round.contestId))(
-              RoundController.formPage(Ok(formPage(user, round, filled(round), None))))
+              RoundController.formPage(Ok(formPage(sessionUser, user, round, filled(round), None))))
         }
       }
     }
@@ -121,7 +121,7 @@ class RoundSourcePreviewController @Inject() (
     withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
       withPreview(sessionUser, id, jobId) { (user, round, job) =>
         Secured.switchingContest(sessionUser, user)(
-          Ok(views.html.round.sourcePreview(user, previewView(user, sessionUser, round, job, show, page, ApplyForm.empty))))
+          Ok(views.html.round.sourcePreview(user, previewView(user, sessionUser, round, job, show, page, ApplyForm.empty, request))))
       }
     }
 
@@ -259,7 +259,7 @@ class RoundSourcePreviewController @Inject() (
       status: Status)(implicit request: Request[AnyContent]): Result = {
     FormRefusal.refused(ApplyFormId, user, Some(round.contestId), round.id, form.error.map(_._1).toSeq, form.field.toSeq)(
       status(views.html.round.sourcePreview(user,
-        previewView(user, sessionUser, round, job, SourcePreview.Category.Tabs.head, 1, form))))
+        previewView(user, sessionUser, round, job, SourcePreview.Category.Tabs.head, 1, form, request))))
   }
 
   /** `f` with the round if `sessionUser` may edit its source ([[mayEditSource]]: [[Secured.realAdminOf]], and
@@ -361,8 +361,9 @@ class RoundSourcePreviewController @Inject() (
     }
   }
 
-  private def formPage(user: User, round: Round, form: Form[EditRound], cutPicker: Option[services.CutPicker])(implicit
-      request: Request[AnyContent]): play.twirl.api.Html = {
+  /** The form's page; `sessionUser`: the user the action's builder passes, for the round's header. */
+  private def formPage(sessionUser: User, user: User, round: Round, form: Form[EditRound],
+      cutPicker: Option[services.CutPicker])(implicit request: Request[AnyContent]): play.twirl.api.Html = {
     val rounds = Round.findByContest(round.contestId)
     val placed = RoundFormErrors.placed(form)
     // the page that opened the form and the Rounds page's filter: its link's query, or the refused POST's hidden fields
@@ -373,7 +374,10 @@ class RoundSourcePreviewController @Inject() (
       hiddenFields(filled(round)), back, back.url(round, RoundOrigin.Review),
       // "Also add these files to the contest's files": what it would do to the contest's files (Q9), and whether the
       // round has it on already (no confirmation asked then), as the round form builds it
-      RoundController.ToContestView(services.ImageService.linkPlan(round.contestId), round.alsoToContest))
+      RoundController.ToContestView(services.ImageService.linkPlan(round.contestId), round.alsoToContest),
+      // the round's header (design D, step 3, part 2): a page of File rules, its tab marked; no button, as no origin
+      // names this page
+      RoundHeader.load(round, sessionUser, flow.MenuTab.Rules, None, back.filter))
   }
 
   /** The form again with `key`, 400, logged as `form_refused`. */
@@ -392,7 +396,7 @@ class RoundSourcePreviewController @Inject() (
         val (key, args) = (placed.globalErrors ++ placed.errors).headOption
           .map(e => (e.message, e.args.map(_.toString))).getOrElse((RoundService.SourceRefusedKey, Nil))
         val view = previewView(user, again.sessionUser, stored, job, SourcePreview.Category.Tabs.head, 1,
-          ApplyForm.empty.refused(key, args, None))
+          ApplyForm.empty.refused(key, args, None), request)
         // "Edit source and filters…" beside the refusal always; "Preview again" only for a refusal that passes by
         // itself (another preview, a job of the round, Commons), never one that would repeat (a cut inside a tie, the
         // settings or the source refused)
@@ -401,7 +405,7 @@ class RoundSourcePreviewController @Inject() (
             again = view.again.filter(_ => AgainRetryKeys(key)), editAgain = false, againRefused = true))))
       case None =>
         RoundController.formPage(FormRefusal.badRequest(FormId, user, Some(stored.contestId), stored.id,
-          RoundFormErrors.placed(form))(formPage(user, stored, form, cutPicker)))
+          RoundFormErrors.placed(form))(formPage(again.sessionUser, user, stored, form, cutPicker)))
     }
 
   /** The checks of a re-apply (RoundController's `reapplyFilters` and RoundService's), in its order, then
@@ -509,7 +513,7 @@ class RoundSourcePreviewController @Inject() (
   // ── the page ───────────────────────────────────────────────────────────────
 
   private def previewView(user: User, sessionUser: User, round: Round, job: Job, show: String, page: Int,
-      applyForm: ApplyForm)(implicit messages: Messages): PreviewView = {
+      applyForm: ApplyForm, request: RequestHeader)(implicit messages: Messages): PreviewView = {
     val st = SourcePreview.stateOf(job)
     val roundId = round.getId
     // the apply of this preview: the round's latest `round_membership` job of this preview (by its params, so that
@@ -556,6 +560,11 @@ class RoundSourcePreviewController @Inject() (
     val proposedList = RoundSourceSnapshot.proposedOf(job.id).flatMap(RoundSourceSnapshot.summaryOf(_))
     PreviewView(
       round = round,
+      // the round's header (design D, step 3, part 2): a page of the tab that opened it (its origin: Matching files
+      // from the review page, else File rules), that tab marked; no button, as no origin names this page; for the user
+      // the action's builder passes
+      header = RoundHeader.load(round, sessionUser, RoundHeader.tabOf(RoundOrigin.of(request)), None,
+        RoundOrigin.filterOf(request)),
       job = job,
       jobTitle = jobs.title(job),
       mayManage = mayApply,
@@ -843,6 +852,7 @@ object ApplyForm {
   */
 final case class PreviewView(
     round: Round,
+    header: Option[RoundHeader],
     job: Job,
     jobTitle: String,
     mayManage: Boolean,

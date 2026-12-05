@@ -307,7 +307,12 @@ body.gallery {
     margin-inline-end: .2rem;
     color: var(--bs-secondary-color);
 }
-.wlx-round-header-menu [aria-current="page"] {
+/* on a page of a tab that is not the tab's own (Round info, Disqualified files, a list's lines, the source edit, a
+   preview), the tab is a link to its page marked aria-current="true", with the same look: underlined by the border
+   (its link's own underline off) once the round is given out; while it is set up, bold with its number filled, as the
+   step's own page (.wlx-setup-current) */
+.wlx-round-header-menu [aria-current="page"],
+.wlx-round-header-menu[data-setup="false"] [aria-current="true"] {
     border-block-end: 2px solid currentColor;
     text-decoration: none;
 }

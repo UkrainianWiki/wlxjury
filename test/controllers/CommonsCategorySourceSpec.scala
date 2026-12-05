@@ -88,7 +88,7 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
           (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
           (review.select(s"#round-review-source a[href^='/admin/rounds/source/$sourceId']").text ===
             messages("round.source.summary.commons_category", 2, 0, 0)) and
-          (browse.select("h1").text must startWith(messages("round.source.page.title.commons_category",
+          (browse.select("h2#round-source-title").text must startWith(messages("round.source.page.title.commons_category",
             views.RoundLabel.of(round)(messages)))) and
           (browse.select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq === Seq("found", "found")) and
           (DB.readOnly(implicit s => linkedIn(category, Seq(101L))) === Set(101L))
@@ -263,7 +263,7 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         app.injector.instanceOf[services.RoundService].distributeNewFiles(round.getId, Some(admin.getId))
         val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$first")))
         (DistributionSource.currentList(round.getId).get must be_>(first)) and
-          (page.select("h1").text must startWith(messages("round.source.page.title.commons_category",
+          (page.select("h2#round-source-title").text must startWith(messages("round.source.page.title.commons_category",
             views.RoundLabel.of(round)(messages))))
       }
     }

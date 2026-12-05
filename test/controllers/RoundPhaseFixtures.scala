@@ -157,6 +157,18 @@ trait RoundPhaseFixtures { self: TestDb =>
       stored(r.getId)
   }
 
+  /** A source preview of `r`, queued (never run here): its page shows the job's progress. */
+  def previewJob(c: PhaseContest, r: Round): Long = DB.autoCommit { implicit s =>
+    JobJdbc.insert(NewJob(services.distribution.SourcePreview.Kind, c.contest.id, Some(services.distribution.SourcePreview.SubjectType),
+      r.id, Some(services.distribution.SourcePreview.dedupeKey(r.getId)), createdBy = c.admin.id), owner = None)
+  }
+
+  /** A list version of `r`'s source with no line (`round_source`, V117): its page of lines opens, empty. */
+  def listVersion(c: PhaseContest, r: Round): Long = DB.autoCommit { implicit s =>
+    sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
+      VALUES (${r.getId}, ${c.id}, ${c.admin.getId}, 'list')""".updateAndReturnGeneratedKey()
+  }
+
   /** The user as a session in `contestId` has them ([[Secured.sessionUser]]): with their memberships and series reach. */
   def sessionOf(user: User, contestId: Long): User =
     Secured.withSeries(User.findById(user.getId).get, Some(contestId.toString))

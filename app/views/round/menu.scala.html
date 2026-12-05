@@ -4,10 +4,13 @@
    line (#round-header-status) its state and its buttons: Start or Stop, in words ("Stop the round"), root's release of
    a round left frozen and root's abandon of a failed change; then the round's menu: a nav of links, not an ARIA tab list. Each button as flow.RoundActions says it (round/jurors/action:
    the form where offered, the reason in its place where refused, nothing where hidden); each form posts this page as
-   its origin and the Rounds page's filter (controllers.RoundOrigin.fields), so that it lands back here. The current
-   tab is text, not a link to the page's own address (following one would drop the page's `from`, the way its Back or
-   Cancel goes, with no question asked), marked aria-current="page", or "step" for a numbered step while the round is
-   set up, as the step bar marked it (round/setupSteps, whose classes the menu reuses), in an ordered list while the tabs
+   its origin and the Rounds page's filter (controllers.RoundOrigin.fields), so that it lands back here; a page no
+   origin names (Disqualified files, a list's lines, the source edit, a preview: header.origin none) has no button. The
+   current tab is text on its own page (tab.own), not a link to the page's own address (following one would drop the
+   page's `from`, the way its Back or Cancel goes, with no question asked), marked aria-current="page", or "step" for a
+   numbered step while the round is set up, as the step bar marked it (round/setupSteps, whose classes the menu reuses);
+   on a page of the tab that is not its own (Round info for those who administer the round, Disqualified files, ...) it
+   is a link to the tab's page, marked aria-current="true" with the same look, in an ordered list while the tabs
    are steps, else a plain one; a tab that is not a link yet is text with its reason for a screen reader (no title,
    which some read again; the line under the menu says what to do). Anything long in the header wraps (main.css,
    #round-header). Before the round
@@ -19,7 +22,7 @@
    the round is set up, the setup's steps (the step bar's help before) after the state line's words, outside
    #round-header-state, which the release's aria-describedby and the specs read; a new round's after its steps' list. *@
 @import helper._
-@originFields = {@for((name, value) <- controllers.RoundOrigin.fields(header.origin, header.filter)) {<input type="hidden" name="@name" value="@value">}}
+@originFields = {@for(origin <- header.origin.toSeq; (name, value) <- controllers.RoundOrigin.fields(origin, header.filter)) {<input type="hidden" name="@name" value="@value">}}
 @stateArg(arg: Any) = @{ arg match {
     case controllers.RoundHeader.Said(key) => Messages(key)
     case controllers.RoundHeader.TheRound => header.round.fold("")(r => views.RoundLabel.of(r))
@@ -30,8 +33,8 @@
     @for(tab <- header.tabs) {
         <li class="wlx-setup-step wlx-round-header-menu-item@if(tab.current) { wlx-setup-current}@if(tab.done) { wlx-setup-done}" data-tab="@tab.tab.id"@for(n <- tab.step) { data-step="@n"}>
             @for(n <- tab.step) {<span class="wlx-setup-num" aria-hidden="true">@if(tab.done && !tab.current) {<i class="bi bi-check-lg"></i>} else {@n}</span>}
-            @tab.url.filterNot(_ => tab.current) match {
-                case Some(url) => {<a href="@url" id="round-header-tab-@tab.tab.id" class="wlx-setup-link wlx-round-header-menu-link">@Messages(tab.labelKey)</a>}
+            @tab.url.filterNot(_ => tab.own) match {
+                case Some(url) => {<a href="@url" id="round-header-tab-@tab.tab.id" class="wlx-setup-link wlx-round-header-menu-link"@if(tab.current) { aria-current="true"}>@Messages(tab.labelKey)</a>}
                 case None => {<span id="round-header-tab-@tab.tab.id" class="wlx-round-header-menu-text"@if(tab.current) { aria-current="@{if (tab.step.isDefined) "step" else "page"}"}>@Messages(tab.labelKey)</span>@for(why <- tab.notYetKey) {<span class="visually-hidden wlx-round-header-menu-why">(@Messages(why))</span>}}
             }
             @if(tab.done) {<span class="visually-hidden">(@Messages("round.setup.step.done"))</span>}
