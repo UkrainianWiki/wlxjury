@@ -36,10 +36,11 @@ The changes in versions 26.12.1 to 26.12.3, grouped by who notices them.
   setting, in a new tab. See [Help in the tool](README.md#help-in-the-tool).
 - **A round's info page**: all of a round's settings on one page, read only, with the number of
   files the round has. See [A round's info page](rounds.md#o-round-info).
-- **A round's header and menu**: a round's **Statistics** and **Matching files** start with the
-  round's name and its state in one line, then a menu of the round's pages: **File rules** (the
-  round's info page), **Matching files** and **Statistics**. While a round is being set up, the
-  menu numbers its steps. See [A round's header and menu](rounds.md#o-round-menu).
+- **A round's header and menu**: a round's pages (**Statistics**, **Matching files**, its info
+  page, its Disqualified files page, a file list's lines and the preview of a change of its files)
+  start with the round's name and its state in one line, then a menu of the round's pages: **File
+  rules** (the round's info page), **Matching files** and **Statistics**. While a round is being
+  set up, the menu numbers its steps. See [A round's header and menu](rounds.md#o-round-menu).
 - **The rounds as tabs**: a round's statistics and the authors list show the contest's rounds
   as compact tabs, grouped by track where the contest has tracks. **Group by track** in the
   **Order** menu turns the groups off and on. See [The round tabs](tracks.md#a-track-tabs).
@@ -120,10 +121,11 @@ Running a round:
 - **The rounds list**: **Add round** at the top; after each round's name, buttons for its info
   page, statistics, **Jurors and voting** and form. See [The rounds
   list](rounds.md#a-rounds-list).
-- **A round's header and menu**: as for organizers, also on the round form and **Jurors and
-  voting**, with all four tabs: **File rules** (the round form), **Matching files**, **Jurors and
-  voting** and **Statistics**. The header has the round's **Start** or **Stop**. See [A round's
-  header and menu](rounds.md#a-round-menu).
+- **A round's header and menu**: as for organizers, also on the round form, **Jurors and
+  voting** and **Edit source and filters…**, with all four tabs:
+  **File rules** (the round form), **Matching files**, **Jurors and voting** and **Statistics**.
+  The header of the four tabs' pages and of the round's info page has the round's **Start** or
+  **Stop**. See [A round's header and menu](rounds.md#a-round-menu).
 - **Start and Stop while a job runs**: the tool records a **Start** or **Stop** pressed while
   a job changes the round's files, and applies it when the job ends. See [Starting and stopping
   a round](rounds.md#a-start-stop).
@@ -166,8 +168,9 @@ Root:
   page](conflicts.md#o-conflicts-page).
 - **The round's pages and their menu**: the round form, **Matching files**, **Jurors and voting**
   and **Statistics** lost their own headings and their links to each other, and the setup's step
-  bar is gone. The round's header and menu replace them. **Start** and **Stop** are also in the
-  round's header, besides the rounds list. See [A round's header and
+  bar is gone. So did the links of the round's info page to those pages, and the **Back to …** of
+  the Disqualified files page. The round's header and menu replace them. **Start** and **Stop**
+  are also in the round's header, besides the rounds list. See [A round's header and
   menu](rounds.md#a-round-menu).
 - **The "thumbnail urls" links**: they and their lists are gone. Nothing needs them.
 - **Repairing a round's file list**: admins no longer have the repair button on the round

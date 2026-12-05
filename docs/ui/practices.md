@@ -172,7 +172,9 @@ they belong to as `here` and the page as its `origin`: there the tab is a link t
 `aria-current="true"` with the current tab's look, and text only where its address is the page itself (an
 organizer's File rules on Round info, `RoundHeader.ownPage`). Only a page an origin names has the header's buttons
 (Round info, `RoundOrigin.Info`); on the others (origin none) the header has none and reads no fact for them. Each
-such page's own name is its `h2` and its browser's title with the round (`RoundHeader.titleOf`). *Why:*
+such page's own name is its `h2` and its browser's title with the round (`RoundHeader.titleOf`). Everyone a round
+page opens for gets its header (`RoundMenuParitySpec`), so a page keeps no heading of its own for a missing header;
+the round form alone has one, for a refused save shown again after the round was deleted. *Why:*
 one way between a round's pages, the same on each, where each page linked the others by its own rules and names.
 
 A rebuilt round page (the first: "Jurors and voting", `controllers.RoundJurorsPage`) asks the model, not its own

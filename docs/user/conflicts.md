@@ -20,8 +20,9 @@ round](#a-leave-out-conflicts). A round's disqualified files, for this or any ot
 <a id="o-conflicts-page"></a>
 ## The Disqualified files page
 
-The page **Round “…”: disqualified files** (a round without a name is named by its number) lists a
-round's disqualified files and its conflicts of interest. You can open it from:
+The **Disqualified files** page lists a round's disqualified files and its conflicts of interest.
+It starts with the round's [header and menu](rounds.md#a-round-menu), with **Matching files**
+marked: that tab takes you back to the round's files. You can open the page from:
 
 - the link **Disqualified files and conflicts of interest**, under the table on the round's
   **Statistics** page;
@@ -55,14 +56,11 @@ it is, add here: a file that a change of the round's files took out shows the re
 a change of the round's files**, under Disqualified files and in the History, with a link to the
 section "Changing the files of a running round" (round-files-running.md, a-edit-source). -->
 
-For a round that is still being set up (not distributed to its jurors yet), the page shows the
-round's setup step at the top, for example **Setting up – step 2 of 3: check the files**, with
-**Check the files**, which opens the round's review page (**Matching files**).
-
-**Admins:** the link goes to the round's current step instead: **Next: jurors and voting** once its
-files are found, or **Edit round N** (the round form) after a re-apply of its filters failed or was
-cancelled. A round with no setup step (being distributed, or its creation failed, was cancelled
-or didn't finish) shows its state instead, such as **Not started – its creation didn't finish**.
+For a round that is still being set up (not distributed to its jurors yet), the header says the
+round's setup step, for example **Setting up – step 2 of 3: check the files**, and the menu's
+numbered tabs open the steps. A round with no setup step (being distributed, or its creation
+failed, was cancelled or didn't finish) shows its state there instead, such as **Not started – its
+creation didn't finish**.
 
 In the picture, one of the round's files is a juror's own photo; no file is disqualified yet
 and there is no history. An empty part says so.
@@ -70,7 +68,7 @@ and there is no history. An empty part says so.
 Admins also have the controls to disqualify and requalify files on the page, see [Disqualifying
 and requalifying](#a-disqualify); for organizers the page is read only.
 
-<img src="images/organizer-conflicts.png" alt="The Disqualified files page of a round with one file by a juror that is a conflict of interest, no disqualified files and no history" width="1066">
+<img src="images/organizer-conflicts.png" alt="The Disqualified files page of a round, for an organizer: the round's header with its three tabs and Matching files marked, one file by a juror that is a conflict of interest, no disqualified files and no history" width="1066">
 
 <a id="a-leave-out-conflicts"></a>
 ## Leaving conflicts of interest out of a round
@@ -96,9 +94,9 @@ round's [Disqualified files page](#o-conflicts-page), which the button **Conflic
 this round** at the bottom of the round form opens. On an open round the page offers **Stop the
 round**, with a confirmation.
 
-Its **Back to …** link at the bottom goes to the page that opened it (the round form, the
-statistics, the round's info or review page, or the rounds list); if no page opened it, the link
-goes to the round form for admins and to the statistics for organizers.
+The page has no **Back to …** link: the tabs of the round's menu lead to the round's other pages.
+The header has no Start or Stop on this page: the page's own **Stop the round** stops an open
+round.
 
 A round still being set up is not open: its jurors don't see it yet. The page says so, and that
 its files can't be disqualified or requalified until it has been distributed. The tool refuses to

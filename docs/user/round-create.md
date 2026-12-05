@@ -149,7 +149,9 @@ header names the round, and the question mark after "Which files this round take
 menu, opens this section.
 
 **Save** and **Cancel** go back to the page you opened the form from: the rounds list, the
-statistics, the info page, **Matching files** or **Jurors and voting**. The rounds list's choices
+statistics, the info page, **Matching files** or **Jurors and voting**. Opened with **File rules**
+from another page of the round (the Disqualified files page, a file list's lines, **Edit source and
+filters…** or a preview), they go to the rounds list. The rounds list's choices
 (Status, Type, Track, Order) are kept, and after **Save** the page shows its message; **Cancel**
 saves nothing.
 
