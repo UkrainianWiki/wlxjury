@@ -67,7 +67,8 @@ Root is the tool's own administrator account, not a role in a contest. Only root
   authors](#a-normalize-authors).
 - Run **Check first uploads**, on the rounds list: see [Checking first uploads](#a-first-uploads).
 - **Release** a round that the rounds list flags as left inactive after a job (a distribution, or
-  adding a juror) ended without cleaning up. Release makes it active again if it was before.
+  adding a juror) ended without cleaning up. Release makes it active again if it was before. The
+  [round's header](rounds.md#a-round-menu) has the same **Release**.
   **Repair every round's file list** lists such rounds too.
 - Work in any contest without being a member of it.
 

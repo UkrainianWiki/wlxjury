@@ -40,7 +40,8 @@ Ukrainian, Russian and French.
 ![The large view of a rated round](docs/user/images/juror-large-view-rated.png)
 
 What changed and when: [CHANGELOG.md](CHANGELOG.md), and
-[what's new](docs/user/whats-new-26.11.md) for users.
+what's new for users: [in version 26.12](docs/user/whats-new-26.12.md) and [earlier in
+2026](docs/user/whats-new-26.11.md).
 
 ## Develop and run
 

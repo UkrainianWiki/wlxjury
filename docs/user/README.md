@@ -10,7 +10,8 @@ it needs, in order:
 - [Admin guide](admin-guide.md): for a contest's admins, who set it up and run the judging, and
   for root, the tool's own administrators.
 
-[What's new in 2026 (up to version 26.11)](whats-new-26.11.md) lists the changes of the year.
+[What's new in version 26.12](whats-new-26.12.md) lists the latest changes, and [What's new in 2026
+(up to version 26.11)](whats-new-26.11.md) the earlier ones of the year.
 
 Labels in **bold** are the ones the tool shows in English. The pages are in English; in the tool,
 the same buttons and menus are in the same places in every language.
@@ -75,7 +76,7 @@ guide](juror-guide.md).
   greeting.
 - [Contests and series](contest.md): contest settings, series and series admins, several admins.
 - [Running the judging](rounds.md): a contest's rounds, the kinds of rounds, the life of a round,
-  the rounds list, starting and stopping, what jurors see.
+  the rounds list, a round's header and menu, starting and stopping, what jurors see.
 - [Creating and changing a round](round-create.md): the round form, the distribution of files,
   changing a round, repairing a round's file list.
 - [Choosing a round's files](round-files.md): the filters, earlier rounds' votes, the top files,

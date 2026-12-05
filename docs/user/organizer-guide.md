@@ -50,6 +50,7 @@ See [Kinds of rounds](rounds.md#o-round-kinds) on the page [Running the judging]
 On [Following the voting](statistics.md):
 
 - <a id="o-statistics"></a><a id="statistics"></a>[Statistics](statistics.md#o-statistics)
+- [A round's header and menu](rounds.md#o-round-menu)
 - <a id="o-round-info"></a>[A round's info page](rounds.md#o-round-info)
 - <a id="o-round-changes"></a>[Changes to a round](statistics.md#o-round-changes)
 

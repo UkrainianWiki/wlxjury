@@ -1,27 +1,29 @@
 <a id="a-review"></a><a id="reviewing-a-rounds-images"></a>
 # Reviewing a round's files
 
-A new round's files are found first and wait on the round's review page, **Round files** (every
-link to it has that name), so a wrong filter is caught before any juror gets a file.
+A new round's files are found first and wait on the round's review page, **Matching files** (its
+tab in the [round's menu](rounds.md#a-round-menu) and every link to it have that name), so a wrong
+filter is caught before any juror gets a file.
 
-The page is step 2 of the round's setup. Once the files are found, its heading says how many match,
-for example "12 files match (the contest has 340)". The heading reads "Round “name”: its files
-(before distribution)", or "Round N: …" for a round without a name. The page's main button is
-**Next: jurors and voting**, which opens the jurors form (step 3). While the files are being found,
-or if none matches, that button is disabled and says why.
+The page is step 2 of the round's setup. Its header names the round, says its state, for example
+**Setting up – step 2 of 3: check the files**, and marks **Matching files** in the menu. Under the
+menu, a line says "Check the matching files, then go on to the jurors". Once the files are found,
+a line says how many match, for example "12 files match (the contest has 340)". The page's main
+button is **Next: jurors and voting**, which opens the jurors form (step 3). While the files are
+being found, or if none matches, that button is disabled and says why.
 
 <img src="images/admin-review-head.png" alt="The review page of a round at step 2: its heading, deadline, source, the contest's upload dates, 38,367 files match, Download the round's files (CSV), the conflicts of interest among them, and the buttons Edit round, Check the files and Next: jurors and voting" width="1280">
 
-The rounds list shows a round being set up as **Setting up – step 2 of 3: check the files** (with
-**Check the files**) or **Setting up – step 3 of 3: choose jurors** (with **Next: jurors and
-voting**) in place of Start. The round form, the round's statistics and its Disqualified files
-page show the same step with a link to it.
+The rounds list shows a round being set up as **Step 2 of 3: check the files** (with **Check the
+files**) or **Step 3 of 3: choose jurors** (with **Next: jurors and voting**) in place of Start.
+The header of the round's pages shows the same step, and the round's info and Disqualified files
+pages show it with a link to it.
 
 The review page shows the round's files as the contest's files page does (tiles, pages, the place
 menu, the large view), with tabs for the files **In the round**, **Deleted on Commons** and
 **Disqualified**, each with its number of files after its name. Above them are how the files were
 added (for example by the round's filters or with **Add extra files**), the round's conflicts of
-interest, if it has any, and its jurors. Under the heading, as on the round's statistics, are the
+interest, if it has any, and its jurors. Under the header, as on the round's statistics, are the
 rounds it was created from (**Created from:**), its deadline, its directions for jurors and, for
 the contest's admins and organizers, its coordinator note ([Directions, coordinator note and
 deadline](round-create.md#a-round-details)).
@@ -58,7 +60,7 @@ about those again; files with no upload time on Commons are not asked again.
 - **Next: jurors and voting** opens the round's jurors form ([Choosing the
   jurors](round-jurors.md#a-round-jurors)). Until the round is distributed it is hidden from the
   jurors: they don't see it in their menus, its gallery or its large view.
-- To change the files, open **Edit round N** (the round form). While the round waits for review
+- To change the files, open **File rules** (the round form). While the round waits for review
   and has no votes, you can change its filters (such as previous rounds, categories, regions and
   sizes), and the form's main button is **Re-apply filters**: the round's files are found again.
   Files the filters chose before (also those **Distribute new files** added) that no longer pass
@@ -82,9 +84,9 @@ about those again; files with no upload time on Commons are not asked again.
 
 Once the round is distributed:
 
-- The review page says so: its heading reads "its files (given out)", and a notice at the top has
-  **Open the round's statistics**, where the voting is followed. **Edit round N** is no longer on
-  this page (the rounds list opens the round form).
+- The review page says so in a notice at the top: "The round's files have been given out to its
+  jurors. Follow the voting on its statistics." **Statistics** in the round's menu opens them, and
+  **File rules** the round form. The header shows the round's state, for example **Active**.
 - Its source and filters can still change: **Edit source and filters…** beside the round's source
   previews the change and applies it (see [Changing the files of a running
   round](round-files-running.md#a-edit-source)).
@@ -95,6 +97,7 @@ Once the round is distributed:
 
   <img src="images/admin-review-latest-change.png" alt="The latest change of source and filters, previewed and not applied, with View the preview, above Download the round's files (CSV)" width="1280">
 
-The contest's organizers see the review page too, without the Distribute button; they can't
-open the jurors form or re-apply the filters. They open the latest change's preview read only,
-without **Edit source and filters…** or the apply form.
+The contest's organizers see the review page too, without **Next: jurors and voting**; they can't
+open the jurors form or re-apply the filters, and their **File rules** tab opens the round's [info
+page](rounds.md#o-round-info). They open the latest change's preview read only, without **Edit
+source and filters…** or the apply form.

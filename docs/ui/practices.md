@@ -147,6 +147,23 @@ is a finding, listed in the model's report; a new page has none. An action allow
 else, changes `RoundActions` first, with its example. A link's row is listed for an admin and an organizer in the
 six phases of a round being set up or given out, until its page is rebuilt.
 
+A page of the round's menu (the round form, "File rules"; the review page, "Matching files"; "Jurors and voting";
+the statistics) renders the round's header and menu, `round/menu` (`views.html.round.menu`), from one value,
+`controllers.RoundHeader`, that its controller builds once (`RoundHeader.load`, or `RoundHeader.of` with the phase
+and facts the page read already; the new-round form `RoundHeader.forNewRound`), for the user its `Secured` builder
+passes. The header is the page's one `h1` (the round, `views.RoundLabel`), the round's state in one line, and its
+buttons (Start or Stop, root's release and abandon) as `flow.RoundActions` answers, each posting the page as its
+origin so that it lands back there; the browser's title is the tab and the round (`RoundHeader.pageTitle`). The menu
+is a `nav` of links, not an ARIA tab list: the current tab is text with `aria-current`, never a link to the page
+itself; which tab a viewer gets in a phase is `flow.RoundMenuRule`, which `RoundMenuParitySpec` holds equal to what
+each tab's page lets that viewer open; while a round is set up its first three tabs are the numbered steps, and
+there is no step bar of its own. Links between a round's pages go through the menu: a page's own link to another
+tab's page is a finding of the flow model (D1, one link per target; the model's `RoundMenu` puts the menu's links
+on the pages in `RoundMenu.on`). A pointer to a section of another tab's page (the form's lines to "Jurors and
+voting"'s directions and rating) and the review page's forward button ("Next: jurors and voting") stay beside the
+menu: they name a section or the next step, not the page. *Why:*
+one way between a round's pages, the same on each, where each page linked the others by its own rules and names.
+
 A rebuilt round page (the first: "Jurors and voting", `controllers.RoundJurorsPage`) asks the model, not its own
 checks. Its controller reads the round's phase, the viewer and the facts once (`RoundPhases.read`,
 `RoundViewers.of`, `RoundActionFacts.read`) and asks `flow.RoundActions` for each action the page has. Its template
