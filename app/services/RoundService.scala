@@ -654,7 +654,9 @@ class RoundService @Inject() (
     * refused unless it is in review with no job ([[RoundService.ReviewDistribution.NotInReview]],
     * [[RoundService.ReviewDistribution.Running]]) and no vote; previous rounds of another contest, of
     * mixed rating, the round itself or a round taking files from it are refused before anything is
-    * written. Authorization is the caller's: the round's contest's admins and root (D20).
+    * written; so are filters that don't fit the round's source ([[RoundService.sourceRefusal]]): the posted one
+    * (`explicitSource`), else the recorded one (a form without the source choice; a round with none takes them as
+    * before). Authorization is the caller's: the round's contest's admins and root (D20).
     *
     * @param titles a pasted list of files ("Add files"), added after the filters' files
     * @param alsoWrite the caller's other writes of the round, under its lock: done only if the re-apply
@@ -699,6 +701,13 @@ class RoundService @Inject() (
                     throw NotInReviewRefused
                   // D16: no file is deleted once the round has a vote
                   if (RoundImageJdbc.hasVotes(roundId)(s)) throw ReviewRefused(ReapplyVotedKey, Seq(stored.number.toString))
+                  // none posted (a form without the choice: an older page, a hand-made request) on a round with a recorded
+                  // source: the filters checked against that source by the choice's rules (its list as recorded),
+                  // refused with the key the form shows. A round without one (from before V117) takes them as before:
+                  // its source is what its settings establish (RoundSourceSnapshot.legacyMode)
+                  val recorded = if (explicitSource.isDefined) None else DistributionSource.currentSource(roundId)(s)
+                  recorded.flatMap { case (_, mode) => RoundService.sourceRefusal(mode, configured) }
+                    .foreach(key => throw ReviewRefused(key, Nil))
                   // a source chosen on the form: a new version (a list's text checked again by this fill, its
                   // held files reconsidered); none (a form without the choice): the round's own stays
                   explicitSource.foreach { mode =>
@@ -707,8 +716,9 @@ class RoundService @Inject() (
                   }
                   // none posted on a Commons category round whose categories change (R6b, review of #263): its version
                   // lists the old ones, so the new ones are read as a new version, as the source choice would; a rule
-                  // with no category to take refused, as that choice is
-                  if (explicitSource.isEmpty && DistributionSource.currentSource(roundId)(s).exists(_._2 == RoundSourceSnapshot.CommonsCategory) &&
+                  // with no category to take refused, as that choice is (sourceRefusal, above, has already refused one
+                  // with no category or with previous rounds: validSource below fails now only without an account)
+                  if (recorded.exists(_._2 == RoundSourceSnapshot.CommonsCategory) &&
                       Round.findById(roundId)(s).exists(now =>
                         RoundSourceSnapshot.intakeCategories(now) != RoundSourceSnapshot.intakeCategories(configured))) {
                     if (!RoundService.validSource(Some(RoundSourceSnapshot.CommonsCategory), None, configured, createdBy))
@@ -1061,18 +1071,38 @@ object RoundService {
     * with a line naming a file, within its limits. None: a form without the choice (legacy).
     */
   def validSource(mode: Option[String], list: Option[String], round: Round, by: Option[Long]): Boolean =
-    mode.forall(_ => by.isDefined) && (mode match {
-      case None             => true
-      case Some("all")      => round.previousIds.isEmpty && !RoundSourceSnapshot.includesCategory(round)
-      case Some("category") => round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
-      // R6b: the categories whose files the fill lists on Commons (`Round.withFixedCategories` names them as such)
-      case Some(RoundSourceSnapshot.CommonsCategory) =>
-        round.previousIds.isEmpty && RoundSourceSnapshot.includesCategory(round)
-      case Some("previous") => round.previousIds.nonEmpty
-      case Some("list")     => round.previousIds.isEmpty &&
-        list.exists(l => RoundSourceSnapshot.readable(l) && !RoundSourceSnapshot.tooLong(l))
-      case _                => false
-    })
+    mode.forall(_ => by.isDefined) && mode.forall(m => sourceRefusal(m, round).isEmpty &&
+      (m != "list" || list.exists(l => RoundSourceSnapshot.readable(l) && !RoundSourceSnapshot.tooLong(l))))
+
+  /** Why source `mode` doesn't fit the round's settings, as the message key the round form shows for it; None if it
+    * fits ([[validSource]]'s rules): "all", "category", a Commons category and "list" take no previous rounds; "all"
+    * no category the round only takes files from, "category" and a Commons category (R6b: the categories whose files
+    * the fill lists on Commons, `Round.withFixedCategories` names them as such) need one; "previous" needs previous
+    * rounds. A list's text isn't read here: [[validSource]] checks a posted one, a recorded one was checked when it
+    * was written. An unknown mode is refused.
+    */
+  def sourceRefusal(mode: String, round: Round): Option[String] = {
+    val previous = round.previousIds.nonEmpty
+    val category = RoundSourceSnapshot.includesCategory(round)
+    mode match {
+      case "all" | "category" | "list" | RoundSourceSnapshot.CommonsCategory if previous => Some(PreviousUnusedKey)
+      case "all"                               => Option.when(category)(AllCategoryKey)
+      case "category"                          => Option.when(!category)(SourceRefusedKey)
+      case RoundSourceSnapshot.CommonsCategory => Option.when(!category)(CommonsCategoryRequiredKey)
+      case "previous"                          => Option.when(!previous)(SourceRefusedKey)
+      case "list"                              => None
+      case _                                   => Some(SourceRefusedKey)
+    }
+  }
+
+  /** A source refused: previous rounds chosen with a source that takes no files from them (the round form's key). */
+  val PreviousUnusedKey = "round.source.previous.unused"
+
+  /** A source refused: all contest files with a category the round only takes files from (the round form's key). */
+  val AllCategoryKey = "round.source.all.category"
+
+  /** A source refused: a Commons category with no category the round takes its files from (the round form's key). */
+  val CommonsCategoryRequiredKey = "round.source.commons_category.category.required"
 
   /** Whether the round can have its filters re-applied now (P3-5): in review (or a list round whose creation's fill
     * failed, [[failedListCreation]]), no vote in it, no job of it queued or running. Plain reads:

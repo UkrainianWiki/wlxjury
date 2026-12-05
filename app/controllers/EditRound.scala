@@ -123,8 +123,10 @@ object EditRound {
   /** A file list over its limits ([[services.distribution.RoundSourceSnapshot.tooLong]]). */
   val SourceListTooLongKey = "round.source.list.too.long"
 
-  /** "Commons category (all its files)" chosen with no category in "Only files in category" (R6b, review F53). */
-  val CommonsCategoryRequiredKey = "round.source.commons_category.category.required"
+  /** "Commons category (all its files)" chosen with no category in "Only files in category" (R6b, review F53); a
+    * re-apply's check against a recorded source refuses with the same key ([[services.RoundService.sourceRefusal]]).
+    */
+  val CommonsCategoryRequiredKey: String = services.RoundService.CommonsCategoryRequiredKey
 
   def nonEmptySeq[T]: Constraint[Seq[T]] =
     Constraint[Seq[T]]("constraint.required") { o =>
