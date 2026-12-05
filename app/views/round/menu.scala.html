@@ -1,0 +1,73 @@
+@(header: controllers.RoundHeader)(implicit messages: Messages, req: RequestHeader)
+@* The header of a round's pages (design D, step 3; docs/plans/2026-12-04-round-pages-d.md §1), from
+   controllers.RoundHeader: the round's name as its one h1 (views.RoundLabel; "Add round" for a new one), its state in
+   one line, its Start or Stop, root's release of a round left frozen and root's abandon of a failed change, then the
+   round's menu: a nav of links, not an ARIA tab list. Each button as flow.RoundActions says it (round/jurors/action:
+   the form where offered, the reason in its place where refused, nothing where hidden); each form posts this page as
+   its origin and the Rounds page's filter (controllers.RoundOrigin.fields), so that it lands back here. The current
+   tab is marked aria-current="page", or "step" for a numbered step while the round is set up, as the step bar marked
+   it (round/setupSteps, whose classes the menu reuses); a tab that is not a link yet is text with its reason, shown on
+   hover and read by a screen reader. A long name wraps (main.css, wlx-round-header). *@
+@import helper._
+@originFields = {@for((name, value) <- controllers.RoundOrigin.fields(header.origin, header.filter)) {<input type="hidden" name="@name" value="@value">}}
+@stateArg(arg: Any) = @{ arg match {
+    case controllers.RoundHeader.Said(key) => Messages(key)
+    case other => other
+} }
+<header class="wlx-round-header mb-3" id="round-header">
+    <div class="wlx-round-header-top">
+        <div class="wlx-round-header-title">
+            <h1 class="h3 mb-1 wlx-round-header-name" id="round-header-name">@header.round.fold(Messages("add.round"))(r => Messages("round.links.round", views.RoundLabel.of(r)))</h1>
+            @for(state <- header.state) {
+                <p class="mb-1" id="round-header-state">@Messages(state.key, state.args.map(stateArg): _*)@for(after <- state.afterKey) { <span class="text-body-secondary" id="round-header-state-after">@Messages(after)</span>}</p>
+            }
+        </div>
+        @for(round <- header.round) {
+            @defining(views.RoundLabel.of(round)) { label =>
+            <div class="wlx-round-header-actions">
+                @views.html.round.jurors.action(header.startStop, "round-header-start-stop", Seq(label)) {
+                    <div id="round-header-start-stop">@snippets.startStop(header.active, round.getId, round.contestId, routes.RoundController.setRound, withText = false, extraFields = originFields, whenJobEnds = header.whenJobEnds, roundName = Some(label))</div>
+                }
+                @views.html.round.jurors.action(header.release, "round-header-release", Seq(label)) {
+                    <form method="post" action="@routes.RoundJurorsController.releaseFreeze(round.getId)" id="round-header-release" class="d-inline">
+                        @csrfField()
+                        @originFields
+                        <button type="submit" class="btn btn-sm btn-outline-danger">@Messages("round.freeze.release")</button>
+                    </form>
+                }
+                @for(job <- header.abandonJob) {
+                    @defining(services.distribution.RoundJobGate.quorumAbandonOffered(job)) { quorum =>
+                    @views.html.round.jurors.action(header.abandon, "round-header-abandon", Seq(label)) {
+                        <form method="post" action="@routes.RoundMembershipJobController.abandon(job.id)" id="round-header-abandon" class="wlx-round-header-abandon" data-job="@job.id">
+                            @csrfField()
+                            @originFields
+                            <label for="round-header-abandon-reason" class="form-label small mb-1">@Messages("round.membership.abandon.reason")</label>@if(quorum) {@snippets.helpLink("abandon-quorum")} else {@snippets.helpLink("abandon-change")}
+                            <input type="text" id="round-header-abandon-reason" name="reason" class="form-control form-control-sm mb-1"
+                                   required maxlength="255" aria-describedby="round-header-abandon-help" />
+                            <p class="small text-body-secondary mb-1" id="round-header-abandon-help">@Messages(if (quorum) "round.quorum.abandon.help" else "round.membership.abandon.help")</p>
+                            <button type="submit" class="btn btn-outline-secondary btn-sm">@Messages("round.membership.abandon")</button>
+                        </form>
+                    }
+                    }
+                }
+            </div>
+            }
+        }
+    </div>
+    <nav class="wlx-round-menu" id="round-menu" aria-label="@Messages("round.menu.label")" data-setup="@header.setup">
+        <ol class="wlx-setup-steps wlx-round-menu-list">
+            @for(tab <- header.tabs) {
+                @defining(if (tab.step.isDefined) "step" else "page") { currentAs =>
+                <li class="wlx-setup-step wlx-round-menu-item@if(tab.current) { wlx-setup-current}@if(tab.done) { wlx-setup-done}" data-tab="@tab.tab.id"@for(n <- tab.step) { data-step="@n"}>
+                    @for(n <- tab.step) {<span class="wlx-setup-num" aria-hidden="true">@if(tab.done && !tab.current) {<i class="bi bi-check-lg"></i>} else {@n}</span>}
+                    @tab.url match {
+                        case Some(url) => {<a href="@url" id="round-menu-@tab.tab.id" class="wlx-setup-link wlx-round-menu-link"@if(tab.current) { aria-current="@currentAs"}>@Messages(tab.labelKey)</a>}
+                        case None => {<span id="round-menu-@tab.tab.id" class="wlx-round-menu-text"@if(tab.current) { aria-current="@currentAs"}@for(why <- tab.notYetKey) { title="@Messages(why)"}>@Messages(tab.labelKey)</span>@for(why <- tab.notYetKey) {<span class="visually-hidden wlx-round-menu-why">(@Messages(why))</span>}}
+                    }
+                    @if(tab.done) {<span class="visually-hidden">(@Messages("round.setup.step.done"))</span>}
+                </li>
+                }
+            }
+        </ol>
+    </nav>
+</header>

@@ -145,7 +145,8 @@ class RoundJurorsController @Inject() (
     }
 
   /** Root's Release of a round left frozen with no job holding it ([[RoundFreezes.release]]):
-    * logged; back to the rounds list.
+    * logged; back to the page it was pressed on (the round header's: its origin, `from`, as filtered), else the
+    * rounds list.
     */
   def releaseFreeze(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(Set(User.ROOT_ROLE))) { user => implicit request =>
@@ -156,7 +157,9 @@ class RoundJurorsController @Inject() (
           val released = RoundFreezes.release(round.getId)
           RoundRebalanceHandler.adminLog.info(s"action=freeze_release accountId=${user.getId} contestId=${round.contestId} " +
             s"roundId=${round.getId} released=$released")
-          Redirect(routes.RoundController.rounds(Some(round.contestId))).flashing(
+          val back = RoundOrigin.of(request).fold(routes.RoundController.rounds(Some(round.contestId)).url)(origin =>
+            RoundOrigin.url(origin, round, RoundOrigin.filterOf(request)))
+          Redirect(back).flashing(
             if (released > 0) "success" -> messages("round.freeze.released", round.number)
             else "error" -> messages("round.freeze.none", round.number))
       }

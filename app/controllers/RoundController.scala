@@ -1126,7 +1126,8 @@ class RoundController @Inject() (
 
   /** Starts or stops a round of a contest the user administers: back to the rounds list, or,
     * with `returnTo=conflicts` (the round's conflicts page's "Stop the round"), to that page
-    * with a message. `returnTo` is a fixed word, never a path. While a job of the round's own holds it, the start or
+    * with a message. `returnTo` is a fixed word, never a path. Otherwise, with an origin (`from`, [[RoundOrigin]]: the
+    * round header's form, round/menu), back to that page of the round, as filtered, done or refused. While a job of the round's own holds it, the start or
     * stop is saved for the job's end, with a message saying so ([[services.distribution.RoundJobHold]], F11).
     */
   def setRound(): EssentialAction = withAuth(rolePermission(User.ADMIN_ROLES, derived = true)) {
@@ -1143,8 +1144,14 @@ class RoundController @Inject() (
                 val back =
                   // keeping the page that opened it and the filter (RoundOrigin, the form's hidden fields)
                   if (toConflicts) Redirect(RoundOrigin.back(request).addTo(routes.RoundConflictsController.page(round.getId).url))
-                  // back to the list as it was filtered (the form's hidden fields)
-                  else Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url))
+                  else
+                    RoundOrigin.of(request) match {
+                      // the round header's Start or Stop (round/menu): back to the page it was pressed on, as filtered,
+                      // done or refused
+                      case Some(origin) => Redirect(RoundOrigin.url(origin, round, RoundOrigin.filterOf(request)))
+                      // back to the list as it was filtered (the form's hidden fields)
+                      case None => Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url))
+                    }
                 def blockedKey(r: Round, block: RoundStartBlock) =
                   RoundStartBlock.refusedKey(block, User.findRoundJurors(r.getId).nonEmpty,
                     RoundStartBlock.reviewFirst(roundsService.distributionJob(r.getId)))

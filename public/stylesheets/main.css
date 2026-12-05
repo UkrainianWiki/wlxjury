@@ -257,6 +257,29 @@ body.gallery {
     border-color: var(--bs-primary);
     color: var(--bs-white);
 }
+/* the header of a round's pages (round/menu.scala.html, design D step 3): the round's name and state, then its
+   buttons, side by side where they fit and wrapping under each other where they don't; a long name wraps anywhere,
+   never overflowing a narrow screen (WCAG 1.4.10). Its menu is the step bar's list (above); given out, the tabs are no
+   steps: no separator between them, and the current tab underlined by a border as well as bold, not told by colour
+   alone (WCAG 1.4.1); the border is the text's colour, so it shows in forced-colours mode too */
+.wlx-round-header-top {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: .5rem 1rem;
+    margin-block-end: .5rem;
+}
+.wlx-round-header-title { flex: 1 1 20rem; min-inline-size: 0; }
+.wlx-round-header-name { overflow-wrap: anywhere; }
+.wlx-round-header-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; min-inline-size: 0; }
+.wlx-round-header-actions .wlx-locked-reason { max-inline-size: 40rem; }
+.wlx-round-header-abandon { max-inline-size: 24rem; }
+.wlx-round-menu[data-setup="false"] .wlx-setup-step:not(:last-child)::after { content: none; }
+.wlx-round-menu [aria-current="page"] {
+    border-block-end: 2px solid currentColor;
+    text-decoration: none;
+}
 /* the start/stop button first, its Yes/No after it, a little apart (snippets/startStop) */
 .wlx-start-stop-text { margin-inline-start: .35em; }
 .dropdown-item.wlx-round-inactive:not(.active),
