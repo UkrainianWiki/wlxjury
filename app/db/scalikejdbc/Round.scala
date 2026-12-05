@@ -737,18 +737,20 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * any `vote` row is read. A change of the rating (`RoundService.saveRating`) holds the round `FOR UPDATE`, so it
     * waits for the votes past their gate, and a vote that comes while it runs waits here and reads the new rating: the
     * comparison and the vote's write never fall on two sides of the change's commit. A vote that names no rating
-    * ([[PageRating.Unknown]]) is taken unless the round's rating changed ([[RoundRatingChanges.latest]], read here,
-    * under the lock, for such a vote only).
+    * ([[PageRating.Unknown]]) is taken unless the round's rating changed ([[RoundRatingChanges.latest]], by the round's
+    * id and its contest's from the same statement: one plain read of `contest_change` here, under the lock, for such a
+    * vote only; `contest_change` after `round`, as its writers take them, db practices §7.1).
     */
   def voteGate(roundId: Long, shown: PageRating)(implicit session: DBSession): VoteGate =
     try {
       // its wait bounded ([[VoteGateWaitSeconds]], a constant integer, so written into the statement: SET STATEMENT
       // takes no bound value); a timeout (1205) rolls back this statement only
       sql"""SET STATEMENT innodb_lock_wait_timeout = $GateWait FOR
-            SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0, rates FROM round WHERE id = $roundId
-            LOCK IN SHARE MODE""".tags(SqlLogging.ExpectedFailureTag).map(rs => rs.boolean(1) -> rs.int(2)).single() match {
-        case Some((true, rates)) => if (ratingChanged(roundId, rates, shown)) VoteGate.RatingChanged else VoteGate.Open
-        case Some((false, _))    => if (isPaused(roundId)) VoteGate.Paused else VoteGate.Closed
+            SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0, rates, contest_id FROM round WHERE id = $roundId
+            LOCK IN SHARE MODE""".tags(SqlLogging.ExpectedFailureTag).map(rs => (rs.boolean(1), rs.int(2), rs.long(3))).single() match {
+        case Some((true, rates, contestId)) =>
+          if (ratingChanged(roundId, contestId, rates, shown)) VoteGate.RatingChanged else VoteGate.Open
+        case Some((false, _, _)) => if (isPaused(roundId)) VoteGate.Paused else VoteGate.Closed
         case None                => VoteGate.Closed
       }
     } catch {
@@ -756,12 +758,13 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     }
 
   /** [[voteGate]]'s comparison, under its lock: the round's `rates` is not the page's; for a page that named none,
-    * the round's rating changed (a plain read of the round and of its change, for such a vote only).
+    * the round's rating changed (one plain read of its change, for such a vote only).
     */
-  private def ratingChanged(roundId: Long, rates: Int, shown: PageRating)(implicit session: DBSession): Boolean =
+  private def ratingChanged(roundId: Long, contestId: Long, rates: Int, shown: PageRating)(implicit
+      session: DBSession): Boolean =
     shown match {
       case PageRating.Shown(id) => id != rates
-      case PageRating.Unknown   => findById(roundId).exists(r => RoundRatingChanges.latest(r).isDefined)
+      case PageRating.Unknown   => RoundRatingChanges.latest(roundId, contestId).isDefined
     }
 
   /** Whether the round is paused for its jurors ([[pausedCond]]), a plain read. */

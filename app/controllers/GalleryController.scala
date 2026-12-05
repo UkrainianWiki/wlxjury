@@ -259,11 +259,13 @@ class GalleryController @Inject() (
     // round viewing their own files, until their first vote in it. Their counts per rate (read for the Votes menu)
     // showing a vote: nothing more read; showing none (no vote, or one outside the counted files: another region or
     // filter, a criterion's mark only, a vote aside), whether they have a cast vote, then the change. Never another
-    // juror's files as the organisers view them
+    // juror's files as the organisers view them. On each page of the round's files whose `rates` this request reads
+    // anyway: the gallery, by rate, the comments report (a juror's own, from the Comments menu) and the file list. Not
+    // on the CSVs (no page) nor the large view (the voting loop: it reads no counts, so it would cost a read there)
     def ratingChange: Option[RoundRatingChanges.Change] =
       if (asUserId != user.getId || !user.mayVoteIn(round) || rates.all > rates.unrated) None
       else if (VoteJdbc.castBy(round.getId, asUserId, round.hasCriteria)) None
-      else RoundRatingChanges.latest(round)(scalikejdbc.AutoSession)
+      else RoundRatingChanges.latest(round.getId, round.contestId)(scalikejdbc.AutoSession)
 
     list.view match {
       case GalleryView.Gallery if round.isBinary =>
@@ -300,7 +302,7 @@ class GalleryController @Inject() (
           else list.commentsBy.fold(authors.map(_._2).sum)(id => authors.find(_._1 == id).fold(0)(_._2))
         Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(list, criteriaResults(list, files)), files,
           pager, rounds, menu, rates, comments, roundNames, total, commenter,
-          if (staff) jurorGalleries(comments.values.flatten.toSeq, rounds) else Set.empty, authors)))
+          if (staff) jurorGalleries(comments.values.flatten.toSeq, rounds) else Set.empty, authors, ratingChange)))
 
       case GalleryView.CommentsCsv =>
         csvStream(Csv.commentRows(list)(blocking), "WLXJury_Round_" + round.description + "_comments")
@@ -310,7 +312,7 @@ class GalleryController @Inject() (
         val showAuthor = user.canViewOrgInfo(round) && files.exists(_.image.author.nonEmpty)
         val criteria = criteriaResults(list, files)
         Ok(views.html.fileList(user, withCriteria(list, criteria), asUser, files, ranks(files), jurors, rounds, menu, pager,
-          "wiki", useTable, rates, showAuthor, criteria, commented))
+          "wiki", useTable, rates, showAuthor, criteria, commented, ratingChange))
 
       case GalleryView.Gallery | GalleryView.ByRate =>
         // a criteria round's stars are per criterion, and its files' criteria averages: read

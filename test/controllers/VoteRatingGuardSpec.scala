@@ -214,6 +214,20 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "refuse a clear from a page of the old rating too, leaving the vote" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = ratedAs(roundIn(c, Phase.Open), Rated5)
+        val p     = rows(round, juror).head
+        change(c, round, Rated10)
+        status(largeVote(app, c, juror, round, p.pageId, 6, Some("10"))) must_=== SEE_OTHER
+        val cleared = largeVote(app, c, juror, round, p.pageId, 0, Some("5"))
+        (status(cleared) === SEE_OTHER) and (flash(cleared).get(LargeViewController.VoteRatingChanged) must beSome) and
+          (redirectLocation(cleared) must beSome(contain(s"/pageid/${p.pageId}"))) and (rateOf(round, juror, p.pageId) === Some(6))
+      }
+    }
+
     "take a form without the field (a page from before the release) before a change, and refuse it after" in {
       testDbApp { app =>
         val c     = phaseContest()
@@ -305,6 +319,51 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
         (before must beSome) and (notice(gallery(app, c, juror, round, juror)) must beNone) and
           // the other juror has not voted: still told
           (notice(gallery(app, c, c.jurors(1), round, c.jurors(1))) must beSome)
+      }
+    }
+
+    "be gone for a juror whose only cast vote is a criterion's mark (a partly rated vote, its own rate 0)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, ratedAs(roundIn(c, Phase.Open), Rated10, criteria(2)), Rated5, criteria = Some(criteria(2)))
+        val before = notice(gallery(app, c, juror, round, juror))
+        DB.localTx { implicit s =>
+          sql"""INSERT INTO criteria_rate (vote_id, criterion_id, rate)
+                VALUES (${rows(round, juror).head.getId}, ${criteria(2).head}, 3)""".update(): Unit
+        }
+        (before must beSome) and (rows(round, juror).map(_.rate).toSet === Set(0)) and
+          (notice(gallery(app, c, juror, round, juror)) must beNone)
+      }
+    }
+
+    "be gone for a juror whose only cast vote was moved aside (its file deleted on Commons)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, roundIn(c, Phase.Open), Rated5)
+        val before = notice(gallery(app, c, juror, round, juror))
+        DB.localTx { implicit s =>
+          val id = rows(round, juror).head.getId
+          sql"INSERT INTO vote_aside SELECT * FROM vote WHERE id = $id".update()
+          sql"UPDATE vote_aside SET rate = 3 WHERE id = $id".update()
+          sql"DELETE FROM vote WHERE id = $id".update(): Unit
+        }
+        (before must beSome) and (rows(round, juror).map(_.rate).toSet === Set(0)) and
+          (notice(gallery(app, c, juror, round, juror)) must beNone)
+      }
+    }
+
+    "be shown on the juror's own comments report and file list of the round too, not on an organizer's view of them" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, roundIn(c, Phase.Open), Rated5)
+        val comments = s"/comments/round/${round.getId}/user/${juror.getId}/page/1"
+        val files    = s"/filelist/round/${round.getId}/user/${juror.getId}/page/1"
+        (notice(get(app, c, juror, comments)).map(_.text) must beSome(contain("1-5 rating"))) and
+          (notice(get(app, c, juror, files)).map(_.text) must beSome(contain("1-5 rating"))) and
+          (notice(get(app, c, c.organizer, comments)) must beNone) and (notice(get(app, c, c.organizer, files)) must beNone)
       }
     }
 

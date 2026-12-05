@@ -21,7 +21,8 @@ object RoundRatingChanges {
     */
   val RecentEntries = 200
 
-  /** The round's latest rating change: the change-log entry that "Jurors and voting"'s Rating section writes for a
+  /** The latest rating change of the round `roundId` of contest `contestId` (the round's id and its contest's, which
+    * the vote's gate reads in its own statement: no read of the round here): the change-log entry that "Jurors and voting"'s Rating section writes for a
     * round given out (`RoundService.saveRating`: kind `round_changed`, path [[RoundChanges.Path.Rating]], with
     * `changed.rates`); only a round given out has that section, so such an entry is a change made after the round was
     * given out. A change of the score rule, worst mark or criteria alone has no `changed.rates` and is none.
@@ -33,12 +34,12 @@ object RoundRatingChanges {
     * it) is then stored as before the guard, and a juror with no cast vote gets no notice. A vote that names its rating
     * is compared with the round's own `rates` and never reads this.
     */
-  def latest(round: Round)(implicit session: DBSession): Option[Change] =
+  def latest(roundId: Long, contestId: Long)(implicit session: DBSession): Option[Change] =
     sql"""SELECT UNIX_TIMESTAMP(recent.created_at), JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.changed.rates.from')),
                  JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.changed.rates.to'))
-          FROM (SELECT id, kind, detail, created_at FROM contest_change WHERE contest_id = ${round.contestId}
+          FROM (SELECT id, kind, detail, created_at FROM contest_change WHERE contest_id = $contestId
                 ORDER BY id DESC LIMIT $RecentEntries) recent
-          WHERE recent.kind = ${ContestChangeJdbc.RoundChanged} AND JSON_EXTRACT(recent.detail, '$$.round') = ${round.getId}
+          WHERE recent.kind = ${ContestChangeJdbc.RoundChanged} AND JSON_EXTRACT(recent.detail, '$$.round') = $roundId
             AND JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.path')) = ${RoundChanges.Path.Rating}
             AND JSON_EXTRACT(recent.detail, '$$.changed.rates') IS NOT NULL
           ORDER BY recent.id DESC LIMIT 1"""

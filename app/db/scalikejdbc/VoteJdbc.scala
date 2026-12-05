@@ -328,8 +328,10 @@ object VoteJdbc extends CRUDMapper[Vote] {
   /** Whether the juror has a cast vote in the round, as [[castIn]] means it (a rate other than 0 in `vote` or
     * `vote_aside`, or a criterion's mark on a partly rated vote), for this juror only: the jurors' notice of a rating
     * change, shown until the juror's first vote (task 8b). Plain reads, each `LIMIT 1`, stopping at the first found: by
-    * `vote_jury_round_rate_mon_page_idx` (`jury_id, round_id, rate`) and `vote_aside`'s copy; for the marks, the
-    * juror's rate-0 rows probing `criteria_rate` by their vote.
+    * the `(jury_id, round_id, rate …)` prefix of the juror gallery's index (`vote_jury_round_rate_mon_page_idx` on
+    * MariaDB 10.6, `vote_jury_round_ratedesc_mon_page_idx` on 10.8+, V85/V99) and of `vote_aside`'s copy
+    * (`vote_aside_jury_round_rate_mon_page_idx`); for the marks, the juror's rate-0 rows probing `criteria_rate` by
+    * their vote.
     */
   def castBy(roundId: Long, juryId: Long, criteria: Boolean)(implicit session: DBSession = AutoSession): Boolean =
     Seq(sqls"vote", sqls"vote_aside").exists { table =>
