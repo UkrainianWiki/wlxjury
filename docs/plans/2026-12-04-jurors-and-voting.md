@@ -66,14 +66,15 @@ What the spec implies and no task below would otherwise test, most likely first:
    an unknown juror is a 404. Test in part 2.
 5. **A round nobody can change now** (held by a job, frozen for another round, being given out). Expected: the
    page opens, shows the jury and the job, and every button's place has its reason. Test in part 1.
-6. **A vote from a page that shows the old rating** (CodeRabbit on #324): **not guarded, the maintainer's decision
-   of 2026-12-05.** A juror opened a yes/no page; the round became rated before any vote; the juror then votes on
-   the page still open. The vote's request carries only a number (`…/select/{n}`), so "yes" is stored as rate 1 of
-   the new scale. The pause of the change refuses a vote only while the change runs (the decision of 2026-12-03).
-   The maintainer, asked whether to add a guard on votes: the case is very unlikely (a round made with the wrong
-   rating is closed fast and not used; it needs a juror with the page open across the change, before any vote), so
-   the change is built with the pause alone. What is done instead: the message after a change tells the admin
-   that jurors who have the round open must reload the page, and the guide says so.
+6. **A vote from a page that shows the old rating, and a juror who was not told** (CodeRabbit on #324; the
+   maintainer, 2026-12-05). A juror opened a yes/no page; the round became rated before any vote; the juror then
+   votes on the page still open. The vote's request carries only a number (`…/select/{n}`), so "yes" would be
+   stored as rate 1 of the new scale; the pause of the change refuses a vote only while the change runs. The
+   maintainer first decided against a guard (very unlikely: a round made with the wrong rating is closed fast),
+   then for one, "just to make sure that nothing goes wrong in any way", and named the bigger problem: "juror
+   finding out without any notice that round type is changed" (stale jurors, not only stale pages). Expected, in
+   task 8b: the vote is refused, nothing is stored, and the juror is told to reload; and a juror of a round whose
+   rating changed after it was given out is told so on the round's pages. Tests in part 3.
 
 ---
 
@@ -305,10 +306,43 @@ later round takes its files.
 - [ ] The specs first: the change in each open state; each refusal with its key and nothing changed; a vote cast
   between the page and the save refuses it under the lock; a juror's vote during the change gets "reload shortly"
   and the round is open again after; the round's earlier Start or Stop is kept.
-- [ ] **No guard on votes from a page of the old rating** (Review Focus 6: the maintainer's decision of
-  2026-12-05). The success message of a rating change ends with a sentence telling the admin that jurors who have
-  the round open must reload the page (a message key, four files).
+- [ ] The success message of a rating change ends with a sentence telling the admin that jurors who have the
+  round open must reload the page (a message key, four files). The guard on votes and the jurors' notice are task
+  8b's.
 - [ ] Then the save and the section. `testOnly security.*`.
+
+### Task 8b: a vote from a page of the old rating is refused; jurors are told the rating changed
+
+Added 2026-12-05 (the maintainer; Review Focus 6). After task 8, which leaves the vote path as it is.
+
+**Files:**
+- Modify: the vote endpoints (`GalleryController.selectWS`, `LargeViewController.rateByPageId`, the criteria's
+  marks), the service that stores a vote under the vote gate (`Round.voteGate`), the gallery's and the large
+  view's templates and scripts (the value each vote request sends), the messages, the jurors' pages' notice
+- Test: a spec per vote endpoint, `RoundRatingChangeSpec`, Jest for the scripts, a browser test of a page left
+  open across a change and of the notice
+
+- [ ] **The guard.** Each vote request names the rating its page showed (the stored rates id: the vote type and
+  the highest rate in one value). The server compares it with the round's rating in the vote's own transaction,
+  after the vote gate's shared lock on the round's row, which the change's `FOR UPDATE` waits for; never before
+  the gate or in an earlier transaction. A difference is refused with a message key that tells the juror the
+  rating changed and to reload (four files), storing nothing: in the gallery beside the file, in the large view
+  as its other refusals are shown. **No marker on the round** (the maintainer: "marking a round just for that
+  seems redundant"): a request that names no rating (a page opened before this release) is stored as today
+  unless the round's change log holds a rating change made after the round was given out (task 8's entry), read
+  only for such a request.
+- [ ] **The jurors' notice.** A juror of a round whose vote type or highest rate changed after it was given out
+  sees, on the round's gallery and large view, what changed and when ("This round's rating changed on …: it is
+  now …, it was …"), from task 8's entry in the round's change log, until they cast their first vote in the
+  round (a change is only possible before any vote, so every juror of the round starts there; a juror who voted
+  since has seen the new rating). No stored "seen" state and no migration; the log is read only for a juror with
+  no cast vote in the round. The admin's success message says the jurors will see this notice.
+- [ ] Specs first: each vote endpoint with a page of the old vote type and of the old highest rate; a vote that
+  reads the round before the change and would store after it (it waits for the gate, then is refused); a request
+  without the value before and after a change; the notice for a juror with no vote, gone after their first vote,
+  never for an organizer's or admin's read-only view of a juror's files, never naming who changed it; a browser
+  test of both. `testOnly security.*`. The gate's cost: one comparison of a value already read under the lock;
+  say in the report what a vote request reads now and before.
 
 ### Task 9: guide, texts, changelog
 
