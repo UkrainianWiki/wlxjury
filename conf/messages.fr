@@ -1138,7 +1138,7 @@ authors.approval.rate = Taux d''approbation
 authors.rated.note = Notées : les fichiers avec au moins une note. ✗ : les fichiers avec au moins une pire note. Moyenne : la note moyenne des fichiers notés de l''auteur, en étoiles, comme le tour note un fichier (par critère dans un tour avec critères).
 
 # a round's review before distribution (P3: RoundReviewController, roundReviewHead.scala.html)
-round.review = Fichiers du tour
+round.review = Fichiers correspondants
 round.review.title = Tour {0} : ses fichiers (avant la distribution)
 round.links.from = Créé à partir de :
 round.links.next = Tours créés à partir de celui-ci :
@@ -1244,7 +1244,7 @@ round.juror.add.confirm=Ajouter {0}
 round.juror.add.back=Retour aux statistiques du tour
 round.back.rounds=Retour aux tours
 round.back.info=Retour aux infos du tour
-round.back.review=Retour aux fichiers du tour
+round.back.review=Retour aux fichiers correspondants
 round.back.form=Retour au formulaire du tour
 round.back.jurors=Retour à « Jurés et vote »
 round.juror.add.queued=Ajout de {0} au tour {1} : en file d''attente. Pendant la tâche, une ligne au-dessus des jurés l''indique ; rechargez la page pour voir quand elle est terminée.
@@ -1341,6 +1341,7 @@ round.tab.files = Fichiers correspondants
 round.menu.label = Pages du tour
 round.menu.jurors.not.yet = Disponible une fois les fichiers du tour trouvés et vérifiés
 round.rules.help = Quels fichiers ce tour retient
+round.files.help.setup = Vérifiez les fichiers correspondants, puis passez aux jurés
 round.page.title = {0} : tour {1}
 round.state.frozen.other = Retenu par une tâche d’un autre tour
 round.jurors.section.jurors = Jurés

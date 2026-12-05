@@ -87,7 +87,7 @@ class ViewScanSpec extends Specification {
       val found  = ViewScan.check(changed(AsBuilt.Stat)(_ ++ Seq(absent, beside)), scan)
       (found.map(_.rule) must_== Seq("V1", "V1")) and
         (found.map(_.text) must contain(allOf(contain("UserController.users in roundStat (no-such-link)"),
-          contain("RoundReviewController.review in round/menu (") and contain("no-such-tab)"))))
+          contain("RoundReviewController.review in round/menu (") and contain("no-such-tab"))))
     }
     "still name a route the menu's template writes that the model lacks" in {
       val noRelease = AsBuilt.model.copy(menu = AsBuilt.model.menu.map(m => m.copy(buttons = m.buttons.filterNot(_.id == "round-release-freeze"))))

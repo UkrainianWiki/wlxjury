@@ -55,15 +55,14 @@ object AsBuilt {
     unmodelled = Seq(
       Unmodelled("rounds", Seq("RoundImageCheckController.checkAll", "AuthorNormalizeController.start", "FirstUploadBackfillController.start"), "root's maintenance jobs"),
       Unmodelled("roundInfo", Seq("RoundImageCheckController.checkRound"), "root's repair of the round's file list"),
-      Unmodelled("roundReviewHead", Seq("RoundController.editRound"), "\"Edit round N\" under the tabs: only for a round neither being set up nor given out (its creation failed or was cancelled), a state the pilot leaves out"),
       Unmodelled("editRound", Seq("RoundController.editRound", "RoundController.rounds"), "the form's own URL (Reset) and the Rounds page's as the default of Cancel and of its jobs' return: Cancel is modelled as a Back"),
       Unmodelled("roundStat", Seq("RoundController.roundStat"), "the page's own URL for its filter bar and round menu"),
       Unmodelled("round/jurors/texts", Seq("RoundReviewController.jurors"), "the page's own URL (the texts' Reset form)"),
       Unmodelled("rounds", Seq("RoundController.rounds"), "the page's own URL for its filter bar and its jobs' return")
     ),
-    // the round's header and menu (design D, step 3; controllers.RoundHeader, round/menu): on Statistics and the round
-    // form so far (task 6 adds the review page and Jurors and voting). The new-round form (Add) shows the header's three
-    // steps as text, with no link and no button, so nothing of the menu is on it. Its tabs are links the header's
+    // the round's header and menu (design D, step 3; controllers.RoundHeader, round/menu): on the four tabs' pages,
+    // Statistics, the round form, the review page (Matching files) and Jurors and voting. The new-round form (Add) shows
+    // the header's three steps as text, with no link and no button, so nothing of the menu is on it. Its tabs are links the header's
     // controller builds (ViewScan does not see them in the template; AsBuiltMenuSpec holds them to flow.RoundMenuRule);
     // its buttons post this page as their origin and land back on it
     menu = Some(RoundMenu(
@@ -81,7 +80,7 @@ object AsBuilt {
         Button("round-release-freeze", Label("round.freeze.release"), "RoundJurorsController.releaseFreeze", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Set[Phase](Phase.LeftFrozen)))),
         Button("round-job-abandon", Label("round.membership.abandon"), "RoundMembershipJobController.abandon", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Phase.givenOut ++ Phase.held), when = Some("a change of its files or of its jurors per file that failed after saving: its reason asked")))
       ),
-      on = Set(Stat, Form)
+      on = Set(Stat, Form, Review, Jurors)
     )),
     pages = Seq(
       // Rounds
@@ -165,25 +164,22 @@ object AsBuilt {
         Link("round-deleted-files", Label("round.stat.deleted", text = Some("the count of files deleted on Commons"), generic = true), ContestFiles, shown = Shown(when = Some("files deleted on Commons")))
       )),
       // Review
-      Page(Review, "round.review", "RoundReviewController.review", backKey = Some("round.back.review"), also = Seq("round.setup.step.2", "round.next.files"), views = Seq("roundReviewHead", "round/nextStep"), viewers = Set[Viewer](Viewer.Admin, Viewer.Organizer), controls = Seq(
-        Link("round-setup-step-1", Label("round.setup.step.1"), Form, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.setup), view = Some("round/setupSteps"))),
-        Link("round-setup-step-3", Label("round.setup.step.3"), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Ready)), view = Some("round/setupSteps"))),
-        Link("round-next-settings", Label("edit.round.n"), Form, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.setup), view = Some("round/nextStep"))),
+      // named as its tab and the browser's title name it, "Matching files" (design D, step 3): the page no longer says
+      // "Round files" or "Check the files". Root opens it too (RoundReviewController.mayView), in every phase, as
+      // Statistics and the form: the header's buttons are shown there in each phase they are offered in
+      Page(Review, "round.tab.files", "RoundReviewController.review", backKey = Some("round.back.review"), views = Seq("roundReviewHead", "round/nextStep"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
+        // the step's own Next button (design D keeps it, round-review-next), beside the menu's step 3
         Link("round-review-distribute-link", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Ready)), view = Some("round/nextStep"))),
-        Link("round-review-stats", Label("round.review.stats.open"), Stat, shown = Shown(phases = Some(Phase.givenOut))),
         Link("round-review-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), view = Some("round/sourceEditNote"))),
         Link("round-review-source-change", Label("round.review.source.change.view"), Preview, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("its source or filters were changed, or a change previewed"))),
         Link("round-review-source-lines", Label("round.source.lines", generic = true), Lines, shown = Shown(when = Some("a file list is the source"), view = Some("snippets/roundSource"))),
         Link("round-review-conflicts", Label("round.review.conflicts", generic = true), Conflicts, Carries.OriginAndFilter, shown = Shown(when = Some("conflicts of interest among its files"))),
         Link("round-review-dq-why", Label("round.review.dq.why"), Conflicts, Carries.OriginAndFilter, shown = Shown(when = Some("on the Disqualified tab"))),
-        Link("round-review-info", Label("round.info"), Info),
         Link("round-links", Label("round.links.round", generic = true), Stat, shown = Shown(when = Some("the rounds it was created from, and those created from it"), view = Some("snippets/roundLinks"))),
         Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified)"), generic = true), get = Some("RoundReviewController.review"))
       )),
       // Jurors
       Page(Jurors, "round.tab.jurors", "RoundReviewController.jurors", backKey = Some("round.back.jurors"), also = Seq("round.setup.step.3", "round.next.jurors"), views = Seq("round/jurorsForm", "round/jurors/juryTable", "round/jurors/addJuror", "round/jurors/reassignJuror", "round/jurors/perFile", "round/jurors/quorum", "round/jurors/share", "round/jurors/rating", "round/jurors/texts"), takesFilter = true, viewers = Acting, phases = Phase.givenOut ++ Phase.held + Phase.Ready, controls = Seq(
-        Link("round-setup-step-1", Label("round.setup.step.1"), Form, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), view = Some("round/setupSteps"))),
-        Link("round-setup-step-2", Label("round.setup.step.2"), Review, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), view = Some("round/setupSteps"))),
         Button("round-jurors-form", Label("round.review.distribute"), "RoundReviewController.distribute", Landing.On(Stat), Landing.On(Jurors), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Open)), shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
         // the jurors form's vote type and highest rate, editable as the rule allows and saved with Distribute (disabled while no file matched or a re-apply did not finish: then the round form's Re-apply writes them)
         Button("round-rating-save", Label("round.review.distribute"), "RoundReviewController.distribute", Landing.On(Stat), Landing.On(Jurors), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Open)), shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("the jurors form's vote type and highest rate, saved with Distribute"))),
@@ -208,9 +204,7 @@ object AsBuilt {
         Button("round-rating-save", Label("save", generic = true), "RoundReviewController.saveRating", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, says = Some("The rating of round N is saved. Jurors who haven't voted in the round yet will see a notice of the change on its gallery, and a page left open will ask them to reload it when they vote."), shown = Shown(phases = Some(Set[Phase](Phase.Open, Phase.Stopped)), when = Some("the Rating section: the vote type and the highest rate, until the first vote is cast"), view = Some("round/jurors/rating"))),
         Button("round-form-save", Label("save", generic = true), "RoundReviewController.saveRating", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, shown = Shown(phases = Some(Phase.givenOut ++ Phase.held), when = Some("the Rating section of a rated round: its file score, worst mark and criteria, each with the round form's lock"), view = Some("round/jurors/rating"))),
         Link("criteria-catalogue", Label("criteria.catalogue"), Catalogue, newTab = true, shown = Shown(phases = Some(Set[Phase](Phase.Stopped)), when = Some("the Rating section of a rated round whose criteria can still change (stopped before its first vote)"), view = Some("round/edit/criteriaFields"))),
-        Button("round-texts-save", Label("save", generic = true), "RoundReviewController.saveTexts", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, shown = Shown(phases = Some(Phase.givenOut ++ Phase.held), when = Some("the directions, the coordinator note and the deadline"), view = Some("round/jurors/texts"))),
-        Link("round-jurors-review", Label("round.review"), Review),
-        Link("round-jurors-rounds", Label("rounds"), Rounds, Carries.Filter)
+        Button("round-texts-save", Label("save", generic = true), "RoundReviewController.saveTexts", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, shown = Shown(phases = Some(Phase.givenOut ++ Phase.held), when = Some("the directions, the coordinator note and the deadline"), view = Some("round/jurors/texts")))
       )),
       // Conflicts
       Page(Conflicts, "coi.round.title", "RoundConflictsController.page", views = Seq("round/conflicts"), takesFilter = true, takesOrigin = true, defaultBack = Some(Form), defaultBackFor = Map(Viewer.Organizer -> Stat), viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(

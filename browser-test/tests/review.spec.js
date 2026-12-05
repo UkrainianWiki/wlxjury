@@ -3,11 +3,11 @@
 // §4 step 1, the maintainer's decision of 2026-11-25): the new-round form (step 1) has filters only and
 // one button, "Save and find matching files", which holds the round in review and lands on its review
 // page (step 2), "N files match (the contest has M)" once they are found; its "Next: jurors and voting"
-// opens the round's jurors form (step 3), whose "Distribute to jurors" refuses with no juror; Edit round N offers "Re-apply filters", whose narrower monument
+// opens the round's jurors form (step 3), whose "Distribute to jurors" refuses with no juror; the header's File rules tab offers "Re-apply filters", whose narrower monument
 // filter (ids separated by ", ") takes files out and the review page shows by how many; a comment in
 // the review's large view; two jurors picked, one per file, Distribute opens the round and lands on its
 // statistics with a notice of the files given out (the maintainer's decision of 2026-12-01); its review
-// page then says its files were given out, links the statistics and no longer offers Edit round N.
+// page then says its files were given out (the statistics are the header's tab) and offers no link to the round form but the tab.
 //
 // It writes to the shared fixture: two rounds per engine, named after it: one distributed to two of
 // the contest's jurors that no other test signs in as (server.json's jurors are the voting tests'),
@@ -81,7 +81,9 @@ test.describe('an admin', () => {
       // 2. held in review (step 2): the files of both monuments (the ids' spaces trimmed)
       const before = await matched(page, roundId);
       expect(before).toBeGreaterThan(0);
-      await expect(page.locator('#round-setup-steps li[aria-current="step"]')).toHaveAttribute('data-step', '2');
+      // the round's header (design D, step 3): Matching files its step 2, current
+      await expect(page.locator('#round-header-menu li[data-step="2"] [aria-current="step"]')).toHaveText('Matching files');
+      await expect(page).toHaveTitle(/^Matching files: round /);
 
       // 3. "Next: jurors and voting" opens the jurors form: the contest's jurors chosen; with none its Distribute refuses
       // and says so
@@ -96,11 +98,10 @@ test.describe('an admin', () => {
       await expect(page).toHaveURL((url) => url.pathname === jurorsPath);
       await expect(page.locator('#flash-error')).toContainText('has no jurors');
 
-      // 4. Edit round N (the next step's box's, the page's one while the round is set up): "Re-apply filters" with one monument
+      // 4. the header's File rules tab (step 1, the page's one link to the form): "Re-apply filters" with one monument
       await page.goto(reviewPath);
-      await expect(page.locator('#round-review-edit')).toHaveCount(0);
-      await expect(page.locator('#round-next-settings')).toHaveText(/^Edit round \d+$/);
-      await page.locator('#round-next-settings').click();
+      await expect(page.locator('#round-header-tab-rules')).toHaveText('File rules');
+      await page.locator('#round-header-tab-rules').click();
       // the round form under the round's header (design D, step 3): File rules, the current step
       await expect(page.locator('#round-header-menu [aria-current="step"]')).toHaveText('File rules');
       const reapply = page.getByRole('button', { name: 'Re-apply filters' });
@@ -147,13 +148,14 @@ test.describe('an admin', () => {
         /^\d+$/.test(url.searchParams.get('distributed') || ''), { timeout: 90_000 });
       await expect(page.locator('#round-distributed-notice')).toHaveText(new RegExp(`^Round \\d+: ${after} files? given out to 2 jurors\\.$`));
 
-      // its review page now: its files given out, the statistics linked, of its edits only Edit source and filters
+      // its review page now: its files given out, the statistics the header's tab, of its edits only Edit source and
+      // filters
       await page.goto(reviewPath);
-      await expect(page.locator('#round-review-title')).toContainText('its files (given out)');
+      await expect(page.locator('#round-header-name')).toHaveText(/^Round /);
       await expect(page.locator('#round-review-state')).toContainText('have been given out');
-      await expect(page.locator('#round-review-edit')).toHaveCount(0);
+      await expect(page.locator('#round-review a[href^="/admin/rounds/edit"]:not(#round-header-tab-rules)')).toHaveCount(0);
       await expect(page.getByRole('link', { name: 'Edit source and filters…' })).toBeVisible();
-      await page.getByRole('link', { name: "Open the round's statistics" }).click();
+      await page.locator('#round-header-tab-stat').click();
       await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` && !url.search);
       await expect(page.locator('#round-distributed-notice')).toHaveCount(0);
 
@@ -216,14 +218,16 @@ test.describe('an admin', () => {
       const images = await matched(page, roundId);
       expect(images).toBeGreaterThan(0);
 
-      // step 3 from the step bar: its jurors form, its heading naming the round and the step
-      await page.locator('#round-setup-steps li[data-step="3"] a').click();
+      // step 3 from the header's numbered tabs: its jurors form, under the header with its own tab current
+      await page.locator('#round-header-menu li[data-step="3"] a').click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/jurors`);
-      await expect(page.locator('#round-jurors-title')).toContainText('step 3 of 3: Jurors and voting');
+      await expect(page.locator('#round-header-menu [aria-current="step"]')).toHaveText('Jurors and voting');
+      await expect(page).toHaveTitle(/^Jurors and voting: round /);
       await expect(page.locator('#round-jurors-form')).toBeVisible();
       expect(Number((await page.locator('#round-jurors-images .wlx-count').textContent()).replace(/\D/g, ''))).toBe(images);
       // nothing distributed: the round waits in review, hidden from the jurors, at step 3 on the Rounds page
-      await page.locator('#round-jurors-rounds').click();
+      // Rounds (the top bar's Pages menu: the page links it no other way)
+      await page.goto(`/admin/rounds?contestId=${fixture.contestId}`);
       await expect(page.locator(`#round-${roundId} .wlx-round-start-state`)).toHaveText('Step 3 of 3: choose jurors');
       // its button to the jurors form is the next step; not given out, no "Jurors and voting" among its actions
       await expect(page.locator(`#round-${roundId} a.round-start-distribute`)).toHaveText('Next: jurors and voting');

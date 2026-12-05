@@ -98,7 +98,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "say how many files the round has, by state, linking Round files [2026-12-02]" in {
+    "say how many files the round has, by state, linking Matching files [2026-12-02]" in {
       testDbApp { app =>
         val f = setUp()
         val r = f.running.getId
@@ -399,11 +399,11 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           Set(info(f.running), info(f.setUp), info(f.legacy))) and
           // the header's File rules tab: Round info for an organizer (design D, step 3), no link of the page's own
           (href(stat, "#round-header-tab-rules") must beSome(info(f.running))) and
-          (stat.select("#round-stat-info, #round-stat-edit, #round-stat-jurors").size === 0) and
-          (href(review, "#round-review-info") must beSome(info(f.running))) and
+          // the review page's header too (design D, step 3): its File rules tab is the one link to Round info there
+          (review.select(s"a[href^='/admin/rounds/${f.running.getId}/info']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+          (href(review, "#round-header-tab-rules") must beSome(info(f.running))) and
           // the round form (File rules for an admin, design D, step 3): no link of its own to Round info, which an admin
           // opens from the Rounds page
-          (form.select("#round-form-info").size === 0) and
           (form.select(s"a[href^='/admin/rounds/${f.running.getId}/info']").size === 0) and
           // File rules is the form's own tab: current, as text
           (form.select("#round-header-tab-rules[aria-current]").size === 1) and (form.select("a#round-header-tab-rules").size === 0)

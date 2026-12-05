@@ -20,12 +20,12 @@ import scala.jdk.CollectionConverters._
   * → 3 "Jurors" (the jurors form) → open to jurors.
   *  - the new-round form is step 1, the first of the header's three numbered tabs, with one button, "Save and find
   *    matching files", and its help;
-  *  - the save lands on step 2 saying "Round N is saved. Step 2 of 3: …", its step bar there, its
+  *  - the save lands on step 2 saying "Round N is saved. Step 2 of 3: …", the header's numbered tabs there, its
   *    heading "N files match (the contest has M)" by N's plural form, "Next: jurors and voting" its
   *    main action (RoundSetupWizardSpec: what each step's page has);
   *  - while its files are being matched, that action is disabled with its reason, step 3 isn't
   *    linked, and Distribute is refused (offered == allowed);
-  *  - step 3's heading names the round and the step; the round form of a round being set up has the round's
+  *  - step 3's page has the header too, its tab current; the round form of a round being set up has the round's
   *    header (design D, step 3), whose state says its step and whose numbered tabs are the steps; the conflicts
   *    page the one-line state and a link to the current step (for an organizer the review page only, no action); round statistics the round's
   *    header (design D, step 3): its state, and the steps as the menu's numbered tabs;
@@ -111,13 +111,6 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
     base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
   }
 
-  /** The step bar's items: (step, current, done, linked to). */
-  private def steps(doc: Document): Seq[(String, Boolean, Boolean, Option[String])] =
-    doc.select("#round-setup-steps li").asScala.toSeq.map { li =>
-      (li.attr("data-step"), li.attr("aria-current") == "step", li.hasClass("wlx-setup-done"),
-        Option(li.selectFirst("a:not(.help-link)")).map(_.attr("href")))
-    }
-
   /** The round header's numbered tabs (design D, step 3): (step, current, done, linked to). */
   private def menuSteps(doc: Document): Seq[(String, Boolean, Boolean, Option[String])] =
     doc.select("#round-header-menu li[data-step]").asScala.toSeq.map { li =>
@@ -152,7 +145,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
 
   "a saved new round" should {
 
-    "land on step 2, saying so, with its step bar, its heading and Distribute as its main action" in {
+    "land on step 2, saying so, under the round's header with its numbered tabs and help line, Distribute as its main action" in {
       testDbApp { implicit app =>
         val contest = setUp()
         // two monuments: 2 of the contest's 8 files
@@ -167,12 +160,15 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         (status(saved) === SEE_OTHER) and (redirectLocation(saved) must beSome(s"/admin/rounds/$r/review")) and
           (text(review.selectFirst("#flash-success")) ===
             "Round 1 is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
-          (review.select("#round-setup-steps").attr("data-page") === "2") and
-          // step 1's form comes back here (round flow plan D1)
-          (steps(review) === Seq(("1", false, true, Some(s"/admin/rounds/edit?id=$r&contestId=${contest.getId}&from=review")),
-            ("2", true, true, None), ("3", false, false, Some(s"/admin/rounds/$r/jurors")), ("open", false, false, None))) and
-          (review.selectFirst("#round-review-title").ownText === "Round “Final”: its files (before distribution)") and
-          (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
+          // the header's numbered tabs (design D, step 3): step 1's form comes back here (round flow plan D1), step 2
+          // the page itself, as text; no step bar of the page's own, no "Open to jurors" step
+          (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/edit?id=$r&contestId=${contest.getId}&from=review")),
+            ("2", true, true, None), ("3", false, false, Some(s"/admin/rounds/$r/jurors")))) and
+          (review.select(".wlx-setup-steps").size === 1) and
+          (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Final”")) and
+          (review.title === "Matching files: round “Final”") and
+          (text(review.selectFirst("#round-header + #round-files-help")) === "Check the matching files, then go on to the jurors") and
+          (review.select("#round-files-help a[data-help-topic=review]").size === 1) and
           (review.select("#round-review-match").first().tagName === "h3") and
           (text(review.selectFirst("#round-review-match")) === "2 files match (the contest has 8)") and
           (text(review.selectFirst("#round-next-step-text")) ===
@@ -200,12 +196,16 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (review.select("button#round-next-distribute[disabled]").size === 1) and
           (review.select("a.round-next-distribute").size === 0) and
           (text(review.selectFirst("#round-next-distribute-reason")) === "Its matching files are still being found.") and
-          (steps(review).find(_._1 == "3").flatMap(_._4) must beNone) and
-          (review.select("#round-setup-steps").attr("data-step") === "2") and
+          (menuSteps(review).find(_._1 == "3").flatMap(_._4) must beNone) and
+          (review.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (review.select("#round-review-match").size === 0) and
-          (text(jurors.selectFirst("#round-jurors-title")) === "Round “Semi” – step 3 of 3: Jurors and voting") and
-          (jurors.select("#round-setup-steps").attr("data-page") === "3") and
-          (steps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/review")) and
+          // Jurors and voting under the header (design D, step 3): its h1 the round, its title the tab's; its own tab
+          // current, step 2 linked
+          (jurors.select("h1").asScala.map(_.text).toSeq === Seq("Round “Semi”")) and
+          (jurors.title === "Jurors and voting: round “Semi”") and
+          (jurors.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-jurors")) and
+          (jurors.select(".wlx-setup-steps").size === 1) and
+          (menuSteps(jurors).find(_._1 == "2").flatMap(_._4) must beSome(s"/admin/rounds/$r/review")) and
           (text(list.selectFirst(s"tr[data-round=$r] .wlx-round-start-state")) === "Step 2 of 3: check the files") and
           (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
           // not given out: no "Jurors and voting" among its row's actions
@@ -263,7 +263,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val review = page(app, "organizer@example.com", s"/admin/rounds/$r/review")
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
         val conflicts = page(app, "organizer@example.com", s"/admin/rounds/$r/conflicts")
-        (review.select("#round-setup-steps").size === 1) and (review.select("#round-setup-steps a:not(.help-link)").size === 0) and
+        // the review page's header: File rules (Round info) and its own step, no step to Jurors and voting
+        (menuSteps(review) === Seq(("1", false, true, Some(s"/admin/rounds/$r/info")), ("2", true, true, None))) and
           (review.select(".round-next-distribute").size === 0) and
           // the statistics: the header's state, its tabs File rules (Round info), Matching files and Statistics
           (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
@@ -509,9 +510,9 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (edit.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
           (edit.select("#round-header-menu [data-step]").size === 0) and
           (stat.select("#round-setup-state").size === 0) and
-          (review.select("#round-setup-steps").size === 0) and
-          (review.selectFirst("#round-review-title").ownText === "Round “Open”: its files (given out)") and
-          (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
+          (review.select("#round-header-menu").size === 1) and (review.select("#round-header-menu [data-step]").size === 0) and
+          (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Open”")) and
+          (review.select("#round-review-distributed a[data-help-topic=review]").size === 1) and
           (status(saved) === SEE_OTHER) and
           (text(list.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
           (list.select(s"#set-active-form-$r").size === 1) and

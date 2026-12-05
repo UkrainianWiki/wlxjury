@@ -31,12 +31,15 @@ class RoundOriginUnitSpec extends Specification {
         (RoundOrigin.parse(None) must beNone)
     }
 
-    "go to each origin's page of the round, with the filter where the page takes one (not the review page)" in {
+    "go to each origin's page of the round, with the filter, the review page's without its Status (its own tabs)" in {
       def to(o: RoundOrigin) = RoundOrigin.url(o, round, filter)
       (to(RoundOrigin.Rounds) === "/admin/rounds?contestId=3&status=active") and
         (to(RoundOrigin.Stat) === "/roundstat/7?status=active") and
         (to(RoundOrigin.Info) === "/admin/rounds/7/info?status=active") and
         (to(RoundOrigin.Review) === "/admin/rounds/7/review") and
+        // the type, the track and the order kept, as the header's Matching files tab keeps them (design D, step 3)
+        (RoundOrigin.url(RoundOrigin.Review, round, filter.withKind(RoundsFilter.Kind.Rated).withOrder(RoundsFilter.Order.Newest)
+          .withTrack(Some("main"))) === "/admin/rounds/7/review?type=rated&track=main&order=newest") and
         (to(RoundOrigin.Form) === "/admin/rounds/edit?id=7&contestId=3&status=active") and
         (to(RoundOrigin.Jurors) === "/admin/rounds/7/jurors?status=active") and
         (RoundOrigin.Back(Some(RoundOrigin.Jurors), filter).key(RoundOrigin.Stat) === "round.back.jurors") and
@@ -224,6 +227,28 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
           (doc.select("a[href*=/add-juror], a[href*=/reassign-juror], a[href*=/quorum]").size === 0) and
           (redirectLocation(paused) must beSome(jurorsPage)) and
           (cancel.attr("href") === jurorsPage)
+      }
+    }
+  }
+
+  "the review page, Matching files [design D, step 3]" should {
+
+    "link the form by the header's File rules tab as from the review page, keeping the filter but its Status (the page's own tabs), and be where the form comes back to" in {
+      testDbApp { app =>
+        val f = fixture()
+        val r = f.stars.getId
+        val doc = page(app, f.admin, s"/admin/rounds/$r/review?type=rated&order=newest")
+        val tab = doc.getElementById("round-header-tab-rules").attr("href")
+        val opened = page(app, f.admin, tab)
+        // the page's own `status` (its tab of files) is no Rounds page's Status
+        val deleted = page(app, f.admin, s"/admin/rounds/$r/review?status=deleted&type=rated")
+        (tab === form(f, "&from=review&type=rated&order=newest")) and
+          (opened.getElementById("round-form-cancel").attr("href") === s"/admin/rounds/$r/review?type=rated&order=newest") and
+          (doc.getElementById("round-header-tab-stat").attr("href") === s"/roundstat/$r?type=rated&order=newest") and
+          (doc.select("#round-header-menu [aria-current=page]").asScala.map(e => e.id -> e.tagName).toSeq ===
+            Seq("round-header-tab-files" -> "span")) and
+          (deleted.getElementById("round-header-tab-stat").attr("href") === s"/roundstat/$r?type=rated") and
+          (deleted.getElementById("round-header-tab-rules").attr("href") === form(f, "&from=review&type=rated"))
       }
     }
   }

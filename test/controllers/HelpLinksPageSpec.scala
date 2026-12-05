@@ -80,8 +80,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
           "rejection-filter", "leave-out-rounds", "add-files", "leave-out-conflicts", "previous-rounds", "selected-by",
           "media-type", "min-size"))) and
           (topics(jurors) must containAllOf(Seq("round-jurors", "rating-type", "score-rule", "worst-mark", "criteria"))) and
-          // the heading and the Jurors field to "Choosing the jurors", the vote type to the rating type
-          (jurors.select("h1 a.help-link").attr("data-help-topic") === "round-jurors") and
+          // the page's help under the round's header (design D, step 3; its h1 is the round's) and the Jurors field to
+          // "Choosing the jurors", the vote type to the rating type
+          (jurors.select("#round-header + #round-jurors-help a.help-link").attr("data-help-topic") === "round-jurors") and
+          (jurors.select("h1 a.help-link").size === 0) and
           (jurors.select("#voteType_field a.help-link").attr("data-help-topic") === "rating-type") and
           // the field links in the fields' help, which describes the field
           (doc.select("#trackLabel_field a.help-link").attr("data-help-topic") === "tracks") and
@@ -127,7 +129,9 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/${f.round.getId}/jurors")
         def topic(heading: String) = doc.select(s"#$heading a.help-link").attr("data-help-topic")
-        (topic("round-jurors-title") === "jurors-and-voting") and
+        // the page's help under the round's header (design D, step 3)
+        (doc.select("#round-header + #round-jurors-help a.help-link").attr("data-help-topic") === "jurors-and-voting") and
+          (doc.select("#round-header a.help-link").size === 0) and
           (topic("round-jurors-jurors-heading") === "add-juror") and
           (topic("round-jurors-per-file-heading") === "distribution") and
           (topic("round-jurors-share-heading") === "files-for-each-juror") and

@@ -29,8 +29,8 @@ class AsBuiltMenuSpec extends Specification {
 
   "the live model's round menu" should {
 
-    "be on Statistics and the round form, so far; not on the new-round form, whose header has no link and no button" in {
-      (menu.pages must_== Set(AsBuilt.Stat, AsBuilt.Form)) and (menuControls(AsBuilt.Add) must beEmpty)
+    "be on the four tabs' pages: Statistics, the round form, Matching files and Jurors and voting; not on the new-round form, whose header has no link and no button" in {
+      (menu.pages must_== Set(AsBuilt.Stat, AsBuilt.Form, AsBuilt.Review, AsBuilt.Jurors)) and (menuControls(AsBuilt.Add) must beEmpty)
     }
 
     "link a tab's page exactly where RoundMenuRule has the tab open, on every page that shows it" in {
@@ -57,7 +57,13 @@ class AsBuiltMenuSpec extends Specification {
       val links = menuControls(AsBuilt.Stat).collect { case l: Link => l }
       // on the round form (admin and root's File rules), the other tabs: Round info is an organizer's, who has no form
       val onForm = menuControls(AsBuilt.Form).collect { case l: Link => l.id -> l.label.key }.toSet
+      // on Matching files, every other tab; on Jurors and voting (admin and root's), all but an organizer's Round info
+      val onReview = menuControls(AsBuilt.Review).collect { case l: Link => l.id -> l.label.key }.toSet
+      val onJurors = menuControls(AsBuilt.Jurors).collect { case l: Link => l.id -> l.label.key }.toSet
       (onForm must_== Set("menu-review" -> "round.tab.files", "menu-jurors" -> "round.tab.jurors", "menu-stat" -> "statistics")) and
+      (onReview must_== Set("menu-form" -> "round.tab.rules", "menu-info" -> "round.tab.rules", "menu-jurors" -> "round.tab.jurors",
+        "menu-stat" -> "statistics")) and
+      (onJurors must_== Set("menu-form" -> "round.tab.rules", "menu-review" -> "round.tab.files", "menu-stat" -> "statistics")) and
       (links.map(l => l.id -> l.label.key).toSet must_== Set("menu-form" -> "round.tab.rules", "menu-info" -> "round.tab.rules",
         "menu-review" -> "round.tab.files", "menu-jurors" -> "round.tab.jurors")) and
         // not by seeing nothing: the admin's and the organizer's tabs while open

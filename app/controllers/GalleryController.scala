@@ -185,7 +185,7 @@ class GalleryController @Inject() (
       case _ =>
         view.fold[Result](NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))) { view =>
           // a round not yet distributed has no votes: its gallery, by rate and file list would only be empty, so a
-          // request of one (an old bookmark, a typed URL) goes to its files, Round files, for those who may open that
+          // request of one (an old bookmark, a typed URL) goes to its files, Matching files, for those who may open that
           // page (the maintainer, 2026-12-02); nobody may see more than before (its jurors don't get here: refusal)
           RoundReviewController.filesPageFor(user, round, view).filterNot(_ => Secured.isScriptRequest(request)) match {
             case Some(files) => Redirect(files, SEE_OTHER)

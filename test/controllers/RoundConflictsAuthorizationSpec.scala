@@ -150,7 +150,10 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
           (back("admin@example.com", "?from=stat&status=active") must beSome(s"/roundstat/$r?status=active" -> "Back to the round's statistics")) and
           (back("admin@example.com", "?from=info&order=newest") must beSome(s"/admin/rounds/$r/info?order=newest" -> "Back to Round info")) and
           (back("admin@example.com", "?from=rounds&status=active") must beSome(s"/admin/rounds?contestId=$contestId&status=active" -> "Back to Rounds")) and
-          (back("admin@example.com", "?from=review") must beSome(s"/admin/rounds/$r/review" -> "Back to Round files")) and
+          (back("admin@example.com", "?from=review") must beSome(s"/admin/rounds/$r/review" -> "Back to Matching files")) and
+          // the review page takes the filter without its Status (its `status` is its own tab of files): design D, step 3
+          (back("admin@example.com", "?from=review&status=active&type=rated") must
+            beSome(s"/admin/rounds/$r/review?type=rated" -> "Back to Matching files")) and
           // an organizer can't open the form: the statistics instead
           (back("organizer@example.com", "?from=form") must beSome(s"/roundstat/$r" -> "Back to the round's statistics")) and
           // only those names, never a URL
@@ -215,7 +218,7 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
       }
     }
 
-    "be linked from Round files' Disqualified tab, which says why there, and from no other tab [2026-12-02]" in {
+    "be linked from Matching files' Disqualified tab, which says why there, and from no other tab [2026-12-02]" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId

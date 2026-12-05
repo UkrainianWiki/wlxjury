@@ -878,3 +878,79 @@ describe("the texts' form of Jurors and voting", () => {
         expect(page.warn()).toBe(false);
     });
 });
+
+// "Jurors and voting" under the round's header (design D, step 3): the header is the first thing in #round-jurors, the
+// element whose forms come back to this page (data-round-draft-keep). Its Start or Stop and root's release land back
+// here (from=jurors), so with typed texts they ask nothing and keep the draft, as Pause/Resume does; its own tab is text,
+// nothing to follow; a tab to another page is a real departure and asks, the draft kept past the question as for any
+// way off this page.
+describe("Jurors and voting under the round's header", () => {
+    const textsKey = "0d8a5f39-2c1e-3f0b-9a51-6f1d2b7e4c90";
+    const textsSlot = "wlxjury:round-draft:" + textsKey;
+    const pageUrl = "https://jury.example/admin/rounds/7/jurors?type=binary";
+    const headed = () => `
+      <div id="round-jurors">
+      ${roundHeader({ from: "jurors", current: "jurors" })}
+      <p id="round-jurors-help"></p>
+      <form method="post" action="/admin/rounds/7/jurors/texts" id="round-texts-save" data-round-draft-key="${textsKey}" data-round-draft-keep="round-jurors">
+        <input type="hidden" name="csrfToken" value="csrf-fresh">
+        <div id="round-draft-restored" role="status" hidden>Restored your unsaved changes from this tab.</div>
+        <textarea name="directions">Stored directions</textarea>
+        <button type="submit">Save</button>
+      </form>
+      </div>`;
+    const leave = page => page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    const click = (page, selector) => {
+        page.win.addEventListener("click", e => e.preventDefault(), { once: true });
+        page.el(selector).dispatchEvent(new page.win.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    };
+    const typed = () => {
+        const page = boot(headed(), new Map(), pageUrl);
+        page.change('[name="directions"]', "Typed directions");
+        expect(page.warn()).toBe(true);
+        return { page, sent: sentActions(page) };
+    };
+
+    test.each([
+        ["Start", "#round-header-set-active-form-7"],
+        ["root's release", "#round-header-release"]
+    ])("a header button (%s) lands back here: it asks nothing, and the page shown again has the typed texts", (_, selector) => {
+        const { page, sent } = typed();
+        page.event(page.el(selector), "submit");
+        expect(sent).toEqual(["submit " + page.el(selector).id]);
+        // the guard ran for this action and skipped the question: a question was there before it
+        expect(page.warn()).toBe(false);
+        leave(page);
+        expect(page.data.get(textsSlot)).toContain("Typed directions");
+        const again = boot(headed(), page.data, pageUrl);
+        expect(again.el('[name="directions"]').value).toBe("Typed directions");
+        expect(again.el("#round-draft-restored").hidden).toBe(false);
+    });
+
+    test("its own tab is text: nothing to follow", () => {
+        const page = boot(headed(), new Map(), pageUrl);
+        expect(page.el("#round-header-tab-jurors").tagName).toBe("SPAN");
+        expect(page.el("#round-header-tab-jurors").getAttribute("aria-current")).toBe("page");
+        expect(page.el("#round-header-tab-jurors").closest("a")).toBeNull();
+    });
+
+    test.each([
+        ["File rules", "#round-header-tab-rules"],
+        ["Matching files", "#round-header-tab-files"],
+        ["Statistics", "#round-header-tab-stat"]
+    ])("a tab to another page (%s) asks, and the draft is kept past the question", (_, selector) => {
+        const { page, sent } = typed();
+        click(page, selector);
+        expect(sent).toEqual(["click " + page.el(selector).id]);
+        expect(page.warn()).toBe(true);
+        leave(page);
+        expect(page.data.get(textsSlot)).toContain("Typed directions");
+    });
+
+    test("without typed texts, neither a header button nor a tab asks", () => {
+        const page = boot(headed(), new Map(), pageUrl);
+        page.event(page.el("#round-header-set-active-form-7"), "submit");
+        click(page, "#round-header-tab-files");
+        expect(page.warn()).toBe(false);
+    });
+});

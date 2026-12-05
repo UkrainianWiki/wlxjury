@@ -21,8 +21,10 @@ class ModelsSpec extends Specification {
       // Rating section's Save (two rows) and its catalogue link for its link to the round form; the round form's line
       // to the section for its criteria's catalogue link. Design D, step 3, task 4: Statistics' eight rows of its links
       // to the round's other pages and of its setup line out, for the round's menu (RoundMenu, not a page's row). Task
-      // 5: the round form's four (Round info, Round files, its step bar's two links)
-      pages.map(_.controls.size).sum must_== 114
+      // 5: the round form's four (Round info, Round files, its step bar's two links). Task 6: the review page's five
+      // (its step bar's two links, Edit round N, Open the round's statistics, Round info) and Jurors and voting's four
+      // (its step bar's two links, Round files, Rounds)
+      pages.map(_.controls.size).sum must_== 105
     }
   }
 

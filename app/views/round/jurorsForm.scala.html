@@ -1,6 +1,7 @@
 @import controllers.JurorsFormView
 @import db.scalikejdbc.User
-@(user: User, v: JurorsFormView, page: Option[controllers.RoundJurorsPage] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
+@(user: User, v: JurorsFormView, page: Option[controllers.RoundJurorsPage] = None,
+  header: Option[controllers.RoundHeader] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* A round's jurors form (RoundReviewController.jurors; the maintainer's decision of 2026-11-16,
    superseding D4's checkbox): for the round's contest's admins. While its fill runs, the job's
@@ -19,11 +20,22 @@
    file, the files for each juror, the rating (its own form and Save, part 3), the directions and coordinator note, the
    deadline (one form); a job that holds the round said above them. Part 2: the jury's changes in place, each previewed in its
    section (`page.add`, `reassign`, `quorum`) with its confirm (preview-confirm.js), a refused confirm's reason there,
-   and a change's success message (and the texts' Save's) in the section its redirect lands on, not at the top. *@
+   and a change's success message (and the texts' Save's) in the section its redirect lands on, not at the top.
+
+   `header`: the round's header and menu (round/menu, design D step 3), Jurors and voting current: the round as the page's
+   one h1, its state (a job's hold said there, with what happens when it ends), its Start or Stop landing back here
+   (from=jurors), and the tabs to its other pages, which this page links no other way (Rounds is the top bar's first
+   item). It is the first thing in #round-jurors, the element whose forms come back to this page
+   (data-round-draft-keep, round/jurors/texts): its buttons keep the texts' draft and ask nothing, as Pause/Resume does;
+   a tab to another page asks. Under it the page's help. Without a header (no viewer of the page lacks one: kept safe),
+   the page's own heading. *@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-3", "col-md-9") }
-@* the Rounds page's filter, from the link that opened the page (round flow plan D3): kept by its Rounds link and by
+@* the Rounds page's filter, from the link that opened the page (round flow plan D3): kept by the header's tabs and by
    Distribute (in its action), to the statistics or back here *@
 @filter = @{ controllers.RoundOrigin.filterOf(req) }
+@* the page's help, under the header: the guide's choosing the jurors; a round given out (`page`), the guide's Jurors and
+   voting (each topic written out: HelpLinksSpec reads them in the templates) *@
+@pageHelp = {@if(page.isDefined) {@snippets.helpLink("jurors-and-voting")} else {@snippets.helpLink("round-jurors")}}
 @scripts = {
     <script src="@routes.Assets.versioned("javascripts/submit-once.js")"></script>
     @* a change's preview and its confirm, which stays disabled while the choice differs from the one shown *@
@@ -45,19 +57,18 @@
         <script src="@routes.Assets.versioned("javascripts/round-form.js")"></script>
     }
 }
-@mainAdmin("round.tab.jurors", user, user.getId, contestId = Some(v.round.contestId), head = scripts) {
+@* the browser's title: the tab's name and the round ("Jurors and voting: round 3", RoundHeader.pageTitle); the navbar
+   keeps the page's name *@
+@mainAdmin("round.tab.jurors", user, user.getId, contestId = Some(v.round.contestId), head = scripts, browserTitle = header.map(_.pageTitle)) {
     <div class="row">
         <div class="col-md-10" id="round-jurors">
-            @* a round being set up: step 3 of its setup (UI-path plan §4 step 1), its step bar, and a heading
-               naming the round and the step, never mistaken for the submitted form. Its help: the guide's choosing the
-               jurors; a round given out (`page`), the guide's Jurors and voting *@
-            @v.nextStep match {
-                case Some(step) => {
-                    @setupSteps(controllers.RoundNextStep.Jurors, Some(step), mayAct = true, filter = filter)
-                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.setup.heading", views.RoundLabel.of(v.round), Messages("round.tab.jurors"))@snippets.helpLink("round-jurors")</h1>
+            @header match {
+                case Some(h) => {
+                    @views.html.round.menu(h)
+                    <p class="form-text mb-3" id="round-jurors-help">@pageHelp</p>
                 }
                 case None => {
-                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.heading", views.RoundLabel.of(v.round), Messages("round.tab.jurors"))@if(page.isDefined) {@snippets.helpLink("jurors-and-voting")} else {@snippets.helpLink("round-jurors")}</h1>
+                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.heading", views.RoundLabel.of(v.round), Messages("round.tab.jurors"))@pageHelp</h1>
                 }
             }
 
@@ -238,8 +249,9 @@
             }
 
             @for(p <- page) {
-                @* a job of its own holding the round, as Round info says it: the buttons it refuses say why in place *@
-                @for(hold <- p.hold) {
+                @* a job of its own holding the round is said by the header's state, with what happens when it ends; the
+                   buttons it refuses say why in place. Without a header (kept safe), the page's own line *@
+                @for(hold <- p.hold if header.isEmpty) {
                     <p id="round-jurors-hold" data-job="@hold.job.id">@Messages(hold.stateKey, Messages(hold.whatKey))</p>
                 }
                 @views.html.round.jurors.juryTable(user, p)
@@ -249,10 +261,6 @@
                 @views.html.round.jurors.texts(p, filter)
             }
 
-            <p class="mt-3">
-                <a id="round-jurors-review" href="@routes.RoundReviewController.review(v.round.getId)">@Messages("round.review")</a>
-                · <a id="round-jurors-rounds" href="@filter.addTo(routes.RoundController.rounds(Some(v.round.contestId)).url)">@Messages("rounds")</a>
-            </p>
         </div>
     </div>
 }

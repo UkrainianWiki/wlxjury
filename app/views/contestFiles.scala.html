@@ -16,26 +16,34 @@
    are not shown, nor their pager, until the search ends and the page reloads (job-status.js), so that they
    are never taken for its result (the maintainer, 2026-12-02) *@
 @searching = @{ review.exists(_.searching) }
-@main("contest.files", user, gallery = true, pager = if (searching) Html("") else pagerNav(pager, view.pageUrl), contestId = view.contest.id,
+@* the contest's files' import and local cache, for the contest's admins; the contest's authors with their files, for
+   those who may see authors: in the contest files page's h1, and on a round's review page in a line of its own (the
+   page's h1 is the round's header's) *@
+@contestLinks = {@if(user.canManageContestFiles(view.contest.getId)) {
+                <a id="import-files" class="btn btn-outline-secondary btn-sm ms-2"
+                   href="@routes.ImageController.images(view.contest.getId)">@Messages("files.import.cache")</a>
+            }@if(user.canViewAuthors(view.contest.getId)) {
+                <a id="authors-link" class="btn btn-outline-secondary btn-sm ms-2"
+                   href="@routes.AuthorsController.list(view.contest.getId)">@Messages("authors.list")</a>
+            }}
+@* the browser's title: the contest's files; a round's review page, its tab and the round ("Matching files: round 3",
+   controllers.RoundHeader.pageTitle), as text (main's `title`) *@
+@main(review.flatMap(_.header).fold("contest.files")(_.pageTitle), user, gallery = true, pager = if (searching) Html("") else pagerNav(pager, view.pageUrl), contestId = view.contest.id,
     filters = regionMenu(view.placeMenu), head = snippets.galleryScripts(), stickyBar = true) {
 
     <div class="contest-files-head" id="contest-files-head">
-        <h1 class="h4">@Messages("contest") @view.contest.fullName
-            @* the files' import and local cache, for the contest's admins *@
-            @if(user.canManageContestFiles(view.contest.getId)) {
-                <a id="import-files" class="btn btn-outline-secondary btn-sm ms-2"
-                   href="@routes.ImageController.images(view.contest.getId)">@Messages("files.import.cache")</a>
+        @review match {
+            case Some(r) => {
+                @* a round's review page, Matching files: the round's header is its h1 (roundReviewHead) *@
+                @roundReviewHead(r, view)
+                @if(contestLinks.body.trim.nonEmpty) {<p class="mb-2" id="round-review-contest-links">@contestLinks</p>}
             }
-            @* the contest's authors with their files, for those who may see authors *@
-            @if(user.canViewAuthors(view.contest.getId)) {
-                <a id="authors-link" class="btn btn-outline-secondary btn-sm ms-2"
-                   href="@routes.AuthorsController.list(view.contest.getId)">@Messages("authors.list")</a>
+            case None => {
+                <h1 class="h4">@Messages("contest") @view.contest.fullName
+                    @contestLinks
+                    @snippets.helpLink("contest-files")
+                </h1>
             }
-            @if(review.isEmpty) {@snippets.helpLink("contest-files")}
-        </h1>
-
-        @for(r <- review) {
-            @roundReviewHead(r, view)
         }
         @if(review.isEmpty) {
         @view.round match {

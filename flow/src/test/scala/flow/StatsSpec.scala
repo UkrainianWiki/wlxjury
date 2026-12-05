@@ -32,11 +32,16 @@ class StatsSpec extends Specification {
       // Statistics' eight rows out (Round info, Edit round, Jurors and voting, Round files and the setup line's four
       // links), the round's menu in (on Statistics so far: its four links, File rules counted for its two pages, and
       // the header's three buttons, on routes the model has). Task 5: the round form's four rows out (Round info, Round
-      // files and its step bar's two links), the menu on the form too (its links and buttons counted once)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 122, 76, 28, 17))
-      // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out
-      (today.originPages, today.originLinks) must_== ((5, 28))
-      (today.busiest, today.busiestPage) must_== ((18, "Jurors and voting"))
+      // files and its step bar's two links), the menu on the form too (its links and buttons counted once). Task 6: the
+      // review page's five rows out (its step bar's two links, the next-step box's Edit round N, Open the round's
+      // statistics, Round info) and Jurors and voting's four (its step bar's two links, Round files, Rounds), the menu
+      // on both (its links and buttons counted once)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 113, 67, 28, 17))
+      // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
+      // the review page's step 1 link and its box's Edit round N
+      (today.originPages, today.originLinks) must_== ((5, 26))
+      // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
+      (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
       // where they would not be done (task 6: Statistics' Pause/Resume follows flow.RoundActions, its O1 gone with
       // the D1 and three N1 of its links of the jury's changes), and none of O2 since task 8 (the Rating section's Save)
@@ -47,8 +52,14 @@ class StatsSpec extends Specification {
       // info, the conflicts page, the review page, Jurors and voting), the N1 of the form's Matching files and the D1
       // of its Jurors and voting tab and its line to the texts' section (round-form-texts-link; the rating's line is a
       // variant of its own, apart) come. Task 6, commit A: the File rules tab names the page it is on (from=), as the
-      // links it replaced did: B1 of Statistics' tab gone
-      (today.findings, today.accepted) must_== ((56, 0))
+      // links it replaced did: B1 of Statistics' tab gone. Task 6 (the menu on the review page, named Matching files as
+      // its tab and taking the filter, and on Jurors and voting): ten gone (B1 and N1 of Jurors and voting's Which
+      // files, B2 of it from the form's Change…, D1 of its two links to the review page, D1 of the review page's two
+      // links to the form, F1 of the review page's links taking no filter, N1 of its Edit round N and Which files, N1 of
+      // the form's and Statistics' Matching files tabs); fifteen come: nine F1 of links into the review page, or out of
+      // it, without the filter (it takes one now), five N1 of links that still say "Check the files" and the N1 of an
+      // organizer's File rules tab there (Round info)
+      (today.findings, today.accepted) must_== ((61, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting

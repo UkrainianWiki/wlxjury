@@ -1130,7 +1130,7 @@ authors.approval.rate = Частка схвалень
 authors.rated.note = Оцінені: файли з принаймні однією оцінкою. ✗: файли з принаймні однією найгіршою оцінкою. Середня: середня оцінка оцінених файлів автора в зірках, як раунд оцінює файл (за критерієм у раунді з критеріями).
 
 # a round's review before distribution (P3: RoundReviewController, roundReviewHead.scala.html)
-round.review = Файли раунду
+round.review = Відповідні файли
 round.review.title = Раунд {0}: його файли (до розподілу)
 round.links.from = Створено з:
 round.links.next = Раунди, створені з нього:
@@ -1236,7 +1236,7 @@ round.juror.add.confirm=Додати: {0}
 round.juror.add.back=Назад до статистики раунду
 round.back.rounds=Назад до раундів
 round.back.info=Назад до інформації про раунд
-round.back.review=Назад до файлів раунду
+round.back.review=Назад до відповідних файлів
 round.back.form=Назад до форми раунду
 round.back.jurors=Назад до «Журі та голосування»
 round.juror.add.queued=Додавання {0} до раунду {1}: у черзі. Поки завдання виконується, про це каже рядок над членами журі; перезавантажте сторінку, щоб побачити, коли воно завершиться.
@@ -1333,6 +1333,7 @@ round.tab.files = Відповідні файли
 round.menu.label = Сторінки раунду
 round.menu.jurors.not.yet = Відкриється, коли файли раунду буде знайдено й перевірено
 round.rules.help = Які файли бере цей раунд
+round.files.help.setup = Перевірте відповідні файли, потім перейдіть до журі
 round.page.title = {0}: раунд {1}
 round.state.frozen.other = Утримується завданням іншого раунду
 round.jurors.section.jurors = Члени журі

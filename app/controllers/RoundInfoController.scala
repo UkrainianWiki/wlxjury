@@ -81,7 +81,7 @@ final case class RoundInfo(
       * 2026-12-02: the page said nothing about how many files the round has).
       */
     files: Map[String, Int] = Map.empty,
-    /** The viewer may open Round files (the review page), linked from the count. */
+    /** The viewer may open Matching files (the review page), linked from the count. */
     filesLink: Boolean = false,
     /** Its files being searched now: the count of before is not shown. */
     searching: Boolean = false

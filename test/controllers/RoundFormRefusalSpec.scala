@@ -535,13 +535,13 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (editPage.select(s"a[href='/admin/rounds/${round.getId}/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (review.select("#round-next-step").attr("data-state") === "ready") and
           (review.select("a#round-review-distribute-link").attr("href") === jurors) and
-          // the form's Cancel and Save back to the review page (D1)
-          (review.select("#round-next-settings").attr("href") must contain(s"id=${round.getId}")) and
-          (review.select("#round-next-settings").attr("href") must endWith("&from=review")) and
-          // round flow plan D4: the form is Edit round N, the review page's step and its button Check the files
-          (review.select("#round-next-settings").text === s"Edit round ${round.number}") and
-          (review.select("#round-next-files").text === "Check the files") and
-          (review.select("#round-review-title").first.ownText === s"Round “${round.description}”: its files (before distribution)") and
+          // the form is the review page's header's File rules tab (design D, step 3), its Cancel and Save back to the
+          // review page (D1); the page's own Edit round N and Check the files went with it
+          (review.select("a[href^='/admin/rounds/edit']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+          (review.select("#round-header-tab-rules").attr("href") must endWith("&from=review")) and
+          (review.select("#round-header-tab-rules").text === "File rules") and
+          (review.select("#round-next-step a:not(#round-review-distribute-link)").size === 0) and
+          (review.select("h1").asScala.map(_.text).toSeq === Seq(s"Round “${round.description}”")) and
           (organizer.select("#round-next-step-text").size === 1) and (organizer.select(".round-next-distribute").size === 0)
       }
     }

@@ -795,8 +795,8 @@ test.describe('the guides\' screenshots', () => {
       { crop: ['h1', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/review`, 'admin-review-head', {
-      // a round being set up: its heading down to its next step's box (Distribute to jurors)
-      crop: ['#round-review-title', '#round-next-step'],
+      // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting)
+      crop: ['#round-header', '#round-next-step'],
       prepare: async (page) => {
         await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
       },

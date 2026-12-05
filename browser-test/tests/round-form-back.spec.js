@@ -47,7 +47,7 @@ for (const [button, landing] of [['Save and find matching files', /^\/admin\/rou
       await page.waitForURL((url) => landing.test(url.pathname));
       // The matching job reloads the review page when it completes. Wait for that reload before
       // navigating back, so it cannot cancel Back's navigation in WebKit.
-      await expect(page.locator('#round-review-title')).toBeVisible();
+      await expect(page.locator('#round-header-name')).toBeVisible();
       await expect(page.locator('.job-status[data-reload-on-done]')).toHaveCount(0, { timeout: 60_000 });
 
       // Back: the saved round's Edit page with its line (in the page as served: the job status script

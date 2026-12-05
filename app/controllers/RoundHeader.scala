@@ -109,15 +109,13 @@ object RoundHeader {
   }
 
   /** A tab's address, with the Rounds page's filter, so that the next tab has it too. The review page takes the
-    * filter without its Status choice: its `status` is the review page's own tab (`in`, `deleted`, ...), and a
+    * filter without its Status choice (RoundOrigin.url): its `status` is the review page's own tab (`in`, `deleted`, ...), and a
     * Rounds page's `status=active` there would be no tab of it (a 404). File rules of those who administer the round,
     * the round form, also names the page `here` it is on (`from`), as the links it replaced did, so that the form's
     * Save and Cancel come back there; on the form itself, none (a page is never its own way back). An organizer's,
     * Round info, takes no origin: the filter, as the link it replaced.
     */
   def url(tab: MenuTab, round: Round, administers: Boolean, filter: RoundsFilter, here: MenuTab): String = tab match {
-    case MenuTab.Files =>
-      filter.withStatus(RoundsFilter.Status.All).addTo(routes.RoundReviewController.review(round.getId).url)
     case MenuTab.Rules if administers && here != MenuTab.Rules =>
       RoundOrigin.link(routes.RoundController.editRound(round.id, round.contestId).url, originOf(here, administers), filter)
     case _ => RoundOrigin.url(originOf(tab, administers), round, filter)

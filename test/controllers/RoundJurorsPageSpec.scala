@@ -131,7 +131,10 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
             Option.when(givenOut && headings != Headings)(s"headings $headings"),
             Option.when(step != (phase == Phase.Ready))(s"the step's form ${if (step) "shown" else "missing"}"),
             Option.when(!d.title.contains("Jurors and voting"))(s"title ${d.title}"),
-            Option.when(!text(d, "round-jurors-title").contains("Jurors and voting"))(s"heading ${text(d, "round-jurors-title")}"),
+            // the round's header (design D, step 3): its h1 the page's one, its own tab current
+            Option.when(d.select("h1").asScala.map(_.id).toSeq != Seq("round-header-name"))(s"h1s ${d.select("h1")}"),
+            Option.when(d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq("round-header-tab-jurors"))(
+              "the current tab"),
             // what it shows before: the files being matched, none matched, a re-apply unfinished, the state of a creation
             Option.when(phase == Phase.Matching && d.getElementById("round-jurors-filling") == null)("no filling line"),
             Option.when(phase == Phase.NoFiles && d.getElementById("round-jurors-no-files") == null)("no no-files line"),
@@ -352,7 +355,10 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         (liveForms(d, "/round/setrounduser") must beEmpty) and
           (text(d, "round-juror-pause-refused") must contain("has a job running")) and
           (d.select("td.juror-voting").size === 2) and
-          (d.getElementById("round-jurors-hold") must not(beNull)) and
+          // the job's hold said once, by the header's state (its words and what happens when the job ends), not by a
+          // line of the page's own that repeated them
+          (d.getElementById("round-jurors-hold") must beNull) and
+          (Option(d.getElementById("round-header-state-after")) must beSome) and
           (liveForms(d, textsPath(round)).map(_.id) === Seq("round-texts-save"))
       }
     }

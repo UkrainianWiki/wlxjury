@@ -14,10 +14,10 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** A round not yet distributed (`distributing`: in review or being set up) has no votes (the maintainer, 2026-12-02):
-  *  - its statistics show one line saying so in place of the jurors' table, with its files' page, Round files, unless
+  *  - its statistics show one line saying so in place of the jurors' table, with its files' page, Matching files, unless
   *    the page's setup line links that page already (round flow plan D2), and no link to a gallery or file list;
-  *  - its gallery, by rate and file list are linked nowhere (the galleries' round menu points to Round files, a
-  *    comments report has no view menu), and a request of one goes to Round files for those who may open it;
+  *  - its gallery, by rate and file list are linked nowhere (the galleries' round menu points to Matching files, a
+  *    comments report has no view menu), and a request of one goes to Matching files for those who may open it;
   *  - who may see what is unchanged: its jurors are refused as before; a distributed round's pages are as before.
   */
 class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
@@ -108,7 +108,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
 
   "the gallery, by rate and file list of a round not yet distributed" should {
 
-    "go to Round files for its admin and organizer, and stay refused to a juror" in {
+    "go to Matching files for its admin and organizer, and stay refused to a juror" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val r = inReview(contest, "Semi").getId
@@ -123,7 +123,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be linked nowhere: the galleries' round menu points to Round files, its comments report has no view menu" in {
+    "be linked nowhere: the galleries' round menu points to Matching files, its comments report has no view menu" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val opened = open(contest)
