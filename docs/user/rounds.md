@@ -184,9 +184,9 @@ To narrow or order a long list, use the menus in the top bar:
   A coloured chip after a round's name names its track. See [Tracks](tracks.md#a-tracks).
 
 Each item shows in grey how many rounds it would list. The choices stay in the page's address, so
-a reload, a link and the round's own pages keep them (**Matching files** keeps all of them but
-**Status** when you open it; its own tabs of files, pager and place menu drop them); on the round's
-info page and statistics they also narrow the row of rounds there.
+a reload, a link and the round's own pages keep them. On **Matching files**, its tabs of files,
+pages, place menu and large view keep them too. On the round's info page and statistics they also
+narrow the row of rounds there.
 **Rounds**, starting or stopping a round in the list, and the round form's
 **Save** and **Cancel** (when the form was opened from the list) return to the same list. On the
 round's other pages, **Back to …**, **Cancel** and a change's message go back to the page that
