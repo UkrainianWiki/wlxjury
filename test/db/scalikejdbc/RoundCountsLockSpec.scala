@@ -33,29 +33,6 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
 
   private val recompute = new RoundCountsRecompute(RoundCountsRecompute.Settings(background = false, window = 2))
 
-  /** As RoundImageLockSpec's: "LOCK WAIT" once a transaction waits for a lock, 20 s at most. */
-  private def lockWait(waiter: Future[_]): String = {
-    val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try {
-      def transactions = {
-        val rs = root.createStatement().executeQuery(
-          "SELECT trx_mysql_thread_id, trx_state, trx_query FROM information_schema.INNODB_TRX")
-        Iterator.continually(rs).takeWhile(_.next()).map(r => s"${r.getLong(1)} ${r.getString(2)} ${r.getString(3)}").toList
-      }
-      val deadline = 20.seconds.fromNow
-      var outcome = Option.empty[String]
-      while (outcome.isEmpty) {
-        val now = transactions
-        if (now.exists(_.contains(" LOCK WAIT "))) outcome = Some("LOCK WAIT")
-        else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
-        else if (deadline.isOverdue()) outcome = Some(s"no lock wait in 20 s: $now")
-        else Thread.sleep(200)
-      }
-      outcome.get
-    } finally root.close()
-  }
-
   private def withPool[A](threads: Int = 2)(body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(threads)
     try body(ExecutionContext.fromExecutor(pool))
@@ -100,7 +77,7 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
       val window = Future(WriteTx.write(implicit s => RoundCounts.fileWindow(r)))
-      (lockWait(window) === "LOCK WAIT") and {
+      (LockWaits.lockWait(window) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(vote, 30.seconds) === 1) and (Await.result(window, 30.seconds).cleared === 1) and
           (RoundCounts.of(r, 1L) === Some(Counts(2, 2, 1, 1, 0))) and (entries(r) must beEmpty) and
@@ -153,7 +130,7 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       held.await(30, TimeUnit.SECONDS) must beTrue
       // the gallery's vote (rateIfOpen): the round shared with the window, the vote's own row, then the entry
       val vote = Future(VoteJdbc.rateIfOpen(1L, j1.getId, r, -1, PageRates))
-      (lockWait(vote) === "LOCK WAIT") and {
+      (LockWaits.lockWait(vote) === "LOCK WAIT") and {
         go.countDown()
         val w = Await.result(window, 30.seconds)
         (Await.result(vote, 30.seconds) === Right(1)) and (w.cleared === 1) and

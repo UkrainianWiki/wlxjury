@@ -118,8 +118,12 @@ spec's raw `INSERT INTO vote` adds its `round_image` row too, or calls `RoundIma
 **3.1 Lock specs wait on `INNODB_TRX`, never on sleeps.** Hold the lock in one transaction, start
 the other on a thread, poll `information_schema.INNODB_TRX` until it shows `LOCK WAIT`, assert
 nothing changed, release, assert the outcome; then check that the spec fails without the lock.
-The first read waits 200 ms too (the view's cache keeps a read's rows for 100 ms), and a spec whose point is the order
-of two waits waits for each request itself (`LockWaits.rowLockWaits`). Details: db §7.6. *Examples:* `CriteriaRateSpec`, `RoundImageLockSpec`, `WritePathLockSpec`.
+Every lock spec waits through `LockWaits` (`test/db/scalikejdbc/`), never a copy of its own: its
+first read waits 200 ms too (the view's cache keeps a read's rows for 100 ms), and where the
+example knows the row its waiter must wait for, it waits for that request itself
+(`LockWaits.rowLockWaits`: the row's primary-key record lock, by mode), which no other
+transaction's wait satisfies. Details: db §7.6. *Examples:* `CriteriaRateSpec`,
+`RoundImageLockSpec`, `WritePathLockSpec`.
 *Why:* a sleep is either too short on a slow runner or wastes time on a fast one, and proves
 nothing about blocking.
 

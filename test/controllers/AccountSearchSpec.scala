@@ -1,8 +1,8 @@
 package controllers
 
 import controllers.CsrfTestApp.{token => csrfToken, withCsrfApp}
-import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, PlayTestDb, SharedTestDb, User, UserContest,
-  UserContestJdbc}
+import db.scalikejdbc.{AccountChangeJdbc, AccountTokenJdbc, ContestJuryJdbc, LockWaits, PlayTestDb, SharedTestDb, User,
+  UserContest, UserContestJdbc}
 import org.apache.pekko.stream.Materializer
 import play.api.Application
 import play.api.libs.json.{JsArray, JsValue}
@@ -649,7 +649,7 @@ class AccountSearchSpec extends PlaySpecification with PlayTestDb with AccountTe
         locked.await()
         // the lookup before the lock sees the account (the delete isn't committed), then waits
         val adding = Future(userService(new RecordingMail).addAccountToContest(admin, target.getId, contest, "jury").added)
-        try lockWait(adding) === "LOCK WAIT"
+        try LockWaits.rowLockWaits("users", target.getId, Seq("X"), adding) === "LOCK WAIT"
         finally release.countDown()
         Await.result(holder, 20.seconds)
         Await.ready(adding, 20.seconds).value.get must beLike {
@@ -659,31 +659,5 @@ class AccountSearchSpec extends PlaySpecification with PlayTestDb with AccountTe
         AccountChangeJdbc.findByUser(target.getId, None, 10) must beEmpty
       }
     }
-  }
-
-  /** Waits, 20 seconds at most, until a transaction waits for a lock: "LOCK WAIT", or what happened
-    * instead (as `CriteriaRateSpec`'s: INNODB_TRX read as the container's root).
-    */
-  private def lockWait(waiter: Future[_]): String = {
-    val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try {
-      def transactions = {
-        val rs = root.createStatement().executeQuery(
-          "SELECT trx_mysql_thread_id, trx_state, trx_query FROM information_schema.INNODB_TRX")
-        Iterator.continually(rs).takeWhile(_.next())
-          .map(r => s"${r.getLong(1)} ${r.getString(2)} ${r.getString(3)}").toList
-      }
-      val deadline = 20.seconds.fromNow
-      var outcome = Option.empty[String]
-      while (outcome.isEmpty) {
-        val now = transactions
-        if (now.exists(_.contains(" LOCK WAIT "))) outcome = Some("LOCK WAIT")
-        else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
-        else if (deadline.isOverdue()) outcome = Some(s"no lock wait in 20 s: $now")
-        else Thread.sleep(200) // INNODB_TRX's cache is refreshed only if unread for 100 ms
-      }
-      outcome.get
-    } finally root.close()
   }
 }
