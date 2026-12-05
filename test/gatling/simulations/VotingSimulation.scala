@@ -16,10 +16,13 @@ class VotingSimulation extends Simulation {
       Map("userId" -> id.toString, "email" -> email, "password" -> pass)
   }
 
-  // A vote on one of the juror's own images, in one of the juror's rounds
+  /** Each round's rating (its rates id), which a gallery page sends with its votes (tile-votes.js: `rates`). */
+  private val ratesOf: Map[Long, Int] = GatlingTestFixture.managedRounds.map(r => r._1 -> r._4).toMap
+
+  // A vote on one of the juror's own images, in one of the juror's rounds, naming the rating its page shows
   private val nextVote = exec { session =>
     val (pageId, roundId, rate) = GatlingTestFixture.nextVote(session("userId").as[String].toLong)
-    session.set("pageId", pageId).set("roundId", roundId).set("rate", rate)
+    session.set("pageId", pageId).set("roundId", roundId).set("rate", rate).set("rates", ratesOf(roundId))
   }
 
   private val scn = scenario("Voting")
@@ -33,7 +36,7 @@ class VotingSimulation extends Simulation {
     .repeat(15) {
       exec(nextVote)
         .exec(http("cast vote")
-          .post("/rate/round/#{roundId}/pageid/#{pageId}/select/#{rate}")
+          .post("/rate/round/#{roundId}/pageid/#{pageId}/select/#{rate}?rates=#{rates}")
           .check(status.is(200), bodyString.is("success")))
     }
 
