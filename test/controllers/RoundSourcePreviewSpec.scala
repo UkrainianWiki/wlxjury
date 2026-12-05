@@ -463,6 +463,20 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "refuse a POST without the source choice (an older page or a hand-made request), nothing queued" in {
+      testDbApp { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        val jobs = jobCount
+        val required = app.injector.instanceOf[play.api.i18n.MessagesApi]
+          .preferred(Seq(play.api.i18n.Lang("en")))("round.source.mode.required")
+        val body = narrowed.filterNot(p => p._1 == "sourceMode" || p._1 == "sourceControlsShown")
+        val result = post(app, Some("admin@example.com"), submit(r), body: _*)
+        (status(result) === BAD_REQUEST) and (contentAsString(result) must contain(required)) and
+          (previews(r) must beEmpty) and (jobCount === jobs) and (Round.findById(r).flatMap(_.minMpx) must beNone)
+      }
+    }
+
     "refuse while the round has a distribution job queued" in {
       testDbApp { app =>
         val (open, _, _) = setUp()
