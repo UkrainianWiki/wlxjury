@@ -377,7 +377,9 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
         val round = running(a, jurors)
         val juror = jurors.head
         val view = page(app, juror.email, a.getId, s"/large/round/${round.getId}/user/${juror.getId}/pageid/1")
-        val vote = status(post(app, juror.email, a.getId, s"/large/round/${round.getId}/pageid/1/select/7?criteria=1"))
+        // the vote form, its field naming the page's rating, the round's (every vote names it)
+        val vote = status(post(app, juror.email, a.getId, s"/large/round/${round.getId}/pageid/1/select/7?criteria=1",
+          LargeViewController.RatesField -> round.rates.id.toString))
         val stored = VoteJdbc.findBy(1L, juror.getId, round.getId).map(v => CriteriaRate.getRates(v.getId).map(_.rate))
         (view.select(".large-side .wlx-criterion-name").asScala.map(_.text).toSeq ===
           Seq("Scientific value", "Aesthetics")) and
@@ -390,7 +392,7 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
         val (a, jurors) = fixture()
         val round = running(a, jurors)
         val juror = jurors.head
-        val vote = status(route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/2/select/8?criteria=4")
+        val vote = status(route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/2/select/8?criteria=4&rates=${round.rates.id}")
           .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> a.getId.toString)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get)
         val rates = VoteJdbc.findBy(2L, juror.getId, round.getId).map(v => CriteriaRate.getRates(v.getId).map(_.rate))

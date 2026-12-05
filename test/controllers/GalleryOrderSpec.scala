@@ -318,9 +318,11 @@ class GalleryOrderSpec extends PlaySpecification with PlayTestDb {
 
   "a juror's vote in the large view [J-20]" should {
 
+    // the vote form, its field naming the page's rating, the round's (every vote names it)
     def vote(f: Fixture, pageId: Long, rate: Int, query: String)(implicit app: Application): Future[Result] =
       route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/$pageId/select/$rate$query")
-        .withSession(Secured.UserName -> f.juror.email).withCSRFToken).get
+        .withSession(Secured.UserName -> f.juror.email)
+        .withFormUrlEncodedBody(LargeViewController.RatesField -> f.round.rates.id.toString).withCSRFToken).get
 
     "say nothing in file order, where it moves nothing" in {
       testDbApp { implicit app =>

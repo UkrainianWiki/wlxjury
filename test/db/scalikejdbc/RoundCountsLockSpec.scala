@@ -23,6 +23,9 @@ import scala.util.Random
   */
 class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
 
+  /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
+  private val PageRates = Round.binaryRound.id
+
   sequential
 
   override def beforeAll(): Unit = SharedTestDb.init()
@@ -89,7 +92,7 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       // juror 1's vote as the gallery's (VoteJdbc.rateIfOpen: the round shared first, the airtight pause), its file's
       // entry (there already) locked exclusively by the upsert, not committed
       val vote = Future(DB.localTx { implicit s =>
-        Round.voteGate(r, Round.PageRating.Unknown) must_=== Round.VoteGate.Open
+        Round.voteGate(r, PageRates) must_=== Round.VoteGate.Open
         val n = VoteJdbc.rate(1L, j1.getId, r, 1)
         held.countDown()
         go.await(30, TimeUnit.SECONDS)
@@ -114,7 +117,7 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
         val go = new CountDownLatch(1)
         // a vote as the gallery's: the round shared first (the airtight pause), then the vote, not committed
         val vote = Future(DB.localTx { implicit s =>
-          Round.voteGate(r, Round.PageRating.Unknown) must_=== Round.VoteGate.Open
+          Round.voteGate(r, PageRates) must_=== Round.VoteGate.Open
           val n = VoteJdbc.rate(2L, j1.getId, r, 1)
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
@@ -149,7 +152,7 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
       // the gallery's vote (rateIfOpen): the round shared with the window, the vote's own row, then the entry
-      val vote = Future(VoteJdbc.rateIfOpen(1L, j1.getId, r, -1, Round.PageRating.Unknown))
+      val vote = Future(VoteJdbc.rateIfOpen(1L, j1.getId, r, -1, PageRates))
       (lockWait(vote) === "LOCK WAIT") and {
         go.countDown()
         val w = Await.result(window, 30.seconds)
@@ -296,8 +299,8 @@ class RoundCountsLockSpec extends Specification with TestDb with BeforeAll with 
               try {
                 val t0 = System.nanoTime()
                 val written =
-                  if (rnd.nextBoolean()) VoteJdbc.rateIfOpen(1L, j.getId, binary, rnd.nextInt(3) - 1, Round.PageRating.Unknown).isRight
-                  else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2), rnd.nextInt(11), Round.PageRating.Unknown).isRight
+                  if (rnd.nextBoolean()) VoteJdbc.rateIfOpen(1L, j.getId, binary, rnd.nextInt(3) - 1, PageRates).isRight
+                  else CriteriaRate.rateCriterionIfOpen(criteriaRound, criteriaVote, 1L + rnd.nextInt(2), rnd.nextInt(11), Round.ratesById(10).id).isRight
                 val ms = (System.nanoTime() - t0) / 1000000L
                 slowest.accumulateAndGet(ms, (a: Long, b: Long) => math.max(a, b))
                 if (written) votesCast.incrementAndGet() else failures.add("refused by the gate")

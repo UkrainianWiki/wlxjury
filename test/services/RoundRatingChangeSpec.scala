@@ -67,8 +67,8 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
   private def save(c: PhaseContest, r: Round, change: RatingChange): RatingSaved =
     RoundService.saveRating(r.getId, c.admin.id, change)
 
-  /** The rating a vote's page showed: the round's `rates` when it was rendered. */
-  private def shown(rates: Rates): Round.PageRating = Round.PageRating.Shown(rates.id)
+  /** The rating a vote's page showed: the round's rates id when it was rendered. */
+  private def shown(rates: Rates): Int = rates.id
 
   private def refusedFor(key: String, args: String*): RatingSaved =
     RatingSaved.Refused(RoundController.RatesLockedKey, key +: args)
@@ -366,20 +366,6 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         (marks === Seq(3))
     }
 
-    "take a vote that names no rating (a page from before the release) before a change, and refuse it after" in {
-      val c     = phaseContest()
-      val round = roundIn(c, Phase.Open)
-      val row   = votes(round).head
-      val before = VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, Round.PageRating.Unknown)
-      val storedBefore = rateOf(row)
-      // cleared again: no cast vote, so the rating may change
-      VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 0, Round.PageRating.Unknown) === Right(1)
-      save(c, round, RatingChange(rates = Some(Rated5))) === RatingSaved.Saved(true)
-      (before === Right(1)) and (storedBefore === Some(1)) and
-        (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, Round.PageRating.Unknown) === Left(Round.VoteGate.RatingChanged)) and
-        (rateOf(row) === Some(0))
-    }
-
     "find a round's latest rating change, from and to; none for a round never changed, another round, or a change of its score rule only" in {
       val c     = phaseContest()
       val round = roundIn(c, Phase.Open)
@@ -393,7 +379,7 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
           beSome(beBetween(System.currentTimeMillis() - 60000L, System.currentTimeMillis() + 60000L)))
     }
 
-    s"not find a change older than the contest's ${RoundRatingChanges.RecentEntries} newest entries: a page of the old rating that names none then has its vote stored (the read's bound)" in {
+    s"not find a change older than the contest's ${RoundRatingChanges.RecentEntries} newest entries (the notice's bound); a vote is compared with the round's own rating whatever the bound" in {
       val c     = phaseContest()
       val round = roundIn(c, Phase.Open)
       val row   = votes(round).head
@@ -405,12 +391,10 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
           ContestChangeJdbc.create(Some(c.id), None, c.admin.getId, ContestChangeJdbc.Identity))
       }
       (found === Some(Some(Round.binaryRound) -> Some(Rated5))) and (latestChange(round) === None) and
-        // the yes/no page's "yes", stored as one star of five: the limit of the bounded read
-        (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, Round.PageRating.Unknown) === Right(1)) and
-        (rateOf(row) === Some(1)) and
-        // a page that names its rating is refused whatever the bound
-        (VoteJdbc.rateIfOpen(votes(round)(1).pageId, votes(round)(1).juryId, round.getId, 1, shown(Round.binaryRound)) ===
-          Left(Round.VoteGate.RatingChanged))
+        // every vote names its page's rating (a request without it is refused by its controller): the yes/no page's
+        // "yes" is refused, never stored as one star of five
+        (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, shown(Round.binaryRound)) ===
+          Left(Round.VoteGate.RatingChanged)) and (rateOf(row) === Some(0))
     }
   }
 }

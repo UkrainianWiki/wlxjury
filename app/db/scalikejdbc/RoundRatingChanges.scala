@@ -5,9 +5,10 @@ import scalikejdbc._
 import java.time.Instant
 
 /** A round's latest change of its rating after it was given out (docs/plans/2026-12-04-jurors-and-voting.md, task
-  * 8b): what a vote that names no rating is checked against ([[Round.voteGate]]), and what the jurors' notice says on
-  * the round's galleries. Nothing else may know how the change is found: its two callers take [[latest]]'s answer only,
-  * so that its body can change (a column on the round in place of the change log, say) without them.
+  * 8b): what the jurors' notice says on the round's galleries (`GalleryController.galleryOf`), its one caller. The vote
+  * path never reads it: every vote names its page's rating, compared under the vote's gate ([[Round.voteGate]]), and a
+  * request that names none is refused (the maintainer's decision of 2026-12-05). Nothing else may know how the change
+  * is found: the caller takes [[latest]]'s answer only.
   */
 object RoundRatingChanges {
 
@@ -21,18 +22,18 @@ object RoundRatingChanges {
     */
   val RecentEntries = 200
 
-  /** The latest rating change of the round `roundId` of contest `contestId` (the round's id and its contest's, which
-    * the vote's gate reads in its own statement: no read of the round here): the change-log entry that "Jurors and voting"'s Rating section writes for a
-    * round given out (`RoundService.saveRating`: kind `round_changed`, path [[RoundChanges.Path.Rating]], with
+  /** The latest rating change of the round `roundId` of contest `contestId` (from the round the page has: no read of
+    * the round here): the change-log entry that "Jurors and voting"'s Rating section writes for a round given out
+    * (`RoundService.saveRating`: kind `round_changed`, path [[RoundChanges.Path.Rating]], with
     * `changed.rates`); only a round given out has that section, so such an entry is a change made after the round was
     * given out. A change of the score rule, worst mark or criteria alone has no `changed.rates` and is none.
     *
     * '''Its limit:''' one read of the contest's [[RecentEntries]] newest entries, backwards on
     * `contest_change_contest_idx (contest_id, id)` (V109), whatever their kind; the entry's kind, round and path are in
     * its row and its JSON, which no index has, so nothing tighter to the round is possible without a schema change. A
-    * change older than those entries is not found: a vote that names no rating (a page opened before the pages sent
-    * it) is then stored as before the guard, and a juror with no cast vote gets no notice. A vote that names its rating
-    * is compared with the round's own `rates` and never reads this.
+    * change older than those entries is not found: a juror with no cast vote then gets no notice (the maintainer's
+    * decision of 2026-12-05: no column on the round; the limit concerns the notice only). A vote never reads this: it
+    * is compared with the round's own `rates`.
     */
   def latest(roundId: Long, contestId: Long)(implicit session: DBSession): Option[Change] =
     sql"""SELECT UNIX_TIMESTAMP(recent.created_at), JSON_UNQUOTE(JSON_EXTRACT(recent.detail, '$$.changed.rates.from')),

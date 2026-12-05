@@ -224,10 +224,11 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * share-locked ([[Round.voteGate]], the airtight pause): written only while the round is open to its jurors as
     * committed now, so that a job's freeze waits for it and it never lands in a frozen round. Left: not written,
     * the round paused or closed. Lock order: `round` (shared) → `vote` → `round_user`, `round_criterion` (shared)
-    * → `round_image_dirty` (db practices §7.1). Retried on a deadlock ([[WriteTx]]). `shown`: the rating the vote's
-    * page showed, checked by the gate under its lock (not written if it differs: [[Round.VoteGate.RatingChanged]]).
+    * → `round_image_dirty` (db practices §7.1). Retried on a deadlock ([[WriteTx]]). `shown`: the rates id the vote's
+    * page showed, always named (a request without it is refused before: the maintainer's decision of 2026-12-05),
+    * checked by the gate under its lock (not written if it differs: [[Round.VoteGate.RatingChanged]]).
     */
-  def rateIfOpen(pageId: Long, juryId: Long, roundId: Long, rate: Int, shown: Round.PageRating): Either[Round.VoteGate, Int] =
+  def rateIfOpen(pageId: Long, juryId: Long, roundId: Long, rate: Int, shown: Int): Either[Round.VoteGate, Int] =
     WriteTx.write { tx =>
       Round.voteGate(roundId, shown)(tx) match {
         case Round.VoteGate.Open => Right(rateFound(pageId, juryId, roundId, rate)(tx))

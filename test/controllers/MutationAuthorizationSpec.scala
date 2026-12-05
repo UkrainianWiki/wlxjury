@@ -64,6 +64,13 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
       .withSession(Secured.UserName -> email)
       .withCSRFToken
 
+  /** The large view's vote form as its page posts it: the field naming the page's rating (`rates`, the round's rates
+    * id), which every vote names (a form without it is refused before the gate), sent with the request's body
+    * ([[Helpers.call]]: an action applied to a request header alone gets an empty body).
+    */
+  private def voteForm[A](request: play.api.mvc.Request[A], round: Round) =
+    request.withBody(play.api.mvc.AnyContentAsFormUrlEncoded(Map(LargeViewController.RatesField -> Seq(round.rates.id.toString))))
+
   /** `f`'s result and the denials ([[Secured.logDenial]]) logged on security.authz meanwhile. */
   private def withAuthzLog[T](f: => T): (T, Seq[String]) = {
     val logger = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
@@ -96,7 +103,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         imageDao.batchInsert(Seq(image(1001L, "PL-1001")))
 
         val result = galleryController(app)
-          .selectWS(foreignRound.getId, 1001L, select = 1)
+          .selectWS(foreignRound.getId, 1001L, select = 1, rates = Some(foreignRound.rates.id))
           .apply(sessionRequest(POST, s"/rate/round/${foreignRound.getId}/pageid/1001/select/1?rate=0", juror.email))
           .run()
 
@@ -117,7 +124,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         def vote(round: Round) = {
           VoteJdbc.create(1004L, 0, juror.getId, round.getId)
           val result = galleryController(app)
-            .selectWS(round.getId, 1004L, select = 1)
+            .selectWS(round.getId, 1004L, select = 1, rates = Some(round.rates.id))
             .apply(sessionRequest(POST, s"/rate/round/${round.getId}/pageid/1004/select/1?rate=0", juror.email))
             .run()
           (status(result), VoteJdbc.findBy(1004L, juror.getId, round.getId).map(_.rate))
@@ -163,15 +170,15 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
 
     def gallery(app: Application, round: Round, juror: User, rate: Int, file: Long = pageId) = {
       implicit val materializer: Materializer = app.materializer
-      galleryController(app).selectWS(round.getId, file, rate)
+      galleryController(app).selectWS(round.getId, file, rate, rates = Some(round.rates.id))
         .apply(sessionRequest(POST, s"/rate/round/${round.getId}/pageid/$file/select/$rate", juror.email)).run()
     }
 
     def large(app: Application, round: Round, juror: User, rate: Int, file: Long = pageId,
         criteria: Option[Long] = None) = {
       implicit val materializer: Materializer = app.materializer
-      largeViewController.rateByPageId(round.getId, file, rate, criteria = criteria)
-        .apply(sessionRequest(POST, s"/large/round/${round.getId}/pageid/$file/select/$rate", juror.email)).run()
+      Helpers.call(largeViewController.rateByPageId(round.getId, file, rate, criteria = criteria),
+        voteForm(sessionRequest(POST, s"/large/round/${round.getId}/pageid/$file/select/$rate", juror.email), round))
     }
 
     /** The gallery's answer to `rate` and the stored rate then; the same for the large view;
@@ -318,8 +325,8 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         status(large(app, round, outsider, 1, criteria = Some(1L))) === FORBIDDEN
         // signed out: to the login page
         implicit val materializer: Materializer = app.materializer
-        val signedOut = largeViewController.rateByPageId(round.getId, pageId, 1, criteria = Some(1L))
-          .apply(FakeRequest(POST, s"/large/round/${round.getId}/pageid/$pageId/select/1?criteria=1").withCSRFToken).run()
+        val signedOut = Helpers.call(largeViewController.rateByPageId(round.getId, pageId, 1, criteria = Some(1L)),
+          voteForm(FakeRequest(POST, s"/large/round/${round.getId}/pageid/$pageId/select/1?criteria=1").withCSRFToken, round))
         status(signedOut) === SEE_OTHER
         redirectLocation(signedOut) must beSome.which(_.startsWith(routes.LoginController.login(None).url))
 
@@ -362,9 +369,9 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         contentAsString(inLarge) must not(contain("error.not.found"))
         status(large(app, binary, juror, -1)) === FORBIDDEN
         // its keys post the same form, by the region's path too (list.voteUrl)
-        status(largeViewController.rateByPageId(rated.getId, pageId, 4, region = "all")
-          .apply(sessionRequest(POST, s"/large/round/${rated.getId}/region/all/pageid/$pageId/select/4", juror.email))
-          .run()) === FORBIDDEN
+        status(Helpers.call(largeViewController.rateByPageId(rated.getId, pageId, 4, region = "all"),
+          voteForm(sessionRequest(POST, s"/large/round/${rated.getId}/region/all/pageid/$pageId/select/4", juror.email), rated))) ===
+          FORBIDDEN
         // a criterion's rate
         status(large(app, criteria, juror, 9, criteria = Some(1L))) === FORBIDDEN
 
@@ -430,10 +437,10 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
             val session = Seq(Secured.UserName -> user.email) ++ contest.map(Secured.CurrentContestId -> _.toString)
             FakeRequest(POST, url).withSession(session: _*).withCSRFToken
           }
-          val inGallery = status(galleryController(app).selectWS(round.getId, pageId, rate)
+          val inGallery = status(galleryController(app).selectWS(round.getId, pageId, rate, rates = Some(round.rates.id))
             .apply(request(s"/rate/round/${round.getId}/pageid/$pageId/select/$rate")).run())
-          val inLarge = status(largeViewController.rateByPageId(round.getId, pageId, rate)
-            .apply(request(s"/large/round/${round.getId}/pageid/$pageId/select/$rate")).run())
+          val inLarge = status(Helpers.call(largeViewController.rateByPageId(round.getId, pageId, rate),
+            voteForm(request(s"/large/round/${round.getId}/pageid/$pageId/select/$rate"), round)))
           (inGallery, inLarge)
         }
         /** A user with a vote row of the file in A's round, as its round juror. */
@@ -1254,10 +1261,8 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         )
         imageDao.batchInsert(Seq(image(1002L, "PL-1002")))
 
-        val result = largeViewController
-          .rateByPageId(foreignRound.getId, 1002L, select = 5)
-          .apply(sessionRequest(POST, s"/large/round/${foreignRound.getId}/pageid/1002/select/5?rate=0", juror.email))
-          .run()
+        val result = Helpers.call(largeViewController.rateByPageId(foreignRound.getId, 1002L, select = 5),
+          voteForm(sessionRequest(POST, s"/large/round/${foreignRound.getId}/pageid/1002/select/5?rate=0", juror.email), foreignRound))
 
         expectUnauthorized(result)
         VoteJdbc.findAll() must beEmpty

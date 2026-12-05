@@ -308,7 +308,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         pause(round, users("newjuror"))
         val gallery = get(app, Some("juror@example.com"), s"/gallery/round/$r/user/${juror.getId}/page/1")
         val large = get(app, Some("juror@example.com"), s"/large/round/$r/user/${juror.getId}/pageid/1")
-        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1")
+        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}")
           .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
         val largeJson = route(app, FakeRequest(GET, s"/large/round/$r/user/${juror.getId}/pageid/1")
@@ -330,7 +330,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         RoundUser.setActive(r, users("juror2").getId, active = false)
         pause(round, users("newjuror"))
-        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1")
+        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}")
           .withSession(Secured.UserName -> "juror2@example.com", Secured.CurrentContestId -> contestId.toString)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
         val gallery = get(app, Some("juror2@example.com"), s"/gallery/round/$r/user/${users("juror2").getId}/page/1")
@@ -579,7 +579,7 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val juror = users("juror")
         Round.setActive(r, active = false)
         pause(round, users("newjuror"))
-        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1")
+        val vote = route(app, FakeRequest(POST, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}")
           .withSession(Secured.UserName -> "juror@example.com", Secured.CurrentContestId -> contestId.toString)
           .withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
         val largeJson = route(app, FakeRequest(GET, s"/large/round/$r/user/${juror.getId}/pageid/1")

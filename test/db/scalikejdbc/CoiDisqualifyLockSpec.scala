@@ -19,6 +19,9 @@ import scala.concurrent.{Await, ExecutionContext, Future}
   */
 class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll with BeforeEach {
 
+  /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
+  private val PageRates = Round.binaryRound.id
+
   sequential
 
   override def beforeAll(): Unit = SharedTestDb.init()
@@ -115,7 +118,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         // the round is closed (a disqualify moves rows only then): the gallery's vote (VoteJdbc.rateIfOpen) is refused
         // by its gate, so in production no vote is in flight here; the data-level race below, with the ungated
         // writer in its transaction (the vote row by its primary key, then the rate), stays as robustness
-        val gated = VoteJdbc.rateIfOpen(1L, juror.getId, round, 5, Round.PageRating.Unknown)
+        val gated = VoteJdbc.rateIfOpen(1L, juror.getId, round, 5, PageRates)
         val vote = Future(DB.localTx { implicit s =>
           val rated = VoteJdbc.rate(1L, juror.getId, round, 5)
           held.countDown()
@@ -147,7 +150,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
       val (round, juror, admin) = setUp()
       RoundConflicts.disqualify(round, admin, key(round))
       // the gallery's vote, refused in the closed round by its gate; the ungated writer finds nothing to change
-      (VoteJdbc.rateIfOpen(1L, juror.getId, round, 5, Round.PageRating.Unknown) === Left(Round.VoteGate.Closed)) and
+      (VoteJdbc.rateIfOpen(1L, juror.getId, round, 5, PageRates) === Left(Round.VoteGate.Closed)) and
         (VoteJdbc.rate(1L, juror.getId, round, 5) === 0) and (asideRate(round, 1L) === Some(0)) and
         (RoundImageInvariants.violations(round) must beEmpty)
     }

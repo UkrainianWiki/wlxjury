@@ -18,8 +18,9 @@ import scala.concurrent.Future
 /** A vote from a page that shows a round's old rating is refused, and jurors are told that the rating changed
   * (docs/plans/2026-12-04-jurors-and-voting.md, task 8b; Review Focus 6). Each vote request names the rating its page
   * showed (the round's rates id): the gallery's tile votes as the query's `rates`, the large view's vote form as its
-  * field `rates`. A different one is refused under the vote's gate, nothing stored; a request that names none is taken
-  * unless the round's rating changed. A juror of the round with no cast vote in it sees, on the round's galleries,
+  * field `rates`. A different one is refused under the vote's gate, nothing stored; a request that names none (a page
+  * opened before the release) is always refused before the gate, nothing stored (the maintainer's decision of
+  * 2026-12-05). A juror of the round with no cast vote in it sees, on the round's galleries,
   * what changed and when, until their first vote; never an organizer or admin viewing a juror's files; never on the
   * large view (the voting loop: no read added there).
   */
@@ -123,6 +124,7 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    // An old page's request (the maintainer's decision of 2026-12-05: a vote that names no rating is always refused).
     // Only a page opened before the release names no rating, and it runs that release's vote-errors.js
     // (git show 5a2ce77f:public/javascripts/vote-errors.js), which maps every 409 but round_paused to "closed":
     //     if (status === 409 && error === "round_paused") return texts.paused;
@@ -130,19 +132,57 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
     //     if (status === 400 && error === "invalid_rate") return texts.invalidRate;
     // texts.invalidRate is vote.error.invalid.rate, rendered into that page: "This round doesn't take that rate.
     // Reload the page and vote again." So the refusal of such a request is 400 invalid_rate, never 409.
-    "take a request that names no rating before a change, and refuse it after with 400 invalid_rate (the old page's reload text)" in {
+    "refuse a request that names no rating with 400 invalid_rate (the old page's reload text), storing nothing, on a round never changed and on one changed" in {
+      testDbApp { app =>
+        val c       = phaseContest()
+        val juror   = c.jurors.head
+        val never   = roundIn(c, Phase.Open)
+        val changed = change(c, roundIn(c, Phase.Open), Rated5)
+        val p = rows(never, juror).head
+        val q = rows(changed, juror).head
+        val unchanged = tileVote(app, c, juror, never, p.pageId, 1, None)
+        val after     = tileVote(app, c, juror, changed, q.pageId, 1, None)
+        (status(unchanged) === BAD_REQUEST) and (error(unchanged) === "invalid_rate") and (rateOf(never, juror, p.pageId) === Some(0)) and
+          (status(after) === BAD_REQUEST) and (error(after) === "invalid_rate") and (rateOf(changed, juror, q.pageId) === Some(0)) and
+          // the same page's vote with its rating is stored
+          (status(tileVote(app, c, juror, never, p.pageId, 1, Some("1"))) === OK) and (rateOf(never, juror, p.pageId) === Some(1))
+      }
+    }
+
+    "refuse a clear that names no rating the same way, leaving the vote" in {
       testDbApp { app =>
         val c     = phaseContest()
         val juror = c.jurors.head
         val round = roundIn(c, Phase.Open)
         val p     = rows(round, juror).head
-        val before = status(tileVote(app, c, juror, round, p.pageId, 1, None))
-        val storedBefore = rateOf(round, juror, p.pageId)
-        status(tileVote(app, c, juror, round, p.pageId, 0, None)) must_=== OK // no cast vote: the rating may change
-        change(c, round, Rated5)
-        val after = tileVote(app, c, juror, round, p.pageId, 1, None)
-        (before === OK) and (storedBefore === Some(1)) and (status(after) === BAD_REQUEST) and
-          (error(after) === "invalid_rate") and (rateOf(round, juror, p.pageId) === Some(0))
+        status(tileVote(app, c, juror, round, p.pageId, 1, Some("1"))) must_=== OK
+        val cleared = tileVote(app, c, juror, round, p.pageId, 0, None)
+        (status(cleared) === BAD_REQUEST) and (error(cleared) === "invalid_rate") and (rateOf(round, juror, p.pageId) === Some(1))
+      }
+    }
+
+    "refuse a criterion's mark that names no rating with 400 invalid_rate, storing nothing" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = ratedAs(roundIn(c, Phase.Open), Rated10, criteria(2))
+        val p     = rows(round, juror).head
+        val criterion = criteria(2).head
+        def marks = org.intracer.wmua.CriteriaRate.getRates(p.getId).map(_.rate)
+        val old = tileVote(app, c, juror, round, p.pageId, 7, None, Some(criterion))
+        (status(old) === BAD_REQUEST) and (error(old) === "invalid_rate") and (marks must beEmpty) and
+          (status(tileVote(app, c, juror, round, p.pageId, 7, Some("10"), Some(criterion))) === OK) and (marks === Seq(7))
+      }
+    }
+
+    "answer a request that names no rating as today when the round is closed (the round's checks first)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.Stopped)
+        val p     = rows(round, juror).head
+        val closed = tileVote(app, c, juror, round, p.pageId, 1, None)
+        (status(closed) === CONFLICT) and (error(closed) === "round_closed") and (rateOf(round, juror, p.pageId) === Some(0))
       }
     }
 
@@ -251,19 +291,69 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "take a form without the field (a page from before the release) before a change, and refuse it after" in {
+    // A form without the field: a page opened before the release (the maintainer's decision of 2026-12-05: always
+    // refused). The same file's large view again, rendered by this build (its form has the field), saying that the page
+    // was out of date; never that the rating changed, which it may not have
+    "show the same file again saying the page was out of date, storing nothing, for a form without the field, on a round never changed and on one changed" in {
+      testDbApp { app =>
+        val c       = phaseContest()
+        val juror   = c.jurors.head
+        val never   = roundIn(c, Phase.Open)
+        val changed = change(c, roundIn(c, Phase.Open), Rated5)
+        val p = rows(never, juror).head
+        val q = rows(changed, juror).head
+        def outdated(result: Future[Result], pageId: Long) =
+          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(contain(s"/pageid/$pageId"))) and
+            (flash(result).get(LargeViewController.VoteOutdated) must beSome) and
+            (flash(result).get(LargeViewController.VoteRatingChanged) must beNone)
+        outdated(largeVote(app, c, juror, never, p.pageId, 1, None), p.pageId) and (rateOf(never, juror, p.pageId) === Some(0)) and
+          outdated(largeVote(app, c, juror, changed, q.pageId, 1, None), q.pageId) and (rateOf(changed, juror, q.pageId) === Some(0)) and
+          // a clear and a criterion's mark the same way
+          outdated(largeVote(app, c, juror, never, p.pageId, 0, None), p.pageId) and {
+            val criteriaRound = ratedAs(roundIn(c, Phase.Open), Rated10, criteria(2))
+            val r = rows(criteriaRound, juror).head
+            outdated(largeVote(app, c, juror, criteriaRound, r.pageId, 7, None, Some(criteria(2).head)), r.pageId) and
+              (org.intracer.wmua.CriteriaRate.getRates(r.getId) must beEmpty)
+          } and {
+            // the page reloaded: its form names the rating, and the vote is stored
+            status(largeVote(app, c, juror, never, p.pageId, 1, Some("1")))
+            rateOf(never, juror, p.pageId) === Some(1)
+          }
+      }
+    }
+
+    "say on the file shown again that the page was out of date, as a status region; on a comments-only round, that it takes no votes" in {
       testDbApp { app =>
         val c     = phaseContest()
         val juror = c.jurors.head
         val round = roundIn(c, Phase.Open)
+        val other = change(c, roundIn(c, Phase.Open), Round.commentsOnlyRound)
+        def note(r: Round) = {
+          val path   = s"/large/round/${r.getId}/user/${juror.getId}/pageid/${rows(r, juror).head.pageId}"
+          val result = route(app, signed(FakeRequest(GET, path), juror, c).withFlash(LargeViewController.VoteOutdated -> "1")
+            .withCSRFToken).get
+          status(result) must_=== OK
+          val page = Jsoup.parse(contentAsString(result))
+          (Option(page.getElementById("vote-outdated")), Option(page.getElementById("vote-rating-changed")))
+        }
+        val (shown, notChanged) = note(round)
+        val (comments, _)       = note(other)
+        (shown.map(_.attr("role")) must beSome("status")) and
+          (shown.map(_.text) must beSome("Your vote wasn't saved: the page was out of date. It shows the round as it is now: vote again.")) and
+          (notChanged must beNone) and
+          (comments.map(_.text) must beSome("Your vote wasn't saved: the page was out of date. This round takes comments only, no votes."))
+      }
+    }
+
+    "answer a form without the field as today when the round is closed (the round's checks first)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.Stopped)
         val p     = rows(round, juror).head
-        status(largeVote(app, c, juror, round, p.pageId, 1, None))
-        val storedBefore = rateOf(round, juror, p.pageId)
-        status(largeVote(app, c, juror, round, p.pageId, 0, None))
-        change(c, round, Rated5)
-        val after = largeVote(app, c, juror, round, p.pageId, 1, None)
-        (storedBefore === Some(1)) and (status(after) === SEE_OTHER) and
-          (flash(after).get(LargeViewController.VoteRatingChanged) must beSome) and (rateOf(round, juror, p.pageId) === Some(0))
+        val closed = largeVote(app, c, juror, round, p.pageId, 1, None)
+        (status(closed) === SEE_OTHER) and (redirectLocation(closed) must beSome(not(contain(s"/pageid/${p.pageId}")))) and
+          (flash(closed).get(LargeViewController.VoteOutdated) must beNone) and (rateOf(round, juror, p.pageId) === Some(0))
       }
     }
 

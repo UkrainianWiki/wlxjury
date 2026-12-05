@@ -22,6 +22,9 @@ import scala.concurrent.duration._
   */
 class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterEach {
 
+  /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
+  private val PageRates = Round.binaryRound.id
+
   sequential
 
   private implicit val autoSession: DBSession = AutoSession
@@ -322,13 +325,13 @@ class RoundQuorumJobSpec extends Specification with TestDb with BeforeAll with B
         val h = new Hooks(chunkRows = 2)
         // in a trim step, the round held for update and frozen: b's vote on file 3 waits, then finds it paused
         @volatile var duringTrim: Option[scala.concurrent.Future[Either[Round.VoteGate, Int]]] = None
-        h.onLock = Some(_ => duringTrim = Some(scala.concurrent.Future(VoteJdbc.rateIfOpen(3L, b.getId, r, 1, Round.PageRating.Unknown))))
+        h.onLock = Some(_ => duringTrim = Some(scala.concurrent.Future(VoteJdbc.rateIfOpen(3L, b.getId, r, 1, PageRates))))
         val (service, _) = inline(h)
         // a's vote on file 1, past its gate (the round share-locked) when the change is confirmed
         val ready = new java.util.concurrent.CountDownLatch(1)
         val go = new java.util.concurrent.CountDownLatch(1)
         val voting = scala.concurrent.Future(DB.localTx { tx =>
-          Round.voteGate(r, Round.PageRating.Unknown)(tx) must_=== Round.VoteGate.Open
+          Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
           ready.countDown()
           go.await(30, java.util.concurrent.TimeUnit.SECONDS)
           VoteJdbc.rate(1L, a.getId, r, 1)(tx)

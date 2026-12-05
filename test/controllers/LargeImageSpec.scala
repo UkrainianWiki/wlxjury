@@ -59,10 +59,13 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       .withCSRFToken
   }
 
-  /** A vote as the large view's vote form posts it. */
-  private def voteRequest(url: String): RequestHeader =
+  /** A vote as the large view's vote form posts it: its field naming the page's rating, the round's (every vote
+    * names it: a form without it is refused before the gate); sent with its body by [[call]].
+    */
+  private def voteRequest(url: String) =
     FakeRequest(POST, url)
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString)
+      .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString)
       .withCSRFToken
 
   private def imageJson(id: Int, rate: Int = 0) = {
@@ -241,9 +244,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       val images = createImages(1)
       createSelection(images)
 
-      val result = controller.rateByPageId(round.id.get, images.head.pageId, select = 5)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, images.head.pageId, select = 5),
+        voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
@@ -259,9 +261,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       val images = createImages(1)
       createSelection(images, rate = 5)
 
-      val result = controller.rateByPageId(round.id.get, images.head.pageId, select = 0)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, images.head.pageId, select = 0),
+        voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?sort=file")
@@ -280,9 +281,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       createSelection(images, rate = 1)
       val first = images.head.pageId
 
-      val undone = controller.rateByPageId(round.id.get, first, select = 0)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/$first/select/0"))
-        .run()
+      val undone = call(controller.rateByPageId(round.id.get, first, select = 0),
+        voteRequest(s"/large/round/${round.id.get}/pageid/$first/select/0"))
 
       (status(undone) mustEqual SEE_OTHER) and
         (redirectLocation(undone) must beSome(s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images(1).pageId}?sort=file")) and
@@ -299,9 +299,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       val images = createImages(1)
       createSelection(images, rate = 5)
 
-      val result = controller.rateByPageId(round.id.get, images.head.pageId, select = 3)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0?module=byrate"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, images.head.pageId, select = 3),
+        voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0?module=byrate"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/byrate/round/${round.id.get}/user/${user.id.get}/page/1?sort=rate")
@@ -318,9 +317,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       createSelection(images.init, rate = 5)
       createSelection(images.tail, rate = 3)
 
-      val result = controller.rateByPageId(round.id.get, images.head.pageId, select = 2)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0?module=byrate"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, images.head.pageId, select = 2),
+        voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/0?module=byrate"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?module=byrate&sort=rate")
@@ -337,9 +335,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       createSelection(images.init, rate = 3)
       createSelection(images.tail, rate = 2)
 
-      val result = controller.rateByPageId(round.id.get, images.last.pageId, select = 4)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/0?module=byrate"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, images.last.pageId, select = 4),
+        voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/0?module=byrate"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?module=byrate&sort=rate")
@@ -356,9 +353,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       createSelection(images.init, 0)
       createSelection(images.tail, 5)
 
-      val result = controller.rateByPageId(round.id.get, images.head.pageId, select = 5)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, images.head.pageId, select = 5),
+        voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
@@ -375,9 +371,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       createSelection(images.init, 5)
       createSelection(images.tail, 0)
 
-      val result = controller.rateByPageId(round.id.get, images.last.pageId, select = 5)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/5?rate=0"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, images.last.pageId, select = 5),
+        voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/gallery/round/${round.id.get}/user/${user.id.get}/page/1?filter=unrated&sort=file")
@@ -393,9 +388,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       val images = createImages(2)
       createSelection(images)
 
-      val result = controller.rateByPageId(round.id.get, images.head.pageId, select = 5)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, images.head.pageId, select = 5),
+        voteRequest(s"/large/round/${round.id.get}/pageid/${images.head.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.last.pageId}?filter=unrated&sort=file")
@@ -411,9 +405,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       val images = createImages(2)
       createSelection(images)
 
-      val result = controller.rateByPageId(round.id.get, images.last.pageId, select = 5)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/5?rate=0"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, images.last.pageId, select = 5),
+        voteRequest(s"/large/round/${round.id.get}/pageid/${images.last.pageId}/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/${images.head.pageId}?filter=unrated&sort=file")
@@ -432,9 +425,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       val pageId = images(7).pageId
       val nextPageId = images(8).pageId
 
-      val result = controller.rateByPageId(round.id.get, pageId, select = 5)
-        .apply(voteRequest(s"/large/round/${round.id.get}/pageid/$pageId/select/5?rate=0"))
-        .run()
+      val result = call(controller.rateByPageId(round.id.get, pageId, select = 5),
+        voteRequest(s"/large/round/${round.id.get}/pageid/$pageId/select/5?rate=0"))
 
       status(result) mustEqual SEE_OTHER
       redirectLocation(result) must beSome.which(_ === s"/large/round/${round.id.get}/user/${user.id.get}/pageid/$nextPageId?filter=unrated&sort=file")
@@ -567,9 +559,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
 
-        val result = controller.rateByPageId(round.getId, mine.pageId, select = 7, criteria = Some(2L))
-          .apply(voteRequest(s"/large/round/${round.getId}/pageid/${mine.pageId}/select/7?criteria=2"))
-          .run()
+        val result = call(controller.rateByPageId(round.getId, mine.pageId, select = 7, criteria = Some(2L)),
+          voteRequest(s"/large/round/${round.getId}/pageid/${mine.pageId}/select/7?criteria=2"))
 
         status(result) === SEE_OTHER
         criteriaRates(mine.pageId, user) === Map(1L -> 3, 2L -> 7)
@@ -582,9 +573,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         val (mine, _, _) = setUpCriteria()
         CriteriaRate.updateRate(VoteJdbc.findBy(mine.pageId, user.getId, round.getId).get.getId, 1, 3)
 
-        val result = controller.rateByPageId(round.getId, mine.pageId, select = 9)
-          .apply(voteRequest(s"/large/round/${round.getId}/pageid/${mine.pageId}/select/9"))
-          .run()
+        val result = call(controller.rateByPageId(round.getId, mine.pageId, select = 9),
+          voteRequest(s"/large/round/${round.getId}/pageid/${mine.pageId}/select/9"))
 
         status(result) === BAD_REQUEST
         contentAsString(result) must contain("vote.error.invalid.rate")
@@ -598,9 +588,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
 
-        val result = controller.rateByPageId(round.getId, mine.pageId, select = 7, criteria = Some(9L))
-          .apply(voteRequest(s"/large/round/${round.getId}/pageid/${mine.pageId}/select/7?criteria=9"))
-          .run()
+        val result = call(controller.rateByPageId(round.getId, mine.pageId, select = 7, criteria = Some(9L)),
+          voteRequest(s"/large/round/${round.getId}/pageid/${mine.pageId}/select/7?criteria=9"))
 
         status(result) === NOT_FOUND
         criteriaRates(mine.pageId, user) === Map(1L -> 3, 2L -> 4)
@@ -612,9 +601,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         implicit val materializer: Materializer = app.materializer
         val (_, others, other) = setUpCriteria()
 
-        val result = controller.rateByPageId(round.getId, others.pageId, select = 1, criteria = Some(1L))
-          .apply(voteRequest(s"/large/round/${round.getId}/pageid/${others.pageId}/select/1?criteria=1"))
-          .run()
+        val result = call(controller.rateByPageId(round.getId, others.pageId, select = 1, criteria = Some(1L)),
+          voteRequest(s"/large/round/${round.getId}/pageid/${others.pageId}/select/1?criteria=1"))
 
         status(result) === NOT_FOUND
         criteriaRates(others.pageId, other) === Map(1L -> 5)
@@ -627,9 +615,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         implicit val materializer: Materializer = app.materializer
         val (mine, _, _) = setUpCriteria()
 
-        val result = controller.rateByPageId(0L, mine.pageId, select = 7, criteria = Some(1L))
-          .apply(voteRequest(s"/large/round/0/pageid/${mine.pageId}/select/7?criteria=1"))
-          .run()
+        val result = call(controller.rateByPageId(0L, mine.pageId, select = 7, criteria = Some(1L)),
+          voteRequest(s"/large/round/0/pageid/${mine.pageId}/select/7?criteria=1"))
 
         status(result) === FORBIDDEN
         criteriaRates(mine.pageId, user) === Map(1L -> 3, 2L -> 4)
@@ -875,7 +862,9 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         .withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
         .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
           "csrfToken" -> token)
-        .withFormUrlEncodedBody(body: _*)).get
+        .withFormUrlEncodedBody(body :+ pageRates: _*)).get
+    // the vote form's field naming the page's rating, the round's (every vote names it)
+    def pageRates = LargeViewController.RatesField -> round.rates.id.toString
     def rate() = VoteJdbc.findBy(images.head.pageId, user.getId, round.getId).map(_.rate)
 
     "not be cast by a GET" in {
@@ -911,7 +900,7 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in")
             .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
               "csrfToken" -> token)
-            .withFormUrlEncodedBody(body: _*)).get
+            .withFormUrlEncodedBody(body :+ pageRates: _*)).get
         def criterion() = CriteriaRate.getRates(vote.getId).map(_.rate)
 
         status(sendCriterion()) === FORBIDDEN
@@ -939,7 +928,7 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         // signed out: the session (and its token) is gone, the form is the old page's
         val signedOut = route(app, FakeRequest(POST, s"/large/round/${round.getId}/pageid/${images.head.pageId}/select/5?rate=0")
           .withHeaders(COOKIE -> "PLAY_SESSION=expired")
-          .withFormUrlEncodedBody("csrfToken" -> token)).get
+          .withFormUrlEncodedBody("csrfToken" -> token, pageRates)).get
         status(signedOut) === FORBIDDEN
         contentAsString(signedOut) must contain("This page has expired or you were signed out.")
         contentAsString(signedOut) must contain("href=\"" + routes.LoginController.login().url + "\"")
@@ -981,7 +970,8 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
       createSelection(Seq(image))
     }
     def vote(app: play.api.Application, sessionToken: String, headers: (String, String)*) =
-      route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1")
+      // the page's rating in the query, as tile-votes.js sends it (every vote names it)
+      route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1?rates=${round.rates.id}")
         .withHeaders(Seq(COOKIE -> "PLAY_SESSION=signed-in", "X-Requested-With" -> "XMLHttpRequest") ++ headers: _*)
         .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contest.getId.toString,
           "csrfToken" -> sessionToken)).get
@@ -1019,7 +1009,7 @@ class LargeImageSpec extends PlaySpecification with PlayTestDb {
         (contentAsJson(closed) \ "error").as[String] === "round_closed"
 
         // the session has its token, but no user: signed out elsewhere
-        val signedOut = route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1")
+        val signedOut = route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/${image.pageId}/select/1?rates=${round.rates.id}")
           .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", "X-Requested-With" -> "XMLHttpRequest",
             "Csrf-Token" -> sessionToken)
           .withSession("csrfToken" -> sessionToken)).get

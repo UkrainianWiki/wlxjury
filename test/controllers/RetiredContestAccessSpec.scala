@@ -44,7 +44,7 @@ class RetiredContestAccessSpec extends PlaySpecification with PlayTestDb {
         val jurorPages = Seq(
           send(GET, s"/gallery/round/${round.getId}/user/${juror.getId}/page/1", juror, id),
           send(GET, s"/large/round/${round.getId}/user/${juror.getId}/pageid/1", juror, id),
-          send(POST, s"/rate/round/${round.getId}/pageid/1/select/1", juror, id))
+          send(POST, s"/rate/round/${round.getId}/pageid/1/select/1?rates=${round.rates.id}", juror, id))
         jurorPages.map(status(_)).forall(_ != OK) must beTrue
         votes() === 0L
 

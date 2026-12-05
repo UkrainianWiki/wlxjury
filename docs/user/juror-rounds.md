@@ -144,3 +144,8 @@ A page you opened before the change still shows the old rating, and a vote from 
   now: vote again." (for example "1-5 rating").
 
 Reload the page if needed, and vote again.
+
+A page left open while the jury tool was updated asks once for a reload: your first vote from it
+isn't saved, with "This round doesn't take that rate. Reload the page and vote again." in the
+gallery, or, in the large view, the same file again and "Your vote wasn't saved: the page was out of
+date. It shows the round as it is now: vote again." Reload the page if needed, and vote again.
