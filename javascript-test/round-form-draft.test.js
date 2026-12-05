@@ -568,7 +568,7 @@ const roundHeader = ({ from, current }) => {
         <nav class="wlx-round-header-menu" id="round-header-menu" aria-label="The round's pages" data-setup="false">
           <ul class="wlx-setup-steps wlx-round-header-menu-list">
             ${tab("rules", "File rules", "/admin/rounds/edit?id=7&amp;contestId=1&amp;from=" + from)}
-            ${tab("files", "Matching files", "/admin/rounds/7/review")}
+            ${tab("files", "Matching files", "/admin/rounds/7/files")}
             ${tab("jurors", "Jurors and voting", "/admin/rounds/7/jurors?type=binary")}
             ${tab("stat", "Statistics", "/roundstat/7?type=binary")}
           </ul>
@@ -667,7 +667,7 @@ describe("the texts' form of Jurors and voting", () => {
     const pageUrl = "https://jury.example/admin/rounds/7/jurors?type=binary";
     const texts = ({ directions = "Stored directions", note = "", deadline = "2026-12-01", refused = false } = {}) => `
       <nav><form method="post" action="/logout" id="sign-out"><button type="submit">Sign out</button></form>
-        <a id="elsewhere" href="/admin/rounds/7/review">Round files</a></nav>
+        <a id="elsewhere" href="/admin/rounds/7/files">Round files</a></nav>
       <div id="round-jurors">
       <a id="reassign" href="/admin/rounds/7/jurors?type=binary&amp;reassign=11#round-jurors-reassign">⇄</a>
       <a id="cancel" href="/admin/rounds/7/jurors?type=binary#round-jurors-add">Cancel</a>

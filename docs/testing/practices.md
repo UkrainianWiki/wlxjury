@@ -702,5 +702,6 @@ Ids continue the dependencies doc's T1–T4.
   worker can reload (or change: their rounds are listed there): `pages.spec.js`'s "rounds" (its
   axe scan; it once failed on a review round's link), `rounds-filter.spec.js`'s "no item of 0"
   (root) and
-  `organizer.spec.js`'s rounds list. Fix: give the round-creating specs a contest of their own
+  `organizer.spec.js`'s rounds list; `review.spec.js`'s A-28 test ("keeps the Rounds page's filter through Matching
+  files") clicks a link there, and retries the page's load and the click until it lands. Fix: give the round-creating specs a contest of their own
   (images of the two monuments, jurors, an admin), or point these at one no spec writes to.

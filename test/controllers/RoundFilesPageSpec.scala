@@ -22,6 +22,9 @@ import scala.jdk.CollectionConverters._
   * the page renders that leads to a page of the round carries the Rounds page's whole filter (task 3); the exceptions
   * are none of the round's pages: the contest's Import and Authors pages, Commons, help, the navbar's other pages, and a
   * list's lines (`/admin/rounds/source/{id}`, which takes no filter until part 3; the examples' rounds have no list).
+  * Not collected, since the fixtures never render them: the links to a change's preview (a source change previewed or
+  * applied: its jobs here run inline and leave no change to show) and the job status's way on (`data-done-url`: shown
+  * only while a job runs). Both are built with the page's filter (`RoundOrigin.link`, `statsAfter` with `addTo`).
   */
 class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -241,12 +244,20 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
   }
 
   /** The addresses a page of Matching files renders: every link, form action, tile's large view, place menu's JSON
-    * address and job status's way on.
+    * address and job status's way on. A form carries what its action's query and its hidden fields of the filter
+    * carry (the header's buttons post the filter as hidden fields: `RoundOrigin.fields`), so a form's address here is
+    * its action with those fields added to its query.
     */
   private def addresses(html: String): Seq[String] = {
     val doc = Jsoup.parse(html)
+    def withFields(form: org.jsoup.nodes.Element): String = {
+      val fields = FilterQuery.map(_._1).flatMap(name =>
+        Option(form.selectFirst(s"input[type=hidden][name=$name]")).map(name -> _.attr("value")))
+      val action = form.attr("action")
+      if (fields.isEmpty) action else action + (if (action.contains('?')) "&" else "?") + query(fields)
+    }
     doc.select("a[href]").asScala.map(_.attr("href")).toSeq ++
-      doc.select("form[action]").asScala.map(_.attr("action")) ++
+      doc.select("form[action]").asScala.map(withFields) ++
       doc.select("[data-largeUrl]").asScala.map(_.attr("data-largeUrl")) ++
       doc.select("[data-regions-url]").asScala.map(_.attr("data-regions-url")) ++
       doc.select("[data-done-url]").asScala.map(_.attr("data-done-url"))
@@ -274,6 +285,14 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         DB.autoCommit(implicit s => sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update())
         val round = roundIn(c, Phase.Ready)
         val r     = round.getId
+        // a conflict of interest (a file by a board member of the contest) and a disqualified file: the page's two links
+        // to Disqualified files, its count of conflicts and, on the Disqualified tab, "Why they were disqualified…"
+        User.create(User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
+          wikiAccount = Some("Board member")))
+        DB.autoCommit { implicit s =>
+          sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
+          sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = ${c.id * 1000 + 3}".update()
+        }
         // a round created from it: the lineage's link to its statistics
         val next = services.TestRoundServices.roundService().submit(Round(None, 0, Some("Next"), c.id, active = true,
           previous = Some(r.toString)), Nil, None, review = true).round.getId
@@ -303,6 +322,9 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           (kinds(u => u.contains(s"/admin/rounds/$r/entries")) must beGreaterThan(0)) and
           (kinds(u => u.startsWith("/admin/rounds/edit")) must beGreaterThan(0)) and
           (kinds(u => u.startsWith("/comment/")) must beGreaterThan(0)) and
+          // the two links to Disqualified files: the conflicts' count (every tab), why they were disqualified (its tab)
+          (Seq("#round-review-conflicts a", "#round-review-dq-why a").map(sel => Jsoup.parse(dq).select(sel).attr("href"))
+            .map(h => h.startsWith(s"/admin/rounds/$r/conflicts") && seen.contains(h)) === Seq(true, true)) and
           // the crafted track never raw: encoded in every address, escaped in the page
           forall(Seq(page1, page2, dq, largePage))(html => html must not(contain("<b>&order")))
       }
@@ -318,7 +340,12 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val large = Jsoup.parse(page).select("[data-largeUrl]").first.attr("data-largeUrl")
         val view  = contentAsString(get(app, a.admin, large))
         val form  = Jsoup.parse(view).select("form#addComment").attr("action")
-        (withoutFilter(addresses(page) ++ addresses(view), r) must beEmpty) and
+        // the header's buttons (Stop for its admin): POSTs to the Rounds page's routes, the filter in hidden fields
+        val buttons = Jsoup.parse(page).select("#round-header form[method=post]").asScala.toSeq
+        def hidden(f: org.jsoup.nodes.Element) =
+          FilterQuery.map { case (k, _) => k -> Option(f.selectFirst(s"input[type=hidden][name=$k]")).map(_.attr("value")).getOrElse("") }
+        (buttons must not(beEmpty)) and forall(buttons)(f => hidden(f) === FilterQuery) and
+          (withoutFilter(addresses(page) ++ addresses(view), r) must beEmpty) and
           (addresses(page).exists(_.contains(s"/admin/rounds/$r/source/edit")) must beTrue) and
           (form must startWith("/comment/"))
       }

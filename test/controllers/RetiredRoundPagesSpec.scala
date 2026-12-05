@@ -14,9 +14,11 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** The retired addresses of a round's pages as one set (design D; [[RetiredRoundPages]]): the block "RETIRED ROUND
-  * PAGES" of `conf/routes` routes exactly the class's actions, each a GET, and nothing else routes to it; each answers
-  * an account that may open its target a redirect (303) to an address of this application that answers 200; no
-  * template or script links one; a redirect writes its fixed name on `round.retired`. Deleting the set deletes the
+  * PAGES" of `conf/routes` routes exactly the class's actions, each a GET preceded by the comment of the release that
+  * retired it, and nothing else routes to it; each answers an account that may open its target a redirect (303) to an
+  * address of this application that answers 200; nothing in `app/` or `public/javascripts` links one, by a reverse
+  * route or a retired path written as text (the paths read from the block itself, also as a script would concatenate
+  * them; comments apart); a redirect writes its fixed name on `round.retired`. Deleting the set deletes the
   * class, the block and this spec together.
   *
   * The rules of each redirect (what it carries, whom it refuses) are its page's specs': `RoundFilesPageSpec` for the
@@ -37,6 +39,29 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
     val end   = lines.indexWhere(_.startsWith(End))
     require(start >= 0 && end > start, "the block of retired round pages, with its header and its end, in conf/routes")
     lines.zipWithIndex.collect { case (l, i) if l.trim.nonEmpty && !l.trim.startsWith("#") => (l.trim, i > start && i < end) }
+  }
+
+  /** The block's lines, header and end marker apart, as written. */
+  private lazy val blockLines: Seq[String] = {
+    val lines = Files.readAllLines(Paths.get("conf/routes"), UTF_8).asScala.toSeq
+    lines.slice(lines.indexWhere(_.startsWith(Header)) + 1, lines.indexWhere(_.startsWith(End)))
+  }
+
+  /** The retired paths, from the block's own routes (`/admin/rounds/:id/review`, ...). */
+  private lazy val retiredPaths: Seq[String] = routeLines.filter(_._2).map(_._1.split("\\s+")(1))
+
+  /** A retired path written as text: whole (each `:param` anything but a slash, a quote or a space), or built by
+    * concatenation as a script would (`'/admin/rounds/' + id + '/review'`): `/admin/rounds/` closing its string, then on
+    * the same line a string that starts with the path's fixed part after its first parameter.
+    */
+  private def written(path: String): Seq[scala.util.matching.Regex] = {
+    val segments = path.split("/").toSeq
+    val param    = """[^/\s"'`]+"""
+    val whole    = segments.map(s => if (s.startsWith(":")) param else java.util.regex.Pattern.quote(s)).mkString("/")
+    val first    = segments.indexWhere(_.startsWith(":"))
+    val tail     = "/" + segments.drop(first + 1).takeWhile(!_.startsWith(":")).mkString("/")
+    Seq((whole + """(?![\w-])""").r,
+      ("""/admin/rounds/['"`]\s*\+[^\n]*['"`]""" + java.util.regex.Pattern.quote(tail) + """(?![\w-])""").r)
   }
 
   /** The public actions of the class, by name. */
@@ -66,12 +91,29 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         (actions === Set("addJuror", "reassignJuror", "quorum", "review", "reviewFile"))
     }
 
-    "be linked by no template or script: no reverse route of RetiredRoundPages in app/, none of its old review addresses in a script" in {
+    "be linked by no template or script: no reverse route of RetiredRoundPages in app/, no retired address written as text in app/ or a script" in {
       val sources = security.SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
       val scripts = security.SourceScan.files("public/javascripts", ".js")
-      (sources.filter(_.text.contains("routes.RetiredRoundPages")).map(_.path) must beEmpty) and
-        (scripts.filter(s => """/admin/rounds/[^"'`]*/review""".r.findFirstIn(s.text).isDefined).map(_.path) must beEmpty) and
-        (sources must not(beEmpty)) and (scripts must not(beEmpty))
+      val patterns = retiredPaths.flatMap(written)
+      val texts = for {
+        source  <- sources ++ scripts
+        pattern <- patterns
+        hit     <- pattern.findAllMatchIn(source.text).toSeq
+      } yield s"${source.path}:${source.lineOf(hit.start)}: ${hit.matched}"
+      (sources.filter(_.text.contains("routes.RetiredRoundPages")).map(_.path) must beEmpty) and (texts must beEmpty) and
+        (sources must not(beEmpty)) and (scripts must not(beEmpty)) and
+        // not vacuous: the patterns find the forms they are for
+        (patterns.exists(_.findFirstIn("""href="/admin/rounds/@round.getId/review?status=dq"""").isDefined) must beTrue) and
+        (patterns.exists(_.findFirstIn("""fetch('/admin/rounds/' + id + '/review/file/' + page)""").isDefined) must beTrue) and
+        (patterns.exists(_.findFirstIn("""href="/admin/rounds/7/review-notes"""").isDefined) must beFalse)
+    }
+
+    "say before each route the release that retired it: a comment line `# retired in <release>`" in {
+      val missing = blockLines.zipWithIndex.collect {
+        case (l, i) if l.trim.nonEmpty && !l.trim.startsWith("#") &&
+            !(i > 0 && """# retired in \d+\.\d+(\.\d+)*\b.*""".r.matches(blockLines(i - 1).trim)) => l.trim
+      }
+      (missing must beEmpty) and (blockLines.count(l => l.trim.nonEmpty && !l.trim.startsWith("#")) must beGreaterThan(0))
     }
   }
 

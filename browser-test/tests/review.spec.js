@@ -261,10 +261,15 @@ test.describe('an admin', () => {
       const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
       expect(await matched(page, roundId)).toBeGreaterThan(0);
 
-      // the Rounds page with a filter that lists the round (held in review, not active): its "Matching files" link
-      await page.goto(`/admin/rounds?contestId=${fixture.contestId}&${filter}`);
-      await page.locator(`#round-review-${roundId} a`).click();
-      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files` && carries(url.href));
+      // the Rounds page with a filter that lists the round (held in review, not active): its "Matching files" link.
+      // A round job of another worker's spec can reload the fixture contest's Rounds page under the click (testing
+      // practices §10.4, T9): the page loaded and the link clicked again until the click lands
+      await expect(async () => {
+        await page.goto(`/admin/rounds?contestId=${fixture.contestId}&${filter}`);
+        await page.locator(`#round-review-${roundId} a`).click({ timeout: 5_000 });
+        await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files` && carries(url.href),
+          { timeout: 5_000 });
+      }).toPass({ timeout: 60_000, intervals: [500, 1_000, 2_000] });
       await expect(page.locator('#round-review-tab-in')).toHaveAttribute('aria-current', 'page');
 
       // its Deleted tab, then back to the files in the round, and their second page if there is one
