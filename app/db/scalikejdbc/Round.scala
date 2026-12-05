@@ -696,7 +696,9 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     case object Busy extends VoteGate
     /** Open, but the round's rating is not the one the vote's page showed ([[PageRating]]): its vote type or highest
       * rate changed since (on "Jurors and voting", before any vote: `RoundService.saveRating`). Nothing is written;
-      * the juror is told that the rating changed and to reload (`round_rating_changed`).
+      * the juror is told that the rating changed and to reload (`round_rating_changed`; for a request that named no
+      * rating, a page of the previous build, 400 `invalid_rate`, which that page's script shows as "reload":
+      * `GalleryController.selectWS`).
       */
     case object RatingChanged extends VoteGate
   }
