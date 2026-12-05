@@ -48,8 +48,10 @@ When the person uses a link, their [Account changes](editing-people.md#a-account
 **Password set**, except for root's mailed **Reset password** and a link root made in a contest the
 person is not a member of: only root sees those.
 
-If a person's link expired, send it again with **Send the invitation again**, the envelope button
-next to the person in the users table.
+If a person's invitation expired, send it again with **Send the invitation again**, the envelope
+button next to the person in the users table. That button doesn't renew a **New password** link:
+for an expired one, open the person's edit page and press **Create a link to share** again (root
+can also mail a new one with **Reset password** there).
 
 <img src="images/admin-invitations.png" alt="The list of invitations and password links, with each link's kind, how it was sent and its status" width="1280">
 

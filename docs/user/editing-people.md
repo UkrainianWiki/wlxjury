@@ -42,7 +42,8 @@ contest.
 
 **Set-password links**, on this page, lists the person's latest invitations and **New password**
 links with their status. The users page lists them too, under [Invitations and password
-links](invitations.md#a-pending).
+links](invitations.md#a-pending), except a link made in another contest: an admin sees that one
+only here.
 
 Root sees more on this page, such as the checkbox **Root (every contest)**: see [What only root
 can do](root.md#a-root).
