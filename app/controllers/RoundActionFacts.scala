@@ -26,8 +26,17 @@ object RoundActionFacts {
     Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !RoundQuorumController.mayPreview(sessionUser, round)
 
   def read(sessionUser: User, round: Round)(implicit session: DBSession = AutoSession): RoundFacts = {
+    val byKind = RoundStartBlock.latestByKind(round.id.toSeq)
+    read(sessionUser, round, RoundStartBlock.latestOf(byKind).get(round.getId),
+      byKind.get(RoundDistributionHandler.Kind).flatMap(_.get(round.getId)))
+  }
+
+  /** [[read]], with the round's latest job ([[RoundStartBlock.latestJobs]]) and its latest distribution job as the
+    * caller read them already ([[RoundPhases.reading]]): not read again.
+    */
+  def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job], distribution: Option[services.jobs.Job])(
+      implicit session: DBSession): RoundFacts = {
     val id           = round.getId
-    val distribution = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(id)).get(id)
     RoundFacts(
       contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
       legacy = !RoundRebalanceHandler.hasRoundUsers(id),
@@ -36,10 +45,10 @@ object RoundActionFacts {
       realAdmin = Secured.realAdminOf(sessionUser, Some(round.contestId)),
       hasJurors = User.findRoundJurors(id).nonEmpty,
       reviewFirst = RoundStartBlock.reviewFirst(distribution),
-      reapplyCancelled = RoundStartBlock.of(round).contains(RoundStartBlock.ReapplyCancelled),
+      reapplyCancelled = RoundStartBlock.of(round, latestJob).contains(RoundStartBlock.ReapplyCancelled),
       hasVotes = RoundImageJdbc.hasVotes(id),
       reassignable = RoundReassign.reassignableJurors(round).nonEmpty,
-      abandonable = RoundStartBlock.latestJobs(Seq(id)).get(id).exists(RoundJobGate.abandonOffered),
+      abandonable = latestJob.exists(RoundJobGate.abandonOffered),
       ownVotesOnly = ownVotesOnly(sessionUser, round),
       failedListCreation = RoundService.failedListCreation(round),
       inReview = round.inReview,

@@ -44,10 +44,22 @@ object RoundPhases {
         }
     }
 
-  /** [[of]], its inputs read now. */
-  def read(round: Round)(implicit session: DBSession = AutoSession): Phase = {
-    val jobs = RoundStartBlock.latestJobs(round.id.toSeq)
-    of(round, round.id.flatMap(jobs.get), round.id.flatMap(RoundJobHold.of(Seq(round), jobs).get),
-      RoundFreezes.leftFrozen(Seq(round)).nonEmpty, RoundNextStep.inCount(round))
+  /** A round's phase with what it was read from: the round's latest job ([[RoundStartBlock.latestJobs]]), its latest
+    * distribution job (read with it) and the job of its own holding it, for a caller that needs them too (the facts,
+    * [[RoundActionFacts.read]]; the round's header, [[RoundHeader.of]]) without reading them again.
+    */
+  final case class Reading(phase: Phase, latestJob: Option[Job], latestDistribution: Option[Job], hold: Option[RoundJobHold])
+
+  /** [[of]], its inputs read now, with them. */
+  def reading(round: Round)(implicit session: DBSession = AutoSession): Reading = {
+    val byKind    = RoundStartBlock.latestByKind(round.id.toSeq)
+    val jobs      = RoundStartBlock.latestOf(byKind)
+    val latestJob = round.id.flatMap(jobs.get)
+    val hold      = round.id.flatMap(RoundJobHold.of(Seq(round), jobs).get)
+    Reading(of(round, latestJob, hold, RoundFreezes.leftFrozen(Seq(round)).nonEmpty, RoundNextStep.inCount(round)),
+      latestJob, round.id.flatMap(id => byKind.get(services.distribution.RoundDistributionHandler.Kind).flatMap(_.get(id))), hold)
   }
+
+  /** [[of]], its inputs read now. */
+  def read(round: Round)(implicit session: DBSession = AutoSession): Phase = reading(round).phase
 }

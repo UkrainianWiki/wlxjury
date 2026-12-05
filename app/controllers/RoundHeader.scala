@@ -3,7 +3,7 @@ package controllers
 import db.scalikejdbc.{Round, User}
 import flow.{Availability, MenuTab, Phase, RoundActions, RoundMenuRule, TabState, Viewer}
 import scalikejdbc.{AutoSession, DBSession}
-import services.distribution.{RoundJobGate, RoundJobHold, RoundStartBlock}
+import services.distribution.{RoundJobHold, RoundStartBlock}
 import services.jobs.Job
 
 /** The header of a round's pages (design D, step 3; docs/plans/2026-12-04-round-pages-d.md §1): the round's name and
@@ -25,7 +25,7 @@ import services.jobs.Job
   * @param active      what Start or Stop starts from: open (Stop), or not (Start); for a round a job holds, the state it
   *                    takes when the job ends, as the Rounds page shows it
   * @param whenJobEnds a job of its own holds the round: Start or Stop is saved for the job's end, and says so
-  * @param abandonJob  the failed job that `abandon` abandons, where it is offered
+  * @param abandonJob  the failed job that `abandon` abandons, where it is offered (the round's latest job)
   */
 final case class RoundHeader(
     round: Option[Round],
@@ -162,44 +162,62 @@ object RoundHeader {
     }
   }
 
-  /** The header of `round` for `user` (the user as the action's [[Secured]] builder passes them) on the page of tab
-    * `here`: None where `flow.RoundMenuRule` gives the viewer no menu (a juror, or nobody to the round). One who
-    * administers the round and also judges it is an admin here. About twenty queries ([[RoundActionFacts.read]]): once
-    * per page.
+  /** Where the header has Start and Stop: the phases in which the design's menu has the button
+    * (`flow.models.DesignD`), a round given out. Before that, `flow.RoundActions` refuses it with the Rounds page's
+    * texts, which point to the round's row there ("Retry its job in its row"); the header's state line says where the
+    * round is instead, so nothing is shown in the button's place.
     */
-  def load(round: Round, user: User, here: MenuTab, filter: RoundsFilter)(implicit
-      session: DBSession = AutoSession): Option[RoundHeader] =
-    for {
-      viewer <- RoundViewers.of(user, round)
-      phase   = RoundPhases.read(round)
-      menu   <- RoundMenuRule.of(phase, viewer)
-    } yield {
+  val StartStopPhases: Set[Phase] = Phase.givenOut ++ Phase.held
+
+  /** The header of `round` from what its page read already: the viewer ([[RoundViewers.of]]), the phase with its
+    * latest job and hold ([[RoundPhases.reading]]) and the facts ([[RoundActionFacts.read]], with that latest job).
+    * It reads nothing. None where `flow.RoundMenuRule` gives the viewer no menu (a juror, who has no round page, or
+    * nobody to the round). One who administers the round and also judges it is an admin here.
+    *
+    * `user` is the one the viewer and the facts were read for (nothing else of it is read here): the user the action's
+    * [[Secured]] builder passes, with the derived role of a series grant where the
+    * page opts in to it (each tab's page does, `derived = true`), never one read from the session again: rebuilt
+    * without it, a series admin gets no menu on a page that opens for them.
+    */
+  def of(round: Round, user: User, viewer: Viewer, reading: RoundPhases.Reading, facts: flow.RoundFacts, here: MenuTab,
+      filter: RoundsFilter): Option[RoundHeader] =
+    RoundMenuRule.of(reading.phase, viewer).map { menu =>
+      val phase       = reading.phase
       val administers = viewer == Viewer.Admin || viewer == Viewer.Root
-      val facts       = RoundActionFacts.read(user, round)
       val actions     = RoundActions.of(phase, viewer, facts)
       def action(id: String) = actions.getOrElse(id, Availability.Hidden)
-      val hold = phase match {
-        case Phase.HeldOpen | Phase.HeldStopped => RoundJobHold.of(round)
-        case _                                  => None
-      }
-      val abandonJob = Option.when(action("round-job-abandon") == Availability.Offered)(
-        RoundStartBlock.latestJobs(round.id.toSeq).get(round.getId).filter(RoundJobGate.abandonOffered)).flatten
+      // the job of its own holding it, as the phase was read: only a round held (the phase's own reading)
+      val hold    = reading.hold.filter(_ => phase == Phase.HeldOpen || phase == Phase.HeldStopped)
+      val abandon = action("round-job-abandon")
       RoundHeader(
         round = Some(round),
         here = here,
         tabs = tabsOf(round, phase, menu, administers, here, filter),
         state = Some(stateOf(phase, round, facts.reapplyCancelled, hold)),
-        startStop = action("round-start-stop"),
+        startStop = if (StartStopPhases(phase)) action("round-start-stop") else Availability.Hidden,
         release = action("round-release-freeze"),
-        // offered with its job: the form posts to it
-        abandon = if (abandonJob.isDefined) action("round-job-abandon") else Availability.Hidden,
+        abandon = abandon,
         origin = originOf(here, administers),
         filter = filter,
         active = hold.fold(round.active)(_.open),
         whenJobEnds = hold.isDefined,
-        abandonJob = abandonJob
+        // the job the facts found abandonable (the same latest job): the form posts to it
+        abandonJob = reading.latestJob.filter(_ => abandon == Availability.Offered)
       )
     }
+
+  /** [[of]], with the viewer, the phase and the facts read now: once per page (about twenty statements, most of
+    * them [[RoundActionFacts.read]]'s). `user`: as for [[of]], the user the action's builder passes.
+    */
+  def load(round: Round, user: User, here: MenuTab, filter: RoundsFilter)(implicit
+      session: DBSession = AutoSession): Option[RoundHeader] =
+    for {
+      viewer <- RoundViewers.of(user, round)
+      reading = RoundPhases.reading(round)
+      _      <- RoundMenuRule.of(reading.phase, viewer)
+      header <- of(round, user, viewer, reading, RoundActionFacts.read(user, round, reading.latestJob, reading.latestDistribution), here,
+        filter)
+    } yield header
 
   /** The header of the new-round form: the three steps of the setup, the first current, none a link (no round exists
     * yet), no state and no button.

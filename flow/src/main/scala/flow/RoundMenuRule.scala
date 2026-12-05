@@ -29,7 +29,7 @@ object TabState {
 }
 
 /** Which tab of the round's menu a viewer gets in a phase: what each page lets that viewer open today. A juror gets no
-  * menu (their statistics page stays as it is). Those who administer the round get all four; "Jurors and voting" is
+  * menu: no round page opens for them (the statistics refuse a juror, `RoundMenuParitySpec`). Those who administer the round get all four; "Jurors and voting" is
   * text until the round's files are checked, as the step bar has it. An organizer gets File rules (read only: Round
   * info), Matching files and Statistics, not Jurors and voting. Where a page refuses its viewer in a phase, the tab is
   * hidden there: the parity spec of the application is the judge, and this function is corrected to it.

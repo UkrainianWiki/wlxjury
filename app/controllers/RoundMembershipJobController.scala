@@ -26,7 +26,8 @@ class RoundMembershipJobController @Inject() (cc: ControllerComponents, service:
       def field(name: String) = form.get(name).flatMap(_.headOption)
       val job = JobJdbc.findById(id).filter(j => j.kind == RoundMembershipHandler.Kind ||
         j.kind == RoundRebalanceHandler.Kind && RoundRebalanceHandler.isQuorum(j))
-      val round = job.filter(_.subjectType.contains(RoundDistributionHandler.SubjectType)).flatMap(_.subjectId)
+      // the job's round, read only for an origin's page
+      def round = job.filter(_.subjectType.contains(RoundDistributionHandler.SubjectType)).flatMap(_.subjectId)
         .flatMap(Round.findById)
       val fromHeader = for (origin <- RoundOrigin.of(request); r <- round) yield RoundOrigin.url(origin, r, RoundOrigin.filterOf(request))
       val back = Redirect(fromHeader.orElse(Secured.safeLocalPath(field("returnTo")))

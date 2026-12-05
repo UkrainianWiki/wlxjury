@@ -105,12 +105,19 @@ object RoundStartBlock {
   /** The latest of each round's distribution, juror-add and source-edit jobs (they share the round's key): the
     * Rounds page's jobs column and states, and a refused start's reason, from one source.
     */
-  def latestJobs(roundIds: Seq[Long]): Map[Long, Job] = {
-    def latest(kind: String) = JobJdbc.latestBySubjects(kind, RoundDistributionHandler.SubjectType, roundIds)
-    val byKind = (RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds).map(latest)
-    byKind.flatMap(_.keySet).distinct.map { id =>
-      id -> byKind.flatMap(_.get(id)).maxBy(_.id)
-    }.toMap
+  def latestJobs(roundIds: Seq[Long]): Map[Long, Job] = latestOf(latestByKind(roundIds))
+
+  /** What [[latestJobs]] reads: the latest job of each of those kinds, by round, for a caller that needs one kind's too
+    * (the round's distribution, [[controllers.RoundPhases.reading]]) without reading it again.
+    */
+  def latestByKind(roundIds: Seq[Long]): Map[String, Map[Long, Job]] =
+    (RoundDistributionHandler.Kind +: RoundRebalanceHandler.PausingKinds).map(kind =>
+      kind -> JobJdbc.latestBySubjects(kind, RoundDistributionHandler.SubjectType, roundIds)).toMap
+
+  /** [[latestJobs]] of what [[latestByKind]] read: each round's latest job of any of the kinds. */
+  def latestOf(byKind: Map[String, Map[Long, Job]]): Map[Long, Job] = {
+    val jobs = byKind.values.toSeq
+    jobs.flatMap(_.keySet).distinct.map(id => id -> jobs.flatMap(_.get(id)).maxBy(_.id)).toMap
   }
 
   /** A refused start's message key: a cancelled or unfinished creation is finished by the round form's

@@ -7,7 +7,9 @@
    its origin and the Rounds page's filter (controllers.RoundOrigin.fields), so that it lands back here. The current
    tab is marked aria-current="page", or "step" for a numbered step while the round is set up, as the step bar marked
    it (round/setupSteps, whose classes the menu reuses); a tab that is not a link yet is text with its reason, shown on
-   hover and read by a screen reader. A long name wraps (main.css, wlx-round-header). *@
+   hover and read by a screen reader. Anything long in the header wraps (main.css, #round-header). Before the round
+   is given out there is no Start: controllers.RoundHeader.StartStopPhases. #round-header-start-stop is the button's
+   place: the wrapper of Start's or Stop's form where it is offered, its reason where it is refused. *@
 @import helper._
 @originFields = {@for((name, value) <- controllers.RoundOrigin.fields(header.origin, header.filter)) {<input type="hidden" name="@name" value="@value">}}
 @stateArg(arg: Any) = @{ arg match {
@@ -26,13 +28,14 @@
             @defining(views.RoundLabel.of(round)) { label =>
             <div class="wlx-round-header-actions">
                 @views.html.round.jurors.action(header.startStop, "round-header-start-stop", Seq(label)) {
-                    <div id="round-header-start-stop">@snippets.startStop(header.active, round.getId, round.contestId, routes.RoundController.setRound, withText = false, extraFields = originFields, whenJobEnds = header.whenJobEnds, roundName = Some(label))</div>
+                    <div id="round-header-start-stop">@snippets.startStop(header.active, round.getId, round.contestId, routes.RoundController.setRound, withText = false, extraFields = originFields, whenJobEnds = header.whenJobEnds, roundName = Some(label), idPrefix = "round-header-")</div>
                 }
                 @views.html.round.jurors.action(header.release, "round-header-release", Seq(label)) {
                     <form method="post" action="@routes.RoundJurorsController.releaseFreeze(round.getId)" id="round-header-release" class="d-inline">
                         @csrfField()
                         @originFields
-                        <button type="submit" class="btn btn-sm btn-outline-danger">@Messages("round.freeze.release")</button>
+                        @* its name says what; the state line which round, and why ("Round N is held inactive …") *@
+                        <button type="submit" class="btn btn-sm btn-outline-danger" aria-describedby="round-header-state">@Messages("round.freeze.release")</button>
                     </form>
                 }
                 @for(job <- header.abandonJob) {

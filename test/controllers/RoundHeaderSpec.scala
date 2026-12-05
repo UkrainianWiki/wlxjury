@@ -12,6 +12,7 @@ import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import services.distribution.{RoundFreezes, RoundMembershipHandler}
 import services.jobs.{JobJdbc, JobStatus}
+import services.series.{ContestSeries, SeriesAdmins}
 
 import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
@@ -40,6 +41,30 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
 
   private def stored(r: Round): Round = roundDao.findById(r.getId).get
 
+  /** The user as a round page's `Secured` builder passes them: the session's in `contestId`, with the derived role of
+    * a series grant (each tab's page opts in to it, `derived = true`).
+    */
+  private def builderUser(u: User, contestId: Long): User = Secured.withDerivedRoles(sessionOf(u, contestId))
+
+  /** Two members of `c`'s series without a row of `c`: one whose grant reaches `c` as its admin (from `c`'s year on),
+    * one whose grant starts the year after, reaching it as its organizer (as `RoundMenuParitySpec` makes them).
+    */
+  private def seriesAccounts(c: PhaseContest): (User, User) = {
+    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
+    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
+    def granted(account: String, fromYear: Int) = {
+      val u = User.create(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head),
+        Some("hash"), c.contest.id))
+      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
+      UserContestJdbc.delete(u.getId, c.id)
+      u
+    }
+    (granted("series-admin", c.contest.year), granted("series-organizer", c.contest.year + 1))
+  }
+
+  /** Where the header has Start and Stop: the phases the design's menu has the button in (flow.models.DesignD). */
+  private val StartStopPhases: Set[Phase] = Phase.givenOut ++ Phase.held
+
   /** The forms of the element `id` (a form itself, or forms in it). */
   private def formsOf(doc: Document, id: String): Seq[Element] =
     Option(doc.getElementById(id)).toSeq.flatMap(e => if (e.tagName == "form") Seq(e) else e.select("form").asScala.toSeq)
@@ -67,17 +92,18 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
 
   "the header" should {
 
-    "have the menu's tabs, a state with its text and the buttons as flow.RoundActions has them, for a round of every phase and each kind of account; rendered so" in {
+    "have the menu's tabs, a state with its text and the buttons as flow.RoundActions has them (Start and Stop only where the design's menu has them), for a round of every phase and each kind of account; rendered so" in {
       testDbApp { app =>
         val c = phaseContest()
         val messages = en(app)
-        val accounts = Seq(c.admin, c.root, c.organizer, c.jurors.head, c.adminJuror)
+        val (seriesAdmin, seriesOrganizer) = seriesAccounts(c)
+        val accounts = Seq(c.admin, c.root, c.organizer, c.jurors.head, c.adminJuror, seriesAdmin, seriesOrganizer)
         val seen = for {
           phase   <- Phase.all
           round    = roundIn(c, phase)
           account <- accounts
         } yield {
-          val user   = sessionOf(account, c.id)
+          val user   = builderUser(account, c.id)
           val r      = stored(round)
           val viewer = RoundViewers.of(user, r)
           val header = RoundHeader.load(r, user, MenuTab.Files, filter)
@@ -96,7 +122,10 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
                 Option.when(tabs != menu.filter(_._2 != TabState.Hidden))(s"tabs $tabs"),
                 Option.when(!h.state.exists(s => messages.isDefinedAt(s.key) && s.afterKey.forall(messages.isDefinedAt)))(
                   s"state ${h.state}"),
-                Option.when(h.startStop != actions("round-start-stop"))(s"start/stop ${h.startStop}"),
+                // before the round is given out, the refusals are the Rounds page's texts ("its row"): the state line
+                // says why there is no Start
+                Option.when(h.startStop != (if (StartStopPhases(phase)) actions("round-start-stop") else Availability.Hidden))(
+                  s"start/stop ${h.startStop}"),
                 Option.when(h.release != actions("round-release-freeze"))(s"release ${h.release}"),
                 Option.when(h.abandon != actions("round-job-abandon"))(s"abandon ${h.abandon}"),
                 Option.when(doc.select("h1").size != 1 || doc.select("h1").text != messages("round.links.round", label))(
@@ -110,21 +139,31 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
                 shown(doc, "round-header-abandon", h.abandon, h.origin, messages(_, label))
               ).flatten
           }
-          (phase, account, header, problems.map(p => s"${phase.id}, ${account.email}: $p"))
+          (phase, account, viewer, header, problems.map(p => s"${phase.id}, ${account.email}: $p"))
         }
-        def headers(account: User) = seen.collect { case (_, `account`, h, _) => h }
-        def offered(account: User) = seen.collect { case (phase, `account`, Some(h), _) if h.startStop == Availability.Offered => phase }.toSet
-        // not by seeing nothing: Start/Stop offered in the given-out phases, refused before; root's release where left
-        // frozen; a header for every phase but none for the juror
-        (seen.flatMap(_._4) must beEmpty) and
-          (offered(c.admin) must_== (Phase.givenOut ++ Phase.held)) and
-          (seen.collect { case (phase, _, Some(h), _) if h.startStop.isInstanceOf[Availability.Refused] => phase }.toSet must_==
-            (Phase.setup ++ Phase.creating)) and
-          (seen.collect { case (phase, a, Some(h), _) if h.release == Availability.Offered => phase -> a.email } must_==
+        def headers(account: User) = seen.collect { case (_, `account`, _, h, _) => h }
+        def phasesWhere(account: User)(p: RoundHeader => Boolean) = seen.collect { case (phase, `account`, _, Some(h), _) if p(h) => phase }.toSet
+        // what an account's header shows in each phase, its links apart
+        def shows(account: User) = headers(account).map(_.map(h => (h.tabs.map(t => (t.tab, t.url.isDefined, t.notYetKey)),
+          h.state, h.startStop, h.release, h.abandon)))
+        // not by seeing nothing: Start/Stop offered in the given-out phases, nothing in its place before (none refused:
+        // no retired contest here); root's release where left frozen; a header for every phase but none for the juror,
+        // who is a juror of the round once it has jurors; the series admin's as an admin's, the series organizer's as
+        // an organizer's
+        (seen.flatMap(_._5) must beEmpty) and
+          (phasesWhere(c.admin)(_.startStop == Availability.Offered) must_== StartStopPhases) and
+          (phasesWhere(c.admin)(_.startStop == Availability.Hidden) must_== (Phase.setup ++ Phase.creating)) and
+          (seen.collect { case (phase, _, _, Some(h), _) if h.startStop.isInstanceOf[Availability.Refused] => phase } must beEmpty) and
+          (seen.collect { case (phase, a, _, Some(h), _) if h.release == Availability.Offered => phase -> a.email } must_==
             Seq(Phase.LeftFrozen -> c.root.email)) and
           (headers(c.jurors.head).flatten must beEmpty) and
+          (seen.collect { case (phase, a, Some(Viewer.Juror), _, _) if a == c.jurors.head => phase }.toSet must_==
+            (StartStopPhases + Phase.Distributing)) and
           (headers(c.organizer).flatten.size must_== Phase.all.size) and
-          (headers(c.adminJuror).flatten.map(_.tabs.map(_.tab)) must contain(be_==(MenuTab.all)).forall)
+          (headers(c.adminJuror).flatten.map(_.tabs.map(_.tab)) must contain(be_==(MenuTab.all)).forall) and
+          (shows(seriesAdmin) must_== shows(c.admin)) and (shows(seriesOrganizer) must_== shows(c.organizer)) and
+          (seen.collect { case (_, a, v, _, _) if a == seriesAdmin => v }.toSet must_== Set(Some(Viewer.Admin))) and
+          (seen.collect { case (_, a, v, _, _) if a == seriesOrganizer => v }.toSet must_== Set(Some(Viewer.Organizer)))
       }
     }
 
@@ -200,10 +239,15 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         val frozen = stored(roundIn(c, Phase.LeftFrozen))
         val open   = stored(roundIn(c, Phase.Open))
         val job    = failedChange(c, open)
-        def doc(r: Round, u: User) = render(app, RoundHeader.load(r, sessionOf(u, c.id), MenuTab.Statistics, filter).get)
+        def header(r: Round, u: User) = RoundHeader.load(r, sessionOf(u, c.id), MenuTab.Statistics, filter).get
+        def doc(r: Round, u: User) = render(app, header(r, u))
         val release = formsOf(doc(frozen, c.root), "round-header-release")
         val abandon = formsOf(doc(open, c.root), "round-header-abandon")
         (release.map(_.attr("action")) === Seq(s"/admin/rounds/${frozen.getId}/release-freeze")) and
+          // its name says what, the state line which round and why ("Round N is held inactive with no job holding it.")
+          (release.head.select("button").attr("aria-describedby") === "round-header-state") and
+          // the job from the one read of the round's latest job, the button as flow.RoundActions answers
+          (header(open, c.root).abandon === Availability.Offered) and (header(open, c.root).abandonJob.map(_.id) must beSome(job)) and
           (abandon.map(_.attr("action")) === Seq(s"/admin/jobs/$job/abandon")) and
           (abandon.head.select("input[name=reason][required]").size === 1) and
           (abandon.head.select("input[type=hidden][name=from][value=stat]").size === 1) and
@@ -225,7 +269,53 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           (doc.select("#round-header-start-stop button").attr("aria-label") ===
             messages("rounds.action.stop.when.job.ends", label)) and
           (doc.getElementById("round-header-state").text must contain(messages("round.held.paused", messages("round.held.add")))) and
-          (doc.getElementById("round-header-state").text must contain(messages("round.held.after.open")))
+          (doc.getElementById("round-header-state").text must contain(messages("round.held.after.open"))) and
+          // its form's own ids, apart from a juror's Pause/Resume form on the same page (snippets/startStop's prefix);
+          // round-header-start-stop is the button's place: the form's wrapper where it is offered
+          (doc.select("#round-header-start-stop > form").asScala.map(_.id).toSeq === Seq(s"round-header-set-active-form-${held.getId}")) and
+          (Seq("current", "parent", "setActive").map(f => doc.getElementById(s"round-header-$f-${held.getId}") != null) ===
+            Seq(true, true, true)) and
+          (doc.getElementById(s"set-active-form-${held.getId}") must beNull)
+      }
+    }
+
+    "show a refused Start or Stop's reason in its place where the button can be shown: a retired contest's, which speaks of no row; a POST of it lands on its page with that reason" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val messages = en(app)
+        val r        = stored(roundIn(c, Phase.Stopped))
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
+        val h        = RoundHeader.load(r, sessionOf(c.root, c.id), MenuTab.Statistics, filter).get
+        val reason   = Option(render(app, h).getElementById("round-header-start-stop")).map(_.text)
+        val label    = views.RoundLabel.of(r)(messages)
+        // a start refused under the round's lock (Round.setActiveOutcome): back on the page, with the reason
+        val result   = post(app, Some(c.root), "/admin/setround", startStop(r, active = true, Some("stat")))
+        (h.startStop === Availability.Refused("round.start.refused.retired")) and
+          (reason must beSome(messages("round.start.refused.retired", label))) and (reason.get must not(contain("row"))) and
+          (redirectLocation(result) must beSome(page("stat", r))) and
+          (flash(result).get("error") must beSome(messages("round.start.refused.retired", label))) and (stored(r).active must beFalse)
+      }
+    }
+
+    "read the round, its jobs and its hold once: no statement run twice with the same values, for an open round and a held one" in {
+      testDbApp { app =>
+        val c    = phaseContest()
+        val open = stored(roundIn(c, Phase.Open))
+        val held = stored(roundIn(c, Phase.HeldOpen))
+        val user = builderUser(c.admin, c.id)
+        def statements(r: Round): Seq[String] = {
+          val seen     = scala.collection.mutable.ListBuffer.empty[String]
+          val previous = GlobalSettings.queryCompletionListener
+          GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms) }
+          try RoundHeader.load(r, user, MenuTab.Statistics, filter) must beSome
+          finally GlobalSettings.queryCompletionListener = previous
+          seen.synchronized(seen.toList)
+        }
+        val (o, h) = (statements(open), statements(held))
+        def repeated(all: Seq[String]) = all.groupBy(identity).collect { case (sql, n) if n.size > 1 => s"${n.size}x $sql" }
+        // the counts, for the report
+        println(s"RoundHeader.load statements: open round ${o.size}, held round ${h.size}")
+        (repeated(o) must beEmpty) and (repeated(h) must beEmpty)
       }
     }
   }
@@ -246,12 +336,15 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
   /** Where page `from` of `r` is, with the filter where it takes one. */
   private def page(from: String, r: Round): String = RoundOrigin.url(RoundOrigin.parse(Some(from)).get, r, filter)
 
-  /** A change of `r`'s files that failed after saving it: root may abandon it. */
-  private def failedChange(c: PhaseContest, r: Round): Long = DB.localTx { implicit s =>
+  /** A change of `r`'s files that failed after saving it: root may abandon it. `subject`: the job's row names the round
+    * as its subject, as the application writes it; without, a job of no round.
+    */
+  private def failedChange(c: PhaseContest, r: Round, subject: Boolean = true): Long = DB.localTx { implicit s =>
     val state  = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
     val params = s"""{"roundId": ${r.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
+    val (subjectType, subjectId) = if (subject) (Some("round"), r.id) else (None, None)
     sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
-          VALUES (${RoundMembershipHandler.Kind}, ${c.id}, 'round', ${r.getId}, ${JobStatus.Failed}, $params, $state)"""
+          VALUES (${RoundMembershipHandler.Kind}, ${c.id}, $subjectType, $subjectId, ${JobStatus.Failed}, $params, $state)"""
       .updateAndReturnGeneratedKey()
   }
 
@@ -351,7 +444,10 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         val frozen   = stored(roundIn(c, Phase.LeftFrozen))
         val open     = stored(roundIn(c, Phase.Open))
         val frozen2  = stored(roundIn(c, Phase.LeftFrozen))
-        def release(r: Round, body: (String, String)*) = post(app, Some(c.root), s"/admin/rounds/${r.getId}/release-freeze", body)
+        val other    = phaseContest("WLE", "Nepal")
+        // root's session in another contest: a POST never switches it
+        def release(r: Round, body: (String, String)*) =
+          post(app, Some(c.root), s"/admin/rounds/${r.getId}/release-freeze", body, current = Some(other.id))
         val done     = release(frozen, ("from" -> "jurors") +: filter.params: _*)
         val none     = release(open, ("from" -> "stat") +: filter.params: _*)
         val plain    = release(frozen2)
@@ -360,7 +456,8 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           (RoundFreezes.leftFrozen(Seq(stored(frozen))) must beEmpty) and
           (redirectLocation(none) must beSome(page("stat", open))) and
           (flash(none).get("error") must beSome(messages("round.freeze.none", open.number))) and
-          (redirectLocation(plain) must beSome(s"/admin/rounds?contestId=${c.id}"))
+          (redirectLocation(plain) must beSome(s"/admin/rounds?contestId=${c.id}")) and
+          (Seq(done, none, plain).map(session(_).get(Secured.CurrentContestId)) must contain(not(beSome(c.id.toString))).forall)
       }
     }
 
@@ -387,13 +484,23 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         val c        = phaseContest()
         val messages = en(app)
         val r        = stored(roundIn(c, Phase.Open))
-        def abandon(job: Long, body: (String, String)*) = post(app, Some(c.root), s"/admin/jobs/$job/abandon", body)
+        val other    = phaseContest("WLE", "Nepal")
+        // root's session in another contest: a POST never switches it
+        def abandon(job: Long, body: (String, String)*) =
+          post(app, Some(c.root), s"/admin/jobs/$job/abandon", body, current = Some(other.id))
         val first    = failedChange(c, r)
         val refused  = abandon(first, Seq("reason" -> "   ", "from" -> "form") ++ filter.params: _*)
         val done     = abandon(first, Seq("reason" -> "Stuck", "from" -> "stat") ++ filter.params: _*)
         val second   = failedChange(c, r)
         val plain    = abandon(second, "reason" -> "   ", "returnTo" -> s"/admin/rounds?contestId=${c.id}")
-        (redirectLocation(refused) must beSome(page("form", r))) and (flash(refused).get("error") must beSome) and
+        // a job of no round: an origin names no page, so its return address as before
+        val roundless = failedChange(c, r, subject = false)
+        val noRound  = abandon(roundless, "reason" -> "   ", "from" -> "stat", "returnTo" -> s"/admin/rounds?contestId=${c.id}")
+        (redirectLocation(refused) must beSome(page("form", r))) and
+          (flash(refused).get("error") must beSome(messages(RoundMembershipHandler.ReasonKey))) and
+          (redirectLocation(noRound) must beSome(s"/admin/rounds?contestId=${c.id}")) and
+          (Seq(refused, done, plain, noRound).map(session(_).get(Secured.CurrentContestId)) must
+            contain(not(beSome(c.id.toString))).forall) and
           (redirectLocation(done) must beSome(page("stat", r))) and
           (flash(done).get("success") must beSome(messages(RoundMembershipHandler.AbandonedKey))) and
           (JobJdbc.findById(first).map(_.status) must beSome(JobStatus.Cancelled)) and
