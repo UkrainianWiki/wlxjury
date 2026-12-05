@@ -8,8 +8,10 @@ import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
 
-/** The round edit page and the two fragments it loads on demand. */
-class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
+/** The round edit page and the new files' count it loads on demand. Its jurors are on "Jurors and voting"
+  * (docs/plans/2026-12-04-jurors-and-voting.md, part 1, task 3): no Jurors panel, and no fragment of the jurors' table.
+  */
+class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
   sequential
 
@@ -399,17 +401,27 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show the round without its stat table or new files count" in {
+    "show the round without its new files count, and without a Jurors panel: its jurors are on Jurors and voting" in {
       testDbApp { implicit app =>
         val (contest, admin, round) = fixture()
-        val page = route(app, get(s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}", admin)).get
+        val page = route(app, get(s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}&status=active", admin)).get
         status(page) must_== OK
         val html = contentAsString(page)
-        html must contain(s"/roundstat/${round.getId}/table")
+        val doc = org.jsoup.Jsoup.parse(html)
         html must contain(s"/admin/rounds/newfiles?id=${round.getId}")
         html must contain("value='Round 1'").or(contain("value=\"Round 1\""))
         html must not(contain("wlx-stat-table")) // the stat table isn't rendered
         html must contain("""name="fileList"""")
+        // no panel, nothing loaded from the statistics
+        html must not(contain(s"/roundstat/${round.getId}/table"))
+        doc.select("#headingJurors, #collapseJurors, #round-stat-table, [data-src*='/roundstat/']").size === 0
+        // the texts for its jurors: a line linking their section of the page, the filter kept, no origin (no Back there)
+        val link = doc.getElementById("round-form-texts-link")
+        link must not(beNull)
+        link.attr("href") === s"/admin/rounds/${round.getId}/jurors?status=active#round-jurors-texts"
+        link.text === "Jurors and voting"
+        doc.getElementById("round-form-jurors-texts").text ===
+          "The directions for jurors, the coordinator note and the deadline are on Jurors and voting."
       }
     }
 
@@ -716,16 +728,35 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  "the round stat table fragment [O-01]" should {
-    "list the round's jurors" in {
+  "the round form's line to the texts on Jurors and voting" should {
+    "be on a given-out round's form only: not on a new round's, one being set up or one being created, which keep their own" in {
+      testDbApp { implicit app =>
+        val c = phaseContest()
+        def form(round: Option[Round]) = org.jsoup.Jsoup.parse(contentAsString(route(app,
+          get(s"/admin/rounds/edit?${round.fold("")(r => s"id=${r.getId}&")}contestId=${c.id}", c.admin)).get))
+        val line = "#round-form-jurors-texts, #round-form-texts-link"
+        val fields = "#round-form [name=directions], #round-form [name=coordinatorNote], #round-form [name=deadline]"
+        val shown = for (phase <- flow.Phase.all) yield {
+          val d = form(Some(roundIn(c, phase)))
+          (phase.id, d.select(line).size, d.select(fields).size)
+        }
+        val added = form(None)
+        // given out (open, stopped, held, frozen): the line, no fields; set up, and distributing from review (the
+        // fixture's: still in review, its Distribute queued): neither (the jurors form, step 3); a creation that failed,
+        // was cancelled or didn't finish: the fields, as before, no line
+        (shown.filter(_._2 > 0).map(_._1).toSet === (flow.Phase.givenOut ++ flow.Phase.held).map(_.id)) and
+          (shown.filter(_._3 > 0).map(_._1).toSet === (flow.Phase.creating - flow.Phase.Distributing).map(_.id)) and
+          (added.select(line).size === 0) and (added.select(fields).size === 0)
+      }
+    }
+  }
+
+  "the round stat table fragment" should {
+    "be gone with the round form's Jurors panel: its table is on the statistics and Jurors and voting" in {
       testDbApp { implicit app =>
         val (_, admin, round) = fixture()
-        val table = route(app, get(s"/roundstat/${round.getId}/table", admin)).get
-        status(table) must_== OK
-        contentAsString(table) must contain("juror1@example.com")
-        contentAsString(table) must contain("wlx-stat-table")
-        contentAsString(table) must not(contain("/thumb_urls/")) // the thumbnails come through the proxy, no list
-        contentAsString(table) must not(contain("<html"))
+        // no route: Play's 404
+        status(route(app, get(s"/roundstat/${round.getId}/table", admin)).get) must_== NOT_FOUND
       }
     }
   }
@@ -744,7 +775,6 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val (_, admin, round) = fixture()
         status(route(app, get(s"/admin/rounds/newfiles?id=${round.getId + 100}", admin)).get) must_== NOT_FOUND
-        status(route(app, get(s"/roundstat/${round.getId + 100}/table", admin)).get) must_== NOT_FOUND
       }
     }
 
@@ -756,8 +786,6 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb {
           userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val count = route(app, get(s"/admin/rounds/newfiles?id=${round.getId}", otherAdmin)).get
         status(count) must_== FORBIDDEN
-        val table = route(app, get(s"/roundstat/${round.getId}/table", otherAdmin)).get
-        status(table) must_== FORBIDDEN
       }
     }
   }

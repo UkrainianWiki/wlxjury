@@ -300,8 +300,21 @@ object RoundActions {
           Hidden
       }
 
+  /** The save of the texts for jurors (directions, coordinator note, deadline): the application saves them in any
+    * state of a round given out, also while jurors vote, whatever the facts. A round held in review saves them with
+    * its Distribute form, so there is no button of their own.
+    */
+  private val saveTexts: Rule = acting { (phase, _) =>
+    phase match {
+      case Open | Stopped | HeldOpen | HeldStopped | FrozenForOther | LeftFrozen => Offered
+      case Matching | NoFiles | Unfinished | Ready | Distributing | CreationFailed | CreationCancelled | CreationIncomplete =>
+        Hidden
+    }
+  }
+
   private val rules: Seq[(String, Rule)] = Seq(
     "round-form-save"             -> saveForm,
+    "round-texts-save"            -> saveTexts,
     "round-form-reapply"          -> reapply,
     "round-find-again"            -> findAgain,
     "round-jurors-form"           -> distribute,
@@ -325,11 +338,11 @@ object RoundActions {
   val all: Seq[String] = rules.map(_._1)
 
   /** A model's buttons that are another action's on another page: its Stop on Disqualified files, "Preview again"
-    * on a preview, design D's Save of the texts and the rating on "Jurors and voting". Every action is its own.
+    * on a preview. Every action is its own.
     */
   val buttons: Map[String, String] =
     all.map(a => a -> a).toMap ++ Map("coi-round-stop" -> "round-start-stop",
-      "round-source-preview-again" -> "round-source-preview-submit", "round-voting-save" -> "round-form-save")
+      "round-source-preview-again" -> "round-source-preview-submit")
 
   /** Buttons of the models that act on no round yet. */
   val withoutRound: Set[String] = Set("round-form-save-find")

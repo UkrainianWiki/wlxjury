@@ -17,13 +17,18 @@ class StatsSpec extends Specification {
   private val d     = stats(models.DesignD.model)
 
   "the counts" should {
-    "be the pilot's for today's pages, with the two buttons of the phases it left out" in {
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((14, 14, 123, 87, 20, 15))
-      (today.originPages, today.originLinks) must_== ((8, 45))
-      (today.busiest, today.busiestPage) must_== ((19, "Edit round N"))
-      // the pilot's 39; 12 of the rule O1, buttons the pages show where they would not be done; and the add page,
-      // open for a round in review with no link to it (R1)
-      (today.findings, today.accepted) must_== ((52, 0))
+    "be the pilot's for today's pages, with the two buttons of the phases it left out and Jurors and voting's sections" in {
+      // Jurors and voting (docs/plans/2026-12-04-jurors-and-voting.md, part 1): the texts' Save and Pause/Resume, the
+      // table's and the actions row's four links and the rating's link to the round form; then (task 3) the round
+      // form's Jurors panel gone (four links and Pause/Resume) for one line to the page, and a link to it on Rounds and
+      // Statistics; Round info's Add juror… replaced by its Rating group's own link (to the round form, the About
+      // group's now to the page)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((14, 14, 128, 91, 21, 16))
+      (today.originPages, today.originLinks) must_== ((8, 44))
+      (today.busiest, today.busiestPage) must_== ((15, "Edit round N"))
+      // flow/src/test/resources/flow/round-pages.findings.tsv: among them 11 of the rule O1, buttons the pages show
+      // where they would not be done; and the add page, open for a round in review with no link to it (R1)
+      (today.findings, today.accepted) must_== ((49, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       (d.pages, d.views, d.controls) must_== ((3, 7, 50))
@@ -34,7 +39,7 @@ class StatsSpec extends Specification {
 
   "a round menu" should {
     "have its links counted once among the links, and its button once among the buttons" in {
-      (d.links, d.buttons, d.actions) must_== ((20, 21, 15))
+      (d.links, d.buttons, d.actions) must_== ((20, 21, 16))
       val menu = small.menu.get
       val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
       val all  = Stats.of(small, Fixtures.texts, Nil)

@@ -1,0 +1,9 @@
+@import db.scalikejdbc.User
+@(user: User, page: controllers.RoundJurorsPage)(implicit messages: Messages, req: RequestHeader)
+@* "Jurors and voting", its Jurors per file: the number, as the statistics' actions row says it, with "Change…" (the
+   jurors per file page, coming back here) or why not (an admin who judges the open round) (round/statActions). Its
+   heading's help: what the jurors per file are (`distribution`); "Change…" has its own, to changing them. *@
+<section class="mb-4" id="round-jurors-per-file">
+    <h2 class="h5 border-bottom pb-1 mb-2" id="round-jurors-per-file-heading">@Messages("round.jurors.section.perFile")@snippets.helpLink("distribution")</h2>
+    <p class="d-flex flex-wrap gap-2 mb-0">@views.html.round.statActions(user, page.round, page.quorumChange, here = Some(controllers.RoundOrigin.Jurors), add = false)</p>
+</section>

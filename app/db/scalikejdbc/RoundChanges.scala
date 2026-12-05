@@ -35,9 +35,11 @@ object RoundChanges {
     val StartDuringJob = "start_during_job"
     /** The rounds list's stop of a round held by a job of its own (F11): saved for the job's end. */
     val StopDuringJob = "stop_during_job"
-    /** The round's jurors form, before its distribute: the jurors per file, the rating, and the texts for the jurors
-      * (directions, coordinator note, deadline; the setup steps plan D2). Its entry is now written at every Distribute,
-      * with the distribution ([[Distributed]]) as `extra`; older ones have none.
+    /** The round's jurors page ("Jurors and voting"): before its distribute, its jurors form's jurors per file, rating
+      * and texts for the jurors (directions, coordinator note, deadline; the setup steps plan D2); once given out, the
+      * page's save of those texts ([[controllers.RoundReviewController.saveTexts]]). The form's entry is written at
+      * every Distribute, with the distribution ([[Distributed]]) as `extra`; older ones, and the texts' saves, have
+      * none.
       */
     val Jurors = "jurors"
     /** "Distribute new files" on a cancelled creation: reinstated (`draft`). */

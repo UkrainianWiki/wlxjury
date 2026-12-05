@@ -91,6 +91,10 @@ The contest menu at the top of the page switches contest, if you are in more tha
 settings, read only. Admins also have **Edit round N** there, which opens the round form. On the
 same row:
 
+- for admins, once the round is given out to its jurors, **Jurors and voting**, the page of the
+  round's jury: its jurors, their pausing and adding, the jurors per file, the rating, and the
+  directions, coordinator note and deadline (see [The Jurors and voting
+  page](round-jurors.md#a-jurors-and-voting));
 - for admins, on a running or stopped round, **Add juror…** (see [Adding a juror to a
   round](round-jurors.md#a-add-juror));
 - once the round is distributed, **Jurors per file: N** (or **Jurors per file: all**), with
@@ -106,8 +110,9 @@ Above the table, the round's own information, when it has any:
 - **Deadline:** and its date, for information only (voting stays open after it);
 - **Directions for jurors**, the text the round's jurors see in their gallery, and the
   **Coordinator note (not shown to jurors)**, which only the contest's admins and organizers, and
-  root, see. Click the section's heading to close it. Admins set all three on the round form, see
-  [Directions, coordinator note and deadline](round-create.md#a-round-details).
+  root, see. Click the section's heading to close it. Admins set all three on the round's jurors
+  form during its setup, then on **Jurors and voting**, see [Directions, coordinator note and
+  deadline](round-create.md#a-round-details).
 
 <img src="images/organizer-round-details.png" alt="Above the table: the deadline, the directions for jurors under their heading, and the coordinator note, not shown to jurors" width="1280">
 
@@ -165,7 +170,7 @@ Under the table:
   opens the report with **All rounds of the contest**;
 - for a round still being set up, its step, for example **Setting up – step 2 of 3: check the
   files**, with a link to that step: **Check the files** (its [review
-  page](round-review.md#a-review)), or for admins **Distribute to jurors** once its files are found
+  page](round-review.md#a-review)), or for admins **Next: jurors and voting** once its files are found
   (**Edit round N** after a re-apply of its filters failed or was cancelled). While a reviewed
   round's files are being given out to its jurors, the link is **Round files**, on the line that
   says it has no votes yet;

@@ -218,7 +218,7 @@ admin, root; takes the filter.
 | Distribute to jurors | button: done → "Statistics" | filter | ready |
 | The contest's users | → "Users" |  | ready; the contest has no jurors |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | ready |
-| Save | button: done → "Jurors and voting" | filter | given; the section of the rating, the directions, the coordinator note and the deadline |
+| Save | button: done → "Jurors and voting" | filter | open, stopped, held_open, held_stopped, frozen_for_other, left_frozen; the section of the directions, the coordinator note and the deadline |
 | Pause/Resume | button: done → "Jurors and voting" | filter | open, stopped, frozen_for_other, left_frozen |
 | Add juror… | this page again |  | given; Add juror…, or a paused juror's Resume and give a fair share…: its preview opens in place |
 | Add N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given |

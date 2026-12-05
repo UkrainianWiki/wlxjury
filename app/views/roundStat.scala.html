@@ -21,6 +21,10 @@
 @* the counts of the authors and conflicts links, loaded after the page by roundstat-counts.js,
    for those who may see all three links: an attribute of each link, with its labels *@
 @countsUrl = @{ Option.when(RoundStatLinks.mayView(user, round))(routes.RoundController.roundStatCounts(round.getId).url) }
+@* "Jurors and voting" linked beside Round info once the round is given out (not being set up or created,
+   RoundEditState.givenOut); while it is ready for its jurors the setup line's "Next: jurors and voting" is the one link
+   there (one link per target) *@
+@jurorsPage = @{ controllers.RoundEditState.givenOut(round) }
 @countsScript = {@if(countsUrl.nonEmpty) {<script src="@routes.Assets.versioned("javascripts/roundstat-counts.js")"></script>}}
 
 @* The round menu's rounds: those whose statistics the viewer may see, the ones the navbar's Status
@@ -60,11 +64,14 @@
            pencil buttons do (the maintainer, 2026-12-01) *@
         @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page (the page's help link is in the top
            bar, after the page's name: navbar, the maintainer, 2026-12-04) *@
+        @* then "Jurors and voting", the round's jury page, for those who administer it, once the round is given out
+           (docs/plans/2026-12-04-jurors-and-voting.md, part 1), the filter kept and no origin (the page has no Back) *@
         @* then Add juror… and the round's jurors per file (round/statActions), above the jurors table, not under it
            (the maintainer, 2026-12-03) *@
         @if(user.canViewOrgInfo(round)) {
             <p class="mb-2 d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-info" href="@filter.addTo(routes.RoundInfoController.page(round.getId).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a>@if(administers) {
-                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url, controllers.RoundOrigin.Stat, filter)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>}@views.html.round.statActions(user, round, quorumChange)</p>
+                <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url, controllers.RoundOrigin.Stat, filter)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>@if(jurorsPage) {
+                <a class="btn btn-outline-secondary btn-sm" id="round-stat-jurors" href="@filter.addTo(routes.RoundReviewController.jurors(round.getId).url)"><i class="bi bi-people" aria-hidden="true"></i> @Messages("round.tab.jurors")</a>}}@views.html.round.statActions(user, round, quorumChange)</p>
         }
 
         @* landed here as the round's distribute ended (its review page's job status, or Distribute; the
@@ -129,7 +136,7 @@
            comes after the page (roundstat-counts.js); until then, without script or if that
            fails, the link as it is *@
         @* a round being set up (UI-path plan §4 step 1, §0 row 7): its state in one line and a link to its
-           current step, for its contest's admins (`administers`: "Distribute to jurors" once its files
+           current step, for its contest's admins (`administers`: "Next: jurors and voting" once its files
            matched) and organizers (its review page, D20); its Round files (a round in review, P3, too) on the line
            in place of the jurors' table *@
         @if(user.canViewRoundConflicts(round.contestId)) {

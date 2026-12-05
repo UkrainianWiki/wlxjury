@@ -7,14 +7,14 @@ link to it has that name), so a wrong filter is caught before any juror gets a f
 The page is step 2 of the round's setup. Once the files are found, its heading says how many match,
 for example "12 files match (the contest has 340)". The heading reads "Round “name”: its files
 (before distribution)", or "Round N: …" for a round without a name. The page's main button is
-**Distribute to jurors**, which opens the jurors form (step 3). While the files are being found,
+**Next: jurors and voting**, which opens the jurors form (step 3). While the files are being found,
 or if none matches, that button is disabled and says why.
 
-<img src="images/admin-review-head.png" alt="The review page of a round at step 2: its heading, deadline, source, the contest's upload dates, 38,367 files match, Download the round's files (CSV), the conflicts of interest among them, and the buttons Edit round, Check the files and Distribute to jurors" width="1280">
+<img src="images/admin-review-head.png" alt="The review page of a round at step 2: its heading, deadline, source, the contest's upload dates, 38,367 files match, Download the round's files (CSV), the conflicts of interest among them, and the buttons Edit round, Check the files and Next: jurors and voting" width="1280">
 
 The rounds list shows a round being set up as **Setting up – step 2 of 3: check the files** (with
-**Check the files**) or **Setting up – step 3 of 3: choose jurors** (with **Distribute to
-jurors**) in place of Start. The round form, the round's statistics and its Disqualified files
+**Check the files**) or **Setting up – step 3 of 3: choose jurors** (with **Next: jurors and
+voting**) in place of Start. The round form, the round's statistics and its Disqualified files
 page show the same step with a link to it.
 
 The review page shows the round's files as the contest's files page does (tiles, pages, the place
@@ -55,7 +55,7 @@ about those again; files with no upload time on Commons are not asked again.
 - In a file's large view you and the contest's organizers can write **comments**. They are the
   round's ordinary comments. Jurors see them only once the round is distributed, and so do the
   jurors of other rounds that have the same file.
-- **Distribute to jurors** opens the round's jurors form ([Choosing the
+- **Next: jurors and voting** opens the round's jurors form ([Choosing the
   jurors](round-jurors.md#a-round-jurors)). Until the round is distributed it is hidden from the
   jurors: they don't see it in their menus, its gallery or its large view.
 - To change the files, open **Edit round N** (the round form). While the round waits for review
@@ -67,7 +67,7 @@ about those again; files with no upload time on Commons are not asked again.
   eligible are considered again. Files added as extras and disqualified files stay as they are.
 - After a re-apply, the review page shows how many files were added and removed, and the first
   removed files by name. Check the files again, and re-apply again if needed. If a re-apply fails
-  or is cancelled, the review page says so, and **Distribute to jurors** stays disabled until you
+  or is cancelled, the review page says so, and **Next: jurors and voting** stays disabled until you
   re-apply the filters or retry the job. Other changes on the form, such as the name, are saved
   only when a re-apply starts.
 - If votes in the previous round(s) change after the files were found, the review page and the
@@ -77,8 +77,8 @@ about those again; files with no upload time on Commons are not asked again.
 - If you cancel the job that finds a new round's files (step 1), the round's setup is cancelled.
   The rounds list shows **Not started – its creation was cancelled**, with **Find the matching
   files again** in its row, which finds its files again; the round then waits on this page again.
-  A cancelled or failed distribution (step 3) leaves the round at step 3, with **Distribute to
-  jurors** again. See [The distribution of files](round-create.md#a-distribution).
+  A cancelled or failed distribution (step 3) leaves the round at step 3, with **Next: jurors and
+  voting** again. See [The distribution of files](round-create.md#a-distribution).
 
 Once the round is distributed:
 

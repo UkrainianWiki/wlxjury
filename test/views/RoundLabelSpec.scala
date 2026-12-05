@@ -43,8 +43,8 @@ class RoundLabelSpec extends Specification {
       implicit val en: MessagesImpl = messages("en")
       (en("round.info.title", RoundLabel.of(unnamed)) === "Round 3: its settings") and
         (en("round.info.title", RoundLabel.of(named)) === "Round “Final”: its settings") and
-        (en("round.jurors.heading", RoundLabel.of(unnamed)) === "Round 3: jurors and file distribution") and
-        (en("round.jurors.heading", RoundLabel.of(named)) === "Round “Final”: jurors and file distribution") and
+        (en("round.jurors.heading", RoundLabel.of(unnamed), en("round.tab.jurors")) === "Round 3: Jurors and voting") and
+        (en("round.jurors.heading", RoundLabel.of(named), en("round.tab.jurors")) === "Round “Final”: Jurors and voting") and
         (en("round.start.refused.retired", RoundLabel.of(unnamed)) === "Round 3 can't be started: its contest is retired.") and
         (en("round.start.refused.retired", RoundLabel.of(named)) ===
           "Round “Final” can't be started: its contest is retired.") and

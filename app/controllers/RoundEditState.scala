@@ -126,10 +126,15 @@ final case class RoundEditState(
     */
   def settingUp: Boolean = isNew || reapply || stored.exists(_.inReview)
 
+  /** Given out ([[RoundEditState.givenOut]]): its jury and the texts for its jurors are on "Jurors and voting", not on
+    * the form.
+    */
+  def givenOut: Boolean = stored.exists(RoundEditState.givenOut)
+
   // ── the locks, a setting each (or a group of settings changed together) ─────────────────────────
 
   /** The name, the track label, the directions, the coordinator note and the deadline: saved any time (the texts on
-    * the jurors form while the round is [[settingUp]]).
+    * the jurors form while the round is [[settingUp]], on "Jurors and voting" once it is [[givenOut]]).
     */
   def details: SettingLock = Editable
 
@@ -218,6 +223,13 @@ final case class RoundEditState(
 }
 
 object RoundEditState {
+
+  /** A round given out: its first distribution done, neither being set up nor being created (no start block,
+    * `services.distribution.RoundStartBlock.of`): open, stopped, held by a job or frozen. Its jury and the texts for
+    * its jurors (directions, coordinator note, deadline) are changed on "Jurors and voting"
+    * (docs/plans/2026-12-04-jurors-and-voting.md, part 1): the round form neither shows nor saves the texts.
+    */
+  def givenOut(round: Round): Boolean = !round.distributing
 
   /** A fact read the first time it is asked for, then kept. */
   final class OnDemand[+A] private (read: () => A) {

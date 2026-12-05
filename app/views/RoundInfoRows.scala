@@ -71,10 +71,30 @@ object RoundInfoRows {
     case "topBinaryOrder"                      => stored(s, "topImages") != JsNull && stored(s, field) != JsNull
     case "excludeCategory" | "categoryClause"  => stored(s, field) != JsNull
     case AlsoToContestField                    => info.source.flatMap(_.mode).exists(services.distribution.RoundSourceSnapshot.Checked)
-    case "criteria"                            => info.round.isRated && !(info.edit.criteriaOff && info.criteria.isEmpty)
-    case "averageRule" | "worstMark"           => info.round.isRated
+    case "criteria" | "averageRule" | "worstMark" => ratingShown(field, info.round, info.edit, info.criteria.nonEmpty)
     case _                                     => true
   }
+
+  /** Whether a row of the Rating group applies to the round ([[shown]]; "Jurors and voting"'s rating too): the score,
+    * worst mark and criteria only for a rated round, the criteria not at all while they are turned off for a round
+    * that has none (`hasCriteria`).
+    */
+  def ratingShown(field: String, round: db.scalikejdbc.Round, edit: controllers.RoundEditState, hasCriteria: Boolean): Boolean =
+    field match {
+      case "criteria"                  => round.isRated && !(edit.criteriaOff && !hasCriteria)
+      case "averageRule" | "worstMark" => round.isRated
+      case _                           => true
+    }
+
+  /** The round form's field where a distributed round's rating can still change ([[controllers.RoundEditState]]'s
+    * locks): its type if it can, else a rated round's file score or worst mark; None if none can (Round info's and
+    * "Jurors and voting"'s link to the form, else the type's reason).
+    */
+  def ratingEditField(round: db.scalikejdbc.Round, edit: controllers.RoundEditState): Option[String] =
+    if (edit.rates.editable) Some("voteType_field")
+    else if (round.isRated && edit.scoreRule.editable) Some("averageRule_field")
+    else if (round.isRated && edit.worstMark.editable) Some("worstMark_field")
+    else None
 
   /** A row's value as text (the rows whose value is markup, the previous rounds', those left out and the directions'
     * and note's, are the template's).

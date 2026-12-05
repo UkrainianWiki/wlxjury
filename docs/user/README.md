@@ -84,8 +84,8 @@ guide](juror-guide.md).
   files of a running round.
 - [Reviewing a round's files](round-review.md): checking a new round's files before the jurors
   get them.
-- [A round's jurors](round-jurors.md): choosing them, pausing a juror, adding a juror, reassigning
-  a juror's unrated files.
+- [A round's jurors](round-jurors.md): the Jurors and voting page, choosing the jurors, pausing a
+  juror, adding a juror, reassigning a juror's unrated files.
 - [Tracks](tracks.md): how the tool finds a round's track, and the track label.
 
 ### For root

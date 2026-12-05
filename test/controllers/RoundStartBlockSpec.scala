@@ -104,14 +104,15 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         matched(review)
         val html = contentAsString(roundsPage(app, f, f.admin))
         val link = row(html, review).selectFirst("a.round-start-distribute")
-        // one Distribute per row: the review block keeps its files and its review page's link only
+        // one link to its jurors page per row (no "Jurors and voting" among its actions: not given out yet): the review
+        // block keeps its files and its review page's link only
         val distributes = row(html, review).select(s"a[href='/admin/rounds/${review.getId}/jurors']")
 
         (hasStart(html, review) must beFalse) and
           (stateOf(html, review) must beSome("not.distributed" -> "Step 3 of 3: choose jurors")) and
           (row(html, review).selectFirst(".wlx-round-start-state").attr("data-step") === "3") and
           (link.attr("href") === s"/admin/rounds/${review.getId}/jurors") and
-          (link.text() === "Distribute to jurors") and
+          (link.text() === "Next: jurors and voting") and
           // the state wraps in its cell, the button on a line of its own under it (the maintainer, 2026-12-02)
           (row(html, review).select("> td.wlx-round-active-state > .wlx-round-start-state + .wlx-round-next-step > a.round-start-distribute")
             .size() === 1) and
@@ -207,7 +208,7 @@ class RoundStartBlockSpec extends PlaySpecification with PlayTestDb {
         (status(result) === SEE_OTHER) and
           (flash(result).get("error") must beSome(
             "Round “Round 2” hasn't been distributed to jurors yet: it is still being set up. Its row shows the next " +
-              "step: “Check the files”, then “Distribute to jurors”.")) and
+              "step: “Check the files”, then “Next: jurors and voting”.")) and
           unchanged(review)
       }
     }

@@ -59,7 +59,7 @@ For a round that is still being set up (not distributed to its jurors yet), the 
 round's setup step at the top, for example **Setting up – step 2 of 3: check the files**, with
 **Check the files**, which opens the round's review page (**Round files**).
 
-**Admins:** the link goes to the round's current step instead: **Distribute to jurors** once its
+**Admins:** the link goes to the round's current step instead: **Next: jurors and voting** once its
 files are found, or **Edit round N** (the round form) after a re-apply of its filters failed or was
 cancelled. A round with no setup step (being distributed, or its creation failed, was cancelled
 or didn't finish) shows its state instead, such as **Not started – its creation didn't finish**.
