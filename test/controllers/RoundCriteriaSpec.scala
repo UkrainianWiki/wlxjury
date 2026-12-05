@@ -14,8 +14,10 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** A criteria round's criteria (C2, V83): chosen from the global catalogue in the round form,
-  * written with a new round, prefilled from the contest's latest criteria round; changed
-  * freely while the round is stopped and without votes, read only once it is started. The
+  * written with a new round, prefilled from the contest's latest criteria round; once the round is
+  * given out, in the Rating section of "Jurors and voting" (part 3 of
+  * docs/plans/2026-12-04-jurors-and-voting.md: the round form of a round given out has no rating),
+  * changed freely while the round is stopped and without votes, read only once it is started. The
   * catalogue: listed and added to by root and the admins of the session's contest. Refusals:
   * a juror, an organizer, another contest's admin (403, nothing written), no CSRF token.
   */
@@ -68,6 +70,23 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
   private def save(app: Application, email: String, contest: Long, body: Seq[(String, String)]): Future[Result] =
     route(app, session(FakeRequest(POST, "/admin/rounds/save"), email, contest)
       .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(RoundFormSource.withSource(body): _*).withCSRFToken).get
+
+  /** The Rating section's fields of a round given out: its rating as stored, its criteria selects (`shown`), `extra`. */
+  private def ratingForm(round: Round, criteria: Seq[Long], shown: Boolean = true,
+      extra: Seq[(String, String)] = Nil): Seq[(String, String)] =
+    RatingChoice.fields(round.rates.id).toSeq ++ (if (shown) Seq("criteriaShown" -> "true") else Nil) ++
+      (if (shown) (0 until math.max(Criterion.MaxPerRound, criteria.size)).map(i => s"criteria[$i]" -> criteria.lift(i).fold("")(_.toString))
+       else Nil) ++ extra
+
+  /** The Rating section's save of a round given out. */
+  private def saveRating(app: Application, email: String, contest: Long, round: Round,
+      body: Seq[(String, String)]): Future[Result] =
+    route(app, session(FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating"), email, contest)
+      .withHeaders(ACCEPT -> "text/html").withFormUrlEncodedBody(body: _*).withCSRFToken).get
+
+  /** Where a given-out round's criteria are shown: "Jurors and voting". */
+  private def jurorsPage(app: Application, email: String, contest: Long, round: Round): Future[Result] =
+    page(app, email, contest, s"/admin/rounds/${round.getId}/jurors")
 
   private def criteriaOf(round: Long): Seq[Long] = RoundCriterion.idsOf(round)
   private def hasCriteria(round: Long): Option[Boolean] = roundDao.findById(round).map(_.hasCriteria)
@@ -181,10 +200,9 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         status(save(app, "admin@example.com", a.getId, roundForm(a.getId, jurors, Nil, rates = 1))) === SEE_OTHER
         val next = contentAsString(page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?contestId=${a.getId}"))
         selected(next).forall(_.isEmpty) must beTrue
-        // an existing round's own (stopped: running, they would be read only)
+        // a given-out round's own, on Jurors and voting (stopped: running, they would be read only)
         setActive(first, active = false)
-        selected(contentAsString(page(app, "admin@example.com", a.getId,
-          s"/admin/rounds/edit?contestId=${a.getId}&id=${first.getId}"))).take(2) === Seq("9", "6")
+        selected(contentAsString(jurorsPage(app, "admin@example.com", a.getId, first))).take(2) === Seq("9", "6")
         custom.messageKey === Criterion.customKey(custom.id)
       }
     }
@@ -198,12 +216,14 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         setActive(saved, active = false)
         val editForm = Jsoup.parse(contentAsString(page(app, "admin@example.com", contest.getId,
           s"$newUrl&id=${saved.getId}")))
+        // a given-out round's criteria and their catalogue: on Jurors and voting, its Rating section (part 3)
+        val rating = Jsoup.parse(contentAsString(jurorsPage(app, "admin@example.com", contest.getId, saved)))
         def pageLinks(doc: org.jsoup.nodes.Document) =
-          doc.select("#round-form a[href]").asScala.filterNot(_.attr("href").startsWith("#")).toSeq
+          doc.select("#round-form a[href], #round-rating-save a[href]").asScala.filterNot(_.attr("href").startsWith("#")).toSeq
         // the round's own pages (Cancel, its review page, jurors per file, the source edit): the form's draft keeps its
         // unsaved changes and asks before leaving (round-form-draft.js); reference pages (the criteria catalogue, the
         // guide) in a new tab
-        val (own, reference) = (pageLinks(newForm) ++ pageLinks(editForm))
+        val (own, reference) = (pageLinks(newForm) ++ pageLinks(editForm) ++ pageLinks(rating))
           .partition(a => a.attr("href").startsWith("/admin/rounds") || a.attr("href").startsWith("/roundstat"))
 
         (reference.exists(_.attr("href").startsWith("/admin/criteria")) must beTrue) and
@@ -219,8 +239,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val (a, _, jurors) = fixture()
         val round = setActive(created(app, a, jurors, Seq(6L, 7L)), active = false)
-        def edit(criteria: Seq[Long]) =
-          save(app, "admin@example.com", a.getId, roundForm(a.getId, jurors, criteria, id = round.id))
+        def edit(criteria: Seq[Long]) = saveRating(app, "admin@example.com", a.getId, round, ratingForm(round, criteria))
         status(edit(Seq(7L, 9L, 6L))) === SEE_OTHER
         criteriaOf(round.getId) === Seq(7L, 9L, 6L)
         status(edit(Nil)) === SEE_OTHER
@@ -248,8 +267,9 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val (a, _, jurors) = fixture()
         val round = created(app, a, jurors, Nil)
         sql"UPDATE round SET rates = 1 WHERE id = ${round.getId}".update()(AutoSession)
-        val result = save(app, "admin@example.com", a.getId, roundForm(a.getId, jurors, Seq(6L, 7L), id = round.id))
-        status(result) === BAD_REQUEST
+        val binary = roundDao.findById(round.getId).get
+        val result = saveRating(app, "admin@example.com", a.getId, binary, ratingForm(binary, Seq(6L, 7L)))
+        status(result) === CONFLICT
         contentAsString(result) must contain("Criteria are for rated rounds only.")
         criteriaOf(round.getId) must beEmpty
       }
@@ -262,25 +282,23 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val votes = VoteJdbc.byRound(round.getId).filter(_.juryId == jurors.head.getId).sortBy(_.pageId)
         CriteriaRate.updateRate(votes.head.getId, 6L, 3) must beTrue
         CriteriaRate.updateRate(votes.head.getId, 7L, 4) must beTrue
-        def edit(criteria: Seq[Long], name: String) =
-          save(app, "admin@example.com", a.getId, roundForm(a.getId, jurors, criteria, id = round.id, name = name))
+        def edit(criteria: Seq[Long], rule: String) =
+          saveRating(app, "admin@example.com", a.getId, round, ratingForm(round, criteria, extra = Seq("averageRule" -> rule)))
         def rates(voteId: Long) = CriteriaRate.getRates(voteId).map(r => r.criterionId -> r.rate).toMap
 
-        // added, moved, replaced in its place, both replaced, none (no longer a criteria round)
-        forall(Seq(Seq(6L, 7L, 8L), Seq(7L, 6L), Seq(6L, 9L), Seq(8L, 9L), Nil)) { criteria =>
-          val result = edit(criteria, name = "Not saved")
-          status(result) === BAD_REQUEST
+        // added, moved, replaced in its place, both replaced, one, none (no longer a criteria round): with a score rule
+        // that is not saved either
+        forall(Seq(Seq(6L, 7L, 8L), Seq(7L, 6L), Seq(6L, 9L), Seq(8L, 9L), Seq(6L), Nil)) { criteria =>
+          val result = edit(criteria, rule = "sum")
+          status(result) === CONFLICT
           textOf(result) must contain(Locked)
           criteriaOf(round.getId) === Seq(6L, 7L)
         }
-        // one criterion: refused by the form's own check first, not saved either
-        status(edit(Seq(6L), name = "Not saved")) === BAD_REQUEST
-        criteriaOf(round.getId) === Seq(6L, 7L)
-        roundDao.findById(round.getId).flatMap(_.name) must beSome("Criteria")
+        roundDao.findById(round.getId).map(_.averageRule.param) must beSome("rated")
         rates(votes.head.getId) === Map(6L -> 3, 7L -> 4)
-        // the same criteria posted: the rest of the form saved
-        status(edit(Seq(6L, 7L), name = "Renamed")) === SEE_OTHER
-        roundDao.findById(round.getId).flatMap(_.name) must beSome("Renamed")
+        // the same criteria posted: the rest of the section saved
+        status(edit(Seq(6L, 7L), rule = "sum")) === SEE_OTHER
+        roundDao.findById(round.getId).map(_.averageRule.param) must beSome("sum")
         criteriaOf(round.getId) === Seq(6L, 7L)
       }
     }
@@ -292,13 +310,13 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val users = Seq("juror1@example.com" -> a, "organizer@example.com" -> a, "other-admin@example.com" -> b,
           "both@example.com" -> a)
         forall(users) { case (email, current) =>
-          status(save(app, email, current.getId, roundForm(a.getId, jurors, Seq(7L, 8L, 9L), id = round.id))) === FORBIDDEN
+          status(saveRating(app, email, current.getId, round, ratingForm(round, Seq(7L, 8L, 9L)))) === FORBIDDEN
           status(save(app, email, current.getId, roundForm(a.getId, jurors, Seq(7L, 8L)))) === FORBIDDEN
         }
         criteriaOf(round.getId) === Seq(6L, 7L)
         roundDao.findByContest(a.getId).size === 1
         // root may
-        status(save(app, "root@example.com", a.getId, roundForm(a.getId, jurors, Seq(8L, 9L), id = round.id))) === SEE_OTHER
+        status(saveRating(app, "root@example.com", a.getId, round, ratingForm(round, Seq(8L, 9L)))) === SEE_OTHER
         criteriaOf(round.getId) === Seq(8L, 9L)
       }
     }
@@ -310,12 +328,12 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
           criterionIds = Seq(6L, 7L)))
         val sessionToken = token(app)
         def post(body: (String, String)*) =
-          route(app, FakeRequest(POST, "/admin/rounds/save")
+          route(app, FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating")
             .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
             .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> a.getId.toString,
               "csrfToken" -> sessionToken)
-            .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)).get
-        val body = roundForm(a.getId, jurors, Seq(8L, 9L), id = round.id)
+            .withFormUrlEncodedBody(body: _*)).get
+        val body = ratingForm(round, Seq(8L, 9L))
         status(post(body: _*)) === FORBIDDEN
         status(post(body :+ ("csrfToken" -> "forged"): _*)) === FORBIDDEN
         criteriaOf(round.getId) === Seq(6L, 7L)
@@ -327,18 +345,16 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
 
   "a legacy criteria round (V83) the form can't create" should {
 
-    /** The round's edit page shows its criteria as stored; saved so, with a new name, they
-      * stay and the name is saved.
+    /** The round's Rating section (it is given out: Jurors and voting, part 3) shows its criteria as stored; saved so,
+      * with a new score rule, they stay and the rule is saved.
       */
     def keptOnSave(app: Application, a: ContestJury, jurors: Seq[User], round: Round) = {
       val stored = criteriaOf(round.getId)
-      val html = contentAsString(page(app, "admin@example.com", a.getId,
-        s"/admin/rounds/edit?contestId=${a.getId}&id=${round.getId}"))
+      val html = contentAsString(jurorsPage(app, "admin@example.com", a.getId, round))
       val shown = selected(html).filter(_.nonEmpty).map(_.toLong)
-      val result = save(app, "admin@example.com", a.getId,
-        roundForm(a.getId, jurors, shown, rates = round.rates.id, id = round.id, name = "Renamed"))
+      val result = saveRating(app, "admin@example.com", a.getId, round, ratingForm(round, shown, extra = Seq("averageRule" -> "sum")))
       (shown === stored) and (status(result) === SEE_OTHER) and (criteriaOf(round.getId) === stored) and
-        (roundDao.findById(round.getId).flatMap(_.name) must beSome("Renamed"))
+        (roundDao.findById(round.getId).map(_.averageRule.param) must beSome("sum"))
     }
 
     "keep one criterion (as the form now creates too), saving the rest of its form" in {
@@ -381,26 +397,24 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val (a, _, jurors) = fixture()
         val round = roundDao.create(Round(None, 1, Some("Legacy"), a.getId,
           rates = Round.binaryRound, criterionIds = Seq(6L, 7L)))
-        // a hand-made post: the marker with every select empty, as a save, and as a re-apply
-        val result = save(app, "admin@example.com", a.getId,
+        // a hand-made post: the marker with every select empty, to the Rating section (the round is given out); to the
+        // round form, the rating is not that form's (part 3): dropped, the rest saved, a warning said
+        val result = saveRating(app, "admin@example.com", a.getId, round, ratingForm(round, Nil))
+        val byForm = save(app, "admin@example.com", a.getId,
           roundForm(a.getId, jurors, Nil, rates = 1, id = round.id, name = "Renamed"))
-        val reapply = save(app, "admin@example.com", a.getId,
-          roundForm(a.getId, jurors, Nil, rates = 1, id = round.id, name = "Renamed") :+ ("reapply" -> "true"))
-        (status(result) === BAD_REQUEST) and
+        (status(result) === CONFLICT) and
           (contentAsString(result) must contain("Criteria are for rated rounds only.")) and
-          (status(reapply) === BAD_REQUEST) and
-          (contentAsString(reapply) must contain("Criteria are for rated rounds only.")) and
+          (status(byForm) === SEE_OTHER) and (flash(byForm).get(RoundController.WarningFlash) must beSome) and
           (criteriaOf(round.getId) === Seq(6L, 7L)) and (hasCriteria(round.getId) must beSome(true)) and
-          (roundDao.findById(round.getId).flatMap(_.name) must beSome("Legacy"))
+          (roundDao.findById(round.getId).flatMap(_.name) must beSome("Renamed"))
       }
     }
   }
 
-  "a rated round's edit form" should {
+  "a rated round's criteria on Jurors and voting, once it is given out (part 3)" should {
 
     def editPage(app: Application, a: ContestJury, round: Round) =
-      Jsoup.parse(contentAsString(page(app, "admin@example.com", a.getId,
-        s"/admin/rounds/edit?contestId=${a.getId}&id=${round.getId}")))
+      Jsoup.parse(contentAsString(jurorsPage(app, "admin@example.com", a.getId, round)))
 
     /** Each criteria select's offered values, by position. */
     def offered(doc: org.jsoup.nodes.Document): Seq[Seq[String]] =
@@ -421,13 +435,12 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         CriteriaRate.updateRate(vote.getId, c, 3) must beTrue)
     }
 
-    /** The edit form posted: with its criteria selects, or, `shown = false`, as a locked page
-      * posts it (no selects, no criteriaShown).
+    /** The Rating section posted: with its criteria selects, or, `shown = false`, as a locked section posts it (no
+      * selects, no criteriaShown).
       */
-    def posted(a: ContestJury, jurors: Seq[User], round: Round, criteria: Seq[Long], name: String,
-        shown: Boolean = true, extra: Seq[(String, String)] = Nil): Seq[(String, String)] =
-      roundForm(a.getId, jurors, criteria, id = round.id, name = name, shown = shown)
-        .filterNot(f => !shown && f._1.startsWith("criteria")) ++ extra
+    def posted(app: Application, a: ContestJury, round: Round, criteria: Seq[Long], shown: Boolean = true,
+        extra: Seq[(String, String)] = Nil): Future[Result] =
+      saveRating(app, "admin@example.com", a.getId, round, ratingForm(round, criteria, shown, extra))
 
     "lock a stopped round without criteria once it has votes: no selects, a line that none can be added" in {
       testDbApp { app =>
@@ -441,21 +454,20 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         doc.select("#round-criteria-locked").text === Locked
         doc.select("#round-criteria-none").text === "It has no criteria, and none can be added."
 
-        // saved as its page posts it, with the worst mark (no criteriaShown): saved, no criteria
+        // saved as its section posts it, with the worst mark (no criteriaShown): saved, no criteria
         doc.select("input[name=worstMarkShown]").size === 1
-        status(save(app, "admin@example.com", a.getId, posted(a, jurors, round, Nil, "Renamed", shown = false,
-          extra = Seq("worstMarkShown" -> "true", "worstMark" -> "true")))) === SEE_OTHER
-        roundDao.findById(round.getId).flatMap(_.name) must beSome("Renamed")
+        status(posted(app, a, round, Nil, shown = false,
+          extra = Seq("worstMarkShown" -> "true", "worstMark" -> "true"))) === SEE_OTHER
         roundDao.findById(round.getId).map(_.worstMark) must beSome(true)
         criteriaOf(round.getId) must beEmpty
 
         // criteria posted anyway (an older page): refused, nothing saved
-        val result = save(app, "admin@example.com", a.getId, posted(a, jurors, round, Seq(6L, 7L), "Not saved"))
-        status(result) === BAD_REQUEST
+        val result = posted(app, a, round, Seq(6L, 7L), extra = Seq("worstMarkShown" -> "true"))
+        status(result) === CONFLICT
         textOf(result) must contain(Locked)
         criteriaOf(round.getId) must beEmpty
         hasCriteria(round.getId) must beSome(false)
-        roundDao.findById(round.getId).flatMap(_.name) must beSome("Renamed")
+        roundDao.findById(round.getId).map(_.worstMark) must beSome(true)
       }
     }
 
@@ -473,17 +485,16 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         doc.select("#round-criteria-none").size === 0
 
         // a replacement in its place posted (an older page): refused, nothing saved, read only again
-        val result = save(app, "admin@example.com", a.getId, posted(a, jurors, round, Seq(7L, 9L), "Not saved"))
-        status(result) === BAD_REQUEST
+        val result = posted(app, a, round, Seq(7L, 9L), extra = Seq("averageRule" -> "sum"))
+        status(result) === CONFLICT
         textOf(result) must contain(Locked)
         locked(Jsoup.parse(contentAsString(result))) must beSome(Seq(names("7"), names("6")))
         criteriaOf(round.getId) === Seq(7L, 6L)
-        roundDao.findById(round.getId).flatMap(_.name) must beSome("Criteria")
-        // saved as its page posts it: kept, the name saved
-        status(save(app, "admin@example.com", a.getId, posted(a, jurors, round, Nil, "Renamed", shown = false))) ===
-          SEE_OTHER
+        roundDao.findById(round.getId).map(_.averageRule.param) must beSome("rated")
+        // saved as its section posts it: kept, the score rule saved
+        status(posted(app, a, round, Nil, shown = false, extra = Seq("averageRule" -> "sum"))) === SEE_OTHER
         criteriaOf(round.getId) === Seq(7L, 6L)
-        roundDao.findById(round.getId).flatMap(_.name) must beSome("Renamed")
+        roundDao.findById(round.getId).map(_.averageRule.param) must beSome("sum")
       }
     }
 
@@ -495,19 +506,17 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val doc = editPage(app, a, round)
         noSelects(doc)
         locked(doc).map(_.size) must beSome(2)
-        val result = save(app, "admin@example.com", a.getId, posted(a, jurors, round, Seq(6L, 9L), "Not saved"))
-        status(result) === BAD_REQUEST
+        val result = posted(app, a, round, Seq(6L, 9L))
+        status(result) === CONFLICT
         textOf(result) must contain(Locked)
         criteriaOf(round.getId) === Seq(6L, 7L)
-        roundDao.findById(round.getId).flatMap(_.name) must beSome("Criteria")
 
         // frozen while active (a job reads it): still running
         Round.setActive(round.getId, false)
         sql"UPDATE round SET freeze_count = 1, active_before_freeze = 1 WHERE id = ${round.getId}".update()(AutoSession)
         RoundCriterion.started(round.getId, criteriaRates = true) must beTrue
         noSelects(editPage(app, a, round))
-        status(save(app, "admin@example.com", a.getId, posted(a, jurors, round, Seq(6L, 9L), "Not saved"))) ===
-          BAD_REQUEST
+        status(posted(app, a, round, Seq(6L, 9L))) === CONFLICT
         criteriaOf(round.getId) === Seq(6L, 7L)
 
         // stopped (unfrozen), no vote: the full form, and a change taken
@@ -515,7 +524,7 @@ class RoundCriteriaSpec extends PlaySpecification with PlayTestDb {
         val stopped = editPage(app, a, round)
         locked(stopped) must beNone
         offered(stopped).size === Criterion.MaxPerRound
-        status(save(app, "admin@example.com", a.getId, posted(a, jurors, round, Seq(6L, 9L), "Renamed"))) === SEE_OTHER
+        status(posted(app, a, round, Seq(6L, 9L))) === SEE_OTHER
         criteriaOf(round.getId) === Seq(6L, 9L)
       }
     }

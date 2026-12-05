@@ -99,6 +99,17 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
 
   private def stored(round: Round): Seq[Long] = RoundCriterion.idsOf(round.getId)
 
+  /** Where a given-out round's criteria are: "Jurors and voting", its Rating section (part 3 of
+    * docs/plans/2026-12-04-jurors-and-voting.md; the round form of a round given out has no rating).
+    */
+  private def jurorsPath(r: Round): String = s"/admin/rounds/${r.getId}/jurors"
+
+  /** The Rating section's fields: the rating as stored, with `extra` replacing or adding. */
+  private def rating(r: Round, extra: (String, String)*): Seq[(String, String)] = {
+    val base = RatingChoice.fields(r.rates.id).toSeq
+    base.filterNot(f => extra.exists(_._1 == f._1)) ++ extra
+  }
+
   /** The round form's fields for an existing round of contest A, with `extra` replacing or adding. */
   private def edit(r: Round, extra: (String, String)*): Seq[(String, String)] = {
     val base = Seq("id" -> r.getId.toString, "number" -> r.number.toString, "name" -> "R", "contest" -> r.contestId.toString,
@@ -135,14 +146,14 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
       }(off)
     }
 
-    "list a round's own criteria read only, with why, and keep them when the form posts others" in {
+    "list a round's own criteria read only, with why, and keep them when the section posts others" in {
       testDbAppWith() { app =>
         val (a, _) = fixture()
         val round = distributed(a, Seq(6L, 7L))
-        val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?id=${round.getId}&contestId=${a.getId}")
+        val doc = page(app, "admin@example.com", a.getId, jurorsPath(round))
         val (section, selects, hidden, links, listed) = criteriaOf(doc)
-        val result = post(app, "admin@example.com", a.getId, "/admin/rounds/save",
-          edit(round, "criteriaShown" -> "true", "criteria[0]" -> "8"): _*)
+        val result = post(app, "admin@example.com", a.getId, s"${jurorsPath(round)}/rating",
+          rating(round, "criteriaShown" -> "true", "criteria[0]" -> "8"): _*)
         (section === 1) and (selects === 0) and (hidden === 0) and (links === 0) and
           (listed === Seq("Technical quality", "Usefulness for Wikipedia")) and
           (doc.select("#round-criteria-locked").text === OffNote) and
@@ -162,13 +173,13 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
       }(off)
     }
 
-    "still list a round's own criteria when its save is refused and the form shown again" in {
+    "still list a round's own criteria when its save is refused and the section shown again" in {
       testDbAppWith() { app =>
         val (a, _) = fixture()
         val round = distributed(a, Seq(6L, 7L))
-        // no minimum size: the form's own error, the form shown again with the posted values
-        val result = post(app, "admin@example.com", a.getId, "/admin/rounds/save",
-          edit(round, "criteriaShown" -> "true", "criteria[0]" -> "8").filterNot(_._1 == "minMpx"): _*)
+        // a highest rate out of range: the section's own error, the page shown again with the posted values
+        val result = post(app, "admin@example.com", a.getId, s"${jurorsPath(round)}/rating",
+          rating(round, "maxRate" -> "99", "criteriaShown" -> "true", "criteria[0]" -> "8"): _*)
         val code = status(result)
         val (section, selects, hidden, links, listed) = criteriaOf(Jsoup.parse(contentAsString(result)))
         (code === BAD_REQUEST) and (section === 1) and (selects === 0) and (hidden === 0) and (links === 0) and
@@ -180,7 +191,7 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
       testDbAppWith() { app =>
         val (a, _) = fixture()
         val round = distributed(a, Nil)
-        val doc = page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?id=${round.getId}&contestId=${a.getId}")
+        val doc = page(app, "admin@example.com", a.getId, jurorsPath(round))
         (criteriaOf(doc) === noCriteria) and (doc.select("#round-worst-mark input[name=worstMark]").size === 1)
       }(off)
     }
@@ -392,7 +403,8 @@ class CriteriaOffSpec extends PlaySpecification with PlayTestDb {
         val (a, jurors) = fixture()
         val round = running(a, jurors)
         val list = page(app, "organizer@example.com", a.getId, s"/filelist/round/${round.getId}/user/0/page/1")
-        val form = page(app, "admin@example.com", a.getId, s"/admin/rounds/edit?id=${round.getId}&contestId=${a.getId}")
+        // its criteria where a given-out round's are changed: Jurors and voting (part 3)
+        val form = page(app, "admin@example.com", a.getId, jurorsPath(round))
         val info = page(app, "admin@example.com", a.getId, s"/admin/rounds/${round.getId}/info")
         val (_, selects, hidden, links, listed) = criteriaOf(form)
         (list.select("thead th").asScala.map(_.text).toSeq must containAllOf(Seq("Scientific value", "Aesthetics"))) and

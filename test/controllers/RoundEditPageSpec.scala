@@ -1,6 +1,6 @@
 package controllers
 
-import db.scalikejdbc.{PlayTestDb, Round, VoteJdbc, User}
+import db.scalikejdbc.{PlayTestDb, Rates, Round, VoteJdbc, User}
 import org.intracer.wmua.{ContestJury, Image}
 import play.api.inject.bind
 import play.api.libs.json.Json
@@ -107,8 +107,13 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         import scala.jdk.CollectionConverters._
         val (contest, admin, round) = fixture()
         round.rates must_== Round.binaryRound
-        roundDao.create(Round(None, 2, Some("Round 2"), contest.getId, rates = Round.commentsOnlyRound))
-        roundDao.create(Round(None, 3, Some("Round 3"), contest.getId, rates = Round.ratesById(5)))
+        // being created (neither set up nor given out): the form shows their rating, read only (a given-out round's is
+        // on Jurors and voting, part 3 of its plan; a round being set up posts it hidden)
+        def creating(n: Long, rates: Rates) = roundDao.create(Round(None, n, Some(s"Round $n"), contest.getId, rates = rates,
+          distributing = true, status = Some(Round.Status.Draft)))
+        creating(2, Round.commentsOnlyRound)
+        creating(3, Round.ratesById(5))
+        val yesNo = creating(4, Round.binaryRound)
         def page(url: String, lang: String = "en") = org.jsoup.Jsoup.parse(contentAsString(route(app,
           FakeRequest(GET, url).withSession(Secured.UserName -> admin.email)
             .withHeaders("Accept-Language" -> lang).withCSRFToken).get))
@@ -120,14 +125,14 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
           (form.select("select#voteType option[selected]").attr("value"), form.select("input#maxRate").attr("value"))
         }
         def cells(list: org.jsoup.nodes.Document) = list.select("td").asScala.map(_.text)
-        val formUrl = s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"
+        val formUrl = s"/admin/rounds/edit?id=${yesNo.getId}&contestId=${contest.getId}"
         val listUrl = s"/admin/rounds?contestId=${contest.getId}"
         val (form, list) = (page(formUrl), page(listUrl))
         options(form) must_== Seq("Comments only", "Yes/No", "Rating")
         val labels = Seq("Comments only", "Yes/No", "1-5 rating")
         forall(labels)(label => cells(list) must contain(label))
         val byNumber = Round.findByContest(contest.getId).map(r => r.number -> r).toMap
-        Seq(1L, 2L, 3L).map(n => shown(byNumber(n))) must_== Seq(("binary", ""), ("comments", ""), ("rated", "5"))
+        Seq(4L, 2L, 3L).map(n => shown(byNumber(n))) must_== Seq(("binary", ""), ("comments", ""), ("rated", "5"))
         form.select("input#maxRate[type=number][min=3][max=20][step=1]").size must_== 1
         form.select("label[for=maxRate]").text must_== "Highest rate"
         forall(Seq(form, list))(_.text must not(contain("+/-")).and(not(contain("1-0 rating"))))
@@ -560,18 +565,16 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         // no Tom Select for them: only the hidden jurors' select is a visible-to-script multiple one
         doc.select("select[multiple]:not([data-wlx-locked])").asScala.map(_.id).toSeq === Seq("jurors")
 
-        (doc.getElementById("voteType").hasClass("wlx-locked") must beTrue) and
-          // given out with no vote cast: read only here, changed on Jurors and voting (part 3 of the jurors and voting plan)
-          (doc.select("#voteType_help").text === "The vote type and the highest rate change on Jurors and voting, until the first vote is cast.") and
-          (doc.getElementById("maxRate").hasClass("wlx-locked") must beTrue) and
-          (doc.getElementById("maxRate").hasAttr("readonly") must beTrue) and
+        // given out: its rating not here, a line to Jurors and voting in its place (part 3 of the jurors and voting plan)
+        (doc.getElementById("voteType") must beNull) and (doc.getElementById("maxRate") must beNull) and
+          (doc.select("#round-form-rating").text must endWith("are on Jurors and voting.")) and
           (doc.getElementById("distribution").hasClass("wlx-locked") must beTrue) and
           (doc.select("#distribution_help").text must contain("when the round was distributed"))
         // a round without jurors: "Distribute new files" locked, with its reason
         (doc.getElementById("newImages").hasClass("wlx-locked") must beTrue) and
           (doc.select("#newImages_help").text must startWith("The round has no jurors to give new files to."))
-        // the round's name, track and score rule stay editable
-        lockedIn(doc, "#round-form") must not(containAnyOf(Seq("name", "trackLabel", "averageRule")))
+        // the round's name and track stay editable
+        lockedIn(doc, "#round-form") must not(containAnyOf(Seq("name", "trackLabel")))
       }
     }
 
@@ -658,9 +661,8 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         val savedVoted = saveSent(votedPage, admin, "Voted, renamed", voted)
         val savedLegacy = saveSent(legacyPage, admin, "Legacy, renamed", voted)
         (sections(votedPage) === none) and (sections(legacyPage) === none) and
-          // the rest of the form as before: the rating shown, fixed
-          (votedPage.select("select#voteType[disabled] option[selected]").attr("value") === "binary") and
-          (votedPage.select("input[type=hidden][name=voteType]").attr("value") === "binary") and
+          // given out: its rating on Jurors and voting, a line here in its place (part 3)
+          (votedPage.select("[name=voteType]").size === 0) and (votedPage.select("#round-form-rating").size === 1) and
           (status(savedVoted) === SEE_OTHER) and (flash(savedVoted).get("error") must beNone) and
           (status(savedLegacy) === SEE_OTHER) and (flash(savedLegacy).get("error") must beNone) and
           (roundDao.findById(voted.getId).map(r => (r.name, r.worstMark)) must beSome((Some("Voted, renamed"), false))) and
@@ -683,31 +685,31 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
       }
     }
 
-    "leave both out of a yes/no round's form shown again with an error" in {
+    "leave both out of a yes/no round's form shown again with an error; criteria posted to it dropped, with a warning" in {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
-        // refused when bound (an unknown rejected-by mode), and by the controller (criteria posted)
+        // refused when bound (an unknown rejected-by mode); criteria posted are not this form's once the round is given
+        // out (part 3): the rest saved, the warning said
         val refusedBinding = saveSent(editPage(contest, admin, voted), admin, "R", voted,
           Seq("rejectedMode" -> "everything"))
-        val refusedCriteria = saveSent(editPage(contest, admin, voted), admin, "R", voted,
+        val droppedCriteria = saveSent(editPage(contest, admin, voted), admin, "R", voted,
           Seq("criteriaShown" -> "true", "criteria[0]" -> "6", "criteria[1]" -> "7"))
         (status(refusedBinding) === BAD_REQUEST) and
           (sections(org.jsoup.Jsoup.parse(contentAsString(refusedBinding))) === none) and
-          (status(refusedCriteria) === BAD_REQUEST) and
-          (contentAsString(refusedCriteria) must contain("Criteria are for rated rounds only.")) and
-          (sections(org.jsoup.Jsoup.parse(contentAsString(refusedCriteria))) === none) and
+          (status(droppedCriteria) === SEE_OTHER) and
+          (flash(droppedCriteria).get(RoundController.WarningFlash) must beSome(contain("was not changed here"))) and
           (db.scalikejdbc.RoundCriterion.idsOf(voted.getId) must beEmpty)
       }
     }
 
-    "keep a running criteria round's criteria when its locked page is saved as the browser sends it" in {
+    "keep a running criteria round's criteria when its page, which has none (Jurors and voting has them), is saved as the browser sends it" in {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
         val round = roundDao.create(Round(None, 2, Some("Running"), contest.getId, rates = Round.ratesById(5),
           active = true, criterionIds = Seq(6L, 7L)))
         val page = editPage(contest, admin, round)
         val saved = saveSent(page, admin, "Running, renamed", voted)
-        (page.select("#round-criteria-list li").size === 2) and
+        (page.select("#round-criteria-list li").size === 0) and
           (page.select("select[name^=criteria], input[name=criteriaShown]").size === 0) and
           (status(saved) === SEE_OTHER) and (flash(saved).get("error") must beNone) and
           (db.scalikejdbc.RoundCriterion.idsOf(round.getId) === Seq(6L, 7L)) and
@@ -715,14 +717,18 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
       }
     }
 
-    "show both on a rated round's page, its own form saved" in {
+    "show both on the page of a rated round being created, its own form saved; a given-out one's are on Jurors and voting" in {
       testDbApp { implicit app =>
         val (contest, admin, voted) = fixture()
-        // stopped, without votes: its criteria editable (a running one's are read only, RoundCriteriaSpec)
-        val round = roundDao.create(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5)))
+        // being created, without votes: its criteria editable (a running one's are read only, RoundCriteriaSpec); a
+        // given-out round has its rating on Jurors and voting (part 3), none of it on this form
+        val round = roundDao.create(Round(None, 2, Some("Rated"), contest.getId, rates = Round.ratesById(5),
+          distributing = true, status = Some(Round.Status.Draft)))
+        val stopped = roundDao.create(Round(None, 3, Some("Stopped"), contest.getId, rates = Round.ratesById(5)))
         val page = editPage(contest, admin, round)
         val saved = saveSent(page, admin, "Rated, renamed", voted)
         (sections(page) === Seq(1, org.intracer.wmua.Criterion.MaxPerRound, 1, 1, 1, 1)) and
+          (sections(editPage(contest, admin, stopped)) === none) and
           (status(saved) === SEE_OTHER) and (flash(saved).get("error") must beNone) and
           (roundDao.findById(round.getId).flatMap(_.name) must beSome("Rated, renamed"))
       }

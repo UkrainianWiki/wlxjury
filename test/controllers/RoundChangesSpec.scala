@@ -56,6 +56,15 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
       .withCSRFToken).get
 
+  /** The Rating section's save of a round given out ("Jurors and voting", part 3 of
+    * docs/plans/2026-12-04-jurors-and-voting.md): its rating as stored, and `extra`.
+    */
+  private def saveRating(app: Application, email: String, round: Round, extra: Seq[(String, String)]): Future[Result] =
+    route(app, FakeRequest(POST, s"/admin/rounds/${round.getId}/jurors/rating")
+      .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
+      .withFormUrlEncodedBody((RatingChoice.fields(round.rates.id).toSeq ++ extra): _*)
+      .withCSRFToken).get
+
   private def page(app: Application, email: String, path: String): Future[Result] =
     route(app, FakeRequest(GET, path)
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
@@ -72,37 +81,43 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
 
   "the round form's edit" should {
 
-    "log what it changed, from and to, with who and the path; nothing when it changes nothing" in {
+    "log what it changed, from and to, with who and the path; nothing when it changes nothing; its rating's on Jurors and voting" in {
       testDbApp { app =>
         val round = setUp()
-        val first = status(save(app, "admin@example.com", form(round, "R2", Seq("averageRule" -> "sum"))))
-        val same = status(save(app, "admin@example.com", form(round, "R2", Seq("averageRule" -> "sum"))))
+        val first = status(save(app, "admin@example.com", form(round, "R2")))
+        val same = status(save(app, "admin@example.com", form(round, "R2")))
+        // a given-out round's score rule: saved in its Rating section (part 3), its own entry and path
+        val rule = status(saveRating(app, "admin@example.com", round, Seq("averageRule" -> "sum")))
+        val ruleAgain = status(saveRating(app, "admin@example.com", round, Seq("averageRule" -> "sum")))
         val logged = entries(round.getId)
-        (first === SEE_OTHER) and (same === SEE_OTHER) and (logged.size === 1) and
+        (first === SEE_OTHER) and (same === SEE_OTHER) and (rule === SEE_OTHER) and (ruleAgain === SEE_OTHER) and
+          (logged.size === 2) and
           (logged.head.kind === ContestChangeJdbc.RoundChanged) and (logged.head.actorId === adminId) and
           ((logged.head.detail \ "round").as[Long] === round.getId) and ((logged.head.detail \ "number").as[Long] === 1L) and
           ((logged.head.detail \ "path").as[String] === "edit") and
-          (changed(logged.head) === Map("name" -> (JsString("R"), JsString("R2")),
-            "averageRule" -> (JsString("rated"), JsString("sum")))) and
+          (changed(logged.head) === Map("name" -> (JsString("R"), JsString("R2")))) and
+          ((logged(1).detail \ "path").as[String] === RoundChanges.Path.Rating) and (logged(1).actorId === adminId) and
+          (changed(logged(1)) === Map("averageRule" -> (JsString("rated"), JsString("sum")))) and
           // never an email in the entry
-          (logged.head.detail.toString must not(contain("@example.com")))
+          (logged.map(_.detail.toString).mkString must not(contain("@example.com")))
       }
     }
 
-    "log its criteria and its conflicts flag with the other settings, in one entry" in {
+    "log its conflicts flag in its entry, and a given-out round's criteria in its Rating section's" in {
       testDbApp { app =>
         setUp()
         val fresh = roundDao.create(Round(None, 2, Some("S"), contestId, rates = Round.ratesById(10)))
         val criteria = CriterionJdbc.all().take(2)
-        val result = save(app, "admin@example.com", form(fresh, "S", Seq("criteriaShown" -> "true", "excludeCoi" -> "true") ++
-          criteria.zipWithIndex.map { case (c, i) => s"criteria[$i]" -> c.id.toString }))
+        val result = save(app, "admin@example.com", form(fresh, "S", Seq("excludeCoi" -> "true")))
         // the request done first: then its entry
         val code = status(result)
+        val rating = status(saveRating(app, "admin@example.com", fresh, Seq("criteriaShown" -> "true") ++
+          criteria.zipWithIndex.map { case (c, i) => s"criteria[$i]" -> c.id.toString }))
         val logged = entries(fresh.getId)
-        (code === SEE_OTHER) and (logged.size === 1) and
+        (code === SEE_OTHER) and (rating === SEE_OTHER) and (logged.size === 2) and
           (changed(logged.head) === Map(
-            "criteria" -> (JsNull, play.api.libs.json.Json.toJson(criteria.map(_.fallbackName))),
-            "excludeCoi" -> (play.api.libs.json.JsBoolean(false), play.api.libs.json.JsBoolean(true))))
+            "excludeCoi" -> (play.api.libs.json.JsBoolean(false), play.api.libs.json.JsBoolean(true)))) and
+          (changed(logged(1)) === Map("criteria" -> (JsNull, play.api.libs.json.Json.toJson(criteria.map(_.fallbackName)))))
       }
     }
 
@@ -110,9 +125,9 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val round = setUp()
         val criteria = CriterionJdbc.all().take(2)
-        val result = save(app, "admin@example.com", form(round, "Renamed", Seq("criteriaShown" -> "true") ++
-          criteria.zipWithIndex.map { case (c, i) => s"criteria[$i]" -> c.id.toString }))
-        (status(result) === BAD_REQUEST) and (Round.findById(round.getId).flatMap(_.name) === Some("R")) and
+        val result = saveRating(app, "admin@example.com", round, Seq("criteriaShown" -> "true", "averageRule" -> "sum") ++
+          criteria.zipWithIndex.map { case (c, i) => s"criteria[$i]" -> c.id.toString })
+        (status(result) === CONFLICT) and (Round.findById(round.getId).map(_.averageRule.param) === Some("rated")) and
           (RoundCriterion.idsOf(round.getId) must beEmpty) and (entries(round.getId) must beEmpty)
       }
     }

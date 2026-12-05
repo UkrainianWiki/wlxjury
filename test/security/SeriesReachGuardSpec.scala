@@ -34,8 +34,8 @@ class SeriesReachGuardSpec extends Specification {
     "app/controllers/RoundJurorsController.scala" -> (4, "a round's jurors"),
     "app/controllers/RoundQuorumController.scala" -> (2, "a round's jurors per file: the preview (organizers read " +
       "only) and its POST (Secured.administersRound decides)"),
-    "app/controllers/RoundReviewController.scala" -> (6, "round review; \"Jurors and voting\" and its texts' save " +
-      "(Secured.administersRound decides)"),
+    "app/controllers/RoundReviewController.scala" -> (7, "round review; \"Jurors and voting\" and its texts' and " +
+      "rating's saves (Secured.administersRound decides)"),
     "app/controllers/RoundSourceController.scala" -> (3, "browse a round's file list, download its line report and " +
       "the round's entries (R6a), each with round review visibility"),
     "app/controllers/RoundSourcePreviewController.scala" -> (4, "a distributed round's source preview: form, POST and " +

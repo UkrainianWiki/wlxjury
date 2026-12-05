@@ -329,12 +329,14 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val jurors = User.findByContest(contest.getId).filter(_.email.startsWith("juror")).sortBy(_.email)
         val round = roundDao.findById(TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("Open"), contest.getId, active = true), jurors.take(2).flatMap(_.id)).getId).get
-        val refused = save(app, "admin@example.com", edit(round, "voteType" -> "x"): _*)
+        val refused = save(app, "admin@example.com", edit(round, "trackLabel" -> "x" * 65, "trackShown" -> "true"): _*)
         val options = doc(refused).select("select#jurors option").asScala.map(_.attr("value")).toSet
         (status(refused) === BAD_REQUEST) and (options === jurors.take(2).map(_.getId.toString).toSet) and
-          (summary(doc(save(app, "admin@example.com", edit(round, "voteType" -> "x"): _*))).map(_._1) === Seq("#voteType_field")) and
-          // an older page's rates that is no rating: said at the vote type
-          (summary(doc(save(app, "admin@example.com", edit(round, "rates" -> "2"): _*))).map(_._1) === Seq("#voteType_field"))
+          // given out, its rating is not this form's (part 3 of the jurors and voting plan): a vote type that is no valid
+          // one, or an older page's rates that is no rating, refuses nothing
+          (status(save(app, "admin@example.com", edit(round, "voteType" -> "x"): _*)) === SEE_OTHER) and
+          (status(save(app, "admin@example.com", edit(round, "rates" -> "2"): _*)) === SEE_OTHER) and
+          (roundDao.findById(round.getId).get.rates === round.rates)
       }
     }
   }
@@ -717,7 +719,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
 
   "the rating type (#184)" should {
 
-    "be editable while the round is being set up, saved and re-applied, and locked once distributed" in {
+    "be editable while the round is being set up, saved and re-applied, and off the form once distributed" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest)
@@ -729,15 +731,15 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val reapplied = save(app, "admin@example.com", edit(Round.findById(round.getId).get, "voteType" -> "comments", "reapply" -> "true"): _*)
         val reappliedStatus = status(reapplied)
         val ratesAfterReapply = Round.findById(round.getId).get.rates.id
-        // distributed: locked, a posted other rating ignored
+        // distributed: not on the form (on Jurors and voting), a posted other rating ignored
         val juror = User.findByEmail("juror1@example.com").head
         TestRoundServices.roundService().distributeReviewed(round.getId, admin.id, jurors = Some(Seq(juror.getId)))
         val distributed = Round.findById(round.getId).get
-        val locked = doc(get(app, "admin@example.com", formUrl)).select("select#voteType[disabled]").size
+        val fields = doc(get(app, "admin@example.com", formUrl)).select("#voteType, #maxRate").size
         status(save(app, "admin@example.com", edit(distributed, "voteType" -> "binary"): _*)) must_== SEE_OTHER
         (editable === 0) and (savedStatus === SEE_OTHER) and (ratesAfterSave === 5) and
           (reappliedStatus === SEE_OTHER) and (ratesAfterReapply === 0) and
-          (distributed.openToJurors must beTrue) and (locked === 1) and (Round.findById(round.getId).get.rates.id === 0)
+          (distributed.openToJurors must beTrue) and (fields === 0) and (Round.findById(round.getId).get.rates.id === 0)
       }
     }
 
@@ -926,6 +928,60 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
             (page.select("input[type=hidden]#voteType").attr("value") === "rated") and
             (Round.findById(round.getId).get.rates === round.rates)
         }
+      }
+    }
+  }
+
+
+  "the rating of a round given out (part 3 of docs/plans/2026-12-04-jurors-and-voting.md)" should {
+
+    "not be on its round form: one line links Jurors and voting's Rating instead; a round being set up keeps its own" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val given = inReview(contest, Round(None, 0, Some("Given"), contest.getId, active = true, rates = Round.ratesById(5)))
+        val juror = User.findByEmail("juror1@example.com").head
+        TestRoundServices.roundService().distributeReviewed(given.getId, admin.id, jurors = Some(Seq(juror.getId)))
+        val form = doc(get(app, "admin@example.com", s"/admin/rounds/edit?id=${given.getId}&contestId=${contest.getId}"))
+        val setUpForm = doc(get(app, "admin@example.com", s"/admin/rounds/edit?id=${held.getId}&contestId=${contest.getId}"))
+        (form.select("[name=voteType], [name=maxRate], [name=averageRule], [name=worstMark], [name=worstMarkShown], " +
+          "[name=criteriaShown], [name^=criteria]").size === 0) and
+          (form.select("#round-form-rating").text ===
+            "The vote type, the highest rate, the file score, the worst mark and the criteria are on Jurors and voting.") and
+          (form.select("#round-form-rating-link").attr("href") === s"/admin/rounds/${given.getId}/jurors#round-jurors-rating") and
+          // being set up: the rating posted as stored, from hidden fields (its jurors form sets it), no line
+          (setUpForm.select("input[type=hidden][name=voteType]").size === 1) and (setUpForm.select("#round-form-rating").size === 0)
+      }
+    }
+
+    "ignore a rating posted to a given-out round's form, the rest saved, with a warning when it differs; none when it is the stored one" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val given = inReview(contest, Round(None, 0, Some("Given"), contest.getId, active = true, rates = Round.ratesById(5)))
+        val juror = User.findByEmail("juror1@example.com").head
+        TestRoundServices.roundService().distributeReviewed(given.getId, admin.id, jurors = Some(Seq(juror.getId)))
+        val stored = Round.findById(given.getId).get
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        val other = org.intracer.wmua.AverageRule.all.find(_ != stored.averageRule).get
+        val warning = s"The rating of round ${stored.number} (vote type, highest rate, file score, worst mark, criteria) " +
+          "was not changed here: it is changed on Jurors and voting."
+        def saved(name: String, extra: (String, String)*) = {
+          val result = save(app, "admin@example.com", edit(Round.findById(given.getId).get, ("name" -> name) +: extra: _*): _*)
+          (status(result), flash(result).get(RoundController.WarningFlash))
+        }
+        val byType = saved("By type", "voteType" -> "binary")
+        val byRule = saved("By rule", "averageRule" -> other.param)
+        val byWorst = saved("By worst mark", "worstMarkShown" -> "true", "worstMark" -> "true")
+        val byCriteria = saved("By criteria", "criteriaShown" -> "true", "criteria[0]" -> a.toString, "criteria[1]" -> b.toString)
+        // an older page's rates, and a highest rate out of range: neither refuses the form
+        val legacy = saved("Legacy", "rates" -> "10")
+        val outOfRange = saved("Out of range", "voteType" -> "rated", "maxRate" -> "99")
+        val same = saved("Same", "averageRule" -> stored.averageRule.param, "worstMarkShown" -> "true")
+        val after = Round.findById(given.getId).get
+        (Seq(byType, byRule, byWorst, byCriteria, legacy, outOfRange) === Seq.fill(6)((SEE_OTHER, Some(warning)))) and
+          (same === ((SEE_OTHER, None))) and (after.name must beSome("Same")) and
+          (after.rates.id === 5) and (after.averageRule === stored.averageRule) and (after.worstMark must beFalse) and
+          (RoundCriterion.idsOf(given.getId) must beEmpty)
       }
     }
   }

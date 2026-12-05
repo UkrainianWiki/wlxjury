@@ -30,15 +30,25 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
 
   private val model = AsBuilt.model.resolved
 
-  /** A button's form on its page: its `action` as the page writes it, POSTed; within `scope` of the page. */
+  /** A button's form on its page: its `action` as the page writes it, POSTed; within `scope` of the page; `controller`:
+    * of the model's rows of that id on the page, the one posting there (a button whose action two forms post, such as
+    * the rating's: Distribute while the round is ready, the Rating section's Save once it is given out).
+    */
   private final case class Form(page: PageId, button: String, action: String, scope: Document => Option[Element] = d => Some(d),
-      submit: Option[String] = None)
+      submit: Option[String] = None, controller: Option[String] = None)
 
-  private def buttonsOf(page: PageId): Map[String, Button] =
-    model.page(page).get.controls.collect { case b: Button => b.id -> b }.toMap
+  private def buttonsOf(page: PageId, button: String, controller: Option[String]): Seq[Button] =
+    model.page(page).get.controls.collect { case b: Button if b.id == button && controller.forall(_ == b.action) => b }
 
-  private def shownTo(page: PageId, button: String, viewer: Viewer, phase: Phase): Boolean =
-    buttonsOf(page).get(button).exists(b => b.shown.viewers.get(viewer) && b.shown.phases.get(phase))
+  private def shownTo(form: Form, viewer: Viewer, phase: Phase): Boolean =
+    buttonsOf(form.page, form.button, form.controller).exists(b => b.shown.viewers.get(viewer) && b.shown.phases.get(phase))
+
+  /** The Rating section's form where one of its fields is open: `field` (a select or an input) neither disabled nor read
+    * only. Its one Save is two rows of the model: the vote type and the highest rate's, and a rated round's file score's
+    * (with its worst mark and criteria).
+    */
+  private def ratingWith(field: String)(d: Document): Option[Element] =
+    Option(d.getElementById("round-rating-save")).filter(_.select(s"$field:not([disabled]):not([readonly])").size == 1)
 
   private def get(app: Application, email: String, path: String): Option[Document] = {
     val result = route(app, FakeRequest(GET, path).withSession(Secured.UserName -> email).withCSRFToken).get
@@ -65,7 +75,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val accounts = Seq(Viewer.Root -> c.root, Viewer.Admin -> c.admin, Viewer.Organizer -> c.organizer, Viewer.Juror -> c.jurors.head)
         val seen = for {
           phase <- Phase.all
-          round = roundIn(c, phase)
+          // rated: the Rating section's file score is a rated round's (a yes/no round's section has the vote type only)
+          round = rated(roundIn(c, phase))
           id    = round.getId
           row   = (d: Document) => Option(d.getElementById(s"round-$id"))
           pages = Seq(
@@ -85,7 +96,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors", Seq(
               Form(AsBuilt.Jurors, "round-jurors-form", s"/admin/rounds/$id/distribute"),
               Form(AsBuilt.Jurors, "round-texts-save", s"/admin/rounds/$id/jurors/texts"),
-              Form(AsBuilt.Jurors, "round-juror-pause", "/round/setrounduser"))),
+              Form(AsBuilt.Jurors, "round-juror-pause", "/round/setrounduser"),
+              // part 3: the Rating section's Save, by the field it opens
+              Form(AsBuilt.Jurors, "round-rating-save", s"/admin/rounds/$id/jurors/rating", ratingWith("select#voteType"),
+                controller = Some("RoundReviewController.saveRating")),
+              Form(AsBuilt.Jurors, "round-form-save", s"/admin/rounds/$id/jurors/rating", ratingWith("select#averageRule")))),
             AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors?add=${candidate.getId}", Seq(
               Form(AsBuilt.Jurors, "round-juror-add-form", s"/admin/rounds/$id/add-juror"))),
             AsBuilt.Jurors -> (s"/admin/rounds/$id/jurors?reassign=${c.jurors.head.getId}", Seq(
@@ -100,7 +115,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (page, (url, forms)) <- pages
           doc = get(app, account.email, url)
           form <- forms
-        } yield (page, form.button, phase, viewer, doc.isDefined, has(doc, form), shownTo(page, form.button, viewer, phase))
+        } yield (page, form.button, phase, viewer, doc.isDefined, has(doc, form), shownTo(form, viewer, phase))
         val differences = seen.collect { case (page, button, phase, viewer, _, shown, listed) if shown != listed =>
           s"${page.id}/$button, ${phase.id}, ${viewer.id}: the page ${if (shown) "shows" else "does not show"} it, " +
             s"the model ${if (listed) "lists" else "does not list"} it"
@@ -116,6 +131,12 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (opened(Viewer.Juror) must beEmpty)
       }
     }
+  }
+
+  /** `r` made a 1-5 rating, as stored. */
+  private def rated(r: Round): Round = {
+    scalikejdbc.DB.localTx(implicit s => Round.updateRates(r.getId, Round.ratesById(5)))
+    roundDao.findById(r.getId).get
   }
 
   /** A page's live Pause/Resume forms: POSTs to the pause endpoint with a submit that is not disabled. */

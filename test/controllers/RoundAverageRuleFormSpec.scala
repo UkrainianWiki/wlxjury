@@ -9,10 +9,11 @@ import play.api.test.{FakeRequest, PlaySpecification}
 
 import scala.concurrent.Future
 
-/** The round form's score option (V90, [[AverageRule]]): offered to the contest's admins with its
-  * three rules and their help, in every language; saved on an existing round at any time, open or
-  * stopped; kept by a client without the select; refused, unchanged, to others and to an unknown
-  * value; shown on the round's statistics page.
+/** The score option (V90, [[AverageRule]]): offered to the contest's admins with its three rules and their help, in
+  * every language, on the jurors form of a round being set up and in the Rating section of "Jurors and voting" once it
+  * is given out (part 3 of docs/plans/2026-12-04-jurors-and-voting.md: the round form of a round given out has no
+  * rating); saved there at any time, open or stopped; kept by a client without the select; refused, unchanged, to
+  * others and to an unknown value; shown on the round's statistics page.
   */
 class RoundAverageRuleFormSpec extends PlaySpecification with PlayTestDb {
 
@@ -33,20 +34,20 @@ class RoundAverageRuleFormSpec extends PlaySpecification with PlayTestDb {
     val round = roundDao.create(Round(None, 1, Some("R"), contestId, rates = Round.ratesById(5), active = true))
     round.addUsers(Seq(RoundUser(round.getId, juror.getId, "jury", active = true)))
     VoteJdbc.create(1, 0, juror.getId, round.getId)
+    saving = round
     round
   }
 
+  /** The Rating section's fields: its rating as stored, and the rule if posted. */
   private def form(round: Round, rule: Option[String]): Seq[(String, String)] =
-    Seq("id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "R",
-      "contest" -> round.contestId.toString, "roles" -> "jury", "distributeAfter" -> "true", "distribution" -> "0", "rates" -> "5",
-      "minMpx" -> "", "minSize" -> "", "mediaType" -> "all") ++
-      User.findRoundJurors(round.getId).zipWithIndex.map { case (u, i) => s"jurors[$i]" -> u.getId.toString } ++
-      rule.map("averageRule" -> _).toSeq
+    Seq("voteType" -> "rated", "maxRate" -> "5") ++ rule.map("averageRule" -> _).toSeq
 
+  /** The Rating section's save of `round` (it is given out). */
+  private var saving: Round = _
   private def save(app: Application, email: String, body: Seq[(String, String)]): Future[Result] =
-    route(app, FakeRequest(POST, "/admin/rounds/save")
+    route(app, FakeRequest(POST, s"/admin/rounds/${saving.getId}/jurors/rating")
       .withSession(Secured.UserName -> email, Secured.CurrentContestId -> contestId.toString)
-      .withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
+      .withFormUrlEncodedBody(body: _*)
       .withCSRFToken).get
 
   private def page(app: Application, email: String, path: String, lang: String = "en"): Future[Result] =
@@ -57,7 +58,7 @@ class RoundAverageRuleFormSpec extends PlaySpecification with PlayTestDb {
 
   private def rule(round: Round): AverageRule = Round.findById(round.getId).get.averageRule
 
-  "the round form's score option" should {
+  "the score option" should {
 
     "be offered to an admin with the three rules, rated chosen for a new round, in every language" in {
       testDbApp { app =>
@@ -74,8 +75,7 @@ class RoundAverageRuleFormSpec extends PlaySpecification with PlayTestDb {
           (select.select("option[selected]").attr("value") === "rated") and
           (html must contain("Total of the rates (a file a juror skipped adds nothing)")) and
           forall(Seq("uk" -> "Сума оцінок", "ru" -> "Сумма оценок", "fr" -> "Total des notes")) { case (lang, text) =>
-            contentAsString(page(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}",
-              lang)) must contain(text)
+            contentAsString(page(app, "admin@example.com", s"/admin/rounds/${round.getId}/jurors", lang)) must contain(text)
           }
       }
     }
@@ -91,9 +91,9 @@ class RoundAverageRuleFormSpec extends PlaySpecification with PlayTestDb {
           } and
           (status(save(app, "admin@example.com", form(round, None))) === SEE_OTHER) and
           (rule(round) === AverageRule.Assigned) and
-          // the edit form shows the stored rule
+          // the Rating section shows the stored rule
           (org.jsoup.Jsoup.parse(contentAsString(page(app, "admin@example.com",
-            s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}"))).select("#averageRule option[selected]")
+            s"/admin/rounds/${round.getId}/jurors"))).select("#averageRule option[selected]")
             .attr("value") === "assigned")
       }
     }

@@ -21,9 +21,9 @@ the round is given out, it shows these sections, in this order:
   can change, a list of numbers with **Change…** (see [Changing the jurors per
   file](#a-jurors-per-file)).
 - **Files for each juror**: about how many files each active juror gets (below).
-- **Rating**: the vote type and highest rate, the file score, the worst mark and the criteria, read
-  only. A setting that can't change says why under its value. Where something can still change,
-  **Edit** opens the round form at it; the form's **Save** and **Cancel** come back here.
+- **Rating**: the vote type and highest rate, the file score, the worst mark and the criteria, in one
+  form with its own **Save**. A setting that can't change now is shown read only, with the reason
+  under its value; where nothing can change, the section has no **Save**.
 - **Directions and coordinator note**, and **Deadline**: **Directions for jurors**, **Coordinator
   note** and **Deadline** in one form, saved together by its **Save** (see [Directions, coordinator
   note and deadline](round-create.md#a-round-details)).

@@ -17,8 +17,10 @@ class ModelsSpec extends Specification {
       // link to the page on Rounds and Statistics; Round info's Add juror… out, its Rating group's link in. Task 5: the
       // add, reassign and jurors per file pages out (10 rows), their choices, confirms and Cancels the page's (12 rows
       // for its 4 links). Task 6: Statistics' four links of the jury's changes out. Part 3, task 7: the rating's two
-      // rows (the round form's Re-apply and the jurors form's Distribute, each with the rating they write)
-      pages.map(_.controls.size).sum must_== 124
+      // rows (the round form's Re-apply and the jurors form's Distribute, each with the rating they write). Task 8: the
+      // Rating section's Save (two rows) and its catalogue link for its link to the round form; the round form's line
+      // to the section for its criteria's catalogue link
+      pages.map(_.controls.size).sum must_== 126
     }
   }
 

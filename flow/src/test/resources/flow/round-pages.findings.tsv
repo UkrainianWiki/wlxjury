@@ -5,6 +5,7 @@ B1	lines	-	"Back to the preview" opens "Preview of a file change" without saying
 B1	preview	-	"Edit source and filters…" opens "Edit source and filters…" with this page's own origin: its Back skips "Preview of a file change"
 B1	preview	-	"The round's conflicts of interest" opens "Disqualified files" with this page's own origin: its Back skips "Preview of a file change"
 B2	jurors	-	opened from "Disqualified files" ("Next: jurors and voting"), it has no link back there
+B2	jurors	-	opened from "Edit round N" ("Change…"), it has no link back there
 B2	jurors	-	opened from "Round info" ("Next: jurors and voting"), it has no link back there
 B2	lines	-	opened from "Edit round N" ("The list's lines"), it has no link back there
 B2	review	-	opened from "Edit round N" ("Round files"), it has no link back there
@@ -41,6 +42,5 @@ O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the 
 O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the round is matching or nofiles or unfinished or ready or distributing or creation_failed or creation_cancelled or creation_incomplete, where it would be refused (coi.action.setup)
 O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the round is open, where it would be refused (coi.action.open)
 O1	srcedit	-	"Preview the change" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.source.preview.busy)
-O2	form	-	"Re-apply filters" would be done for admin, root while the round is open or stopped, and no page shows it
 T1	add	-	"Round N on the Rounds list" opens "Rounds" in a new tab
 T1	form	-	"Round N on the Rounds list" opens "Rounds" in a new tab

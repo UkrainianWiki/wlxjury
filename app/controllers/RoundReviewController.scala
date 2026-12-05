@@ -298,6 +298,78 @@ class RoundReviewController @Inject() (
       }
     }
 
+  /** "Jurors and voting"'s Rating of a round given out (part 3 of docs/plans/2026-12-04-jurors-and-voting.md): its vote
+    * type and highest rate, until its first cast vote, and its file score rule, worst mark and criteria, saved together
+    * by [[RoundService.saveRating]] under the round's lock. For the round's contest's admins and root, the round read in
+    * its own contest, never switching the session's contest; a POST with the CSRF token. Offered means allowed: refused
+    * unless `flow.RoundActions` offers what the section saves ([[RoundJurorsPage.ratingSaveShown]]), and a new vote type
+    * or highest rate unless it offers `round-rating-save` (a vote cast since the page was shown, say), the rule read
+    * again under the lock. Saved: back at the section, saying so, and, for a new vote type or highest rate, that jurors
+    * with the round open must reload its page. Refused: the page again (409) with the reason at the section, nothing
+    * changed; a highest rate out of range: the page again (400) with the error at its field. A round not given out (its
+    * rating is saved with its Distribute): back to the page, saying why.
+    */
+  def saveRating(id: Long): EssentialAction =
+    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
+      Round.findById(id) match {
+        case None => notFound(sessionUser, "error.round.not.found")
+        case Some(round) =>
+          val user = Secured.inContest(sessionUser, round.contestId)
+          val messages = messagesApi.preferred(request)
+          val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
+          lazy val notGivenOut = Redirect(page).flashing("error" -> messages(RatingRefusedKey, round.number))
+          // the page again, as the round is now, the reason at the section (or the form as posted, its errors at its fields)
+          def shown(notice: Option[String], posted: Option[Form[RoundJurorsPage.RatingPosted]]): Option[play.twirl.api.Html] =
+            jurorsPage(user, sessionUser, Round.findById(round.getId).getOrElse(round), roundsService, rebalance,
+              criteriaSwitch.enabled, None, notice.map(RoundJurorsPage.Notice(RoundJurorsPage.Section.Rating, _)), posted)(
+              request, messages)
+          def again(status: Status, notice: Option[String]): Result =
+            shown(notice, None).fold(notFound(user, "error.contest.not.found"))(status(_))
+          if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+          else if (!RoundEditState.givenOut(round)) notGivenOut
+          else {
+            val actions = RoundJurorsPage.actionsOf(sessionUser, round)
+            val ratingOffered = actions.get(RoundJurorsPage.RatingSave).contains(flow.Availability.Offered)
+            // the vote type's reason as the section says it (the rule's arguments: a later round's number)
+            def ratingRefused: String = actions.get(RoundJurorsPage.RatingSave) match {
+              case Some(flow.Availability.Refused(key)) =>
+                val args = RoundService.ratingChangeRefusal(round)(scalikejdbc.AutoSession).filter(_.key == key).fold(Seq.empty[String])(_.args)
+                RoundEditState.refusalText(RoundController.RatesLockedKey, key +: args)(messages)
+              case _ => messages("error.invalid")
+            }
+            // offered means allowed: nothing in the section can be saved now
+            if (!RoundJurorsPage.ratingSaveShown(round, actions)) again(Conflict, Some(ratingRefused))
+            else RoundJurorsPage.ratingForm.bindFromRequest().fold(
+              posted => shown(None, Some(posted)).fold(notFound(user, "error.contest.not.found"))(html =>
+                FormRefusal.badRequest(RoundJurorsPage.RatingFormId, user, Some(round.contestId), round.id, posted)(html)),
+              p => {
+                // with criteria turned off, a rated round with criteria keeps Rating: another vote type ignored (as the
+                // round form and the jurors form do)
+                val rates = p.rates.flatMap(Round.ratesById.get).filterNot(r =>
+                  RoundEditState.voteTypeHeld(round, criteriaSwitch.enabled) && RatingChoice.voteTypeOf(r) != RatingChoice.Rated)
+                // a new rating where RoundActions refuses it (a vote cast since the page was shown): nothing saved
+                if (rates.exists(_ != round.rates) && !ratingOffered) again(Conflict, Some(ratingRefused))
+                else RoundService.saveRating(round.getId, user.id, RoundService.RatingChange(
+                    rates = rates.filter(_ => ratingOffered),
+                    averageRule = p.averageRule.flatMap(org.intracer.wmua.AverageRule.parse),
+                    worstMark = Option.when(p.worstMarkShown)(p.worstMark),
+                    // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
+                    criteria = Option.when(criteriaSwitch.enabled && p.criteriaShown)(EditRound.criterionIdsOf(p.criteria)))) match {
+                  case RoundService.RatingSaved.Saved(ratingChanged) =>
+                    val saved = messages(RatingSavedKey, views.RoundLabel.of(round)(messages))
+                    val text = if (ratingChanged) saved + " " + messages(RatingReloadKey) else saved
+                    Redirect(page + "#" + RoundJurorsPage.RatingAnchor)
+                      .flashing(RoundJurorsPage.succeeded(RoundJurorsPage.RatingAnchor, text): _*)
+                  case RoundService.RatingSaved.Refused(key, args) =>
+                    again(Conflict, Some(RoundEditState.refusalText(key, args)(messages)))
+                  case RoundService.RatingSaved.NotGivenOut => notGivenOut
+                }
+              }
+            )
+          }
+      }
+    }
+
   /** Distribute: the round's files to its jurors, as a job (`round_distribution`, mode
     * `distribute`); the round opens to them when it ends. Started: to the review page, which
     * shows its progress and goes on to the round's statistics when it ends; already ended (a
@@ -429,6 +501,13 @@ object RoundReviewController {
   /** The texts' save of a round not given out: its texts are saved with its Distribute (the round's number). */
   val TextsRefusedKey = "round.texts.refused"
 
+  /** "Jurors and voting"'s rating saved (the round's label); for a new vote type or highest rate, the sentence after
+    * it; and the save of a round not given out (its number).
+    */
+  val RatingSavedKey   = "round.rating.saved"
+  val RatingReloadKey  = "round.rating.saved.reload"
+  val RatingRefusedKey = "round.rating.refused"
+
   /** Whether the posted texts for the jurors are the round's own (nothing typed would be lost by a refusal). */
   def sameDetails(posted: RoundService.Details, round: Round): Boolean =
     posted.directions == Round.detailText(round.directions) && posted.coordinatorNote == Round.detailText(round.coordinatorNote) &&
@@ -517,12 +596,13 @@ object RoundReviewController {
     * the round's contest is gone.
     */
   def jurorsPage(user: User, sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
-      criteriaEnabled: Boolean, choice: Option[RoundJurorsPage.Choice], notice: Option[RoundJurorsPage.Notice])(implicit
+      criteriaEnabled: Boolean, choice: Option[RoundJurorsPage.Choice], notice: Option[RoundJurorsPage.Notice],
+      rating: Option[Form[RoundJurorsPage.RatingPosted]] = None)(implicit
       request: RequestHeader, messages: Messages): Option[play.twirl.api.Html] =
     ContestJuryJdbc.findById(round.contestId).map { contest =>
       val view = jurorsView(contest, round, roundsService, criteriaEnabled)
       val page = RoundJurorsPage.load(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice)
-        .map(_.copy(success = RoundJurorsPage.successOf(request.flash)))
+        .map(p => p.copy(success = RoundJurorsPage.successOf(request.flash), rating = rating.getOrElse(p.rating)))
       views.html.round.jurorsForm(user, if (page.isEmpty) view.copy(error = notice.map(_.text).orElse(view.error)) else view,
         page)(request.flash, messages, request)
     }

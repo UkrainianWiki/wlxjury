@@ -25,14 +25,16 @@ class StatsSpec extends Specification {
       // group's now to the page). Part 2 (task 5): the add, reassign and jurors per file pages gone, their buttons and
       // their choices the page's sections' (its busiest page now). Task 6: Statistics' four links of the jury's changes
       // gone (Add juror…, Change…, Resume and give a fair share…, Reassign files…). Part 3, task 7: the rating's two
-      // buttons, the round form's Re-apply and the jurors form's Distribute (no new route)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 124, 83, 23, 16))
-      (today.originPages, today.originLinks) must_== ((5, 32))
-      (today.busiest, today.busiestPage) must_== ((17, "Jurors and voting"))
+      // buttons, the round form's Re-apply and the jurors form's Distribute (no new route). Task 8: the Rating section's
+      // Save (a new route), two rows of the model (the rating's, and a rated round's file score's), and its criteria's
+      // catalogue link, for the rating's link to the round form; the round form's line to the section for its criteria's
+      // catalogue link; Round info's Rating link to the section (the filter only, no origin)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 126, 83, 25, 17))
+      (today.originPages, today.originLinks) must_== ((5, 30))
+      (today.busiest, today.busiestPage) must_== ((18, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
       // where they would not be done (task 6: Statistics' Pause/Resume follows flow.RoundActions, its O1 gone with
-      // the D1 and three N1 of its links of the jury's changes), and one of O2: part 3, task 7, the rating would be
-      // changed in an open or stopped round with no cast vote, and no page shows its button until task 8
+      // the D1 and three N1 of its links of the jury's changes), and none of O2 since task 8 (the Rating section's Save)
       (today.findings, today.accepted) must_== ((46, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {

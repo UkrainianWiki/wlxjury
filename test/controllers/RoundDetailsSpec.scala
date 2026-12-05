@@ -225,9 +225,9 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
           (doc.select("#round-form-texts-link").attr("href") === s"/admin/rounds/${f.binary.getId}/jurors#round-jurors-texts") and
           (doc.select("#round-form-jurors-texts").text ===
             "The directions for jurors, the coordinator note and the deadline are on Jurors and voting.") and
-          // where they were: after the jurors per file, before the rating; no Jurors panel
-          (doc.select("#headingJurors, #name_field, #distribution_field, #round-form-jurors-texts, #voteType_field")
-            .asScala.map(_.id).toSeq === Seq("name_field", "distribution_field", "round-form-jurors-texts", "voteType_field")) and
+          // where they were: after the jurors per file, before the rating's line (part 3); no Jurors panel
+          (doc.select("#headingJurors, #name_field, #distribution_field, #round-form-jurors-texts, #round-form-rating")
+            .asScala.map(_.id).toSeq === Seq("name_field", "distribution_field", "round-form-jurors-texts", "round-form-rating")) and
           // a new round's are set on its jurors form, step 3 (the setup steps plan D2; RoundSetupWizardSpec)
           (page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}", f.contest.getId)
             .getElementById("directions") must beNull)

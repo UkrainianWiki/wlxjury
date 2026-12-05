@@ -177,10 +177,11 @@ GET         /admin/rounds/:id/review                                            
 GET         /admin/rounds/:id/review/regions                                        @controllers.RoundReviewController.regions(id: Long, status: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
 GET         /admin/rounds/:id/review/file/:pageId                                   @controllers.RoundReviewController.file(id: Long, pageId: Long, status: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
 # "Jurors and voting": a round's jury page; while it is held in review, its jurors form (2026-11-16, superseding D4),
-# posted to Distribute; once given out, its texts for the jurors posted to their own save, and the jury's changes
+# posted to Distribute; once given out, its texts for the jurors and its rating posted to their own saves, and the jury's changes
 # previewed in their sections (`add`, `reassign`: a juror's id; `perFile`: a number), confirmed by the POSTs below
 GET         /admin/rounds/:id/jurors                                                @controllers.RoundReviewController.jurors(id: Long, waited: Int ?= 0, add: Option[Long] ?= None, reassign: Option[Long] ?= None, perFile: Option[Int] ?= None)
 POST        /admin/rounds/:id/jurors/texts                                          @controllers.RoundReviewController.saveTexts(id: Long)
+POST        /admin/rounds/:id/jurors/rating                                         @controllers.RoundReviewController.saveRating(id: Long)
 POST        /admin/rounds/:id/distribute                                            @controllers.RoundReviewController.distribute(id: Long)
 # a distributed round's source and filters previewed (R2b, round_source_preview jobs): the form and its POST by the
 # round's contest's admins (a real row or account reach) and root; the preview for them and its organizers (read only).

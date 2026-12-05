@@ -158,7 +158,9 @@ table none of the jury's changes, which are made on "Jurors and voting" only). A
 page with the choice (`?add=`, `?reassign=`, `?perFile=`): its section shows the preview, with the confirm, a POST,
 where the action is offered, and Cancel, the page without the choice; the POST lands back on the section, or
 shows its preview again with the reason when it refuses. The texts' save asks the same function before it acts
-(`RoundJurorsPage.offered`), so its Save shown is a POST allowed; Pause/Resume posts to
+(`RoundJurorsPage.offered`), so its Save shown is a POST allowed; the Rating section's Save is shown, and its POST
+acts, where the model offers what the section saves (`RoundJurorsPage.ratingSaveShown`: the vote type and highest
+rate's action, or a rated round's other fields by the round form's save), each field open by its own rule; Pause/Resume posts to
 `RoundController.setRoundUser`, which keeps its own check, and the step's Distribute keeps
 `RoundReviewController.distribute`'s. The round pages rebuilt after it do the same. *Why:* the
 round pages contradicted each other in ways no single page's review saw (`docs/plans/2026-12-04-flow-model.md`

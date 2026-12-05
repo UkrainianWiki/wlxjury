@@ -86,12 +86,13 @@ object RoundInfoRows {
       case _                           => true
     }
 
-  /** The round form's field where a distributed round's rating can still change ([[controllers.RoundEditState]]'s
-    * locks): its type if it can, else a rated round's file score or worst mark; None if none can (Round info's and
-    * "Jurors and voting"'s link to the form, else the type's reason).
+  /** The field where a distributed round's rating can still change ([[controllers.RoundEditState]]'s locks): its type
+    * if it can (on the round form, or, given out, on "Jurors and voting": [[controllers.SettingLock.Elsewhere]]), else a
+    * rated round's file score or worst mark; None if none can. Round info links it: a round given out at "Jurors and
+    * voting"'s Rating section, another at the round form's field; else the type's reason.
     */
   def ratingEditField(round: db.scalikejdbc.Round, edit: controllers.RoundEditState): Option[String] =
-    if (edit.rates.editable) Some("voteType_field")
+    if (edit.rates.editable || edit.rates.isInstanceOf[controllers.SettingLock.Elsewhere]) Some("voteType_field")
     else if (round.isRated && edit.scoreRule.editable) Some("averageRule_field")
     else if (round.isRated && edit.worstMark.editable) Some("worstMark_field")
     else None

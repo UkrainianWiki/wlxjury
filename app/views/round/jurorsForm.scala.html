@@ -16,8 +16,8 @@
    "Jurors and voting" (docs/plans/2026-12-04-jurors-and-voting.md, part 1): this page is the round's jury page for its
    whole life. Once the round is given out (`page`, controllers.RoundJurorsPage: open, stopped, held by a job, frozen),
    its sections, each under its own heading: the jurors (the statistics' table and its actions row), the jurors per
-   file, the files for each juror, the rating (read only), the directions and coordinator note, the deadline (one
-   form); a job that holds the round said above them. Part 2: the jury's changes in place, each previewed in its
+   file, the files for each juror, the rating (its own form and Save, part 3), the directions and coordinator note, the
+   deadline (one form); a job that holds the round said above them. Part 2: the jury's changes in place, each previewed in its
    section (`page.add`, `reassign`, `quorum`) with its confirm (preview-confirm.js), a refused confirm's reason there,
    and a change's success message (and the texts' Save's) in the section its redirect lands on, not at the top. *@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-3", "col-md-9") }
