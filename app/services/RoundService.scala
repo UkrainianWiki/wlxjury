@@ -460,7 +460,8 @@ class RoundService @Inject() (
     *
     * `details`: the texts for the jurors (directions, coordinator note, deadline) of the jurors form, written in the
     * same transaction after the checks; with the jurors per file and the rating, in the round's settings log
-    * ([[RoundChanges.Path.Jurors]]).
+    * ([[RoundChanges.Path.Jurors]]): one entry of the distribution ([[RoundChanges.distributed]]: its jurors and jurors
+    * per file), whether or not a setting changed, by `createdBy`; none when refused.
     */
   def distributeReviewed(
       roundId: Long,
@@ -491,10 +492,17 @@ class RoundService @Inject() (
               val perFile = distribution.getOrElse(fresh.distribution)
               enqueueOrFail(fresh.copy(distribution = perFile), completingCreation = true, createdBy,
                 mode = RoundDistributionHandler.Mode.Distribute, requireInReview = true,
-                // the jurors per file it sets, in the round's settings log (RoundChanges)
-                underLocks = s => RoundChanges.logged(roundId, createdBy, ContestChangeJdbc.RoundChanged,
-                  RoundChanges.Path.Jurors)({
-                    reviewJury(fresh, chosen, perFile, confirmPrevChanged, shownJury)(s)
+                // in the round's settings log (RoundChanges): one entry of the distribution, by who pressed Distribute,
+                // with its jurors and jurors per file, whether or not a setting changed, and the settings it changes,
+                // read before and after them in this transaction under the round's lock
+                underLocks = { s =>
+                    val before = createdBy.flatMap(_ => RoundChanges.snapshot(roundId)(s)).map(_._2)
+                    // the round's first distribute (its setup): this form's settings were first chosen here, so the entry
+                    // reads them as chosen, not as changed from a new round's placeholders (a yes/no rating). A plain read
+                    // of the round's jobs under its lock, as enqueueOrFail's of the active one: no lock taken
+                    val atSetup = JobJdbc.latestOfSubjectWithMode(RoundDistributionHandler.Kind,
+                      RoundDistributionHandler.SubjectType, roundId, RoundDistributionHandler.Mode.Distribute)(s).isEmpty
+                    val jurorCount = reviewJury(fresh, chosen, perFile, confirmPrevChanged, shownJury)(s)
                     val current = dao.findById(roundId).getOrElse(throw NotInReviewRefused)
                     val oldCriteria = db.scalikejdbc.RoundCriterion.idsOf(roundId)(s)
                     if (shownRating.exists(_ != RoundService.ratingSignature(current, oldCriteria)))
@@ -540,7 +548,13 @@ class RoundService @Inject() (
                     // the texts for the jurors (the setup steps plan D2): saved with the distribution, in its
                     // transaction under the round's lock, after the checks that refuse it (a refusal saves none)
                     details.foreach(d => Round.setDetails(roundId, d.directions, d.coordinatorNote, d.deadline)(s))
-                  })(s))
+                    // last, after every check that refuses it (a refusal, an exception, rolls all back: no entry)
+                    for (b <- before; (r, after) <- RoundChanges.snapshot(roundId)(s))
+                      RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), r, after, createdBy,
+                        RoundChanges.Path.Jurors, extra = RoundChanges.distributed(jurorCount, r.distribution, atSetup,
+                          // at the first distribute, its rating settings stated whether changed or kept
+                          if (atSetup) RoundChanges.chosenAtSetup(r, after) else Nil))(s)
+                  })
             } catch {
               case StaleRound if left > 0 => attempt(left - 1)
             }
@@ -563,10 +577,10 @@ class RoundService @Inject() (
 
   /** Under the round's lock, before its distribute is queued: the jurors it goes to (`chosen`, else
     * the round's), refused ([[ReviewRefused]]) as [[distributeReviewed]] says, then the chosen ones
-    * and `perFile` written.
+    * and `perFile` written. Returns how many jurors it goes to (the change log's entry says it).
     */
   private def reviewJury(locked: Round, chosen: Option[Seq[User]], perFile: Int, confirmPrevChanged: Boolean,
-      shownJury: Option[String])(implicit session: DBSession): Unit = {
+      shownJury: Option[String])(implicit session: DBSession): Int = {
     val roundId = locked.getId
     val round = dao.findById(roundId).getOrElse(throw NotInReviewRefused)
     // what enqueueOrFail locked and freezes must be the round's now
@@ -606,6 +620,7 @@ class RoundService @Inject() (
       sql"UPDATE round SET distribution = $perFile, created_at = created_at WHERE id = $roundId".update()
     if (changed)
       logger.info(s"Round $roundId: jurors set on its review to ${jury.flatMap(_.id).mkString(",")}, $perFile per file")
+    jury.size
   }
 
   /** [[RoundService.reapplyable]], read on its own connection. */
