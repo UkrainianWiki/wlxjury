@@ -100,8 +100,10 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   <img src="images/admin-round-file-list-lines.png" alt="A file list's lines: the tabs All lines 6, Eligible 3, Not eligible 1 and Not found 1, and each line with what it was found as: three eligible files, one not eligible with its reason (fewer megapixels than the round's minimum), one missing and one duplicate" width="1280">
 
   <a id="a-file-list-reasons"></a>A file that isn't eligible says which of the round's rules left it out,
-  and under the tabs (and beside the source on the review page) the files that aren't eligible are counted
-  by reason. If a file breaks several rules, it shows the first one in the order of this list:
+  and the files that aren't eligible are counted by reason: under the tabs of the list's page, and beside
+  the source on the review page once every line has been looked up (while lines are still being looked
+  up, the list's page counts the files checked so far, and the review page shows no count by reason). If a
+  file breaks several rules, it shows the first one in the order of this list:
 
   - **Not eligible: conflict of interest (the author is one of the contest's members, series admins or
     root users)**: the round leaves out conflicts of interest, and the file's author is one of those
@@ -118,13 +120,24 @@ you, and a round can't be saved without one. Each choice shows its own settings 
     minimum**: the round filter of that name leaves the file out. Change the filter on the round form
     to take it.
 
-  A line shows only the first reason. A file that also breaks a rule further down this list stays out
-  after you change the setting of its first one, and then shows that next reason once the list is
-  looked up again.
+  A line shows only the first reason, as it was when the list was last looked up. Changing a setting
+  doesn't change the lines: they keep the reason of that check until the list is looked up again, by:
 
-  A list checked before the tool recorded reasons shows **Not eligible** alone, and is counted as **no
-  reason given**. Re-applying the round looks the list up again, with its reasons. The **Not eligible**
-  tab lists the files of every reason.
+  - **Re-apply filters**, while the round is in review: the form saves the list again, and the tool
+    looks every line up with the round's new settings
+  - **Edit source and filters…**, once the round is distributed: its preview looks the list up, and
+    applying the change makes that check the round's list
+  - for a **Commons category** source, also **Distribute new files** and **Find the matching files
+    again**, which read the category again
+
+  **Distribute new files** and **Find the matching files again** on a file list don't look its lines up
+  again (see below). A file that also breaks a rule further down this list stays out after you change the
+  setting of its first one, and shows that next reason after the next look-up.
+
+  A list checked before the tool recorded reasons shows **Not eligible** alone on its lines. Its files
+  are counted as **no reason given** only beside other reasons (files marked deleted, or outside the
+  upload dates); if none of its files has another reason, no count by reason is shown. The **Not
+  eligible** tab lists the files of every reason.
 
   With [upload dates](#a-upload-dates), a line can also have one of these statuses:
 
@@ -139,9 +152,11 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   which no line names a file can't be saved. A list whose files are all missing or not eligible
   leaves the round with no files, and it can't be distributed.
 
-  Each later search for the round's files looks the list up again. A file now deleted on Commons,
-  no longer passing a rule, or now in a round this round leaves out isn't taken, nothing replaces
-  it, and the review page lists it. Files already in the round stay.
+  Each later search for the round's files (such as **Distribute new files**) checks the list's eligible
+  files against the round's rules again, without looking its lines up again: their statuses stay as
+  the last look-up left them. A file now deleted on Commons, no longer passing a rule, or now in a round
+  this round leaves out isn't taken, nothing replaces it, and the review page lists it. Files already in
+  the round stay.
 
   <a id="a-file-list-csv"></a>**A CSV file as the list.** Under the box, **Or upload a CSV file** takes a
   file instead of typed lines: up to 100,000 rows that name a file, in a file of at most 10 MB (100,000
