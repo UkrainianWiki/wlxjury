@@ -819,7 +819,8 @@ class RoundController @Inject() (
             // nothing and shows the form again, its input (the pasted list included) kept
             def reapplyFilters(stored: Round): Result = {
               val roundId = stored.getId
-              val toReview = Redirect(routes.RoundReviewController.files(roundId))
+              // with the Rounds page's filter the form carried (its action's query, or its fields)
+              val toReview = Redirect(RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.files(roundId).url))
               // the upload-date rule: computed again from the form's choice (`contest`: the contest's dates
               // as they are now); a client without the choice keeps the round's window
               val uploadWindow = if (editForm.uploadShown) uploadResolved else Right(stored.uploadWindow)
@@ -1067,7 +1068,7 @@ class RoundController @Inject() (
                     // the one button lands there too
                     case created: RoundService.Created =>
                       liveToken.foreach(t => RoundController.SavedForms.remember(t, RoundController.postedHash(request)))
-                      Redirect(routes.RoundReviewController.files(created.round.getId)).flashing(
+                      Redirect(RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.files(created.round.getId).url)).flashing(
                         (Seq("success" -> messagesApi.preferred(request)("round.saved.matching", created.round.number)) ++
                           draftReceipt): _*)
                     // the same token saved a round meanwhile (two submits at once; a later one is

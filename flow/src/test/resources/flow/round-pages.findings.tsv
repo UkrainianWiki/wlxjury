@@ -28,9 +28,6 @@ F1	add	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N" goes to "Statistics" without the filter
 F1	lines	-	"File list of round N" takes no filter, so it is lost on the way to "Preview of a file change"
-F1	review	-	"Round N" goes to "Statistics" without the filter
-F1	rounds	-	"Check the files" goes to "Matching files" without the filter
-F1	rounds	-	"Matching files" goes to "Matching files" without the filter
 F1	rounds	-	"Release" goes to "Rounds" without the filter
 F1	stat	-	"Round N" goes to "Statistics" without the filter
 N1	conflicts	-	"File rules" opens "Round info"

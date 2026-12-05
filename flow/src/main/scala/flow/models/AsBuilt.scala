@@ -98,10 +98,10 @@ object AsBuilt {
         Link("round-stat-link", Label("rounds.action.stat"), Stat, Carries.Filter),
         Link("round-edit-link", Label("rounds.action.edit"), Form, Carries.Filter),
         Link("round-jurors-link", Label("rounds.action.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut))),
-        Link("round-start-check-files", Label("round.next.files"), Review, shown = Shown(phases = Some(Set[Phase](Phase.Matching, Phase.NoFiles)))),
+        Link("round-start-check-files", Label("round.next.files"), Review, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Matching, Phase.NoFiles)))),
         Link("round-start-settings", Label("edit.round.n"), Form, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Unfinished)))),
         Link("round-start-distribute", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
-        Link("round-review", Label("round.review"), Review, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("beside \"Matching files: N\""))),
+        Link("round-review", Label("round.review"), Review, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("beside \"Matching files: N\""))),
         Button("round-start-stop", Label("rounds.action.start"), "RoundController.setRound", Landing.On(Rounds), Landing.On(Rounds), carries = Carries.Filter, becomes = Some(Becomes.Toggle), shown = Shown(phases = Some(Phase.givenOut ++ Phase.held))),
         Link("flash-coi-round", Label("coi.round.page.link"), Conflicts, Carries.OriginAndFilter, shown = Shown(when = Some("after a save that disqualified files"))),
         Button("round-release-freeze", Label("round.freeze.release"), "RoundJurorsController.releaseFreeze", Landing.On(Rounds), Landing.On(Rounds), shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Set[Phase](Phase.LeftFrozen)))),
@@ -177,7 +177,7 @@ object AsBuilt {
         Link("round-review-source-lines", Label("round.source.lines", generic = true), Lines, shown = Shown(when = Some("a file list is the source"), view = Some("snippets/roundSource"))),
         Link("round-review-conflicts", Label("round.review.conflicts", generic = true), Conflicts, Carries.OriginAndFilter, shown = Shown(when = Some("conflicts of interest among its files"))),
         Link("round-review-dq-why", Label("round.review.dq.why"), Conflicts, Carries.OriginAndFilter, shown = Shown(when = Some("on the Disqualified tab"))),
-        Link("round-links", Label("round.links.round", generic = true), Stat, shown = Shown(when = Some("the rounds it was created from, and those created from it"), view = Some("snippets/roundLinks"))),
+        Link("round-links", Label("round.links.round", generic = true), Stat, Carries.Filter, shown = Shown(when = Some("the rounds it was created from, and those created from it"), view = Some("snippets/roundLinks"))),
         Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified)"), generic = true), get = Some("RoundReviewController.files"))
       )),
       // Jurors

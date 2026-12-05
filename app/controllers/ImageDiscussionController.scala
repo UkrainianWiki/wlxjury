@@ -102,7 +102,8 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     val status = request.getQueryString(ImageDiscussionController.ReviewParam)
       .filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)
     val country = request.getQueryString(RoundList.CountryParam).filter(_.nonEmpty)
-    val back = routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country).url
+    // with the Rounds page's filter the review's large view carried in the form's address (ContestFilesView.commentUrl)
+    val back = RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country).url)
     editCommentForm.bindFromRequest().fold(
       _ => Redirect(back),
       commentBody => {

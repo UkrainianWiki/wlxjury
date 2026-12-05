@@ -9,9 +9,12 @@
 // statistics with a notice of the files given out (the maintainer's decision of 2026-12-01); its review
 // page then says its files were given out (the statistics are the header's tab) and offers no link to the round form but the tab.
 //
-// It writes to the shared fixture: two rounds per engine, named after it: one distributed to two of
+// The Rounds page's filter is kept through the page (design D, step 4): its tabs, its pager, a file's large view and
+// back, and on to Statistics by the round's menu, whose bar of rounds shows it.
+//
+// It writes to the shared fixture: three rounds per engine, named after it: one distributed to two of
 // the contest's jurors that no other test signs in as (server.json's jurors are the voting tests'),
-// one left in review (hidden from every juror), so no other test's rounds, menus or votes change. The
+// two left in review (hidden from every juror), so no other test's rounds, menus or votes change. The
 // fill and the distribution are background jobs: a page is reloaded until its state says they are done.
 import { test, expect } from '../lib/fixtures.js';
 import { readServer } from '../lib/server.js';
@@ -239,5 +242,53 @@ test.describe('an admin', () => {
         button: td.querySelector('a.round-start-distribute').getBoundingClientRect().top }));
       expect(cell.wrap).toBe('normal');
       expect(cell.button, 'Next under the state').toBeGreaterThanOrEqual(cell.state);
+    });
+  test('keeps the Rounds page\'s filter through Matching files: its tabs, its pager, a file and back, and on to Statistics',
+    { tag: ['@A-28'] }, async ({ page, fixture, browserName }) => {
+      test.setTimeout(150_000);
+      const name = `Filter through files ${browserName} ${Date.now()}`;
+      // a round held in review is not active (it opens when given out): the filter that lists it
+      const filter = 'status=inactive&order=newest';
+      /** Whether `url` carries the filter's two values (and only once each). */
+      const carries = (url) => {
+        const q = new URL(url, 'http://x').searchParams;
+        return q.getAll('status').join() === 'inactive' && q.getAll('order').join() === 'newest';
+      };
+
+      await newRound(page, fixture.contestId, name, BOTH);
+      await page.getByRole('button', { name: 'Save and find matching files' }).click();
+      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
+      const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
+      expect(await matched(page, roundId)).toBeGreaterThan(0);
+
+      // the Rounds page with a filter that lists the round (held in review, not active): its "Matching files" link
+      await page.goto(`/admin/rounds?contestId=${fixture.contestId}&${filter}`);
+      await page.locator(`#round-review-${roundId} a`).click();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files` && carries(url.href));
+      await expect(page.locator('#round-review-tab-in')).toHaveAttribute('aria-current', 'page');
+
+      // its Deleted tab, then back to the files in the round, and their second page if there is one
+      await page.locator('#round-review-tab-deleted').click();
+      await expect(page).toHaveURL((url) => url.searchParams.get('tab') === 'deleted' && carries(url.href));
+      await page.locator('#round-review-tab-in').click();
+      await expect(page).toHaveURL((url) => !url.searchParams.has('tab') && carries(url.href));
+      const second = page.locator('a[href*="page=2"]').first();
+      if (await second.count()) {
+        await second.click();
+        await expect(page).toHaveURL((url) => url.searchParams.get('page') === '2' && carries(url.href));
+      }
+
+      // a file's large view (a tile's link, data-largeUrl, which the gallery script opens) and back to the list
+      const largeUrl = await page.locator('#gallery img[data-largeUrl]').first().getAttribute('data-largeUrl');
+      expect(carries(largeUrl)).toBe(true);
+      await page.goto(largeUrl);
+      await page.locator('[data-nav="gallery"]').click();
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files` && carries(url.href));
+
+      // Statistics by the round's menu: the bar of rounds shows the same filter
+      await page.locator('#round-header-tab-stat').click();
+      await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` && carries(url.href));
+      await expect(page.locator('#rounds-status-menu > button')).toHaveText('Status: Not active');
+      await expect(page.locator('#rounds-order-menu > button')).toHaveText('Order: Newest first');
     });
 });

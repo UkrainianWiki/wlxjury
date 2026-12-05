@@ -33,7 +33,7 @@
     @* the contest's Import and Authors buttons (contestFiles' `contestLinks`, those the viewer has; none: no line): a line of their own
        under the menu and its help or the notice, above the page's tabs of files, never between them and the files *@
     @for(links <- contestLinks) {<p class="mb-2" id="round-review-contest-links">@links</p>}
-    @snippets.roundLinks(r.links)
+    @snippets.roundLinks(r.links, r.filter)
     @* its deadline and directions for jurors, its coordinator note for those who see its organisation info (V119) *@
     @snippets.roundDetails(r.round, showNote = r.showNote)
     @for(source <- r.source) {
@@ -136,7 +136,7 @@
         @* R6a: its files as CSV (page ids, titles, a filename column to upload as a list, how added, source,
        disqualification); no votes *@
     @if(r.entriesOffered) {
-    <p class="mb-1"><a id="round-review-entries" href="@routes.RoundSourceController.entries(r.round.getId)" download>@Messages("round.entries.download")</a>@snippets.helpLink("round-entries")</p>
+    <p class="mb-1"><a id="round-review-entries" href="@r.filter.addTo(routes.RoundSourceController.entries(r.round.getId).url)" download>@Messages("round.entries.download")</a>@snippets.helpLink("round-entries")</p>
     }
         <ul class="list-unstyled mb-2" id="round-review-added">
     @for(how <- RoundImageJdbc.AddedHow.All; n <- r.addedHow.get(how) if n > 0) {
@@ -193,7 +193,7 @@
     <ul class="nav nav-tabs mb-2" id="round-review-tabs">
     @for(status <- RoundReviewController.Tabs) {
         <li class="nav-item">
-            <a class="nav-link @if(view.reviewStatus.contains(status)) {active}" @if(view.reviewStatus.contains(status)) {aria-current="page"} id="round-review-tab-@status" href="@routes.RoundReviewController.files(r.round.getId, status)">@Messages(s"round.review.tab.$status")@snippets.count(r.count(status))</a>
+            <a class="nav-link @if(view.reviewStatus.contains(status)) {active}" @if(view.reviewStatus.contains(status)) {aria-current="page"} id="round-review-tab-@status" href="@r.filter.addTo(routes.RoundReviewController.files(r.round.getId, status).url)">@Messages(s"round.review.tab.$status")@snippets.count(r.count(status))</a>
         </li>
     }
     </ul>

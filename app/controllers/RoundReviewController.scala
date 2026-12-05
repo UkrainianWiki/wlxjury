@@ -76,10 +76,10 @@ class RoundReviewController @Inject() (
         // as its job status would have gone (the maintainer's decision of 2026-12-01); a GET that changes nothing
         request.flash.get(DistributeFlash).flatMap(_.toLongOption).flatMap(distributedJob(round, _))
           .filter(_ => user.canViewOrgInfo(round)) match {
-          case Some(job) => Redirect(routes.RoundController.roundStat(round.getId, Some(job.id)))
+          case Some(job) => Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundController.roundStat(round.getId, Some(job.id)).url))
           case None =>
             val filter = RoundsFilter.fromRequest(request)
-            reviewView(round, tab, region, country).fold(notFound(user, _), { view =>
+            reviewView(round, tab, region, country, filter).fold(notFound(user, _), { view =>
               val counts = RoundImageJdbc.statusCounts(round.getId)
               val list = view.list.get
               val status = view.reviewStatus.get
@@ -156,7 +156,7 @@ class RoundReviewController @Inject() (
                 toContest = RoundService.latestAnyFill(round).map(j => RoundDistributionHandler.stateOf(j).passes)
                   .filter(p => p.toContest > 0 || p.toContestShared || p.toContestSwitched),
                 // its distribute running from the review: its statistics when it ends (decided 2026-12-01)
-                statsAfterJob = job.filter(_ => user.canViewOrgInfo(round)).flatMap(statsAfter(round, _)),
+                statsAfterJob = job.filter(_ => user.canViewOrgInfo(round)).flatMap(statsAfter(round, _)).map(filter.addTo),
                 // the round's header and menu (round/menu, design D step 3), Matching files current: read for the user the
                 // action's builder passes (a series grant's derived role: RoundHeader.load), the facts only where it shows
                 // a button; with the Rounds page's whole filter (the page's own tabs of files are `tab`).
@@ -190,7 +190,7 @@ class RoundReviewController @Inject() (
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           if (!mayView(user, round)) onUnAuthorizedJson(sessionUser, request, Secured.Denial.round(round, ViewRoles))
-          else reviewView(round, tab, "all", None).fold(_ => NotFound(Json.obj("error" -> "not_found")), { view =>
+          else reviewView(round, tab, "all", None, RoundsFilter.fromRequest(request)).fold(_ => NotFound(Json.obj("error" -> "not_found")), { view =>
             val messages: Messages = messagesApi.preferred(request)
             placeCounts(view.contest, round, view.reviewStatus.get, view.countries).fold(
               Ok(PlaceMenu.json(None, messages("region.all"), view.regionUrl("all"), Nil, view.regionUrl))) {
@@ -214,7 +214,7 @@ class RoundReviewController @Inject() (
   def file(id: Long, pageId: Long, tab: String, region: String, country: Option[String]): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id) { (user, round) =>
-        reviewView(round, tab, region, country).fold(notFound(user, _), { view =>
+        reviewView(round, tab, region, country, RoundsFilter.fromRequest(request)).fold(notFound(user, _), { view =>
           val list = view.list.get
           val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
           val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
@@ -425,10 +425,10 @@ class RoundReviewController @Inject() (
           val posted = distributeForm.bindFromRequest()
           val bound = posted.fold(_ => None, Some(_))
           val choice = bound.getOrElse(DistributeChoice())
-          val toReview = Redirect(routes.RoundReviewController.files(round.getId))
-          // the Rounds page's filter, from the jurors form's action (round flow plan D3): kept to the statistics and
-          // back to the form
+          // the Rounds page's filter, from the jurors form's action (round flow plan D3): kept to the statistics, to
+          // Matching files and back to the form
           val filter = RoundOrigin.filterOf(request)
+          val toReview = Redirect(filter.addTo(routes.RoundReviewController.files(round.getId).url))
           // a refusal: always the jurors form, which says why (with or without the picker)
           val back = Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId, 0).url))
           // the form shown again: the round read once (on a refusal, after the service's), for its header (round/menu,
@@ -517,9 +517,10 @@ class RoundReviewController @Inject() (
   /** The review list of the round's files of the tab `status` (one of [[Tabs]], a `round_image` status), in the region
     * ("all": every region) or of the country (an international contest's, [[PlaceScheme]]: one
     * not among the contest's files is not found); the message key of what isn't found otherwise.
-    * The contest's countries are read (cached, db.scalikejdbc.CountryFilesCache) only with a country.
+    * The contest's countries are read (cached, db.scalikejdbc.CountryFilesCache) only with a country. Its addresses carry
+    * the Rounds page's `filter`.
     */
-  private def reviewView(round: Round, status: String, region: String, country: Option[String])
+  private def reviewView(round: Round, status: String, region: String, country: Option[String], filter: RoundsFilter)
       : Either[String, ContestFilesView] =
     if (!Tabs.contains(status)) Left("error.not.found")
     else
@@ -528,7 +529,7 @@ class RoundReviewController @Inject() (
         val chosen = country.filter(_ => countries.isDefined)
         if (chosen.exists(c => !countries.exists(_.has(c)))) Left("error.not.found")
         else Right(ContestFilesView(contest, deletedOnly = false, Some(round), Some(region).filter(_ != "all"),
-          country = chosen, countries = countries, reviewStatus = Some(status)))
+          country = chosen, countries = countries, reviewStatus = Some(status), filter = filter))
       }
 }
 
