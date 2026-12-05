@@ -1,7 +1,9 @@
-@(rows: Seq[services.AccountChangeLog.Row], showAccount: Boolean)(implicit messages: Messages)
+@(rows: Seq[services.AccountChangeLog.Row], showAccount: Boolean, scrollLabelledBy: Option[String] = None)(implicit messages: Messages)
 @* The account change log's entries (V96), the newest first: when, who, (whose account), what changed
    from what to what, whether a mail went out, and the comment. Only for the contest's admins and root
-   (the edit page, AccountChangeController): the values hold email addresses. *@
+   (the edit page, AccountChangeController): the values hold email addresses. `scrollLabelledBy`: the
+   id of the heading that names the table, for a box that scrolls sideways on a narrow screen: a
+   region the keyboard can focus and scroll (the edit page) *@
 @import db.scalikejdbc.AccountChangeJdbc
 @value(field: String, v: Option[String]) = @{
     v.map { s =>
@@ -9,6 +11,8 @@
             case AccountChangeJdbc.Role | AccountChangeJdbc.Invitation => Messages("role." + s)
             case AccountChangeJdbc.Root => Messages(if (s == "true") "yes" else "no")
             case AccountChangeJdbc.ShareLink => Messages("link.purpose." + s)
+            // a password a link set: the link's kind (AccountChangeLog.linkUsed)
+            case AccountChangeJdbc.Password if db.scalikejdbc.AccountTokenJdbc.SetsPassword.contains(s) => Messages("link.purpose." + s)
             case _ => s
         }
     }
@@ -17,7 +21,7 @@
 @name(u: Option[db.scalikejdbc.User], id: Long) = @{
     u.flatMap(a => Option(a.fullname).map(_.trim).filter(_.nonEmpty)).getOrElse("#" + id)
 }
-<div class="table-responsive">
+<div class="table-responsive"@for(id <- scrollLabelledBy) { tabindex="0" role="region" aria-labelledby="@id"}>
     <table class="table table-sm align-middle account-changes">
         <thead>
             <tr>
@@ -46,7 +50,8 @@
                 <td>@value(row.change.field, row.change.newValue).getOrElse("")</td>
                 @* an email change's notice to the former address goes out after the save: queued *@
                 @* an invitation's flag is set after its mail: none there is not known (UserService.invite) *@
-                <td>@row.change.mailSent.map(s => Messages(if (!s) "account.change.mail.not.sent" else if (row.change.field == AccountChangeJdbc.Email) "account.change.mail.notice.queued" else "account.change.mail.sent")).getOrElse(if (row.change.field == AccountChangeJdbc.Invitation) Messages("account.change.mail.unknown") else "")</td>
+                @* a password a link set: how that link was given, mailed or shared *@
+                <td>@if(row.change.field == AccountChangeJdbc.Password && row.change.newValue.nonEmpty) {@row.change.mailSent.map(s => Messages(if (s) "link.sent.mail" else "link.sent.shared")).getOrElse("")} else {@row.change.mailSent.map(s => Messages(if (!s) "account.change.mail.not.sent" else if (row.change.field == AccountChangeJdbc.Email) "account.change.mail.notice.queued" else "account.change.mail.sent")).getOrElse(if (row.change.field == AccountChangeJdbc.Invitation) Messages("account.change.mail.unknown") else "")}</td>
                 @* an add from another contest: that contest, a link to its users page (opened as
                    any page is: its admins and root only, others get the usual refusal) *@
                 <td class="account-change-comment">@row.fromContest match {

@@ -307,6 +307,26 @@ class SeriesAdminsSpec extends Specification with TestDb with BeforeAll with Bef
         (SeriesAdminJdbc.liveBySeries(s) must beEmpty)
     }
 
+    "refuse root's confirmation once a shared link made before the wait set the password during it (M1)" in {
+      // a shared link's use leaves email_verified_at empty, and its creation's entry is older than the
+      // wait: only the use's own "Password set" entry, by the account (AccountChangeLog.linkUsed), shows it
+      val r = root
+      val (s, Seq(c26)) = seriesWith(r, thisYear)
+      val a = member("a", c26)
+      SeriesAdmins.grant(r, s, a.getId, None, None) must beRight
+      val (_, token) = services.AccountTokenService.create(a.getId, db.scalikejdbc.AccountTokenJdbc.PasswordReset,
+        a.email, c26.id, createdBy = r.id, shared = true)
+      ContestSeries.retireSeries(s, r.getId, None) must beRight
+      ContestSeries.unretireSeries(s, r.getId, None) must beRight // the grant waits
+      val before = SeriesAdminJdbc.accountChangedWhileWaiting(grantIdOf(a, s))
+      val accepted = services.AccountTokenService.acceptPasswordLink(token, "new-hash")
+      (before must beFalse) and (accepted must beRight) and
+        (AccountChangeJdbc.findByUser(a.getId, None, 10).filter(_.field == AccountChangeJdbc.Password)
+          .map(e => (e.actorId, e.newValue)) === Seq((a.getId, Some(db.scalikejdbc.AccountTokenJdbc.PasswordReset)))) and
+        (SeriesAdmins.confirm(r, grantIdOf(a, s)) === Left("series.admin.refused.account.changed")) and
+        (SeriesAdminJdbc.liveBySeries(s) must beEmpty)
+    }
+
     "revoke, not move, a joined account's grant that waits or whose series is retired (M1)" in {
       val r = root
       val (s, Seq(c26)) = seriesWith(r, thisYear)

@@ -40,6 +40,11 @@ didn't touch the field, and refuses your edit if you did: reload the page.
 If the person is also in a contest you don't administer, you can change only their role in your
 contest.
 
+**Set-password links**, on this page, lists the person's latest invitations and **New password**
+links with their status. The users page lists them too, under [Invitations and password
+links](invitations.md#a-pending), except a link made in another contest: an admin sees that one
+only here.
+
 Root sees more on this page, such as the checkbox **Root (every contest)**: see [What only root
 can do](root.md#a-root).
 
@@ -111,10 +116,14 @@ change log shows **Account retired** on both accounts, each naming the other.
 <a id="a-account-changes"></a>
 ## Account changes
 
-Every change an admin or root makes to someone else's account is logged:
+Every change an admin or root makes to someone else's account is logged, and the use of a link
+that sets a password:
 
 - the email, old and new;
-- a password set;
+- a password set: by an admin or root with **Set password**, or by the person with an invitation
+  or a **New password** link. The person's own entry says the kind of link under **To**, and how
+  it was given, **By email** or **Link to share**, under **Email**: so you see whether the person
+  used their link;
 - a role change;
 - the name and the wiki account;
 - accounts created;
@@ -123,7 +132,10 @@ Every change an admin or root makes to someone else's account is logged:
 Each entry shows who made the change, when, and the optional comment. The button **Account
 changes** on the users page lists the contest's changes, the newest first; a person's **Edit
 user** page lists theirs. Only the contest's admins and root see them: they show email addresses.
-Root sees every change of an account on its edit page, also those made in other contests.
+Root sees every change of an account on its edit page, also those made in other contests. A link's
+use is logged in the contest the link was made in, if the person is a member of it (an invitation:
+always); otherwise, as for root's mailed **Reset password** link, made outside any contest, only
+root sees it.
 
 <a id="a-duplicates"></a>
 ## Possible duplicate accounts
