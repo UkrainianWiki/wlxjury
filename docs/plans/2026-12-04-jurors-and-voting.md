@@ -3,9 +3,9 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** part 1 built (2026-12-04, "As built: part 1" below), in review; part 2 built (2026-12-05, "As built:
-part 2" below, with the texts' draft of the Review Focus's item 2), in review; part 3 built (2026-12-05, "As built:
-part 3" below, with task 8b's guard and notice), in review, its open points for the maintainer listed there. The
+**Status:** built and merged. Part 1 (2026-12-04, "As built: part 1" below), #327; part 2 (2026-12-05, "As built:
+part 2" below, with the texts' draft of the Review Focus's item 2), #329; part 3 (2026-12-05, "As built:
+part 3" below, with task 8b's guard and notice), #337, its open points for the maintainer listed there. The
 maintainer saw the plan and its four questions with their recommendations and said to continue; none was changed,
 so the plan is built as written, and "Questions for the maintainer" stays open for a later change of mind.
 
