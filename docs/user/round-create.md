@@ -152,7 +152,7 @@ menu, opens this section.
 statistics, the info page, **Matching files** or **Jurors and voting**. Opened with **File rules**
 from the Disqualified files page or a file list's lines, they go to **Matching files**; from **Edit
 source and filters…** or a preview, to the page you opened that one from (the rounds list if there is
-none). The rounds list's choices
+none, or if that page was the round form itself). The rounds list's choices
 (Status, Type, Track, Order) are kept, and after **Save** the page shows its message; **Cancel**
 saves nothing.
 

@@ -654,7 +654,6 @@ coi.round.link.disqualified.many = {0} disqualifiés
 coi.round.link.disqualified.other = {0} disqualifiés
 coi.round.history = historique
 coi.round.none = Fichiers disqualifiés et conflits d''intérêts : aucun
-coi.round.title = Fichiers disqualifiés
 coi.round.help = Tous les fichiers disqualifiés du tour, quelle qu''en soit la raison (un conflit d''intérêts, un changement des fichiers du tour, à la main). Aussi ses conflits d''intérêts : les fichiers dont l''auteur est un membre du concours dans un rôle en conflit d''intérêts, ou un utilisateur root. Disqualifier un fichier le retire des listes des jurés et des résultats en conservant ses votes ; le requalifier les rétablit. Les deux ne sont possibles que quand le tour est arrêté.
 coi.role.help = Jurés, organisateurs et administrateurs : leurs propres photos (d''après leur compte wiki) sont aussi des conflits d''intérêts. Conseil d''administration, Commission de contrôle et Personnel ne donnent aucun accès ; ils ne font que marquer les photos de la personne comme conflits d''intérêts.
 coi.round.matches = Conflits d''intérêts dans le tour

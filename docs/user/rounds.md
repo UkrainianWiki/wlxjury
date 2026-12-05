@@ -207,8 +207,8 @@ to one of the tabs and show the same header and menu, with that tab marked:
   (see [Changing the files of a running round](round-files-running.md#a-edit-source))
 - under **Matching files**: the round's [Disqualified files page](conflicts.md#o-conflicts-page)
   and a [file list's lines](round-files.md#a-file-list-lines)
-- the preview of a change of the round's files: under **Matching files** when you opened it from
-  the round's files, otherwise under **File rules**
+- the preview of a change of the round's files: under the tab its **Back to …** leads to, **File
+  rules** when you came to it from the round form or the info page, otherwise **Matching files**
 
 The header and menu come first on each page; on the statistics and the info page, under the row of
 rounds. The menu is how you go from one of these pages to another.
@@ -283,9 +283,11 @@ At the top is the round's [header and menu](#a-round-menu): its name, its state 
 **Active**, or for a round being set up its step) and the tabs to its other pages. For admins,
 **File rules** is marked and opens the round form; once the round is given out, the header also has
 **Start the round** or **Stop the round**, which bring you back to the info page. Under the menu
-are the page's heading, **Round info**, and the round's type and track.
+are the page's heading, **Round info**, and a line with the round's vote type, as its icon and its
+word (**Rating**, **Yes/No** or **Comments only**), and its track. For a round frozen by another
+round's job, or left frozen after one, that line also says whether it is **Active** or **Inactive**.
 
-<img src="images/admin-round-info.png" alt="The top of a round's info page for an admin: the round's header with its name, Active and Stop the round, the four tabs with File rules marked, the heading Round info with the round's type, and the groups Round and About the round, each with Edit" width="1280">
+<img src="images/admin-round-info.png" alt="The top of a round's info page for an admin: the round's header with its name, Active and Stop the round, the four tabs with File rules marked, the heading Round info, the line Rating with a star, and the groups Round and About the round, each with Edit" width="1280">
 
 The settings are in groups, in the order of the round form:
 

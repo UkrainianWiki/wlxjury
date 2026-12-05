@@ -63,7 +63,7 @@ flowchart LR
   add["Add round<br/>↩ Back to the page that opened it"]
   authors(["Authors of this round"])
   catalogue(["Criteria catalogue"])
-  conflicts["Disqualified files<br/>↩ Back to the page that opened it"]
+  conflicts["Disqualified files and conflicts of interest"]
   contestfiles(["Contest files"])
   form["File rules<br/>↩ Back to the page that opened it"]
   info["Round info"]
@@ -141,7 +141,7 @@ flowchart LR
   add["Add round<br/>↩ Back to the page that opened it"]
   authors(["Authors of this round"])
   catalogue(["Criteria catalogue"])
-  conflicts["Disqualified files<br/>↩ Back to the page that opened it"]
+  conflicts["Disqualified files and conflicts of interest"]
   contestfiles(["Contest files"])
   form["File rules<br/>↩ Back to the page that opened it"]
   info["Round info"]
@@ -184,7 +184,7 @@ flowchart LR
   lines -->|"Statistics"| stat
   lines -->|"Back to the preview"| preview
   authors(["Authors of this round"])
-  conflicts["Disqualified files<br/>↩ Back to the page that opened it"]
+  conflicts["Disqualified files and conflicts of interest"]
   contestfiles(["Contest files"])
   info["Round info"]
   lines["File list of round N"]
@@ -201,14 +201,14 @@ flowchart LR
 - Rounds: "Edit round N" opens "File rules"
 - Rounds: "Check the files" opens "Matching files"
 - Rounds: "Edit round N" opens "File rules"
-- File rules: "Conflicts of interest of this round" opens "Disqualified files"
-- Round info: "Conflicts of interest of this round" opens "Disqualified files"
+- File rules: "Conflicts of interest of this round" opens "Disqualified files and conflicts of interest"
+- Round info: "Conflicts of interest of this round" opens "Disqualified files and conflicts of interest"
 - Statistics: "File rules" opens "Round info"
 - Matching files: "File rules" opens "Round info"
-- Matching files: "Why they were disqualified, and requalifying them" opens "Disqualified files"
-- Disqualified files: "File rules" opens "Round info"
+- Matching files: "Why they were disqualified, and requalifying them" opens "Disqualified files and conflicts of interest"
+- Disqualified files and conflicts of interest: "File rules" opens "Round info"
 - Preview of a file change: "File rules" opens "Round info"
-- Preview of a file change: "The round's conflicts of interest" opens "Disqualified files"
+- Preview of a file change: "The round's conflicts of interest" opens "Disqualified files and conflicts of interest"
 - File list of round N: "File rules" opens "Round info"
 
 **N2 "Back to …" says the page's name:** 1
@@ -217,7 +217,7 @@ flowchart LR
 
 **N3 One label, one thing: the same words never name a link and a button, or two pages:** 1
 
-- Round info: "File rules" is a link to "File rules" (on Round info, Statistics, Matching files, Jurors and voting, Disqualified files, Edit source and filters…, Preview of a file change, File list of round N) and a link to "Round info" (on Statistics, Matching files, Disqualified files, Preview of a file change, File list of round N)
+- Round info: "File rules" is a link to "File rules" (on Round info, Statistics, Matching files, Jurors and voting, Disqualified files and conflicts of interest, Edit source and filters…, Preview of a file change, File list of round N) and a link to "Round info" (on Statistics, Matching files, Disqualified files and conflicts of interest, Preview of a file change, File list of round N)
 
 **T1 Same tab: only reference pages open in a new one:** 2
 
@@ -236,26 +236,26 @@ flowchart LR
 - Matching files: "Round N" goes to "Statistics" without the filter
 - File list of round N: "File list of round N" takes no filter, so it is lost on the way to "Preview of a file change"
 
-**B1 Back and Cancel return to the page the user came from:** 8
+**B1 Back and Cancel return to the page the user came from:** 7
 
-- Disqualified files: "File rules" opens "File rules" with this page's own origin: its Back skips "Disqualified files"
+- Disqualified files and conflicts of interest: "File rules" opens "File rules" with this page's own origin: its Back skips "Disqualified files and conflicts of interest"
 - Edit source and filters…: "File rules" opens "File rules" with this page's own origin: its Back skips "Edit source and filters…"
 - Preview of a file change: "File rules" opens "File rules" with this page's own origin: its Back skips "Preview of a file change"
 - Preview of a file change: "Edit source and filters…" opens "Edit source and filters…" with this page's own origin: its Back skips "Preview of a file change"
-- Preview of a file change: "The round's conflicts of interest" opens "Disqualified files" with this page's own origin: its Back skips "Preview of a file change"
 - File list of round N: "File rules" opens "File rules" with this page's own origin: its Back skips "File list of round N"
 - File list of round N: "Back to the preview" opens "Preview of a file change" without saying where from: its Back goes to "Matching files"
-- Disqualified files: takes an origin but has no Back or Cancel
+- Disqualified files and conflicts of interest: takes an origin but has no Back or Cancel
 
-**B2 A page with no Back has a link to every page that opens it:** 10
+**B2 A page with no Back has a link to every page that opens it:** 11
 
 - Jurors and voting: opened from "Round info" ("Jurors and voting"), it has no link back there
-- Jurors and voting: opened from "Disqualified files" ("Jurors and voting"), it has no link back there
+- Jurors and voting: opened from "Disqualified files and conflicts of interest" ("Jurors and voting"), it has no link back there
 - Jurors and voting: opened from "Edit source and filters…" ("Jurors and voting"), it has no link back there
 - Statistics: opened from "Edit source and filters…" ("Statistics"), it has no link back there
 - Round info: opened from "Preview of a file change" ("File rules"), it has no link back there
 - Jurors and voting: opened from "Preview of a file change" ("Jurors and voting"), it has no link back there
 - Statistics: opened from "Preview of a file change" ("Statistics"), it has no link back there
+- Disqualified files and conflicts of interest: opened from "Preview of a file change" ("The round's conflicts of interest"), it has no link back there
 - Round info: opened from "File list of round N" ("File rules"), it has no link back there
 - Jurors and voting: opened from "File list of round N" ("Jurors and voting"), it has no link back there
 - Statistics: opened from "File list of round N" ("Statistics"), it has no link back there
@@ -279,14 +279,14 @@ flowchart LR
 
 **O1 A button is shown only where its action would be done:** 9
 
-- Disqualified files: "Disqualify the selected files" is shown to admin, root while the round is matching or nofiles or unfinished or ready or distributing or creation_failed or creation_cancelled or creation_incomplete, where it would be refused (coi.action.setup)
-- Disqualified files: "Disqualify the selected files" is shown to admin, root while the round is open, where it would be refused (coi.action.open)
-- Disqualified files: "Disqualify the selected files" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (coi.remove.distributing)
-- Disqualified files: "Disqualify the selected files" is shown to admin, root while the round is frozen_for_other or left_frozen, where it would be refused (coi.disqualify.frozen)
-- Disqualified files: "Requalify the selected files" is shown to admin, root while the round is matching or nofiles or unfinished or ready or distributing or creation_failed or creation_cancelled or creation_incomplete, where it would be refused (coi.action.setup)
-- Disqualified files: "Requalify the selected files" is shown to admin, root while the round is open, where it would be refused (coi.action.open)
-- Disqualified files: "Requalify the selected files" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (coi.remove.distributing)
-- Disqualified files: "Requalify the selected files" is shown to admin, root while the round is frozen_for_other or left_frozen, where it would be refused (coi.disqualify.frozen)
+- Disqualified files and conflicts of interest: "Disqualify the selected files" is shown to admin, root while the round is matching or nofiles or unfinished or ready or distributing or creation_failed or creation_cancelled or creation_incomplete, where it would be refused (coi.action.setup)
+- Disqualified files and conflicts of interest: "Disqualify the selected files" is shown to admin, root while the round is open, where it would be refused (coi.action.open)
+- Disqualified files and conflicts of interest: "Disqualify the selected files" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (coi.remove.distributing)
+- Disqualified files and conflicts of interest: "Disqualify the selected files" is shown to admin, root while the round is frozen_for_other or left_frozen, where it would be refused (coi.disqualify.frozen)
+- Disqualified files and conflicts of interest: "Requalify the selected files" is shown to admin, root while the round is matching or nofiles or unfinished or ready or distributing or creation_failed or creation_cancelled or creation_incomplete, where it would be refused (coi.action.setup)
+- Disqualified files and conflicts of interest: "Requalify the selected files" is shown to admin, root while the round is open, where it would be refused (coi.action.open)
+- Disqualified files and conflicts of interest: "Requalify the selected files" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (coi.remove.distributing)
+- Disqualified files and conflicts of interest: "Requalify the selected files" is shown to admin, root while the round is frozen_for_other or left_frozen, where it would be refused (coi.disqualify.frozen)
 - Edit source and filters…: "Preview the change" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.source.preview.busy)
 
 **O2 An action has its button wherever it would be done:** holds.
@@ -299,7 +299,7 @@ flowchart LR
 
 The same links on each of these pages, to the others (in brackets, a link's words while the round is being set up):
 
-Shown so far on: File rules, Round info, Statistics, Matching files, Jurors and voting, Disqualified files, Edit source and filters…, Preview of a file change, File list of round N.
+Shown so far on: File rules, Round info, Statistics, Matching files, Jurors and voting, Disqualified files and conflicts of interest, Edit source and filters…, Preview of a file change, File list of round N.
 
 - File rules → File rules, for admin, root
 - File rules → Round info, for organizer
@@ -328,7 +328,7 @@ admin, root; takes the filter.
 | Next: jurors and voting | → "Jurors and voting" | filter | ready |
 | Matching files | → "Matching files" |  | ready; beside "Matching files: N" |
 | Start round N | button: done → "Rounds" | filter | open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
-| Disqualified files and conflicts of interest | → "Disqualified files" | this page as the way back, filter | after a save that disqualified files |
+| Disqualified files and conflicts of interest | → "Disqualified files and conflicts of interest" | this page as the way back, filter | after a save that disqualified files |
 | Release | button: done → "Rounds" |  | root; left_frozen |
 | Find the matching files again | button: done → "Rounds" | filter | creation_cancelled, creation_incomplete; its creation was to hold it in review, and it has no jurors |
 | Abandon the change | button: done → "Rounds" | filter | root; open, stopped, held_open, held_stopped, frozen_for_other, left_frozen; in its job's row: a change of its files or of its jurors per file that failed after saving |
@@ -362,7 +362,7 @@ admin, root; takes the filter; Back to the page that opened it, else "Rounds".
 | Re-apply filters | button: done → "Matching files" | filter | nofiles, unfinished, ready; the vote type and the highest rate, posted as stored and written with the re-apply; a round in review whose only vote rows are of rate 0 has Save instead, which writes them too |
 | Cancel | ↩ the page that opened it (else "Rounds") |  |  |
 | Local image cache | button: done → "File rules" | filter | creation_failed, creation_cancelled, creation_incomplete, open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
-| Conflicts of interest of this round | → "Disqualified files" | this page as the way back, filter |  |
+| Conflicts of interest of this round | → "Disqualified files and conflicts of interest" | this page as the way back, filter |  |
 | Round N on the Rounds list | → "Rounds" (new tab) |  | the save waits for another round's job |
 | *the round menu* | → the round's other pages | filter | |
 
@@ -374,11 +374,11 @@ admin, root, organizer; takes the filter.
 |---|---|---|---|
 | Edit | → "File rules" | this page as the way back, filter | admin; setup; Files group |
 | Edit source and filters… | → "Edit source and filters…" | this page as the way back, filter | admin; given; Files group |
-| N disqualified | → "Disqualified files" | this page as the way back, filter | disqualified files |
+| N disqualified | → "Disqualified files and conflicts of interest" | this page as the way back, filter | disqualified files |
 | Edit | → "Jurors and voting" | filter | admin; ready; About and Rating groups |
 | Edit | → "Jurors and voting" | filter | admin; given; About group: at the texts' section |
 | Edit | → "Jurors and voting" | filter | admin; given; Rating group: at Jurors and voting's Rating section |
-| Conflicts of interest of this round | → "Disqualified files" | this page as the way back, filter |  |
+| Conflicts of interest of this round | → "Disqualified files and conflicts of interest" | this page as the way back, filter |  |
 | Edit | → "Jurors and voting" | filter | admin; Jurors group; given out, at the jurors' section |
 | Change… | → "Jurors and voting" | filter | admin; given; beside the jurors per file: at their section |
 | Round N | this page again |  | its previous rounds, on their Round info |
@@ -391,7 +391,7 @@ admin, root, organizer; takes the filter.
 | Control | Does | Carries | When |
 |---|---|---|---|
 | Pause/Resume | button: done → "Statistics" | this page as the way back, filter | admin, root; open, stopped, frozen_for_other, left_frozen; held by a job, each juror's state and the reason instead |
-| Disqualified files and conflicts of interest | → "Disqualified files" | this page as the way back, filter |  |
+| Disqualified files and conflicts of interest | → "Disqualified files and conflicts of interest" | this page as the way back, filter |  |
 | Round N | this page again |  | the rounds it was created from, and those created from it: their statistics |
 | Authors of this round | → "Authors of this round" | filter |  |
 | the count of files deleted on Commons | → "Contest files" |  | files deleted on Commons |
@@ -407,8 +407,8 @@ admin, root, organizer; takes the filter.
 | Edit source and filters… | → "Edit source and filters…" | this page as the way back, filter | admin; given |
 | View the preview | → "Preview of a file change" | this page as the way back, filter | given; its source or filters were changed, or a change previewed |
 | The list's lines | → "File list of round N" |  | a file list is the source |
-| Conflicts of interest among them: N | → "Disqualified files" | this page as the way back, filter | conflicts of interest among its files |
-| Why they were disqualified, and requalifying them | → "Disqualified files" | this page as the way back, filter | on the Disqualified tab |
+| Conflicts of interest among them: N | → "Disqualified files and conflicts of interest" | this page as the way back, filter | conflicts of interest among its files |
+| Why they were disqualified, and requalifying them | → "Disqualified files and conflicts of interest" | this page as the way back, filter | on the Disqualified tab |
 | Round N | → "Statistics" |  | the rounds it was created from, and those created from it |
 | its tabs (In the round, Deleted on Commons, Disqualified) | this page again |  |  |
 | *the round menu* | → the round's other pages | filter | |
@@ -442,15 +442,15 @@ admin, root; takes the filter.
 | Save | button: done → "Jurors and voting" | filter | open, stopped, held_open, held_stopped, frozen_for_other, left_frozen; the directions, the coordinator note and the deadline |
 | *the round menu* | → the round's other pages | filter | |
 
-### Disqualified files (`conflicts`)
+### Disqualified files and conflicts of interest (`conflicts`)
 
-admin, root, organizer; takes the filter; Back to the page that opened it, else "File rules".
+admin, root, organizer; takes the filter.
 
 | Control | Does | Carries | When |
 |---|---|---|---|
-| Stop the round | button: done → "Disqualified files" | the origin it was opened with, filter | admin, root; open |
-| Disqualify the selected files | button: done → "Disqualified files" | the origin it was opened with, filter | admin, root; files with a conflict of interest; in every phase, with the reason it would be refused above it |
-| Requalify the selected files | button: done → "Disqualified files" | the origin it was opened with, filter | admin, root; disqualified files; in every phase, with the reason it would be refused above it |
+| Stop the round | button: done → "Disqualified files and conflicts of interest" | the origin it was opened with, filter | admin, root; open |
+| Disqualify the selected files | button: done → "Disqualified files and conflicts of interest" | the origin it was opened with, filter | admin, root; files with a conflict of interest; in every phase, with the reason it would be refused above it |
+| Requalify the selected files | button: done → "Disqualified files and conflicts of interest" | the origin it was opened with, filter | admin, root; disqualified files; in every phase, with the reason it would be refused above it |
 | *the round menu* | → the round's other pages | filter | |
 
 ### Edit source and filters… (`srcedit`)
@@ -474,7 +474,7 @@ admin, root, organizer; takes the filter; Back to the page that opened it, else 
 | Preview again | button: done → "Preview of a file change" | the origin it was opened with, filter | admin, root; the preview is out of date |
 | Apply the change | button: done → "Preview of a file change" | the origin it was opened with, filter | admin, root; open, stopped, left_frozen |
 | All lines | → "File list of round N" |  | a file list is the proposed source |
-| The round's conflicts of interest | → "Disqualified files" | the origin it was opened with, filter | on the conflicts tab |
+| The round's conflicts of interest | → "Disqualified files and conflicts of interest" | the origin it was opened with, filter | on the conflicts tab |
 | its tabs | this page again |  |  |
 | *the round menu* | → the round's other pages | filter | |
 

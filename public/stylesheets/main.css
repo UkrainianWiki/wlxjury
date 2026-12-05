@@ -135,11 +135,15 @@ body.gallery {
    changes made by a juror and of its setting changes (round and account names), a line of the lineage links of the
    statistics, Matching files and File rules (other rounds' names), Matching files' source lines (a category's or a
    list's name), the column of File rules' source row that holds the source, the flashes that quote a round (its name
-   in quotes) and Jurors and voting's line on the later rounds that take its files. (The directions and the coordinator
-   note wrap already: .wlx-plain-text) */
+   in quotes) and Jurors and voting's line on the later rounds that take its files; on the pages of a tab, each value
+   of Round info's settings (the round's name, its track label, its source, the rounds it names), the heading of a
+   list's lines (the round's name), a preview's source cells and its lines on the rounds the change affects. (The
+   directions and the coordinator note wrap already: .wlx-plain-text; Disqualified files' file and person cells and a
+   list's lines are .text-break) */
 .round-juror-change, .round-setting-change, #round-links > li, #round-review-source, #round-review-source-change,
 #round-review-source-reasons, #round-form-source [role="group"], #flash-success, #flash-error, #flash-warning,
-#round-quorum-next {
+#round-quorum-next, #round-info dd, #round-source-title, #round-source-preview-source td,
+#round-source-preview-affects > p, #round-source-apply-warnings > li {
     overflow-wrap: anywhere;
 }
 .wlx-round-tabs-grouped > .wlx-round-tabs-lead { flex-basis: 100%; }

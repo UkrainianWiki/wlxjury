@@ -351,8 +351,9 @@ test.describe('an admin', () => {
         ['Edit source and filters', edit],
         ['the preview', preview],
       ], 'a round given out');
-      // the preview, opened from Edit source and filters: File rules marked, a link; no button in its header
-      await markedLink(page, 'rules');
+      // the preview, opened from Edit source and filters, which no page opened: Matching files marked, a link, where its
+      // Back goes without an origin; no button in its header
+      await markedLink(page, 'files');
       await expect(page.locator('#round-header form')).toHaveCount(0);
 
       // Round info: File rules a marked link to the round form; Stop from its header lands back on Round info
@@ -435,7 +436,7 @@ test.describe('an organizer', () => {
       await tabsAre(page, ['rules', 'files', 'stat']);
       await markedLink(page, 'files');
       await expect(page.locator('#round-header form, #round-header-start-stop')).toHaveCount(0);
-      await expect(page.locator('h2#coi-round-title')).toHaveText(/^Disqualified files/); // then its help link's hidden words
+      await expect(page.locator('h2#coi-round-title')).toHaveText(/^Disqualified files and conflicts of interest/); // then its help link's hidden words
       await page.locator('#round-header-tab-files').click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/review`);
       await current(page, 'files', 'page');

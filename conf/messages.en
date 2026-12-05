@@ -668,7 +668,6 @@ coi.round.link.disqualified.many = {0} disqualified
 coi.round.link.disqualified.other = {0} disqualified
 coi.round.history = history
 coi.round.none = Disqualified files and conflicts of interest: none
-coi.round.title = Disqualified files
 coi.round.help = Lists all the round''s disqualified files, whatever the reason (a conflict of interest, a change of the round''s files, by hand). It also lists its conflicts of interest: the files whose author is one of the contest''s members in a role with a conflict of interest, or a root user. Disqualifying a file takes it out of the jurors'' lists and the results and keeps its votes; requalifying it brings them back. You can do both only while the round is stopped.
 coi.role.help = Jurors, organizers and admins: their own photos (by their wiki account) are conflicts of interest too. Board, Audit committee and Staff give no access; they only mark the person''s photos as conflicts of interest.
 coi.round.matches = Conflicts of interest in the round

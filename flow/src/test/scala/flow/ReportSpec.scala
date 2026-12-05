@@ -62,6 +62,16 @@ class ReportSpec extends Specification {
     "say whom and which phases the links are listed for" in {
       text must contain("are listed for admin, organizer while the round is matching, nofiles, unfinished, ready, open, stopped;")
     }
+    "draw a Back to the page that opened it only on a page that has a Back, not on one that only takes an origin" in {
+      def drawn(back: Boolean) = {
+        val model = wide.copy(pages = wide.pages.map(p =>
+          if (p.id == Form) p.copy(takesOrigin = true, defaultBack = Some(List),
+            controls = if (back) p.controls :+ Back("cancel", Label("back")) else p.controls) else p))
+        val text = Report.markdown(model, "small", Fixtures.texts, Nil, Stats.of(model, Fixtures.texts, Nil))
+        (text.contains("↩ Back to the page that opened it"), text.contains("Back to the page that opened it, else"))
+      }
+      (drawn(back = true) === ((true, true))) and (drawn(back = false) === ((false, false)))
+    }
   }
 
   "the walker's page" should {

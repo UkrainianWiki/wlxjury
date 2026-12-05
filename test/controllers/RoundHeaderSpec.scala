@@ -299,9 +299,9 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           ((load -- base) must beEmpty) and
           // the title of such a page: its own name and the round
           (infoAdmin.titleOf("round.info")(messages) === views.PageTitle("round.info", Some(s"Round info: round $label"))) and
-          // a preview's tab: the one that opened it
+          // a preview's tab: the one its Back leads to, the page that opened it; Matching files without one, as its Back
           (Seq(Some(RoundOrigin.Review), Some(RoundOrigin.Form), Some(RoundOrigin.Info), None).map(RoundHeader.tabOf) ===
-            Seq(MenuTab.Files, MenuTab.Rules, MenuTab.Rules, MenuTab.Rules))
+            Seq(MenuTab.Files, MenuTab.Rules, MenuTab.Rules, MenuTab.Files))
       }
     }
 

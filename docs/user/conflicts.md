@@ -20,9 +20,10 @@ round](#a-leave-out-conflicts). A round's disqualified files, for this or any ot
 <a id="o-conflicts-page"></a>
 ## The Disqualified files page
 
-The **Disqualified files** page lists a round's disqualified files and its conflicts of interest.
-It starts with the round's [header and menu](rounds.md#a-round-menu), with **Matching files**
-marked: that tab takes you back to the round's files. You can open the page from:
+The **Disqualified files** page lists a round's disqualified files and its conflicts of interest;
+its heading is **Disqualified files and conflicts of interest**, as the links to it say. It starts
+with the round's [header and menu](rounds.md#a-round-menu), with **Matching files** marked: that
+tab takes you back to the round's files. You can open the page from:
 
 - the link **Disqualified files and conflicts of interest**, under the table on the round's
   **Statistics** page;
@@ -68,7 +69,7 @@ and there is no history. An empty part says so.
 Admins also have the controls to disqualify and requalify files on the page, see [Disqualifying
 and requalifying](#a-disqualify); for organizers the page is read only.
 
-<img src="images/organizer-conflicts.png" alt="The Disqualified files page of a round, for an organizer: the round's header with its three tabs and Matching files marked, one file by a juror that is a conflict of interest, no disqualified files and no history" width="1066">
+<img src="images/organizer-conflicts.png" alt="The Disqualified files page of a round, for an organizer: the round's header with its three tabs and Matching files marked, the heading Disqualified files and conflicts of interest, one file by a juror that is a conflict of interest, no disqualified files and no history" width="1066">
 
 <a id="a-leave-out-conflicts"></a>
 ## Leaving conflicts of interest out of a round

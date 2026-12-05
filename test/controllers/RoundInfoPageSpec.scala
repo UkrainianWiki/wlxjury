@@ -419,6 +419,18 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (doc.select("#round-info-status").size === 0)
       }
     }
+
+    "say the round's vote type in words beside its icon, the icon hidden from screen readers [final fix wave, C]" in {
+      testDbApp { app =>
+        val f = setUp()
+        def line(r: Round) = page(app, "organizer@example.com", info(r)).getElementById("round-info-state")
+        val rated  = line(f.running)
+        val binary = line(f.setUp)
+        (rated.select("#round-info-type").text === "Rating") and (binary.select("#round-info-type").text === "Yes/No") and
+          (rated.select(".wlx-round-icon").attr("aria-hidden") === "true") and
+          (binary.select(".wlx-round-icon").attr("aria-hidden") === "true")
+      }
+    }
   }
 
   "the pages linking to a round's info [O-12] [A-40]" should {

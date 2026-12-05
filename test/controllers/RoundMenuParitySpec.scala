@@ -278,7 +278,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
             ("conflicts", s"/admin/rounds/$id/conflicts", MenuTab.Files),
             ("lines", s"/admin/rounds/source/${listVersion(c, r)}", MenuTab.Files),
             ("srcedit", s"/admin/rounds/$id/source/edit", MenuTab.Rules),
-            ("preview", s"/admin/rounds/$id/source/preview/${previewJob(c, r)}", MenuTab.Rules))
+            ("preview", s"/admin/rounds/$id/source/preview/${previewJob(c, r)}", MenuTab.Files))
           who <- a.all
         } yield {
           val result = get(app, who, path)

@@ -34,14 +34,15 @@
 @scripts = {
     @if(mayStop) { <script src="@routes.Assets.versioned("javascripts/confirm-submit.js")"></script> }
 }
-@* the page's title: the browser's its name and the round ("Disqualified files: round 3"), the navbar's its name *@
-@mainAdmin(header.fold(views.PageTitle("coi.round.title"))(_.titleOf("coi.round.title")), user, user.getId, contestId = Some(round.contestId), head = scripts) {
+@* the page's title: the browser's its name and the round ("Disqualified files and conflicts of interest: round 3"), the
+   navbar's its name: the page's full name, as the links to it say it, not its section's "Disqualified files" *@
+@mainAdmin(header.fold(views.PageTitle("coi.round.page.link"))(_.titleOf("coi.round.page.link")), user, user.getId, contestId = Some(round.contestId), head = scripts) {
     @* the round's header and menu across the page, as on the round's tabs: everyone who opens the page gets it
        (RoundMenuParitySpec), its h1 the page's one *@
     @for(h <- header) {@views.html.round.menu(h)}
     <div class="row">
         <div class="col-md-10">
-            <h2 class="h3" id="coi-round-title">@Messages("coi.round.title")@snippets.helpLink("conflicts")</h2>
+            <h2 class="h3" id="coi-round-title">@Messages("coi.round.page.link")@snippets.helpLink("conflicts")</h2>
             <p>@Messages("coi.round.help")</p>
 
             @for(text <- flash.get("success")) {
@@ -96,8 +97,8 @@
                                 <td><input type="checkbox" class="form-check-input" name="pageId[]" value="@pageId" checked
                                            form="coi-disqualify" aria-label="@title"/></td>
                             }
-                            <td>@title</td>
-                            <td>@member.label</td>
+                            <td class="text-break">@title</td>
+                            <td class="text-break">@member.label</td>
                         </tr>
                     }
                     </tbody>
@@ -133,7 +134,7 @@
                                 <td><input type="checkbox" class="form-check-input" name="pageId[]" value="@file.row.pageId"
                                            form="coi-requalify" aria-label="@file.title"/></td>
                             }
-                            <td>@file.title</td>
+                            <td class="text-break">@file.title</td>
                             <td>@for(code <- file.row.code) {@Messages("coi.code." + code)}@for(detail <- file.row.detail) {: @{if (file.row.code.contains(db.scalikejdbc.RoundImageJdbc.DqCode.Coi)) db.scalikejdbc.CoiMembers.detailLabel(detail) else detail}}</td>
                             <td>@for(at <- file.row.at) {@at.toLocalDate}</td>
                             @* "Now", by why it was disqualified: a conflict of interest still or no longer one; a file left out for
@@ -192,11 +193,11 @@
                     @for(entry <- review.history) {
                         <tr data-event="@entry.event.id" data-event-page="@entry.event.pageId" data-event-action="@entry.event.action">
                             <td><time datetime="@entry.event.at.toOffsetDateTime">@entry.event.at.format(historyTime)</time></td>
-                            <td>@entry.title</td>
+                            <td class="text-break">@entry.title</td>
                             <td>@Messages("coi.event." + entry.event.action)</td>
                             <td>@codeText(entry.event.action, entry.event.code)</td>
                             <td>@statusText(Some(entry.event.priorStatus)) → @statusText(entry.event.newStatus)</td>
-                            <td>@entry.byName.getOrElse(entry.event.by.fold("—")(id => s"#$id"))</td>
+                            <td class="text-break">@entry.byName.getOrElse(entry.event.by.fold("—")(id => s"#$id"))</td>
                         </tr>
                     }
                     </tbody>

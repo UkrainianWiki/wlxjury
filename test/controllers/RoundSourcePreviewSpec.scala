@@ -286,6 +286,10 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
           (shown.select("a[href*=show=]").asScala.forall(_.attr("href").contains("from=info&status=active")) must beTrue) and
           (plain.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/review") and
           (plain.getElementById("round-source-preview-back-link").text === "Back to Matching files") and
+          // the marked tab is the one its Back leads to (final fix wave, minor 2): File rules from Round info, Matching
+          // files without an origin
+          (shown.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+          (plain.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (bogus.getElementById("round-source-preview-back-link").attr("href") === s"/admin/rounds/$r/review") and
           // the header's File rules: the round form with the page's own way back (fix round 1, item 4); none without one,
           // never a crafted one

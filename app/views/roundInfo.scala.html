@@ -104,10 +104,11 @@
     <div class="wlx-round-info" id="round-info">
         <h2 class="h3" id="round-info-title">@Messages("round.info")@snippets.helpLink("round-info")</h2>
 
-        @* its type and its track; its state (open or not, held by a job's change, a setup step) is the header's, but for
-           a round frozen for another round's job or left frozen, whose state says who holds it, not whether it is open:
-           Active or Inactive here *@
-        <p class="mb-2" id="round-info-state">@snippets.roundIcon(round)@if(info.frozen) { <span id="round-info-status">@Messages(if (round.active) "round.badge.active" else "round.badge.inactive")</span>} @snippets.trackChip(round, info.lineage)</p>
+        @* its vote type, its icon (decorative, hidden from screen readers) and its word, as the round form's vote type
+           names it, so that the line is text with or without the rest; its track; its state (open or not, held by a
+           job's change, a setup step) is the header's, but for a round frozen for another round's job or left frozen,
+           whose state says who holds it, not whether it is open: Active or Inactive here *@
+        <p class="mb-2" id="round-info-state">@snippets.roundIcon(round) <span id="round-info-type">@Messages(controllers.RatingChoice.VoteTypes.toMap.getOrElse(controllers.RatingChoice.voteTypeOf(round.rates), "round.vote.type.rated"))</span>@if(info.frozen) { · <span id="round-info-status">@Messages(if (round.active) "round.badge.active" else "round.badge.inactive")</span>} @snippets.trackChip(round, info.lineage)</p>
 
         @snippets.roundLinks(services.RoundLineage.links(round, info.rounds).visibleTo(user))
         @* back here from one of the round's pages with a message (a save of the round form, jurors per file, Add

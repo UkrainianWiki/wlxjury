@@ -175,12 +175,13 @@ object RoundHeader {
       case _ => RoundOrigin.url(originOf(tab, administers), round, filter)
     }
 
-  /** The tab a preview of a file change belongs to: the one whose page opened it (its origin, kept by the source edit
-    * and the preview): Matching files from the review page; File rules from the round form, Round info, or none.
+  /** The tab a preview of a file change belongs to: the one its Back leads to, the page that opened it (its origin, kept
+    * by the source edit and the preview): File rules from the round form or Round info; Matching files from the review
+    * page, and without an origin, where the Back goes then.
     */
   def tabOf(origin: Option[RoundOrigin]): MenuTab = origin match {
-    case Some(RoundOrigin.Review) => MenuTab.Files
-    case _                        => MenuTab.Rules
+    case Some(RoundOrigin.Form) | Some(RoundOrigin.Info) => MenuTab.Rules
+    case _                                               => MenuTab.Files
   }
 
   /** The round's state in one line, for each phase, from the texts the round's pages show today: the setup's state

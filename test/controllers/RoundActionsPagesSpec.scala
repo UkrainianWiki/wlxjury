@@ -674,13 +674,14 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             ("info", s"/admin/rounds/$id/info", flow.MenuTab.Rules, "info", "round.info", "round-info-title",
               "#round-info-links, #round-info-stat, #round-info-review, #round-info-form, #round-info-jurors-stat, " +
                 "#round-info-files-link, #round-setup-state"),
-            ("conflicts", s"/admin/rounds/$id/conflicts", flow.MenuTab.Files, "", "coi.round.title", "coi-round-title",
+            ("conflicts", s"/admin/rounds/$id/conflicts", flow.MenuTab.Files, "", "coi.round.page.link", "coi-round-title",
               "#coi-round-back, #round-setup-state, .wlx-round-start-state"),
             ("lines", s"/admin/rounds/source/$lines", flow.MenuTab.Files, "", "round.source.checked", "round-source-title",
               "#round-source-review"),
             ("srcedit", s"/admin/rounds/$id/source/edit", flow.MenuTab.Rules, "", "round.source.edit.title",
               "round-source-edit-title", "#round-setup-state"),
-            ("preview", s"/admin/rounds/$id/source/preview/$job", flow.MenuTab.Rules, "", "round.source.preview.title",
+            // a preview opened without an origin belongs to Matching files, where its Back goes (final fix wave, minor 2)
+            ("preview", s"/admin/rounds/$id/source/preview/$job", flow.MenuTab.Files, "", "round.source.preview.title",
               "round-source-preview-title", "#round-setup-state"),
             // a preview opened from the review page belongs to Matching files; its Back goes there
             ("preview from review", s"/admin/rounds/$id/source/preview/$job?from=review", flow.MenuTab.Files, "",

@@ -201,10 +201,12 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         val stat = doc(s"/roundstat/$r")
         val review = doc(s"/admin/rounds/$r/review")
         val rounds = doc(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
-        (conflicts.title must contain("Disqualified files")) and
+        // the page's full name, as the links to it say it: not its section's "Disqualified files" (final fix wave, B)
+        (conflicts.title must startWith("Disqualified files and conflicts of interest: round")) and
           // the round its h1 (the header's), the page's name its h2, its parts h3 (design D, step 3, part 2)
           (conflicts.select("h1").text === "Round “R”") and
-          (views.HelpLinksCheck.visibleText(conflicts.selectFirst("h2#coi-round-title")) === "Disqualified files") and
+          (views.HelpLinksCheck.visibleText(conflicts.selectFirst("h2#coi-round-title")) ===
+            "Disqualified files and conflicts of interest") and
           (views.HelpLinksCheck.visibleText(conflicts.selectFirst("h3#coi")) === "Conflicts of interest in the round") and
           // the statistics' link names both, and opens the page at its top
           (stat.select("#round-conflicts-link a").text === "Disqualified files and conflicts of interest") and
@@ -454,8 +456,9 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         val named = rows(contentAsString(get(app, "organizer@example.com", page(r))))
         DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${admin.getId}".update())
         val deleted = rows(contentAsString(get(app, "organizer@example.com", page(r))))
-        (named.size === 1) and (named.head must contain("<td>admin@example.com</td>")) and
-          (deleted.size === 1) and (deleted.head must contain(s"<td>#${admin.getId}</td>")) and
+        // the cell's whole text (it wraps: class text-break)
+        (named.size === 1) and (named.head must contain(""""text-break">admin@example.com</td>""")) and
+          (deleted.size === 1) and (deleted.head must contain(s""""text-break">#${admin.getId}</td>""")) and
           (deleted.head must not(contain("admin@example.com")))
       }
     }
