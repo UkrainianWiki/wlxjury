@@ -98,11 +98,8 @@
     }
 
     @* the round's header and menu (round/menu, design D step 3, part 2), under the bar of rounds as on the statistics;
-       without one (no viewer of this page lacks it: kept safe), the page's name for screen readers as its h1 *@
-    @info.header match {
-        case Some(h) => {@views.html.round.menu(h)}
-        case None => {<h1 class="visually-hidden">@Messages("round.info")</h1>}
-    }
+       everyone who opens the page gets it (RoundMenuParitySpec), its h1 the page's one *@
+    @for(h <- info.header) {@views.html.round.menu(h)}
 
     <div class="wlx-round-info" id="round-info">
         <h2 class="h3" id="round-info-title">@Messages("round.info")@snippets.helpLink("round-info")</h2>

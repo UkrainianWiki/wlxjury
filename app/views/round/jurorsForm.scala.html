@@ -27,8 +27,8 @@
    (from=jurors), and the tabs to its other pages, which this page links no other way (Rounds is the top bar's first
    item). It is the first thing in #round-jurors, the element whose forms come back to this page
    (data-round-draft-keep, round/jurors/texts): its buttons keep the texts' draft and ask nothing, as Pause/Resume does;
-   a tab to another page asks. Under it the page's help. Without a header (no viewer of the page lacks one: kept safe),
-   the page's own heading. *@
+   a tab to another page asks. Under it the page's help. Everyone who opens the page gets the header
+   (RoundMenuParitySpec): the page has no heading of its own. *@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-3", "col-md-9") }
 @* the Rounds page's filter, from the link that opened the page (round flow plan D3): kept by the header's tabs and by
    Distribute (in its action), to the statistics or back here *@
@@ -62,15 +62,10 @@
 @mainAdmin(header.fold(views.PageTitle("round.tab.jurors"))(_.title), user, user.getId, contestId = Some(v.round.contestId), head = scripts) {
     <div class="row">
         <div class="col-md-10" id="round-jurors">
-            @header match {
-                case Some(h) => {
-                    @views.html.round.menu(h)
-                    @* under the menu what the tab is for, as the round form's and Matching files' lines, with the page's help *@
-                    <p class="form-text mb-3" id="round-jurors-help">@Messages("round.jurors.help")@pageHelp</p>
-                }
-                case None => {
-                    <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.heading", views.RoundLabel.of(v.round), Messages("round.tab.jurors"))@pageHelp</h1>
-                }
+            @for(h <- header) {
+                @views.html.round.menu(h)
+                @* under the menu what the tab is for, as the round form's and Matching files' lines, with the page's help *@
+                <p class="form-text mb-3" id="round-jurors-help">@Messages("round.jurors.help")@pageHelp</p>
             }
 
             @* a success that landed at a section (RoundJurorsPage.successOf) is shown there instead *@
@@ -251,10 +246,7 @@
 
             @for(p <- page) {
                 @* a job of its own holding the round is said by the header's state, with what happens when it ends; the
-                   buttons it refuses say why in place. Without a header (kept safe), the page's own line *@
-                @for(hold <- p.hold if header.isEmpty) {
-                    <p id="round-jurors-hold" data-job="@hold.job.id">@Messages(hold.stateKey, Messages(hold.whatKey))</p>
-                }
+                   buttons it refuses say why in place *@
                 @views.html.round.jurors.juryTable(user, p)
                 @views.html.round.jurors.perFile(p, filter)
                 @views.html.round.jurors.share(p)

@@ -548,7 +548,7 @@ test("a save under way keeps the draft when the page goes", () => {
 const roundHeader = ({ from, current }) => {
     const tab = (id, label, href) => id === current
         ? `<li class="wlx-setup-step wlx-round-header-menu-item wlx-setup-current" data-tab="${id}"><span id="round-header-tab-${id}" class="wlx-round-header-menu-text" aria-current="page">${label}</span></li>`
-        : `<li class="wlx-setup-step wlx-round-header-menu-item" data-tab="${id}"><a href="${href}" id="round-header-tab-${id}" class="wlx-setup-link wlx-round-header-menu-link">${label}</a></li>`;
+        : `<li class="wlx-setup-step wlx-round-header-menu-item" data-tab="${id}"><a href="${href}" id="round-header-tab-${id}" class="wlx-round-header-menu-link">${label}</a></li>`;
     return `
       <section class="wlx-round-header mb-3" id="round-header" aria-labelledby="round-header-name">
         <div class="mb-1 fs-3 lh-sm wlx-round-header-heading"><h1 class="h3 mb-0 d-inline wlx-round-header-name" id="round-header-name">Round 7</h1></div>

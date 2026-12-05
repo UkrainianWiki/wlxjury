@@ -34,12 +34,8 @@
 @* the page's title: the browser's its name and the round ("Preview of a file change: round 3"), the navbar's its name *@
 @mainAdmin(v.header.fold(views.PageTitle("round.source.preview.title"))(_.titleOf("round.source.preview.title")), user, contestId = Some(round.contestId),
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page)), stickyBar = true) {
-    @* the round's header and menu; without one (no viewer of this page lacks it: kept safe), the page's name for screen
-       readers as its h1 *@
-    @v.header match {
-        case Some(h) => {@views.html.round.menu(h)}
-        case None => {<h1 class="visually-hidden">@Messages("round.source.preview.title")</h1>}
-    }
+    @* the round's header and menu: everyone who opens the page gets it (RoundMenuParitySpec), its h1 the page's one *@
+    @for(h <- v.header) {@views.html.round.menu(h)}
     <h2 class="h4" id="round-source-preview-title">@Messages("round.source.preview.title")@snippets.helpLink("edit-source")</h2>
     <p id="round-source-preview-help">@Messages("round.source.preview.help")</p>
     <p id="round-source-preview-back"><a id="round-source-preview-back-link" href="@origin.url(round, controllers.RoundOrigin.Review)">@Messages(origin.key(controllers.RoundOrigin.Review))</a></p>

@@ -35,12 +35,9 @@
     <script type="application/json" id="round-form-texts">{"multiSelect": @views.JsTexts.multiSelect, "distribution": @views.JsTexts(
         "all" -> Messages("each.file.to.all.jurors"),
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>
-    @* the round's header and menu across the page; without one (no viewer of this page lacks it: kept safe), the page's
-       name for screen readers as its h1 *@
-    @header match {
-        case Some(h) => {@views.html.round.menu(h)}
-        case None => {<h1 class="visually-hidden">@Messages("round.source.edit.title")</h1>}
-    }
+    @* the round's header and menu across the page: everyone who opens the page gets it (RoundMenuParitySpec), its h1
+       the page's one *@
+    @for(h <- header) {@views.html.round.menu(h)}
     <div class="row justify-content-center">
         <div class="col-md-8">
             <h2 class="h3" id="round-source-edit-title">@Messages("round.source.edit.title")@snippets.helpLink("edit-source")</h2>

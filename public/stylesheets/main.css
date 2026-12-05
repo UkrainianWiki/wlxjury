@@ -235,8 +235,9 @@ body.gallery {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 24px; min-height: 24px; padding: .125rem .375rem; line-height: 1;
 }
-/* a round's setup steps (round/setupSteps.scala.html, UI-path plan §4 step 1): numbered steps in a
-   row, wrapping on a phone; the page's step bold with its number filled, the steps done ticked */
+/* the list of the round header's menu (round/menu.scala.html, design D step 3; the setup's step bar before it): its
+   tabs in a row, wrapping on a phone; while the round is set up, numbered steps, the page's step bold with its number
+   filled, the steps done ticked */
 .wlx-setup-steps {
     display: flex;
     flex-wrap: wrap;
@@ -250,11 +251,6 @@ body.gallery {
     display: inline-flex;
     align-items: center;
     gap: .4rem;
-    color: var(--bs-secondary-color);
-}
-.wlx-setup-step:not(:last-child)::after {
-    content: "\203A";
-    margin-inline-start: .6rem;
     color: var(--bs-secondary-color);
 }
 .wlx-setup-num {
@@ -282,9 +278,9 @@ body.gallery {
 /* the header of a round's pages (round/menu.scala.html, design D step 3): the round's name, then its state and its
    buttons on one line, side by side where they fit and wrapping under each other where they don't. Anything long in it (the name,
    a reason that names the round) wraps anywhere, and its flex items may shrink below their content, so nothing
-   overflows a narrow screen (WCAG 1.4.10). Its menu is the step bar's list (above), with its separator before each
-   numbered step but the first instead of after each item: none before the unnumbered Statistics, and none at all once
-   the round is given out, when the tabs are no steps. The current tab is underlined by a border as well as bold, not
+   overflows a narrow screen (WCAG 1.4.10). Its menu is the list above, with a separator before each numbered step but
+   the first: none before the unnumbered Statistics, and none at all once the round is given out, when the tabs are no
+   steps. The current tab is underlined by a border as well as bold, not
    told by colour alone (WCAG 1.4.1); the border is the text's colour, so it shows in forced-colours mode too */
 #round-header { overflow-wrap: anywhere; }
 #round-header .wlx-round-header-status > *, #round-header .wlx-round-header-actions > * { min-inline-size: 0; }
@@ -301,7 +297,6 @@ body.gallery {
 /* the menu's list, and after it on its line a new round's help for the setup's steps (not an item of the list) */
 .wlx-round-header-menu { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; }
 .wlx-round-header-menu > .wlx-round-header-menu-list { min-inline-size: 0; }
-.wlx-round-header-menu .wlx-setup-step:not(:last-child)::after { content: none; }
 .wlx-round-header-menu .wlx-setup-step[data-step] + .wlx-setup-step[data-step]::before {
     content: "\203A";
     margin-inline-end: .2rem;

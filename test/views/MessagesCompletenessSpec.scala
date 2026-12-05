@@ -169,7 +169,7 @@ class MessagesCompletenessSpec extends Specification {
     services.distribution.RoundMembershipHandler.RefusalKeys.toSeq,        // a source edit's refusals, as stored (legacy ones too)
     controllers.RoundEditState.Keys :+ services.distribution.RoundJobGate.ScoreRuleKey, // the round form's and Round info's lock reasons (SettingLock)
     Seq("round.change.field." + db.scalikejdbc.Round.ActiveWhenJobEndsField), // RoundChangeText.label: a held round's start or stop
-    Seq("round.setup.state.2", "round.setup.state.3"),                     // RoundNextStep.stateKey
+    Seq("round.setup.state.2", "round.setup.state.3"),                     // RoundHeader.state
     Seq("retired", "changed", "incomplete.no.jurors", "cancelled.no.jurors", "incomplete.no.jurors.new",
       "cancelled.no.jurors.new").map("round.start.refused." + _),                                      // RoundController.setRound
     Seq("creation", "distribute").map(w => s"round.$w.failed.reference"), // RoundController.saveRound

@@ -27,12 +27,8 @@
 @* the page's title: the browser's its name and the round ("Round file list: round 3"), the navbar's its name *@
 @mainAdmin(header.fold(views.PageTitle("round.source.checked"))(_.titleOf("round.source.checked")), user, contestId = Some(round.contestId),
     pager = pagerNav(pager, page => routes.RoundSourceController.browse(sourceId, page, show).url), stickyBar = true) {
-    @* the round's header and menu; without one (no viewer of this page lacks it: kept safe), the page's name for screen
-       readers as its h1 *@
-    @header match {
-        case Some(h) => {@views.html.round.menu(h)}
-        case None => {<h1 class="visually-hidden">@Messages("round.source.checked")</h1>}
-    }
+    @* the round's header and menu: everyone who opens the page gets it (RoundMenuParitySpec), its h1 the page's one *@
+    @for(h <- header) {@views.html.round.menu(h)}
     @* R6b: a Commons category's files are its lines *@
     @if(summary.exists(_.mode.contains(RoundSourceSnapshot.CommonsCategory))) {
         <h2 class="h4" id="round-source-title">@Messages("round.source.page.title.commons_category", views.RoundLabel.of(round))@snippets.helpLink("commons-category")</h2>

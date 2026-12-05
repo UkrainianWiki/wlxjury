@@ -128,16 +128,11 @@
     @* the round's header and menu (round/menu, design D step 3), across the page as on the round's other tabs: the
        round, or "Add round", as the page's one h1, its state, Start or Stop landing back on the form (from=form), and
        its tabs, File rules current (while the round is set up, the first of the numbered steps; a new round's three
-       steps, none a link). Without one (no viewer of this page lacks it: kept safe), the form's own heading *@
+       steps, none a link). Without one, the form's own heading: a refused save shown again after the round was deleted
+       (RoundController.formHeader); a new round always has its steps *@
     @header match {
         case Some(h) => {@views.html.round.menu(h)}
-        case None => {
-            @if(newRound) {
-                <h1 class="h3">@Messages("add.round")</h1>
-            } else {
-                <h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse(""))</h1>
-            }
-        }
+        case None => {<h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse(""))</h1>}
     }
     @* under the menu, what the tab is for (design D's plan §9, 4), with the page's help: a new round's "Creating a
        round", an existing one's "Changing a round" (round flow plan D2) *@
