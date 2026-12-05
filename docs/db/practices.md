@@ -555,7 +555,15 @@ thread, wait until it blocks (`information_schema.INNODB_TRX`, `trx_state = 'LOC
 polled every 200 ms since the view refreshes only after 100 ms unread, 20 s at most, read as
 root for PROCESS), assert nothing changed, release, assert the outcome. No sleeps. Check that
 the spec fails without the lock (C1 M3). *Examples:* `CriteriaRateSpec`, `RoundImageLockSpec`,
-`WritePathLockSpec`.
+`WritePathLockSpec`. The first read waits 200 ms too (`LockWaits`): a read within 100 ms of the
+last one gets that one's rows, so the lock wait the example before saw, seen again, once ended the
+wait before the waiter had asked for its lock (`RoundRatingChangeSpec`, 2026-12-05). Where the
+order of the waits is the point (a vote queued behind a waiting `FOR UPDATE`), wait for the request
+itself: `LockWaits.rowLockWaits` counts only the waits for that row's primary-key record lock, by
+mode (`INNODB_LOCKS` through `trx_requested_lock_id`). InnoDB grants a new request on a row only if
+no granted or waiting request on it conflicts (`lock_rec_other_has_conflicting`, MariaDB 10.6, which
+has no other lock scheduling): a shared request made after an exclusive one is queued waits behind
+it; one made before is granted beside the holders, and the exclusive one waits for it too.
 
 **7.7 The stress harness.** `test/stress/WritePathStress.scala` (`db.stress.WritePathStress`,
 a `main`, opt-in, never in `sbt test`): 17 production write paths on threads (the counts'

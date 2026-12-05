@@ -724,8 +724,10 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * rates id, `Rates.id`, the vote type and the highest rate in one value; task 8b of
     * docs/plans/2026-12-04-jurors-and-voting.md): a different one answers [[VoteGate.RatingChanged]] before any `vote`
     * row is read. A change of the rating (`RoundService.saveRating`) holds the round `FOR UPDATE`, so it waits for the
-    * votes past their gate, and a vote that comes while it runs waits here and reads the new rating: the comparison and
-    * the vote's write never fall on two sides of the change's commit. Every vote names its page's rating: a request
+    * votes past their gate, and a vote that comes once its request is queued waits here (InnoDB grants no new shared
+    * lock on a row while an exclusive request waits for it) and reads the new rating; a vote whose gate came first is
+    * one of the votes in progress, which the change waits for and then reads (a cast vote refuses it): the comparison
+    * and the vote's write never fall on two sides of the change's commit. Every vote names its page's rating: a request
     * that names none (a page opened before the pages sent it) is refused by its controller before the gate (the
     * maintainer's decision of 2026-12-05), so nothing else is read here.
     */

@@ -73,6 +73,11 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
   private def refusedFor(key: String, args: String*): RatingSaved =
     RatingSaved.Refused(RoundController.RatesLockedKey, key +: args)
 
+  /** Once the change's `FOR UPDATE` waits on the round's row, or why not: its own request, never another wait of the
+    * server (LockWaits.rowLockWaits).
+    */
+  private def changeWaits(r: Round, change: Future[_]): String = LockWaits.rowLockWaits("round", r.getId, Seq("X"), change)
+
   /** Three threads: a vote in progress, the change, and a vote arriving while both wait. */
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(3)
@@ -240,7 +245,7 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         })
         ready.await(30, TimeUnit.SECONDS) must beTrue
         val change = Future(save(c, round, RatingChange(rates = Some(Rated5))))
-        (LockWaits.lockWait(change) === "LOCK WAIT") and {
+        (changeWaits(round, change) === "LOCK WAIT") and {
           go.countDown()
           (Await.result(voting, 30.seconds) === Round.VoteGate.Open) and
             (Await.result(change, 30.seconds) === refusedFor(RoundService.RatingVotedKey)) and
@@ -249,9 +254,12 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
       }
 
     // A vote that arrives while the change waits for the round's lock (behind a vote in progress) queues behind the
-    // change's FOR UPDATE: InnoDB grants the round's shared lock to no newcomer while an exclusive request waits. Its
-    // page showed the old rating (its controller checked the rate against the round it read before the change): its
-    // gate reads the new rating under the lock and refuses it (task 8b), where it was stored before
+    // change's FOR UPDATE: InnoDB grants the round's shared lock to no newcomer while an exclusive request waits in the
+    // row's queue (lock_rec_other_has_conflicting counts waiting requests too). Its page showed the old rating (its
+    // controller checked the rate against the round it read before the change): its gate reads the new rating under
+    // the lock and refuses it (task 8b), where it was stored before. Only once the change's request is in the queue:
+    // a vote whose gate comes first lands, and the change is refused (the example above), so the spec waits for the
+    // change's own X request on the round's row, then for the vote's S request behind it
     "refuse a vote from a page of the old rating that waits for the change at its gate, storing nothing; take one of the new rating after" in
       withPool { implicit ec =>
         val c     = phaseContest()
@@ -267,10 +275,10 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         })
         ready.await(30, TimeUnit.SECONDS) must beTrue
         val change = Future(save(c, round, RatingChange(rates = Some(Rated5))))
-        (LockWaits.lockWait(change) === "LOCK WAIT") and {
+        (changeWaits(round, change) === "LOCK WAIT") and {
           // the yes/no page's "yes", which the round read before the change takes
           val arriving = Future(VoteJdbc.rateIfOpen(second.pageId, second.juryId, round.getId, 1, shown(Round.binaryRound)))
-          (LockWaits.lockWaits(2, arriving) === "LOCK WAIT") and {
+          (LockWaits.rowLockWaits("round", round.getId, Seq("X", "S"), arriving) === "LOCK WAIT") and {
             go.countDown()
             Await.result(inProgress, 30.seconds)
             (Await.result(change, 30.seconds) === RatingSaved.Saved(ratingChanged = true)) and
@@ -298,7 +306,7 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         })
         ready.await(30, TimeUnit.SECONDS) must beTrue
         val change = Future(save(c, round, RatingChange(rates = Some(Rated5))))
-        (LockWaits.lockWait(change) === "LOCK WAIT") and {
+        (changeWaits(round, change) === "LOCK WAIT") and {
           // behind the waiting change for longer than Round.VoteGateWaitSeconds: the gallery's and the large view's
           // round_paused ("reload shortly")
           val during = VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, shown(Round.binaryRound))
