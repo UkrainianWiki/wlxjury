@@ -499,7 +499,8 @@ class GalleryController @Inject() (
     // a tile's vote, sent by script: JSON answers (401, 403 with the denial's reference, 409,
     // 400 for a rate the round doesn't take, a criteria round's vote without its criterion or
     // another round's with one, or a `rates` that is no rating; 409 round_rating_changed for a page of another rating
-    // than the round's now) that the gallery explains (vote-errors.js). It changes only the
+    // than the round's now, 400 invalid_rate for a request naming none after a change: see the gate's answer below)
+    // that the gallery explains (vote-errors.js). It changes only the
     // juror's own selection of the file in the round (VoteJdbc.rateIfOpen), or its rate of a criterion
     // (CriteriaRate.rateCriterionIfOpen, as the large view's: the stars of a round of one criterion,
     // TileStars): a file not assigned to them, or a criterion the round hasn't, changes nothing
@@ -542,8 +543,14 @@ class GalleryController @Inject() (
       voted match {
         // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
         case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
-        // the round's rating changed since the page (read under the round's lock): the script says so, to reload
-        case Left(Round.VoteGate.RatingChanged) => Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
+        // the round's rating changed since the page (read under the round's lock). A request that names its rating comes
+        // from a page of this release, whose script says so (vote-errors.js: 409 round_rating_changed). One that names
+        // none comes from a page opened before the release, still running that release's vote-errors.js, which reads
+        // every 409 but round_paused as "closed": it is answered 400 invalid_rate, which that script explains as
+        // "This round doesn't take that rate. Reload the page and vote again." (vote.error.invalid.rate)
+        case Left(Round.VoteGate.RatingChanged) =>
+          if (rates.isDefined) Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
+          else BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
         case Left(_)                                           => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
         // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
         // above, not "not found"

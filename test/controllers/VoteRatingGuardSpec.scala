@@ -123,7 +123,14 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "take a request that names no rating before a change, and refuse it after" in {
+    // Only a page opened before the release names no rating, and it runs that release's vote-errors.js
+    // (git show 5a2ce77f:public/javascripts/vote-errors.js), which maps every 409 but round_paused to "closed":
+    //     if (status === 409 && error === "round_paused") return texts.paused;
+    //     if (status === 409) return texts.closed;
+    //     if (status === 400 && error === "invalid_rate") return texts.invalidRate;
+    // texts.invalidRate is vote.error.invalid.rate, rendered into that page: "This round doesn't take that rate.
+    // Reload the page and vote again." So the refusal of such a request is 400 invalid_rate, never 409.
+    "take a request that names no rating before a change, and refuse it after with 400 invalid_rate (the old page's reload text)" in {
       testDbApp { app =>
         val c     = phaseContest()
         val juror = c.jurors.head
@@ -134,8 +141,8 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
         status(tileVote(app, c, juror, round, p.pageId, 0, None)) must_=== OK // no cast vote: the rating may change
         change(c, round, Rated5)
         val after = tileVote(app, c, juror, round, p.pageId, 1, None)
-        (before === OK) and (storedBefore === Some(1)) and (status(after) === CONFLICT) and
-          (error(after) === "round_rating_changed") and (rateOf(round, juror, p.pageId) === Some(0))
+        (before === OK) and (storedBefore === Some(1)) and (status(after) === BAD_REQUEST) and
+          (error(after) === "invalid_rate") and (rateOf(round, juror, p.pageId) === Some(0))
       }
     }
 
@@ -211,6 +218,22 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
         val note = Option(Jsoup.parse(contentAsString(result)).getElementById("vote-rating-changed"))
         (status(result) === OK) and (note.map(_.attr("role")) must beSome("status")) and
           (note.map(_.text) must beSome(contain("1-5 rating")))
+      }
+    }
+
+    "not ask for a vote again on a round changed to comments only, which takes none" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, juror).head
+        change(c, round, Round.commentsOnlyRound)
+        val path   = s"/large/round/${round.getId}/user/${juror.getId}/pageid/${p.pageId}"
+        val result = route(app, signed(FakeRequest(GET, path), juror, c).withFlash(LargeViewController.VoteRatingChanged -> "1")
+          .withCSRFToken).get
+        val note = Option(Jsoup.parse(contentAsString(result)).getElementById("vote-rating-changed")).map(_.text)
+        (status(result) === OK) and
+          (note must beSome("Your vote wasn't saved: this round's rating has changed and is now Comments only, so it no longer takes votes."))
       }
     }
 
@@ -297,6 +320,18 @@ class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPh
         (shown.map(_.attr("role")) must beSome("status")) and
           (shown.map(_.text) must beSome(contain("1-5 rating") and contain("Yes/No") and contain(today))) and
           (shown.map(_.text) must beSome(not(contain(c.admin.email)) and not(contain(c.admin.fullname))))
+      }
+    }
+
+    "say the rating now as the round has it, not as the log entry's `to`; what it was from the entry" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, roundIn(c, Phase.Open), Rated5)
+        // written since by another path than the section's, which logs no `rating` entry
+        val now = ratedAs(round, Rated10)
+        notice(gallery(app, c, juror, now, juror)).map(_.text) must beSome(contain("1-10 rating") and contain("Yes/No") and
+          not(contain("1-5 rating")))
       }
     }
 

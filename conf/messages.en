@@ -1206,6 +1206,7 @@ vote.error.paused=Files are being updated in this round; this may take a few min
 vote.busy=Your vote wasn''t saved: the round is being updated for a few seconds. Vote again.
 vote.error.rating.changed=This round''s rating has changed since the page was opened, so your vote wasn''t saved. Reload the page and vote again.
 vote.rating.changed=Your vote wasn''t saved: this round''s rating has changed and is now {0}. The page shows it now: vote again.
+vote.rating.changed.comments=Your vote wasn''t saved: this round''s rating has changed and is now {0}, so it no longer takes votes.
 round.paused.title=Round paused
 round.paused.text=Files of round {0} are being updated; this may take a few minutes. Reload the page in a minute or two.
 round.paused.reload=Reload
