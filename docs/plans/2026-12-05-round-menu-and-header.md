@@ -321,9 +321,10 @@ page (Matching files), "Jurors and voting" with the jurors form, and Statistics.
 
 **Files:**
 - Modify: `docs/user/rounds.md`, `round-create.md`, `round-review.md`, `round-jurors.md`, `statistics.md`,
-  `conflicts.md`, `whats-new-26.12.md` (the maintainer, 2026-12-05: 26.12.3 is cut after step 3, so this step is
-  in the release that page describes: the setup steps' names, "Matching files" for "Round files", and an item for
-  the round's header and menu; if that page is not on master yet, the same text goes into its PR), `app/views/HelpLinks.scala`
+  `conflicts.md`, `whats-new-26.12.md` (the maintainer, 2026-12-05: 26.12.3 is not cut before step 3 is merged,
+  and not necessarily right after it, so this step is in the release that page describes, and so is every later
+  step merged before the cut: the setup steps' names, "Matching files" for "Round files", and an item for the
+  round's header and menu; if that page is not on master yet, the same text goes into its PR), `app/views/HelpLinks.scala`
   and `test/views/HelpLinksSpec.scala`, `docs/testing/stories.md`, `browser-test/tests/docs-screenshots.spec.js`,
   `docs/ui/practices.md` (the round's menu as the way between a round's pages), `docs/plans/2026-12-04-round-pages-d.md`
   and the roadmap (status), this file ("As built: part 1")
