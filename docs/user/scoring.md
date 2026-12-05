@@ -33,7 +33,7 @@ the round has votes and you pick another rule. The warning says that:
 - the later rounds that took their minimum score from this round are named. Their
   files don't change, but a later **Distribute new files** there uses the new rule.
 
-<img src="images/admin-score-rule-warning.png" alt="The File score option in the Rating section of Jurors and voting, another rule chosen, and its warning" width="877">
+<img src="images/admin-score-rule-warning.png" alt="The File score option in the Rating section of Jurors and voting, another rule chosen, and its warning" width="1090">
 
 <a id="o-score"></a>
 **Organizers:** the admins choose each rated round's rule. The results rank the files by the score

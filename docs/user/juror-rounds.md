@@ -13,7 +13,7 @@ assigned to you in it.
 The bar at the top shows the round's name. If you are in more than one open round, the
 round's name is a menu instead: choose another round there.
 
-<img src="images/juror-round-menu.png" alt="A juror's round menu open: their rounds with their type icons, a paused one in grey" width="189">
+<img src="images/juror-round-menu.png" alt="A juror's round menu open: their rounds with their type icons, a paused one in grey" width="198">
 
 If no round is open for you in the current contest but one is in a newer contest of yours (for
 example this year's, while you were still in last year's), the tool opens that one. Otherwise it
@@ -131,7 +131,7 @@ highest rate, until the first vote is cast in it, also after it has opened to yo
 in the round, its gallery then says so at the top, with the date (in UTC), for example "This
 round's rating changed on 2026-12-05: it is now 1-5 rating, it was Yes/No."
 
-<img src="images/juror-gallery-rating-changed.png" alt="The notice at the top of a juror's gallery: This round's rating changed on a date: it is now 1-5 rating, it was Yes/No." width="1256">
+<img src="images/juror-gallery-rating-changed.png" alt="The notice at the top of a juror's gallery: This round's rating changed on a date: it is now 1-5 rating, it was Yes/No." width="1276">
 
 The notice goes once you have voted in the round. The large view doesn't show it.
 
