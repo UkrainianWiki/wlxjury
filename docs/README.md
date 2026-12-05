@@ -117,8 +117,8 @@ The rule is in workflow §8: the update is in the same PR, and the reviewer chec
 
 ## 5. User docs
 
-`docs/user/`: the English user guide and [what's new in 2026 (up to version
-26.11)](user/whats-new-26.11.md) exist (written from the tool as it is; **unpublished**). The guide is
+`docs/user/`: the English user guide and the what's new pages ([version 26.12](user/whats-new-26.12.md),
+[2026 up to version 26.11](user/whats-new-26.11.md)) exist (written from the tool as it is; **unpublished**). The guide is
 a set of topic pages, flat in `docs/user/` (`signing-in.md`, `round-files.md`, `juror-gallery.md`
 …; the jurors' pages start with `juror-`), each topic written once, with labelled notes where a
 role does more or sees less (**Admins:**, **Organizers:**, `> **For admins.**`). The [juror

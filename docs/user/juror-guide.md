@@ -1,7 +1,7 @@
 # WLX Jury: a guide for jurors
 
 Other guides: the [organizer guide](organizer-guide.md), the [admin guide](admin-guide.md) and
-[what's new in 2026](whats-new-26.11.md).
+what's new: [in version 26.12](whats-new-26.12.md) and [earlier in 2026](whats-new-26.11.md).
 
 This guide is for jurors of a Wiki Loves Monuments, Wiki Loves Earth or similar photo contest
 who judge its files in WLX Jury. It explains how to sign in, find your rounds and vote, and what
