@@ -129,6 +129,13 @@ class RoundReviewController @Inject() (
                 // category), read only then, not on each view while the files are being matched
                 contestFiles = if (nextStep.exists(_.state != RoundNextStep.Matching)) ImageJdbc.countByContest(view.contest) else 0L,
                 source = source,
+                // a list's or Commons category's files not eligible by why (V124), of the version the summary shows, once
+                // looked up; a conflict of interest only for a viewer who may see the round's conflicts (as on its page)
+                // (counted with the summary's counts: no query of its own)
+                sourceReasons = source.filter(s => s.mode.exists(services.distribution.RoundSourceSnapshot.Checked) &&
+                    s.pending == 0).fold(Seq.empty[(String, Int)])(s =>
+                  services.distribution.RoundSourceSnapshot.breakdown(s.notEligible,
+                    showCoi = user.canViewRoundConflicts(round.contestId))),
                 // a distributed round's "Edit source and filters…" (R2b, R4), and its latest change of them, linked
                 sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),
                 sourceChange = RoundSourcePreviewController.latestChange(user, round),
@@ -790,6 +797,8 @@ final case class RoundReview(
     /** The contest's files (step 2's heading), if it is being set up. */
     contestFiles: Long = 0L,
     source: Option[services.distribution.RoundSourceSnapshot.Summary] = None,
+    /** Its list's files not eligible by why (V124, [[services.distribution.RoundSourceSnapshot.breakdown]]). */
+    sourceReasons: Seq[(String, Int)] = Nil,
     listLeftOut: Option[ListLeftOut] = None,
     /** The viewer sees the round's organisation info ([[User.canViewOrgInfo]]): its coordinator note. */
     showNote: Boolean = false,

@@ -3,11 +3,14 @@
 @import org.intracer.wmua.Image
 @import services.distribution.RoundSourceSnapshot
 @(user: User, round: Round, sourceId: Long, pager: Pager, lines: Seq[RoundSourceSnapshot.Line], show: String,
-  summary: Option[RoundSourceSnapshot.Summary], previewJob: Option[Long] = None, total: Long = 0L)(implicit messages: Messages, request: RequestHeader)
+  summary: Option[RoundSourceSnapshot.Summary], previewJob: Option[Long] = None, total: Long = 0L,
+  showCoi: Boolean = false, reasons: Seq[(String, Int)] = Nil)(implicit messages: Messages, request: RequestHeader)
 
 @* A round's list source, read only (RoundSourceController.browse): its lines with what the round's fill
    found for each, paged; all of them or those of one status, each status tab with its count. A source
-   preview's proposed list (`previewJob`, V120) says so and links back to its preview, not to the review. *@
+   preview's proposed list (`previewJob`, V120) says so and links back to its preview, not to the review. A file not
+   eligible says why (V124), a conflict of interest only if `showCoi` (the viewer may see the round's conflicts);
+   `reasons`, the not-eligible count by why (RoundSourceSnapshot.breakdown), under the tabs. *@
 @counted(filter: String) = @{
     summary.flatMap(s => filter match {
         case RoundSourceSnapshot.Show.Eligible      => Some(s.eligible)
@@ -47,6 +50,9 @@
         </li>
     }
     </ul>
+    @if(reasons.nonEmpty) {
+        <p class="mb-1" id="round-source-reasons">@views.html.snippets.sourceReasons(reasons)</p>
+    }
     @* what the Line column counts: an uploaded file's rows start at 2 (its header is row 1), the pager counts the
        page's lines (the maintainer, 2026-12-02) *@
     <p class="form-text mt-0" id="round-source-line-help">@Messages("round.source.line.help")</p>
@@ -64,7 +70,7 @@
             <tr data-outcome="@line.outcome">
                 <td>@line.number</td>
                 <td class="text-break">@{line.name}@for(id <- line.givenPageId) { <span class="text-body-secondary">(@Messages("round.source.given.id", id.toString))</span>}</td>
-                <td>@Messages(line.statusKey)@if(line.outcome == "renamed") { <span class="text-body-secondary">(@Messages("round.source.outcome.renamed"))</span>}</td>
+                <td>@Messages(line.statusKeyFor(showCoi))@if(line.outcome == "renamed") { <span class="text-body-secondary">(@Messages("round.source.outcome.renamed"))</span>}</td>
                 <td class="text-break">
                 @for(file <- line.file) {
                     @for(src <- RoundSourceController.thumbnail(file)) { <img class="source-thumbnail" src="@src" alt="" loading="lazy"> }
