@@ -244,6 +244,71 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "read a distribution to the jurors by its own line: its jurors, jurors per file and the settings chosen; an " +
+      "older jurors form's entry and a later real change as before" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val r = round.copy(number = 1)
+        scalikejdbc.DB.localTx { implicit s =>
+          // written before the distribution's own line: the jurors form's settings only, read by its kind
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> RoundChanges.Path.Jurors,
+              "changed" -> play.api.libs.json.Json.obj("distribution" -> play.api.libs.json.Json.obj("from" -> 0, "to" -> 2))))
+          // the first distribution, at the round's setup: its rating read as chosen
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+            detail = RoundChanges.detail(r, RoundChanges.Path.Jurors,
+              Seq(("rates", JsString("Yes/No"), JsString("1-20 rating")))) ++ RoundChanges.distributed(12, 0, atSetup = true,
+              Seq("rates" -> JsString("1-20 rating"), "averageRule" -> JsString("rated"),
+                "worstMark" -> play.api.libs.json.JsBoolean(false))))
+          // pressed again (after a cancelled distribute): a setting it changes from → to
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+            detail = RoundChanges.detail(r, RoundChanges.Path.Jurors,
+              Seq(("averageRule", JsString("rated"), JsString("sum")), ("distribution", play.api.libs.json.JsNumber(0),
+                play.api.libs.json.JsNumber(3)))) ++ RoundChanges.distributed(4, 3, atSetup = false))
+          // a later change by the round form: from → to
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+            detail = RoundChanges.detail(r, RoundChanges.Path.Edit, Seq(("averageRule", JsString("sum"), JsString("rated")))))
+        }
+        val lines = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+        User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val log = Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series")))
+          .select("tr.contest-change[data-kind=round_changed]").asScala.map(row =>
+            row.select("td").get(1).text -> row.select("td").last.text)
+        // the score rule's texts (round.average.rule.*)
+        val (sum, rated) = ("Total of the rates (a file a juror skipped adds nothing)", "Average over the jurors who rated it")
+        (lines.toSeq === Seq(
+          s"Round 1 changed by admin@example.com: File score: $sum → $rated",
+          s"Round 1: distribution to its jurors started by admin@example.com: Jurors: 4; Jurors per file: All jurors → 3; " +
+            s"File score: $rated → $sum",
+          "Round 1: distribution to its jurors started by admin@example.com: Jurors: 12; Jurors per file: All jurors; " +
+            s"Rating type: 1-20 rating; File score: $rated; Worst mark: No",
+          "Round 1 changed by admin@example.com: Jurors per file: 0 → 2")) and
+          (log.toSeq === Seq(
+            "Round settings changed" -> s"Round 1: File score: $sum → $rated",
+            "Round distribution to its jurors started" ->
+              s"Round 1: Jurors: 4; Jurors per file: All jurors → 3; File score: $rated → $sum",
+            "Round distribution to its jurors started" ->
+              s"Round 1: Jurors: 12; Jurors per file: All jurors; Rating type: 1-20 rating; File score: $rated; Worst mark: No",
+            "Round settings changed" -> "Round 1: Jurors per file: 0 → 2"))
+      }
+    }
+
+    "read a distribution's line in the viewer's language (uk)" in {
+      testDbApp { app =>
+        val uk = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("uk")))
+        val entry = ContestChange(1, Some(contestId), None, 1, ContestChangeJdbc.RoundChanged, None,
+          RoundChanges.detail(Round(Some(1), 1, None, contestId), RoundChanges.Path.Jurors,
+            Seq(("rates", JsString("Yes/No"), JsString("1-20 rating")))) ++
+            RoundChanges.distributed(12, 0, atSetup = true, Seq("rates" -> JsString("1-20 rating"))),
+          None, java.time.Instant.now)
+        (uk(views.RoundChangeText.headKey(entry), "1", "X") === "Раунд 1: розподіл між членами журі розпочато (X)") and
+          (views.RoundChangeText.items(entry)(uk).map(i => s"${i.label}: ${i.from.fold("")(_ + " → ")}${i.to}") === Seq(
+            "Члени журі: 12", "Кількість членів журі на файл: Усі члени журі", "Тип оцінювання: Оцінка: 1-20"))
+      }
+    }
+
     "keep a juror's entry on its statistics however many settings entries follow it (a limit each)" in {
       testDbApp { app =>
         val round = setUp()
