@@ -55,6 +55,9 @@
     @if(page.ratingSave) {
     <form method="post" action="@filter.addTo(routes.RoundReviewController.saveRating(round.getId).url)" id="round-rating-save" aria-labelledby="round-jurors-rating-title" data-submit-once>
         @csrfField()
+        @* the rating the page showed (RoundService.ratingSectionSignature), compared under the round's lock: a save from a
+           stale page is refused, never reverting a change made since *@
+        @for(signature <- form("ratingSignature").value) { <input type="hidden" name="ratingSignature" value="@signature" /> }
         @views.html.round.edit.ratingChoice(form, page.ratingLock, typeLock = Some(page.voteTypeLock))
         @if(shown("averageRule")) {
             @if(edit.scoreRule.editable) {

@@ -498,7 +498,7 @@ class RoundService @Inject() (
                     val current = dao.findById(roundId).getOrElse(throw NotInReviewRefused)
                     val oldCriteria = db.scalikejdbc.RoundCriterion.idsOf(roundId)(s)
                     if (shownRating.exists(_ != RoundService.ratingSignature(current, oldCriteria)))
-                      throw ReviewRefused("round.review.rating.changed", Nil)
+                      throw ReviewRefused(RoundService.RatingChangedKey, Nil)
                     val selected = rates.getOrElse(current.rates)
                     val rated = current.copy(rates = selected).isRated
                     val selectedCriteria = if (!rated) {
@@ -1112,12 +1112,15 @@ object RoundService {
     * @param averageRule the file score rule
     * @param worstMark   the worst mark (✗, rate -1)
     * @param criteria    a rated round's criteria, by position
+    * @param shown       the rating the section's page showed ([[ratingSectionSignature]]): another one now refuses the
+    *                    save (`round.review.rating.changed`), so that a stale page reverts nothing; None: not checked
     */
   final case class RatingChange(
       rates: Option[db.scalikejdbc.Rates] = None,
       averageRule: Option[org.intracer.wmua.AverageRule] = None,
       worstMark: Option[Boolean] = None,
-      criteria: Option[Seq[Long]] = None
+      criteria: Option[Seq[Long]] = None,
+      shown: Option[String] = None
   )
 
   /** What [[saveRating]] did. */
@@ -1160,6 +1163,8 @@ object RoundService {
     *  - the worst mark only for a rated round without criteria ([[controllers.EditRound.WorstMarkRatedOnly]]);
     *  - the file score rule: refused while a change to a round taking its files is half applied
     *    ([[distribution.RoundJobGate.scoreRuleRefusal]]).
+    * Before all of these, the rating the page showed (`change.shown`), compared with the round's under the lock:
+    * another one (a save from another tab or another admin since the page) is refused as `round.review.rating.changed`.
     */
   def saveRating(roundId: Long, by: Option[Long], change: RatingChange,
       ownVotesOnly: Round => Boolean = _ => false): RatingSaved =
@@ -1188,6 +1193,9 @@ object RoundService {
     import db.scalikejdbc.RoundCriterion
     val roundId = fresh.getId
     def refuse(key: String, args: String*): Nothing = throw RatingRefused(key, args)
+    val storedCriteria = RoundCriterion.idsOf(roundId)
+    // the page showed another rating than the round's now (read under the lock): a stale page would revert it
+    if (change.shown.exists(_ != ratingSectionSignature(fresh, storedCriteria))) refuse(RatingChangedKey)
     val rates = change.rates.getOrElse(fresh.rates)
     val ratingChanged = rates != fresh.rates
     val rated = fresh.copy(rates = rates).isRated
@@ -1196,7 +1204,6 @@ object RoundService {
     if (ratingChanged && ownVotesOnly)
       refuse(controllers.RoundController.RatesLockedKey, controllers.RoundEditState.RatesLockedOwnVotesKey)
     if (ratingChanged) ratingChangeRefusal(fresh).foreach(e => refuse(controllers.RoundController.RatesLockedKey, e.key +: e.args: _*))
-    val storedCriteria = RoundCriterion.idsOf(roundId)
     // changed to yes/no or comments only: cleared; else as posted
     val criteria = if (ratingChanged && !rated) Nil else change.criteria.getOrElse(storedCriteria)
     if (criteria != storedCriteria) {
@@ -1264,6 +1271,13 @@ object RoundService {
   /** Rating settings shown on the jurors form, compared again under the round lock. */
   def ratingSignature(round: Round, criteria: Seq[Long]): String =
     s"${round.rates.id}|${round.averageRule.param}|${round.worstMark}|${criteria.mkString(",")}"
+
+  /** [[ratingSignature]] as "Jurors and voting"'s Rating section shows the round: the criteria only of a rated round. */
+  def ratingSectionSignature(round: Round, criteria: Seq[Long]): String =
+    ratingSignature(round, if (round.isRated) criteria else Nil)
+
+  /** The rating settings changed since the page (the jurors form's Distribute, the Rating section's Save). */
+  val RatingChangedKey = "round.review.rating.changed"
 
   /** D18: the round is in review and its previous rounds' votes changed since its latest fill read
     * them ([[RoundDistributionHandler.prevFingerprint]]). False without previous rounds, or for a

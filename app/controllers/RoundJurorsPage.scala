@@ -162,10 +162,11 @@ object RoundJurorsPage {
 
   /** What the Rating section's form posts, as the round form's and the jurors form's fields are named: the vote type and
     * a rating's highest rate (None: neither posted), the file score rule, the worst mark and the criteria, each with
-    * the field saying the form had them.
+    * the field saying the form had them; and the rating its page showed ([[RoundService.ratingSectionSignature]], the
+    * jurors form's `ratingSignature`), compared again under the round's lock (None: a client without it, not checked).
     */
   final case class RatingPosted(rates: Option[Int], averageRule: Option[String], worstMark: Boolean,
-      worstMarkShown: Boolean, criteria: Seq[String], criteriaShown: Boolean)
+      worstMarkShown: Boolean, criteria: Seq[String], criteriaShown: Boolean, ratingSignature: Option[String] = None)
 
   val ratingForm: Form[RatingPosted] = Form(mapping(
     "" -> of(RatingChoice.optional),
@@ -173,13 +174,16 @@ object RoundJurorsPage {
     "worstMark" -> boolean,
     "worstMarkShown" -> boolean,
     "criteria" -> seq(text),
-    "criteriaShown" -> boolean
+    "criteriaShown" -> boolean,
+    "ratingSignature" -> optional(text(maxLength = 10000))
   )(RatingPosted.apply)(RatingPosted.unapply))
 
-  /** The form filled with `round`'s rating as stored. */
+  /** The form filled with `round`'s rating as stored (`criteria`: its criteria as the section shows them), and its
+    * signature.
+    */
   def ratingOf(round: Round, criteria: Seq[Long]): Form[RatingPosted] =
     ratingForm.fill(RatingPosted(Some(round.rates.id), Some(round.averageRule.param), round.worstMark, worstMarkShown = true,
-      criteria.map(_.toString), criteriaShown = true))
+      criteria.map(_.toString), criteriaShown = true, Some(RoundService.ratingSectionSignature(round, criteria))))
 
   /** Pause/Resume's action in `flow.RoundActions`. */
   val Pause = "round-juror-pause"

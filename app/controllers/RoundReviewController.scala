@@ -305,9 +305,12 @@ class RoundReviewController @Inject() (
     * unless `flow.RoundActions` offers what the section saves ([[RoundJurorsPage.ratingSaveShown]]), and a new vote type
     * or highest rate unless it offers `round-rating-save` (a vote cast since the page was shown, say), the rule read
     * again under the lock. Saved: back at the section, saying so, and, for a new vote type or highest rate, that jurors
-    * with the round open must reload its page. Refused: the page again (409) with the reason at the section, nothing
-    * changed; a highest rate out of range: the page again (400) with the error at its field. A round not given out (its
-    * rating is saved with its Distribute): back to the page, saying why.
+    * with the round open must reload its page. The form names the rating its page showed
+    * ([[RoundService.ratingSectionSignature]]): another one now (a save from another tab or by another admin since) is
+    * refused under the lock, so that a stale page reverts nothing. Refused: the page again (409) with the reason at the
+    * section, nothing changed; the section as the round is now where the rating changed since the page or can't change
+    * now, else with what was posted; a highest rate out of range: the page again (400) with the error at its field. A
+    * round not given out (its rating is saved with its Distribute): back to the page, saying why.
     */
   def saveRating(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
@@ -338,8 +341,9 @@ class RoundReviewController @Inject() (
               case _ => messages("error.invalid")
             }
             // offered means allowed: nothing in the section can be saved now
+            lazy val bound = RoundJurorsPage.ratingForm.bindFromRequest()
             if (!RoundJurorsPage.ratingSaveShown(round, actions)) again(Conflict, Some(ratingRefused))
-            else RoundJurorsPage.ratingForm.bindFromRequest().fold(
+            else bound.fold(
               posted => shown(None, Some(posted)).fold(notFound(user, "error.contest.not.found"))(html =>
                 FormRefusal.badRequest(RoundJurorsPage.RatingFormId, user, Some(round.contestId), round.id, posted)(html)),
               p => {
@@ -354,7 +358,9 @@ class RoundReviewController @Inject() (
                     averageRule = p.averageRule.flatMap(org.intracer.wmua.AverageRule.parse),
                     worstMark = Option.when(p.worstMarkShown)(p.worstMark),
                     // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
-                    criteria = Option.when(criteriaSwitch.enabled && p.criteriaShown)(EditRound.criterionIdsOf(p.criteria))),
+                    criteria = Option.when(criteriaSwitch.enabled && p.criteriaShown)(EditRound.criterionIdsOf(p.criteria)),
+                    // the rating the page showed, compared under the round's lock: a stale page reverts nothing
+                    shown = p.ratingSignature),
                     // read again under the round's lock: started since the page, the round may now be one this viewer judges
                     ownVotesOnly = RoundActionFacts.ownVotesOnly(sessionUser, _)) match {
                   case RoundService.RatingSaved.Saved(ratingChanged) =>
@@ -362,8 +368,13 @@ class RoundReviewController @Inject() (
                     val text = if (ratingChanged) saved + " " + messages(RatingReloadKey) else saved
                     Redirect(page + "#" + RoundJurorsPage.RatingAnchor)
                       .flashing(RoundJurorsPage.succeeded(RoundJurorsPage.RatingAnchor, text): _*)
+                  // the rating changed since the page, or it can't change now: the section as the round is now; another
+                  // refusal (a duplicate criterion, a worst mark with criteria, a half-applied score rule): what was
+                  // posted, as the round form keeps it on its refusals
                   case RoundService.RatingSaved.Refused(key, args) =>
-                    again(Conflict, Some(RoundEditState.refusalText(key, args)(messages)))
+                    val text = Some(RoundEditState.refusalText(key, args)(messages))
+                    if (key == RoundService.RatingChangedKey || key == RoundController.RatesLockedKey) again(Conflict, text)
+                    else shown(text, Some(bound)).fold(notFound(user, "error.contest.not.found"))(Conflict(_))
                   case RoundService.RatingSaved.NotGivenOut => notGivenOut
                 }
               }

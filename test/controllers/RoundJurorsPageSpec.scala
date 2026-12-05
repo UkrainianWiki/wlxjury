@@ -1080,6 +1080,71 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    // the section's form names the rating it showed (RoundService.ratingSignature: the vote type and highest rate, the
+    // file score rule, the worst mark, the criteria), compared under the round's lock: a stale section reverts nothing
+    val ratingChangedText = "The rating settings changed since this page was opened. Check them again before distributing."
+
+    "refuse a stale section after another admin changed the highest rate: the section again with the stored values and the reason, nothing changed; its Save then saves" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = rated(roundIn(c, Phase.Open))
+        val stale = page(app, c.admin, round)
+        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        // a second admin changes 1-5 to 1-10 before the first vote
+        status(confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "10",
+          "averageRule" -> round.averageRule.param)) must_=== SEE_OTHER
+        // the older tab saves only the file score: its form still posts 5
+        val result = confirm(app, c.admin, stale, "round-rating-save", "voteType" -> "rated", "maxRate" -> "5",
+          "averageRule" -> other.param)
+        val refused = doc(result)
+        val after = roundDao.findById(round.getId).get
+        val again = confirm(app, c.admin, refused, "round-rating-save", "voteType" -> "rated", "maxRate" -> "10",
+          "averageRule" -> other.param)
+        (status(result) === CONFLICT) and
+          (refused.select("#round-jurors-rating #round-rating-notice[autofocus][tabindex=-1]").text === ratingChangedText) and
+          (refused.getElementById("maxRate").attr("value") === "10") and
+          (after.rates.id === 10) and (after.averageRule === round.averageRule) and (ratingEntries(c, round).size === 1) and
+          (status(again) === SEE_OTHER) and (roundDao.findById(round.getId).get.averageRule === other) and
+          (roundDao.findById(round.getId).get.rates.id === 10)
+      }
+    }
+
+    "refuse a stale section after another admin changed only the file score, keeping that rule and the rating" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = rated(roundIn(c, Phase.Open))
+        val stale = page(app, c.admin, round)
+        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        status(confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "5",
+          "averageRule" -> other.param)) must_=== SEE_OTHER
+        // the older tab changes the highest rate, posting the rule it showed
+        val result = confirm(app, c.admin, stale, "round-rating-save", "voteType" -> "rated", "maxRate" -> "7",
+          "averageRule" -> round.averageRule.param)
+        val after = roundDao.findById(round.getId).get
+        (status(result) === CONFLICT) and (doc(result).select("#round-rating-notice").text === ratingChangedText) and
+          (after.averageRule === other) and (after.rates.id === 5) and (ratingEntries(c, round).size === 1)
+      }
+    }
+
+    "refuse a duplicate criterion with the reason at the section, showing what was posted, nothing changed" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = rated(roundIn(c, Phase.Stopped))
+        val a = CriterionJdbc.all().head.id
+        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        val result = confirm(app, c.admin, page(app, c.admin, round), "round-rating-save", "voteType" -> "rated",
+          "maxRate" -> "7", "averageRule" -> other.param, "criteria[0]" -> a.toString, "criteria[1]" -> a.toString)
+        val d = doc(result)
+        val after = roundDao.findById(round.getId).get
+        (status(result) === CONFLICT) and (d.select("#round-rating-notice").text === "Choose each criterion once.") and
+          // the admin's picks kept
+          (d.getElementById("maxRate").attr("value") === "7") and
+          (d.select("#round-rating-save select#averageRule option[selected]").attr("value") === other.param) and
+          (d.select("#round-rating-save select[name=criteria[1]] option[selected]").attr("value") === a.toString) and
+          (after.rates.id === 5) and (after.averageRule === round.averageRule) and (RoundCriterion.idsOf(round.getId) must beEmpty)
+      }
+    }
+
     "refuse a save the rule refuses under the lock (dropping a running round's criteria): the section with the reason, nothing changed" in {
       testDbApp { app =>
         val c = phaseContest()
