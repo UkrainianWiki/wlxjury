@@ -280,6 +280,101 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "read the jury's changes and a distribution's start and end by their own lines, the juror named for an admin and " +
+      "an organizer as the account who acted is, an unknown account by its id; in root's change log too" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val bob = User.findByEmail("juror@example.com").head
+        val jane = User.create(User("Jane Juror", "jane@example.com", None, Set("jury"), None, Some(contestId)))
+        def entry(path: String, more: play.api.libs.json.JsObject) = scalikejdbc.DB.localTx { implicit s =>
+          ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> path,
+              "changed" -> play.api.libs.json.Json.obj()) ++ more)
+        }
+        import play.api.libs.json.Json.obj
+        entry(RoundChanges.Path.JurorAdd, obj("job" -> 5, "jury" -> obj("juror" -> jane.getId, "donors" -> Seq(bob.getId))))
+        entry(RoundChanges.Path.JurorAddEnd, obj("job" -> 5, "ended" -> obj("outcome" -> "finished", "juror" -> jane.getId,
+          "files" -> 4)))
+        entry(RoundChanges.Path.JurorAdd, obj("job" -> 6, "jury" -> obj("juror" -> jane.getId, "restart" -> true)))
+        entry(RoundChanges.Path.JurorReassign, obj("job" -> 7, "jury" -> obj("juror" -> bob.getId, "receivers" -> Seq(jane.getId))))
+        entry(RoundChanges.Path.JurorReassign, obj("job" -> 8, "jury" -> obj("juror" -> bob.getId, "toAll" -> true)))
+        entry(RoundChanges.Path.JurorReassignEnd, obj("job" -> 8, "ended" -> obj("outcome" -> "failed", "juror" -> bob.getId,
+          "reference" -> "abc123")))
+        entry(RoundChanges.Path.JurorPause, obj("jury" -> obj("juror" -> jane.getId)))
+        entry(RoundChanges.Path.JurorResume, obj("jury" -> obj("juror" -> jane.getId)))
+        entry(RoundChanges.Path.NewFiles, obj("job" -> 9, "newFiles" -> obj("files" -> true, "listed" -> 3, "waiting" -> true)))
+        entry(RoundChanges.Path.DistributionEnd, obj("job" -> 9, "ended" -> obj("outcome" -> "finished", "files" -> 1240,
+          "jurors" -> 12, "toppedUp" -> 5)))
+        entry(RoundChanges.Path.DistributionEnd, obj("job" -> 10, "ended" -> obj("outcome" -> "failed", "reference" -> "ref1")))
+        entry(RoundChanges.Path.DistributionEnd, obj("job" -> 11, "ended" -> obj("outcome" -> "cancelled")))
+        entry(RoundChanges.Path.JurorAdd, obj("jury" -> obj("juror" -> 999999)))
+        def lines(email: String) = Jsoup.parse(contentAsString(page(app, email, s"/roundstat/${round.getId}")))
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+          .toSeq.reverse
+        val by = "admin@example.com"
+        val expected = Seq(
+          s"Round 1: juror added by $by: Jane Juror; Files taken from: juror@example.com",
+          "Round 1: adding a juror finished: Jane Juror; Files given out: 4",
+          s"Round 1: juror resumed with a fair share of files by $by: Jane Juror",
+          s"Round 1: juror's files reassigned by $by: juror@example.com; Files to: Jane Juror",
+          s"Round 1: juror's files reassigned by $by: juror@example.com; Files to: all the other jurors",
+          "Round 1: reassigning a juror's files failed: juror@example.com; Reference: abc123",
+          s"Round 1: juror paused by $by: Jane Juror",
+          s"Round 1: juror resumed by $by: Jane Juror",
+          s"Round 1: distribution of new files to its jurors started by $by: New files matching the round: Yes; " +
+            "Files of a list: 3; Also give out the files waiting for a juror: Yes",
+          "Round 1: distribution to its jurors finished: Files given out: 1240; Jurors: 12; Waiting files given out: 5",
+          "Round 1: distribution to its jurors failed: Reference: ref1",
+          s"Round 1: distribution to its jurors cancelled by $by",
+          s"Round 1: juror added by $by: #999999")
+        User.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
+        val log = Jsoup.parse(contentAsString(page(app, "root@example.com", s"/admin/contests/$contestId/series")))
+          .select("tr.contest-change[data-kind=round_changed]").asScala.map(row =>
+            row.select("td").get(1).text -> row.select("td").last.text).toSeq.reverse
+        (lines("admin@example.com") === expected) and (lines("organizer@example.com") === expected) and
+          (log.head === ("Round juror added" -> "Round 1: Jane Juror; Files taken from: juror@example.com")) and
+          (log(6) === ("Round juror paused" -> "Round 1: Jane Juror"))
+      }
+    }
+
+    "name an account with no name by its wiki account, else by its id, never its email" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val wiki = User.create(User("", "wiki@example.com", None, Set("jury"), None, Some(contestId), wikiAccount = Some("WikiJuror")))
+        val bare = User.create(User("", "bare@example.com", None, Set("jury"), None, Some(contestId)))
+        scalikejdbc.DB.localTx { implicit s =>
+          Seq(wiki, bare).foreach(u => ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> RoundChanges.Path.JurorPause,
+              "changed" -> play.api.libs.json.Json.obj(), "jury" -> play.api.libs.json.Json.obj("juror" -> u.getId))))
+        }
+        val lines = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+          .toSeq.reverse
+        lines === Seq("Round 1: juror paused by admin@example.com: WikiJuror",
+          s"Round 1: juror paused by admin@example.com: #${bare.getId}")
+      }
+    }
+
+    "log a juror's Pause and Resume in the round's jurors table (the page's POST), by the admin with the juror's id" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val juror = User.findByEmail("juror@example.com").head
+        def set(active: Boolean) = route(app, FakeRequest(POST, "/round/setrounduser")
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withFormUrlEncodedBody("currentId" -> juror.getId.toString, "parentId" -> round.getId.toString,
+            "setActive" -> active.toString)
+          .withCSRFToken).get
+        val codes = Seq(status(set(active = false)), status(set(active = true)))
+        val logged = entries(round.getId)
+        (codes === Seq(SEE_OTHER, SEE_OTHER)) and
+          (logged.map(e => ((e.detail \ "path").as[String], e.actorId, (e.detail \ "jury" \ "juror").as[Long])) === Seq(
+            (RoundChanges.Path.JurorPause, admin.getId, juror.getId), (RoundChanges.Path.JurorResume, admin.getId, juror.getId)))
+      }
+    }
+
     "read a distribution's line in the viewer's language (uk)" in {
       testDbApp { app =>
         val uk = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("uk")))

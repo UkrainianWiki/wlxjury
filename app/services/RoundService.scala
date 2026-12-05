@@ -231,6 +231,9 @@ class RoundService @Inject() (
       // "Also add these files to the contest's files" (R6a): a param for `titles`, if any (the round's own files by its
       // stored setting, V123, which the job reads)
       toContest: RoundService.ToContest = RoundService.ToContest(),
+      // the caller writes the distribution's start in the round's settings log in this transaction: its job (and the
+      // distribute a fill queues) writes its end (RoundDistributionHandler.StartLoggedParam)
+      startLogged: Boolean = false,
       underLocks: DBSession => Unit = _ => ()
   )(implicit session: DBSession): Job = {
     val distribute = mode == RoundDistributionHandler.Mode.Distribute
@@ -288,6 +291,7 @@ class RoundService @Inject() (
           (if (reapply) Json.obj("reapply" -> true) else Json.obj()) ++
           // "Also give out the waiting files" (round-editing plan §7): kept by the distribute it queues
           (if (topUpWaiting) Json.obj("topUpWaiting" -> true) else Json.obj()) ++
+          (if (startLogged) Json.obj(RoundDistributionHandler.StartLoggedParam -> true) else Json.obj()) ++
           (if (topNChecked && round.topImages.isDefined) Json.obj(RoundDistributionHandler.TopNCheckedParam -> true)
            else Json.obj()) ++ Json.obj(
           // for the record: the job reads the round, whose settings don't change once created;
@@ -394,21 +398,33 @@ class RoundService @Inject() (
             s"Round $roundId: no files to top up (not a distributed round of N > 0 jurors per file)")
         try {
           val reinstating = round.distributing && round.lifecycle == Round.Status.Cancelled
+          // a distribution to the round's jurors (not a fill held in review): its start in the round's settings log, by
+          // who asked, in this transaction after the round's lock (enqueueOrFail), with what was asked; its job (or the
+          // distribute its fill queues) writes its end
+          val logStart = createdBy.isDefined && (topUpOnly || distributeAfter)
+          def started(queued: Job, asked: JsObject)(implicit session: DBSession): Job = {
+            if (logStart)
+              RoundChanges.event(round, createdBy, RoundChanges.Path.NewFiles, RoundChanges.job(queued.id) ++
+                Json.obj(RoundChanges.NewFilesAsked -> asked))
+            queued
+          }
           val job = WriteTx.write { implicit session =>
             if (topUpOnly)
-              enqueueOrFail(round, completingCreation = false, createdBy, mode = RoundDistributionHandler.Mode.Distribute,
-                topUpWaiting = true)
+              started(enqueueOrFail(round, completingCreation = false, createdBy, mode = RoundDistributionHandler.Mode.Distribute,
+                topUpWaiting = true, startLogged = logStart), Json.obj("waiting" -> true))
             else {
               // a reinstated creation's status (cancelled to draft, by createdBy) in the round's settings
               // log (RoundChanges): read under the round's lock, before and after the queueing writes it,
               // for any creation not completed (a cancel committed after the read above included); an
               // unchanged status writes no entry
               var before: Option[RoundChanges.Snapshot] = None
+              val listOnly = titles.nonEmpty && !newFiles && !round.distributing
+              val toppingUp = topUpWaiting && distributeAfter && !round.distributing && round.distribution > 0
               val queued = enqueueOrFail(round, completingCreation = round.distributing, createdBy, titles,
-                listOnly = titles.nonEmpty && !newFiles && !round.distributing,
+                listOnly = listOnly,
                 distributeAfter = distributeAfter, fromReview = round.inReview,
                 // the waiting files are topped up by the distribute after the fill: only a distributed round's
-                topUpWaiting = topUpWaiting && distributeAfter && !round.distributing && round.distribution > 0,
+                topUpWaiting = toppingUp, startLogged = logStart,
                 // the round's own "Also add these files to the contest's files" is its stored setting (V123), which
                 // the job reads: a Commons category read again keeps it
                 toContest = RoundService.ToContest(extras = extrasToContest),
@@ -430,7 +446,9 @@ class RoundService @Inject() (
                 RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(now), r, now, createdBy, RoundChanges.Path.Edit,
                   actions = toContest)
               }
-              queued
+              started(queued, (if (listOnly) Json.obj() else Json.obj("files" -> true)) ++
+                (if (titles.nonEmpty) Json.obj("listed" -> titles.size) else Json.obj()) ++
+                (if (toppingUp) Json.obj("waiting" -> true) else Json.obj()))
             }
           }
           if (reinstating)
@@ -492,6 +510,8 @@ class RoundService @Inject() (
               val perFile = distribution.getOrElse(fresh.distribution)
               enqueueOrFail(fresh.copy(distribution = perFile), completingCreation = true, createdBy,
                 mode = RoundDistributionHandler.Mode.Distribute, requireInReview = true,
+                // its entry below is written by an account only (RoundChanges.record)
+                startLogged = createdBy.isDefined,
                 // in the round's settings log (RoundChanges): one entry of the distribution, by who pressed Distribute,
                 // with its jurors and jurors per file, whether or not a setting changed, and the settings it changes,
                 // read before and after them in this transaction under the round's lock

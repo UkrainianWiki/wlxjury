@@ -340,8 +340,8 @@ class RoundController @Inject() (
               val held = found.copy(heldThreshold = RoundController.CutParams.heldRate(request))
                 .holding(round.topImages, round.prevMinAvgRate, RoundController.CutParams.keep(request))
               // an existing round's N chosen before: warned if its previous rounds' votes changed since
-              val basis = shown.id.flatMap(id => ContestChangeJdbc.findByRound(shown.contestId, id, 50)
-                .flatMap(c => (c.detail \ RoundChanges.TopImagesBasis).asOpt[JsObject]).headOption)
+              // (the latest entry that has it, however many entries of the jury's changes followed it)
+              val basis = shown.id.flatMap(id => ContestChangeJdbc.latestTopImagesBasis(shown.contestId, id))
               (bound, Some(withCutLinks(user, round, held.copy(changedSince = basis.exists(held.differsFrom)),
                 skipDqOf)))
           }
@@ -1251,7 +1251,8 @@ class RoundController @Inject() (
                   // back to the page the table was on (the form's hidden fields: `from=jurors`, "Jurors and voting";
                   // else the statistics), as filtered (RoundOrigin, round flow plan finding 1)
                   val back = Redirect(RoundOrigin.back(request).url(round, RoundOrigin.Stat))
-                  if (RoundRebalanceService.setJurorActive(roundId, userId, setRoundUser.active)) {
+                  // a change of the juror's state in the round's settings log, by this account (the juror by their id)
+                  if (RoundRebalanceService.setJurorActive(roundId, userId, setRoundUser.active, by = user.id)) {
                     val messages = messagesApi.preferred(request)
                     val warning =
                       if (setRoundUser.active)
@@ -1381,13 +1382,17 @@ class RoundController @Inject() (
               // its settings saved (RoundChanges), with who: for those who see the organiser view,
               // not a juror of the open round. Two lists, each with its own limit: many settings
               // entries never push a juror's out
-              val roundChanges =
-                if (!services.GalleryService.othersVotesVisible(user, round)) Nil
+              // the accounts an entry names besides its actor (a jury's change: its juror, donors, receivers) by the
+              // same names, for the same viewers: those who may see the round's jurors (its jurors' table)
+              val (roundChanges, changeNames) =
+                if (!services.GalleryService.othersVotesVisible(user, round)) (Nil, Map.empty[Long, String])
                 else {
                   val changes = Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
                     ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown, kinds))
-                  val names = User.findByIds(changes.map(_.actorId).distinct).map(u => u.getId -> u.fullname).toMap
-                  changes.map(c => c -> names.getOrElse(c.actorId, s"#${c.actorId}"))
+                  val users = User.findByIds((changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds))
+                    .distinct)
+                  val names = users.map(u => u.getId -> u.fullname).toMap
+                  (changes.map(c => c -> names.getOrElse(c.actorId, s"#${c.actorId}")), views.RoundChangeText.accountNames(users))
                 }
 
               // the contest's tracks (round lineage slice A): the rounds' Track chips and the Track menu
@@ -1407,7 +1412,8 @@ class RoundController @Inject() (
                   // round with the jurors' table (not being set up or created)
                   pause = if (round.distributing) flow.Availability.Hidden
                     else RoundJurorsPage.availability(sessionUser, round, RoundJurorsPage.Pause),
-                  distributed = distributed.flatMap(RoundReviewController.distributedNotice(round, _)))))
+                  distributed = distributed.flatMap(RoundReviewController.distributedNotice(round, _)),
+                  names = changeNames)))
             }
           }
           .getOrElse {

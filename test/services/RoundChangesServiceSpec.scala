@@ -118,7 +118,9 @@ class RoundChangesServiceSpec extends Specification with TestDb with BeforeAll w
       val logged = entries(round(r))
       (refused must beAnInstanceOf[RoundService.ReviewDistribution.Refused]) and
         (started must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
-        (logged.map(e => (e.kind, path(e))) === Seq((ContestChangeJdbc.RoundChanged, "jurors"))) and
+        // and its job's end (inline: finished), RoundJobChangesSpec
+        (logged.map(e => (e.kind, path(e))) === Seq((ContestChangeJdbc.RoundChanged, "jurors"),
+          (ContestChangeJdbc.RoundChanged, "distribution_end"))) and
         (changed(logged.head) === Map("distribution" -> (JsNumber(0), JsNumber(2)))) and
         (distributed(logged.head) === Some(Json.obj("jurors" -> 3, "perFile" -> 2, "atSetup" -> true,
           "settings" -> Json.obj("rates" -> Json.obj("to" -> "Yes/No")))))
@@ -131,7 +133,8 @@ class RoundChangesServiceSpec extends Specification with TestDb with BeforeAll w
       val started = service.distributeReviewed(r, Some(admin.getId))
       val logged = entries(round(r))
       (started must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
-        (logged.map(e => (e.kind, e.actorId, path(e))) === Seq((ContestChangeJdbc.RoundChanged, admin.getId, "jurors"))) and
+        (logged.map(e => (e.kind, e.actorId, path(e))) === Seq((ContestChangeJdbc.RoundChanged, admin.getId, "jurors"),
+          (ContestChangeJdbc.RoundChanged, admin.getId, "distribution_end"))) and
         (changed(logged.head) must beEmpty) and
         (distributed(logged.head) === Some(Json.obj("jurors" -> 3, "perFile" -> 0, "atSetup" -> true,
           "settings" -> Json.obj("rates" -> Json.obj("to" -> "Yes/No"))))) and
@@ -149,7 +152,8 @@ class RoundChangesServiceSpec extends Specification with TestDb with BeforeAll w
         rates = Some(Round.ratesById(20)))
       val logged = entries(round(r))
       (started must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and (round(r).rates.id === 20) and
-        (logged.map(e => (e.kind, path(e))) === Seq((ContestChangeJdbc.RoundChanged, "jurors"))) and
+        (logged.map(e => (e.kind, path(e))) === Seq((ContestChangeJdbc.RoundChanged, "jurors"),
+          (ContestChangeJdbc.RoundChanged, "distribution_end"))) and
         // stored whole, from and to, for the record
         (changed(logged.head) === Map("rates" -> (JsString("Yes/No"), JsString("1-20 rating")))) and
         // a rating's settings stated too, kept ones included: its file score and, without criteria, its worst mark
@@ -174,13 +178,14 @@ class RoundChangesServiceSpec extends Specification with TestDb with BeforeAll w
       def line(c: ContestChange) = views.RoundChangeText.items(c).map(i => (i.field, i.from, i.to))
       (cancelled.map(_.status) must beSome(services.jobs.JobStatus.Cancelled)) and
         (second must beAnInstanceOf[RoundService.ReviewDistribution.Started]) and
-        (logged.map(path) === Seq("jurors", "jurors")) and
+        // the first distribute's cancel between them (its end, by who pressed Cancel)
+        (logged.map(path) === Seq("jurors", "distribution_end", "jurors")) and
         // first: the kept Yes/No stated as chosen
         (line(logged.head) === Seq(("jurors", None, "3"), ("distribution", None, "each.file.to.all.jurors"),
           ("rates", None, "rating.yes.no"))) and
         // then: a change from it, after the line that stated it
-        (distributed(logged(1)) === Some(Json.obj("jurors" -> 3, "perFile" -> 2, "atSetup" -> false))) and
-        (line(logged(1)) === Seq(("jurors", None, "3"), ("distribution", Some("each.file.to.all.jurors"), "2"),
+        (distributed(logged(2)) === Some(Json.obj("jurors" -> 3, "perFile" -> 2, "atSetup" -> false))) and
+        (line(logged(2)) === Seq(("jurors", None, "3"), ("distribution", Some("each.file.to.all.jurors"), "2"),
           ("rates", Some("rating.yes.no"), "1-x.rating")))
     }
 
@@ -221,6 +226,32 @@ class RoundChangesServiceSpec extends Specification with TestDb with BeforeAll w
         (log.map(_.id) === log.map(_.id).sorted.reverse) and
         (log.map(_.id).toSet === (own.map(_._1).sorted.takeRight(50) ++ rounds.map(_._1).sorted.takeRight(50)).toSet) and
         (log.count(_.kind == ContestChangeJdbc.Identity) === 50)
+    }
+  }
+
+  "the cut picker's basis" should {
+
+    "be found however many entries of the jury's changes followed it (no window of the latest entries)" in {
+      val (contest, jurors, admin) = setUp()
+      val r = roundDao.create(Round(None, 1, Some("R"), contest.getId))
+      val basis = Json.obj("how" -> "list", "chosen" -> 5)
+      DB.localTx { implicit s =>
+        ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+          detail = RoundChanges.detail(r, RoundChanges.Path.Edit, Seq(("topImages", JsNull, JsNumber(5)))) ++
+            Json.obj(RoundChanges.TopImagesBasis -> basis))
+        (1 to 60).foreach { i =>
+          RoundChanges.event(r, Some(admin.getId), if (i % 2 == 0) RoundChanges.Path.JurorPause else RoundChanges.Path.JurorResume,
+            RoundChanges.jury(jurors.head.getId))
+        }
+        // another round's basis, later: not this round's
+        val other = Round.create(Round(None, 2, Some("Q"), contest.getId))
+        ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+          detail = RoundChanges.detail(other, RoundChanges.Path.Edit, Nil) ++
+            Json.obj(RoundChanges.TopImagesBasis -> Json.obj("how" -> "list", "chosen" -> 9)))
+      }
+      (ContestChangeJdbc.findByRound(contest.getId, r.getId, 50)
+        .exists(c => (c.detail \ RoundChanges.TopImagesBasis).isDefined) must beFalse) and
+        (ContestChangeJdbc.latestTopImagesBasis(contest.getId, r.getId) must beSome(basis))
     }
   }
 

@@ -460,7 +460,8 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
                   }
                 }
               case StepResult.Failed(error, state, p) =>
-                val after = h.onFailed(j.copy(state = state), ctx)
+                // the job as it fails, with its error (a handler's change log entry keeps its reference)
+                val after = h.onFailed(j.copy(state = state, error = Some(error.encode)), ctx)
                 JobJdbc.update(jobId, JobStatus.Failed, after, p, Some(error.encode), giveBackClaim = true)
             }
             (result, ctx)
@@ -506,7 +507,7 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       val ctx = DB.localTx { implicit s =>
         JobJdbc.lock(jobId).filter(j => j.status == JobStatus.Running && j.owner.contains(instanceId)).map { j =>
           val ctx = new StepContext(s)
-          val state = handlers.get(j.kind).fold(j.state)(_.onFailed(j, ctx))
+          val state = handlers.get(j.kind).fold(j.state)(_.onFailed(j.copy(error = Some(error.encode)), ctx))
           JobJdbc.update(jobId, JobStatus.Failed, state, progressOf(j), Some(error.encode), giveBackClaim = true)
           ctx
         }
@@ -528,8 +529,9 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
       DB.localTx { implicit s =>
         JobJdbc.lockExhausted(jobId, settings.lease.toSeconds, settings.maxAttempts).map { j =>
           val ctx = new StepContext(s)
-          val state = if (cleanup) handlers.get(j.kind).fold(j.state)(_.onFailed(j, ctx)) else j.state
           val error = JobError.attemptsExhausted(j.attempts, reference)
+          val state = if (cleanup) handlers.get(j.kind).fold(j.state)(_.onFailed(j.copy(error = Some(error.encode)), ctx))
+            else j.state
           JobJdbc.update(jobId, JobStatus.Failed, state, progressOf(j), Some(error.encode))
           (j, ctx)
         }
