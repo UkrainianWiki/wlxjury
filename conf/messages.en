@@ -1366,6 +1366,7 @@ round.rating.saved.reload = Jurors who haven''t voted in the round yet will see 
 round.rating.changed.notice = This round''s rating changed on {0}: it is now {1}, it was {2}.
 round.rating.changed.notice.short = This round''s rating changed on {0}: it is now {1}.
 round.rating.refused = Nothing was saved: round {0} isn’t given out to its jurors yet. Its rating is saved with Distribute.
+round.rating.stale = Nothing was saved: the rating or another setting of this section was changed since the page was opened. The section shows the settings as they are now: check them and save again.
 round.rating.not.changed = The rating of round {0} (vote type, highest rate, file score, worst mark, criteria) was not changed here: it is changed on Jurors and voting.
 round.review.jurors.none = none yet
 round.review.jurors.none.in.contest = The contest has no jurors yet: add them first, then come back to distribute.

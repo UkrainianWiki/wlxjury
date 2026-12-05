@@ -625,7 +625,7 @@ while a job holds the round, gone): 45. None came. Compare, part 2 as a whole: c
   the round's change log on the path `rating` (`changed.rates`, from and to). The form names what its page showed
   (`ratingSignature`, `RoundService.ratingSectionSignature`: the vote type and highest rate, the file score rule, the
   worst mark and the criteria, as the jurors form's Distribute names them), compared under that lock: another value
-  now (a save from another tab or by another admin since) is refused with `round.review.rating.changed` and the
+  now (a save from another tab or by another admin since) is refused with `round.rating.stale` and the
   section as the round is now, so a stale section reverts nothing. Its other refusals (a duplicate criterion, a worst
   mark with criteria, a score rule half applied) show the section with what was posted. The success message names the round
   and, when the vote type or the highest rate changed, says that jurors who haven't voted will see a notice and that
@@ -768,6 +768,8 @@ noise.
   reviewer's alternative: refuse every one with the gallery's "reload" answer (400 `invalid_rate`). Simpler and exact,
   no read of the log on the vote path, and one reload message for each tab left open across the deploy; it reverses
   "stored as today unless a change is found". Asked of the maintainer on 2026-12-05 with the column question.
+- **A Rating section left open across the deploy posts no signature** and is not checked, as Distribute treats a form
+  without one: it can still put back a change made since it was opened, once, until it is reloaded.
 - **The "pause" is one transaction under the round's lock,** not the freeze of the decision of 2026-12-03. No vote is
   stored while the change holds the round, and a vote that waited for it is refused by the guard (its page shows the
   old rating). A vote is answered "reload shortly" only when the change outlasts the gate's 3 s; otherwise it waits a

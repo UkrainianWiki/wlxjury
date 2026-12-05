@@ -373,7 +373,7 @@ class RoundReviewController @Inject() (
                   // posted, as the round form keeps it on its refusals
                   case RoundService.RatingSaved.Refused(key, args) =>
                     val text = Some(RoundEditState.refusalText(key, args)(messages))
-                    if (key == RoundService.RatingChangedKey || key == RoundController.RatesLockedKey) again(Conflict, text)
+                    if (key == RoundService.RatingStaleKey || key == RoundController.RatesLockedKey) again(Conflict, text)
                     else shown(text, Some(bound)).fold(notFound(user, "error.contest.not.found"))(Conflict(_))
                   case RoundService.RatingSaved.NotGivenOut => notGivenOut
                 }

@@ -211,7 +211,9 @@ vote type or the highest rate changed, the message goes on: "Jurors who haven't 
 yet will see a notice of the change on its gallery, and a page left open will ask them to reload it
 when they vote." Choosing **Yes/No** or **Comments only** drops the round's worst mark and criteria.
 If the round changed since you opened the page, for example a vote was cast, nothing is saved and
-the section says why. The round's changes on its [statistics page](statistics.md#o-round-changes)
+the section says why. If the section's settings were changed since you opened the page, by another
+admin or by you in another tab, nothing is saved either: the section says so and shows the
+settings as they are now, to check and save again. The round's changes on its [statistics page](statistics.md#o-round-changes)
 list the change, for example "Rating type: Yes/No → 1-5 rating".
 
 A juror of the round who hasn't voted in it yet sees, at the top of the round's gallery, what

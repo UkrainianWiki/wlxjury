@@ -1082,7 +1082,8 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
 
     // the section's form names the rating it showed (RoundService.ratingSignature: the vote type and highest rate, the
     // file score rule, the worst mark, the criteria), compared under the round's lock: a stale section reverts nothing
-    val ratingChangedText = "The rating settings changed since this page was opened. Check them again before distributing."
+    val ratingChangedText = "Nothing was saved: the rating or another setting of this section was changed since the page was " +
+      "opened. The section shows the settings as they are now: check them and save again."
 
     "refuse a stale section after another admin changed the highest rate: the section again with the stored values and the reason, nothing changed; its Save then saves" in {
       testDbApp { app =>

@@ -1113,7 +1113,7 @@ object RoundService {
     * @param worstMark   the worst mark (✗, rate -1)
     * @param criteria    a rated round's criteria, by position
     * @param shown       the rating the section's page showed ([[ratingSectionSignature]]): another one now refuses the
-    *                    save (`round.review.rating.changed`), so that a stale page reverts nothing; None: not checked
+    *                    save (`round.rating.stale`), so that a stale page reverts nothing; None: not checked
     */
   final case class RatingChange(
       rates: Option[db.scalikejdbc.Rates] = None,
@@ -1164,7 +1164,7 @@ object RoundService {
     *  - the file score rule: refused while a change to a round taking its files is half applied
     *    ([[distribution.RoundJobGate.scoreRuleRefusal]]).
     * Before all of these, the rating the page showed (`change.shown`), compared with the round's under the lock:
-    * another one (a save from another tab or another admin since the page) is refused as `round.review.rating.changed`.
+    * another one (a save from another tab or another admin since the page) is refused as `round.rating.stale`.
     */
   def saveRating(roundId: Long, by: Option[Long], change: RatingChange,
       ownVotesOnly: Round => Boolean = _ => false): RatingSaved =
@@ -1195,7 +1195,7 @@ object RoundService {
     def refuse(key: String, args: String*): Nothing = throw RatingRefused(key, args)
     val storedCriteria = RoundCriterion.idsOf(roundId)
     // the page showed another rating than the round's now (read under the lock): a stale page would revert it
-    if (change.shown.exists(_ != ratingSectionSignature(fresh, storedCriteria))) refuse(RatingChangedKey)
+    if (change.shown.exists(_ != ratingSectionSignature(fresh, storedCriteria))) refuse(RatingStaleKey)
     val rates = change.rates.getOrElse(fresh.rates)
     val ratingChanged = rates != fresh.rates
     val rated = fresh.copy(rates = rates).isRated
@@ -1276,8 +1276,11 @@ object RoundService {
   def ratingSectionSignature(round: Round, criteria: Seq[Long]): String =
     ratingSignature(round, if (round.isRated) criteria else Nil)
 
-  /** The rating settings changed since the page (the jurors form's Distribute, the Rating section's Save). */
+  /** The rating settings changed since the page: the jurors form's Distribute's refusal. */
   val RatingChangedKey = "round.review.rating.changed"
+
+  /** The Rating section's settings changed since its page: its Save's refusal, the section shown as they are now. */
+  val RatingStaleKey = "round.rating.stale"
 
   /** D18: the round is in review and its previous rounds' votes changed since its latest fill read
     * them ([[RoundDistributionHandler.prevFingerprint]]). False without previous rounds, or for a

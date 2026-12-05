@@ -1350,6 +1350,7 @@ round.rating.saved.reload = Les jurés qui n''ont pas encore voté dans le tour 
 round.rating.changed.notice = La notation de ce tour a changé le {0} : elle est maintenant {1}, elle était {2}.
 round.rating.changed.notice.short = La notation de ce tour a changé le {0} : elle est maintenant {1}.
 round.rating.refused = Rien n’a été enregistré : le tour {0} n’est pas encore distribué à ses jurés. Sa notation est enregistrée avec la distribution.
+round.rating.stale = Rien n’a été enregistré : la notation ou un autre réglage de cette section a été modifié depuis l’ouverture de la page. La section affiche les réglages tels qu’ils sont maintenant : vérifiez-les et enregistrez de nouveau.
 round.rating.not.changed = La notation du tour {0} (type de vote, note la plus haute, note du fichier, pire note, critères) n’a pas été modifiée ici : elle se modifie sur « Jurés et vote ».
 round.review.jurors.none = aucun pour l''instant
 round.review.jurors.none.in.contest = Le concours n''a pas encore de jurés : ajoutez-les d''abord, puis revenez distribuer.
