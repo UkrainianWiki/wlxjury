@@ -277,8 +277,27 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
     if (cancelled && st.jurorAdded && !st.gaveAny && !st.jurorWasActive.contains(true))
       sql"UPDATE round_user SET active = FALSE WHERE round_id = $roundId AND user_id = ${jurorOf(job)}".update()
     if (st.frozen.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
+    // its end in the round's settings log, once its add is there (its first "stop" wrote it)
+    if (st.jurorAdded) logEnd(job, ctx, cancelled, RoundChanges.Path.JurorAddEnd, Json.obj("juror" -> jurorOf(job)))
     Json.toJsObject(st.copy(frozen = Nil))
   }
+
+  /** A failed or cancelled add's or reassign's end in the round's settings log ([[RoundChanges.Ended]]): failed, by who
+    * queued it, with its error's reference (never an exception's text); cancelled, by who pressed Cancel (none without
+    * one: a shutdown, a script). In the caller's transaction, after the round's lock.
+    */
+  private def logEnd(job: Job, ctx: StepContext, cancelled: Boolean, path: String, more: JsObject)(implicit
+      session: DBSession): Unit =
+    Round.findById(roundIdOf(job)).foreach { round =>
+      if (cancelled)
+        RoundChanges.event(round, ctx.by, path, RoundChanges.job(job.id) ++ RoundChanges.ended(RoundChanges.Outcome.Cancelled, more))
+      else
+        RoundChanges.event(round, actorOf(job), path, RoundChanges.job(job.id) ++ RoundChanges.ended(RoundChanges.Outcome.Failed,
+          more ++ job.failure.flatMap(_.reference).fold(Json.obj())(r => Json.obj("reference" -> r))))
+    }
+
+  /** Who queued the job: the entries' actor. */
+  private def actorOf(job: Job): Option[Long] = byOf(job).orElse(job.createdBy)
 
   /** Releases what a failure left frozen (nothing, normally) and resumes from "stop", which checks
     * the refusals again and pauses the round again. The count check's baseline moves by what
@@ -362,6 +381,14 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
           .map(_.booleanOpt(1).getOrElse(false)).single()
         sql"""INSERT INTO round_user (round_id, user_id, role, active) VALUES ($roundId, $jurorId, ${User.JURY_ROLE}, TRUE)
               ON DUPLICATE KEY UPDATE active = TRUE""".update()
+        // the add in the round's settings log, once (its first "stop": a Retry's adds none), by who queued it, the
+        // juror and the donors ticked (N > 0) by their ids, a paused juror resumed with a fair share as such; after the
+        // round's lock and the juror's row, in this step's transaction (a refusal above writes none)
+        if (!st.jurorAdded)
+          RoundChanges.event(round, actorOf(job), RoundChanges.Path.JurorAdd, RoundChanges.job(job.id) ++
+            RoundChanges.jury(jurorId,
+              (if (round.distribution > 0 && donors.nonEmpty) Json.obj("donors" -> donors.sorted) else Json.obj()) ++
+                (if (before.contains(false)) Json.obj("restart" -> true) else Json.obj())))
         val (wasActive, added) = (if (st.jurorAdded) st.jurorWasActive else before, true)
         val rowsBefore = st.jurorRowsBefore.getOrElse(jurorRows(roundId, jurorId))
         val stopped = st.copy(frozen = frozen, jurorWasActive = wasActive, jurorAdded = added,
@@ -439,6 +466,9 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
             (if (st.given.nonEmpty) s"from=${st.given.toSeq.sortBy(_._1.toLong).map { case (d, n) => s"$d:$n" }.mkString(",")} "
              else "") + s"jobId=${job.id} state=done"
           ctx.afterCommit(adminLog.info(line))
+          // its end in the round's settings log: the files given
+          RoundChanges.event(round, actorOf(job), RoundChanges.Path.JurorAddEnd, RoundChanges.job(job.id) ++
+            RoundChanges.ended(RoundChanges.Outcome.Finished, Json.obj("juror" -> jurorId, "files" -> st.filesGiven)))
           StepResult.Done(Json.toJsObject(st.copy(frozen = Nil)), progress(st))
         }
 
@@ -602,6 +632,8 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
         sql"UPDATE round_user SET active = FALSE WHERE round_id = $roundId AND user_id IN (${st.restarted})".update()
     }
     if (st.frozen.nonEmpty) ctx.afterCommit(RoundImageCounts.invalidate(roundId))
+    // its end in the round's settings log, once its reassign is there (its first "stop" wrote it)
+    if (st.stopped) logEnd(job, ctx, cancelled, RoundChanges.Path.JurorReassignEnd, Json.obj("juror" -> fromOf(job).get))
     Json.toJsObject(st.copy(frozen = Nil))
   }
 
@@ -687,6 +719,11 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
                            ORDER BY user_id FOR UPDATE""".map(rs => rs.long(1) -> rs.booleanOpt(2).getOrElse(false)).list().toMap
         sql"UPDATE round_user SET active = FALSE WHERE round_id = $roundId AND user_id = $from".update()
         if (to.nonEmpty) sql"UPDATE round_user SET active = TRUE WHERE round_id = $roundId AND user_id IN ($to)".update()
+        // the reassign in the round's settings log, once (its first "stop"), by who queued it: the juror and the
+        // receivers by their ids, or "to all" where every juror has every file; after the round's lock and the jurors' rows
+        if (!st.stopped)
+          RoundChanges.event(round, actorOf(job), RoundChanges.Path.JurorReassign, RoundChanges.job(job.id) ++
+            RoundChanges.jury(from, if (shares) Json.obj("receivers" -> to) else Json.obj("toAll" -> true)))
         val restartedNow = to.filter(r => before.get(r).contains(false))
         val stopped = st.copy(frozen = frozen, stopped = true, checks = baseline(roundId, st.checks),
           fromWasActive = if (st.stopped) st.fromWasActive else before.get(from),
@@ -853,6 +890,12 @@ class RoundRebalanceHandler @Inject() (config: Configuration) extends JobHandler
               (if (toText.nonEmpty) s"to=$toText " else "") + s"jobId=${job.id} state=done"
             ctx.afterCommit(adminLog.info(line))
             val done = st.copy(frozen = Nil, kept = kept)
+            // its end in the round's settings log: the files moved and left waiting (N > 0), or removed (every juror has
+            // every file)
+            RoundChanges.event(round, actorOf(job), RoundChanges.Path.JurorReassignEnd, RoundChanges.job(job.id) ++
+              RoundChanges.ended(RoundChanges.Outcome.Finished, Json.obj("juror" -> from) ++
+                (if (shares) Json.obj("moved" -> (st.moved + st.asideMoved), "waiting" -> st.waiting)
+                 else Json.obj("removed" -> (st.removed + st.asideRemoved)))))
             StepResult.Done(Json.toJsObject(done), reassignProgress(done))
           }
         }

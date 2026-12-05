@@ -95,7 +95,10 @@ object RoundChangeText {
     * settings read as chosen, without "from", since the round's values before it were a new round's placeholders,
     * never chosen (a yes/no rating, the default score rule).
     */
-  def items(c: ContestChange)(implicit messages: Messages): Seq[Item] = {
+  def items(c: ContestChange, names: Map[Long, String] = Map.empty)(implicit messages: Messages): Seq[Item] =
+    eventItems(c, names) ++ settingItems(c)
+
+  private def settingItems(c: ContestChange)(implicit messages: Messages): Seq[Item] = {
     val changed = (c.detail \ "changed").asOpt[JsObject].getOrElse(Json.obj())
     val dist = distribution(c)
     // the settings a first distribute states as chosen, changed or kept (RoundChanges.chosenAtSetup)
@@ -134,6 +137,78 @@ object RoundChangeText {
     dist.fold(settings)(d => distributedItems(d, (changed \ PerFileField).asOpt[JsObject], asChosen) ++ statedItems ++
       settings)
   }
+
+  /** An account an entry names by its id (a juror, an add's donor, a reassign's receiver): by the name `names` has for
+    * it, as the entry's actor is named (the page's viewers may see the round's jurors), else as an actor not found,
+    * "#id".
+    */
+  def account(id: Long, names: Map[Long, String]): String = names.getOrElse(id, s"#$id")
+
+  /** The accounts an entry names besides its actor (its juror, donors, receivers): the page loads their names. */
+  def accountIds(c: ContestChange): Seq[Long] = {
+    val jury = (c.detail \ RoundChanges.Jury).asOpt[JsObject]
+    val ended = (c.detail \ RoundChanges.Ended).asOpt[JsObject]
+    (jury.toSeq.flatMap(j => (j \ "juror").asOpt[Long].toSeq ++ ids(j, "donors") ++ ids(j, "receivers")) ++
+      ended.flatMap(e => (e \ "juror").asOpt[Long])).distinct
+  }
+
+  private def ids(o: JsObject, key: String): Seq[Long] = (o \ key).asOpt[Seq[Long]].getOrElse(Nil)
+
+  /** An item of a value only, no label: the juror the line names. */
+  private def named(field: String, text: String): Item = Item(field, "", None, text, None, text)
+
+  private def plain(field: String, text: String)(implicit messages: Messages): Item =
+    Item(field, label(field), None, text, None, text)
+
+  /** The items of an entry of a distribution's start by "Distribute new files" or its end, or of the jury's change
+    * (none for any other): the juror first, by name ([[account]]), then the other accounts and the counts, each with its
+    * label.
+    */
+  private def eventItems(c: ContestChange, names: Map[Long, String])(implicit messages: Messages): Seq[Item] = {
+    val jury = (c.detail \ RoundChanges.Jury).asOpt[JsObject].filter(_ => JuryPaths(pathOf(c)))
+    val ended = (c.detail \ RoundChanges.Ended).asOpt[JsObject].filter(_ => EndPaths.contains(pathOf(c)))
+    val asked = (c.detail \ RoundChanges.NewFilesAsked).asOpt[JsObject].filter(_ => pathOf(c) == RoundChanges.Path.NewFiles)
+    def accounts(field: String, list: Seq[Long]) =
+      Option.when(list.nonEmpty)(plain(field, list.map(account(_, names)).mkString(", ")))
+    def number(o: JsObject, field: String, label: String) =
+      (o \ field).asOpt[Long].map(n => plain(label, value(label, JsNumber(n))))
+    val juryItems = jury.toSeq.flatMap { j =>
+      (j \ "juror").asOpt[Long].map(id => named("juror", account(id, names))).toSeq ++
+        accounts("donors", ids(j, "donors")) ++
+        (if ((j \ "toAll").asOpt[Boolean].contains(true)) Seq(plain("receivers", messages("round.change.all.jurors")))
+         else accounts("receivers", ids(j, "receivers")))
+    }
+    val endItems = ended.toSeq.flatMap { e =>
+      (e \ "juror").asOpt[Long].map(id => named("juror", account(id, names))).toSeq ++
+        number(e, "files", "filesGiven") ++ number(e, "jurors", "jurors") ++ number(e, "toppedUp", "toppedUp") ++
+        number(e, "moved", "moved") ++ number(e, "waiting", "waiting") ++ number(e, "removed", "removed") ++
+        (e \ "reference").asOpt[String].map(r => plain("reference", r))
+    }
+    val askedItems = asked.toSeq.flatMap { a =>
+      (if ((a \ "files").asOpt[Boolean].contains(true)) Seq(plain("newFiles", messages("yes"))) else Nil) ++
+        number(a, "listed", "listed") ++
+        (if ((a \ "waiting").asOpt[Boolean].contains(true)) Seq(plain("topUpWaiting", messages("yes"))) else Nil)
+    }
+    juryItems ++ endItems ++ askedItems
+  }
+
+  private def pathOf(c: ContestChange): String = (c.detail \ "path").asOpt[String].getOrElse("")
+
+  /** The paths whose entry has the jury's change ([[RoundChanges.Jury]]). */
+  private val JuryPaths: Set[String] = Set(RoundChanges.Path.JurorAdd, RoundChanges.Path.JurorReassign,
+    RoundChanges.Path.JurorPause, RoundChanges.Path.JurorResume)
+
+  /** The end paths ([[RoundChanges.Ended]]): each with its `round.change.` key's stem and its `series.change.` suffix's,
+    * followed by the outcome (".finished", "_finished").
+    */
+  private val EndPaths: Map[String, (String, String)] = Map(
+    RoundChanges.Path.DistributionEnd -> ("round.change.distribution", "distribution"),
+    RoundChanges.Path.JurorAddEnd -> ("round.change.juror.add", "juror_add"),
+    RoundChanges.Path.JurorReassignEnd -> ("round.change.juror.reassign", "juror_reassign"))
+
+  /** The labels of the items [[eventItems]] gives (`round.change.field.`), and the text of a reassign "to all". */
+  val EventFields: Seq[String] = Seq("donors", "receivers", "filesGiven", "toppedUp", "moved", "waiting", "removed",
+    "reference", "newFiles", "listed", "topUpWaiting")
 
   /** The jurors per file's setting (`round.distribution`). */
   private val PerFileField = "distribution"
@@ -185,7 +260,16 @@ object RoundChangeText {
     RoundChanges.Path.Quorum -> ("round.change.quorum", "quorum"),
     RoundChanges.Path.QuorumAbandoned -> ("round.change.quorum.abandoned", "quorum_abandoned"),
     // what a search for the round's files added to the contest's files (V123): no setting changed by the account
-    RoundChanges.Path.ToContest -> ("round.change.to.contest", "to_contest"))
+    RoundChanges.Path.ToContest -> ("round.change.to.contest", "to_contest"),
+    // a distribution started by "Distribute new files", and the jury's changes
+    RoundChanges.Path.NewFiles -> ("round.change.new.files", "new_files"),
+    RoundChanges.Path.JurorAdd -> ("round.change.juror.add", "juror_add"),
+    RoundChanges.Path.JurorReassign -> ("round.change.juror.reassign", "juror_reassign"),
+    RoundChanges.Path.JurorPause -> ("round.change.juror.pause", "juror_pause"),
+    RoundChanges.Path.JurorResume -> ("round.change.juror.resume", "juror_resume"))
+
+  /** An add that resumed a paused juror with a fair share ("Resume and give a fair share…": its jury's `restart`). */
+  private val RestartKeys = ("round.change.juror.restart", "juror_restart")
 
   /** A jurors form's distribution ([[distribution]]): its line's keys, as [[PathKeys]]'. */
   private val DistributedKeys = ("round.change.distributed", "distributed")
@@ -193,11 +277,21 @@ object RoundChangeText {
   /** The keys [[headKey]] and [[logKey]] read by an entry's path or its distribution, and the label of a distribution's
     * jurors: each in the four messages files (`MessagesCompletenessSpec`).
     */
-  val Keys: Seq[String] = (PathKeys.values.toSeq :+ DistributedKeys).flatMap { case (head, log) =>
-    Seq(head, "series.change." + log) } :+ "round.change.field.jurors"
+  val Keys: Seq[String] = ((PathKeys.values.toSeq :+ DistributedKeys :+ RestartKeys) ++ EndPaths.values.toSeq.flatMap {
+    case (head, log) => RoundChanges.Outcome.All.map(o => (s"$head.$o", s"${log}_$o")) }).flatMap { case (head, log) =>
+    Seq(head, "series.change." + log) } ++ ("jurors" +: EventFields).map("round.change.field." + _) :+
+    "round.change.all.jurors"
 
-  private def pathKeys(c: ContestChange): Option[(String, String)] =
-    (c.detail \ "path").asOpt[String].flatMap(PathKeys.get).orElse(distribution(c).map(_ => DistributedKeys))
+  private def pathKeys(c: ContestChange): Option[(String, String)] = {
+    val path = pathOf(c)
+    lazy val outcome = (c.detail \ RoundChanges.Ended \ "outcome").asOpt[String].filter(RoundChanges.Outcome.All.contains)
+    EndPaths.get(path) match {
+      case Some((head, log)) => outcome.map(o => (s"$head.$o", s"${log}_$o"))
+      case None if path == RoundChanges.Path.JurorAdd &&
+          (c.detail \ RoundChanges.Jury \ "restart").asOpt[Boolean].contains(true) => Some(RestartKeys)
+      case None => PathKeys.get(path).orElse(distribution(c).map(_ => DistributedKeys))
+    }
+  }
 
   /** The entry's line's message key (its round's number and who are its arguments): by its kind, but R4's source
     * edit, its Abandon and an apply that ended out of date, and R5's change of the jurors per file and its Abandon,

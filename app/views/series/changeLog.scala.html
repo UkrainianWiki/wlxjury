@@ -27,7 +27,7 @@
                     <td>@names.getOrElse(c.actorId, s"#${c.actorId}")</td>
                     @* a round's settings entry (RoundChanges): its round and what changed, as on the round's statistics *@
                     @if(db.scalikejdbc.ContestChangeJdbc.RoundSettingKinds.contains(c.kind)) {
-                        <td class="small text-break">@Messages("round.change.log.round", views.RoundChangeText.number(c))@if(views.RoundChangeText.items(c).nonEmpty) {: @views.html.roundChangeItems(c)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</td>
+                        <td class="small text-break">@Messages("round.change.log.round", views.RoundChangeText.number(c))@if(views.RoundChangeText.items(c, names).nonEmpty) {: @views.html.roundChangeItems(c, names)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</td>
                     } else {
                         <td class="small text-break">@play.api.libs.json.Json.stringify(c.detail - "how")@for(text <- c.comment) { — @text}</td>
                     }

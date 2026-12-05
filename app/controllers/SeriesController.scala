@@ -331,7 +331,9 @@ class SeriesController @Inject() (cc: ControllerComponents, blocking: BlockingEx
       val all = SeriesJdbc.findAll()
       // the latest 50 of the contest's own entries and the latest 50 of its rounds', newest first
       val changes = ContestChangeJdbc.changeLog(contestId, 50)
-      val names = User.findByIds(changes.map(_.actorId).distinct).map(u => u.getId -> u.fullname).toMap
+      // the actors, and the accounts a round's jury change names (root sees every round's jurors)
+      val names = User.findByIds((changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds)).distinct)
+        .map(u => u.getId -> u.fullname).toMap
       val reuse = scalikejdbc.DB.readOnly(implicit s => ContestReuse.check(contest, reuseSettings))
       Ok(views.html.series.contestSeries(user, contest, all, ContestSeries.previous(contest),
         all.filter(s => s.live && !SeriesIdentity.mismatch(s, contest)).map(_.id).toSet, reuse, changes, names,

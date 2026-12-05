@@ -101,6 +101,8 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
                 case None =>
                   sql"""INSERT INTO round_user (user_id, round_id, role, active) VALUES ($jurorId, ${fresh.getId}, ${User.JURY_ROLE}, TRUE)
                         ON DUPLICATE KEY UPDATE active = TRUE""".update()
+                  // in the round's settings log, by the admin, the juror by their id: no job, the add done at once
+                  RoundChanges.event(fresh, by.id, RoundChanges.Path.JurorAdd, RoundChanges.jury(jurorId))
                   AddedToReview
               }
             case None =>
@@ -381,16 +383,25 @@ object RoundRebalanceService {
   /** Resumes or pauses a juror of the round (the round stat table's Pause/Resume), under the round's
     * lock: refused while a job holds the round's key (a distribution, or a juror being added), as
     * that job reads the round's jurors as they were. A plain read of the key under the lock, as
-    * [[RoundRebalanceService.add]] does.
+    * [[RoundRebalanceService.add]] does. A change of the juror's state by an account (`by`) is an entry in the round's
+    * settings log ([[RoundChanges.Path.JurorPause]], [[RoundChanges.Path.JurorResume]]: the juror's id), in this
+    * transaction after the round's lock; none for a juror already so, nor without an account.
     *
     * @return false if refused
     */
-  def setJurorActive(roundId: Long, userId: Long, active: Boolean): Boolean =
+  def setJurorActive(roundId: Long, userId: Long, active: Boolean, by: Option[Long] = None): Boolean =
     WriteTx.write { implicit session =>
       RoundRebalanceHandler.lockRun(roundId)
       if (JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(roundId)).isDefined) false
       else {
+        // the juror's state before, a plain read under the round's lock (which every writer of round_user's
+        // `active` holds); a NULL (before V108) is stopped
+        val before = by.flatMap(_ => RoundRebalanceHandler.jurorState(roundId, userId))
         sql"UPDATE round_user SET active = $active WHERE round_id = $roundId AND user_id = $userId".update()
+        if (before.exists(_ != active)) Round.findById(roundId).foreach { round =>
+          RoundChanges.event(round, by, if (active) RoundChanges.Path.JurorResume else RoundChanges.Path.JurorPause,
+            RoundChanges.jury(userId))
+        }
         true
       }
     }
