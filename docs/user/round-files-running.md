@@ -185,8 +185,8 @@ source and filters…**, with the job's number and reference. If a Retry can't f
 give the job's number and reference to the tool's administrators.
 
 <a id="a-abandon-change"></a>If a Retry is no longer possible (the round's source or settings
-changed since), root can **Abandon the change** on the Rounds page, with a reason. The change
-stays partly applied, the files it removed stay disqualified with their votes aside, and the
+changed since), root can **Abandon the change** on the Rounds page or in the [round's
+header](rounds.md#a-round-menu), with a reason. The change stays partly applied, the files it removed stay disqualified with their votes aside, and the
 round's files can be changed again.
 
 The review page shows the round's latest change of source and filters, with a link to its preview:

@@ -27,7 +27,7 @@ round's disqualified files and its conflicts of interest. You can open it from:
   **Statistics** page;
 - the number of the round's disqualified files on the round's info page;
 - **Why they were disqualified, and requalifying them** on the **Disqualified** tab of the round's
-  review page (**Round files**).
+  review page (**Matching files**).
 
 The links about conflicts of interest open it at its part **Conflicts of interest in the round**:
 
@@ -57,7 +57,7 @@ section "Changing the files of a running round" (round-files-running.md, a-edit-
 
 For a round that is still being set up (not distributed to its jurors yet), the page shows the
 round's setup step at the top, for example **Setting up – step 2 of 3: check the files**, with
-**Check the files**, which opens the round's review page (**Round files**).
+**Check the files**, which opens the round's review page (**Matching files**).
 
 **Admins:** the link goes to the round's current step instead: **Next: jurors and voting** once its
 files are found, or **Edit round N** (the round form) after a re-apply of its filters failed or was

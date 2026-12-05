@@ -76,7 +76,7 @@ guide](juror-guide.md).
   greeting.
 - [Contests and series](contest.md): contest settings, series and series admins, several admins.
 - [Running the judging](rounds.md): a contest's rounds, the kinds of rounds, the life of a round,
-  the rounds list, starting and stopping, what jurors see.
+  the rounds list, a round's header and menu, starting and stopping, what jurors see.
 - [Creating and changing a round](round-create.md): the round form, the distribution of files,
   changing a round, repairing a round's file list.
 - [Choosing a round's files](round-files.md): the filters, earlier rounds' votes, the top files,

@@ -84,7 +84,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   the round's other settings allow it: its filters, leaving out conflicts of interest, and the
   rounds it leaves out. There is no way to take a file these rules leave out.
 
-  <a id="a-file-list-lines"></a>Step 2, the review page, links the list: each line with what was
+  <a id="a-file-list-lines"></a>Step 2, the review page **Matching files**, links the list: each line with what was
   found for it, by status:
 
   - **Eligible**: the round takes the file

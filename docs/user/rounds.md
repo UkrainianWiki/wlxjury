@@ -72,14 +72,15 @@ mark](scoring.md#a-worst-mark).
 <a id="a-stages"></a>
 ## The life of a round
 
-A new round is set up in three steps, shown in a step bar at the top of their pages. Until it is
-distributed, the round is hidden from jurors. The setup steps:
+A new round is set up in three steps: the first three tabs of the [round's menu](#a-round-menu),
+numbered while the round is set up. Until it is distributed, the round is hidden from jurors. The
+setup steps:
 
-1. **Which files:** you fill in the round form and press **Save and find matching files**. The
+1. **File rules:** you fill in the round form and press **Save and find matching files**. The
    tool finds the contest's files that match the round's settings, in the background
    ([Creating a round](round-create.md#a-create-round)).
-2. **Check the files:** the round's review page, **Round files**, shows them. If they aren't right, change
-   the settings on the round form and press **Re-apply filters** ([Reviewing a round's
+2. **Matching files:** the round's review page shows them. If they aren't right, change the
+   settings on **File rules** and press **Re-apply filters** ([Reviewing a round's
    files](round-review.md#a-review)).
 3. **Jurors and voting:** **Next: jurors and voting** opens the round's jurors form. There you
    choose the jurors, the file distribution and the rating type, then press **Distribute to
@@ -88,8 +89,8 @@ distributed, the round is hidden from jurors. The setup steps:
 
 After the setup:
 
-1. When all files are given, the round opens to its jurors (**Open to jurors** in the step bar):
-   they see it and vote.
+1. When all files are given, the round opens to its jurors: they see it and vote. The round's
+   header then says **Active**.
 2. You follow the voting on the [statistics page](statistics.md#o-statistics), as the
    contest's organizers do. The round's jury (pausing or adding a juror, the jurors per file), its
    directions, coordinator note and deadline, and its rating change on [Jurors and
@@ -138,9 +139,9 @@ Under a round's name:
 
 A round that is still being set up has no Start button. Its **Active** column shows its step and,
 on a line under it, the button for that step: **Step 2 of 3: check the files** with **Check the
-files** (the review page, **Round files**), or **Step 3 of 3: choose jurors** with **Next: jurors
-and voting** (the jurors form). The round's other pages say the same step as **Setting up – step 2
-of 3: check the files**.
+files** (the review page, **Matching files**), or **Step 3 of 3: choose jurors** with **Next:
+jurors and voting** (the jurors form). The header of the round's pages says the same step as
+**Setting up – step 2 of 3: check the files**.
 
 <img src="images/admin-rounds-list.png" alt="The rounds list: the Status, Type and Order menus in the top bar, Add round, and four rounds with their sources and deadlines; the last one, being set up, shows its setup step with its button" width="1280">
 
@@ -183,8 +184,9 @@ To narrow or order a long list, use the menus in the top bar:
   A coloured chip after a round's name names its track. See [Tracks](tracks.md#a-tracks).
 
 Each item shows in grey how many rounds it would list. The choices stay in the page's address, so
-a reload, a link and the round's own pages keep them; on the round's info page and statistics they
-also narrow the row of rounds there. **Rounds**, starting or stopping a round, and the round form's
+a reload, a link and the round's own pages keep them (**Matching files** keeps all of them but
+**Status**); on the round's info page and statistics they also narrow the row of rounds there.
+**Rounds**, starting or stopping a round in the list, and the round form's
 **Save** and **Cancel** (when the form was opened from the list) return to the same list. On the
 round's other pages, **Back to …**, **Cancel** and a change's message go back to the page that
 opened them; the jury's changes, made on [Jurors and voting](round-jurors.md#a-jury-changes), come
@@ -193,17 +195,71 @@ back to that page, keeping the choices too. With no choice made the list is all 
 **Add round**, on its own row under the contest's name and above the list, creates a new round.
 The question mark right after the contest's name opens this section of the guide.
 
+<a id="a-round-menu"></a>
+## A round's header and menu
+
+Four pages of a round share one header and one menu: the round form, the round's files, **Jurors
+and voting** and **Statistics**. The header and menu come first on each of these pages; on the
+statistics, under the row of rounds. The menu is how you go from one of these pages to another.
+
+The header shows:
+
+- **The round's name**: the page's heading, for example **Round 3** or **Round “Final”**
+- **The round's state**, in one line: for example **Setting up – step 2 of 3: check the files**,
+  **Active**, **Inactive** or **Not started – its distribution failed**; while a job changes the
+  round's files, what the job does and what happens when it ends, for example **Paused while a
+  juror is being added** and **Will be open to its jurors when the job ends.**
+- **Start or Stop**: for a round given out to its jurors, also while a job holds it, the same
+  button as in the rounds list (see [Starting and stopping a round](#a-start-stop))
+
+In the header, root also has two buttons of the rounds list: **Release** for a round left inactive after a job, and **Abandon the change**, with a reason, for a
+change of the round's files or of its jurors per file that failed after it was saved.
+
+<!-- screenshot to add: the header and menu of an open round, for an admin: Round 3, Active, the
+stop button, and the four tabs with Statistics marked -->
+
+Under the header, the menu has four tabs:
+
+- **File rules**: the round form: the round's name, its track label and what decides its files
+  (see [Changing a round](round-create.md#a-edit-round))
+- **Matching files**: the round's files, as they go to the jurors (see [Reviewing a round's
+  files](round-review.md#a-review))
+- **Jurors and voting**: the round's jury, its rating and its texts for jurors (see [The Jurors
+  and voting page](round-jurors.md#a-jurors-and-voting))
+- **Statistics**: each juror's progress and the round's changes (see [A round's statistics
+  table](statistics.md#o-statistics))
+
+The tab of the page you're on is marked and isn't a link. The browser's tab names the page and the
+round, for example "Matching files: round 3". Admins and root get all four tabs. Jurors have no
+menu: a round's pages are for its admins and organizers.
+
+While a round is being set up, the first three tabs are its numbered steps: 1 **File rules**, 2
+**Matching files**, 3 **Jurors and voting**. A tick replaces the number of a step the round has
+passed. **Jurors and voting** isn't a link until the round's files are found and checked; pointing
+at it says "Open once the round’s files are found and checked". **Statistics** has no number. The
+header's state says which step the round waits at. See [The setup's steps](round-create.md#a-setup-steps).
+
+<!-- screenshot to add: the header and menu of a round being set up, on Matching files: Setting up
+– step 3 of 3: choose jurors, 1 File rules ticked, 2 Matching files marked, 3 Jurors and voting,
+and Statistics without a number -->
+
+<a id="o-round-menu"></a>
+**Organizers:** the menu on a round's **Statistics** and **Matching files** has three tabs. **File
+rules** opens the round's [info page](#o-round-info), its settings read only. **Matching files**
+shows the round's files, and **Statistics** the jurors' progress. You get no **Jurors and voting**
+tab and no Start or Stop: those are the admins'. While a round is being set up, **File rules** and
+**Matching files** are numbered 1 and 2.
+
 <a id="o-round-info"></a>
 ## A round's info page
 
 A round's info page shows all of its settings at once, read only, so that you can see what the
 round does without opening its form. Admins open it with the "i" button of the round's
-**Actions** in the rounds list; admins and organizers with **Round info** on the round's
-statistics or review page; admins also
-from the round form. The contest's admins and organizers, and root, see it; jurors don't.
+**Actions** in the rounds list; organizers with **File rules** in the [round's
+menu](#o-round-menu). The contest's admins and organizers, and root, see it; jurors don't.
 
 At the top: the round's number and name, its type, whether it is **Active**, its track, and for a
-round being set up its step. **Statistics** and **Round files** open the round's other pages;
+round being set up its step. **Statistics** and **Matching files** open the round's other pages;
 admins also have **Edit round N** (the round form).
 
 <img src="images/admin-round-info.png" alt="The top of a round's info page: its title, type and Active, the buttons Statistics, Round files and Edit round 3, and the groups Round and About the round, each with Edit" width="1280">
@@ -215,7 +271,7 @@ The settings are in groups, in the order of the round form:
 - **Files:**
   - how many files the round has, how many are disqualified (linked to the round's Disqualified
     files page, which gives each reason) and how many are deleted on Commons, with a link to
-    **Round files**
+    **Matching files**
   - the **File source**, and the previous rounds and their vote filters (only for a round made
     from earlier rounds)
   - the filters (**No filtering** when there is none), **Leave out files in rounds** and the
@@ -266,8 +322,9 @@ list](round-create.md#a-image-check).
 
 In the rounds list, the **Active** column shows **Yes** or **No**. The button in it, a play or a
 stop icon, starts the round or stops it; its name says which and names the round, for example
-**Start round Final** or **Stop round Final**. The Disqualified files page of a round has a **Stop the round**
-button too.
+**Start round Final** or **Stop round Final**. A round given out has the same button in the
+[header](#a-round-menu) of its pages; pressed there, it brings you back to the same page, with its
+message. The Disqualified files page of a round has a **Stop the round** button too.
 
 A round whose files are still being distributed can't be started; it starts by itself when the
 distribution is done.
