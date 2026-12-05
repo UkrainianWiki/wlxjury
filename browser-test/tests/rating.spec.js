@@ -1,7 +1,9 @@
 // A round's vote type changed on its Jurors and voting page after it was given out, before its first vote (part 3 of
 // docs/plans/2026-12-04-jurors-and-voting.md, docs/user/round-jurors.md): the Rating section's form and its Save, the
-// message in the section (with the sentence that jurors with the round open must reload its page), and the new
-// vote type on a juror's gallery.
+// message in the section (with the sentence that jurors will see a notice and that a page left open asks them to
+// reload), and the new vote type on a juror's gallery. The juror's gallery, opened before the change and left open:
+// its vote is refused with the reload message and nothing is stored (task 8b); after a reload the notice says what
+// changed, a vote is stored, and the notice is gone after it.
 //
 // It writes to the shared fixture: a round of its own per engine, named after it, set up as review.spec.js sets one up
 // (one monument's files), given out to this engine's fresh juror (who signs in and out in its own session and votes in
@@ -17,8 +19,8 @@ const MONUMENT = '73-250-0001';
 test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
-  test('changes a given-out round\'s vote type on Jurors and voting before its first vote; the juror\'s gallery then rates',
-    { tag: '@A-41' }, async ({ page, fixture, contextAs, browserName }) => {
+  test('changes a given-out round\'s vote type on Jurors and voting before its first vote; the juror\'s open gallery is refused, then told, then rates',
+    { tag: ['@A-41', '@J-40'] }, async ({ page, fixture, contextAs, browserName }) => {
       test.setTimeout(240_000);
       const juror = fixture.freshJuror;
 
@@ -55,6 +57,15 @@ test.describe('an admin', () => {
       await page.getByRole('button', { name: 'Distribute to jurors' }).click();
       await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}`, { timeout: 90_000 });
 
+      // the juror's gallery of the round, yes/no, opened in a session of its own and left open across the change
+      const other = await contextAs(null);
+      const jurorPage = await other.newPage();
+      await signIn(jurorPage, juror);
+      await jurorPage.goto(galleryPath(roundId, juror.id));
+      const staleSelect = jurorPage.getByRole('button', { name: 'Selected' }).first();
+      await expect(staleSelect).toBeVisible();
+      await expect(jurorPage.locator('#rating-changed-notice')).toHaveCount(0);
+
       // the Rating section: its own form, the vote type open (no vote cast yet); Rating with a highest rate of 5
       await page.goto(jurorsPath);
       const section = page.locator('#round-jurors-rating');
@@ -74,15 +85,37 @@ test.describe('an admin', () => {
       await expect(page).toHaveURL((url) => url.pathname === jurorsPath && url.hash === '#round-jurors-rating');
       const message = section.locator('#flash-success');
       await expect(message).toContainText('is saved.');
-      await expect(message).toContainText('Jurors who have the round open must reload its page');
+      await expect(message).toContainText('will see a notice of the change on its gallery');
+      await expect(message).toContainText('a page left open will ask them to reload it');
       await expect(page.locator('#flash-success')).toHaveCount(1);
       await expect(voteType).toHaveValue('rated');
 
-      // the juror's gallery of the round, in a session of its own: stars on its files (a rated round's), no ✓ and ✗
-      const other = await contextAs(null);
-      const jurorPage = await other.newPage();
-      await signIn(jurorPage, juror);
+      // the page left open: its ✓ is refused (409 round_rating_changed), the alert says to reload, nothing stored
+      const dialogs = [];
+      jurorPage.on('dialog', (dialog) => { dialogs.push(dialog.message()); dialog.accept(); });
+      const refused = jurorPage.waitForResponse((r) => r.request().method() === 'POST' && /\/select\/1\?rates=1$/.test(r.url()));
+      await staleSelect.click();
+      expect((await refused).status()).toBe(409);
+      await expect.poll(() => dialogs.length).toBe(1);
+      expect(dialogs[0]).toContain('rating has changed');
+
+      // reloaded: stars on its files (a rated round's), no ✓ and ✗, and the notice: now 1-5, before yes/no
+      await jurorPage.goto(galleryPath(roundId, juror.id));
+      const notice = jurorPage.locator('#rating-changed-notice');
+      await expect(notice).toHaveAttribute('role', 'status');
+      await expect(notice).toContainText('1-5 rating');
+      await expect(notice).toContainText('Yes/No');
+      const stars = jurorPage.locator('li.gallerybox').first().locator('.wlx-tile-stars');
+      await expect(stars).toBeVisible();
+      await expect(jurorPage.getByRole('button', { name: 'Selected' })).toHaveCount(0);
+
+      // a vote of the new rating is stored; the notice is gone after it
+      const stored = jurorPage.waitForResponse((r) => r.request().method() === 'POST' && /\/select\/3\?rates=5$/.test(r.url()));
+      await stars.locator('i.wlx-star').nth(2).click();
+      expect((await stored).status()).toBe(200);
       await jurorPage.goto(galleryPath(roundId, juror.id));
       await expect(jurorPage.locator('li.gallerybox').first().locator('.wlx-tile-stars')).toBeVisible();
+      await expect(jurorPage.locator('#rating-changed-notice')).toHaveCount(0);
+      expect(dialogs).toHaveLength(1);
     });
 });
