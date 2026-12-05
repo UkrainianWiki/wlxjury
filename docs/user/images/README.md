@@ -19,7 +19,8 @@ rounds list and the statistics, and the new round form starts with its criteria.
 Docs mode also adds the states of `docs/plans/2026-11-30-release-26-11-18-docs.md` §3.3: the
 criteria round's directions, coordinator note and deadline (F1); the contest's upload period and a
 round waiting at step 2, "Regional selection" (F2); a file-list round whose lines have each status
-(F3); a round paused for its jurors (F6); comments by two jurors (F7); and the tracks contest (F8).
+(F3); a round paused for its jurors (F6); comments by two jurors (F7); the tracks contest (F8); and a
+round given out whose rating changed before its first vote (F9).
 The spec writes last: it previews a change of the yes/no round's files without applying it (F4, F5)
 and runs root's repair of a round's file list. Each shot is cropped to the control or area its
 paragraph explains ([docs README](../../README.md) §5).
@@ -37,10 +38,16 @@ as sections of that page: `admin-jurors-page-share` (its Jurors per file section
 the **Change…** button) and `admin-jurors-per-file` (the preview's heading); and, the same day, two for
 other changes: `admin-invitations` (the table lists password links with invitations, #328) and
 `admin-round-file-list-lines` (the reason beside a not-eligible line and the count by reason, #332; the
-fixture's line has a reason for it). Text rendering depends on the operating system, so regenerate all
-the images together on CI and update this line.
+fixture's line has a reason for it). Eight more that day, for the rating that can change until the
+first vote (#337): the new `admin-jurors-page-rating` (the page's Rating section for a round given out
+with no vote cast) and `juror-gallery-rating-changed` (the jurors' notice); `admin-round-info-rating`
+(the reason now names a cast vote) and `admin-score-rule-warning` (now taken in that Rating section);
+and four that show the fixture's new round, one whose rating was changed after it was given out:
+`juror-round-menu`, `admin-rounds-type-menu` (its counts), `organizer-authors-list` and
+`organizer-round-statistics` (their round tabs). Text rendering depends on the operating system, so
+regenerate all the images together on CI and update this line.
 
-**Size:** 72 images, about 4.4 MiB in all. The largest are the by-rate results (about 710 KiB), the
+**Size:** 74 images, about 4.4 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two
 galleries' two tiles each (about 290 and 200 KiB) and a file list's lines (about 180 KiB); the other
 large views are cropped to the controls column, and the rest are crops of a control or a few rows,
