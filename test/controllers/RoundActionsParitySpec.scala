@@ -37,15 +37,45 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
     val c = phaseContest()
     // a juror of the contest in none of its rounds: the one to add
     val candidate = User.create(User("candidate@example.com", "candidate@example.com", None, Set("jury"), Some("hash"), c.contest.id))
+    casesOf(c, candidate, Phase.all.map(phase => phase -> roundIn(c, phase)))
+  }
+
+  /** Each of `rounds` (in its phase) seen by each account of `c`. */
+  private def casesOf(c: PhaseContest, candidate: User, rounds: Seq[(Phase, Round)]): Seq[Case] = {
     val accounts = Seq("root" -> c.root, "admin" -> c.admin, "admin who judges it" -> c.adminJuror, "organizer" -> c.organizer,
       "juror" -> c.jurors.head)
-    for (phase <- Phase.all; round = roundIn(c, phase); (account, user) <- accounts) yield {
+    for ((phase, round) <- rounds; (account, user) <- accounts) yield {
       val session = sessionOf(user, c.id)
       val viewer  = RoundViewers.of(session, round)
       val facts   = RoundActionFacts.read(session, round)
       val answers = viewer.fold(RoundActions.all.map(_ -> (Hidden: Availability)).toMap)(RoundActions.of(RoundPhases.read(round), _, facts))
       Case(phase, account, session, round, c, candidate, viewer, facts, answers)
     }
+  }
+
+  /** Before its files are found (RoundStartBlock: matched now, or a creation that failed, was cancelled or did not
+    * finish), the rating is no action of the round.
+    */
+  private val FilesNotFound: Set[RoundStartBlock] =
+    Set(RoundStartBlock.Selecting, RoundStartBlock.Failed, RoundStartBlock.Cancelled, RoundStartBlock.Incomplete)
+
+  /** The rating's change as the application decides it: for those who administer the round, once its files are found;
+    * to one who judges it while it is open (RoundQuorumController.mayPreview), why not; else
+    * RoundService.ratingChangeRefusal.
+    */
+  private def rating(c: Case): Availability =
+    acting(c) {
+      if (RoundStartBlock.of(c.round).exists(FilesNotFound)) Hidden
+      else if (!RoundQuorumController.mayPreview(c.session, c.round)) Refused(RoundEditState.RatesLockedOwnVotesKey)
+      else RoundService.ratingChangeRefusal(c.round)(AutoSession).fold[Availability](Offered)(e => Refused(e.key))
+    }
+
+  /** A source edit of the round that failed after saving its change: half applied. */
+  private def halfApplied(c: PhaseContest, r: Round): Unit = DB.localTx { implicit s =>
+    val state  = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
+    val params = s"""{"roundId": ${r.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
+    sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${RoundMembershipHandler.Kind}, ${c.id}, 'round', ${r.getId}, 'failed', $params, $state)""".update(): Unit
   }
 
   /** Where the module's answer for `action` is not `application`'s, over `of` (default: a contest made now). An
@@ -190,6 +220,52 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         differences("round-cache-start", all)(c => acting(c)(if (reapplyable(c) || c.round.inReview) Hidden else Offered))) must beEmpty
     }
 
+    "say of the vote type and the highest rate what RoundService.ratingChangeRefusal says, in every phase" in {
+      differences("round-rating-save")(rating) must beEmpty
+    }
+
+    "say of the vote type and the highest rate what ratingChangeRefusal says in each state that refuses it" in {
+      val c = phaseContest()
+      def rows(r: Round) = VoteJdbc.byRound(r.getId)
+      // given out with a cast vote; with a criterion's mark only (partly rated: its vote's rate still 0); with a vote
+      // aside only (its file deleted on Commons)
+      val cast = roundIn(c, Phase.Open)
+      VoteJdbc.rate(rows(cast).head.pageId, rows(cast).head.juryId, cast.getId, 1)
+      val marked = roundIn(c, Phase.Stopped)
+      val Seq(criterion, other) = CriterionJdbc.all().take(2).map(_.id)
+      DB.localTx { implicit s =>
+        Round.updateRates(marked.getId, Round.ratesById(5))
+        RoundCriterion.insert(marked.getId, Seq(criterion, other))
+        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${rows(marked).head.getId}, $criterion, 3)".update(): Unit
+      }
+      val aside = roundIn(c, Phase.Stopped)
+      DB.localTx { implicit s =>
+        val id = rows(aside).head.getId
+        sql"INSERT INTO vote_aside SELECT * FROM vote WHERE id = $id".update()
+        sql"UPDATE vote_aside SET rate = 1 WHERE id = $id".update()
+        sql"DELETE FROM vote WHERE id = $id".update(): Unit
+      }
+      // a later round taking its files, of a round held in review and of one given out
+      val takenReady = roundIn(c, Phase.Ready)
+      val takenOpen  = roundIn(c, Phase.Open)
+      Seq(takenReady, takenOpen).foreach(r =>
+        roundDao.create(Round(None, 0, Some(s"After ${r.getId}"), c.id, previous = Some(r.getId.toString))))
+      // a job on its key that does not hold it (queued); a change half applied
+      val busy = roundIn(c, Phase.Open)
+      job(c, busy, RoundDistributionHandler.Kind, None, "roundId" -> busy.getId, "mode" -> RoundDistributionHandler.Mode.Distribute)
+      val half = roundIn(c, Phase.Stopped)
+      halfApplied(c, half)
+      // and one with rows of rate 0 only, which offers it
+      val free = roundIn(c, Phase.Stopped)
+      val all = casesOf(c, c.jurors.head, Seq(cast, marked, aside, takenReady, takenOpen, busy, half, free)
+        .map(r => RoundPhases.read(Round.findById(r.getId).get) -> Round.findById(r.getId).get))
+      val keys = all.filter(_.account == "admin").map(_.answers("round-rating-save"))
+      (differences("round-rating-save", all)(rating) must beEmpty) and
+        (keys must_== Seq(RoundService.RatingVotedKey, RoundService.RatingVotedKey, RoundService.RatingVotedKey,
+          RoundService.RatingTakenKey, RoundService.RatingTakenKey, RoundService.RatingJobKey, RoundService.RatingHalfAppliedKey)
+          .map(Refused(_)) :+ Offered)
+    }
+
     "say of root's Release what RoundFreezes.leftFrozen says" in {
       differences("round-release-freeze") { c =>
         if (c.session.hasRole(User.ROOT_ROLE) && RoundFreezes.leftFrozen(Seq(c.round)).nonEmpty) Offered else Hidden
@@ -213,6 +289,11 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         Set(RoundMembershipHandler.BusyKey, RoundMembershipHandler.LinkedBusyKey)
       keys("round-start-stop", RoundFacts(reapplyCancelled = true)) ++ keys("round-start-stop") must_==
         RoundStartBlock.All.map(_.refusedKey).toSet
+      // the rating's: every state's key of RoundService.ratingChangeRefusal but "files not found" (hidden there), and
+      // one who judges the open round
+      Seq(RoundFacts(votesCast = true), RoundFacts(takenByLaterRound = true), RoundFacts(halfApplied = Some("x")), all,
+          RoundFacts(ownVotesOnly = true)).flatMap(keys("round-rating-save", _)).toSet ++ keys("round-rating-save") must_==
+        (RoundService.RatingKeys.toSet - RoundService.RatingSetupKey + RoundEditState.RatesLockedOwnVotesKey)
     }
   }
 }

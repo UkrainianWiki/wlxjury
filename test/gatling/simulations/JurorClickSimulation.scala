@@ -50,9 +50,11 @@ class JurorClickSimulation extends Simulation {
           .exec { session =>
             val rated = session("roundId").as[Long] == GatlingTestFixture.roundRatingId
             val rate = if (rated) Random.nextInt(GatlingTestFixture.ratedMaxRate) + 1 else if (Random.nextBoolean()) 1 else -1
-            session.set("rate", rate)
+            session.set("rate", rate).set("rates", GatlingTestFixture.ratesOf(session("roundId").as[Long]))
           }
+          // the large view's vote form, with its field naming the rating the page shows (large/main_large)
           .exec(http("vote").post("/large/round/#{roundId}/pageid/#{pageId}/select/#{rate}?sort=file")
+            .formParam("rates", "#{rates}")
             .header("X-Timing-Label", "vote")
             .check(status.is(303), header("Location").saveAs("next")))
           .exec(get("large view after vote", "#{next}").check(status.is(200)))

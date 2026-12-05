@@ -172,10 +172,11 @@ While a saved change waits for its Retry, the tool blocks every change its Retry
 - **Re-apply filters** on the round form is refused.
 
 While the change waits, a save of the round form that changes **Leave out conflicts of
-interest** (shown locked meanwhile), or the file score of a round whose files this round takes,
-is refused as a whole: nothing of it is saved. Any other save goes through (the name and the other
-details, and the directions, the coordinator note and the deadline on [Jurors and
-voting](round-jurors.md#a-jurors-and-voting)). Its **Distribute new
+interest** (shown locked meanwhile), or a save that changes the file score of a round whose files
+this round takes, is refused as a whole: nothing of it is saved. So is a change of the round's vote
+type or highest rate. Any other save goes through (the name and the other details, and the
+directions, the coordinator note and the deadline on [Jurors and
+voting](round-jurors.md#a-jurors-and-voting)). The round form's **Distribute new
 files** and pasted list of files are refused, though, and the form says the round is saved and its
 new files weren't distributed.
 

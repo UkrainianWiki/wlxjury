@@ -210,7 +210,8 @@ class ConcurrentRoundCreationSimulation extends Simulation {
   // a vote on one of the juror's own images in the binary round
   private val nextVote = exec { s =>
     val (pageId, roundId, rate) = GatlingTestFixture.nextVote(s("userId").as[String].toLong, Some(binaryId))
-    s.set("pageId", pageId).set("roundId", roundId).set("rate", rate)
+    // naming the rating its page shows, as the gallery's votes do (GatlingTestFixture.ratesOf)
+    s.set("pageId", pageId).set("roundId", roundId).set("rate", rate).set("rates", GatlingTestFixture.ratesOf(roundId))
   }
 
   private val jurorFeeder = Iterator.continually(GatlingTestFixture.jurorsIn(Some(binaryId))).flatten.map { case (id, email, pass) =>
@@ -229,7 +230,7 @@ class ConcurrentRoundCreationSimulation extends Simulation {
     .repeat(15) {
       exec(nextVote)
         .exec(http("cast vote")
-          .post("/rate/round/#{roundId}/pageid/#{pageId}/select/#{rate}")
+          .post("/rate/round/#{roundId}/pageid/#{pageId}/select/#{rate}?rates=#{rates}")
           .check(status.is(200), bodyString.is("success")))
     }
 

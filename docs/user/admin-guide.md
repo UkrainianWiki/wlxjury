@@ -110,6 +110,7 @@ Their sections:
 - <a id="a-review"></a><a id="reviewing-a-rounds-images"></a>[Reviewing a round's files](round-review.md#a-review)
 - <a id="a-jurors-and-voting"></a>[The Jurors and voting page](round-jurors.md#a-jurors-and-voting)
 - <a id="a-round-jurors"></a><a id="choosing-the-jurors"></a>[Choosing the jurors](round-jurors.md#a-round-jurors)
+- <a id="a-rating-type"></a>[The vote type and the highest rate](round-jurors.md#a-rating-type)
 - <a id="a-distribute-new-files"></a><a id="distributing-new-files"></a>[Distributing new files](round-files-running.md#a-distribute-new-files)
 - <a id="a-edit-source"></a>[Changing the files of a running round](round-files-running.md#a-edit-source)
 - <a id="a-edit-round"></a><a id="changing-a-round"></a>[Changing a round](round-create.md#a-edit-round)

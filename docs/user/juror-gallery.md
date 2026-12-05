@@ -191,7 +191,8 @@ file's comments (💬 3) right after it.
 To undo a vote, press the same button again: the file is unrated again. The buttons also work from
 the keyboard: move to one and press Enter or Space. A vote shows once it is stored, and further
 clicks on that file are ignored until then. If a vote can't be stored, the file keeps its
-earlier vote and a message says why.
+earlier vote and a message says why, for example that the round's rating has changed since the page
+was opened (see [When a round's rating changes](juror-rounds.md#j-rating-changed)).
 
 Click the image itself to open it in the large view.
 
@@ -205,7 +206,8 @@ your rating.
 <img src="images/juror-gallery-rated.png" alt="Two tiles of a rated round's gallery, each with the circled cross, its stars and its rate" width="622">
 
 The stars show your vote at once. Further clicks on a file are ignored until its vote is stored.
-If the vote can't be stored, the stars go back to your earlier rate and a message says why.
+If the vote can't be stored, the stars go back to your earlier rate and a message says why, for
+example that the round's rating has changed since the page was opened.
 
 In your list by rate, the number after the stars is your rate; it changes once the vote is stored.
 

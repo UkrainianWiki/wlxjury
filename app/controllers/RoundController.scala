@@ -216,7 +216,8 @@ class RoundController @Inject() (
       job,
       Some(coiCounts(contestId, round.id)),
       CriterionJdbc.all(),
-      round.id.flatMap(id => RoundController.ScoreRuleWarning.of(id, rounds)),
+      // only where the form shows the score rule: neither being set up (its jurors form) nor given out (Jurors and voting)
+      round.id.filter(_ => !edit.settingUp && !edit.givenOut).flatMap(id => RoundController.ScoreRuleWarning.of(id, rounds)),
       RoundFormState(
         edit = edit,
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
@@ -604,9 +605,11 @@ class RoundController @Inject() (
 
   private def bindAndSave(user: User, listRefusal: Option[RoundListCsv.Refused] = None)(implicit
       request: Request[AnyContent]): Result = {
-      // a round given out: its posted texts dropped, and whether they were other than its stored ones (said in a warning)
-      val (bound, textsDropped) = RoundController.withoutGivenOutTexts(
+      // a round given out: its posted texts and rating dropped, and whether they were other than its stored ones (said
+      // in a warning)
+      val (withoutTexts, textsDropped) = RoundController.withoutGivenOutTexts(
         RoundController.withoutCriteria(editRoundForm.bindFromRequest(), criteriaSwitch.enabled))
+      val (bound, ratingDropped) = RoundController.withoutGivenOutRating(withoutTexts)
       listRefusal
         .foldLeft(bound)((form, r) => form.withError("sourceFileList", r.key, r.args: _*))
         .fold(
@@ -761,15 +764,16 @@ class RoundController @Inject() (
             def unreadableLines: Result =
               reRender(round, "files.list.unreadable", unreadable.size, unreadable.take(5).mkString(" · "))
 
-            // #184: the rating type posted, for a round being set up (a re-apply's round: in review, no
-            // vote, no job; and no later round taking its files): `r` with it, a worst mark dropped if
-            // it isn't a rated one; else `r` with the stored one (its select read only: as before, a
-            // posted other one is ignored)
+            // #184: the rating type posted, for a round not given out that the rule lets change (in review or a list
+            // round whose creation's fill failed; no cast vote, no later round taking its files, no job:
+            // RoundEditState.ratesEditable): `r` with it, a worst mark dropped if it isn't a rated one; else `r` with
+            // the stored one (its select read only: as before, a posted other one is ignored). A round given out
+            // changes its rating on Jurors and voting, never by this form's save
             // With criteria turned off, a rated round with criteria keeps Rating (RoundEditState.voteTypeHeld): another
             // vote type posted is ignored, a highest rate taken
             def withRating(stored: Round, r: Round): Round =
               if (round.rates == stored.rates ||
-                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)) ||
+                  !RoundEditState.ratesEditable(stored) ||
                   (RoundEditState.voteTypeHeld(stored, criteriaSwitch.enabled) && !round.isRated))
                 r.copy(rates = stored.rates)
               else r.copy(rates = round.rates, worstMark = r.worstMark && round.isRated)
@@ -784,23 +788,22 @@ class RoundController @Inject() (
               if (edited.rates != stored.rates && !edited.isRated) Some(Nil)
               else Option.when(editForm.criteriaShown)(round.criterionIds)
 
-            // the rating of `edited` written, if changed (#184), under the round's lock (held by the
-            // caller, `s`): refused if a later round takes its files, read in the same transaction
+            // the rating of `edited` written, if changed (#184), under the round's lock (held by the caller, `s`),
+            // by the rule the form and the check before the transaction read, read again here
+            // (RoundService.ratingChangeRefusal): refused with its reason (round.rates.locked: "{0} Nothing was
+            // saved."); a round given out by now, which the rule would let change, with the reason that its rating
+            // changes on Jurors and voting (this save never changes a given-out round's rating)
             def writeRating(stored: Round, edited: Round)(implicit s: scalikejdbc.DBSession): Unit =
               if (edited.rates != stored.rates) {
-                val rounds = Round.findByContestIn(contestId)
-                if (RoundController.takenFrom(stored.getId, rounds)) ratesRefused(stored, rounds)
+                val fresh = Round.findById(stored.getId).getOrElse(stored)
+                RoundService.ratingChangeRefusal(fresh).map(e => e.key -> e.args)
+                  .orElse(Option.when(RoundEditState.givenOut(fresh))(RoundEditState.RatesElsewhereKey -> Nil))
+                  .foreach { case (key, args) =>
+                    throw RoundController.CriteriaRefused(RoundController.RatesLockedKey,
+                      Seq(messagesApi.preferred(request)(key, args: _*)))
+                  }
                 Round.updateRates(stored.getId, edited.rates)
               }
-
-            // the rating's refusal (round.rates.locked: "{0} Nothing was saved."), its reason the first that holds
-            // now, read under the round's lock (RoundEditState.ratesReason, the maintainer's decision of 2026-12-01)
-            def ratesRefused(stored: Round, rounds: Seq[Round])(implicit s: scalikejdbc.DBSession): Nothing = {
-              val fresh = Round.findById(stored.getId).getOrElse(stored)
-              val (key, args) = RoundEditState.ratesLockReason(fresh, rounds)
-              throw RoundController.CriteriaRefused(RoundController.RatesLockedKey,
-                Seq(messagesApi.preferred(request)(key, args: _*)))
-            }
 
             // "Re-apply filters" (P3-5): a round held in review, with no vote and no job, gets the
             // posted filters and a re-apply fill; to its review page, which shows the result. The form's
@@ -839,8 +842,7 @@ class RoundController @Inject() (
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids)(s).left.foreach(r =>
                         throw RoundController.CriteriaRefused(r.messageKey)))
-                    // #184: its rating type, checked again under the lock (the re-apply's checks: in
-                    // review, no vote, no job)
+                    // #184: its rating type, checked again under the lock by the rule (writeRating)
                     writeRating(stored, edited)(s)
                     // its score rule, read by a round taking its files (decision Q2): refused while a change to that
                     // round is half applied. A plain read: those rounds aren't locked here (the re-apply's lock order
@@ -910,6 +912,11 @@ class RoundController @Inject() (
                   lazy val rounds = Round.findByContest(stored.contestId)
                   val takers = if (!ruleChanged) Nil else RoundJobGate.scoreRuleReaders(stored, rounds)
                   Round.lock((roundId +: takers).distinct.sorted)
+                  // a round given out (read again under its lock): its score rule and worst mark are its Rating section's
+                  // on "Jurors and voting" (part 3), which this form neither shows nor posts. Written as they are now, not as
+                  // read before the lock: a section's save that committed in between is kept
+                  val toWrite = Round.findById(roundId).filter(RoundEditState.givenOut)
+                    .fold(edited)(now => edited.copy(averageRule = now.averageRule, worstMark = now.worstMark))
                   // while a change of files or jurors per file is half applied (R4, R5): only the settings its Retry
                   // reads are refused, so that it can finish it (decision Q2 of 2026-11-30), and the whole save with
                   // them. Of this save's: "Leave out conflicts of interest" (in the round's settings hash), and the
@@ -927,15 +934,10 @@ class RoundController @Inject() (
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
                         throw RoundController.CriteriaRefused(r.messageKey)))
-                    // #184: its rating type, only while it is being set up, checked under the lock by the rule the
-                    // form and the check before this transaction read (RoundService.reapplyable, RoundEditState.rates:
-                    // also a list round whose creation's fill failed); a later round taking its files: writeRating
-                    if (edited.rates != stored.rates) {
-                      val fresh = Round.findById(roundId).getOrElse(stored)
-                      if (!RoundService.reapplyable(fresh)) ratesRefused(fresh, Round.findByContestIn(contestId))
-                    }
+                    // #184: its rating type, only for a round not given out, checked under the lock by the rule the
+                    // form and the check before this transaction read (writeRating)
                     writeRating(stored, edited)
-                    Round.updateRound(roundId, edited)
+                    Round.updateRound(roundId, toWrite)
                     // the track label (round lineage decision 4), by its own setter; a client without
                     // the field keeps it
                     if (editForm.trackShown) Round.setTrack(roundId, round.track, trackMainNames)
@@ -960,14 +962,15 @@ class RoundController @Inject() (
                 }
               saved.fold({ case (key, args) => reRender(round, key, args: _*) },
                 outcome => distributeAfterEdit(stored, leaveOutConflictsDone(stored, outcome, user)(request.messages),
-                  textsDropped || textsKept))
+                  textsDropped || textsKept, ratingDropped))
             }
 
             // the edit saved: "Distribute new files", "Add files" and "Also give out the waiting
-            // files", if asked for; `coi`: the conflicts' messages; `textsNotChanged`: the posted texts of a round
-            // given out were other than its stored ones and left as stored (a warning: they are changed on Jurors and
-            // voting)
-            def distributeAfterEdit(stored: Round, coi: Seq[(String, String)], textsNotChanged: Boolean): Result = {
+            // files", if asked for; `coi`: the conflicts' messages; `textsNotChanged`, `ratingNotChanged`: the posted
+            // texts, or rating, of a round given out were other than its stored ones and left as stored (a warning:
+            // they are changed on Jurors and voting)
+            def distributeAfterEdit(stored: Round, coi: Seq[(String, String)], textsNotChanged: Boolean,
+                ratingNotChanged: Boolean): Result = {
               val roundId = stored.getId
               // one message per kind: an error of the distribution wins over the removal's; the
               // round saved said first ("Round N (name) is saved.", "Round N is saved." unnamed)
@@ -977,8 +980,11 @@ class RoundController @Inject() (
                 val all = (coi ++ errors).toMap
                 val success = (savedLine +: all.get("success").toSeq).mkString(" ")
                 val receipt = if (all.contains("error")) Nil else draftReceipt
-                val warning = Option.when(textsNotChanged)(RoundController.WarningFlash ->
-                  messagesApi.preferred(request)(RoundController.TextsNotChangedKey, stored.number))
+                val warnings = Seq(
+                  Option.when(textsNotChanged)(RoundController.TextsNotChangedKey),
+                  Option.when(ratingNotChanged)(RoundController.RatingNotChangedKey)).flatten
+                val warning = Option.when(warnings.nonEmpty)(RoundController.WarningFlash ->
+                  warnings.map(messagesApi.preferred(request)(_, stored.number)).mkString(" "))
                 toOrigin.flashing((all.updated("success", success).toSeq ++ warning ++ receipt): _*)
               }
               // "Also give out the waiting files" (round-editing plan §7) on its own: the top-up only, no new
@@ -1550,6 +1556,46 @@ object RoundController {
 
   /** The warning of a round form's save whose posted texts for the jurors were not saved (the round is given out). */
   val TextsNotChangedKey = "round.texts.not.changed"
+
+  /** `bound` without the rating (the vote type and the highest rate, as stored instead, also when the form posts none,
+    * as its page has none; the file score rule, the worst mark and the criteria, with the fields saying the form had
+    * them) when it posts a round given out
+    * ([[RoundEditState.givenOut]]): its rating is on "Jurors and voting" (RoundReviewController.saveRating, under the
+    * round's lock, until its first cast vote), and a stale or crafted round form's is neither checked nor saved, as its
+    * texts ([[withoutGivenOutTexts]]). The form's save then keeps the stored ones (`writeRating` keeps its check under
+    * the round's lock for a round given out after this read). With it, whether the dropped rating was other than the
+    * round's stored one ([[ratingDiffers]]): the save warns that it was not changed ([[RatingNotChangedKey]]).
+    */
+  def withoutGivenOutRating(bound: Form[EditRound]): (Form[EditRound], Boolean) =
+    bound.data.get("id").flatMap(_.toLongOption).flatMap(Round.findById(_)).filter(RoundEditState.givenOut)
+      .fold((bound, false))(stored =>
+        (EditRound.editRoundForm.bind(RatingChoice.replaced(bound.data.filterNot { case (k, _) => isRatingField(k) },
+          stored.rates.id)), ratingDiffers(bound.data, stored)))
+
+  /** Whether a round form's posted fields `data` carry a rating other than `stored`'s: the vote type and the highest rate
+    * (or an older page's `rates`), the file score rule, the worst mark (with the field saying the form had it) and the
+    * criteria (likewise), each compared only when posted; a value that is no valid one is other.
+    */
+  def ratingDiffers(data: Map[String, String], stored: Round): Boolean = {
+    def posted(key: String) = data.get(key).map(_.trim)
+    val rates = (data.contains(RatingChoice.VoteTypeField) || data.contains(RatingChoice.LegacyField)) &&
+      RatingChoice.optional.bind("", data).fold(_ => true, _.exists(_ != stored.rates.id))
+    val rule = posted("averageRule").exists(p => !org.intracer.wmua.AverageRule.parse(p).contains(stored.averageRule))
+    val worst = posted("worstMarkShown").contains("true") && posted("worstMark").contains("true") != stored.worstMark
+    val criteria = posted("criteriaShown").contains("true") && {
+      val ids = data.toSeq.collect { case (k, v) if k.startsWith("criteria[") => k.drop(9).takeWhile(_ != ']').toIntOption -> v }
+        .sortBy(_._1.getOrElse(Int.MaxValue)).map(_._2)
+      EditRound.criterionIdsOf(ids) != RoundCriterion.idsOf(stored.getId)
+    }
+    rates || rule || worst || criteria
+  }
+
+  /** The warning of a round form's save whose posted rating was not saved (the round is given out). */
+  val RatingNotChangedKey = "round.rating.not.changed"
+
+  private def isRatingField(key: String): Boolean =
+    key == RatingChoice.VoteTypeField || key == RatingChoice.MaxRateField || key == RatingChoice.LegacyField ||
+      key == "averageRule" || key == "worstMark" || key == "worstMarkShown" || isCriteriaField(key)
 
   private def isCriteriaField(key: String): Boolean =
     key == "criteria" || key.startsWith("criteria[") || key == "criteriaShown"

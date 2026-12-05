@@ -14,6 +14,9 @@
  *     409 {error: "round_closed"}              the round is not open for voting
  *     409 {error: "round_paused"}              the round is paused while a job moves its files
  *                                              (seconds for a juror added, minutes for a source change)
+ *     409 {error: "round_rating_changed"}      the round's vote type or highest rate changed since the
+ *                                              page was opened: nothing saved, reload
+ *     400 {error: "invalid_rates"}             the rating the page sent is none (a broken page): reload
  *     400 {error: "invalid_rate"}              a rate the round doesn't take (a page from
  *                                              before the round's rates changed)
  *     404 {error: "not_found"}                 a file the juror has no selection for in the
@@ -32,8 +35,10 @@ function voteErrorMessage(status, body, texts) {
         return reference ? texts.forbidden + " " + texts.reference.replace("{0}", reference) : texts.forbidden;
     }
     if (status === 409 && error === "round_paused") return texts.paused;
+    if (status === 409 && error === "round_rating_changed") return texts.ratingChanged;
     if (status === 409) return texts.closed;
     if (status === 400 && error === "invalid_rate") return texts.invalidRate;
+    if (status === 400 && error === "invalid_rates") return texts.expired;
     if (status === 404 && error === "not_found") return texts.notFound;
     return reference ? texts.failed + " " + texts.reference.replace("{0}", reference) : texts.failed;
 }
@@ -49,6 +54,7 @@ function voteErrorTexts(el) {
         closed: text("closed", "This round is closed for voting."),
         paused: text("paused", "Files are being updated in this round; this may take a few minutes. Reload the page in a minute or two."),
         invalidRate: text("invalid-rate", "This round doesn't take that rate. Reload the page and vote again."),
+        ratingChanged: text("rating-changed", "This round's rating has changed since the page was opened, so your vote wasn't saved. Reload the page and vote again."),
         notFound: text("not-found", "This file is no longer assigned to you. Reload the page."),
         forbidden: text("forbidden", "You can no longer vote in this round. Reload the page."),
         failed: text("failed", "Your vote could not be saved. Try again."),

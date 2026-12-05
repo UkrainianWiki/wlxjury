@@ -42,6 +42,12 @@ object RoundChanges {
       * none.
       */
     val Jurors = "jurors"
+    /** "Jurors and voting"'s Rating section of a round given out ([[services.RoundService.saveRating]]): its vote type
+      * and highest rate (the entry's `changed.rates`, from and to), file score rule, worst mark and criteria. Only a
+      * round given out has the section, so an entry of this path with `changed.rates` is a change of a given-out
+      * round's vote type or highest rate.
+      */
+    val Rating = "rating"
     /** "Distribute new files" on a cancelled creation: reinstated (`draft`). */
     val Reinstate = "reinstate"
     /** The job page's Cancel of a creation's job: the creation `cancelled`. */
@@ -97,7 +103,7 @@ object RoundChanges {
     /** A juror resumed by the jurors' table's Resume ([[Jury]]). */
     val JurorResume = "juror_resume"
 
-    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, StartDuringJob, StopDuringJob, Jurors, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
+    val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, StartDuringJob, StopDuringJob, Jurors, Rating, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
       SourceEditOutOfDate, Quorum, QuorumAbandoned, ToContest, NewFiles, DistributionEnd, JurorAdd, JurorAddEnd,
       JurorReassign, JurorReassignEnd, JurorPause, JurorResume)
   }

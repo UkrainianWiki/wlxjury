@@ -4,7 +4,7 @@ import db.scalikejdbc.{Round, RoundChanges, RoundCriterion, User}
 import flow.{Availability, Phase, RoundActions, Viewer}
 import org.intracer.wmua.Criterion
 import play.api.data.Form
-import play.api.data.Forms.mapping
+import play.api.data.Forms.{boolean, mapping, of, optional, seq, text}
 import play.api.i18n.Messages
 import play.api.mvc.RequestHeader
 import services.RoundService
@@ -15,8 +15,8 @@ import java.nio.charset.StandardCharsets
 
 /** "Jurors and voting" of a round given out (docs/plans/2026-12-04-jurors-and-voting.md, part 1): what the page
   * shows below its heading, read once by [[RoundJurorsPage.load]]. Its buttons follow `flow.RoundActions`
-  * (`actions`: the texts' Save, Pause/Resume, and the jury's three changes): one is shown where it is offered, its
-  * reason where it is refused.
+  * (`actions`: the texts' Save, Pause/Resume, the jury's three changes, and the rating's Save, part 3): one is shown
+  * where it is offered, its reason where it is refused.
   *
   * The jury's changes (part 2, task 5) are previewed in place: the page asked with a choice ([[RoundJurorsPage.Choice]]:
   * a juror to add, a juror's files to reassign, a number of jurors per file) shows that section's preview and its
@@ -47,6 +47,9 @@ import java.nio.charset.StandardCharsets
   * @param notice   a confirm that was refused: why, at its section (the POSTs show the page again with it)
   * @param success  a change done or queued, or the texts saved: its message, at the section its redirect lands on
   *                 ([[RoundJurorsPage.successOf]], from the flash), shown there and not at the top of the page
+  * @param rating   the Rating section's form (part 3): as stored, or as a save refused for its values posted it
+  * @param scoreRuleWarning a rated round with votes: what saving another file score does (as the round form says it)
+  * @param criteriaCatalogue a rated round's: the criteria's catalogue (their selects' options, their names)
   */
 final case class RoundJurorsPage(
     round: Round,
@@ -67,7 +70,10 @@ final case class RoundJurorsPage(
     reassign: Option[RoundRebalanceService.ReassignPreview] = None,
     quorum: Option[RoundQuorum.Preview] = None,
     notice: Option[RoundJurorsPage.Notice] = None,
-    success: Option[RoundJurorsPage.Success] = None
+    success: Option[RoundJurorsPage.Success] = None,
+    rating: Form[RoundJurorsPage.RatingPosted] = RoundJurorsPage.ratingForm,
+    scoreRuleWarning: Option[RoundController.ScoreRuleWarning] = None,
+    criteriaCatalogue: Seq[Criterion] = Nil
 ) {
 
   /** The action's availability (Hidden for an action `RoundActions` does not know). */
@@ -93,6 +99,31 @@ final case class RoundJurorsPage(
 
   /** A preview with its confirm form is on the page (preview-confirm.js). */
   def previewing: Boolean = add.isDefined || reassign.isDefined || quorum.exists(_.to.isDefined)
+
+  /** The Rating section's Save: where `flow.RoundActions` offers what its form saves ([[RoundJurorsPage.ratingSaveShown]]). */
+  def ratingSave: Boolean = RoundJurorsPage.ratingSaveShown(round, actions)
+
+  /** The vote type and the highest rate: open where `RoundActions` offers `round-rating-save`; else its reason (with the
+    * rule's arguments, `RoundService.ratingChangeRefusal`, which gives the same key: RoundActionsParitySpec).
+    */
+  def ratingLock: SettingLock = action(RoundJurorsPage.RatingSave) match {
+    case Availability.Offered      => SettingLock.Editable
+    case Availability.Refused(key) => SettingLock.Locked(key, edit.ratingRefusal.value.filter(_.key == key).fold(Seq.empty[String])(_.args))
+    case Availability.Hidden       => edit.rates
+  }
+
+  /** The vote type alone: [[ratingLock]]; else held at Rating for a rated round that has criteria which can't be dropped
+    * now: with criteria turned off, as on the round form ([[RoundEditState.voteTypeHeld]]); or once they are started
+    * (running, or a vote: [[RoundEditState.startedCriteria]]), as a change to yes/no or comments only clears them and
+    * the save refuses that ([[RoundEditState.VoteTypeStartedKey]]). The highest rate still follows [[ratingLock]].
+    */
+  def voteTypeLock: SettingLock =
+    if (!ratingLock.editable) ratingLock
+    else if (RoundEditState.voteTypeHeld(round, criteriaEnabled = !edit.criteriaOff))
+      SettingLock.Locked(RoundEditState.VoteTypeCriteriaKey)
+    else if (round.isRated && criteria.nonEmpty && edit.startedCriteria.isDefined)
+      SettingLock.Locked(RoundEditState.VoteTypeStartedKey)
+    else ratingLock
 }
 
 object RoundJurorsPage {
@@ -107,6 +138,52 @@ object RoundJurorsPage {
   def textsDraft(actor: Long, round: Round, actions: Map[String, Availability]): Option[String] =
     Option.when(actions.get(TextsSave).contains(Availability.Offered))(
       RoundFormDraft.textsKey(actor, round.contestId, round.getId))
+
+  /** The Rating section's form (part 3 of the plan): its id in a `form_refused` line, and its anchor (one of
+    * [[SuccessAnchors]]).
+    */
+  val RatingFormId = "round_rating"
+  val RatingAnchor = "round-jurors-rating"
+
+  /** The vote type and the highest rate's action in `flow.RoundActions`; and the round form's save, whose answer is the
+    * file score rule's, the worst mark's and the criteria's (the round form saved them, with their own locks, wherever
+    * it offered its Save; given out, they are saved by the Rating section's Save instead).
+    */
+  val RatingSave = "round-rating-save"
+  val FormSave   = "round-form-save"
+
+  /** The Rating section shows its Save where `actions` offer what its form saves: the vote type and the highest rate,
+    * or, of a rated round (the only one with a file score rule, a worst mark and criteria), the round form's save of
+    * those.
+    */
+  def ratingSaveShown(round: Round, actions: Map[String, Availability]): Boolean =
+    actions.get(RatingSave).contains(Availability.Offered) ||
+      (round.isRated && actions.get(FormSave).contains(Availability.Offered))
+
+  /** What the Rating section's form posts, as the round form's and the jurors form's fields are named: the vote type and
+    * a rating's highest rate (None: neither posted), the file score rule, the worst mark and the criteria, each with
+    * the field saying the form had them; and the rating its page showed ([[RoundService.ratingSectionSignature]], the
+    * jurors form's `ratingSignature`), compared again under the round's lock (None: a client without it, not checked).
+    */
+  final case class RatingPosted(rates: Option[Int], averageRule: Option[String], worstMark: Boolean,
+      worstMarkShown: Boolean, criteria: Seq[String], criteriaShown: Boolean, ratingSignature: Option[String] = None)
+
+  val ratingForm: Form[RatingPosted] = Form(mapping(
+    "" -> of(RatingChoice.optional),
+    "averageRule" -> optional(text).verifying("error.invalid", _.forall(org.intracer.wmua.AverageRule.parse(_).isDefined)),
+    "worstMark" -> boolean,
+    "worstMarkShown" -> boolean,
+    "criteria" -> seq(text),
+    "criteriaShown" -> boolean,
+    "ratingSignature" -> optional(text(maxLength = 10000))
+  )(RatingPosted.apply)(RatingPosted.unapply))
+
+  /** The form filled with `round`'s rating as stored (`criteria`: its criteria as the section shows them), and its
+    * signature.
+    */
+  def ratingOf(round: Round, criteria: Seq[Long]): Form[RatingPosted] =
+    ratingForm.fill(RatingPosted(Some(round.rates.id), Some(round.averageRule.param), round.worstMark, worstMarkShown = true,
+      criteria.map(_.toString), criteriaShown = true, Some(RoundService.ratingSectionSignature(round, criteria))))
 
   /** Pause/Resume's action in `flow.RoundActions`. */
   val Pause = "round-juror-pause"
@@ -126,6 +203,8 @@ object RoundJurorsPage {
     case object Reassign extends Section("round-jurors-jurors")
     /** The jurors per file. */
     case object PerFile extends Section("round-jurors-per-file")
+    /** The rating (part 3): a refused save's reason. */
+    case object Rating extends Section("round-jurors-rating")
 
     /** The reassign's preview, which a juror's link opens. */
     val ReassignPreviewAnchor = "round-jurors-reassign"
@@ -164,7 +243,8 @@ object RoundJurorsPage {
   val SuccessAt = "success-at"
 
   /** The anchors a success message may be shown at: the jury's three changes' sections and the texts'. */
-  lazy val SuccessAnchors: Set[String] = Set(Section.Add.anchor, Section.Reassign.anchor, Section.PerFile.anchor, TextsAnchor)
+  lazy val SuccessAnchors: Set[String] =
+    Set(Section.Add.anchor, Section.Reassign.anchor, Section.PerFile.anchor, TextsAnchor, RatingAnchor)
 
   /** A success message (its text) shown at the section of `anchor`. */
   final case class Success(anchor: String, text: String)
@@ -243,9 +323,14 @@ object RoundJurorsPage {
     * the statistics' Pause/Resume ([[RoundController.roundStat]]).
     */
   def availability(sessionUser: User, round: Round, action: String): Availability =
-    viewerOf(sessionUser, round).fold[Availability](Availability.Hidden)(viewer =>
-      RoundActions.of(RoundPhases.read(round), viewer, RoundActionFacts.read(sessionUser, round))
-        .getOrElse(action, Availability.Hidden))
+    actionsOf(sessionUser, round).getOrElse(action, Availability.Hidden)
+
+  /** Every action of the round for `sessionUser` now ([[availability]]'s): none for anyone but the round's admins and
+    * root, whose facts are then not read.
+    */
+  def actionsOf(sessionUser: User, round: Round): Map[String, Availability] =
+    viewerOf(sessionUser, round).fold(Map.empty[String, Availability])(viewer =>
+      RoundActions.of(RoundPhases.read(round), viewer, RoundActionFacts.read(sessionUser, round)))
 
   /** Whether `flow.RoundActions` offers the round's `action` to `sessionUser` now ([[availability]]): what the texts'
     * save checks before it does it. False for anyone but the round's admins and root.
@@ -295,7 +380,10 @@ object RoundJurorsPage {
         reassign = choice.collect { case Choice.Reassign(juror, receivers) if !refused(Reassign) && reassignOf.isDefined =>
           rebalance.reassignPreview(round, juror, receivers) }.filter(_.from.isDefined),
         quorum = Option.when(offered(Quorum))(RoundQuorum.preview(round, choice.collect { case Choice.PerFile(n) => n })),
-        notice = notice
+        notice = notice,
+        rating = ratingOf(round, criteria.map(_.id)),
+        scoreRuleWarning = Option.when(round.isRated)(RoundController.ScoreRuleWarning.of(round.getId, rounds)).flatten,
+        criteriaCatalogue = if (round.isRated) db.scalikejdbc.CriterionJdbc.all() else Nil
       )
     }
   }

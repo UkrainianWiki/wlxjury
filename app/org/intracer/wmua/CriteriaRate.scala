@@ -59,13 +59,15 @@ object CriteriaRate extends SQLSyntaxSupport[CriteriaRate] {
     * reads the vote's round share-locked ([[db.scalikejdbc.Round.voteGate]], the airtight pause): written only while
     * the round is open to its jurors as committed now, and only for a vote of that round. Left: not written, the
     * round paused or closed. Lock order: `round` (shared) → `vote` → `round_criterion` (shared) → `criteria_rate`
-    * → `round_image_dirty`.
+    * → `round_image_dirty`. `shown`: the rates id the vote's page showed, always named (a request without it is
+    * refused before: the maintainer's decision of 2026-12-05), checked by the gate under its lock (not written if it
+    * differs: `VoteGate.RatingChanged`).
     */
-  def rateCriterionIfOpen(roundId: Long, voteId: Long, criterionId: Long, rate: Int)
-      : Either[db.scalikejdbc.Round.VoteGate, Option[Int]] =
+  def rateCriterionIfOpen(roundId: Long, voteId: Long, criterionId: Long, rate: Int,
+      shown: Int): Either[db.scalikejdbc.Round.VoteGate, Option[Int]] =
     // one owner per transaction, retried on a deadlock (db practices §5.1a): the pool's connections are READ COMMITTED
     db.scalikejdbc.WriteTx.write { implicit session =>
-      db.scalikejdbc.Round.voteGate(roundId) match {
+      db.scalikejdbc.Round.voteGate(roundId, shown) match {
         case db.scalikejdbc.Round.VoteGate.Open => Right(rateCriterionIn(voteId, criterionId, rate, Some(roundId)))
         case closed                             => Left(closed)
       }

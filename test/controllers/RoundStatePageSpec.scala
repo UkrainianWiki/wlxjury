@@ -249,7 +249,7 @@ class RoundStatePageSpec extends PlaySpecification with PlayTestDb {
     "keep the vote's 409 round_closed on a stopped round and for a stopped juror [S-06]" in {
       testDbApp { implicit app =>
         val f = fixture(c => Round(None, 2, Some("Stopped one"), contestId = c, active = false))
-        def vote(round: Round) = route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/$pageId/select/1")
+        def vote(round: Round) = route(app, FakeRequest(POST, s"/rate/round/${round.getId}/pageid/$pageId/select/1?rates=${round.rates.id}")
           .withSession(Secured.UserName -> f.juror.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")
           .withCSRFToken).get
         val stopped = vote(f.round)
@@ -278,7 +278,7 @@ class RoundStatePageSpec extends PlaySpecification with PlayTestDb {
         val gallery = get(app, galleryUrl(f.round, f.juror), f.juror)
         status(gallery) === OK
         contentAsString(gallery) must contain("data-reason=\"juror_stopped\"")
-        val vote = route(app, FakeRequest(POST, s"/rate/round/${f.round.getId}/pageid/$pageId/select/1")
+        val vote = route(app, FakeRequest(POST, s"/rate/round/${f.round.getId}/pageid/$pageId/select/1?rates=${f.round.rates.id}")
           .withSession(Secured.UserName -> f.juror.email).withHeaders("X-Requested-With" -> "XMLHttpRequest")
           .withCSRFToken).get
         status(vote) === CONFLICT

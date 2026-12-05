@@ -21,8 +21,8 @@ import scala.jdk.CollectionConverters._
   *  - before its files are found, and for a creation that failed, was cancelled or did not finish: its state and
   *    next step, as before, no section; held in review and ready: setup step 3's form; given out (open, stopped,
   *    held by a job, frozen): six sections, each under its own heading: the jurors (the statistics' table with its
-  *    actions row), the jurors per file, the files for each juror, the rating (read only), the directions and
-  *    coordinator note, the deadline;
+  *    actions row), the jurors per file, the files for each juror, the rating (its own form, part 3), the directions
+  *    and coordinator note, the deadline;
   *  - the texts' Save (`POST …/jurors/texts`) and Pause/Resume are shown where `flow.RoundActions` offers them; a
   *    refused one says why in its place;
   *  - the texts' save stores what was typed, in the round's change log, back on the page with a message; a refused
@@ -37,7 +37,10 @@ import scala.jdk.CollectionConverters._
   *    the jurors per file (`?perFile=`) open their preview in their section, each where `flow.RoundActions` offers it
   *    and its reason where it refuses; the confirm lands back on the page with the shares' sentence; a confirm out of
   *    date, refused or malformed shows the section again with its reason, changing nothing; the old addresses redirect
-  *    here with the choice.
+  *    here with the choice;
+  *  - the rating (part 3, task 8): its form and Save where `flow.RoundActions` offers what it saves, each field by its
+  *    own rule; a save lands at the section with its message; a vote cast since the page refuses a new rating; refused,
+  *    unchanged, to the accounts the texts' save refuses, without the CSRF token, and never switching the contest.
   */
 class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -202,14 +205,17 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "show the rating read only, with the lock's reason and the round form's field where it can change" in {
+    "show a yes/no round's rating read only, with the rule's reason, once a vote is cast: nothing in it can be saved" in {
       testDbApp { app =>
         val c = phaseContest()
         val round = roundIn(c, Phase.Open)
+        val row = VoteJdbc.byRound(round.getId).head
+        VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
         val rating = page(app, c.admin, round).getElementById("round-jurors-rating")
         (rating.select("form, select, input").size === 0) and
           (rating.select("[data-field=rates]").size must be_>=(1)) and
-          (rating.select("#round-jurors-rates-note").text must contain("can’t change once the round is distributed"))
+          (rating.select("#round-jurors-rates-note").text must contain("can’t change once a vote is cast")) and
+          (rating.select("a[href*=/admin/rounds/edit]").size === 0)
       }
     }
 
@@ -974,6 +980,298 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (status(get(app, Some(c.organizer), path(redirectLocation(organizer)))) === FORBIDDEN) and
           (status(get(app, Some(c.organizer), paths.head)) === FORBIDDEN) and
           (signedOut.map(s => redirectLocation(s).exists(_.startsWith("/auth"))) === Seq(true, true, true))
+      }
+    }
+  }
+
+  private def ratingPath(r: Round) = s"/admin/rounds/${r.getId}/jurors/rating"
+
+  /** A POST of the Rating section's fields `body`. */
+  private def postRating(app: Application, user: Option[User], r: Round, body: Seq[(String, String)],
+      current: Option[Long] = None): Future[Result] =
+    route(app, signed(FakeRequest(POST, ratingPath(r)).withFormUrlEncodedBody(body: _*), user, current).withCSRFToken).get
+
+  private def rated(r: Round, rates: Int = 5): Round = {
+    DB.localTx(implicit s => Round.updateRates(r.getId, Round.ratesById(rates)))
+    roundDao.findById(r.getId).get
+  }
+
+  private def ratingEntries(c: PhaseContest, r: Round): Seq[ContestChange] =
+    entries(c, r).filter(e => (e.detail \ "path").asOpt[String].contains(RoundChanges.Path.Rating))
+
+  "Jurors and voting's Rating" should {
+
+    "show its form and Save exactly where RoundActions offers what it saves, the vote type open where it offers the rating, for admins and root in each phase" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val seen = for {
+          phase   <- (Phase.givenOut ++ Phase.held).toSeq.sortBy(_.id)
+          ratedRound <- Seq(false, true)
+          round    = { val r = roundIn(c, phase); if (ratedRound) rated(r) else r }
+          viewer  <- Seq(c.admin, c.root, c.adminJuror)
+        } yield {
+          val session = sessionOf(viewer, c.id)
+          val stored = roundDao.findById(round.getId).get
+          val actions = flow.RoundActions.of(RoundPhases.read(stored), RoundViewers.of(session, stored).get,
+            RoundActionFacts.read(session, stored))
+          val rating = actions("round-rating-save") == flow.Availability.Offered
+          val save = rating || (ratedRound && actions("round-form-save") == flow.Availability.Offered)
+          val d = page(app, viewer, round)
+          val form = liveForms(d, ratingPath(round)).nonEmpty
+          val typeOpen = d.select("#round-rating-save select#voteType:not([disabled])").size == 1
+          val score = d.select("#round-rating-save select#averageRule").size == 1
+          (phase.id, ratedRound, viewer.email, form, typeOpen, score) -> ((phase.id, ratedRound, viewer.email, save, rating, save && ratedRound))
+        }
+        (seen.map(_._1) === seen.map(_._2)) and
+          // not by seeing nothing: offered somewhere, and the Save without the vote type somewhere
+          (seen.exists(s => s._1._4 && s._1._5) must beTrue) and (seen.exists(s => s._1._4 && !s._1._5) must beTrue)
+      }
+    }
+
+    "save a new vote type of an open round with rows of rate 0 only: at the section with the message and the reload sentence, still open, in the change log" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val d = page(app, c.admin, round)
+        val result = confirm(app, c.admin, d, "round-rating-save", "voteType" -> "rated", "maxRate" -> "7")
+        val code = status(result)
+        val back = doc(get(app, Some(c.admin), jurorsPath(round), flash = flash(result).data.toSeq))
+        val after = roundDao.findById(round.getId).get
+        val entry = ratingEntries(c, round)
+        (d.getElementById("round-rating-save").attr("aria-labelledby") === "round-jurors-rating-title") and
+          (code === SEE_OTHER) and (redirectLocation(result) must beSome(s"${jurorsPath(round)}#round-jurors-rating")) and
+          (after.rates.id === 7) and (after.active must beTrue) and (RoundPhases.read(after) === Phase.Open) and
+          (entry.map(_.actorId) === Seq(c.admin.getId)) and
+          ((entry.head.detail \ "changed" \ "rates" \ "to").as[String] === Round.ratesById(7).name) and
+          (back.select("#round-jurors-rating #flash-success").text must endWith(
+            "is saved. Jurors who haven't voted in the round yet will see a notice of the change on its gallery, and a page " +
+              "left open will ask them to reload it when they vote.")) and
+          (back.select("#flash-success").size === 1) and
+          (back.select("#round-rating-save select#voteType option[selected]").attr("value") === "rated")
+      }
+    }
+
+    "save only the file score of a rated round with a cast vote, without the reload sentence" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = rated(roundIn(c, Phase.Open))
+        val row = VoteJdbc.byRound(round.getId).head
+        VoteJdbc.rate(row.pageId, row.juryId, round.getId, 3)
+        val d = page(app, c.admin, round)
+        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        // the read-only box posts its value, as a browser sends it
+        val result = confirm(app, c.admin, d, "round-rating-save", "maxRate" -> "5", "averageRule" -> other.param)
+        (d.select("#round-rating-save select#voteType[disabled]").size === 1) and
+          (d.select("#voteType_help").text must contain("can’t change once a vote is cast")) and
+          (status(result) === SEE_OTHER) and (flash(result).get("success") must beSome(endWith("is saved."))) and
+          (roundDao.findById(round.getId).get.averageRule === other) and (roundDao.findById(round.getId).get.rates.id === 5)
+      }
+    }
+
+    "refuse a new rating once a vote is cast between the page and the save: the page again with the reason in focus, nothing changed" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val d = page(app, c.admin, round)
+        val row = VoteJdbc.byRound(round.getId).head
+        VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
+        val result = confirm(app, c.admin, d, "round-rating-save", "voteType" -> "rated", "maxRate" -> "5")
+        val refused = doc(result)
+        (status(result) === CONFLICT) and
+          (refused.select("#round-jurors-rating #round-rating-notice[autofocus][tabindex=-1]").text ===
+            "The vote type and the highest rate can’t change once a vote is cast in the round. To use another rating, set up a new round. Nothing was saved.") and
+          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and (ratingEntries(c, round) must beEmpty)
+      }
+    }
+
+    // the section's form names the rating it showed (RoundService.ratingSignature: the vote type and highest rate, the
+    // file score rule, the worst mark, the criteria), compared under the round's lock: a stale section reverts nothing
+    val ratingChangedText = "Nothing was saved: the rating or another setting of this section was changed since the page was " +
+      "opened. The section shows the settings as they are now: check them and save again."
+
+    "refuse a stale section after another admin changed the highest rate: the section again with the stored values and the reason, nothing changed; its Save then saves" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = rated(roundIn(c, Phase.Open))
+        val stale = page(app, c.admin, round)
+        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        // a second admin changes 1-5 to 1-10 before the first vote
+        status(confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "10",
+          "averageRule" -> round.averageRule.param)) must_=== SEE_OTHER
+        // the older tab saves only the file score: its form still posts 5
+        val result = confirm(app, c.admin, stale, "round-rating-save", "voteType" -> "rated", "maxRate" -> "5",
+          "averageRule" -> other.param)
+        val refused = doc(result)
+        val after = roundDao.findById(round.getId).get
+        val again = confirm(app, c.admin, refused, "round-rating-save", "voteType" -> "rated", "maxRate" -> "10",
+          "averageRule" -> other.param)
+        (status(result) === CONFLICT) and
+          (refused.select("#round-jurors-rating #round-rating-notice[autofocus][tabindex=-1]").text === ratingChangedText) and
+          (refused.getElementById("maxRate").attr("value") === "10") and
+          (after.rates.id === 10) and (after.averageRule === round.averageRule) and (ratingEntries(c, round).size === 1) and
+          (status(again) === SEE_OTHER) and (roundDao.findById(round.getId).get.averageRule === other) and
+          (roundDao.findById(round.getId).get.rates.id === 10)
+      }
+    }
+
+    "refuse a stale section after another admin changed only the file score, keeping that rule and the rating" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = rated(roundIn(c, Phase.Open))
+        val stale = page(app, c.admin, round)
+        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        status(confirm(app, c.root, page(app, c.root, round), "round-rating-save", "voteType" -> "rated", "maxRate" -> "5",
+          "averageRule" -> other.param)) must_=== SEE_OTHER
+        // the older tab changes the highest rate, posting the rule it showed
+        val result = confirm(app, c.admin, stale, "round-rating-save", "voteType" -> "rated", "maxRate" -> "7",
+          "averageRule" -> round.averageRule.param)
+        val after = roundDao.findById(round.getId).get
+        (status(result) === CONFLICT) and (doc(result).select("#round-rating-notice").text === ratingChangedText) and
+          (after.averageRule === other) and (after.rates.id === 5) and (ratingEntries(c, round).size === 1)
+      }
+    }
+
+    "refuse a duplicate criterion with the reason at the section, showing what was posted, nothing changed" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = rated(roundIn(c, Phase.Stopped))
+        val a = CriterionJdbc.all().head.id
+        val other = org.intracer.wmua.AverageRule.all.find(_ != round.averageRule).get
+        val result = confirm(app, c.admin, page(app, c.admin, round), "round-rating-save", "voteType" -> "rated",
+          "maxRate" -> "7", "averageRule" -> other.param, "criteria[0]" -> a.toString, "criteria[1]" -> a.toString)
+        val d = doc(result)
+        val after = roundDao.findById(round.getId).get
+        (status(result) === CONFLICT) and (d.select("#round-rating-notice").text === "Choose each criterion once.") and
+          // the admin's picks kept
+          (d.getElementById("maxRate").attr("value") === "7") and
+          (d.select("#round-rating-save select#averageRule option[selected]").attr("value") === other.param) and
+          (d.select("#round-rating-save select[name=criteria[1]] option[selected]").attr("value") === a.toString) and
+          (after.rates.id === 5) and (after.averageRule === round.averageRule) and (RoundCriterion.idsOf(round.getId) must beEmpty)
+      }
+    }
+
+    "refuse a save the rule refuses under the lock (dropping a running round's criteria): the section with the reason, nothing changed" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = rated(roundIn(c, Phase.Open), 10)
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        DB.localTx(implicit s => RoundCriterion.insert(round.getId, Seq(a, b)))
+        val result = postRating(app, Some(c.admin), round, Seq("voteType" -> "binary"))
+        (status(result) === CONFLICT) and
+          (doc(result).select("#round-rating-notice").text === "The round's criteria can't be changed while it is running or once it has votes.") and
+          (roundDao.findById(round.getId).get.rates.id === 10) and (RoundCriterion.idsOf(round.getId) === Seq(a, b))
+      }
+    }
+
+    "refuse a highest rate out of range: the page again, 400, the error at its field, nothing changed" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Stopped)
+        val result = postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "21"))
+        val d = doc(result)
+        (status(result) === BAD_REQUEST) and
+          (d.select("#round-rating-errors a[href=#maxRate_field]").size === 1) and
+          (d.getElementById("maxRate").attr("value") === "21") and
+          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id)
+      }
+    }
+
+    "show an admin who judges the open round the reason in place of the vote type, and keep a rated round's file score theirs" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val binary = roundIn(c, Phase.Open)
+        val ratedRound = rated(roundIn(c, Phase.Open))
+        val own = "You are a juror of this round while it is open, so you see only your own votes in it: another admin, or root, changes its vote type and highest rate."
+        val b = page(app, c.adminJuror, binary)
+        val r = page(app, c.adminJuror, ratedRound)
+        val refused = postRating(app, Some(c.adminJuror), binary, Seq("voteType" -> "rated", "maxRate" -> "5"))
+        val other = org.intracer.wmua.AverageRule.all.find(_ != ratedRound.averageRule).get
+        val score = postRating(app, Some(c.adminJuror), ratedRound, Seq("voteType" -> "rated", "maxRate" -> "5", "averageRule" -> other.param))
+        (liveForms(b, ratingPath(binary)) must beEmpty) and (b.select("#round-jurors-rates-note").text === own) and
+          (r.select("#round-rating-save select#voteType[disabled]").size === 1) and (r.select("#voteType_help").text === own) and
+          (status(refused) === CONFLICT) and (roundDao.findById(binary.getId).get.rates.id === Round.binaryRound.id) and
+          (status(score) === SEE_OTHER) and (roundDao.findById(ratedRound.getId).get.averageRule === other)
+      }
+    }
+
+    "hold the vote type at Rating for an open rated round with criteria, saying why; leave it open for a stopped one, whose criteria can still be dropped" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        def withCriteria(phase: Phase) = {
+          val r = rated(roundIn(c, phase), 10)
+          DB.localTx(implicit s => RoundCriterion.insert(r.getId, Seq(a, b)))
+          roundDao.findById(r.getId).get
+        }
+        val open = page(app, c.admin, withCriteria(Phase.Open))
+        val stopped = page(app, c.admin, withCriteria(Phase.Stopped))
+        (open.select("#round-rating-save select#voteType[disabled] option[selected]").attr("value") === "rated") and
+          (open.select("#round-rating-save input[type=hidden][name=voteType]").attr("value") === "rated") and
+          (open.select("#voteType_help").text ===
+            "The vote type stays Rating: the round’s criteria can’t be dropped while it is running or once it has votes. The highest rate can still change.") and
+          // the highest rate still open
+          (open.select("#round-rating-save input#maxRate:not([readonly])").size === 1) and
+          (stopped.select("#round-rating-save select#voteType:not([disabled])").size === 1) and
+          (stopped.select("#voteType_help").text must not(contain("stays Rating"))) and
+          // the section's rating follows its vote type in the browser (round-form.js) where the section has its Save
+          (open.select("script[src*=round-form.js]").size === 1)
+      }
+    }
+
+    "refuse the save, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out; 404 for an unknown round" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val (otherAdmin, inactive) = outsiders()
+        UserContestJdbc.createMembership(inactive.getId, c.id, User.NO_ROLE)
+        val round = roundIn(c, Phase.Open)
+        val body = Seq("voteType" -> "rated", "maxRate" -> "5")
+        val codes = Seq(otherAdmin, c.organizer, c.jurors.head, inactive).map(u => status(postRating(app, Some(u), round, body)))
+        val signedOut = postRating(app, None, round, body)
+        val unknown = postRating(app, Some(c.admin), round.copy(id = Some(round.getId + 1000)), body)
+        (codes === Seq(FORBIDDEN, FORBIDDEN, FORBIDDEN, FORBIDDEN)) and (status(signedOut) === SEE_OTHER) and
+          (redirectLocation(signedOut) must beSome(startWith("/auth"))) and (status(unknown) === NOT_FOUND) and
+          (roundDao.findById(round.getId).get.rates.id === Round.binaryRound.id) and (ratingEntries(c, round) must beEmpty)
+      }
+    }
+
+    "refuse the save of a round not given out: the page's refusal, nothing saved" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val ready = roundIn(c, Phase.Ready)
+        val result = postRating(app, Some(c.admin), ready, Seq("voteType" -> "rated", "maxRate" -> "5"))
+        val back = doc(get(app, Some(c.admin), jurorsPath(ready), flash = flash(result).data.toSeq))
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(jurorsPath(ready))) and
+          (text(back, "flash-error") must contain("Its rating is saved with Distribute")) and
+          (roundDao.findById(ready.getId).get.rates.id === Round.binaryRound.id)
+      }
+    }
+
+    "need the CSRF token for the save" in {
+      withCsrfApp { app =>
+        val c = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val csrf = token(app)
+        def send(extra: (String, String)*) = route(app, FakeRequest(POST, ratingPath(round))
+          .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+          .withSession(Secured.UserName -> c.admin.email, "csrfToken" -> csrf)
+          .withFormUrlEncodedBody((Seq("voteType" -> "rated", "maxRate" -> "5") ++ extra): _*)).get
+        val missing = status(send())
+        val forged = status(send("csrfToken" -> "forged"))
+        val unchanged = roundDao.findById(round.getId).get.rates.id
+        (missing === FORBIDDEN) and (forged === FORBIDDEN) and (unchanged === Round.binaryRound.id) and
+          (status(send("csrfToken" -> csrf)) === SEE_OTHER) and (roundDao.findById(round.getId).get.rates.id === 5)
+      }
+    }
+
+    "never switch the session's contest on the save" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val other = phaseContest("WLE", "Nepal")
+        UserContestJdbc.createMembership(c.admin.getId, other.id, User.JURY_ROLE)
+        val round = roundIn(c, Phase.Open)
+        val posted = postRating(app, Some(c.admin), round, Seq("voteType" -> "rated", "maxRate" -> "5"), current = Some(other.id))
+        (status(posted) === SEE_OTHER) and (session(posted).get(Secured.CurrentContestId) must not(beSome(c.id.toString))) and
+          (roundDao.findById(round.getId).get.rates.id === 5)
       }
     }
   }

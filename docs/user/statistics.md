@@ -206,8 +206,10 @@ entries in its change log):
   defaults (the rating type always);
 - **Round 3 changed by** a name: a save of the round form, a start or stop on the rounds list
   (also one pressed while the tool was updating the round's files, applied once that was done),
-  or a setup cancelled with **Cancel** and started again with **Find the matching files again**
-  (the entry shows the state). Older entries of the round's jurors form read this way too;
+  a **Save** of the directions, coordinator note and deadline or of the **Rating** section on its
+  [Jurors and voting](round-jurors.md#a-jurors-and-voting) page, or a setup cancelled with
+  **Cancel** and started again with **Find the matching files again** (the entry shows the
+  state). Older entries of the round's jurors form read this way too;
 - **Round 3: distribution to its jurors started by** a name: **Distribute** on the round's jurors
   form, also when no setting changed. The entry is added when Distribute is pressed; how the
   distribution ended is a later entry (below). The entry shows **Jurors**,

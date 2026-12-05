@@ -101,8 +101,11 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         val round = setUp()
         val r = round.getId
         val staff = "staff@example.com"
-        status(page(app, staff, s"/rate/round/$r/pageid/1/select/1", POST)) === FORBIDDEN
-        status(page(app, staff, s"/large/round/$r/pageid/1/select/1", POST)) === FORBIDDEN
+        // naming the page's rating, the round's, as every vote does
+        status(page(app, staff, s"/rate/round/$r/pageid/1/select/1?rates=${round.rates.id}", POST)) === FORBIDDEN
+        status(route(app, FakeRequest(POST, s"/large/round/$r/pageid/1/select/1")
+          .withSession(Secured.UserName -> staff, Secured.CurrentContestId -> contestId.toString)
+          .withFormUrlEncodedBody(LargeViewController.RatesField -> round.rates.id.toString).withCSRFToken).get) === FORBIDDEN
         status(page(app, staff, s"/regions/round/$r/user/0/region/all")) === FORBIDDEN
         VoteJdbc.byRound(r).map(_.rate).toSet === Set(0)
       }

@@ -5,7 +5,7 @@ import modules.RequestTiming
 import org.intracer.wmua._
 import play.api.Configuration
 import play.api.i18n.I18nSupport
-import play.api.mvc.{ControllerComponents, EssentialAction, Request, Result}
+import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
 import services.GalleryService
 import services.regions.RegionScheme
 
@@ -74,14 +74,31 @@ class LargeViewController @Inject() (
     maybeRound.filter(_.openToJurors).filterNot(_ => RoundUser.isStopped(roundId, user.getId)).fold(
       Redirect(maybeRound.fold(routes.GalleryController.list(user.getId, 1, region, roundId).url)(round =>
         RoundList.of(round, user, user.getId, region, GalleryView.of(request)).pageUrl(1)))
-    ) {
+    ) { round =>
+      // the rating the page showed (its vote form's field, large/main_large): None without the field, Some(None) for a
+      // value that is no rating
+      LargeViewController.pageRates(request).map(_.toOption.filter(Round.ratesById.contains)) match {
+      // no field: a page opened before the pages sent the rating, always refused, nothing stored (the maintainer's
+      // decision of 2026-12-05: no read of the round's change log on the vote path). The same file again, rendered by
+      // this build (its form has the field, its controls the round's rating now), saying that the page was out of
+      // date, not that the rating changed, which it may not have; before its rate is judged by the round's rating
+      case None =>
+        LargeViewController.outdated(RoundList.of(round, user, user.getId, region, GalleryView.of(request)), pageId)
+      // a value that is no rating, a bad request
+      case Some(None) =>
+        BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
+      // another rating than the round's now (its vote type or highest rate changed since the page): the same file
+      // again, with the new rating's controls, saying so; refused at once, before its rate is judged by the new rating.
+      // The check that counts is the gate's, under the round's lock (below)
+      case Some(Some(id)) if id != round.rates.id =>
+        LargeViewController.ratingChanged(RoundList.of(round, user, user.getId, region, GalleryView.of(request)), pageId)
       // a rate the round doesn't take (the stars and keys give none), or a vote the round
       // doesn't take: a criteria round's votes are per criterion (a vote of the file's own
       // rate would overwrite the sum of its criteria), another round's are of the file: a page
       // saying so
-      case round if !round.acceptsRate(select) || criteria.isDefined != round.hasCriteria =>
+      case Some(Some(_)) if !round.acceptsRate(select) || criteria.isDefined != round.hasCriteria =>
         BadRequest(views.html.errorPage(Some(user), "error.title", "vote.error.invalid.rate"))
-      case round =>
+      case Some(Some(shown)) =>
         val list = RoundList.of(round, user, user.getId, region, GalleryView.of(request))
         // the file's place, and where the vote goes on to, before the vote changes the list
         val hood = list.around(pageId)
@@ -94,13 +111,13 @@ class LargeViewController @Inject() (
         // closed since the check above is Left, nothing written
         val gated: Either[Round.VoteGate, Option[Int]] = criteria match {
           case None =>
-            VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = round.getId, rate = select)
+            VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = round.getId, rate = select, shown = shown)
               .map(n => Option.when(n > 0)(0))
           case Some(criterion) =>
             VoteJdbc
               .findBy(pageId, user.getId, round.getId)
               .fold[Either[Round.VoteGate, Option[Int]]](Right(None))(vote =>
-                CriteriaRate.rateCriterionIfOpen(round.getId, vote.getId, criterion, select))
+                CriteriaRate.rateCriterionIfOpen(round.getId, vote.getId, criterion, rate = select, shown = shown))
         }
         val voted = gated.toOption.flatten
 
@@ -108,6 +125,8 @@ class LargeViewController @Inject() (
         // or the juror stopped on the round since the check above: the list's first page, whose page says so (as a
         // closed round above)
         if (gated == Left(Round.VoteGate.Busy)) Redirect(list.largeUrl(pageId)).flashing(LargeViewController.VoteBusy -> "1")
+        // the round's rating changed since the page, read under the round's lock: as the check above
+        else if (gated == Left(Round.VoteGate.RatingChanged)) LargeViewController.ratingChanged(list, pageId)
         else if (gated.isLeft || (voted.isEmpty && RoundUser.isStopped(roundId, user.getId))) Redirect(list.pageUrl(1))
         else if (voted.isEmpty) NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found"))
         else {
@@ -120,6 +139,7 @@ class LargeViewController @Inject() (
           val moved = hood.filter(_ => !stays).flatMap(h => list.voteMoved(pageId, h.position, select))
           Redirect(next.fold(list.pageUrl(1))(file => list.largeUrl(file.pageId))).flashing(moved.map(_.flash).toSeq: _*)
         }
+      }
     }
   }
 
@@ -287,6 +307,41 @@ object LargeViewController {
     * the flash of the same file's large view, saying so ([[views.html.large.voteMoved]]), so that the juror votes again.
     */
   val VoteBusy = "voteBusy"
+
+  /** A vote not saved because the round's rating is no longer the one its page showed
+    * ([[db.scalikejdbc.Round.VoteGate.RatingChanged]]): the flash of the same file's large view, saying what the
+    * rating is now ([[views.html.large.voteMoved]]), so that the juror votes again on the new controls.
+    */
+  val VoteRatingChanged = "voteRatingChanged"
+
+  /** A vote not saved because its form named no rating (a page opened before the pages sent it, the maintainer's
+    * decision of 2026-12-05): the flash of the same file's large view, rendered by this build, saying that the page was
+    * out of date ([[views.html.large.voteMoved]]), so that the juror votes again. It never says that the rating changed,
+    * which it may not have.
+    */
+  val VoteOutdated = "voteOutdated"
+
+  /** A vote refused for the round's new rating: the same file's large view in the list, saying so. */
+  private def ratingChanged(list: RoundList, pageId: Long): Result =
+    play.api.mvc.Results.Redirect(list.largeUrl(pageId)).flashing(VoteRatingChanged -> "1")
+
+  /** A vote refused for a form that named no rating: the same file's large view in the list, saying the page was out
+    * of date ([[VoteOutdated]]).
+    */
+  private def outdated(list: RoundList, pageId: Long): Result =
+    play.api.mvc.Results.Redirect(list.largeUrl(pageId)).flashing(VoteOutdated -> "1")
+
+  /** The vote form's field naming the rating its page showed: the round's rates id, compared under the vote's gate
+    * ([[db.scalikejdbc.Round.voteGate]]).
+    */
+  val RatesField = "rates"
+
+  /** The rates id the vote's page posted (large/main_large's vote form): None without the field (a page from before
+    * it, refused: [[VoteOutdated]]); Left for a value that is not a number.
+    */
+  def pageRates(request: Request[AnyContent]): Option[Either[String, Int]] =
+    request.body.asFormUrlEncoded.flatMap(_.get(RatesField)).flatMap(_.headOption)
+      .map(v => v.trim.toIntOption.toRight(v))
 
   /** Whether the large view names the round a comment from another round of the contest was
     * written in (its badge): only to those who see the round's organiser info (admins,

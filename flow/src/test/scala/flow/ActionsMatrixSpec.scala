@@ -28,6 +28,7 @@ class ActionsMatrixSpec extends Specification {
       RoundActions.all.filterNot(buttons(models.AsBuilt.model)) must beEmpty
     }
     "show every action's button wherever it would be done" in {
+      // the rating's too since part 3 of docs/plans/2026-12-04-jurors-and-voting.md (task 8): the Rating section's Save
       ofButtons(models.AsBuilt.model).filter(_.rule == "O2") must beEmpty
     }
   }

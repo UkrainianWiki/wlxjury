@@ -17,10 +17,22 @@
   'use strict';
 
   /** The vote URL of the tile's file (`item`: unitegallery's, with data-roundId, data-pageId),
-    * of its criterion if it has one (`item.criterion`: a round of one criterion's by-rate list). */
+    * of its criterion if it has one (`item.criterion`: a round of one criterion's by-rate list),
+    * naming the rating the page shows (`rates`, pageRates), which the server compares with the
+    * round's: a vote from a page of an old rating is refused (round_rating_changed). */
   function voteUrl(item, rate) {
+    var query = [];
+    if (item.criterion) query.push('criteria=' + encodeURIComponent(item.criterion));
+    var rates = pageRates();
+    if (rates) query.push('rates=' + encodeURIComponent(rates));
     return '/rate/round/' + item.roundId + '/pageid/' + item.pageId + '/select/' + rate +
-      (item.criterion ? '?criteria=' + encodeURIComponent(item.criterion) : '');
+      (query.length ? '?' + query.join('&') : '');
+  }
+
+  /** The rating the page shows: the round's rates id (voteTexts' data-vote-rates); none on a page without it. */
+  function pageRates() {
+    var holder = document.querySelector('[data-vote-rates]');
+    return holder ? holder.getAttribute('data-vote-rates') : '';
   }
 
   /** The session's CSRF token, which the gallery page renders (data-csrf-token). */

@@ -1,4 +1,6 @@
-// The round form (editRound.scala.html), once the page is parsed:
+// The round form (editRound.scala.html), and the rating of the jurors form and of "Jurors and voting"'s Rating section
+// (round/jurorsForm.scala.html, round/jurors/rating.scala.html: the parts below that find their elements there), once
+// the page is parsed:
 // - its multiple selects (previous rounds, rounds to leave out, regions, jurors) as Tom Select dropdowns
 //   (multi-select.js), a locked one left as rendered (its selected options as text);
 // - the previous rounds' filters: shown with a previous round chosen, a binary round's

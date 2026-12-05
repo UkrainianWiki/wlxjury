@@ -24,7 +24,6 @@
 @reapply = @{ edit.reapply }
 @unratedRound = @{ edit.unratedRound }
 @waiting = @{ state.waiting }
-@lockedCriteria = @{ edit.lockedCriteria }
 @nextStep = @{ state.nextStep }
 @* being set up (RoundEditState.settingUp; docs/plans/2026-12-02-setup-wizard-steps.md D1): a new round, one held in review
    or one a re-apply takes. Its form is step 1, "Which files": the name, the track, the source, the filters, the upload
@@ -63,12 +62,6 @@
 @implicitLayout = @{ bs.Layout.horizontal("col-md-4", "col-md-8") }
 @import helper._
 
-@* the criteria's errors (RoundFormErrors.placed moves them to `criteria`): in their section *@
-@criteriaErrors = {
-    @for((error, i) <- editRoundForm("criteria").errors.zipWithIndex) {
-        <div class="text-danger small mb-2" id="criteria_error_@i">@Messages(error.messages, error.args: _*)</div>
-    }
-}
 
 @* the round form's scripts (round-form.js), and their texts as JSON, which no script parses
    as code *@
@@ -114,9 +107,6 @@
    automatic name isn't typed again as a label (a second track of the same name) *@
 @inheritsTrack = @{ editRoundForm("id").value.flatMap(_.toLongOption).flatMap(id => rounds.find(_.id.contains(id)))
     .exists(_.previousIds.exists(p => rounds.exists(_.id.contains(p)))) }
-@* the criteria catalogue, a reference page of its own, opens in a new tab (round flow plan D2: the round's own pages
-   in the same tab, the form's draft keeping its unsaved changes) *@
-@newTabHint = {<i class="bi bi-box-arrow-up-right ms-1" aria-hidden="true"></i><span class="visually-hidden"> (@Messages("link.new.tab"))</span>}
 
 @* the track field, "Main" shown as the page names the Main track (saved back as "Main") *@
 @trackField = @{
@@ -388,6 +378,19 @@
                             @if(newRound) {
                             <input type="hidden" name="averageRule" value="@editRoundForm("averageRule").value.getOrElse(org.intracer.wmua.AverageRule.Default.param)" />
                             }
+                        } else if (givenOut) {
+                            @* given out: its rating (vote type, highest rate, file score, worst mark, criteria) on "Jurors and
+                               voting", its Rating section linked here in their place (part 3 of the plan); its save leaves
+                               them as stored (RoundController.withoutGivenOutRating) *@
+                            @for(rid <- editRoundForm("id").value.flatMap(_.toLongOption)) {
+                            <div class="row mb-3">
+                                <div class="@implicitLayout.horizontal.fold("")(_.offsetFieldCol)">
+                                    @defining(Messages("round.form.rating.elsewhere", "{0}").split("\\{0\\}", 2)) { parts =>
+                                    <p class="form-text mb-0" id="round-form-rating">@parts.head<a id="round-form-rating-link" href="@{roundsFilter.addTo(routes.RoundReviewController.jurors(rid).url) + "#" + controllers.RoundJurorsPage.RatingAnchor}">@Messages("round.tab.jurors")</a>@parts.lift(1)</p>
+                                    }
+                                </div>
+                            </div>
+                            }
                         } else {
                         @* locked unless the round is being set up (#184), with its reason (RoundEditState.rates) *@
                         @* the box's prefill: 5, or the largest highest rate of the chosen previous rounds that are ratings *@
@@ -441,7 +444,7 @@
                             <input type="hidden" name="worstMarkShown" value="true" />
                             <input type="hidden" name="worstMark" value="@editRoundForm("worstMark").value.getOrElse("false")" />
                             }
-                        } else {
+                        } else if (!givenOut) {
                         @* a rated round's worst mark (rate -1, V92): off by default, editable on an existing
                            round; the hidden field says the form had the checkbox (an unchecked box sends
                            nothing). Hidden and not sent for a yes/no or comments-only rating of a new round
@@ -467,62 +470,7 @@
                            round takes its (RoundController.editRound) *@
                         <input type="hidden" name="halfStar" value="@editRoundForm("halfStar").value.getOrElse("false")" />
                         @if(!unratedRound && !edit.criteriaHidden) {
-                        @lockedCriteria match {
-                        case Some(stored) => {
-                        @* started (running or voted): read only, no selects and no `criteriaShown`, so a
-                           save keeps them *@
-                        <div id="round-criteria">
-                        @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria", open = true, helpTopic = Some("criteria")) {
-                            <p class="form-text wlx-locked-reason" id="round-criteria-locked"><i class="bi bi-lock-fill" aria-hidden="true"></i> @edit.criteria.text</p>
-                            @criteriaErrors
-                            @if(stored.isEmpty) {
-                            <p class="form-text" id="round-criteria-none">@Messages("criteria.locked.none")</p>
-                            } else {
-                            <ol id="round-criteria-list" class="mb-0">
-                                @for(id <- stored) {<li>@criteria.find(_.id == id).fold(s"#$id")(_.name)</li>}
-                            </ol>
-                            }
-                        }
-                        </div>
-                        }
-                        case None => {
-                        <input type="hidden" name="criteriaShown" value="true" />
-                        @defining(editRoundForm("criteria").indexes.flatMap(i => editRoundForm(s"criteria[$i]").value).exists(_.nonEmpty)) { chosen =>
-                        @* one select per criterion: 10, or a legacy round's more (V83), kept as they are *@
-                        @defining((org.intracer.wmua.Criterion.MaxPerRound +: editRoundForm("criteria").indexes.map(_ + 1)).max) { selects =>
-                        @* hidden and not sent for a yes/no or comments-only rating of a new round (round-form.js) *@
-                        <div id="round-criteria">
-                        @snippets.collapsible("criteria", "headingCriteria", "collapseCriteria",
-                            open = chosen || openSection.contains("rating") || editRoundForm.errors.exists(e => org.intracer.wmua.Criterion.ErrorKeys(e.message)) ||
-                                controllers.RoundFormErrors.inCriteria(editRoundForm), helpTopic = Some("criteria")) {
-                            @criteriaErrors
-                            <p class="form-text">@Messages("criteria.help", org.intracer.wmua.Criterion.MinPerRound, org.intracer.wmua.Criterion.MaxPerRound)
-                                <a href="@routes.CriteriaController.list(contestId)" target="_blank" rel="noopener">@Messages("criteria.catalogue")@newTabHint</a></p>
-                            @* all the selects for a page without scripts; round-form.js shows only the chosen
-                               ones, each with a remove button labelled by data-remove-label ($X its position),
-                               and the add button's row (#criteria-add-row, hidden as rendered): "Add criteria"
-                               with none chosen, else "Add another criterion", up to the selects' number *@
-                            <div id="round-criteria-selects" data-remove-label="@Messages("criteria.form.remove", "$X")">
-                            @for(i <- 0 until selects) {
-                                @bs.select(editRoundForm(s"criteria[$i]"),
-                                    criteria.map(c => (c.id.toString, c.name)),
-                                    Symbol("_label") -> Messages("criteria.position", i + 1),
-                                    Symbol("_default") -> "")
-                            }
-                            </div>
-                            <div class="row mb-3" id="criteria-add-row" hidden>
-                                <div class="@implicitLayout.horizontal.fold("")(_.offsetFieldCol)">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" id="criteria-add"
-                                        data-text-first="@Messages("criteria.form.add")"
-                                        data-text-more="@Messages("criteria.form.add.another")">@Messages("criteria.form.add")</button>
-                                </div>
-                            </div>
-                        }
-                        </div>
-                        }
-                        }
-                        }
-                        }
+                        @round.edit.criteriaFields(editRoundForm, edit, criteria, contestId, open = openSection.contains("rating"))
                         }
 
                         }

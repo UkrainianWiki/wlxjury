@@ -21,9 +21,9 @@ the round is given out, it shows these sections, in this order:
   can change, a list of numbers with **Change…** (see [Changing the jurors per
   file](#a-jurors-per-file)).
 - **Files for each juror**: about how many files each active juror gets (below).
-- **Rating**: the vote type and highest rate, the file score, the worst mark and the criteria, read
-  only. A setting that can't change says why under its value. Where something can still change,
-  **Edit** opens the round form at it; the form's **Save** and **Cancel** come back here.
+- **Rating**: the vote type and highest rate, the file score, the worst mark and the criteria, in one
+  form with its own **Save** (see [The vote type and the highest rate](#a-rating-type)). A setting
+  that can't change now is shown read only, with the reason under its value.
 - **Directions and coordinator note**, and **Deadline**: **Directions for jurors**, **Coordinator
   note** and **Deadline** in one form, saved together by its **Save** (see [Directions, coordinator
   note and deadline](round-create.md#a-round-details)).
@@ -36,10 +36,11 @@ You reach the page from:
 - the round's statistics: **Jurors and voting**, beside **Round info** and **Edit round N**, once the
   round is given out; while it waits for its jurors, **Next: jurors and voting** on the line of its
   setup step
-- the round form of a round given out: the line "The directions for jurors, the coordinator note and
-  the deadline are on Jurors and voting."
-- the round's [info page](rounds.md#o-round-info): the **Edit** of **About the round** and of
-  **Jurors**, and **Change…** beside the jurors per file
+- the round form of a round given out: the lines "The directions for jurors, the coordinator note and
+  the deadline are on Jurors and voting." and "The vote type, the highest rate, the file score, the
+  worst mark and the criteria are on Jurors and voting."
+- the round's [info page](rounds.md#o-round-info): the **Edit** of **About the round**, of **Rating**
+  and of **Jurors**, and **Change…** beside the jurors per file
 
 <a id="a-jury-changes"></a>The round's jury changes on this page only: adding a juror, resuming a
 paused juror with a fair share, reassigning a juror's unrated files and changing the jurors per
@@ -109,10 +110,9 @@ places, the number in each country (region). Then:
   to the number of jurors you chose. Once the files are given out, the statistics show the number;
   the **Jurors per file** section of **Jurors and voting** and the round form show it with
   **Change…** while it can change (see [Changing the jurors per file](#a-jurors-per-file)).
-- <a id="a-rating-type"></a>**Vote type**: **Comments only**, **Yes/No** or **Rating**; for **Rating**, **Highest rate**
-  is the top of its scale, a number from 3 to 20: rates go from 1 to it (5 makes a 1-5 rating). It starts at 5, or at the
-  highest rate of a rated previous round if that is more. The two together are the round's rating
-  type; see [Kinds of rounds](rounds.md#a-round-kinds).
+- **Vote type** and, for **Rating**, **Highest rate**: the round's rating type (see [The vote type
+  and the highest rate](#a-rating-type)). The highest rate starts at 5, or at the highest rate of a
+  rated previous round if that is more.
 - **File score**: how a rated round scores a file in its results; see [The file
   score](scoring.md#a-score-rule).
 - **Criteria** (a rated round only): the criteria jurors rate one by one, from the **Criteria
@@ -138,10 +138,10 @@ starts without them, and a round that has criteria keeps **Rating** as its vote 
 highest rate can change. **Criteria** and **Worst mark** show only for a rated round: choosing
 **Yes/No** or **Comments only** hides them, and the round gets neither.
 
-The rating type and the criteria can change here until the round is distributed, unless a later
-round already takes its files; then the vote type and the highest rate are shown locked, the reason
-under the vote type, and the criteria and worst mark are not shown. The file score can change at any
-time, here and on the round form, except while a change to a later round that takes this round's
+The rating type, the criteria and the worst mark can change here until the first vote is cast in
+the round, unless a later round already takes its files; then the vote type and the highest rate
+are shown locked, the reason under the vote type, and the criteria and worst mark are not shown. The file score can change at any time, here and, once the round is
+given out, on **Jurors and voting**, except while a change to a later round that takes this round's
 files (its files or its jurors per file) is half applied (see [Changing the files of a running
 round](round-files-running.md#a-edit-source)).
 
@@ -158,11 +158,77 @@ refuses, and says why on the form, when:
 
 A refusal keeps the directions, the coordinator note and the deadline you typed in the form; the
 form marks a text over 2,000 characters, or a deadline out of range, at its field. Once a
-distribution has started (the round has votes), its jurors, rating type and criteria can't change
-any more, and this form no longer shows the criteria and worst mark; the file score can still change
-here, and, once the round is distributed, on the round form with the worst mark. Once the round is
-given out, the **Rating** section of **Jurors and voting** shows the rating read only, and its
-**Edit** opens the round form where something can still change.
+distribution has started (some files are given to jurors, for example by a distribution that
+failed), the round's jurors can't change any more on this form; its rating type, criteria and worst
+mark still can, until the first vote is cast. Once the round is given out, they change in the
+**Rating** section of **Jurors and voting** (see [The vote type and the highest
+rate](#a-rating-type)).
+
+<a id="a-rating-type"></a>
+## The vote type and the highest rate
+
+A round's **Vote type** is **Comments only**, **Yes/No** or **Rating**. For **Rating**, **Highest
+rate** is the top of its scale, a number from 3 to 20: rates go from 1 to it (5 makes a 1-5
+rating). The two together are the round's rating type; see [Kinds of
+rounds](rounds.md#a-round-kinds).
+
+The rating type can change until the first vote is cast in the round, also after the round is given
+out and while its jurors vote. A vote is a select or a reject, stars, a worst mark or a criterion's
+stars, also on a file deleted on Commons since. The files a distribution gives to the jurors are not
+votes, nor is a vote that its juror cleared again. While the round is being set up, the rating type
+is chosen on its jurors form (see [Choosing the jurors](#a-round-jurors)); once the round is given
+out, in the **Rating** section of [Jurors and voting](#a-jurors-and-voting).
+
+The **Rating** section has the **Vote type** and the **Highest rate** and, for a rated round, the
+**File score**, the **Worst mark** (a round without criteria only) and the **Criteria**, in one form
+with its own **Save**. The **Highest rate** box shows for **Rating** only. Each setting is open where
+it can change now; one that can't is shown read only, with the reason under it. A rated round's
+section always has its **Save**, for its other settings; a yes/no or comments-only round's section
+has none once its vote type can't change.
+
+<img src="images/admin-jurors-page-rating.png" alt="The Rating section of Jurors and voting, for a round given out with no vote cast yet: Vote type Rating, Highest rate 5, File score and the Worst mark box open, the Criteria section read only with its reason, and Save" width="1066">
+
+The vote type and the highest rate can't change, and the reason under the vote type says why, when:
+
+- a vote has been cast in the round: to use another rating, set up a new round
+- a later round takes the round's files
+- a job of the round is running, for example its files being given out, a juror being added, or a
+  change of its files or of its jurors per file: reload the page when it ends
+- a change of the round's files or of its jurors per file is half applied: retry it first (its job
+  on the rounds list)
+- the round is frozen: a job of another round reads it, or a job left it frozen (root can release it
+  on the rounds list)
+- you are also a juror of the round while it is open: you see only your own votes in it, so another
+  admin, or root, changes its vote type and highest rate
+
+In a round with criteria, the vote type alone stays **Rating**, and the highest rate can still
+change, while criteria are [turned off](scoring.md#a-criteria-off), and while the round's criteria
+can't be dropped (it is running or has votes).
+
+**Save** saves the section at once, also while the jurors vote: the round stays open or stopped as
+it was. You come back to the section, with the message "The rating of round … is saved." When the
+vote type or the highest rate changed, the message goes on: "Jurors who haven't voted in the round
+yet will see a notice of the change on its gallery, and a page left open will ask them to reload it
+when they vote." Choosing **Yes/No** or **Comments only** drops the round's worst mark and criteria.
+If the round changed since you opened the page, for example a vote was cast, nothing is saved and
+the section says why. If the section's settings were changed since you opened the page, by another
+admin or by you in another tab, nothing is saved either: the section says so and shows the
+settings as they are now, to check and save again. The round's changes on its [statistics page](statistics.md#o-round-changes)
+list the change, for example "Rating type: Yes/No → 1-5 rating".
+
+A juror of the round who hasn't voted in it yet sees, at the top of the round's gallery, what
+changed and when, for example "This round's rating changed on 2026-12-05: it is now 1-5 rating, it
+was Yes/No.", until their first vote in the round. A vote from a page opened before the change
+isn't saved, and the juror is asked to reload the page (see [When a round's rating
+changes](juror-rounds.md#j-rating-changed)). Organizers and admins who view a juror's files don't
+see the notice. If more than 200 other changes are made in the contest after the rating change, a
+juror who hasn't voted yet no longer sees the notice.
+
+The round form of a round given out has no rating fields: in their place, the line "The vote type,
+the highest rate, the file score, the worst mark and the criteria are on Jurors and voting." links
+this section. On the round's [info page](rounds.md#o-round-info), the **Rating** group's **Edit**
+opens it, and while the rating type can change, the line under it says "The vote type and the
+highest rate change on Jurors and voting, until the first vote is cast."
 
 <a id="a-pause-juror"></a>
 ## Pausing a juror
@@ -401,8 +467,9 @@ The details:
   - adding or reassigning a juror, or another change of the number
   - a change of its files, **Distribute new files**, and **Disqualify** and **Requalify** on the
     Disqualified files page
-  - a round form save that changes **Leave out conflicts of interest**, or the file score of a
-    round whose files this round takes (refused as a whole)
+  - a round form save that changes **Leave out conflicts of interest**, or a save that changes the
+    file score of a round whose files this round takes (refused as a whole)
+  - a change of the round's vote type or highest rate
 
   Other saves of the round form (the name and the other details), and of the directions, the
   coordinator note and the deadline on **Jurors and voting**, go through.

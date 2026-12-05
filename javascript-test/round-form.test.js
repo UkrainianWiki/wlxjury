@@ -586,3 +586,87 @@ describe("the criteria selects", () => {
         expect(sent().has("criteria[0]")).toBe(false);
     });
 });
+
+describe("\"Jurors and voting\"'s Rating section (part 3 of docs/plans/2026-12-04-jurors-and-voting.md)", () => {
+    // the page as round/jurorsForm renders it for a round given out: the texts' form (round/jurors/texts), then the Rating
+    // section's form (round/jurors/rating with round/edit/ratingChoice and round/edit/criteriaFields); no previous
+    // rounds, no jurors' picker, no distribution, no new files: round-form.js loaded for the rating alone
+    function jurorsPage({ voteType = "binary", rated = false, locked = false } = {}) {
+        const option = (value, text) => `<option value="${value}"${value === voteType ? " selected" : ""}>${text}</option>`;
+        document.body.innerHTML = `
+          <div id="round-jurors">
+            <form method="post" id="round-texts-save" data-round-draft-keep="round-jurors">
+              <textarea id="directions" name="directions">Look at the light</textarea>
+              <input type="date" id="deadline" name="deadline" value="2026-12-15">
+              <button type="submit">Save</button>
+            </form>
+            <section id="round-jurors-rating">
+              <form method="post" id="round-rating-save" aria-labelledby="round-jurors-rating-title">
+                <div class="row mb-3" id="voteType_field">
+                  <select id="voteType" name="voteType"${locked ? " disabled" : ""}>
+                    ${option("comments", "Comments only")}${option("binary", "Yes/No")}${option("rated", "Rating")}
+                  </select>
+                  ${locked ? `<input type="hidden" name="voteType" value="${voteType}">` : ""}
+                </div>
+                <div class="row mb-3" id="maxRate_field">
+                  <input type="number" id="maxRate" name="maxRate" min="3" max="20" value="5"
+                    data-prefill="5" data-prefilled="true" data-default-max="5"${locked ? " readonly" : ""}>
+                </div>
+                ${rated ? `<select id="averageRule" name="averageRule"><option value="rated" selected>Rated</option><option value="sum">Sum</option></select>
+                <div id="round-worst-mark"><input type="hidden" name="worstMarkShown" value="true">
+                  <input type="checkbox" id="worstMark" name="worstMark" value="true"></div>
+                <input type="hidden" name="criteriaShown" value="true">
+                <div id="round-criteria">
+                  <div id="round-criteria-selects" data-remove-label="Remove criterion $X">
+                    <div id="criteria_0_field"><select id="criteria_0" name="criteria[0]"><option value=""></option><option value="6">Technical quality</option></select></div>
+                    <div id="criteria_1_field"><select id="criteria_1" name="criteria[1]"><option value=""></option><option value="7">Usefulness</option></select></div>
+                  </div>
+                  <div class="row mb-3" id="criteria-add-row" hidden><button type="button" id="criteria-add"
+                    data-text-first="Add criteria" data-text-more="Add another criterion">Add criteria</button></div>
+                </div>` : ""}
+                <button type="submit" id="round-rating-save-button">Save</button>
+              </form>
+            </section>
+          </div>`;
+        init(document);
+    }
+    const sent = () => new FormData(document.getElementById("round-rating-save"));
+    const choose = value => {
+        const voteType = document.getElementById("voteType");
+        voteType.value = value;
+        voteType.dispatchEvent(new Event("change"));
+    };
+    const texts = () => {
+        const form = document.getElementById("round-texts-save");
+        return [form.elements.directions.value, form.elements.directions.disabled, form.elements.deadline.value,
+            form.elements.deadline.disabled, form.hidden];
+    };
+
+    test("a yes/no round's section: the highest rate hidden and not sent until Rating is chosen; the texts' form untouched", () => {
+        jurorsPage();
+        expect([document.getElementById("maxRate_field").hidden, sent().has("maxRate")]).toEqual([true, false]);
+        choose("rated");
+        expect([document.getElementById("maxRate_field").hidden, sent().get("maxRate"), sent().get("voteType")])
+            .toEqual([false, "5", "rated"]);
+        expect(texts()).toEqual(["Look at the light", false, "2026-12-15", false, false]);
+    });
+
+    test("a rated round's section: its criteria start small, and yes/no hides and stops sending them and the worst mark", () => {
+        jurorsPage({ voteType: "rated", rated: true });
+        expect([document.getElementById("criteria_0_field").hidden, document.getElementById("criteria-add-row").hidden,
+            document.getElementById("round-worst-mark").hidden]).toEqual([true, false, false]);
+        choose("binary");
+        expect([document.getElementById("round-criteria").hidden, document.getElementById("round-worst-mark").hidden,
+            sent().has("criteria[0]"), sent().has("worstMarkShown"), sent().has("maxRate")]).toEqual([true, true, false, false, false]);
+        // the score rule and the marker that the section had the criteria are still sent
+        expect([sent().get("averageRule"), sent().get("criteriaShown")]).toEqual(["rated", "true"]);
+        expect(texts()).toEqual(["Look at the light", false, "2026-12-15", false, false]);
+    });
+
+    test("a locked vote type: its value posted from the hidden field, the read-only box sent as it is", () => {
+        jurorsPage({ voteType: "rated", rated: true, locked: true });
+        expect([sent().get("voteType"), sent().get("maxRate"), document.getElementById("maxRate_field").hidden])
+            .toEqual(["rated", "5", false]);
+        expect(document.getElementById("round-criteria").hidden).toBe(false);
+    });
+});

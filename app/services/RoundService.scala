@@ -526,7 +526,7 @@ class RoundService @Inject() (
                     val current = dao.findById(roundId).getOrElse(throw NotInReviewRefused)
                     val oldCriteria = db.scalikejdbc.RoundCriterion.idsOf(roundId)(s)
                     if (shownRating.exists(_ != RoundService.ratingSignature(current, oldCriteria)))
-                      throw ReviewRefused("round.review.rating.changed", Nil)
+                      throw ReviewRefused(RoundService.RatingChangedKey, Nil)
                     val selected = rates.getOrElse(current.rates)
                     val rated = current.copy(rates = selected).isRated
                     val selectedCriteria = if (!rated) {
@@ -534,18 +534,17 @@ class RoundService @Inject() (
                     } else criteria.getOrElse(oldCriteria)
                     val changedRating = selected != current.rates
                     val changedCriteria = selectedCriteria != oldCriteria
-                    // refused with its reason, the first that holds now (RoundEditState.ratesReason): its key and
-                    // arguments, which the page translates into round.rates.locked (RoundEditState.refusalText)
-                    lazy val contestRounds = Round.findByContestIn(current.contestId)(s)
-                    def ratesRefused(): Nothing = {
-                      val (key, args) = controllers.RoundEditState.ratesLockReason(current, contestRounds)(s)
-                      throw ReviewRefused(controllers.RoundController.RatesLockedKey, key +: args)
-                    }
-                    if (changedRating && (RoundImageJdbc.hasVotes(roundId)(s) ||
-                        controllers.RoundController.takenFrom(roundId, contestRounds)))
-                      ratesRefused()
+                    // the rating, and the criteria the jurors form changes with it, refused by the rating's rule read
+                    // under the round's lock (RoundService.ratingChangeRefusal: a cast vote, a later round taking its
+                    // files; the rows of rate 0 of a distribution that didn't finish are no votes), with its reason:
+                    // its key and arguments, which the page translates into round.rates.locked
+                    // (RoundEditState.refusalText). The criteria's own lock (RoundCriterion.updateIn) follows
+                    lazy val ratingRefused = RoundService.ratingChangeRefusal(current)(s)
+                    def ratesRefused(): Unit = ratingRefused.foreach(e =>
+                      throw ReviewRefused(controllers.RoundController.RatesLockedKey, e.key +: e.args))
+                    if (changedRating) ratesRefused()
                     if (changedCriteria) {
-                      if (RoundImageJdbc.hasVotes(roundId)(s)) ratesRefused()
+                      ratesRefused()
                       org.intracer.wmua.Criterion.validationError(selectedCriteria, rated,
                         ids => db.scalikejdbc.CriterionJdbc.existing(ids)(s)).foreach(key =>
                           throw ReviewRefused(key, Seq("1", org.intracer.wmua.Criterion.MaxPerRound.toString)))
@@ -1113,6 +1112,186 @@ object RoundService {
     (round.inReview || failedListCreation(round)) && !RoundImageJdbc.hasVotes(round.getId) &&
       JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isEmpty
 
+  /** Why a round's vote type and highest rate can't change ([[ratingChangeRefusal]]): one key a state, the first that
+    * holds. `RatingTakenKey` takes the taking round's number.
+    */
+  val RatingVotedKey       = "round.rates.locked.voted"
+  val RatingTakenKey       = "round.rates.locked.taken"
+  val RatingJobKey         = "round.rates.locked.job"
+  val RatingHalfAppliedKey = "round.rates.locked.half.applied"
+  val RatingFrozenKey      = "round.rates.locked.frozen"
+  val RatingSetupKey       = "round.rates.locked.setup"
+  val RatingKeys: Seq[String] =
+    Seq(RatingVotedKey, RatingTakenKey, RatingJobKey, RatingHalfAppliedKey, RatingFrozenKey, RatingSetupKey)
+
+  /** Whether a vote was cast in the round: a rate other than 0, or a criterion's mark, in `vote` or `vote_aside`
+    * ([[VoteJdbc.castIn]]); the rows of rate 0 a distribution adds are no votes.
+    */
+  def votesCast(round: Round)(implicit session: DBSession): Boolean = VoteJdbc.castIn(round.getId, round.hasCriteria)
+
+  /** The lowest number of a round of `rounds` other than `roundId` that takes its files (a previous round of it). */
+  def takenBy(roundId: Long, rounds: Seq[Round]): Option[Long] =
+    rounds.filter(r => !r.id.contains(roundId) && r.deletedAt.isEmpty && r.previousIds.contains(roundId)).map(_.number).minOption
+
+  /** Whether a later round of its contest takes the round's files ([[takenBy]]). */
+  def takenByLaterRound(round: Round)(implicit session: DBSession): Boolean =
+    takenBy(round.getId, Round.findByContestIn(round.contestId)).isDefined
+
+  /** Why the vote type and the highest rate of `round` can't change now, or None if they can: the application's one
+    * statement of the rule (the maintainer's decisions of 2026-12-01, 2026-12-03 and 2026-12-04,
+    * docs/plans/2026-12-01-rating-lock-new-rounds.md; `flow.RoundActions`' `round-rating-save`, held equal to this by
+    * `RoundActionsParitySpec`). They change until the first cast vote ([[votesCast]]), also while the round is open.
+    * The first that holds, the lasting reasons first:
+    *  1. a vote was cast;
+    *  1. a later round takes its files (that round's number, the lowest of them);
+    *  1. a job of the round is queued or running (its files found or given out, a juror added, a change of its files);
+    *  1. given out: a change of its files or of its jurors per file half applied ([[distribution.RoundJobGate.halfApplied]]);
+    *     frozen with no job of its own (for another round's job, or left so);
+    *  1. not given out: none while it is held in review or is a list round whose creation's fill failed (the round
+    *     form's re-apply takes it); else its files are not found yet (a creation that failed, was cancelled or did
+    *     not finish).
+    * It answers for the round alone: who may change it (the round's admins and root, and not one who judges it while
+    * it is open) is the caller's. Plain reads in `session`: a save reads it under the round's lock (`FOR UPDATE`, read
+    * again there), the pages on their own connections.
+    */
+  def ratingChangeRefusal(round: Round)(implicit session: DBSession): Option[JobError] = {
+    val id = round.getId
+    def refused(key: String, args: String*) = Some(JobError(key, args))
+    if (votesCast(round)) refused(RatingVotedKey)
+    else takenBy(id, Round.findByContestIn(round.contestId)) match {
+      case Some(number) => refused(RatingTakenKey, number.toString)
+      case None if JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(id)).isDefined => refused(RatingJobKey)
+      case None if !round.distributing =>
+        if (services.distribution.RoundJobGate.halfApplied(id).isDefined) refused(RatingHalfAppliedKey)
+        else if (round.freezeCount > 0) refused(RatingFrozenKey)
+        else None
+      case None if round.inReview || failedListCreation(round) => None
+      case None => refused(RatingSetupKey)
+    }
+  }
+
+  /** What "Jurors and voting"'s Rating section posts for a round given out ([[saveRating]]): each None keeps the stored
+    * value (a field the section showed read only, or a client without it).
+    *
+    * @param rates       the vote type and the highest rate
+    * @param averageRule the file score rule
+    * @param worstMark   the worst mark (✗, rate -1)
+    * @param criteria    a rated round's criteria, by position
+    * @param shown       the rating the section's page showed ([[ratingSectionSignature]]): another one now refuses the
+    *                    save (`round.rating.stale`), so that a stale page reverts nothing; None: not checked
+    */
+  final case class RatingChange(
+      rates: Option[db.scalikejdbc.Rates] = None,
+      averageRule: Option[org.intracer.wmua.AverageRule] = None,
+      worstMark: Option[Boolean] = None,
+      criteria: Option[Seq[Long]] = None,
+      shown: Option[String] = None
+  )
+
+  /** What [[saveRating]] did. */
+  sealed trait RatingSaved
+  object RatingSaved {
+    /** Saved (`ratingChanged`: its vote type or highest rate among what changed). */
+    final case class Saved(ratingChanged: Boolean) extends RatingSaved
+    /** Nothing changed: why (a message key and its arguments; the rating's own reason as
+      * `round.rates.locked`'s argument, [[controllers.RoundEditState.refusalText]]).
+      */
+    final case class Refused(key: String, args: Seq[String]) extends RatingSaved
+    /** Nothing changed: the round is not given out (its rating is saved with its jurors form's Distribute). */
+    case object NotGivenOut extends RatingSaved
+  }
+
+  /** The Rating section's save refused in its transaction (rolled back). */
+  private final case class RatingRefused(key: String, args: Seq[String]) extends RuntimeException(key, null, false, false)
+
+  /** "Jurors and voting"'s Rating section of a round given out (docs/plans/2026-12-04-jurors-and-voting.md, part 3):
+    * its vote type and highest rate, its file score rule, worst mark and criteria, saved together or not at all, in the
+    * round's change log by `by` (the path [[RoundChanges.Path.Rating]]; a change of the vote type or the highest rate
+    * is its entry's `changed.rates`).
+    *
+    * One transaction, under the round's `FOR UPDATE` (with the rounds that take its files when its score rule changes,
+    * in id order, as the round form's save takes them): the airtight pause (db practices §7.1). The lock waits for the
+    * votes in progress, which hold the round shared ([[Round.voteGate]]) until they commit; a vote that comes while it
+    * is held waits at the gate (at most [[Round.VoteGateWaitSeconds]], then "reload shortly") and writes nothing before
+    * the commit. So "no cast vote" ([[ratingChangeRefusal]]), read again under the lock, is true when the rating is
+    * written, and stays true until the commit. The round is not frozen and its Start or Stop is not touched: a failure
+    * rolls everything back and leaves the round as it was.
+    *
+    * Each field under the rule the round form's save applied to it ([[controllers.RoundController]]'s `saveEdit`):
+    *  - the vote type and the highest rate: [[ratingChangeRefusal]] (refused as `round.rates.locked` with its reason),
+    *    after `ownVotesOnly` (the viewer judges the round while it is open, read again under the lock by the caller's
+    *    function: refused with that reason, whatever else holds);
+    *  - changed to yes/no or comments only: the worst mark dropped, the criteria cleared ([[RoundCriterion.updateIn]],
+    *    refused once the round runs or has a vote), as the round form's #184 rule;
+    *  - the criteria ([[RoundCriterion.updateIn]]: refused once the round runs or has a vote), only for a rated round
+    *    (`error.criteria.rated.only`), checked by [[org.intracer.wmua.Criterion.validationError]] when they change;
+    *  - the worst mark only for a rated round without criteria ([[controllers.EditRound.WorstMarkRatedOnly]]);
+    *  - the file score rule: refused while a change to a round taking its files is half applied
+    *    ([[distribution.RoundJobGate.scoreRuleRefusal]]).
+    * Before all of these, the rating the page showed (`change.shown`), compared with the round's under the lock:
+    * another one (a save from another tab or another admin since the page) is refused as `round.rating.stale`.
+    */
+  def saveRating(roundId: Long, by: Option[Long], change: RatingChange,
+      ownVotesOnly: Round => Boolean = _ => false): RatingSaved =
+    Round.findById(roundId) match {
+      case None => RatingSaved.NotGivenOut
+      case Some(stored) =>
+        try WriteTx.write { implicit s =>
+          // the rounds reading its score rule, locked with it when the rule changes (chosen before the lock, §5.4)
+          val ruleChanged = change.averageRule.exists(_ != stored.averageRule)
+          val takers = if (!ruleChanged) Nil else distribution.RoundJobGate.scoreRuleReaders(stored, Round.findByContestIn(stored.contestId))
+          Round.lock((roundId +: takers).distinct.sorted)
+          Round.findById(roundId) match {
+            case Some(fresh) if !fresh.distributing => RatingSaved.Saved(saveRatingLocked(fresh, by, change, ownVotesOnly(fresh)))
+            case _                                  => RatingSaved.NotGivenOut
+          }
+        } catch {
+          case RatingRefused(key, args) => RatingSaved.Refused(key, args)
+        }
+    }
+
+  /** [[saveRating]]'s writes and checks, the round `fresh` read under its lock: whether its rating changed.
+    * `ownVotesOnly` by name: its reads are made only when the rating changed.
+    */
+  private def saveRatingLocked(fresh: Round, by: Option[Long], change: RatingChange, ownVotesOnly: => Boolean)(implicit
+      session: DBSession): Boolean = {
+    import db.scalikejdbc.RoundCriterion
+    val roundId = fresh.getId
+    def refuse(key: String, args: String*): Nothing = throw RatingRefused(key, args)
+    val storedCriteria = RoundCriterion.idsOf(roundId)
+    // the page showed another rating than the round's now (read under the lock): a stale page would revert it
+    if (change.shown.exists(_ != ratingSectionSignature(fresh, storedCriteria))) refuse(RatingStaleKey)
+    val rates = change.rates.getOrElse(fresh.rates)
+    val ratingChanged = rates != fresh.rates
+    val rated = fresh.copy(rates = rates).isRated
+    // the rule, read again under the lock: a vote cast since the page was shown refuses it here. One who judges the
+    // round while it is open now (started since the page) is told that, first, never whether a vote was cast
+    if (ratingChanged && ownVotesOnly)
+      refuse(controllers.RoundController.RatesLockedKey, controllers.RoundEditState.RatesLockedOwnVotesKey)
+    if (ratingChanged) ratingChangeRefusal(fresh).foreach(e => refuse(controllers.RoundController.RatesLockedKey, e.key +: e.args: _*))
+    // changed to yes/no or comments only: cleared; else as posted
+    val criteria = if (ratingChanged && !rated) Nil else change.criteria.getOrElse(storedCriteria)
+    if (criteria != storedCriteria) {
+      // other criteria posted for a yes/no or comments-only round (the round form's error.criteria.rated.only)
+      if (!rated && !ratingChanged) refuse(org.intracer.wmua.Criterion.RatedOnly)
+      org.intracer.wmua.Criterion.validationError(criteria, rated, ids => db.scalikejdbc.CriterionJdbc.existing(ids))
+        .foreach(key => refuse(key, org.intracer.wmua.Criterion.MinPerRound.toString, org.intracer.wmua.Criterion.MaxPerRound.toString))
+    }
+    // changed to an unrated rating: dropped; else as posted, only for a rated round without criteria
+    val worstMark = if (ratingChanged && !rated) false else change.worstMark.getOrElse(fresh.worstMark)
+    if (worstMark && (!rated || criteria.nonEmpty)) refuse(controllers.EditRound.WorstMarkRatedOnly)
+    val averageRule = change.averageRule.getOrElse(fresh.averageRule)
+    if (averageRule != fresh.averageRule)
+      distribution.RoundJobGate.scoreRuleRefusal(fresh, Round.findByContestIn(fresh.contestId)).foreach(e => refuse(e.key, e.args: _*))
+    RoundChanges.logged(roundId, by, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Rating) {
+      if (criteria != storedCriteria) RoundCriterion.updateIn(roundId, criteria).left.foreach(r => refuse(r.messageKey))
+      if (ratingChanged) Round.updateRates(roundId, rates)
+      if (averageRule != fresh.averageRule || worstMark != fresh.worstMark)
+        Round.updateRound(roundId, fresh.copy(averageRule = averageRule, worstMark = worstMark))
+    }
+    ratingChanged
+  }
+
   /** A list round whose creation's fill failed: still being created (`draft`), its latest distribution
     * job a failed fill of the creation. Its list can be checked and applied again
     * ([[RoundService.reapplyable]]), else the only way out would be deleting the round.
@@ -1157,6 +1336,16 @@ object RoundService {
   /** Rating settings shown on the jurors form, compared again under the round lock. */
   def ratingSignature(round: Round, criteria: Seq[Long]): String =
     s"${round.rates.id}|${round.averageRule.param}|${round.worstMark}|${criteria.mkString(",")}"
+
+  /** [[ratingSignature]] as "Jurors and voting"'s Rating section shows the round: the criteria only of a rated round. */
+  def ratingSectionSignature(round: Round, criteria: Seq[Long]): String =
+    ratingSignature(round, if (round.isRated) criteria else Nil)
+
+  /** The rating settings changed since the page: the jurors form's Distribute's refusal. */
+  val RatingChangedKey = "round.review.rating.changed"
+
+  /** The Rating section's settings changed since its page: its Save's refusal, the section shown as they are now. */
+  val RatingStaleKey = "round.rating.stale"
 
   /** D18: the round is in review and its previous rounds' votes changed since its latest fill read
     * them ([[RoundDistributionHandler.prevFingerprint]]). False without previous rounds, or for a

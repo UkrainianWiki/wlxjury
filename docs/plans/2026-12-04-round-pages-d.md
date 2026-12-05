@@ -1,10 +1,14 @@
 # Round pages, design D: the build plan
 
-**Status:** decided, 2026-12-04; not started. Decided by the maintainer that day, in the
+**Status:** decided, 2026-12-04; steps 0, 1 and 2 of 7 built. Decided by the maintainer that day, in the
 [flow model plan](2026-12-04-flow-model.md): design D and its names and rules (its §10.2, §10.4), the `RoundActions`
 matrix as the first step (§11.1), and the model in Scala as a module of its own (§12.4). This file says how D is
-built, as a series of PRs, and records the maintainer's decisions on its own questions (§9). Nothing of it is
-built but step 0, the module (on `feature/flow-module`); the next step is step 1.
+built, as a series of PRs, and records the maintainer's decisions on its own questions (§9). Built: step 0, the
+module (`feature/flow-module`); step 1, `RoundActions`' core (`feature/round-actions-core`,
+`feature/round-actions-app`); step 2, "Jurors and voting", in three parts
+([its plan](2026-12-04-jurors-and-voting.md): `feature/jurors-and-voting-page`, `feature/jurors-changes-in-place`,
+`feature/vote-type-until-first-vote`), each in review, part 3 not merged. The next step is step 3, the tabs and
+header.
 
 The design as a model: `flow/src/main/scala/flow/models/DesignD.scala` in the flow module, with its generated
 [report](flow-model/round-pages.variant-d.md) (the diagrams and every page's controls).
@@ -253,9 +257,12 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
     applied under the round's pause, as a change of its files or of its jurors per file is; not while a job has the
     round, a change is half applied, or a later round takes its files. It is built with step 2, on the page that
     holds the rating, as an action of `RoundActions` with its own reason for each state that refuses it. A vote
-    posted afterwards from a page that still shows the old rating is refused and the juror told to reload: the
-    stored value never depends on what an old page meant by its number (the step's plan, Review Focus 6 and
-    task 8).
+    posted afterwards from a page that still shows the old rating is refused and the juror told to reload, and a
+    juror of such a round is told on its pages that the rating changed (the maintainer, 2026-12-05: a guard after
+    all, "just to make sure that nothing goes wrong", and the jurors told; no marker on the round; the step's
+    plan, Review Focus 6 and task 8b). **Built** (2026-12-05, part 3 of step 2, in review; the step's plan, "As built:
+    part 3"): the change is one transaction under the round's lock rather than the pause of a job, and the jurors'
+    notice is on the round's galleries, not its large view; its open points are there.
 11. **A new round takes the contest's upload dates by default** (2026-12-04). Today a new round's upload-date rule
     starts at "No date rule" whatever the contest has (`round/edit/uploadDates`: the form's value, else none). The
     maintainer: when the contest's upload dates are set, "Use contest upload dates" is the default. It applies to

@@ -19,6 +19,9 @@ import scala.concurrent.duration._
   */
 class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAll with BeforeEach with AfterEach {
 
+  /** The rating a vote's page showed, which every vote names: its round's, a yes/no round here (`Round`'s default). */
+  private val PageRates = Round.binaryRound.id
+
   sequential
 
   private implicit val autoSession: DBSession = AutoSession
@@ -348,12 +351,12 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         // after the pause's commit, the round frozen: a vote on file 8 (it stays) is refused, paused
         @volatile var afterPause: Option[Either[Round.VoteGate, Int]] = None
         s.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
-          afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1))
+          afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1, PageRates))
         // a vote on file 7 (it stays), past its gate (the round share-locked) when the apply is confirmed
         val ready = new java.util.concurrent.CountDownLatch(1)
         val go = new java.util.concurrent.CountDownLatch(1)
         val voting = scala.concurrent.Future(DB.localTx { tx =>
-          Round.voteGate(r)(tx) must_=== Round.VoteGate.Open
+          Round.voteGate(r, PageRates)(tx) must_=== Round.VoteGate.Open
           ready.countDown()
           go.await(30, java.util.concurrent.TimeUnit.SECONDS)
           VoteJdbc.rate(7, jurors.head.getId, r, 1)(tx)

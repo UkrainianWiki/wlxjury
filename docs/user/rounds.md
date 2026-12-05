@@ -30,8 +30,11 @@ The **Rating type** of a round is one of:
 
 You choose a new round's rating type on its jurors form, step 3 of its setup ([Choosing the
 jurors](round-jurors.md#a-round-jurors)), together with the [file score](scoring.md#a-score-rule),
-the criteria and the worst mark. You can change it there, or on the round form, until the round is
-distributed, unless a later round already takes its files; after that it can't be changed.
+the criteria and the worst mark. It can change until the first vote is cast in the round, unless a
+later round already takes its files: on the jurors form while the round is being set up, and once
+it is given out in the **Rating** section of [Jurors and voting](round-jurors.md#a-jurors-and-voting),
+also while its jurors vote; jurors who haven't voted yet are then told of the change (see [The vote
+type and the highest rate](round-jurors.md#a-rating-type)).
 
 A **rated round with criteria** (for example Aesthetics, Technical quality, Usefulness for
 Wikipedia) asks for stars on each criterion; a file's rate is the sum. **For now criteria are
@@ -40,8 +43,8 @@ only (see [Criteria are turned off](scoring.md#a-criteria-off)). The rest of thi
 rounds that have criteria.
 
 You choose 1 to 10 criteria for the round from the shared **Criteria catalogue**. While the
-criteria can be changed, the jurors form and an existing round's form have a link to the catalogue
-beside the criteria, and these buttons:
+criteria can be changed, the jurors form and the **Rating** section of a round given out have a link
+to the catalogue beside the criteria, and these buttons:
 
 - **Add criteria** shows a criterion's list
 - **Add another criterion** adds one more
@@ -55,9 +58,10 @@ rating type; otherwise it starts as Yes/No without criteria (while criteria are 
 round never starts with them). Choose another rating type, or remove the criteria with ×, to drop
 them.
 
-Once a round is started (running, or with a vote), its criteria can't be changed: the form lists
-them, and a round started without criteria can't get any. A round stopped before its first vote
-keeps the full form. See [Criteria](scoring.md#a-criteria) for the catalogue and how a file's rate
+Once a round is started (running, or with a vote), its criteria can't be changed: the **Rating**
+section of [Jurors and voting](round-jurors.md#a-rating-type) lists them read only, with the reason,
+and a round started without criteria can't get any. A round stopped before its first vote can still
+change them there. See [Criteria](scoring.md#a-criteria) for the catalogue and how a file's rate
 is counted.
 
 <a id="o-round-kinds"></a>
@@ -87,9 +91,10 @@ After the setup:
 1. When all files are given, the round opens to its jurors (**Open to jurors** in the step bar):
    they see it and vote.
 2. You follow the voting on the [statistics page](statistics.md#o-statistics), as the
-   contest's organizers do. The round's jury (pausing or adding a juror, the jurors per file) and
-   its directions, coordinator note and deadline change on [Jurors and
-   voting](round-jurors.md#a-jurors-and-voting).
+   contest's organizers do. The round's jury (pausing or adding a juror, the jurors per file), its
+   directions, coordinator note and deadline, and its rating change on [Jurors and
+   voting](round-jurors.md#a-jurors-and-voting); its vote type and highest rate only until the
+   first vote is cast.
 3. You stop the round when the voting ends. Votes are kept.
 4. You read the results and, if there is a next round, create it from these results.
 
@@ -226,11 +231,12 @@ The settings are in groups, in the order of the round form:
 Admins see beside each group's heading the one place where it changes now:
 
 - **Edit** opens the round form at that group's fields: the name, **Leave out conflicts of
-  interest**, the rating (the rating type if it can change, else the file score and the worst mark).
-  The directions' **Edit** opens [Jurors and voting](round-jurors.md#a-jurors-and-voting) at the
-  directions once the round is given out. While the round is being set up, the directions and the
-  rating are set with its jurors: their **Edit** opens the round's jurors form (step 3), once its
-  files are found and it can be distributed; before then there's no **Edit**
+  interest**. The directions' and the rating's **Edit** open [Jurors and
+  voting](round-jurors.md#a-jurors-and-voting) at their sections once the round is given out (the
+  rating's where the rating type, the file score or the worst mark can change). While the round is
+  being set up, the directions and the rating are set with its jurors: their **Edit** opens the
+  round's jurors form (step 3), once its files are found and it can be distributed; before then
+  there's no **Edit**
 - the rating: when neither the rating type, the file score nor the worst mark can change now, the
   reason in place of **Edit**
 - the files: **Edit** opens the form's file source and filters while the round is being set up;
@@ -244,9 +250,10 @@ Admins see beside each group's heading the one place where it changes now:
 When a setting can't change now, a lock and the reason are shown instead, beside the group's heading
 or, for a setting its group's link doesn't change, under the setting. That happens for example
 while a change to the round is half applied, or for an admin who is also a juror of the open
-round. A rating type
-or criteria that can no longer change say why under their value; the worst mark says when it
-applies (a rated round without criteria). Organizers see the values without the Edit links,
+round. A rating type or criteria that can no longer change say why under their value; the worst
+mark says when it applies (a rated round without criteria). Under the rating type of a round given
+out that can still change it, a line says where: "The vote type and the highest rate change on
+Jurors and voting, until the first vote is cast." Organizers see the values without the Edit links,
 **Change…** and the reasons.
 
 <img src="images/admin-round-info-rating.png" alt="The Rating and Jurors groups of a round's info page: the rating type and the criteria locked, with their reasons, the file score, the worst mark, the Jurors group's Edit, and Jurors per file with Change…" width="1280">

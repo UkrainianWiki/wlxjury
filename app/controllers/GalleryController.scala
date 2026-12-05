@@ -255,10 +255,22 @@ class GalleryController @Inject() (
       if (user.canViewOrgInfo(round) && asUserId == 0) User.findByRoundSelection(round.getId)
       else Seq(asUser)
 
+    // the jurors' notice that the round's rating changed after it was given out (task 8b): only for one who votes in the
+    // round viewing their own files, until their first vote in it. Their counts per rate (read for the Votes menu)
+    // showing a vote: nothing more read; showing none (no vote, or one outside the counted files: another region or
+    // filter, a criterion's mark only, a vote aside), whether they have a cast vote, then the change. Never another
+    // juror's files as the organisers view them. On each page of the round's files whose `rates` this request reads
+    // anyway: the gallery, by rate, the comments report (a juror's own, from the Comments menu) and the file list. Not
+    // on the CSVs (no page) nor the large view (the voting loop: it reads no counts, so it would cost a read there)
+    def ratingChange: Option[RoundRatingChanges.Change] =
+      if (asUserId != user.getId || !user.mayVoteIn(round) || rates.all > rates.unrated) None
+      else if (VoteJdbc.castBy(round.getId, asUserId, round.hasCriteria)) None
+      else RoundRatingChanges.latest(round.getId, round.contestId)(scalikejdbc.AutoSession)
+
     list.view match {
       case GalleryView.Gallery if round.isBinary =>
         Ok(RequestTiming.render(views.html.gallery(user, list, files, pager, rounds, menu, rates, commented,
-          commentCounts(files))))
+          commentCounts(files), ratingChange)))
 
       case GalleryView.Csv =>
         val name = "WLXJury_Round_" + round.description
@@ -290,7 +302,7 @@ class GalleryController @Inject() (
           else list.commentsBy.fold(authors.map(_._2).sum)(id => authors.find(_._1 == id).fold(0)(_._2))
         Ok(RequestTiming.render(views.html.commentsReport(user, withCriteria(list, criteriaResults(list, files)), files,
           pager, rounds, menu, rates, comments, roundNames, total, commenter,
-          if (staff) jurorGalleries(comments.values.flatten.toSeq, rounds) else Set.empty, authors)))
+          if (staff) jurorGalleries(comments.values.flatten.toSeq, rounds) else Set.empty, authors, ratingChange)))
 
       case GalleryView.CommentsCsv =>
         csvStream(Csv.commentRows(list)(blocking), "WLXJury_Round_" + round.description + "_comments")
@@ -300,7 +312,7 @@ class GalleryController @Inject() (
         val showAuthor = user.canViewOrgInfo(round) && files.exists(_.image.author.nonEmpty)
         val criteria = criteriaResults(list, files)
         Ok(views.html.fileList(user, withCriteria(list, criteria), asUser, files, ranks(files), jurors, rounds, menu, pager,
-          "wiki", useTable, rates, showAuthor, criteria, commented))
+          "wiki", useTable, rates, showAuthor, criteria, commented, ratingChange))
 
       case GalleryView.Gallery | GalleryView.ByRate =>
         // a criteria round's stars are per criterion, and its files' criteria averages: read
@@ -320,7 +332,7 @@ class GalleryController @Inject() (
           Option.when(index >= 0 && index < files.size)(index -> text)
         }
         Ok(RequestTiming.render(views.html.galleryByRate(user, withCriteria(list, criteria), files, pager, rounds, menu,
-          rates, ranks(files), criteria, commented, commentCounts(files), cut, selectedCut.map(_._1))))
+          rates, ranks(files), criteria, commented, commentCounts(files), cut, selectedCut.map(_._1), ratingChange)))
     }
   }
 
@@ -483,10 +495,11 @@ class GalleryController @Inject() (
       }
     }
 
-  def selectWS(roundId: Long, pageId: Long, select: Int, criteria: Option[Long] = None): EssentialAction =
+  def selectWS(roundId: Long, pageId: Long, select: Int, criteria: Option[Long] = None, rates: Option[Int] = None): EssentialAction =
     // a tile's vote, sent by script: JSON answers (401, 403 with the denial's reference, 409,
-    // 400 for a rate the round doesn't take, a criteria round's vote without its criterion or
-    // another round's with one) that the gallery explains (vote-errors.js). It changes only the
+    // 400 for a rate the round doesn't take, a request that names no rating, a criteria round's vote without its
+    // criterion or another round's with one, or a `rates` that is no rating; 409 round_rating_changed for a page of
+    // another rating than the round's now) that the gallery explains (vote-errors.js). It changes only the
     // juror's own selection of the file in the round (VoteJdbc.rateIfOpen), or its rate of a criterion
     // (CriteriaRate.rateCriterionIfOpen, as the large view's: the stars of a round of one criterion,
     // TileStars): a file not assigned to them, or a criterion the round hasn't, changes nothing
@@ -505,30 +518,46 @@ class GalleryController @Inject() (
       Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
     else if (!round.exists(_.openToJurors) || RoundUser.isStopped(roundId, user.getId))
       Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
-    // a criteria round's votes are per criterion: a file's own rate would overwrite the sum of
-    // its criteria (only a round of one criterion has stars on its files, which rate it)
-    else if (!round.exists(r => r.acceptsRate(select) && r.hasCriteria == criteria.isDefined))
-      BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
-    else {
-      // the vote checks the round again in its own transaction, share-locked (the airtight pause, Round.voteGate):
-      // a job's freeze that came after the checks above refuses it here, never lets it land in a frozen round
-      val voted: Either[Round.VoteGate, Boolean] = criteria match {
-        case None => VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select).map(_ > 0)
-        case Some(criterion) =>
-          VoteJdbc.findBy(pageId, user.getId, roundId).fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
-            CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, select).map(_.isDefined))
-      }
-      voted match {
-        // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
-        case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
-        case Left(_)                                           => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
-        // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
-        // above, not "not found"
-        case Right(false) if RoundUser.isStopped(roundId, user.getId) =>
-          Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
-        case Right(false) => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
-        case Right(true)  => Ok("success")
-      }
+    // the rating the page showed (tile-votes.js: the round's rates id, data-vote-rates)
+    else rates match {
+      // None: a page opened before the pages sent the rating, always refused, nothing stored (the maintainer's decision
+      // of 2026-12-05: no read of the round's change log on the vote path). Such a page still runs that release's
+      // vote-errors.js, which reads every 409 but round_paused as "closed": it is answered 400 invalid_rate, which that
+      // script explains as "This round doesn't take that rate. Reload the page and vote again."
+      // (vote.error.invalid.rate); the reload then sends the rating
+      case None => BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
+      // a value that is no rating, a bad request
+      case Some(id) if !Round.ratesById.contains(id) => BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rates"))
+      // another rating than the round's now (its vote type or highest rate changed since the page), refused at once,
+      // before its rate is judged by the new one. The check that counts is the gate's, under the round's lock
+      case Some(id) if round.exists(_.rates.id != id) => Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
+      // a criteria round's votes are per criterion: a file's own rate would overwrite the sum of
+      // its criteria (only a round of one criterion has stars on its files, which rate it)
+      case Some(_) if !round.exists(r => r.acceptsRate(select) && r.hasCriteria == criteria.isDefined) =>
+        BadRequest(play.api.libs.json.Json.obj("error" -> "invalid_rate"))
+      case Some(shown) =>
+        // the vote checks the round again in its own transaction, share-locked (the airtight pause, Round.voteGate):
+        // a job's freeze that came after the checks above refuses it here, never lets it land in a frozen round
+        val voted: Either[Round.VoteGate, Boolean] = criteria match {
+          case None => VoteJdbc.rateIfOpen(pageId = pageId, juryId = user.getId, roundId = roundId, rate = select, shown = shown).map(_ > 0)
+          case Some(criterion) =>
+            VoteJdbc.findBy(pageId, user.getId, roundId).fold[Either[Round.VoteGate, Boolean]](Right(false))(v =>
+              CriteriaRate.rateCriterionIfOpen(roundId, v.getId, criterion, rate = select, shown = shown).map(_.isDefined))
+        }
+        voted match {
+          // paused, or held longer than the gate waits (Busy): the script alerts "being updated, reload the page shortly"
+          case Left(Round.VoteGate.Paused | Round.VoteGate.Busy) => Conflict(play.api.libs.json.Json.obj("error" -> "round_paused"))
+          // the round's rating changed since the page (read under the round's lock): the page's script says so
+          // (vote-errors.js: 409 round_rating_changed)
+          case Left(Round.VoteGate.RatingChanged) => Conflict(play.api.libs.json.Json.obj("error" -> "round_rating_changed"))
+          case Left(_)                            => Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+          // stopped on the round since the check above (the vote's locked read of round_user refused it): closed, as
+          // above, not "not found"
+          case Right(false) if RoundUser.isStopped(roundId, user.getId) =>
+            Conflict(play.api.libs.json.Json.obj("error" -> "round_closed"))
+          case Right(false) => NotFound(play.api.libs.json.Json.obj("error" -> "not_found"))
+          case Right(true)  => Ok("success")
+        }
     }
   }
 

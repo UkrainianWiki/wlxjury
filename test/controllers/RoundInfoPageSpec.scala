@@ -138,7 +138,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           // the texts for the jurors of a round given out: on Jurors and voting, at their section (no Back there)
           (href(admin, "#round-info-about-edit") must beSome(s"/admin/rounds/${f.running.getId}/jurors#round-jurors-texts")) and
           (href(admin, "#round-info-conflicts-edit") must beSome(s"$form&from=info#excludeCoi_field")) and
-          (href(admin, "#round-info-rating-edit") must beSome(s"$form&section=rating&from=info#averageRule_field")) and
+          // its rating too, at the Rating section (part 3)
+          (href(admin, "#round-info-rating-edit") must beSome(s"/admin/rounds/${f.running.getId}/jurors#round-jurors-rating")) and
           (href(admin, "#round-info-form") must beSome(s"$form&from=info")) and
           (root.select("a.round-info-edit").size === admin.select("a.round-info-edit").size) and
           (organizer.select("a.round-info-edit, #round-info-form, .round-info-locked, .round-info-note").size === 0) and
@@ -216,15 +217,19 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "say why the rating can't change, for a yes/no round too: the first reason that holds (2026-12-01)" in {
+    "say why the rating can't change, for a yes/no round too: the rule's first reason that holds (2026-12-04)" in {
       testDbApp { app =>
         val f = setUp()
-        // a yes/no round stopped after its distribution, and the rated running one: distributed
+        // a yes/no round stopped after its distribution with no vote: changed on Jurors and voting; the rated running
+        // one, whose files round 2 takes: that round
         val yesNo = page(app, "admin@example.com", info(f.legacy))
         val rated = page(app, "admin@example.com", info(f.running))
         (f.legacy.rates === Round.binaryRound) and
-          (yesNo.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
-          (rated.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
+          // a pointer to the page where they still change: no lock
+          (yesNo.select("#round-info-rates-note:not(.wlx-locked-reason)").text === "The vote type and the highest rate change on Jurors and voting, until the first vote is cast.") and
+          (yesNo.select("#round-info-rates-note .bi-lock-fill").size === 0) and
+          (rated.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change: round 2 takes this round’s files.") and
+          (rated.select("#round-info-rates-note .bi-lock-fill").size === 1) and
           // a round being set up: editable, no reason
           (page(app, "admin@example.com", info(f.setUp)).select("#round-info-rates-note").size === 0)
       }
@@ -256,10 +261,10 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           a <- page(app, "admin@example.com", info(r)).select("a.round-info-edit[href^=/admin/rounds/edit]").asScala.toSeq
         } yield a.attr("href")
         // a round being set up links its name, files and conflicts there (its texts and rating: the jurors form); a
-        // distributed one its name, conflicts and rating (its texts and jurors: Jurors and voting)
+        // distributed one its name and conflicts (its texts, rating and jurors: Jurors and voting, part 3 for the rating)
         val jurors = page(app, "admin@example.com", info(f.running)).select(
           s"a.round-info-edit[href^=/admin/rounds/${f.running.getId}/jurors], #round-info-quorum-link").asScala.toSeq.map(_.attr("href"))
-        (links.size must be_>=(6)) and (jurors.size === 3) and forall(links ++ jurors) { href =>
+        (links.size must be_>=(5)) and (jurors.size === 4) and forall(links ++ jurors) { href =>
           val (url, fragment) = href.span(_ != '#')
           (fragment must startWith("#")) and
             (Option(page(app, "admin@example.com", url).getElementById(fragment.drop(1))) aka href must beSome)
@@ -317,10 +322,14 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "say why nothing in a group changes now: the rating of a stopped yes/no round; its jury on Jurors and voting" in {
+    "say why nothing in a group changes now: the rating of a stopped yes/no round a later round takes; its jury on Jurors and voting" in {
       testDbApp { app =>
         val f = setUp()
+        // with no later round, its vote type could change on Jurors and voting (part 3): linked there
+        val free = page(app, "admin@example.com", info(f.legacy))
+        roundDao.create(Round(None, 4, Some("Later"), contestId, previous = Some(f.legacy.getId.toString)))
         val doc = page(app, "admin@example.com", info(f.legacy))
+        (href(free, "#round-info-rating-edit") must beSome(s"/admin/rounds/${f.legacy.getId}/jurors#round-jurors-rating")) and
         (doc.select("#round-info-rating-edit, #round-info-jurors-add").size === 0) and
           (doc.select("#round-info-rating-locked").text must not(beEmpty)) and
           // whether a juror can be added is said there, where they are added (no reason here)

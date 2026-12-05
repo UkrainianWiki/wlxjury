@@ -27,6 +27,9 @@ class RoundMonumentFilterSpec extends PlaySpecification with PlayTestDb {
       s"/large/round/${round.getId}/user/$user/pageid/$pageId$query"
   }
 
+  /** The vote form's field naming the page's rating, the round's (every vote names it). */
+  private def pageRates(f: Fixture): (String, String) = LargeViewController.RatesField -> f.round.rates.id.toString
+
   /** A contest of monuments with an open yes/no round. Monument M (a row in the monument list):
     * files 1, 2 and 3 the juror's (2 selected), 7 the second juror's; 4 of 07-101-0002 and 5, 6 of
     * 07-101-9999 (neither in a monument list), the juror's; the second juror also has 1.
@@ -152,7 +155,7 @@ class RoundMonumentFilterSpec extends PlaySpecification with PlayTestDb {
         body must contain(s"""data-nav="down" href="${f.large(f.juror.getId, 2L, s"?monument=$M&amp;sort=file")}"""")
         // a vote for the monument's last file goes on to the one before it, by a path
         val vote = route(app, FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/3/select/1?monument=$M&sort=file")
-          .withSession(Secured.UserName -> f.juror.email).withCSRFToken).get
+          .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody(pageRates(f)).withCSRFToken).get
         redirectLocation(vote) must beSome(f.large(f.juror.getId, 2L, s"?monument=$M&sort=file"))
         // a file of another monument: the filtered list's first page
         val outside = get(f.large(f.juror.getId, 4L, s"?monument=$M&sort=file"), f.juror)
@@ -167,7 +170,7 @@ class RoundMonumentFilterSpec extends PlaySpecification with PlayTestDb {
         DB.autoCommit { implicit s => sql"UPDATE round SET active = 0 WHERE id = ${f.round.getId}".update() }
         val vote = route(app,
           FakeRequest(POST, s"/large/round/${f.round.getId}/pageid/1/select/1?filter=unrated&monument=$M&sort=latest-vote")
-            .withSession(Secured.UserName -> f.juror.email).withCSRFToken).get
+            .withSession(Secured.UserName -> f.juror.email).withFormUrlEncodedBody(pageRates(f)).withCSRFToken).get
         status(vote) === SEE_OTHER
         redirectLocation(vote) must beSome(f.gallery(f.juror.getId, s"?filter=unrated&monument=$M&sort=latest-vote"))
         // nothing voted

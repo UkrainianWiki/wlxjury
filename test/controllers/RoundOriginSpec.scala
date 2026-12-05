@@ -199,7 +199,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
 
   "Jurors and voting" should {
 
-    "carry itself as the way back on its table's pause and its rating's link, its changes keeping the filter with no origin, and be where they come back to" in {
+    "carry itself as the way back on its table's pause, its changes and its rating's Save keeping the filter with no origin, and be where they come back to" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
@@ -215,7 +215,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         val jurorsPage = s"/admin/rounds/$r/jurors?status=active"
         val cancel = page(app, f.admin, form(f, "&from=jurors&status=active")).getElementById("round-form-cancel")
         (fields must contain(allOf("from" -> "jurors", "status" -> "active"))) and
-          (doc.getElementById("round-jurors-rating-edit").attr("href") must contain("from=jurors&status=active")) and
+          (doc.getElementById("round-rating-save").attr("action") === s"/admin/rounds/$r/jurors/rating?status=active") and
           (changes must contain(s"/admin/rounds/$r/jurors?add=${f.juror.getId}&status=active#round-jurors-add")) and
           (changes.filter(_.contains("from=")) must beEmpty) and
           (doc.select("a[href*=/add-juror], a[href*=/reassign-juror], a[href*=/quorum]").size === 0) and

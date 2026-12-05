@@ -13,7 +13,8 @@
         commentTotal: Int,
         commenter: Option[(Long, Option[String])] = None,
         jurorGalleries: Set[(Long, Long)] = Set.empty,
-        commentAuthors: Seq[(Long, Int, Option[String])] = Nil)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+        commentAuthors: Seq[(Long, Int, Option[String])] = Nil,
+        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
 @* The comments report of a round's list (GalleryView.Comments): the organisers' of any list, a
    juror's of their own list only (GalleryController refuses the rest; the round filters proposal
@@ -175,6 +176,8 @@
         @if(!staff) {
         <p class="small text-body-secondary mb-2" id="comments-report-note">@Messages("comments.report.own.note")</p>
         }
+        @* the jurors' notice that the round's rating changed (GalleryController: a juror with no cast vote) *@
+        @snippets.ratingChanged(ratingChange, round)
 
         @if(files.isEmpty) {
             @defining(if (list.commentScope == CommentScope.ThisRound) "round" else "contest") { scope =>

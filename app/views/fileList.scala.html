@@ -18,7 +18,8 @@
         rates: RateDistribution,
         showAuthor: Boolean = false,
         criteria: org.intracer.wmua.CriteriaResults = org.intracer.wmua.CriteriaResults.empty,
-        commented: Option[Int] = None
+        commented: Option[Int] = None,
+        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None
 )(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
 @wrapInIf(tag: String, condition: Boolean)(content: Html) = {@if(condition) {<@tag> @content </@tag>} else {@content}}
@@ -61,6 +62,8 @@
 
     @* the page's title, for screen readers: the navbar shows where it is *@
     <h1 class="visually-hidden">@Messages("filelist")</h1>
+    @* the jurors' notice that the round's rating changed (GalleryController: a juror with no cast vote) *@
+    @snippets.ratingChanged(ratingChange, list.round)
 
     <div class="row">
     <div class="col-12">

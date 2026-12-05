@@ -33,6 +33,17 @@ describe("vote", () => {
         expect(submits).toEqual(["/large/round/1/pageid/7/select/1?sort=rate"]);
     });
 
+    test("posts the rating its page shows with the vote: the form's field, beside its CSRF token", () => {
+        document.body.innerHTML = '<form id="vote-form" method="post"><input type="hidden" name="csrfToken" value="t">' +
+            '<input type="hidden" name="rates" value="5"></form>';
+        let posted = null;
+        HTMLFormElement.prototype.submit.mockImplementation(function () {
+            posted = Object.fromEntries(new FormData(this).entries());
+        });
+        expect(vote("/large/round/1/pageid/7/select/4")).toBe(true);
+        expect(posted).toEqual({ csrfToken: "t", rates: "5" });
+    });
+
     test("votes nothing without a vote form (a read-only view)", () => {
         document.body.innerHTML = "<p></p>";
         expect(vote("/large/round/1/pageid/7/select/1")).toBe(false);

@@ -8,7 +8,8 @@ import play.api.Application
 import play.api.test.CSRFTokenHelper._
 import play.api.test.{FakeRequest, PlaySpecification}
 
-/** The round form's warning beside the score rule ([[RoundController.ScoreRuleWarning]]): in
+/** The warning beside the score rule ([[RoundController.ScoreRuleWarning]]), in the Rating section of "Jurors and
+  * voting" for a round given out (part 3 of docs/plans/2026-12-04-jurors-and-voting.md; before it the round form's): in
   * the page, without scripts, for a rated round with a vote of stars, described by the select;
   * naming the later rounds that took a top-N or a minimum score from it, in the singular or the
   * plural; not on a new round's form, nor on a round whose votes are all unrated or worst marks
@@ -42,8 +43,9 @@ class RoundScoreRuleWarningSpec extends PlaySpecification with PlayTestDb {
       .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
       .withCSRFToken).get))
 
+  /** Where a given-out round's score rule is changed: "Jurors and voting". */
   private def editPage(app: Application, round: Round): Document =
-    page(app, s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
+    page(app, s"/admin/rounds/${round.getId}/jurors")
 
   "the score rule's warning" should {
 
@@ -106,7 +108,8 @@ class RoundScoreRuleWarningSpec extends PlaySpecification with PlayTestDb {
               not(contain("averageRule_warning")))
         (newForm.select("select#averageRule, #averageRule_warning_row").size === 0) and
           absent(editPage(app, unrated)) and absent(editPage(app, worstOnly)) and
-          absent(editPage(app, binary))
+          // a yes/no round has no score rule
+          (editPage(app, binary).select("#averageRule, #averageRule_warning_row").size === 0)
       }
     }
   }

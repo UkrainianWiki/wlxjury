@@ -694,6 +694,13 @@ object Round extends RoundRepo with CRUDMapper[Round] {
       * shows the same file again, saying the vote wasn't saved); never a server error. Nothing retries it by itself.
       */
     case object Busy extends VoteGate
+    /** Open, but the round's rating is not the one the vote's page showed (its rates id, [[voteGate]]'s `shown`): its
+      * vote type or highest rate changed since (on "Jurors and voting", before any vote: `RoundService.saveRating`).
+      * Nothing is written; the juror is told that the rating changed and to reload (`round_rating_changed`). A request
+      * that names no rating never comes here: its controller refuses it first (`GalleryController.selectWS`,
+      * `LargeViewController.rateByPageId`).
+      */
+    case object RatingChanged extends VoteGate
   }
 
   /** How long a vote's gate waits for the round's shared lock (`innodb_lock_wait_timeout` of that one statement):
@@ -712,17 +719,26 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     * each other. Only the round's own columns are read under the lock: whether a closed round is paused (a job's
     * dedupe key, [[pausedCond]]) is read after it, plainly, for the answer only (a locking read of `job` here would
     * take `job` after `round`, against a job step's order, db practices §7.1).
+    *
+    * The same statement reads the round's rating (`rates`), compared with the one the vote's page showed (`shown`: the
+    * rates id, `Rates.id`, the vote type and the highest rate in one value; task 8b of
+    * docs/plans/2026-12-04-jurors-and-voting.md): a different one answers [[VoteGate.RatingChanged]] before any `vote`
+    * row is read. A change of the rating (`RoundService.saveRating`) holds the round `FOR UPDATE`, so it waits for the
+    * votes past their gate, and a vote that comes while it runs waits here and reads the new rating: the comparison and
+    * the vote's write never fall on two sides of the change's commit. Every vote names its page's rating: a request
+    * that names none (a page opened before the pages sent it) is refused by its controller before the gate (the
+    * maintainer's decision of 2026-12-05), so nothing else is read here.
     */
-  def voteGate(roundId: Long)(implicit session: DBSession): VoteGate =
+  def voteGate(roundId: Long, shown: Int)(implicit session: DBSession): VoteGate =
     try {
       // its wait bounded ([[VoteGateWaitSeconds]], a constant integer, so written into the statement: SET STATEMENT
       // takes no bound value); a timeout (1205) rolls back this statement only
       sql"""SET STATEMENT innodb_lock_wait_timeout = $GateWait FOR
-            SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0 FROM round WHERE id = $roundId
-            LOCK IN SHARE MODE""".tags(SqlLogging.ExpectedFailureTag).map(_.boolean(1)).single() match {
-        case Some(true)  => VoteGate.Open
-        case Some(false) => if (isPaused(roundId)) VoteGate.Paused else VoteGate.Closed
-        case None        => VoteGate.Closed
+            SELECT COALESCE(active, 0) = 1 AND COALESCE(distributing, 0) = 0, rates FROM round WHERE id = $roundId
+            LOCK IN SHARE MODE""".tags(SqlLogging.ExpectedFailureTag).map(rs => (rs.boolean(1), rs.int(2))).single() match {
+        case Some((true, rates)) => if (rates != shown) VoteGate.RatingChanged else VoteGate.Open
+        case Some((false, _))    => if (isPaused(roundId)) VoteGate.Paused else VoteGate.Closed
+        case None                => VoteGate.Closed
       }
     } catch {
       case e: Throwable if DbErrors.isLockWaitTimeout(e) => VoteGate.Busy

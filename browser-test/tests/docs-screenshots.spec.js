@@ -309,6 +309,15 @@ test.describe('the guides\' screenshots', () => {
     });
     // F6: a round paused for its jurors (juror-rounds.md)
     await shot(contextAs, 'juror', galleryPath(docs.pausedRoundId, juror.id), 'juror-round-paused', { crop: '#round-paused' });
+    // F9: the notice at the top of the juror's gallery of a round whose rating changed after it was given out, until
+    // their first vote in it (juror-rounds.md #j-rating-changed): yes/no made a 1-5 rating
+    await shot(contextAs, 'juror', galleryPath(docs.ratingRoundId, juror.id), 'juror-gallery-rating-changed', {
+      crop: '#rating-changed-notice',
+      prepare: async (page) => {
+        await expect(page.locator('#rating-changed-notice'), 'the juror has not voted in F9\'s round')
+          .toContainText('it is now 1-5 rating, it was Yes/No');
+      },
+    });
     // F7: the juror's Comments menu open, with its counts (comments.md)
     await shot(contextAs, 'juror', galleryPath(fixture.roundBinaryId, juror.id), 'juror-comments-menu', {
       crop: ['#comments-menu', '#comments-menu .dropdown-menu'],
@@ -583,13 +592,14 @@ test.describe('the guides\' screenshots', () => {
     await context.close();
   });
 
-  // The rated round's form with another score rule picked, which shows the warning (not saved).
+  // The rated round's Rating section on Jurors and voting (a round given out: its file score is there, not on the round
+  // form) with another score rule picked, which shows the warning (not saved).
   test('the score rule warning', async ({ contextAs, fixture }) => {
     const context = await contextAs('admin');
     await context.addCookies([{ name: 'theme', value: 'dark', url: baseUrl }]);
     const page = await sized(context);
-    await page.goto(`/admin/rounds/edit?id=${fixture.roundRatingId}&contestId=${fixture.contestId}`);
-    const select = page.locator('#averageRule');
+    await page.goto(`/admin/rounds/${fixture.roundRatingId}/jurors`);
+    const select = page.locator('#round-jurors-rating #averageRule');
     const current = await select.inputValue();
     const other = await select.locator('option').evaluateAll((options, c) => options.map((o) => o.value).find((v) => v !== c), current);
     await select.selectOption(other);
@@ -600,7 +610,7 @@ test.describe('the guides\' screenshots', () => {
     await page.waitForLoadState('networkidle');
     // from the file score's row to its warning (scoring.md)
     const fieldRow = (selector) => page.locator(selector).locator('xpath=ancestor::div[contains(concat(" ", normalize-space(@class), " "), " row ")][1]');
-    const from = await fieldRow('#averageRule').boundingBox();
+    const from = await fieldRow('#round-jurors-rating #averageRule').boundingBox();
     const to = await page.locator('#averageRule_warning_row').boundingBox();
     expect(from && to, 'the file score and its warning are shown').toBeTruthy();
     // the boxes are in the viewport, the full-page clip in the page: selecting scrolled to the select
@@ -614,22 +624,25 @@ test.describe('the guides\' screenshots', () => {
   });
 
   // The rated round with the worst mark on, for the large view's worst-mark controls: the option
-  // is turned on through the round form and off again at the end, so other specs see the round
-  // as the fixture made it.
+  // is turned on in the round's Rating section on Jurors and voting (a round given out: the round
+  // form has no rating) and off again at the end, so other specs see the round as the fixture made it.
   test('the worst mark in the large view', async ({ contextAs, fixture }) => {
-    const form = `/admin/rounds/edit?id=${fixture.roundRatingId}&contestId=${fixture.contestId}`;
+    const jurorsPage = `/admin/rounds/${fixture.roundRatingId}/jurors`;
     const admin = await contextAs('admin');
     const page = await sized(admin);
-    await page.goto(form);
-    const box = page.getByLabel('Worst mark', { exact: true });
+    await page.goto(jurorsPage);
+    // the section's own form: the page has another Save (the texts')
+    const ratingForm = page.locator('#round-jurors-rating').getByRole('form', { name: 'Rating' });
+    const box = ratingForm.getByLabel('Worst mark', { exact: true });
     // the fixture's rated round takes the option (not a criteria round): without it, a failure
     await expect(box, 'the rated round offers the worst mark').toBeVisible();
     const was = await box.isChecked();
     const setOption = async (on) => {
-      await page.goto(form);
-      await page.getByLabel('Worst mark', { exact: true }).setChecked(on);
-      await page.getByRole('button', { name: 'Save' }).click();
-      await expect(page).toHaveURL(/\/admin\/rounds/);
+      await page.goto(jurorsPage);
+      await ratingForm.getByLabel('Worst mark', { exact: true }).setChecked(on);
+      await ratingForm.getByRole('button', { name: 'Save' }).click();
+      await expect(page).toHaveURL((url) => url.pathname === jurorsPage && url.hash === '#round-jurors-rating');
+      await expect(page.locator('#round-jurors-rating #flash-success')).toContainText('is saved.');
     };
     const { juror } = fixture.accounts;
     const filePath = largePath(fixture.roundRatingId, juror.id, juror.ratedPageId);
@@ -853,6 +866,19 @@ test.describe('the guides\' screenshots', () => {
       prepare: async (page) => {
         await expect(page.locator('#round-quorum-choose #round-quorum-to')).toBeVisible();
         await expect(page.locator('#round-jurors-share-line')).toBeVisible();
+      },
+    });
+    // the Rating section of F9's round, given out with no vote cast (round-jurors.md #a-rating-type): its fields open
+    // and its Save, under its heading (a GET of the page: nothing changes)
+    await shot(contextAs, 'admin', `/admin/rounds/${docs.ratingRoundId}/jurors`, 'admin-jurors-page-rating', {
+      crop: '#round-jurors-rating',
+      prepare: async (page) => {
+        const form = page.locator('#round-jurors-rating').getByRole('form', { name: 'Rating' });
+        // (a locked select is rendered disabled, bs.select)
+        await expect(form.locator('select#voteType'), 'no vote is cast in F9\'s round').toBeEnabled();
+        await expect(form.locator('select#voteType')).toHaveValue('rated');
+        await expect(form.locator('input#maxRate')).toHaveValue('5');
+        await expect(form.getByRole('button', { name: 'Save' })).toBeVisible();
       },
     });
     // rounds.md: the rounds list (F2's step 2 round, recorded sources, a deadline); its Type menu open

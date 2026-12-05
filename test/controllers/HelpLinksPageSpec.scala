@@ -101,10 +101,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.round.getId}")
         // an existing round's heading opens "Changing a round" (round flow plan D2); the round's own pages (the review
         // page, the jurors per file change, F33) open in the same tab, the form's draft keeping its changes
-        (topics(doc) must containAllOf(Seq("edit-round", "distribute-new-files", "image-cache", "rating-type",
-          "conflicts"))) and
-          // its jurors and their texts are on Jurors and voting, which has the jurors' help (no Jurors panel here)
-          (topics(doc) must not(contain("round-jurors"))) and
+        (topics(doc) must containAllOf(Seq("edit-round", "distribute-new-files", "image-cache", "conflicts"))) and
+          // its jurors, their texts and its rating are on Jurors and voting, which has their help (no Jurors panel, no
+          // rating here: part 3 of the jurors and voting plan)
+          (topics(doc) must not(contain("round-jurors"))) and (topics(doc) must not(contain("rating-type"))) and
           (doc.select("#distribution_field a.help-link").attr("data-help-topic") === "distribution") and
           (topics(doc) must not(contain("image-check"))) and
           (topics(doc) must not(contain("create-round"))) and

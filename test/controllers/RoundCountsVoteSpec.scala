@@ -45,19 +45,22 @@ class RoundCountsVoteSpec extends PlaySpecification with PlayTestDb {
     Fixture(contest, round, jurors, images.map(_.pageId))
   }
 
-  private def post(app: Application, f: Fixture, juror: User, path: String): Future[Result] =
+  private def post(app: Application, f: Fixture, juror: User, path: String, form: (String, String)*): Future[Result] =
     route(app, FakeRequest(POST, path)
       .withSession(Secured.UserName -> juror.email, Secured.CurrentContestId -> f.contest.getId.toString)
       .withHeaders("X-Requested-With" -> "XMLHttpRequest")
+      .withFormUrlEncodedBody(form: _*)
       .withCSRFToken).get
 
-  /** The gallery's vote (tile-votes.js), and the large view's vote form. */
+  /** The gallery's vote (tile-votes.js), and the large view's vote form, each naming the page's rating, the round's
+    * (every vote names it: the query's `rates`, the form's field).
+    */
   private def gallery(app: Application, f: Fixture, juror: User, pageId: Long, rate: Int) =
-    post(app, f, juror, s"/rate/round/${f.round.getId}/pageid/$pageId/select/$rate")
+    post(app, f, juror, s"/rate/round/${f.round.getId}/pageid/$pageId/select/$rate?rates=${f.round.rates.id}")
 
   private def large(app: Application, f: Fixture, juror: User, pageId: Long, rate: Int, criterion: Option[Long] = None) =
     post(app, f, juror, s"/large/round/${f.round.getId}/pageid/$pageId/select/$rate" +
-      criterion.fold("?rate=0")(c => s"?criteria=$c"))
+      criterion.fold("?rate=0")(c => s"?criteria=$c"), LargeViewController.RatesField -> f.round.rates.id.toString)
 
   private def entries(roundId: Long): Seq[Long] =
     DB.readOnly(implicit s => sql"SELECT page_id FROM round_image_dirty WHERE round_id = $roundId ORDER BY page_id"

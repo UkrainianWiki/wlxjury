@@ -23,7 +23,8 @@ Press **Add round**. The page **Add round** has these parts, from the top:
 The round's rating type (**Vote type** and **Highest rate**), **File score**, **Criteria** and **Worst
 mark**, and its **Directions for jurors**, **Coordinator note** and **Deadline**, are not on this form:
 they are chosen with the jurors, on the round's jurors form (step 3, [Choosing the
-jurors](round-jurors.md#a-round-jurors)).
+jurors](round-jurors.md#a-round-jurors)), and once the round is given out they change on its [Jurors
+and voting](round-jurors.md#a-jurors-and-voting) page.
 
 <a id="a-setup-steps"></a>
 A new round is set up in numbered steps, shown in a step bar at the top of each page. Each step's
@@ -36,7 +37,8 @@ page has that step's settings only:
 3. **Jurors and voting** (its jurors form): the jurors, the jurors per file, the rating, the
    directions for jurors, the coordinator note and the deadline, then **Distribute to jurors**.
    Once the round is given out, the same page, [Jurors and
-   voting](round-jurors.md#a-jurors-and-voting), is where its jury and these texts change.
+   voting](round-jurors.md#a-jurors-and-voting), is where its jury, its rating and these texts
+   change.
 
 Then the round is **Open to jurors**. The bar highlights the step of the page you are on, ticks the
 steps the round has passed, and links the steps you can open now.
@@ -118,9 +120,9 @@ What a cancelled or stopped job leaves depends on the step:
   – step 3 of 3: choose jurors**, with **Next: jurors and voting** again: its **Distribute to
   jurors** gives out the rest
   (a failed one can also be retried with **Retry**). If some files were already given out, they stay
-  with their jurors, and the jurors, the rating type and the criteria can't change any more (the
-  file score still changes on the jurors form, and the worst mark on the round form once the round
-  is distributed).
+  with their jurors, and the jurors can't change any more; the rating type, the criteria and the
+  worst mark still change on the jurors form until the first vote is cast, and the file score at any
+  time (see [The vote type and the highest rate](round-jurors.md#a-rating-type)).
 - **An older round**, set up to be given out right after its files were found, has no **Find the
   matching files again**: one that already has its jurors is finished from its form (tick
   **Distribute new files** and **Save**); one without jurors can't be
@@ -131,30 +133,24 @@ What a cancelled or stopped job leaves depends on the step:
 
 Open the round's form from the rounds list (the pencil button, **Edit round N**, among the round's
 **Actions**), with **Edit round N** on its statistics, or from its [info page](rounds.md#o-round-info),
-whose groups open the form at their fields (on a round given out, the directions and the jurors open
-[Jurors and voting](round-jurors.md#a-jurors-and-voting) instead). The question mark beside the
-form's heading opens this section.
+whose groups open the form at their fields (on a round given out, the directions, the rating and the
+jurors open [Jurors and voting](round-jurors.md#a-jurors-and-voting) instead). The question mark
+beside the form's heading opens this section.
 
 **Save** and **Cancel** go back to the page you opened the form from: the rounds list, the
-statistics, the info page, the review page or **Jurors and voting** (its rating's **Edit**). The
-rounds list's choices (Status, Type, Track, Order) are kept, and after **Save** the page shows its
-message; **Cancel** saves nothing.
+statistics, the info page or the review page. The rounds list's choices (Status, Type, Track, Order)
+are kept, and after **Save** the page shows its message; **Cancel** saves nothing.
 
 On a distributed round you can change the following (a round still being set up has a shorter
 form, see [A round being set up](#a-edit-setup-round)):
 
 - the round's name
 - the track label, at any time, see [Tracks](tracks.md#a-tracks)
-- the [file score](scoring.md#a-score-rule) and, in a rated round, the [worst mark](scoring.md#a-worst-mark), at any time
-- in a rated round, the criteria, only before the round is started (not running and no vote
-  yet; a yes/no or comments-only round's form has neither). For now criteria are turned off: the
-  form lists a round's criteria read only and offers none to add ([Criteria are turned
-  off](scoring.md#a-criteria-off))
 - **Leave out conflicts of interest**, see [Leaving them out of a round](conflicts.md#a-leave-out-conflicts)
 - **Add extra files** and **Distribute new files**
 
-The rest of the form is shown but can't be changed here: the files' filters, the rating type and the
-jurors per file. A distributed round's source and filters change with the button **Edit source and
+The rest of the form is shown but can't be changed here: the files' filters and the jurors per
+file. A distributed round's source and filters change with the button **Edit source and
 filters…**, beside its source and at the top of its **Filters** section, which previews the change
 first; see [Changing the files of a running round](round-files-running.md#a-edit-source). To start
 over, create another round. On a running or stopped round, the jurors per file's **Change…** opens
@@ -162,12 +158,18 @@ over, create another round. On a running or stopped round, the jurors per file's
 
 <img src="images/admin-round-edit-locked.png" alt="A distributed round's form: its File source read only, Source: all contest files, with the button Edit source and filters…" width="877">
 
-The form of a round given out has neither its jurors nor the directions for jurors, the coordinator
-note and the deadline: they are on [Jurors and voting](round-jurors.md#a-jurors-and-voting), and in
-the texts' place, after the jurors per file, a line says so: "The directions for jurors, the
-coordinator note and the deadline are on Jurors and voting." Its link opens that page at the
-directions. A round being set up links its review page from its step bar; another round, with
-**Round files** at the bottom of the form.
+The form of a round given out has neither its jurors, nor the directions for jurors, the
+coordinator note and the deadline, nor its rating (the vote type, the highest rate, the [file
+score](scoring.md#a-score-rule), the [worst mark](scoring.md#a-worst-mark) and the criteria): they
+are on [Jurors and voting](round-jurors.md#a-jurors-and-voting). In the texts' place, after the
+jurors per file, a line says so: "The directions for jurors, the coordinator note and the deadline
+are on Jurors and voting.", and in the rating's place another: "The vote type, the highest rate, the
+file score, the worst mark and the criteria are on Jurors and voting." Their links open that page at
+the directions and at the rating (see [The vote type and the highest
+rate](round-jurors.md#a-rating-type)). A round form opened before the round was given out and saved
+after it keeps the round's rating: a warning says so if the form sent another one. A round being
+set up links its review page from its step bar; another round, with **Round files** at the bottom
+of the form.
 
 At the bottom of the form of a distributed round there is also **Download images locally**, which
 fills the [local image cache](contest-files.md#a-image-cache) with this round's files. The form of

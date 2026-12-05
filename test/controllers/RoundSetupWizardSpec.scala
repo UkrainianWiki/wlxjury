@@ -233,19 +233,22 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
 
   "a distributed round's form" should {
 
-    "be the full form, with its rating, jurors per file, new files and image cache, and no step bar (D4); its texts and jurors on Jurors and voting" in {
+    "be the full form, with its jurors per file, new files and image cache, and no step bar (D4); its texts, rating and jurors on Jurors and voting" in {
       testDbApp { app =>
         val contest = setUp()
         val open = distributed(contest)
         val form = page(app, "admin@example.com", contest, formPath(contest, Some(open)))
-        (Seq("select[name=averageRule]",
+        (Seq(
+          // its rating: a line linking its section on Jurors and voting (part 3)
+          s"#round-form-rating a[href='/admin/rounds/${open.getId}/jurors#round-jurors-rating']",
           // jurors per file on a distributed round: the number and Change… (RoundQuorumController)
           "input[type=hidden][name=distribution]", "#round-quorum-form-link", "[name=newImages]", "#round-cache-status",
           // the texts for its jurors: a line linking their section on Jurors and voting (part 1 of
           // docs/plans/2026-12-04-jurors-and-voting.md)
           s"#round-form-jurors-texts a[href='/admin/rounds/${open.getId}/jurors#round-jurors-texts']").filter(s => form.select(s).isEmpty) must beEmpty) and
           absent(form, Seq("#round-setup-steps", "#round-setup-again", "#round-next-step", "[name=directions]",
-            "[name=coordinatorNote]", "[name=deadline]", "[name=detailsShown]", "#round-stat-table", "#headingJurors"))
+            "[name=coordinatorNote]", "[name=deadline]", "[name=detailsShown]", "#round-stat-table", "#headingJurors",
+            "[name=averageRule]", "[name=voteType]", "[name=worstMarkShown]"))
       }
     }
   }

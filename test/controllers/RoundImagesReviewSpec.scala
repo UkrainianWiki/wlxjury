@@ -226,8 +226,10 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
         val j = juror.getId
         val gallery = get(app, "juror@example.com", s"/gallery/round/$r/user/$j/page/1")
         val large = get(app, "juror@example.com", s"/large/round/$r/user/$j/pageid/1")
-        val vote = route(app, request(POST, Some("juror@example.com"), s"/rate/round/$r/pageid/1/select/1?rate=0")).get
-        val largeVote = route(app, request(POST, Some("juror@example.com"), s"/large/round/$r/pageid/1/select/1")).get
+        // each naming the page's rating, the round's (every vote names it)
+        val vote = route(app, request(POST, Some("juror@example.com"), s"/rate/round/$r/pageid/1/select/1?rate=0&rates=${round.rates.id}")).get
+        val largeVote = route(app, request(POST, Some("juror@example.com"), s"/large/round/$r/pageid/1/select/1",
+          Seq(LargeViewController.RatesField -> round.rates.id.toString))).get
         // its juror gets the round's state page, without its files (DG7 of the support diagnostics plan)
         (status(gallery) === OK) and
           (contentAsString(gallery) must contain("data-reason=\"round_distributing\"")) and

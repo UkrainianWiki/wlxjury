@@ -318,19 +318,25 @@ class RoundMembershipAbandonSpec extends PlaySpecification with PlayTestDb {
           rates = Round.ratesById(5), previous = Some(first.getId.toString)), Seq(juror.getId))
         val stored = Round.findById(first.getId).get
         val other = if (stored.averageRule.param == "sum") "rated" else "sum"
-        def ruleSave(rule: String, name: String) = save(app, f, stored, "name" -> name, "averageRule" -> rule)
+        // the rule with the worst mark, as "Jurors and voting"'s Rating section posts them (a round given out: part 3 of
+        // the jurors and voting plan)
+        def ruleSave(rule: String) = route(app, FakeRequest(POST, s"/admin/rounds/${stored.getId}/jurors/rating")
+          .withFormUrlEncodedBody((RatingChoice.fields(stored.rates.id).toSeq ++
+            Seq("averageRule" -> rule, "worstMarkShown" -> "true", "worstMark" -> "true")): _*)
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> f.contest.toString)
+          .withCSRFToken).get
         // the round taking its files has a half-applied change
         job(f, round = taking.getId)
         val before = changeCount
-        val refused = ruleSave(other, "Renamed")
+        val refused = ruleSave(other)
         val refusedCode = status(refused)
-        val kept = Round.findById(first.getId).map(x => (x.name, x.averageRule.param))
-        // its rule as it is: saved
-        val same = ruleSave(stored.averageRule.param, "Renamed")
-        (refusedCode === BAD_REQUEST) and
+        val kept = Round.findById(first.getId).map(x => (x.worstMark, x.averageRule.param))
+        // its rule as it is: the rest saved
+        val same = ruleSave(stored.averageRule.param)
+        (refusedCode === CONFLICT) and
           (contentAsString(refused) must contain(s"while a change to round ${taking.number}, which takes its files")) and
-          (kept must beSome((Some("Rated"), stored.averageRule.param))) and
-          (status(same) === SEE_OTHER) and (Round.findById(first.getId).flatMap(_.name) must beSome("Renamed")) and
+          (kept must beSome((false, stored.averageRule.param))) and
+          (status(same) === SEE_OTHER) and (Round.findById(first.getId).map(_.worstMark) must beSome(true)) and
           (changeCount === before + 1)
       }
     }
