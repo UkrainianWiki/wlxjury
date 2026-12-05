@@ -12,7 +12,8 @@
         hidden: Seq[(String, String)],
         back: controllers.RoundOrigin.Back,
         cancel: String,
-        toContest: controllers.RoundController.ToContestView
+        toContest: controllers.RoundController.ToContestView,
+        header: Option[controllers.RoundHeader] = None
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* A distributed round's File source and filters (R2b, RoundSourcePreviewController.edit): the round form's
    File source (round/edit/sourceChoice) and Filters, posted to the preview, which changes nothing. Its
@@ -21,19 +22,25 @@
    source and filters…" from the round form and the review page (R4 A2, RoundSourcePreviewController.sourceEditOffered).
    As on the round form (the maintainer's decision of 2026-12-02): a multipart form, the File list's CSV file, and
    "Also add these files to the contest's files" with its "Yes, add them" in the File list and Commons category panels,
-   carried by the preview to its apply. *@
+   carried by the preview to its apply. Under the round's header (round/menu, design D step 3, part 2): the round as the
+   page's one h1, its state and its tabs, File rules marked, a link to it; no button, as no origin names this page. The
+   page's name is its h2; Cancel stays (the form's). *@
 @formScripts = {
     @snippets.multiSelectScripts()
     <script src="@routes.Assets.versioned("javascripts/round-form.js")"></script>
     <script src="@routes.Assets.versioned("javascripts/cut-list.js")"></script>
 }
-@mainAdmin("round.source.edit.title", user, user.getId, contestId = Some(round.contestId), head = formScripts) {
+@* the page's title: the browser's its name and the round ("Edit source and filters: round 3"), the navbar's its name *@
+@mainAdmin(header.fold(views.PageTitle("round.source.edit.title"))(_.titleOf("round.source.edit.title")), user, user.getId, contestId = Some(round.contestId), head = formScripts) {
     <script type="application/json" id="round-form-texts">{"multiSelect": @views.JsTexts.multiSelect, "distribution": @views.JsTexts(
         "all" -> Messages("each.file.to.all.jurors"),
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>
+    @* the round's header and menu across the page: everyone who opens the page gets it (RoundMenuParitySpec), its h1
+       the page's one *@
+    @for(h <- header) {@views.html.round.menu(h)}
     <div class="row justify-content-center">
         <div class="col-md-8">
-            <h1 class="h3" id="round-source-edit-title">@Messages("round.source.edit.heading", views.RoundLabel.of(round))@snippets.helpLink("edit-source")</h1>
+            <h2 class="h3" id="round-source-edit-title">@Messages("round.source.edit.title")@snippets.helpLink("edit-source")</h2>
             <p id="round-source-edit-help">@Messages("round.source.edit.help")</p>
 
             @bs.form(routes.RoundSourcePreviewController.preview(round.getId), Symbol("id") -> "round-form",

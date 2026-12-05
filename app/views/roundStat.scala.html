@@ -43,9 +43,6 @@
        (RoundHeader.title), with its help (by the page's path) *@
     @main(header.fold(views.PageTitle("statistics"))(_.title), user, user.getId, Some(round), stat.rounds, gallery = false, head = countsScript,
         roundFilter = Some(controllers.RoundsFilterBar(filter, statUrl, visible, lineage, tabs = true)), stickyBar = true) {
-        @* without the round's header (no viewer of this page lacks one: kept safe), the page's title for screen
-           readers, the navbar showing where it is; with it, the header's h1, the round, is the page's one h1 *@
-        @if(header.isEmpty) {<h1 class="visually-hidden">@Messages("statistics")</h1>}
 
         @* the round tabs (snippets/roundTabs, shared with the authors page): grouped by track as the
            Order menu says (RoundsFilter.grouped), the current round marked if outside the filter *@

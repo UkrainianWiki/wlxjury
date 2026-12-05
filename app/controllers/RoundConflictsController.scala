@@ -40,13 +40,13 @@ class RoundConflictsController @Inject() (
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id, ViewRoles, mayView) { (user, round) =>
         val review = RoundConflicts.review(round)
-        // being set up: its one-line state and a link to its current step (UI-path plan §0 row 7)
-        val setupStep =
-          if (!round.distributing) None
-          else RoundNextStep.of(round, services.RoundService.latestJob(round), RoundNextStep.inCount(round))
+        // the round's header (design D, step 3, part 2): its state (a round being set up: its step) and its tabs, Matching
+        // files marked; no button, as no origin names this page (its own Stop stays, until design D's step 4); for the
+        // user the action's builder passes, with the filter its forms keep
+        val header = RoundHeader.load(round, sessionUser, flow.MenuTab.Files, None, RoundOrigin.filterOf(request))
         Secured.switchingContest(sessionUser, user)(
           Ok(views.html.round.conflicts(user, round, review, mayEdit(user, round), RoundConflicts.RequalifyReason.All,
-            setupStep))
+            header))
         )
       }
     }

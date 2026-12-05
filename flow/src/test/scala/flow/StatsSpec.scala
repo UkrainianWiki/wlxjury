@@ -35,11 +35,15 @@ class StatsSpec extends Specification {
       // files and its step bar's two links), the menu on the form too (its links and buttons counted once). Task 6: the
       // review page's five rows out (its step bar's two links, the next-step box's Edit round N, Open the round's
       // statistics, Round info) and Jurors and voting's four (its step bar's two links, Round files, Rounds), the menu
-      // on both (its links and buttons counted once)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 113, 67, 28, 17))
+      // on both (its links and buttons counted once). Task 8 (part 2, the menu on the pages of a tab): Round info's nine
+      // rows out (Statistics twice, Matching files twice, Edit round N and its setup line's four links), Disqualified
+      // files' five (its setup line's four links and its Back), the list's Matching files
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 98, 53, 28, 17))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
-      // the review page's step 1 link and its box's Edit round N
-      (today.originPages, today.originLinks) must_== ((5, 26))
+      // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
+      // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
+      // to the page that opened it since the final fix wave)
+      (today.originPages, today.originLinks) must_== ((4, 24))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
       (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
@@ -59,8 +63,17 @@ class StatsSpec extends Specification {
       // the form's and Statistics' Matching files tabs); fifteen come: nine F1 of links into the review page, or out of
       // it, without the filter (it takes one now), five N1 of links that still say "Check the files" and the N1 of an
       // organizer's File rules tab there (Round info). Part 1's fix wave: one gone, N2 of the form's Back, named "Back to
-      // File rules" now (round.back.form)
-      (today.findings, today.accepted) must_== ((60, 0))
+      // File rules" now (round.back.form). Part 2, task 8 (the menu on Round info, Disqualified files, a list's lines, the
+      // source edit and a preview): twenty-three gone (the D1, F1 and N1 of Round info's and Disqualified files' links
+      // that said "Check the files", "Edit round N", "Matching files" and "Statistics"; B2 of Jurors and voting from their
+      // "Next: jurors and voting" and of the list from File rules; B1 of a preview's conflicts link, the page having no
+      // Back now; N3 of Statistics, moved), twenty come: the B1 of File rules from a page no origin names (four, the
+      // filter only), eleven B2 of a tab's page opened from a page of a tab that its menu does not link back to, N1 of an
+      // organizer's File rules (Round info) on three of them, N3 of File rules (on Round info now, wider). Its fix round
+      // 1: Disqualified files takes the origin it reads (B1: it has no Back), so the B1 of a preview's conflicts link is
+      // back for the B2; File rules passes on another page from the four pages no origin names, its four B1 now saying
+      // that the form's Back skips the page instead of going to Rounds
+      (today.findings, today.accepted) must_== ((58, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting

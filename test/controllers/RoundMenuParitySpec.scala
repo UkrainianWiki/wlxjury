@@ -14,6 +14,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 import java.net.URLDecoder
 import java.nio.charset.StandardCharsets
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** The round's menu against the round's pages (design D, step 3, task 3; docs/plans/2026-12-04-round-pages-d.md §1):
   * a tab shown is a page that opens. For a round of each of the 14 phases (`RoundPhaseFixtures`) and each kind of
@@ -158,6 +159,42 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     else if (url.contains("/jurors")) Jurors
     else Stat
 
+  /** What a page of a tab answered each account in each phase before the menu (design D, step 3, part 2), read by a
+    * probe on the pages as they were, written as the pages' own checks say it:
+    *  - signed out: the sign-in page everywhere;
+    *  - Round info and Disqualified files: those who administer the round and its organizers, series grants with their
+    *    derived roles, 200; a juror, another contest's admin, an inactive membership 403;
+    *  - a list's lines: as the review page; a juror and another contest's admin 404 (as for no list), an inactive
+    *    membership 403 (the action's role gate);
+    *  - "Edit source and filters…": those who administer the round 200 once it is given out or held, 409 before (not
+    *    distributed); the admin who judges it 404 where they see only their own votes (it is open to them: open, held
+    *    open, frozen); an organizer, a juror and an inactive membership 403, another contest's admin 404;
+    *  - a preview: those who administer the round and its organizers 200, the admin who judges it 404 where they see
+    *    only their own votes; a juror and an inactive membership 403, another contest's admin 404.
+    */
+  private def today(page: String, phase: Phase, who: String): String = {
+    val staff     = Set("admin", "root", "organizer", "admin-juror", "series-admin", "series-organizer")
+    val ownVotes  = Set[Phase](Phase.Open, Phase.HeldOpen, Phase.FrozenForOther, Phase.LeftFrozen)
+    val givenOut  = Phase.givenOut ++ Phase.held + Phase.FrozenForOther + Phase.LeftFrozen
+    if (who == "signed-out") "sign-in"
+    else page match {
+      case "info" | "conflicts" => if (staff(who)) "200" else "403"
+      case "lines"              => if (staff(who)) "200" else if (who == "inactive") "403" else "404"
+      case "srcedit" => who match {
+        case "admin" | "root" | "series-admin" => if (givenOut(phase)) "200" else "409"
+        case "admin-juror"                     => if (!givenOut(phase)) "409" else if (ownVotes(phase)) "404" else "200"
+        case "other-admin"                     => "404"
+        case _                                 => "403"
+      }
+      case "preview" => who match {
+        case "admin-juror"            => if (ownVotes(phase)) "404" else "200"
+        case w if staff(w)            => "200"
+        case "other-admin"            => "404"
+        case _                        => "403"
+      }
+    }
+  }
+
   "the round's menu" should {
 
     "show a tab as a link exactly where its page opens, for a round of every phase and each kind of account; a hidden tab's page refuses as today" in {
@@ -172,7 +209,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
           who   <- a.all
         } yield {
           val r      = roundDao.findById(round.getId).get
-          val header = who.sessionUser.flatMap(RoundHeader.load(r, _, MenuTab.Statistics, RoundsFilter.Default))
+          val header = who.sessionUser.flatMap(RoundHeader.load(r, _, MenuTab.Statistics, Some(RoundOrigin.Stat), RoundsFilter.Default))
           val where  = s"${phase.id}, ${who.name}"
           val checks: Seq[(String, Option[String])] = MenuTab.all.flatMap { tab =>
             header.flatMap(_.tabs.find(_.tab == tab)) match {
@@ -227,6 +264,53 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "leave what the pages of a tab answer as it was, and render on each, where it opens, the tabs RoundMenuRule gives the viewer, the page's tab marked: Round info, Disqualified files, a list's lines, Edit source and filters, a preview [design D, step 3, part 2]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val seen = for {
+          phase <- Phase.all
+          round  = roundIn(c, phase)
+          r      = roundDao.findById(round.getId).get
+          id     = r.getId
+          (page, path, here) <- Seq(
+            ("info", s"/admin/rounds/$id/info", MenuTab.Rules),
+            ("conflicts", s"/admin/rounds/$id/conflicts", MenuTab.Files),
+            ("lines", s"/admin/rounds/source/${listVersion(c, r)}", MenuTab.Files),
+            ("srcedit", s"/admin/rounds/$id/source/edit", MenuTab.Rules),
+            ("preview", s"/admin/rounds/$id/source/preview/${previewJob(c, r)}", MenuTab.Files))
+          who <- a.all
+        } yield {
+          val result = get(app, who, path)
+          val got    = answer(result)
+          val where  = s"$page, ${phase.id}, ${who.name}"
+          val problems =
+            if (got != "200") Nil
+            else {
+              val doc    = Jsoup.parse(contentAsString(result))
+              val viewer = who.sessionUser.flatMap(RoundViewers.of(_, r))
+              val rule   = viewer.flatMap(RoundMenuRule.of(phase, _)).toSeq.flatten.collect {
+                case (tab, state) if state != flow.TabState.Hidden => s"round-header-tab-${tab.id}"
+              }
+              val tabs   = doc.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
+              val marked = doc.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq
+              Seq(
+                Option.when(rule.isEmpty || tabs != rule)(s"$where: the tabs $tabs, the rule $rule"),
+                Option.when(marked != Seq(s"round-header-tab-${here.id}"))(s"$where: marked $marked")
+              ).flatten
+            }
+          ((page, phase, who.name), got, problems)
+        }
+        val answers = seen.map { case (key, got, _) => key -> got }.toMap
+        val differences = answers.collect { case ((page, phase, who), got) if got != today(page, phase, who) =>
+          s"$page, ${phase.id}, $who: answers $got, before the menu ${today(page, phase, who)}"
+        }
+        (differences.toSeq.sorted must beEmpty) and (seen.flatMap(_._3) must beEmpty) and
+          // not by seeing nothing: each page opens for someone with the header
+          (seen.collect { case ((page, _, _), "200", _) => page }.toSet === Set("info", "conflicts", "lines", "srcedit", "preview"))
+      }
+    }
+
     "carry the Rounds page's filter on every tab, Matching files without its Status, and each tab so opens" in {
       testDbApp { app =>
         val c = phaseContest()
@@ -241,7 +325,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
           }.toMap
         val seen = for {
           who <- Seq(a.admin, a.organizer)
-          tab <- RoundHeader.load(r, who.sessionUser.get, MenuTab.Statistics, filter).toSeq.flatMap(_.tabs)
+          tab <- RoundHeader.load(r, who.sessionUser.get, MenuTab.Statistics, Some(RoundOrigin.Stat), filter).toSeq.flatMap(_.tabs)
           url  = tab.url.get
         } yield (who.name, tab.tab, params(url), answer(get(app, who, url)))
         // design D's step 4 decides how Matching files carries the Status: until then `status` is the review page's own

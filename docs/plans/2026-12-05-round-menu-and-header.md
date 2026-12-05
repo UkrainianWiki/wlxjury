@@ -4,7 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** decided (the maintainer, 2026-12-05: "Go with your recommendations", on all seven questions below);
-part 1 built (2026-12-05, "As built: part 1" below, #340), in review; part 2 not started. The tasks are written
+built in two parts: part 1 merged (2026-12-05, "As built: part 1" below, #340); part 2 built (2026-12-05, "As
+built: part 2" below, `feature/round-menu-subpages`), in review. The tasks are written
 for the recommendations.
 
 **Goal:** Every page of a round carries one header (the round's name and state, Start and Stop) and one menu of
@@ -510,3 +511,126 @@ with no reader since part 1: `round.review.stats.open`, `round.jurors.setup.head
 `round.setup.step.1` to `.3` and `.open`, the headings only the header-less fallbacks read
 (`round.review.title`, `round.review.given.out.title`, `round.jurors.heading`, `edit.round`), the template
 `round/setupSteps` and `round/nextStep`'s unreached branch.
+
+## As built: part 2
+
+Built on `feature/round-menu-subpages` (2026-12-05), from master after #340 and #339: task 8 (the header on the
+five pages) and task 9 (what nothing used any more; the guide, the stories, the browser tests, the fragment), each
+reviewed against its brief, then task 8's fix round and, after one review of the whole branch, one fix wave. Where
+the build differs from the tasks above, this section holds.
+
+**What was built:**
+
+- **The header on the five pages.** Round info and "Edit source and filters…" belong to File rules, Disqualified
+  files and a list's lines to Matching files, a preview to the tab its Back leads to (File rules when the round form
+  or Round info opened it, else Matching files: `RoundHeader.tabOf`). Each page has the round as its one `h1`, its
+  own name as its `h2` (its parts `h3`) and the browser's title "Round info: round 3" (`RoundHeader.titleOf`).
+  Disqualified files is named by its full name, "Disqualified files and conflicts of interest" (`coi.round.page.link`,
+  as the links to it say), so that its `h2` differs from its section "Disqualified files".
+- **The origin is an argument** of `RoundHeader.load` and `of`, after `here`, also on the tabs' pages. Round info
+  passes `Info`; Disqualified files, a list's lines, the source edit and a preview pass none, and get no button and
+  read no fact for one.
+- **What the pages lost:** Round info its links to the statistics, the review page and the form, its link to
+  Matching files in the Files group and to the statistics in the Jurors group, its own state line and the setup's
+  state line; Disqualified files its Back and its state lines; a list's lines its link "Round files". Round info
+  keeps its per-group Edit links, Disqualified files its own Stop, a preview its Back, the source edit its Cancel.
+  Round info keeps Active or Inactive beside the round's type for a round frozen for another round's job or left
+  frozen, whose header state says who holds it, not whether it is open (task 8's fix round 1). The type's icon has
+  its word beside it ("Rating", "Yes/No", "Comments only", the round form's vote types; the fix wave), so that line
+  is never an icon alone.
+- **The clean-up:** the templates `round/setupSteps` and `round/setupState`, `round/nextStep`'s branch for the round
+  form, `RoundNextStep.stateKey`, `linksReview`, `WhichFiles` and `Steps`, Round info's `filesLink`, the step bar's
+  separator rules and the class `wlx-setup-link`, and fourteen keys from the four messages files, thirteen in task 9:
+  `round.review.stats.open`, `round.jurors.setup.heading`, `round.setup.steps`, `round.setup.step.1`, `.2` and
+  `.open`, `round.review.title`, `round.review.given.out.title`, `round.jurors.heading`, `round.info.title`,
+  `coi.round.title.of`, `round.source.edit.heading`, `round.source.preview.heading`; in the fix wave
+  `coi.round.title`, which the page's new name left without a reader.
+- **Long text wraps on the pages of a tab** (the fix wave): Round info's settings' values (the round's name and its
+  track label among them), a list's heading, a preview's source cells and its lines on the rounds the change affects
+  (`overflow-wrap: anywhere` on the element that holds the text), and Disqualified files' file cells (`text-break`).
+  Its person and "by" cells stay whole: a cell with `text-break` can be given less than its shortest word when the
+  table is narrow, and a name or an e-mail address would then split mid-word.
+- **The model:** `RoundMenu.on` gains the five pages; `RoundMenu.noOrigin` (new) names the four without an origin,
+  where `resolved` puts no header button and File rules passes on another page (`Carries.PassAndFilter`); Round info
+  is open to root and in every phase, as the statistics are, a list's lines to root. A page that takes an origin
+  and has no Back (Disqualified files) is drawn without "↩ Back to the page that opened it", and a link into it is
+  judged as one into a page without an origin (B2: whether a link leads back), its own B1 saying it has no Back.
+- **The guide, the stories and the browser tests:** the header's section lists the pages of a tab; the info page,
+  the Disqualified files page, a list's lines, the source pages and the round form's Save and Cancel say what
+  changed; stories O-12, O-13, A-40 and A-42; `round-menu.spec.js` (the long name on Round info, Disqualified files,
+  the source edit and a preview; an organizer on Round info and Disqualified files; Stop on Round info).
+
+**What differs from the plan, each decided while building:**
+
+- **On a page of a tab, the tab is a link,** marked `aria-current="true"` with the current tab's look; it is text
+  only where its address is the page itself (an organizer's File rules on Round info, `RoundHeader.ownPage`).
+- **Only Round info has the header's buttons.** No value is added to `RoundOrigin`: the plan's task 8 said an origin
+  of their own "if `RoundOrigin` has one, else none", and Disqualified files keeps its own Stop with its question
+  until step 4, where a second Stop in its header would make two.
+- **`round.setup.step.3` stays:** the flow model names it (the Jurors page's `also`). `edit.round` and
+  `edit.round.n` stay: the round form's title and its fallback read them, and so do the Rounds page and the model.
+- **No header-less fallback is left but the round form's.** Every role that opens one of these pages maps to a
+  viewer with a menu, which `RoundMenuParitySpec` holds for every phase and account; so the fallback headings of
+  Matching files, Jurors and voting, Statistics and the five pages went, with Jurors and voting's own hold line. The
+  round form keeps its own: a refused save shown again after the round was deleted has no header.
+- **No new story:** O-13 covers the way from a page of a tab back to its tab's page.
+- **The long name in the browser test** is checked on the four tabs' pages, Round info, Disqualified files, the
+  source edit and a preview, not on a list's lines: the browser tests' fixture has no file list outside the guides'
+  screenshots, and a new list's lines are looked up on Commons. The test now gives its round out and leaves it
+  stopped.
+- **Disqualified files keeps `from` through its forms** though nothing reads it there now that it has no Back.
+- **File rules from a page no origin names passes on another page as the form's way back** (`RoundHeader.Passes`,
+  task 8's fix round 1): from Disqualified files and a list's lines Matching files, the page of their tab, so the
+  form's Save and Cancel land there; from the source edit and a preview the page that opened them, none without one.
+- **Round info reads the phase once** and builds its header with `RoundHeader.of` from its own reads (its setup step,
+  "being searched", the viewer and the contest), as the review page does (task 8's fix round 1).
+
+**The model's findings on today's pages: 60 before part 2, 58 after.** The ones that went: links that said "Check
+the files" or "Edit round N", links without the filter and duplicate links to a tab's page, most on Round info and
+Disqualified files. The ones that came are mostly of two kinds, true until steps 4 and 5: eleven B2, mostly a tab's
+page opened from a page of a tab with no link back there (the menu links the tabs' pages, not the pages of a tab),
+and B1 for File rules opened from a page no origin names, whose form's Back skips that page (it passes on Matching
+files, or the page that opened it); with them B1 for Disqualified files, which takes an origin and has no Back, N1
+for an organizer's File rules, which opens Round info, and one F1. By rule: B1 4 to 7, B2 3 to 11, D1 7 to 4, F1 15
+to 9, N1 17 to 13; the others as they were. Task 9 changed no finding; the fix wave turned one B1 into a B2 (the
+preview's link to Disqualified files, which has no Back to skip the preview: no link leads back there) and renamed
+the page in the findings that name it. The B1 of the File rules tab on Disqualified files
+and a list's lines says "with this page's own origin": the model's nearest word (`PassAndFilter`) for a link that
+passes on another page; they pass on Matching files.
+
+**Statements per page GET, before the header and after** (an open round, admin and organizer): Round info 36 and
+40, 26 and 29; Disqualified files 10 and 14; a list's lines 13 and 17; Edit source and filters 27 and 31; a preview
+19 and 23, 17 and 21. The header reads the viewer and the phase again: the pages' own reads are not passed to it,
+but on Round info since task 8's fix round 1, which reads the phase, the viewer and the contest once: 38 before the
+fix and 37 after (organizer 27 and 27); a round at setup step 2, 29 and 25 (organizer 25 and 21). The fix wave added
+no statement (the type's word comes from the round already read).
+
+**Open points for the maintainer:**
+
+- The statements above: Disqualified files, a list's lines, the source edit and a preview read the viewer and the
+  phase again for their header (3 to 4 statements). Passing a page's own reads to `RoundHeader.of`, as the tabs'
+  pages and Round info do, would save them.
+- The eleven B2 findings: from Statistics, Jurors and voting or an organizer's Round info no link leads back to the
+  page of a tab the user came from (and none from Disqualified files to the preview that linked it); steps 4 and 5
+  fold those pages into their tabs.
+- The model's `Carries.PassAndFilter` is exact for the source edit and the preview, which pass on the page that
+  opened them, and imprecise for Disqualified files and a list's lines: there the form's Save and Cancel land on
+  Matching files, while the model computes the page they were opened from.
+- The eight removed fallbacks: a page without a header (none today, by the parity spec) renders without its `h1` and
+  its state line, since each template is `@for(h <- header)`; it does not fail.
+- A list's "Back to the preview" carries no origin (the preview links the lines without one), so a preview opened
+  from the round form or Round info, left for its list and come back to, is marked Matching files, where its Back
+  then goes.
+- Disqualified files takes the origin it was opened with and has no Back (a listed B1): an admin who opened it from
+  Round info had "Back to Round info", and no tab of theirs leads there now (their File rules is the round form). The
+  browser's Back and the Rounds page's "i" do; step 4 folds the page into Matching files.
+- Disqualified files, a list's lines, the source edit and a preview have no Start or Stop in their header (one tab
+  away); Disqualified files keeps its own Stop until step 4.
+- Disqualified files keeps the `from` it was opened with through its forms, with no reader: it can go with step 4.
+- A crafted `from` on Disqualified files gives no field and no link (an example holds it, task 8's fix round 1).
+- The browser tests not run here (`round-menu.spec.js`, and task 8's `source-preview`, `source-apply`, `pages`,
+  `docs-screenshots`) run on CI; the page tour's new entry and the header's scans on the source pages may find an
+  older accessibility issue there.
+- The guide's images to make again on CI: `admin-round-info`, `admin-round-info-rating`, `organizer-conflicts`,
+  `admin-round-file-list-lines`; `admin-source-preview` and `admin-source-apply` only if the run shows a change
+  (their crops are under the header and their headings kept their look).

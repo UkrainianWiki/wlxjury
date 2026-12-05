@@ -87,7 +87,7 @@ object Report {
     for (p <- m.pages if !p.external) {
       val facts = Seq(Viewer.all.filter(p.viewers).map(_.id).mkString(", "),
         if (p.takesFilter) "takes the filter" else "takes no filter") ++
-        (if (p.takesOrigin) p.defaultBack.map(d => s"""Back to the page that opened it, else "${titleOf(d)}"""") else None)
+        (if (p.backsToOrigin) p.defaultBack.map(d => s"""Back to the page that opened it, else "${titleOf(d)}"""") else None)
       out ++= Seq(s"### ${title(p)} (`${p.id.id}`)", "", facts.mkString("; ") + ".", "",
         "| Control | Does | Carries | When |", "|---|---|---|---|")
       for (c <- p.controls if !c.shown.fromMenu)
@@ -165,7 +165,7 @@ object Report {
     val used = edges.keys.flatMap { case (a, b, _) => Seq(a, b) }.toSeq.distinct.sortBy(_.id)
     val nodes = used.map { id =>
       val p     = byId(id)
-      val back  = if (p.takesOrigin) "<br/>↩ Back to the page that opened it" else ""
+      val back  = if (p.backsToOrigin) "<br/>↩ Back to the page that opened it" else ""
       val words = p.title.getOrElse(texts(p.name)).replace("\"", "") + back
       if (p.external) s"""  ${id.id}(["$words"])""" else s"""  ${id.id}["$words"]"""
     }

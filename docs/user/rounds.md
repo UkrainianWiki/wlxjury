@@ -199,9 +199,19 @@ The question mark right after the contest's name opens this section of the guide
 <a id="a-round-menu"></a>
 ## A round's header and menu
 
-Four pages of a round share one header and one menu: the round form, the round's files, **Jurors
-and voting** and **Statistics**. The header and menu come first on each of these pages; on the
-statistics, under the row of rounds. The menu is how you go from one of these pages to another.
+A round's pages share one header and one menu. The menu's four tabs open four of them: the round
+form, the round's files, **Jurors and voting** and **Statistics**. The round's other pages belong
+to one of the tabs and show the same header and menu, with that tab marked:
+
+- under **File rules**: the round's [info page](#o-round-info) and **Edit source and filters…**
+  (see [Changing the files of a running round](round-files-running.md#a-edit-source))
+- under **Matching files**: the round's [Disqualified files page](conflicts.md#o-conflicts-page)
+  and a [file list's lines](round-files.md#a-file-list-lines)
+- the preview of a change of the round's files: under the tab its **Back to …** leads to, **File
+  rules** when you came to it from the round form or the info page, otherwise **Matching files**
+
+The header and menu come first on each page; on the statistics and the info page, under the row of
+rounds. The menu is how you go from one of these pages to another.
 
 The header shows:
 
@@ -218,6 +228,10 @@ In the header, root also has two buttons of the rounds list: **Release** for a r
 inactive after a job, and **Abandon the change**, with a reason, for a change of the round's
 files or of its jurors per file that failed after it was saved.
 
+These buttons are in the header of the four tabs' pages and of the round's info page. The other
+pages show the header without them; use a tab to reach them. The Disqualified files page keeps its
+own **Stop the round**.
+
 <img src="images/admin-round-menu-open.png" alt="The header and menu of an open round, for an admin: the round's name with its question mark, Active with the button Stop the round, and the four tabs with Statistics marked" width="1280">
 
 Under the header, the menu has four tabs:
@@ -231,8 +245,11 @@ Under the header, the menu has four tabs:
 - **Statistics**: each juror's progress and the round's changes (see [A round's statistics
   table](statistics.md#o-statistics))
 
-The tab of the page you're on is marked and isn't a link. The browser's tab names the page and the
-round, for example "Matching files: round 3". Admins and root get all four tabs. Jurors have no
+The tab of the page you're on is marked and isn't a link. On a page that belongs to a tab, the tab
+is marked too and is a link back to the tab's page: from the Disqualified files page, for example,
+**Matching files** takes you back to the round's files. The browser's tab names the page and the
+round, for example "Matching files: round 3" or "Disqualified files: round 3". Admins and root get
+all four tabs. Jurors have no
 menu: a round's pages are for its admins and organizers.
 
 While a round is being set up, the first three tabs are its numbered steps: 1 **File rules**, 2
@@ -248,11 +265,11 @@ steps](round-create.md#a-setup-steps).
 <img src="images/admin-round-menu-setup.png" alt="The header and menu of a round being set up, on Matching files: Setting up – step 3 of 3: choose jurors with its question mark, then 1 File rules ticked, 2 Matching files marked, 3 Jurors and voting, and Statistics without a number" width="1280">
 
 <a id="o-round-menu"></a>
-**Organizers:** the menu on a round's **Statistics** and **Matching files** has three tabs. **File
-rules** opens the round's [info page](#o-round-info), its settings read only. **Matching files**
-shows the round's files, and **Statistics** the jurors' progress. You get no **Jurors and voting**
-tab and no Start or Stop: those are the admins'. While a round is being set up, **File rules** and
-**Matching files** are numbered 1 and 2.
+**Organizers:** the menu on a round's pages has three tabs. **File rules** opens the round's [info
+page](#o-round-info), its settings read only; on that page, the tab is marked and isn't a link.
+**Matching files** shows the round's files, and **Statistics** the jurors' progress. You get no
+**Jurors and voting** tab and no Start or Stop: those are the admins'. While a round is being set
+up, **File rules** and **Matching files** are numbered 1 and 2.
 
 <a id="o-round-info"></a>
 ## A round's info page
@@ -262,11 +279,15 @@ round does without opening its form. Admins open it with the "i" button of the r
 **Actions** in the rounds list; organizers with **File rules** in the [round's
 menu](#o-round-menu). The contest's admins and organizers, and root, see it; jurors don't.
 
-At the top: the round's number and name, its type, whether it is **Active**, its track, and for a
-round being set up its step. **Statistics** and **Matching files** open the round's other pages;
-admins also have **Edit round N** (the round form).
+At the top is the round's [header and menu](#a-round-menu): its name, its state (for example
+**Active**, or for a round being set up its step) and the tabs to its other pages. For admins,
+**File rules** is marked and opens the round form; once the round is given out, the header also has
+**Start the round** or **Stop the round**, which bring you back to the info page. Under the menu
+are the page's heading, **Round info**, and a line with the round's vote type in words (**Rating**,
+**Yes/No** or **Comments only**), after its icon if it has one, and its track. For a round frozen by another
+round's job, or left frozen after one, that line also says whether it is **Active** or **Inactive**.
 
-<img src="images/admin-round-info.png" alt="The top of a round's info page: its title, type and Active, the buttons Statistics, Matching files and Edit round 3, and the groups Round and About the round, each with Edit" width="1280">
+<img src="images/admin-round-info.png" alt="The top of a round's info page for an admin: the round's header with its name, Active and Stop the round, the four tabs with File rules marked, the heading Round info, the line Rating with a star, and the groups Round and About the round, each with Edit" width="1280">
 
 The settings are in groups, in the order of the round form:
 
@@ -274,8 +295,8 @@ The settings are in groups, in the order of the round form:
 - **About the round:** the **Directions for jurors**, the **Coordinator note** and the **Deadline**.
 - **Files:**
   - how many files the round has, how many are disqualified (linked to the round's Disqualified
-    files page, which gives each reason) and how many are deleted on Commons, with a link to
-    **Matching files**
+    files page, which gives each reason) and how many are deleted on Commons; the files themselves
+    are on the **Matching files** tab
   - the **File source**, and the previous rounds and their vote filters (only for a round made
     from earlier rounds)
   - the filters (**No filtering** when there is none), **Leave out files in rounds** and the

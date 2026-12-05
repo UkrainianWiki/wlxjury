@@ -391,9 +391,10 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('table thead th').nth(10)).toHaveText(/Juror\s*6/);
       },
     });
-    // the Disqualified files page, its three parts: the conflict, no disqualified file, no history (conflicts.md)
+    // the Disqualified files page under the round's header (Matching files marked), its three parts: the conflict, no
+    // disqualified file, no history (conflicts.md)
     await shot(contextAs, 'organizer', `/admin/rounds/${fixture.roundBinaryId}/conflicts`, 'organizer-conflicts',
-      { crop: ['h1', '#coi-matches', '#coi-disqualified-none, #coi-disqualified', '#coi-history-none, #coi-history'] });
+      { crop: ['#round-header', '#coi-matches', '#coi-disqualified-none, #coi-disqualified', '#coi-history-none, #coi-history'] });
     // the contest's files as an organizer sees them: no Import and cache button (admins only)
     await shot(contextAs, 'organizer', `/contest/${fixture.contestId}/files`, 'organizer-contest-files', {
       rows: 1,
@@ -795,9 +796,9 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#new-files-count')).not.toBeEmpty();
       },
     });
-    // F3: a file list's lines by status (round-files.md, step 2)
+    // F3: a file list's lines by status, under the round's header (Matching files marked; round-files.md, step 2)
     await shot(contextAs, 'admin', `/admin/rounds/source/${docs.listSourceId}`, 'admin-round-file-list-lines',
-      { crop: ['h1', '#round-source-tabs', '#round-source-lines'] });
+      { crop: ['#round-header', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/review`, 'admin-review-head', {
       // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting)
@@ -873,9 +874,10 @@ test.describe('the guides\' screenshots', () => {
     });
     // rounds.md #o-round-info: the docs criteria round's info page (F1's texts), its top to its Files group, as an
     // admin (an Edit by each group's heading); then its Rating and Jurors groups
-    // (its top: the title, state, links and the Round and About groups; a small margin above, under the round tabs)
+    // (its top: the round's header with Stop and File rules marked, the page's heading with the round's type, and the
+    // Round and About groups; a small margin above, under the round tabs)
     await shot(contextAs, 'admin', `/admin/rounds/${fixture.docsCriteria.roundId}/info`, 'admin-round-info',
-      { crop: ['#round-info-title', '#round-info-about'], cropTop: 4 });
+      { crop: ['#round-header', '#round-info-about'], cropTop: 4 });
     await shot(contextAs, 'admin', `/admin/rounds/${fixture.docsCriteria.roundId}/info`, 'admin-round-info-rating',
       { crop: ['#round-info-rating', '#round-info-jurors'] });
     // Jurors and voting of the yes/no round, given out (round-jurors.md #a-jurors-and-voting): its Pause/Resume column

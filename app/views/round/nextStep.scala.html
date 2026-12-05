@@ -1,23 +1,18 @@
-@(step: controllers.RoundNextStep, onReviewPage: Boolean, mayAct: Boolean,
+@(step: controllers.RoundNextStep, mayAct: Boolean,
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default)(implicit messages: Messages)
-@* A round being set up (#186, controllers.RoundNextStep): jurors can't see it yet, and what to do
-   next, on its review page. For its admins (`mayAct`) "Next: jurors and voting" (the jurors form,
-   where they are chosen and the round distributed by its own "Distribute to jurors"): the main action once the
-   matching has finished, else the same words disabled with its reason. Organizers see the line only. The form and
-   the review page's list are the round's header's tabs (design D, step 3): the box links neither. The jurors form's
-   link keeps the Rounds page's filter (`filter`). The branch for Edit round (`onReviewPage` false, the round's
-   current setup step first) has no caller since the round form got the header (task 9 of the round menu plan). *@
+@* A round being set up (#186, controllers.RoundNextStep), on its review page (Matching files): jurors can't see it yet,
+   and what to do next. For its admins (`mayAct`) "Next: jurors and voting" (the jurors form, where they are chosen and
+   the round distributed by its own "Distribute to jurors"): the main action once the matching has finished, else the
+   same words disabled with its reason. Organizers see the line only. The form and the review page's list are the
+   round's header's tabs (design D, step 3): the box links neither. The jurors form's link keeps the Rounds page's
+   filter (`filter`). *@
 @roundId = @{ step.round.getId }
 <div class="card card-body mb-3" id="round-next-step" data-state="@step.state.id" data-step="@step.step">
-    @* on Edit round, the round's current setup step (its review page's heading names its own) *@
-    @if(!onReviewPage) {
-        <p class="mb-1 fw-semibold" id="round-setup-state" data-round="@roundId" data-step="@step.step">@Messages(step.stateKey)</p>
-    }
     <p class="mb-2" id="round-next-step-text">@Messages("round.next.hidden")</p>
     @if(mayAct) {
-    <div class="d-flex flex-wrap align-items-center gap-2" id="@if(onReviewPage) {round-review-distribute} else {round-next-actions}">
+    <div class="d-flex flex-wrap align-items-center gap-2" id="round-review-distribute">
         @if(step.distributeAllowed) {
-            <a class="btn btn-primary round-next-distribute" id="@if(onReviewPage) {round-review-distribute-link} else {round-next-distribute}" href="@filter.addTo(routes.RoundReviewController.jurors(roundId).url)">@Messages("round.next.jurors")</a>
+            <a class="btn btn-primary round-next-distribute" id="round-review-distribute-link" href="@filter.addTo(routes.RoundReviewController.jurors(roundId).url)">@Messages("round.next.jurors")</a>
         } else {
             <button type="button" class="btn btn-outline-primary round-next-distribute" id="round-next-distribute" disabled aria-describedby="round-next-distribute-reason">@Messages("round.next.jurors")</button>
             @for(reason <- step.state.reasonKey) {

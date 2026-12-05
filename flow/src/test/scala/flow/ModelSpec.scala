@@ -65,6 +65,17 @@ class ModelSpec extends Specification {
       links(wide.copy(walkedBy = Viewer.all.toSet), List) must_== Seq(Set[Viewer](Viewer.Admin, Viewer.Root))
       links(wide.copy(walkedBy = Viewer.all.toSet), Form) must_== Seq(Set[Viewer](Viewer.Admin, Viewer.Root))
     }
+    "give a menu page no origin names no button, and pass on another page as the way back where a tab would name its own" in {
+      val m = small.copy(menu = small.menu.map(menu => menu.copy(
+        items = menu.items.map(i => if (i.to == Files2) i.copy(carries = Some(Carries.OriginAndFilter)) else i),
+        noOrigin = Set(Form))))
+      val form  = m.resolved.page(Form).get
+      val files = m.resolved.page(Files2).get
+      (form.controls.collect { case b: Button if b.shown.fromMenu => b } must beEmpty) and
+        (form.controls.collect { case l: Link if l.shown.fromMenu => l.carries }.distinct must_== Seq(Carries.PassAndFilter)) and
+        // a page with an origin keeps the button
+        (files.controls.collect { case b: Button if b.shown.fromMenu => b.id } must_== Seq("stop"))
+    }
     "find a page by its id" in {
       resolved.page(List).map(_.name) must beSome("list")
       resolved.page(PageId("nowhere")) must beNone

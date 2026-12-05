@@ -77,12 +77,24 @@ class RulesSpec extends Specification {
       val form = onPage(Form)(_.copy(takesOrigin = true, defaultBack = Some(List))) _
       broken("B1")(form) must contain("form")
     }
+    "B1: name that page alone, not the links into it: it has no Back to send anywhere (a link with no way back is B2's)" in {
+      val form = onPage(Form)(_.copy(takesOrigin = true, defaultBack = Some(Files2))) _
+      broken("B1")(form) must_== Seq("form")
+    }
     "B2: name a page with no Back and no link to a page that opens it" in {
       // the form links the list, the list no longer the form; the list also opens the files page, which has no
       // link back to it either
       val model = withControls(Form)(_ :+ Link("to-list", Label("list"), List, Carries.Filter)) andThen
         withControls(List)(_.filterNot(_.id == "open-form")) andThen onPage(List)(_.copy(inTopMenu = false))
       broken("B2")(model) must_== Seq("files", "list")
+    }
+    "B2: name a page that takes an origin but has no Back, opened from a page it has no link back to" in {
+      // the list, out of the top menu, opens the form, which takes an origin with no Back to use it and links no list
+      // (and the files page, as above)
+      val form  = onPage(Form)(_.copy(takesOrigin = true, defaultBack = Some(Files2))) _
+      val list  = onPage(List)(_.copy(inTopMenu = false)) _
+      val model = form andThen list
+      broken("B2")(model) must_== Seq("files", "form")
     }
     "D1: name two links of one page to one target" in {
       broken("D1")(withControls(List)(_ :+ Link("again", Label("step.2"), Files2, Carries.Filter))) must_== Seq("list")

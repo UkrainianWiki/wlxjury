@@ -217,7 +217,8 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         val org = page(app, f.organizer, s"/admin/rounds/${f.round.getId}/info")
         val admin = page(app, f.admin, s"/admin/rounds/${f.round.getId}/info")
-        (org.select("h1 a.help-link").attr("data-help-topic") === "round-info") and
+        // the page's help on its name, the h2 under the round's header (design D, step 3, part 2)
+        (org.select("h2#round-info-title a.help-link").attr("data-help-topic") === "round-info") and
           (topics(org) must containAllOf(Seq("round-info", "tracks", "round-directions", "coordinator-note", "round-deadline",
             "file-source", "categories", "leave-out-rounds", "upload-dates", "leave-out-conflicts", "score-rule",
             "worst-mark", "criteria", "jurors-per-file", "rating-type", "round-jurors"))) and

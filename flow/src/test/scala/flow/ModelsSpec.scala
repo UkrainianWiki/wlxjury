@@ -23,8 +23,9 @@ class ModelsSpec extends Specification {
       // to the round's other pages and of its setup line out, for the round's menu (RoundMenu, not a page's row). Task
       // 5: the round form's four (Round info, Round files, its step bar's two links). Task 6: the review page's five
       // (its step bar's two links, Edit round N, Open the round's statistics, Round info) and Jurors and voting's four
-      // (its step bar's two links, Round files, Rounds)
-      pages.map(_.controls.size).sum must_== 105
+      // (its step bar's two links, Round files, Rounds). Part 2, task 8: Round info's nine, Disqualified files' five and
+      // the list's Matching files (the menu on them)
+      pages.map(_.controls.size).sum must_== 90
     }
   }
 

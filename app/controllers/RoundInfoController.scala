@@ -19,7 +19,8 @@ import javax.inject.Inject
   * `security.authz`), a missing round the 404 page. The check runs as the user in the round's contest
   * ([[Secured.inContest]]); the page, a GET, switches the session to it. The links that change something are for the
   * contest's admins and root only ([[Secured.administersRound]]); the page itself changes nothing, but for root's
-  * "Repair the round's file list" ([[RoundImageCheckController.checkRound]], root only: [[RoundInfo.repair]]).
+  * "Repair the round's file list" ([[RoundImageCheckController.checkRound]], root only: [[RoundInfo.repair]]). Under the
+  * round's header (design D, step 3, part 2), whose Start, Stop and root's buttons post this page as their origin.
   */
 class RoundInfoController @Inject() (
     cc: ControllerComponents,
@@ -62,6 +63,8 @@ class RoundInfoController @Inject() (
   *                    language ([[views.RoundInfoRows.snapshot]])
   * @param repair      root only (none for anyone else): "Repair the round's file list", with the round's latest repair
   *                    job if any ([[RoundImageCheckController.checkRound]], the maintainer's decision of 2026-12-02)
+  * @param header      the round's header and menu (round/menu, design D step 3, part 2), File rules marked, its buttons
+  *                    landing back here ([[RoundOrigin.Info]]); for the user the action's builder passes
   */
 final case class RoundInfo(
     round: Round,
@@ -81,22 +84,17 @@ final case class RoundInfo(
       * 2026-12-02: the page said nothing about how many files the round has).
       */
     files: Map[String, Int] = Map.empty,
-    /** The viewer may open Matching files (the review page), linked from the count. */
-    filesLink: Boolean = false,
     /** Its files being searched now: the count of before is not shown. */
-    searching: Boolean = false
+    searching: Boolean = false,
+    header: Option[RoundHeader] = None,
+    /** Frozen for another round's job, or left frozen: the header's state says who holds it, not whether it is open, so
+      * the page says Active or Inactive beside its type (fix round 1 of design D, step 3, part 2).
+      */
+    frozen: Boolean = false
 ) {
 
   /** The round tabs' rounds: those the filter keeps, and this round, in the filter's order (as the statistics). */
   lazy val listed: Seq[Round] = filter.sort(visible.filter(r => filter.matches(r) || r.id == round.id))
-
-  /** The round form at `fragment` (a field's wrapper or a section's heading), its `section` opened
-    * ([[RoundInfo.Sections]]), keeping the Rounds page's filter, as the Rounds page's pencil does; its Cancel and Save
-    * back here ([[RoundOrigin.Info]], round flow plan D1).
-    */
-  def formUrl(fragment: String, section: Option[String] = None): String =
-    RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url +
-      section.filter(RoundInfo.Sections).fold("")(s => s"&section=$s"), RoundOrigin.Info, filter) + "#" + fragment
 
   /** The round's jurors form at `fragment`, keeping the Rounds page's filter, while the round is being set up and its
     * Distribute is allowed ([[RoundNextStep.distributeAllowed]], as the step bar links it): the step that sets its
@@ -131,11 +129,22 @@ object RoundInfo {
     */
   def load(sessionUser: User, user: User, round: Round, criteriaEnabled: Boolean)(implicit request: RequestHeader, messages: Messages): RoundInfo = {
     val rounds = Round.findByContest(round.contestId)
-    val lineage = ContestJuryJdbc.findById(round.contestId).map(services.RoundLineage.of(rounds, _))
+    // the contest, read once: the tracks, and the facts of the header's buttons
+    val contest = ContestJuryJdbc.findById(round.contestId)
+    val lineage = contest.map(services.RoundLineage.of(rounds, _))
     val filter = lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
     val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
-    val administers = Secured.administersRound(user, round)
+    // who the viewer is to the round, read once for the user the action's builder passes: the header's tabs and buttons,
+    // and the links that change something (those who administer the round: Secured.administersRound, as RoundViewers
+    // reads it)
+    val viewer = RoundViewers.of(sessionUser, round)
+    val administers = viewer.exists(v => v == flow.Viewer.Admin || v == flow.Viewer.Root)
     val roundUsers = RoundUser.byRoundId(round.getId).map(_.userId).distinct.size
+    val files = RoundImageJdbc.statusCounts(round.getId)
+    val filesIn = files.getOrElse(RoundImageJdbc.Status.In, 0)
+    // the round's phase, read once with its latest jobs and the files counted above: its setup step, whether its files
+    // are being searched (matching), and the header, as the review page builds it
+    val reading = RoundPhases.reading(round, RoundService.latestJob(round), filesIn)(scalikejdbc.AutoSession)
     RoundInfo(
       round = round,
       rounds = rounds,
@@ -146,15 +155,21 @@ object RoundInfo {
       source = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId),
       criteria = criteria,
       jurors = if (roundUsers > 0) roundUsers else User.findByRoundSelection(round.getId).size,
-      setupStep = if (!round.distributing) None else RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round)),
+      setupStep = if (!round.distributing) None else RoundNextStep.of(round, reading.latestDistribution, filesIn),
       visible = rounds.filter(user.canViewOrgInfo),
       snapshot = RoundChanges.values(round, criteria.map(_.name)),
-      files = RoundImageJdbc.statusCounts(round.getId),
-      filesLink = RoundReviewController.mayOpen(Secured.inContest(sessionUser, round.contestId), round),
-      searching = services.distribution.RoundStartBlock.of(round).contains(services.distribution.RoundStartBlock.Selecting),
+      files = files,
+      searching = reading.phase == flow.Phase.Matching,
       // root's only, as the repair itself (RoundImageCheckController.checkRound) and its job's controls (mayManage)
       repair = Option.when(sessionUser.isRoot)(services.jobs.JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind,
-        RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId))
+        RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId)),
+      // the round's header (design D, step 3, part 2): a page of File rules, its buttons landing back here; the facts
+      // only where it shows a button, from the contest read above
+      header = viewer.flatMap(v => RoundHeader.of(round, v, reading,
+        Option.when(RoundHeader.factsNeeded(v, reading.phase))(contest.fold(
+          RoundActionFacts.forHeader(round, reading.latestJob)(scalikejdbc.AutoSession))(RoundActionFacts.forHeader(_, reading.latestJob))),
+        flow.MenuTab.Rules, Some(RoundOrigin.Info), filter)),
+      frozen = reading.phase == flow.Phase.FrozenForOther || reading.phase == flow.Phase.LeftFrozen
     )
   }
 }

@@ -41,10 +41,9 @@ class RoundLabelSpec extends Specification {
 
     "name a round in a page heading and in a refusal: Round 3, or Round “Final”, never Round 3 (3)" in {
       implicit val en: MessagesImpl = messages("en")
-      (en("round.info.title", RoundLabel.of(unnamed)) === "Round 3: its settings") and
-        (en("round.info.title", RoundLabel.of(named)) === "Round “Final”: its settings") and
-        (en("round.jurors.heading", RoundLabel.of(unnamed), en("round.tab.jurors")) === "Round 3: Jurors and voting") and
-        (en("round.jurors.heading", RoundLabel.of(named), en("round.tab.jurors")) === "Round “Final”: Jurors and voting") and
+      // the round's header's h1 (round/menu), every round page's one heading
+      (en("round.links.round", RoundLabel.of(unnamed)) === "Round 3") and
+        (en("round.links.round", RoundLabel.of(named)) === "Round “Final”") and
         // the browser's title of a page with the round's header (RoundHeader.pageTitle): the round form's, File rules
         (en("round.page.title", en("round.tab.rules"), RoundLabel.of(unnamed)) === "File rules: round 3") and
         (en("round.page.title", en("round.tab.rules"), RoundLabel.of(named)) === "File rules: round “Final”") and
@@ -56,11 +55,18 @@ class RoundLabelSpec extends Specification {
           "Round 3 will be started when its job ends (a juror is being added). Its jurors can't vote until then.")
     }
 
+    "name the source edit's page by the words of the link that opens it, without the ellipsis, in every language" in {
+      foreach(langs) { l =>
+        val m = messages(l)
+        (l, m("round.source.edit.title")) === ((l, m("round.source.edit.link").stripSuffix("…")))
+      }
+    }
+
     "name it so in every language, the number never in parentheses" in {
       foreach(langs) { l =>
         val m     = messages(l)
-        val plain = m("round.info.title", RoundLabel.of(unnamed)(m))
-        val quote = m("round.info.title", RoundLabel.of(named)(m))
+        val plain = m("round.links.round", RoundLabel.of(unnamed)(m))
+        val quote = m("round.links.round", RoundLabel.of(named)(m))
         (plain must not(contain("(3)"))) and (plain must contain("3")) and (quote must contain(RoundLabel.of(named)(m))) and
           (quote must not(contain("3")))
       }

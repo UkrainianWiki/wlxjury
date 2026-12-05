@@ -251,7 +251,11 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (stat.select("#round-not-distributed a").size === 0) and
           // no Start before it is given out (RoundHeader.StartStopPhases)
           (stat.select("#round-header-start-stop").size === 0) and
-          (conflicts.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors")
+          // Disqualified files: the header's state and its tabs (design D, step 3, part 2), no setup line of its own;
+          // the next step, Jurors and voting, is the header's tab
+          (text(conflicts.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
+          (conflicts.select("#round-setup-state, #round-setup-state-link").size === 0) and
+          (conflicts.select("a#round-header-tab-jurors").attr("href") === s"/admin/rounds/$r/jurors")
       }
     }
 
@@ -274,7 +278,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (stat.select("#round-header-tab-files").attr("href") === s"/admin/rounds/$r/review") and
           (stat.select(s"a[href='/admin/rounds/$r/jurors']").size === 0) and
           (stat.select("#round-setup-state, #round-header-start-stop").size === 0) and
-          (conflicts.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and
+          (conflicts.select("#round-setup-state, #round-setup-state-link").size === 0) and
+          (conflicts.select("a#round-header-tab-files[aria-current=true]").attr("href") === s"/admin/rounds/$r/review") and
           (status(get(app, "organizer@example.com", s"/admin/rounds/$r/jurors")) === FORBIDDEN) and
           (status(get(app, "organizer@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")) === FORBIDDEN) and
           foreach(Seq(s"/admin/rounds/$r/review", s"/admin/rounds/$r/jurors", s"/roundstat/$r",
@@ -370,7 +375,6 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         endedJob(contest, failedDistribute, "failed", "mode" -> RoundDistributionHandler.Mode.Distribute)
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         def listed(r: Round) = text(list.selectFirst(s"tr[data-round=${r.getId}] .wlx-round-start-state"))
-        def onPage(path: String) = text(page(app, "admin@example.com", path).selectFirst("#round-setup-state"))
         // the Rounds page's Active column says it shorter, its other columns telling that it is a round (2026-12-02)
         val expected = Seq(
           (failedReapply, "Setting up – step 2 of 3: re-applying its filters failed", "Step 2 of 3: re-applying its filters failed"),
@@ -388,7 +392,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
               .selectFirst("#round-header-state")) === state) and
             // the statistics: the header's state; the current step is its tab (design D, step 3)
             (text(stat.selectFirst("#round-header-state")) === state) and
-            (onPage(s"/admin/rounds/$id/conflicts") must startWith(state)) and
+            // Disqualified files: the header's state (design D, step 3, part 2)
+            (text(page(app, "admin@example.com", s"/admin/rounds/$id/conflicts").selectFirst("#round-header-state")) === state) and
             (stat.select(if (reapply) "#round-header-tab-rules" else "#round-header-tab-jurors").attr("href") must contain(
               if (reapply) s"/admin/rounds/edit?id=$id" else s"/admin/rounds/$id/jurors")) and
             // after a re-apply that did not finish, Jurors and voting is no link yet

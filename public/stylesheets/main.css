@@ -135,11 +135,15 @@ body.gallery {
    changes made by a juror and of its setting changes (round and account names), a line of the lineage links of the
    statistics, Matching files and File rules (other rounds' names), Matching files' source lines (a category's or a
    list's name), the column of File rules' source row that holds the source, the flashes that quote a round (its name
-   in quotes) and Jurors and voting's line on the later rounds that take its files. (The directions and the coordinator
-   note wrap already: .wlx-plain-text) */
+   in quotes) and Jurors and voting's line on the later rounds that take its files; on the pages of a tab, each value
+   of Round info's settings (the round's name, its track label, its source, the rounds it names), the heading of a
+   list's lines (the round's name), a preview's source cells and its lines on the rounds the change affects. (The
+   directions and the coordinator note wrap already: .wlx-plain-text; Disqualified files' file cells and a list's lines
+   are .text-break; its person and "by" cells stay whole, as the navbar's account below) */
 .round-juror-change, .round-setting-change, #round-links > li, #round-review-source, #round-review-source-change,
 #round-review-source-reasons, #round-form-source [role="group"], #flash-success, #flash-error, #flash-warning,
-#round-quorum-next {
+#round-quorum-next, #round-info dd, #round-source-title, #round-source-preview-source td,
+#round-source-preview-affects > p, #round-source-apply-warnings > li {
     overflow-wrap: anywhere;
 }
 .wlx-round-tabs-grouped > .wlx-round-tabs-lead { flex-basis: 100%; }
@@ -235,8 +239,9 @@ body.gallery {
     display: inline-flex; align-items: center; justify-content: center;
     min-width: 24px; min-height: 24px; padding: .125rem .375rem; line-height: 1;
 }
-/* a round's setup steps (round/setupSteps.scala.html, UI-path plan §4 step 1): numbered steps in a
-   row, wrapping on a phone; the page's step bold with its number filled, the steps done ticked */
+/* the list of the round header's menu (round/menu.scala.html, design D step 3; the setup's step bar before it): its
+   tabs in a row, wrapping on a phone; while the round is set up, numbered steps, the page's step bold with its number
+   filled, the steps done ticked */
 .wlx-setup-steps {
     display: flex;
     flex-wrap: wrap;
@@ -250,11 +255,6 @@ body.gallery {
     display: inline-flex;
     align-items: center;
     gap: .4rem;
-    color: var(--bs-secondary-color);
-}
-.wlx-setup-step:not(:last-child)::after {
-    content: "\203A";
-    margin-inline-start: .6rem;
     color: var(--bs-secondary-color);
 }
 .wlx-setup-num {
@@ -282,9 +282,9 @@ body.gallery {
 /* the header of a round's pages (round/menu.scala.html, design D step 3): the round's name, then its state and its
    buttons on one line, side by side where they fit and wrapping under each other where they don't. Anything long in it (the name,
    a reason that names the round) wraps anywhere, and its flex items may shrink below their content, so nothing
-   overflows a narrow screen (WCAG 1.4.10). Its menu is the step bar's list (above), with its separator before each
-   numbered step but the first instead of after each item: none before the unnumbered Statistics, and none at all once
-   the round is given out, when the tabs are no steps. The current tab is underlined by a border as well as bold, not
+   overflows a narrow screen (WCAG 1.4.10). Its menu is the list above, with a separator before each numbered step but
+   the first: none before the unnumbered Statistics, and none at all once the round is given out, when the tabs are no
+   steps. The current tab is underlined by a border as well as bold, not
    told by colour alone (WCAG 1.4.1); the border is the text's colour, so it shows in forced-colours mode too */
 #round-header { overflow-wrap: anywhere; }
 #round-header .wlx-round-header-status > *, #round-header .wlx-round-header-actions > * { min-inline-size: 0; }
@@ -301,13 +301,17 @@ body.gallery {
 /* the menu's list, and after it on its line a new round's help for the setup's steps (not an item of the list) */
 .wlx-round-header-menu { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; }
 .wlx-round-header-menu > .wlx-round-header-menu-list { min-inline-size: 0; }
-.wlx-round-header-menu .wlx-setup-step:not(:last-child)::after { content: none; }
 .wlx-round-header-menu .wlx-setup-step[data-step] + .wlx-setup-step[data-step]::before {
     content: "\203A";
     margin-inline-end: .2rem;
     color: var(--bs-secondary-color);
 }
-.wlx-round-header-menu [aria-current="page"] {
+/* on a page of a tab that is not the tab's own (Round info, Disqualified files, a list's lines, the source edit, a
+   preview), the tab is a link to its page marked aria-current="true", with the same look: underlined by the border
+   (its link's own underline off) once the round is given out; while it is set up, bold with its number filled, as the
+   step's own page (.wlx-setup-current) */
+.wlx-round-header-menu [aria-current="page"],
+.wlx-round-header-menu[data-setup="false"] [aria-current="true"] {
     border-block-end: 2px solid currentColor;
     text-decoration: none;
 }

@@ -28,7 +28,12 @@ test.describe('an admin', () => {
 
       // the form: the File source and the Filters, the source chosen as the round has it (or All contest files)
       await page.goto(`/admin/rounds/${roundId}/source/edit`);
-      await expect(page.getByRole('heading', { level: 1 })).toContainText(`Source and filters of round`);
+      // under the round's header (design D, step 3, part 2): the round its h1, the page's name its h2, File rules the
+      // tab it belongs to, a link marked; no button (no origin names the page)
+      await expect(page.getByRole('heading', { level: 1 })).toHaveText(/^Round /);
+      await expect(page.getByRole('heading', { level: 2, name: 'Edit source and filters' })).toBeVisible();
+      await expect(page.locator('a#round-header-tab-rules')).toHaveAttribute('aria-current', 'true');
+      await expect(page.locator('#round-header form')).toHaveCount(0);
       if (browserName === 'chromium') expect(await serious(page)).toEqual([]);
       // as on the round form (2026-12-02): a multipart form, the File list's CSV file and "Also add these files to the
       // contest's files" in its panel (shown once File list is chosen)

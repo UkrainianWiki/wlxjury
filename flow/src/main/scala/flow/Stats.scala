@@ -56,7 +56,7 @@ object Stats {
       links = own.count(_.isInstanceOf[Link]) + menuLinks,
       buttons = buttons.size,
       actions = buttons.map(_.action).distinct.size,
-      originPages = real.count(_.takesOrigin),
+      originPages = real.count(_.backsToOrigin),
       originLinks = own.count {
         case l: Link   => namesAnOrigin(l.carries)
         case b: Button => namesAnOrigin(b.carries)

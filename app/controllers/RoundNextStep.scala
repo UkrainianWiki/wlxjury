@@ -5,12 +5,11 @@ import services.distribution.RoundStartBlock
 import services.jobs.Job
 
 /** The next step of a round being set up (#186, UI-path plan §0 row 7): saved, its matching files
-  * being found or found, not yet distributed. Jurors can't see it yet. Shown on its Edit page and
-  * its review page with three actions: "Edit round N", "Check the files" and "Distribute
-  * to jurors", the last disabled with its reason ([[State.reasonKey]]) while the matching runs,
-  * when no file matches, or when a re-apply didn't finish. The same states refuse Distribute
-  * ([[RoundReviewController.distribute]], the jurors form), so the action is offered exactly when
-  * it is allowed.
+  * being found or found, not yet distributed. Jurors can't see it yet. Shown on its review page (round/nextStep) with
+  * "Next: jurors and voting", disabled with its reason ([[State.reasonKey]]) while the matching runs, when no file
+  * matches, or when a re-apply didn't finish, and in its row of the Rounds page. The same states refuse Distribute
+  * ([[RoundReviewController.distribute]], the jurors form), so the action is offered exactly when it is allowed. The
+  * round's header says the step on its pages (controllers.RoundHeader).
   */
 final case class RoundNextStep(round: Round, state: RoundNextStep.State, block: RoundStartBlock) {
 
@@ -25,19 +24,9 @@ final case class RoundNextStep(round: Round, state: RoundNextStep.State, block: 
     */
   def step: Int = if (distributeAllowed) RoundNextStep.Jurors else RoundNextStep.CheckFiles
 
-  /** Its state in one line, the same on every page (the Rounds page, Edit round, statistics, the conflicts
-    * page): "Setting up – step 2 of 3: check files" or "… step 3 of 3: choose jurors"; a re-apply that
-    * failed or was cancelled, its block's own line ("… step 2 of 3: re-applying its filters failed").
-    */
-  def stateKey: String = state match {
-    case RoundNextStep.Unfinished                 => block.stateKey
-    case _ if step == RoundNextStep.Jurors        => "round.setup.state.3"
-    case _                                        => "round.setup.state.2"
-  }
-
   /** The Rounds page's shorter state, in its Active column, where it wraps above its button (the maintainer,
-    * 2026-12-02): "Step 3 of 3: choose jurors", "Step 2 of 3: re-applying its filters failed"; the other pages say
-    * "Setting up – …" ([[stateKey]]).
+    * 2026-12-02): "Step 3 of 3: choose jurors", "Step 2 of 3: re-applying its filters failed"; the round's header says
+    * "Setting up – …" (controllers.RoundHeader).
     */
   def shortStateKey: String = state match {
     case RoundNextStep.Unfinished if block == RoundStartBlock.ReapplyCancelled => "round.setup.state.short.reapply.cancelled"
@@ -45,24 +34,15 @@ final case class RoundNextStep(round: Round, state: RoundNextStep.State, block: 
     case _ if step == RoundNextStep.Jurors                                   => "round.setup.state.short.3"
     case _                                                                   => "round.setup.state.short.2"
   }
-
-  /** Whether its one-line state (round/setupState) links the review page ("Check the files"), for a viewer who may act
-    * on the round (`mayAct`: its admins) or only view the review page (`mayView`): not when it offers Distribute or
-    * Edit round N instead. A page beside it then needs no other link to the review page (round flow plan D2).
-    */
-  def linksReview(mayAct: Boolean, mayView: Boolean): Boolean =
-    !(mayAct && (distributeAllowed || state == RoundNextStep.Unfinished)) && (mayAct || mayView)
 }
 
 object RoundNextStep {
 
-  /** The setup steps (the step bar, round/setupSteps.scala.html): the settings form, the review
-    * page, the jurors form; then the round is open to its jurors.
+  /** The setup steps a saved round can be at ([[RoundNextStep.step]]); step 1, the round form, is behind it. The
+    * round's header numbers its tabs (flow.RoundMenuRule.step).
     */
-  val WhichFiles = 1
   val CheckFiles = 2
   val Jurors = 3
-  val Steps = 3
 
   sealed abstract class State(val id: String, val reasonKey: Option[String])
 

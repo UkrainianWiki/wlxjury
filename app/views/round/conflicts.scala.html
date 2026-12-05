@@ -5,7 +5,7 @@
         review: RoundConflicts.Review,
         mayEdit: Boolean,
         reasons: Seq[String],
-        setupStep: Option[controllers.RoundNextStep] = None
+        header: Option[controllers.RoundHeader] = None
 )(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* A round's Disqualified files page (RoundConflictsController; the maintainer, 2026-12-02: the round's conflicts
@@ -16,20 +16,15 @@
    The history (round_image_event, V88) is shown to all who see the page; "Stop the round" to its
    admins while the round is open, through the rounds list's own action (RoundController.setRound),
    with a confirm (confirm-submit.js). A round being set up (`distributing`) isn't open to its jurors:
-   its admins see that instead. Its state is its setup step's line at the top (`setupStep`, when it
-   has one) or, with none (being distributed, its creation failed, cancelled or unfinished), its
-   RoundStartBlock state under that text: one state, as the Rounds page pairs them. *@
+   its admins see that instead. Under the round's header (round/menu, design D step 3, part 2): the round as the
+   page's one h1, its state (a setup step, a creation's or a distribution's state: the page has no state line of its
+   own) and its tabs, Matching files marked, a link to it (the page's way back to the round's files; it has no Back
+   of its own); no button in the header, as no origin names this page. The page's name is its h2, its parts h3. *@
 @mayStop = @{ mayEdit && round.active && !round.distributing }
 @* the page that opened this one (controllers.RoundOrigin, round flow plan D1) and the Rounds page's filter: kept
-   through its forms (hidden fields), and its "Back to …" link: there, else the round form for those who may edit it
-   and the statistics for the others (organizers, who can't open the form) *@
+   through its forms (hidden fields) *@
 @back = @{ controllers.RoundOrigin.back(req) }
 @backFields = {@for((name, value) <- back.fields) {<input type="hidden" name="@name" value="@value"/>}}
-@backTo = @{ back.to(if (mayEdit) controllers.RoundOrigin.Form else controllers.RoundOrigin.Stat) match {
-    case controllers.RoundOrigin.Form if !mayEdit => controllers.RoundOrigin.Stat
-    case origin => origin
-} }
-@setupBlock = @{ if (mayEdit && round.distributing && setupStep.isEmpty) services.distribution.RoundStartBlock.of(round) else None }
 @historyTime = @{ java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm") }
 @statusText(status: Option[String]) = @{ Messages("coi.status." + status.getOrElse("removed")) }
 @codeText(action: String, code: String) = @{
@@ -39,16 +34,16 @@
 @scripts = {
     @if(mayStop) { <script src="@routes.Assets.versioned("javascripts/confirm-submit.js")"></script> }
 }
-@mainAdmin("coi.round.title", user, user.getId, contestId = Some(round.contestId), head = scripts) {
+@* the page's title: the browser's its name and the round ("Disqualified files and conflicts of interest: round 3"), the
+   navbar's its name: the page's full name, as the links to it say it, not its section's "Disqualified files" *@
+@mainAdmin(header.fold(views.PageTitle("coi.round.page.link"))(_.titleOf("coi.round.page.link")), user, user.getId, contestId = Some(round.contestId), head = scripts) {
+    @* the round's header and menu across the page, as on the round's tabs: everyone who opens the page gets it
+       (RoundMenuParitySpec), its h1 the page's one *@
+    @for(h <- header) {@views.html.round.menu(h)}
     <div class="row">
         <div class="col-md-10">
-            <h1 class="h3">@Messages("coi.round.title.of", views.RoundLabel.of(round))@snippets.helpLink("conflicts")</h1>
+            <h2 class="h3" id="coi-round-title">@Messages("coi.round.page.link")@snippets.helpLink("conflicts")</h2>
             <p>@Messages("coi.round.help")</p>
-            @* a round being set up: its state in one line and a link to its current step (UI-path plan
-               §0 row 7); "Distribute to jurors" for its admins once its files matched *@
-            @for(step <- setupStep) {
-                @setupState(step, mayAct = mayEdit, mayView = true, filter = back.filter)
-            }
 
             @for(text <- flash.get("success")) {
                 <div class="alert alert-success" role="status">@text</div>
@@ -61,12 +56,7 @@
                 <div class="alert alert-warning" role="status" id="flash-warning">@text</div>
             }
             @if(mayEdit && round.distributing) {
-                <div class="alert alert-info" id="coi-round-setup">
-                    @Messages("coi.action.setup", round.number)
-                    @for(block <- setupBlock) {
-                        <div class="small mt-1 wlx-round-start-state" data-state="@block.reason">@Messages(block.stateKey)</div>
-                    }
-                </div>
+                <div class="alert alert-info" id="coi-round-setup">@Messages("coi.action.setup", round.number)</div>
             } else if(mayEdit && round.active) {
                 <div class="alert alert-warning" id="coi-round-open">
                     @Messages("coi.action.open", round.number)
@@ -88,7 +78,7 @@
                 <div class="alert alert-warning" id="coi-round-open">@Messages("coi.disqualify.frozen", round.number)</div>
             }
 
-            <h2 class="h4 mt-4" id="coi">@Messages("coi.round.matches")@snippets.helpLink("conflicts-in-round")</h2>
+            <h3 class="h4 mt-4" id="coi">@Messages("coi.round.matches")@snippets.helpLink("conflicts-in-round")</h3>
             @if(review.matches.isEmpty) {
                 <p id="coi-matches-none">@Messages("coi.round.matches.none")</p>
             } else {
@@ -107,7 +97,7 @@
                                 <td><input type="checkbox" class="form-check-input" name="pageId[]" value="@pageId" checked
                                            form="coi-disqualify" aria-label="@title"/></td>
                             }
-                            <td>@title</td>
+                            <td class="text-break">@title</td>
                             <td>@member.label</td>
                         </tr>
                     }
@@ -123,7 +113,7 @@
                 }
             }
 
-            <h2 class="h4 mt-4">@Messages("coi.round.disqualified")@snippets.helpLink("disqualified-files")</h2>
+            <h3 class="h4 mt-4">@Messages("coi.round.disqualified")@snippets.helpLink("disqualified-files")</h3>
             @if(review.disqualified.isEmpty) {
                 <p id="coi-disqualified-none">@Messages("coi.round.disqualified.none")</p>
             } else {
@@ -144,7 +134,7 @@
                                 <td><input type="checkbox" class="form-check-input" name="pageId[]" value="@file.row.pageId"
                                            form="coi-requalify" aria-label="@file.title"/></td>
                             }
-                            <td>@file.title</td>
+                            <td class="text-break">@file.title</td>
                             <td>@for(code <- file.row.code) {@Messages("coi.code." + code)}@for(detail <- file.row.detail) {: @{if (file.row.code.contains(db.scalikejdbc.RoundImageJdbc.DqCode.Coi)) db.scalikejdbc.CoiMembers.detailLabel(detail) else detail}}</td>
                             <td>@for(at <- file.row.at) {@at.toLocalDate}</td>
                             @* "Now", by why it was disqualified: a conflict of interest still or no longer one; a file left out for
@@ -183,7 +173,7 @@
                 }
             }
 
-            <h2 class="h4 mt-4">@Messages("coi.history")@snippets.helpLink("disqualify-history")</h2>
+            <h3 class="h4 mt-4">@Messages("coi.history")@snippets.helpLink("disqualify-history")</h3>
             @if(review.history.isEmpty) {
                 <p id="coi-history-none">@Messages("coi.history.none")</p>
             } else {
@@ -203,7 +193,7 @@
                     @for(entry <- review.history) {
                         <tr data-event="@entry.event.id" data-event-page="@entry.event.pageId" data-event-action="@entry.event.action">
                             <td><time datetime="@entry.event.at.toOffsetDateTime">@entry.event.at.format(historyTime)</time></td>
-                            <td>@entry.title</td>
+                            <td class="text-break">@entry.title</td>
                             <td>@Messages("coi.event." + entry.event.action)</td>
                             <td>@codeText(entry.event.action, entry.event.code)</td>
                             <td>@statusText(Some(entry.event.priorStatus)) → @statusText(entry.event.newStatus)</td>
@@ -217,9 +207,6 @@
                 }
             }
 
-            <div class="mt-4">
-                <a href="@controllers.RoundOrigin.url(backTo, round, back.filter)" class="btn btn-outline-secondary form-action-wide" id="coi-round-back">@Messages(backTo.backKey)</a>
-            </div>
         </div>
     </div>
 }

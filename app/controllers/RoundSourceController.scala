@@ -86,8 +86,12 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         val showCoi = showsCoi(user, round)
         // its files not eligible by why (V124), counted with the summary's counts (of this version)
         val reasons = RoundSourceSnapshot.breakdown(summary.fold(Map.empty[(String, Option[String]), Int])(_.notEligible), showCoi)
+        // the round's header (design D, step 3, part 2): a page of Matching files, its tab marked; no button, as no
+        // origin names this page; for the user the action's builder passes
+        val header = RoundHeader.load(round, sessionUser, flow.MenuTab.Files, None, RoundOrigin.filterOf(request))
         Secured.switchingContest(sessionUser, user)(
-          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob, total, showCoi, reasons)))
+          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob, total, showCoi, reasons,
+            header)))
     }
   })
 

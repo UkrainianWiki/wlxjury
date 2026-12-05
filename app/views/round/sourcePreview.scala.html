@@ -14,7 +14,10 @@
    posted once (submit-once.js); out of date, "Preview again", posting the preview's own filters. Once applied,
    the apply's job (its poll, Retry and Cancel to those who may act on it, its state to organizers), then its
    result and its "Distribute new files". An apply that ended out of date (the round changed since the preview)
-   says that nothing changed, with what changed in the "out of date" banner and "Preview again" there; no Retry. *@
+   says that nothing changed, with what changed in the "out of date" banner and "Preview again" there; no Retry.
+   Under the round's header (round/menu, design D step 3, part 2): the round as the page's one h1, its state and its
+   tabs, the tab that opened it marked (Matching files from the review page, else File rules), a link to it; no button,
+   as no origin names this page. The page's name is its h2, its parts h3; its Back stays. *@
 @st = @{ v.state }
 @round = @{ v.round }
 @* the page that opened the source edit (controllers.RoundOrigin: the round form, Round info, the review page; none, the
@@ -28,9 +31,12 @@
 @* where a job's Retry and Cancel return: this page's own GET URL, also when it was rendered by a POST (a refused
    apply or Preview again), whose path is POST only *@
 @back = @{ views.ReturnTo.here(origin.addTo(routes.RoundSourcePreviewController.page(round.getId, v.job.id).url)) }
-@mainAdmin("round.source.preview.title", user, contestId = Some(round.contestId),
+@* the page's title: the browser's its name and the round ("Preview of a file change: round 3"), the navbar's its name *@
+@mainAdmin(v.header.fold(views.PageTitle("round.source.preview.title"))(_.titleOf("round.source.preview.title")), user, contestId = Some(round.contestId),
     pager = pagerNav(v.pager, page => pageUrl(v.tab, page)), stickyBar = true) {
-    <h1 class="h4" id="round-source-preview-title">@Messages("round.source.preview.heading", views.RoundLabel.of(round))@snippets.helpLink("edit-source")</h1>
+    @* the round's header and menu: everyone who opens the page gets it (RoundMenuParitySpec), its h1 the page's one *@
+    @for(h <- v.header) {@views.html.round.menu(h)}
+    <h2 class="h4" id="round-source-preview-title">@Messages("round.source.preview.title")@snippets.helpLink("edit-source")</h2>
     <p id="round-source-preview-help">@Messages("round.source.preview.help")</p>
     <p id="round-source-preview-back"><a id="round-source-preview-back-link" href="@origin.url(round, controllers.RoundOrigin.Review)">@Messages(origin.key(controllers.RoundOrigin.Review))</a></p>
     @* an apply refused while the page offers no form (out of date, not done, no longer distributed); a refused
@@ -49,7 +55,7 @@
     @* the apply of this preview (R4): its job while it runs or failed, then what it did and its "Distribute new files" *@
     @for(a <- v.applyJob) {
         <section class="card card-body p-2 mb-3" id="round-source-apply-job" aria-labelledby="round-source-apply-job-heading">
-            <h2 class="h5" id="round-source-apply-job-heading">@Messages("round.source.apply.job.heading")</h2>
+            <h3 class="h5" id="round-source-apply-job-heading">@Messages("round.source.apply.job.heading")</h3>
             @if(v.applyOutOfDate) {
                 @* "Preview again" (or "Edit source and filters…") below only when the banner offers it *@
                 <p class="mb-0" id="round-source-apply-out-of-date" role="status">@Messages("round.source.apply.state.out.of.date")@if(v.again.isDefined) { @Messages("round.source.apply.state.out.of.date.again")} else if(v.editAgain) { @Messages("round.source.apply.state.out.of.date.edit")}</p>
@@ -120,7 +126,7 @@
     } else {
         @if(v.stale.nonEmpty) {
             <div class="alert alert-warning" id="round-source-preview-stale" role="status">
-                <h2 class="h6">@Messages("round.source.preview.stale.heading")</h2>
+                <h3 class="h6">@Messages("round.source.preview.stale.heading")</h3>
                 <ul class="mb-0">
                     @for(reason <- v.stale) { <li data-stale="@reason">@Messages(reason)</li> }
                 </ul>
@@ -194,7 +200,7 @@
         @* a list's proposed version (V120): its lines not found and its files not eligible, paged on the list's page *@
         @for(list <- v.proposedList; sourceId <- list.id) {
             <section class="mb-3" id="round-source-preview-list" aria-labelledby="round-source-preview-list-heading">
-                <h2 class="h6" id="round-source-preview-list-heading">@Messages("round.source.preview.list")</h2>
+                <h3 class="h6" id="round-source-preview-list-heading">@Messages("round.source.preview.list")</h3>
                 <ul class="mb-0">
                     <li><a id="round-source-preview-list-notfound" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.NotFoundLines)">@Messages("round.source.show.notfound")@snippets.count(list.notFound)</a></li>
                     <li><a id="round-source-preview-list-ineligible" href="@routes.RoundSourceController.browse(sourceId, 1, RoundSourceSnapshot.Show.Ineligible)">@Messages("round.source.show.ineligible")@snippets.count(list.ineligible)</a></li>

@@ -207,12 +207,13 @@ class SeriesAdminAuthorizationSpec extends PlaySpecification with PlayTestDb {
         }
         val (nowStatus, nowPage) = info(now, f.cNow)
         val (oldStatus, oldPage) = info(old, f.cOld)
-        // from the start year on: derived Admin, the Edit links and the round form's
+        // from the start year on: derived Admin, the Edit links and the header's File rules tab to the round form
         (nowStatus === OK) and (nowPage.select("a.round-info-edit").size must be_>(0)) and
-          (Option(nowPage.selectFirst("a#round-info-form")).map(_.attr("href")) must
+          (Option(nowPage.selectFirst("a#round-header-tab-rules")).map(_.attr("href")) must
             beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}&from=info")) and
-          // below it: derived Organizer, the values only
-          (oldStatus === OK) and (oldPage.select("a.round-info-edit, #round-info-form").size === 0) and
+          // below it: derived Organizer, the values only; File rules is this page, as text
+          (oldStatus === OK) and (oldPage.select("a.round-info-edit, a#round-header-tab-rules").size === 0) and
+          (oldPage.select("span#round-header-tab-rules[aria-current=page]").size === 1) and
           // another series' contest: refused
           (info(elsewhere, f.tNow)._1 === FORBIDDEN)
       }

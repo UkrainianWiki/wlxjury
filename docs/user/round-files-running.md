@@ -52,6 +52,10 @@ filters…**. You find it:
 - in the **Files** group of the round's [info page](rounds.md#o-round-info).
 
 Its **Cancel**, and the preview page's **Back to …** link, go back to the page you opened it from.
+Both pages start with the round's [header and menu](rounds.md#a-round-menu): on the edit page
+**File rules** is marked; on the preview, the tab its **Back to …** leads to: **File rules** when you
+came to the edit page from the round form or the info page, otherwise **Matching files**. Their
+header has no Start or Stop.
 
 Only the contest's admins and root have the button; organizers don't. An admin who is a juror of
 the round doesn't have it while the round is open: they see only their own votes there, and the
