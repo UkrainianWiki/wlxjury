@@ -46,6 +46,10 @@
                or, while a change of its files is half applied, what to do (round/sourceEditNote) *@
             @views.html.round.sourceEditNote(r.round.getId, r.round.number, r.sourceEdit, "round-review")
         </p>
+        @* its list's files not eligible by why (V124) *@
+        @if(r.sourceReasons.nonEmpty) {
+            <p class="mb-1" id="round-review-source-reasons">@snippets.sourceReasons(r.sourceReasons)</p>
+        }
     }
     @* its latest change of source and filters, linking its preview (read only to its organizers): for those who see
        its other jurors' votes (RoundSourcePreviewController.latestChange) *@
