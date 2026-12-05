@@ -202,6 +202,8 @@ page (Matching files), "Jurors and voting" with the jurors form, and Statistics.
       startStop: flow.Availability,
       release: flow.Availability,           // root's release of a left freeze
       abandon: flow.Availability,           // root's abandon of a failed change
+      abandonJob: Option[Job],              // the failed job the abandon posts to; its form asks the reason,
+                                            // as the Rounds page's does (the service refuses an empty one)
       origin: RoundOrigin,                  // the page the buttons land on
       filter: RoundsFilter)
   object RoundHeader {
@@ -214,7 +216,12 @@ page (Matching files), "Jurors and voting" with the jurors form, and Statistics.
   ```
   `load` is `None` where `RoundMenuRule.of` is. A tab's `url`: `Rules` is the round form for those who administer
   and Round info for an organizer; `Files` the review page; `Jurors` the page; `Statistics` the statistics; each
-  with `filter.addTo`. `labelKey`: `round.tab.rules`, `round.tab.files`, `round.tab.jurors`, `statistics`.
+  with `filter.addTo`, except that the review page gets the filter without its Status: `status` is that page's
+  own parameter (its tabs of files), and `review?status=active` is a 404. Until step 4 ("the Rounds page's filter
+  carried through it") the bar of rounds and the way back lose the Status filter on that one page; the type,
+  track and order stay. `labelKey`: `round.tab.rules`, `round.tab.files`, `round.tab.jurors`, `statistics`.
+- In part 1 a button's origin is its tab's page (the round form for `Rules`). Part 2 adds the origin as an
+  argument, since Round info and the round form are both `Rules` (task 8).
 - `views.html.round.menu(header: RoundHeader)`: a `header` with the `h1` (the round as `RoundLabel` writes it; "Add
   round" for a new one), the state line (`id="round-header-state"`), the buttons' forms
   (`id="round-header-start-stop"`, `round-header-release`, `round-header-abandon`; a `Refused` button's reason in
@@ -272,7 +279,7 @@ page (Matching files), "Jurors and voting" with the jurors form, and Statistics.
   `pages.spec.js`
 
 - [ ] **Step 1:** change the specs first: the page has `nav#round-menu` under the bar of rounds, with
-  "Statistics" current, for an admin and an organizer; none for a juror; it has no `#round-stat-info`,
+  "Statistics" current, for an admin and an organizer (a juror is refused the page, as today); it has no `#round-stat-info`,
   `#round-stat-edit`, `#round-stat-jurors`, no `round-setup-state` line and no `#round-review-link` (the sentence
   that the round's files are not given out stays, without its link); its `h1` is the round.
 - [ ] **Step 2:** run them; they fail.
@@ -371,6 +378,11 @@ a file change (stays).
   Round info and "Edit source and filters…", `Files` for Disqualified files and a list's lines; the preview takes
   the tab that opened it (its origin: the round form or Round info is `Rules`, the review page `Files`; else
   `Rules`).
+- Produces: `load` and `of` take the page's origin as an argument, `origin: Option[RoundOrigin]` (none: no
+  buttons). Round info passes `Info`, Disqualified files and "Edit source and filters…" an origin of their own if
+  `RoundOrigin` has one, else none. **A list's lines and the preview show the header without its buttons:** each
+  is addressed by an id (the source's, the job's) that `RoundOrigin` does not carry, and an origin stays a fixed
+  word, never an address, so a button pressed there could not land back on it. Start and Stop are one tab away.
 
 - [ ] **Step 1:** change the specs first: each page has the menu with its tab current and the header's state; it
   has no plain link to a tab's page: Round info loses `#round-info-stat`, `#round-info-review`,
