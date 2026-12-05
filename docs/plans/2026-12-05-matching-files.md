@@ -3,8 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** a draft for the maintainer (2026-12-05). Nothing is built. "Questions for the maintainer" below has
-eight questions, each with a recommendation; the tasks are written for the recommendations.
+**Status:** decided (the maintainer, 2026-12-05: "go with recommended", on all eight questions below); being
+built, part 1 first. The tasks are written for the recommendations.
 
 **Goal:** One page holds a round's files: "Matching files", at `/admin/rounds/{id}/files`, with four tabs inside
 it: the files in the round, those deleted on Commons, the disqualified files with why and the conflicts of
@@ -28,6 +28,10 @@ step leaves to later steps" and the open points of "As built: part 1" and "As bu
 `flow/src/main/scala/flow/models/DesignD.scala` (the page `Files`).
 
 ## Questions for the maintainer
+
+**Decided, 2026-12-05:** the maintainer took the recommendation of each of the eight. Task 1 was built ahead of
+the answer to show question 7's cost: three findings more on today's pages (an admin has no link back to Round
+info from Disqualified files, Matching files and Statistics), none in design D.
 
 Each has a recommendation, and the tasks below assume it.
 
