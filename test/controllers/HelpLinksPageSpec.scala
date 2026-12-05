@@ -72,10 +72,11 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val review = roundDao.create(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
           status = Some(Round.Status.Paused)))
         val jurors = page(app, f.admin, s"/admin/rounds/${review.getId}/jurors")
-        // the page's help on the help line under the round's header (design D, step 3); the step bar and its help
-        // ("setup-steps") went from the form with the header's numbered tabs
+        // the page's help on the help line under the round's header (design D, step 3); the setup's steps' help
+        // ("setup-steps", the step bar's before) once, after the header's numbered steps
         (doc.select("#round-rules-help a.help-link").attr("data-help-topic") === "create-round") and
-          (topics(doc) must not(contain("setup-steps"))) and
+          (topics(doc).count(_ == "setup-steps") === 1) and
+          (doc.select("#round-header-menu a.help-link").attr("data-help-topic") === "setup-steps") and
           (topics(doc) must containAllOf(Seq("create-round", "tracks", "choose-files", "categories", "top-files",
           "rejection-filter", "leave-out-rounds", "add-files", "leave-out-conflicts", "previous-rounds", "selected-by",
           "media-type", "min-size"))) and
@@ -131,6 +132,9 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         def topic(heading: String) = doc.select(s"#$heading a.help-link").attr("data-help-topic")
         // the page's help under the round's header (design D, step 3)
         (doc.select("#round-header + #round-jurors-help a.help-link").attr("data-help-topic") === "jurors-and-voting") and
+          // a line of words carrying it, as the other two pages have under the menu
+          (views.HelpLinksCheck.visibleText(doc.selectFirst("#round-jurors-help")) ===
+            "Who judges this round, how they vote and what they are told") and
           // the header's own help is the menu's, after the round's name ("the round's header" below)
           (doc.select("#round-header a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq("round-menu")) and
           (topic("round-jurors-jurors-heading") === "add-juror") and
@@ -170,8 +174,9 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val wrong = given.collect { case (p, d) if header(d) != ((Seq("round-menu"), Seq("round-menu"), Nil, 0)) => s"$p: ${header(d)}" } ++
           settingUp.collect { case (p, d) if header(d) != ((Seq("round-menu", "setup-steps"), Seq("round-menu"), Seq("setup-steps"), 0)) =>
             s"$p: ${header(d)}" } ++
-          // a new round: no state line, the menu's help only
-          Option.when(header(newRound) != ((Seq("round-menu"), Seq("round-menu"), Nil, 0)))(s"new round: ${header(newRound)}")
+          // a new round: no state line; the setup's steps' help after the steps
+          Option.when(header(newRound) != ((Seq("round-menu", "setup-steps"), Seq("round-menu"), Nil, 0)) ||
+            topicsOf(newRound, "#round-header-menu li[data-step] ~ li a.help-link") != Seq("setup-steps"))(s"new round: ${header(newRound)}")
         val links = ((given ++ settingUp).map(_._2) :+ newRound).map { d =>
           linksRight(d, d.select("#round-jurors-form a[href^='/admin/criteria?']").asScala.toSet).toResult
         }.reduce(_ and _)

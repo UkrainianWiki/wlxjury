@@ -51,6 +51,12 @@ final case class RoundHeader(
   def pageTitle(implicit messages: play.api.i18n.Messages): String =
     round.fold(messages("add.round"))(r =>
       messages(RoundHeader.TitleKey, messages(RoundHeader.labelKey(here)), views.RoundLabel.of(r)))
+
+  /** The page's title for `main` and `mainAdmin`: the navbar names the page by its tab ("Matching files"), the browser
+    * by the tab and the round ([[pageTitle]]); a new round's is "Add round" for both.
+    */
+  def title(implicit messages: play.api.i18n.Messages): views.PageTitle =
+    round.fold(views.PageTitle("add.round"))(_ => views.PageTitle(RoundHeader.labelKey(here), Some(pageTitle)))
 }
 
 object RoundHeader {
@@ -74,6 +80,11 @@ object RoundHeader {
 
   /** An argument of a [[State]] that is itself a message key. */
   final case class Said(key: String)
+
+  /** An argument of a [[State]] that is the round, as its `h1` names it (views.RoundLabel: its name in quotes, else its
+    * number), not by its number under a heading that names it by its name.
+    */
+  case object TheRound
 
   /** The state of a round frozen while a job of another round reads it: no page has a text of its own for it. */
   val FrozenForOtherKey = "round.state.frozen.other"
@@ -149,7 +160,7 @@ object RoundHeader {
         case None => State(RoundJobHold.StoppedKey, Seq(Said(RoundJobHold.OtherKey)), Some(RoundJobHold.AfterStaysStoppedKey))
       }
     case Phase.FrozenForOther => State(FrozenForOtherKey)
-    case Phase.LeftFrozen     => State("round.freeze.left", Seq(round.number))
+    case Phase.LeftFrozen     => State("round.freeze.left", Seq(TheRound))
   }
 
   /** The tabs of the menu for a viewer, `here` marked. */

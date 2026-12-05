@@ -133,7 +133,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         // the round's header (design D, step 3): its three steps, the first current, none a link (no round yet)
         (form.select("#round-setup-steps").size === 0) and
           (menuSteps(form) === Seq(("1", true, false, None), ("2", false, false, None), ("3", false, false, None))) and
-          (form.select("#round-header-menu li").asScala.map(text).toSeq === Seq("1 File rules",
+          (form.select("#round-header-menu li[data-tab]").asScala.map(text).toSeq === Seq("1 File rules",
             "2 Matching files", "3 Jurors and voting")) and
           (text(form.selectFirst("#round-rules-help")) === "Which files this round takes") and
           (form.select("#round-form button[type=submit]").asScala.map(_.text).toSeq === Seq("Save and find matching files")) and

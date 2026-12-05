@@ -820,7 +820,13 @@ test.describe('the guides\' screenshots', () => {
     await shot(contextAs, 'admin', `/roundstat/${fixture.roundBinaryId}`, 'admin-round-menu-open', {
       crop: '#round-header',
       prepare: async (page) => {
-        await expect(page.locator('#round-header-state')).toHaveText('Active');
+        // open: no docs state stops it or holds it with a job (F4 rewrites its files' added_how only; the source
+        // previews of F5 come later and hold nothing), but a job of a test run before on the same server could hold it
+        // a while: the page is read again until it says Active
+        await expect(async () => {
+          await page.reload();
+          await expect(page.locator('#round-header-state')).toHaveText('Active', { timeout: 1_000 });
+        }).toPass({ timeout: 60_000, intervals: [1_000, 2_000] });
         await expect(page.locator('#round-header-start-stop button')).toBeVisible();
         await expect(page.locator('#round-header-menu [id^="round-header-tab-"]')).toHaveCount(4);
       },

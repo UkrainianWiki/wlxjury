@@ -191,7 +191,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
                 val got     = answer(result)
                 val content = NotYetContent.get(phase)
                 Seq("not yet" -> Option.when(!(
-                  shown.exists(e => e.tagName != "a" && e.attr("title") == messages(key)) &&
+                  shown.exists(e => e.tagName != "a" && !e.hasAttr("title")) &&
                     doc.select("#round-header-menu .wlx-round-header-menu-why").text.contains(messages(key)) &&
                     got == "200" && content.exists(sel => !Jsoup.parse(contentAsString(result)).select(sel).isEmpty)))(
                   s"$where: ${tab.id} not yet ($key): shown ${shown.map(_.outerHtml.take(200))}, its page answers $got"))

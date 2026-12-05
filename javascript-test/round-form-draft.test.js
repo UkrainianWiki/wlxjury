@@ -542,7 +542,7 @@ test("a save under way keeps the draft when the page goes", () => {
     expect(page.data.get(slot)).toContain("Draft");
 });
 
-// The round's header as round/menu renders it (design D, step 3): a section named by its h1, its state, Start's form
+// The round's header as round/menu renders it (design D, step 3): a section named by its h1, its state line with Start's form
 // (the CSRF field, the round, this page as its origin) and the menu's tabs, the current one text (aria-current), the
 // others links to the round's other pages. `from`: the page it is on; `current`: that page's tab.
 const roundHeader = ({ from, current }) => {
@@ -551,29 +551,27 @@ const roundHeader = ({ from, current }) => {
         : `<li class="wlx-setup-step wlx-round-header-menu-item" data-tab="${id}"><a href="${href}" id="round-header-tab-${id}" class="wlx-setup-link wlx-round-header-menu-link">${label}</a></li>`;
     return `
       <section class="wlx-round-header mb-3" id="round-header" aria-labelledby="round-header-name">
-        <div class="wlx-round-header-top">
-          <div class="wlx-round-header-title">
-            <h1 class="h3 mb-1 wlx-round-header-name" id="round-header-name">Round 7</h1>
-            <p class="mb-1" id="round-header-state">Inactive</p>
-          </div>
+        <div class="mb-1 fs-3 lh-sm wlx-round-header-heading"><h1 class="h3 mb-0 d-inline wlx-round-header-name" id="round-header-name">Round 7</h1></div>
+        <div class="wlx-round-header-status" id="round-header-status">
+          <p class="mb-0 wlx-round-header-state-line"><span id="round-header-state">Inactive</span></p>
           <div class="wlx-round-header-actions">
             <div id="round-header-start-stop"><form method="post" action="/admin/setround" id="round-header-set-active-form-7">
               <input type="hidden" name="csrfToken" value="csrf-header">
               <input type="hidden" name="currentId" value="7"><input type="hidden" name="parentId" value="1">
               <input type="hidden" name="setActive" value="true"><input type="hidden" name="from" value="${from}">
-              <button type="submit">Start</button></form></div>
+              <button type="submit">Start the round</button></form></div>
             <form method="post" action="/admin/rounds/7/release-freeze" id="round-header-release" class="d-inline">
               <input type="hidden" name="csrfToken" value="csrf-header"><input type="hidden" name="from" value="${from}">
               <button type="submit" aria-describedby="round-header-state">Release</button></form>
           </div>
         </div>
         <nav class="wlx-round-header-menu" id="round-header-menu" aria-label="The round's pages" data-setup="false">
-          <ol class="wlx-setup-steps wlx-round-header-menu-list">
+          <ul class="wlx-setup-steps wlx-round-header-menu-list">
             ${tab("rules", "File rules", "/admin/rounds/edit?id=7&amp;contestId=1&amp;from=" + from)}
             ${tab("files", "Matching files", "/admin/rounds/7/review")}
             ${tab("jurors", "Jurors and voting", "/admin/rounds/7/jurors?type=binary")}
             ${tab("stat", "Statistics", "/roundstat/7?type=binary")}
-          </ol>
+          </ul>
         </nav>
       </section>`;
 };

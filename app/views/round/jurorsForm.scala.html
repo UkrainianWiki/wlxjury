@@ -57,15 +57,16 @@
         <script src="@routes.Assets.versioned("javascripts/round-form.js")"></script>
     }
 }
-@* the browser's title: the tab's name and the round ("Jurors and voting: round 3", RoundHeader.pageTitle); the navbar
-   keeps the page's name *@
-@mainAdmin("round.tab.jurors", user, user.getId, contestId = Some(v.round.contestId), head = scripts, browserTitle = header.map(_.pageTitle)) {
+@* the page's title: the browser's the tab's name and the round ("Jurors and voting: round 3"), the navbar's the page's
+   name (RoundHeader.title) *@
+@mainAdmin(header.fold(views.PageTitle("round.tab.jurors"))(_.title), user, user.getId, contestId = Some(v.round.contestId), head = scripts) {
     <div class="row">
         <div class="col-md-10" id="round-jurors">
             @header match {
                 case Some(h) => {
                     @views.html.round.menu(h)
-                    <p class="form-text mb-3" id="round-jurors-help">@pageHelp</p>
+                    @* under the menu what the tab is for, as the round form's and Matching files' lines, with the page's help *@
+                    <p class="form-text mb-3" id="round-jurors-help">@Messages("round.jurors.help")@pageHelp</p>
                 }
                 case None => {
                     <h1 class="h3" id="round-jurors-title">@Messages("round.jurors.heading", views.RoundLabel.of(v.round), Messages("round.tab.jurors"))@pageHelp</h1>

@@ -145,7 +145,7 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         val adminDoc = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", page(r) + "?from=info&status=active")))
         // a disqualify keeps them (the form's hidden fields) on its way back to the page
         val dq = post(app, Some("admin@example.com"), disqualify(r), (both ++ Seq("from" -> "info", "status" -> "active")): _*)
-        (back("admin@example.com") must beSome(form -> "Back to the round form")) and
+        (back("admin@example.com") must beSome(form -> "Back to File rules")) and
           (back("organizer@example.com") must beSome(s"/roundstat/$r" -> "Back to the round's statistics")) and
           (back("admin@example.com", "?from=stat&status=active") must beSome(s"/roundstat/$r?status=active" -> "Back to the round's statistics")) and
           (back("admin@example.com", "?from=info&order=newest") must beSome(s"/admin/rounds/$r/info?order=newest" -> "Back to Round info")) and
@@ -157,7 +157,7 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
           // an organizer can't open the form: the statistics instead
           (back("organizer@example.com", "?from=form") must beSome(s"/roundstat/$r" -> "Back to the round's statistics")) and
           // only those names, never a URL
-          (back("admin@example.com", "?from=%2F%2Fevil.example") must beSome(form -> "Back to the round form")) and
+          (back("admin@example.com", "?from=%2F%2Fevil.example") must beSome(form -> "Back to File rules")) and
           (adminDoc.select("#coi-disqualify input[name=from]").attr("value") === "info") and
           (adminDoc.select("#coi-disqualify input[name=status]").attr("value") === "active") and
           (redirectLocation(dq) must beSome(s"${page(r)}?from=info&status=active"))

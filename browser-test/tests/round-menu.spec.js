@@ -10,32 +10,44 @@
 // scanned for accessibility on each page (the page tour, pages.spec.js, has the four pages of a round given out and the
 // new-round form, but the fixture has no round being set up outside the guides' screenshot mode).
 //
-// It writes to the shared fixture: rounds of its own per engine, named after it, in the fixture's contest: one given
-// out to two of the contest's jurors that no other test signs in as (as review.spec.js does) and left stopped, one
-// whose filters match no file, one with the long name left in review (hidden from every juror), so no other test's
-// rounds, menus or votes change. The search for files and the distribution are background jobs: a page is reloaded
-// until its state says they are done.
+// It writes to the shared fixture: three rounds of its own per engine, named after it, in the fixture's contest: one
+// given out to two of the contest's jurors that no other test signs in as (as review.spec.js does) and left stopped,
+// one that matches no file (it leaves out the files of the fixture's two rounds, which hold every file of the
+// contest), one with the long name left in review (hidden from every juror). They are listed in the contest's bar of
+// rounds and on its Rounds page; none is on a track of its own that groups the bar (no category, nomination, region
+// or nomination's monument filter), and no other test's votes change. The search for files and the distribution are
+// background jobs: a page is reloaded until its state says they are done, and a page is read only after them.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
 import { readServer } from '../lib/server.js';
 
-// one monument of the fixture's contest (data/wlm-UA-images-2025.csv), and an id no file has
+// one monument of the fixture's contest (data/wlm-UA-images-2025.csv)
 const ONE = '73-250-0001';
-const NONE = '99-999-9999';
 
 const SETTING_UP_3 = 'Setting up – step 3 of 3: choose jurors';
 const SETTING_UP_2 = 'Setting up – step 2 of 3: check the files';
 const NOT_YET = 'Open once the round’s files are found and checked';
 
-/** The new-round form with the name and the monuments, saved with "Save and find matching files": the round's id,
-  * from its review page (step 2), where the save lands. */
-async function createRound(page, contestId, name, monuments) {
+/** The new-round form with the name, and the monuments or the rounds whose files it leaves out, saved with "Save and
+  * find matching files": the round's id, from its review page (step 2), where the save lands. */
+async function createRound(page, contestId, name, { monuments, leaveOut } = {}) {
   await page.goto(`/admin/rounds/edit?contestId=${contestId}`);
   await page.getByLabel('Round name (optional)').fill(name);
   await page.getByRole('radio', { name: /^All contest files/ }).check();
   const filters = page.getByRole('button', { name: 'Filters', exact: true });
   if ((await filters.getAttribute('aria-expanded')) !== 'true') await filters.click();
-  await page.locator('#monumentIds').fill(monuments);
+  if (monuments) await page.locator('#monumentIds').fill(monuments);
+  if (leaveOut) {
+    // "Leave out files in rounds", a Tom Select over the original select (multi-select.js), as if picked from its list
+    const chosen = await page.evaluate((ids) => {
+      const select = document.getElementById('excludeRounds');
+      if (!select) return false;
+      if (select.tomselect) select.tomselect.setValue(ids);
+      else [...select.options].forEach((o) => { o.selected = ids.includes(o.value); });
+      return [...select.selectedOptions].map((o) => o.value);
+    }, leaveOut.map(String));
+    expect(chosen, 'the rounds to leave out are chosen').toEqual(leaveOut.map(String));
+  }
   await page.getByRole('button', { name: 'Save and find matching files' }).click();
   await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname));
   return /^\/admin\/rounds\/(\d+)\/review$/.exec(new URL(page.url()).pathname)[1];
@@ -50,38 +62,41 @@ async function matched(page, roundId) {
   }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
 }
 
-/** The menu's tabs, as their ids say (round-header-tab-<tab>). */
-async function tabIds(page) {
-  return page.locator('#round-header-menu [id^="round-header-tab-"]').evaluateAll((els) =>
-    els.map((el) => el.id.replace('round-header-tab-', '')));
+// Each check below is a locator assertion, which retries: a page a job reloads as it ends is read again, never by a
+// one-shot evaluate on a page being replaced.
+const TAB_NAMES = { rules: 'File rules', files: 'Matching files', jurors: 'Jurors and voting', stat: 'Statistics' };
+
+/** The menu's tabs are `tabs` (round-header-tab-<tab>), in that order, with their names. */
+async function tabsAre(page, tabs) {
+  const shown = page.locator('#round-header-menu [id^="round-header-tab-"]');
+  await expect(shown).toHaveText(tabs.map((t) => TAB_NAMES[t]));
+  for (const t of tabs) await expect(page.locator(`#round-header-tab-${t}`)).toHaveCount(1);
 }
 
 /** The current tab: `tab` marked with aria-current `as`, as text (a span), not a link. */
 async function current(page, tab, as) {
-  const el = page.locator(`#round-header-tab-${tab}`);
-  await expect(el).toHaveAttribute('aria-current', as);
-  expect(await el.evaluate((e) => e.tagName)).toBe('SPAN');
+  await expect(page.locator(`span#round-header-tab-${tab}`)).toHaveAttribute('aria-current', as);
   await expect(page.locator('#round-header-menu [aria-current]')).toHaveCount(1);
 }
 
 /** A tab that is a link (an `a` with an address). */
 async function isLink(page, tab) {
-  const el = page.locator(`#round-header-tab-${tab}`);
-  expect(await el.evaluate((e) => e.tagName)).toBe('A');
-  await expect(el).toHaveAttribute('href', /.+/);
+  await expect(page.locator(`a#round-header-tab-${tab}[href]`)).toHaveCount(1);
 }
 
-/** The numbered steps marked done (their numbers), while the round is set up. */
-async function doneSteps(page) {
-  return page.locator('#round-header-menu li.wlx-setup-done[data-step]').evaluateAll((els) =>
-    els.map((el) => Number(el.dataset.step)));
+/** The numbered steps marked done are `steps` and no other. */
+async function doneSteps(page, steps) {
+  await expect(page.locator('#round-header-menu li.wlx-setup-done[data-step]')).toHaveCount(steps.length);
+  for (const n of steps) await expect(page.locator(`#round-header-menu li.wlx-setup-done[data-step="${n}"]`)).toHaveCount(1);
 }
 
-/** Clicks the header's Start or Stop (its name says which: `action`, "Start" or "Stop") and waits for the page it
+/** Clicks the header's Start or Stop (its words say which: `action`, "Start" or "Stop") and waits for the page it
   * lands on, `path`; the header's state there. */
 async function startStop(page, action, path) {
   const button = page.locator('#round-header-start-stop button.wlx-start-stop');
-  await expect(button).toHaveAttribute('aria-label', new RegExp(`^${action} round `));
+  // a button with its words, beside the state line (no name of its own besides them)
+  await expect(button).toHaveAccessibleName(`${action} the round`);
+  await expect(page.locator('#round-header-status #round-header-start-stop')).toHaveCount(1);
   // the POST and the page its redirect loads (the same address as before, on Statistics)
   await Promise.all([page.waitForNavigation(), button.click()]);
   await expect(page).toHaveURL((url) => url.pathname === path);
@@ -117,14 +132,15 @@ test.describe('an admin', () => {
       await expect(state).toHaveCount(0);
       await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(3);
       await current(page, 'rules', 'step');
-      await expect(page.locator('#round-header-menu a')).toHaveCount(0);
-      expect(await doneSteps(page)).toEqual([]);
+      await expect(page.locator('#round-header-menu a:not(.help-link)')).toHaveCount(0);
+      await doneSteps(page, []);
       await expect(page.locator('#round-header form')).toHaveCount(0);
-      // the header's help: the menu's, after the name
+      // the header's help: the menu's after the name, the setup's steps' after the steps
       await expect(page.locator('#round-header-name ~ a.help-link')).toHaveAttribute('data-help-topic', 'round-menu');
+      await expect(page.locator('#round-header-menu a.help-link')).toHaveAttribute('data-help-topic', 'setup-steps');
 
       // saved: Matching files (step 2), once its files are found the round waits at step 3
-      const roundId = await createRound(page, fixture.contestId, name, ONE);
+      const roundId = await createRound(page, fixture.contestId, name, { monuments: ONE });
       const paths = { rules: `/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`, files: `/admin/rounds/${roundId}/review`,
         jurors: `/admin/rounds/${roundId}/jurors`, stat: `/roundstat/${roundId}` };
       await matched(page, roundId);
@@ -133,9 +149,9 @@ test.describe('an admin', () => {
       await expect(page).toHaveTitle(`Matching files: round “${name}”`);
       await expect(state).toHaveText(SETTING_UP_3);
       await current(page, 'files', 'step');
-      expect(await tabIds(page)).toEqual(['rules', 'files', 'jurors', 'stat']);
-      expect(await doneSteps(page)).toContain(1);
-      expect(await doneSteps(page)).not.toContain(3);
+      await tabsAre(page, ['rules', 'files', 'jurors', 'stat']);
+      await expect(page.locator('#round-header-menu li.wlx-setup-done[data-step="1"]')).toHaveCount(1);
+      await expect(page.locator('#round-header-menu li.wlx-setup-done[data-step="3"]')).toHaveCount(0);
       // Statistics: a fourth tab without a number
       await expect(page.locator('#round-header-menu li[data-tab="stat"]')).not.toHaveAttribute('data-step', /.*/);
       await isLink(page, 'jurors');
@@ -167,7 +183,8 @@ test.describe('an admin', () => {
       await expect(page).toHaveTitle(`Jurors and voting: round “${name}”`);
       await expect(state).toHaveText(SETTING_UP_3);
       await current(page, 'jurors', 'step');
-      expect(await doneSteps(page)).toEqual(expect.arrayContaining([1, 2]));
+      await expect(page.locator('#round-header-menu li.wlx-setup-done[data-step="1"]')).toHaveCount(1);
+      await expect(page.locator('#round-header-menu li.wlx-setup-done[data-step="2"]')).toHaveCount(1);
       await expect(page.locator('#round-jurors-form')).toBeVisible();
 
       // two jurors no other test signs in as, one per file: Distribute gives the files out and lands on Statistics
@@ -190,7 +207,7 @@ test.describe('an admin', () => {
       await expect(state).toHaveText('Active');
       await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(0);
       await current(page, 'stat', 'page');
-      expect(await tabIds(page)).toEqual(['rules', 'files', 'jurors', 'stat']);
+      await tabsAre(page, ['rules', 'files', 'jurors', 'stat']);
       for (const tab of ['rules', 'files', 'jurors']) await isLink(page, tab);
       await expect(page.locator('#round-header-state ~ a.help-link')).toHaveCount(0);
       await expect(page.locator('#round-header-name ~ a.help-link')).toHaveAttribute('data-help-topic', 'round-menu');
@@ -214,15 +231,21 @@ test.describe('an admin', () => {
     async ({ page, fixture, browserName }) => {
       test.setTimeout(120_000);
       const name = `Menu none ${browserName} ${Date.now()}`;
-      const roundId = await createRound(page, fixture.contestId, name, NONE);
-      // while its files are searched for and once none is found: step 2, Jurors and voting not a link
+      // no file: it leaves out the files of the fixture's two rounds, which hold every file of the contest (a filter
+      // that gives the round no track of its own)
+      const roundId = await createRound(page, fixture.contestId, name, { leaveOut: [fixture.roundBinaryId, fixture.roundRatingId] });
+      // read once its search has ended (no job of its own reloads its pages then): step 2, Jurors and voting not a link
+      await matched(page, roundId);
+      await expect(page.locator('#round-review-match')).toHaveAttribute('data-in', '0');
       for (const path of [`/admin/rounds/${roundId}/review`, `/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`, `/roundstat/${roundId}`]) {
         await page.goto(path);
         await expect(page.locator('#round-header-state'), path).toHaveText(SETTING_UP_2);
-        const jurors = page.locator('#round-header-tab-jurors');
-        expect(await jurors.evaluate((e) => e.tagName), path).toBe('SPAN');
-        await expect(jurors).toHaveAttribute('title', NOT_YET);
-        await expect(jurors).not.toHaveAttribute('aria-current', /.*/);
+        const jurors = page.locator('span#round-header-tab-jurors');
+        await expect(jurors, path).toHaveCount(1);
+        // its reason read once, by a screen reader (no title to read it twice)
+        await expect(jurors).not.toHaveAttribute('title');
+        await expect(page.locator('#round-header-menu .wlx-round-header-menu-why')).toHaveText(`(${NOT_YET})`);
+        await expect(jurors).not.toHaveAttribute('aria-current');
         await expect(page.locator('#round-header-menu a[href*="/jurors"]')).toHaveCount(0);
       }
     });
@@ -234,7 +257,7 @@ test.describe('an admin', () => {
       const start = `Long${browserName}${Date.now()}`;
       const name = start + 'x'.repeat(200 - start.length);
       expect(name).toHaveLength(200);
-      const roundId = await createRound(page, fixture.contestId, name, ONE);
+      const roundId = await createRound(page, fixture.contestId, name, { monuments: ONE });
       await matched(page, roundId);
       const pages = [
         ['File rules', `/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`],
@@ -270,7 +293,7 @@ test.describe('an organizer', () => {
     { tag: ['@O-13'] }, async ({ page, fixture }) => {
       const id = fixture.roundBinaryId;
       await page.goto(`/roundstat/${id}`);
-      expect(await tabIds(page)).toEqual(['rules', 'files', 'stat']);
+      await tabsAre(page, ['rules', 'files', 'stat']);
       await current(page, 'stat', 'page');
       await expect(page.locator('#round-header-tab-jurors')).toHaveCount(0);
       await expect(page.locator('#round-header form, #round-header-start-stop, #round-header-release, #round-header-abandon')).toHaveCount(0);
@@ -280,7 +303,7 @@ test.describe('an organizer', () => {
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/review`);
       await expect(page).toHaveTitle(/^Matching files: round /);
       await current(page, 'files', 'page');
-      expect(await tabIds(page)).toEqual(['rules', 'files', 'stat']);
+      await tabsAre(page, ['rules', 'files', 'stat']);
       await expect(page.locator('#round-header form, #round-header-start-stop')).toHaveCount(0);
 
       // File rules: the round's info page, its settings read only (no Edit)

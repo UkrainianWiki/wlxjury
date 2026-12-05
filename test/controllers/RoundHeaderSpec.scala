@@ -259,8 +259,8 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
             ("jurors", Some(3), false, true, None), ("stat", None, false, true, None))) and
           (header(matching).state.map(_.key) must beSome("round.setup.state.2")) and
           (header(ready).state.map(_.key) must beSome("round.setup.state.3")) and
-          // the reason for a screen reader and on hover; the steps' numbers
-          (jurors.tagName must_!= "a") and (jurors.attr("title") === messages(RoundMenuRule.JurorsNotYetKey)) and
+          // the reason read once, by a screen reader (no title to read it twice); the steps' numbers
+          (jurors.tagName must_!= "a") and (jurors.hasAttr("title") must beFalse) and
           (doc.select("#round-header-menu .wlx-round-header-menu-why").text must contain(messages(RoundMenuRule.JurorsNotYetKey))) and
           (doc.select("#round-header-menu .wlx-setup-num").asScala.map(_.text).toSeq === Seq("1", "2", "3")) and
           (doc.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
@@ -279,12 +279,14 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       testDbApp { app =>
         val doc = render(app, RoundHeader.forNewRound(filter))
         (doc.select("h1").asScala.map(_.text).toSeq === Seq("Add round")) and
-          (doc.select("#round-header-menu li").size === 3) and
+          (doc.select("#round-header-menu li[data-tab]").size === 3) and
           (doc.select("#round-header-menu .wlx-setup-num").asScala.map(_.text).toSeq === Seq("1", "2", "3")) and
           (doc.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
-          // no link that needs a round: the one link is the menu's help, to the guide (task 7)
+          // no link that needs a round: the links are the menu's help after the name and the setup's steps' after the
+          // steps (no state line to carry it), to the guide
           (doc.select("a:not(.help-link)").size === 0) and
-          (doc.select("a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq("round-menu")) and
+          (doc.select("a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq("round-menu", "setup-steps")) and
+          (doc.select("#round-header-menu li[data-step] ~ li a.help-link").asScala.map(_.attr("data-help-topic")).toSeq === Seq("setup-steps")) and
           (doc.select("form").size === 0) and
           (doc.getElementById("round-header-state") must beNull)
       }
@@ -301,6 +303,30 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
             (doc.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
             (doc.select("header").size === 0)
         }
+      }
+    }
+
+    "list the tabs in an ordered list while they are numbered steps, else in a plain one" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val open  = render(app, RoundHeader.load(stored(roundIn(c, Phase.Open)), sessionOf(c.admin, c.id), MenuTab.Statistics, filter).get)
+        val ready = render(app, RoundHeader.load(stored(roundIn(c, Phase.Ready)), sessionOf(c.admin, c.id), MenuTab.Statistics, filter).get)
+        val added = render(app, RoundHeader.forNewRound(filter))
+        Seq(open, ready, added).map(d => d.select("#round-header-menu > ol, #round-header-menu > ul").asScala.map(_.tagName).toSeq) ===
+          Seq(Seq("ul"), Seq("ol"), Seq("ol"))
+      }
+    }
+
+    "name the round in the left-frozen state as its h1 does (its name in quotes), not by its number" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val messages = en(app)
+        val frozen   = stored(roundIn(c, Phase.LeftFrozen))
+        Round.updateRound(frozen.getId, frozen.copy(name = Some("Final")))
+        val named    = stored(frozen)
+        val doc      = render(app, RoundHeader.load(named, sessionOf(c.root, c.id), MenuTab.Statistics, filter).get)
+        (doc.getElementById("round-header-state").text === messages("round.freeze.left", views.RoundLabel.of(named)(messages))) and
+          (doc.getElementById("round-header-state").text must startWith("Round “Final”"))
       }
     }
 
@@ -337,8 +363,11 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         val doc      = render(app, h)
         val label    = views.RoundLabel.of(held)(messages)
         (h.whenJobEnds must beTrue) and (h.active must beTrue) and
-          (doc.select("#round-header-start-stop button").attr("aria-label") ===
-            messages("rounds.action.stop.when.job.ends", label)) and
+          // the button says its action in words (the header names the round), beside the state line
+          (doc.select("#round-header-start-stop button").text === messages("round.stop.when.job.ends")) and
+          (doc.select("#round-header-start-stop button[aria-label], #round-header-start-stop button[title]").size === 0) and
+          (doc.select("#round-header-status #round-header-state, #round-header-status #round-header-start-stop").size === 2) and
+          (label must not(beEmpty)) and
           (doc.getElementById("round-header-state").text must contain(messages("round.held.paused", messages("round.held.add")))) and
           (doc.getElementById("round-header-state").text must contain(messages("round.held.after.open"))) and
           // its form's own ids, apart from a juror's Pause/Resume form on the same page (snippets/startStop's prefix);

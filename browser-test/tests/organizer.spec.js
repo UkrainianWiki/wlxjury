@@ -187,7 +187,8 @@ test.describe('an admin', () => {
     // the round's header (design D, step 3): "Add round", and the three steps, the first current, none a link
     await expect(page.getByRole('heading', { level: 1, name: 'Add round' })).toBeVisible();
     await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(3);
-    await expect(page.locator('#round-header-menu a')).toHaveCount(0);
+    // (its one link is the setup's steps' help, to the guide)
+    await expect(page.locator('#round-header-menu a:not(.help-link)')).toHaveCount(0);
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('');
     await expect(page.getByLabel('Vote type')).toHaveCount(0);
     await expect(page.getByLabel('Highest rate')).toHaveCount(0);

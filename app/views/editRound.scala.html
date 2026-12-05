@@ -118,10 +118,10 @@
     })("trackLabel")
 }
 
-@* the browser's title: a round's tab and the round ("File rules: round 3", RoundHeader.pageTitle), the navbar's name
-   File rules; a new round's Add round *@
-@mainAdmin(if (newRound) "add.round" else if (header.isDefined) "round.tab.rules" else "edit.round", user, user.getId,
-    contestId = contestId, head = formScripts, browserTitle = header.filterNot(_ => newRound).map(_.pageTitle)) {
+@* the page's title: a round's tab and the round for the browser ("File rules: round 3"), File rules for the navbar
+   (RoundHeader.title); a new round's Add round *@
+@mainAdmin(if (newRound) views.PageTitle("add.round") else header.fold(views.PageTitle("edit.round"))(_.title), user, user.getId,
+    contestId = contestId, head = formScripts) {
     <script type="application/json" id="round-form-texts">{"multiSelect": @views.JsTexts.multiSelect, "distribution": @views.JsTexts(
         "all" -> Messages("each.file.to.all.jurors"),
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>

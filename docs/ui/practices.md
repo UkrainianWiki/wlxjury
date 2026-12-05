@@ -151,9 +151,11 @@ A page of the round's menu (the round form, "File rules"; the review page, "Matc
 the statistics) renders the round's header and menu, `round/menu` (`views.html.round.menu`), from one value,
 `controllers.RoundHeader`, that its controller builds once (`RoundHeader.load`, or `RoundHeader.of` with the phase
 and facts the page read already; the new-round form `RoundHeader.forNewRound`), for the user its `Secured` builder
-passes. The header is the page's one `h1` (the round, `views.RoundLabel`), the round's state in one line, and its
-buttons (Start or Stop, root's release and abandon) as `flow.RoundActions` answers, each posting the page as its
-origin so that it lands back there; the browser's title is the tab and the round (`RoundHeader.pageTitle`). The menu
+passes. The header is the page's one `h1` (the round, `views.RoundLabel`), then the round's state and its buttons on
+one line: Start or Stop, in words, only for a round given out or held (`RoundHeader.StartStopPhases`), and every
+button (Start or Stop, root's release and abandon) as `flow.RoundActions` answers, each posting the page as its
+origin so that it lands back there. The page's title is a `views.PageTitle` (`RoundHeader.title`): the navbar names
+the page by its tab, the browser by the tab and the round (`RoundHeader.pageTitle`). The menu
 is a `nav` of links, not an ARIA tab list: the current tab is text with `aria-current`, never a link to the page
 itself; which tab a viewer gets in a phase is `flow.RoundMenuRule`, which `RoundMenuParitySpec` holds equal to what
 each tab's page lets that viewer open; while a round is set up its first three tabs are the numbered steps, and

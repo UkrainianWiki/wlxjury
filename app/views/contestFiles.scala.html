@@ -26,9 +26,9 @@
                 <a id="authors-link" class="btn btn-outline-secondary btn-sm ms-2"
                    href="@routes.AuthorsController.list(view.contest.getId)">@Messages("authors.list")</a>
             }}
-@* the browser's title: the contest's files; a round's review page, its tab and the round ("Matching files: round 3",
-   controllers.RoundHeader.pageTitle), as text (main's `title`) *@
-@main(review.flatMap(_.header).fold("contest.files")(_.pageTitle), user, gallery = true, pager = if (searching) Html("") else pagerNav(pager, view.pageUrl), contestId = view.contest.id,
+@* the page's title: the contest's files; a round's review page, its tab for the navbar and the tab and the round for
+   the browser ("Matching files: round 3", controllers.RoundHeader.title) *@
+@main(review.flatMap(_.header).fold(views.PageTitle("contest.files"))(_.title), user, gallery = true, pager = if (searching) Html("") else pagerNav(pager, view.pageUrl), contestId = view.contest.id,
     filters = regionMenu(view.placeMenu), head = snippets.galleryScripts(), stickyBar = true) {
 
     <div class="contest-files-head" id="contest-files-head">

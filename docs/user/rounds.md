@@ -185,7 +185,8 @@ To narrow or order a long list, use the menus in the top bar:
 
 Each item shows in grey how many rounds it would list. The choices stay in the page's address, so
 a reload, a link and the round's own pages keep them (**Matching files** keeps all of them but
-**Status**); on the round's info page and statistics they also narrow the row of rounds there.
+**Status** when you open it; its own tabs of files, pager and place menu drop them); on the round's
+info page and statistics they also narrow the row of rounds there.
 **Rounds**, starting or stopping a round in the list, and the round form's
 **Save** and **Cancel** (when the form was opened from the list) return to the same list. On the
 round's other pages, **Back to …**, **Cancel** and a change's message go back to the page that
@@ -209,8 +210,9 @@ The header shows:
   **Active**, **Inactive** or **Not started – its distribution failed**; while a job changes the
   round's files, what the job does and what happens when it ends, for example **Paused while a
   juror is being added** and **Will be open to its jurors when the job ends.**
-- **Start or Stop**: for a round given out to its jurors, also while a job holds it, the same
-  button as in the rounds list (see [Starting and stopping a round](#a-start-stop))
+- **Start the round** or **Stop the round**, beside the state: for a round given out to its jurors,
+  also while a job holds it, the rounds list's button in words (see [Starting and stopping a
+  round](#a-start-stop))
 
 In the header, root also has two buttons of the rounds list: **Release** for a round left
 inactive after a job, and **Abandon the change**, with a reason, for a change of the round's
@@ -325,8 +327,10 @@ list](round-create.md#a-image-check).
 In the rounds list, the **Active** column shows **Yes** or **No**. The button in it, a play or a
 stop icon, starts the round or stops it; its name says which and names the round, for example
 **Start round Final** or **Stop round Final**. A round given out has the same button in the
-[header](#a-round-menu) of its pages; pressed there, it brings you back to the same page, with its
-message. The Disqualified files page of a round has a **Stop the round** button too.
+[header](#a-round-menu) of its pages, with its words, **Start the round** or **Stop the round**;
+pressed there, it brings you back to the same page, whose header then says the round's new state. A
+message shows only when there is more to say, for example that the round will be stopped when its
+job ends, or why it couldn't be started. The Disqualified files page of a round has a **Stop the round** button too.
 
 A round whose files are still being distributed can't be started; it starts by itself when the
 distribution is done.

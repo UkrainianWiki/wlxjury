@@ -446,9 +446,9 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         doc must beSome[Document].like { case d =>
           (d.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq("round-header-name" -> "Add round")) and
             (d.title === "Add round") and
-            (d.select("#round-header-menu li").asScala.map(li => (li.attr("data-step"), li.select("[aria-current]").size)).toSeq ===
+            (d.select("#round-header-menu li[data-tab]").asScala.map(li => (li.attr("data-step"), li.select("[aria-current]").size)).toSeq ===
               Seq(("1", 1), ("2", 0), ("3", 0))) and
-            (d.select("#round-header-menu a, #round-header form, #round-header-state").size === 0) and
+            (d.select("#round-header-menu a:not(.help-link), #round-header form, #round-header-state").size === 0) and
             (d.select("#round-setup-steps").size === 0) and
             (views.HelpLinksCheck.visibleText(d.selectFirst("#round-header + #round-rules-help")) === "Which files this round takes") and
             (skippedHeading(d) must beNone)

@@ -2,7 +2,7 @@
 @import db.scalikejdbc.User
 @import controllers.RoundList
 @(
-        title: String,
+        title: views.PageTitle,
         user: User = null,
         asUserId: Long = 0,
         selectedRound: Option[Round] = None,
@@ -31,11 +31,10 @@
    576 px wide (main.css wlx-topbar-sticky, topbar.js), on the galleries and lists; its script
    before file-anchor.js, which reads the bar's height. `directions`: the round's Directions button and
    its dialog (snippets/roundDirections, the galleries a juror votes in), in the navbar, with its
-   script. `title`: the message key of the page's name, the browser's title and the navbar's fallback name; or a title
-   composed from a key, the tab's name, a colon and the round: a round's page with its header, "Statistics: round 3"
-   (RoundHeader.pageTitle; the navbar names that page by its own item and picks its help by its path). Never a user's
-   text alone. (A parameter of its own would be the template's 23rd, more than Twirl takes.) *@
-@layout(if (messages.isDefinedAt(title)) Messages(title) else title, bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
+   script. `title` (views.PageTitle; a plain message key converts to one): the key of the page's name, which the
+   navbar's Pages button shows where no item of it is the page, and the browser's title where it says more, composed
+   from a key: a round's page with its header, "Statistics: round 3" (RoundHeader.title). Never a user's text alone. *@
+@layout(title.browser.getOrElse(Messages(title.name)), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
         <script src="@routes.Assets.versioned("javascripts/region-menu.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/menu-fit.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/pager-jump.js")"></script>
@@ -49,7 +48,7 @@
         }
         @head
 } {
-        @navbar(title, user, asUserId, selectedRound, rounds, list, pager,
+        @navbar(title.name, user, asUserId, selectedRound, rounds, list, pager,
             contestId = contestId.orElse(selectedRound.map(_.contestId)), rates, filters, backHere, commented, commentsBy, commentsByName,
             pagesInline = !gallery, roundFilter = roundFilter, directions = directions)
         @accountNoticeBar(user)

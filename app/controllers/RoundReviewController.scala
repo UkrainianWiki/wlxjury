@@ -430,11 +430,15 @@ class RoundReviewController @Inject() (
           val filter = RoundOrigin.filterOf(request)
           // a refusal: always the jurors form, which says why (with or without the picker)
           val back = Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId, 0).url))
-          // the form shown again: under the round's header (round/menu, design D step 3), as on its GET
-          def header = RoundHeader.load(round, sessionUser, flow.MenuTab.Jurors, filter)
+          // the form shown again: the round read once (on a refusal, after the service's), for its header (round/menu,
+          // design D step 3) and its body, so that the two say the same, as on its GET
+          lazy val read = new JurorsReading(sessionUser, round)
+          def header = read.viewer.flatMap(v => RoundHeader.of(round, v, read.reading,
+            Option.when(RoundHeader.factsNeeded(v, read.reading.phase))(read.facts), flow.MenuTab.Jurors, filter))
           // the jurors form as it shows the round now, if it shows a form (in review, no job running)
           def readyView: Option[JurorsFormView] =
-            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round, roundsService, criteriaSwitch.enabled)(messages))
+            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round, roundsService, criteriaSwitch.enabled,
+                read.reading.latestDistribution)(messages))
               .filter(_.ready)
           // a refusal of the service (no juror, too many per file…) with texts for the jurors typed that the round
           // doesn't have (the setup steps plan §3): the form again, as the page reads it now, those texts kept as
@@ -554,10 +558,11 @@ object RoundReviewController {
   def detailsData(data: Map[String, String]): Map[String, String] =
     data.view.filterKeys(k => EditRound.DetailFields(k) || k == "detailsShown").toMap
 
-  /** The jurors form's figures and choices, as the page shows them. */
-  def jurorsView(contest: ContestJury, round: Round, roundsService: RoundService, criteriaEnabled: Boolean)(implicit
-      messages: Messages): JurorsFormView = {
-    val job = RoundService.latestJob(round)
+  /** The jurors form's figures and choices, as the page shows them; `job`, the round's latest distribution job as the
+    * page's reading has it ([[JurorsReading]]: the header's phase read from the same job).
+    */
+  def jurorsView(contest: ContestJury, round: Round, roundsService: RoundService, criteriaEnabled: Boolean,
+      job: Option[Job])(implicit messages: Messages): JurorsFormView = {
     // its state as the Rounds page says it (RoundStartBlock): its images being selected (a fill held for
     // review running: the page shows the job and reloads as it ends), or, neither that nor in review,
     // being distributed or its creation failed, cancelled or not finished
@@ -638,11 +643,11 @@ object RoundReviewController {
       read: Option[JurorsReading] = None)(implicit
       request: RequestHeader, messages: Messages): Option[play.twirl.api.Html] =
     ContestJuryJdbc.findById(round.contestId).map { contest =>
-      val view = jurorsView(contest, round, roundsService, criteriaEnabled)
-      // the viewer, the phase and the facts read once, for the page's sections and its header (a POST that read them
-      // for its own check passes them): every fact where the sections show (a round given out or held,
+      // the viewer, the phase and the facts read once, for the page's body, its sections and its header (a POST that
+      // read them for its own check passes them): every fact where the sections show (a round given out or held,
       // RoundJurorsPage.Phases), which is also where the header shows a button (RoundHeader.factsNeeded); none before
       val r = read.getOrElse(new JurorsReading(sessionUser, round))
+      val view = jurorsView(contest, round, roundsService, criteriaEnabled, r.reading.latestDistribution)
       val page = r.viewer.flatMap(v => RoundJurorsPage.loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled,
           choice, notice, v, r.reading.phase, r.facts))
         .map(p => p.copy(success = RoundJurorsPage.successOf(request.flash), rating = rating.getOrElse(p.rating),

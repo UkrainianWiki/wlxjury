@@ -272,6 +272,33 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "a round's page with the header, its navbar" should {
+
+    "name the page by its tab in the Pages button, cut short, and keep the composed title for the browser, also for a 200-character round name" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val name = "L" * 200
+        val round = inReview(contest, name)
+        val r = round.getId
+        val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
+        val stat = page(app, "admin@example.com", s"/roundstat/$r")
+        val jurors = page(app, "admin@example.com", s"/admin/rounds/$r/jurors")
+        val form = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
+        def label(d: Document) = d.selectFirst("#pages-menu .wlx-nav-label")
+        // the button's label is the tab's name and cut with the project's truncation class; its whole text in its title
+        (Seq(review, stat, jurors, form).map(d => Option(label(d)).map(_.text)) ===
+          Seq(Some("Matching files"), Some("Statistics"), Some("Jurors and voting"), Some("File rules"))) and
+          (Seq(review, stat, jurors, form).map(d => label(d).hasClass("wlx-truncate")).distinct === Seq(true)) and
+          (review.selectFirst("#pages-menu > button").attr("title") === "Go to: Matching files") and
+          // the browser's title the tab and the round
+          (review.title === s"Matching files: round “$name”") and
+          (stat.title === s"Statistics: round “$name”") and
+          (jurors.title === s"Jurors and voting: round “$name”") and
+          (form.title === s"File rules: round “$name”")
+      }
+    }
+  }
+
   "a distributed round's review page" should {
 
     "say its files were given out, its statistics the header's tab, and of its edits keep only Edit source and filters" in {

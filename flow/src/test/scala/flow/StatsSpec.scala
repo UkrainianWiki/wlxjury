@@ -58,8 +58,9 @@ class StatsSpec extends Specification {
       // links to the form, F1 of the review page's links taking no filter, N1 of its Edit round N and Which files, N1 of
       // the form's and Statistics' Matching files tabs); fifteen come: nine F1 of links into the review page, or out of
       // it, without the filter (it takes one now), five N1 of links that still say "Check the files" and the N1 of an
-      // organizer's File rules tab there (Round info)
-      (today.findings, today.accepted) must_== ((61, 0))
+      // organizer's File rules tab there (Round info). Part 1's fix wave: one gone, N2 of the form's Back, named "Back to
+      // File rules" now (round.back.form)
+      (today.findings, today.accepted) must_== ((60, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting
