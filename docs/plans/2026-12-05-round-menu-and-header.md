@@ -384,6 +384,13 @@ a file change (stays).
   `RoundOrigin` has one, else none. **A list's lines and the preview show the header without its buttons:** each
   is addressed by an id (the source's, the job's) that `RoundOrigin` does not carry, and an origin stays a fixed
   word, never an address, so a button pressed there could not land back on it. Start and Stop are one tab away.
+- **On these pages the page's tab stays a link.** Part 1 made the current tab text (a link to the page's own
+  address dropped its origin). A page of part 2 is not its tab's own page: Disqualified files and a list's lines
+  belong to "Matching files", Round info and "Edit source and filters…" to "File rules", and the way back to
+  the tab's page is the tab. So the header takes whether the page is the tab's own (`RoundHeader.Tab.current`
+  for the mark, and a link unless the page is the tab's own): the tab is marked as the part of the round the
+  page is in (`aria-current="true"`, the same look) and is a link to the tab's page. An admin's "File rules" tab
+  on Round info leads to the round form, as everywhere.
 
 - [ ] **Step 1:** change the specs first: each page has the menu with its tab current and the header's state; it
   has no plain link to a tab's page: Round info loses `#round-info-stat`, `#round-info-review`,
