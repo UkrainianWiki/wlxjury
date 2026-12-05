@@ -63,8 +63,12 @@ object Rules {
     private def available(p: Page, viewer: Viewer, phase: Phase): Boolean =
       p.external || (p.viewers(viewer) && p.phases(phase))
 
-    private def overlap(a: On, b: On): Boolean =
-      (a.viewers intersect b.viewers).nonEmpty && (a.phases intersect b.phases).nonEmpty
+    /** A viewer in a phase. */
+    private type Cell = (Viewer, Phase)
+
+    /** The viewers and phases a control is seen in, within those the model walks. */
+    private def walkedCells(on: On): Seq[Cell] =
+      for (v <- Viewer.all if m.walkedBy(v); ph <- Phase.all if m.walked(ph) && on.seenBy(v, ph)) yield (v, ph)
 
     private def defaultBack(p: Page, viewer: Viewer): Option[PageId] = p.defaultBackFor.get(viewer).orElse(p.defaultBack)
 
@@ -80,7 +84,6 @@ object Rules {
       * models' spec names those.
       */
     private def buttons(): Unit = {
-      type Cell = (Viewer, Phase)
       val rows = for (on <- controls; b <- Seq(on.control).collect { case b: Button => b }; action <- RoundActions.buttons.get(b.id))
         yield (on, b, action)
       def answer(action: String)(cell: Cell): Availability =
@@ -178,8 +181,20 @@ object Rules {
           titles.distinct.map(t => s""""$t"""").mkString(", "))
     }
 
+    /** B2's words for the viewers and phases left without a link back: the viewers who lack it in the same phases
+      * together, in the families' order, with those phases where they are not all of `shown` (the phases a link
+      * into the page is shown in).
+      */
+    private def leftOut(cells: Seq[Cell], shown: Set[Phase]): String = {
+      val byViewer = Viewer.all.map(v => v -> Phase.all.filter(ph => cells.contains((v, ph)))).filter(_._2.nonEmpty)
+      byViewer.map(_._2).distinct.map { phases =>
+        val who = byViewer.filter(_._2 == phases).map(_._1.id).mkString(", ")
+        if (phases.toSet == shown) s"for $who" else s"for $who while the round is ${phaseIds(phases)}"
+      }.mkString("; ")
+    }
+
     private def ways(): Unit = {
-      val noWayBack = mutable.Set.empty[(PageId, PageId)]
+      val judged = mutable.Set.empty[(PageId, PageId)]
       for ((on, link) <- links; a = on.page; b = byId(link.to) if !b.external && a.id != b.id) {
         // a page that takes an origin with no Back to use it (Disqualified files) has its own B1; a link into it is
         // judged as one into a page without an origin: whether a link leads back
@@ -194,13 +209,18 @@ object Rules {
               add("B1", a.id, s""""${words(link)}" opens "${title(b)}" without saying where from: its Back goes to """ +
                 defaults.flatten.toSeq.sortBy(_.id).map(d => s""""${title(d)}"""").mkString(" or "), Seq(link))
           }
-        } else if (!a.inTopMenu) {
-          val back = b.controls.exists {
-            case d: Link => d.to == a.id && overlap(on, On(b, d))
-            case _       => false
+        } else if (!a.inTopMenu && judged.add(a.id -> b.id)) {
+          // every link of a into b, judged together: a link back for each viewer and phase one of them is shown in
+          val in      = links.filter { case (o, l) => o.page.id == a.id && l.to == b.id }
+          val returns = b.controls.collect { case d: Link if d.to == a.id => On(b, d) }
+          def shownIn(o: On): Seq[Cell] = walkedCells(o).filter { case (v, ph) => available(b, v, ph) }
+          val left = in.map { case (o, l) => l -> shownIn(o).filterNot { case (v, ph) => returns.exists(_.seenBy(v, ph)) } }
+            .filter(_._2.nonEmpty)
+          for (first <- left.headOption.map(_._1)) {
+            val cells = left.flatMap(_._2).distinct
+            add("B2", b.id, s"""opened from "${title(a)}" ("${words(first)}"), it has no link back there """ +
+              s"(${leftOut(cells, in.flatMap(o => shownIn(o._1)).map(_._2).toSet)})", left.map(_._1))
           }
-          if (!back && noWayBack.add(a.id -> b.id))
-            add("B2", b.id, s"""opened from "${title(a)}" ("${words(link)}"), it has no link back there""", Seq(link))
         }
       }
       for (p <- m.pages if p.takesOrigin && !p.backsToOrigin)

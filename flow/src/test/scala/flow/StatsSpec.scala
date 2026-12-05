@@ -72,8 +72,10 @@ class StatsSpec extends Specification {
       // organizer's File rules (Round info) on three of them, N3 of File rules (on Round info now, wider). Its fix round
       // 1: Disqualified files takes the origin it reads (B1: it has no Back), so the B1 of a preview's conflicts link is
       // back for the B2; File rules passes on another page from the four pages no origin names, its four B1 now saying
-      // that the form's Back skips the page instead of going to Rounds
-      (today.findings, today.accepted) must_== ((58, 0))
+      // that the form's Back skips the page instead of going to Rounds. Step 4, task 1 (B2 asks a link back for every
+      // viewer and phase a link in is shown in, and names those left without one): three B2 come, an admin's from Round
+      // info to Matching files, Statistics and Disqualified files, where only an organizer's File rules leads back
+      (today.findings, today.accepted) must_== ((61, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting
