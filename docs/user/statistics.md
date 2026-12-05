@@ -202,13 +202,16 @@ entries, and each shows the latest 20.
   (also one pressed while the tool was updating the round's files, applied once that was done),
   or a setup cancelled with **Cancel** and started again with **Find the matching files again**
   (the entry shows the state). Older entries of the round's jurors form read this way too;
-- **Round 3 distributed to its jurors by** a name: **Distribute** on the round's jurors form, also
-  when no setting changed. The entry shows **Jurors**, how many jurors get the files, and
-  **Jurors per file**, "all" when every juror gets every file. It also lists the settings that
-  form changed: the rating, the file score, the worst mark, the criteria and the texts for the
-  jurors. The first time a round is given out, they read as chosen, for example "Rating type:
-  1-20 rating", not as a change from the Yes/No a new round starts with. Pressed again after a
-  distribution that failed or was cancelled, a changed setting shows "old → new";
+- **Round 3: distribution to its jurors started by** a name: **Distribute** on the round's jurors
+  form, also when no setting changed. The entry is added when Distribute is pressed; the
+  distribution may still fail or be cancelled, as its job page shows. The entry shows **Jurors**,
+  how many jurors get the files, and **Jurors per file**, "All jurors" when every juror gets every
+  file. The first time a round is given out, it also states its rating as chosen, changed or kept:
+  the rating type and, for a rating, the file score and the criteria or the worst mark, for
+  example "Rating type: 1-20 rating". It is not shown as a change from the Yes/No a new round
+  starts with. The entry also lists the other settings that form changed, such as the texts for
+  the jurors. Pressed again after a distribution that failed or was cancelled, a changed setting
+  shows "old → new";
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);
 - **Round 3: source and filters changed by** a name: a change applied with [Edit source and

@@ -1,3 +1,3 @@
 section: Fixes
 
-- A round's changes list its distribution to the jurors, with the number of jurors and the jurors per file; the rating chosen when it is given out no longer reads as a change from Yes/No.
+- Round changes list a started distribution to the jurors; the rating chosen then no longer reads as a change from Yes/No.

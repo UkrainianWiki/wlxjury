@@ -243,7 +243,9 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
           // the first distribution, at the round's setup: its rating read as chosen
           ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
             detail = RoundChanges.detail(r, RoundChanges.Path.Jurors,
-              Seq(("rates", JsString("Yes/No"), JsString("1-20 rating")))) ++ RoundChanges.distributed(12, 0, atSetup = true))
+              Seq(("rates", JsString("Yes/No"), JsString("1-20 rating")))) ++ RoundChanges.distributed(12, 0, atSetup = true,
+              Seq("rates" -> JsString("1-20 rating"), "averageRule" -> JsString("rated"),
+                "worstMark" -> play.api.libs.json.JsBoolean(false))))
           // pressed again (after a cancelled distribute): a setting it changes from → to
           ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
             detail = RoundChanges.detail(r, RoundChanges.Path.Jurors,
@@ -263,13 +265,17 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
         val (sum, rated) = ("Total of the rates (a file a juror skipped adds nothing)", "Average over the jurors who rated it")
         (lines.toSeq === Seq(
           s"Round 1 changed by admin@example.com: File score: $sum → $rated",
-          s"Round 1 distributed to its jurors by admin@example.com: Jurors: 4; Jurors per file: all → 3; File score: $rated → $sum",
-          "Round 1 distributed to its jurors by admin@example.com: Jurors: 12; Jurors per file: all; Rating type: 1-20 rating",
+          s"Round 1: distribution to its jurors started by admin@example.com: Jurors: 4; Jurors per file: All jurors → 3; " +
+            s"File score: $rated → $sum",
+          "Round 1: distribution to its jurors started by admin@example.com: Jurors: 12; Jurors per file: All jurors; " +
+            s"Rating type: 1-20 rating; File score: $rated; Worst mark: No",
           "Round 1 changed by admin@example.com: Jurors per file: 0 → 2")) and
           (log.toSeq === Seq(
             "Round settings changed" -> s"Round 1: File score: $sum → $rated",
-            "Round distributed to its jurors" -> s"Round 1: Jurors: 4; Jurors per file: all → 3; File score: $rated → $sum",
-            "Round distributed to its jurors" -> "Round 1: Jurors: 12; Jurors per file: all; Rating type: 1-20 rating",
+            "Round distribution to its jurors started" ->
+              s"Round 1: Jurors: 4; Jurors per file: All jurors → 3; File score: $rated → $sum",
+            "Round distribution to its jurors started" ->
+              s"Round 1: Jurors: 12; Jurors per file: All jurors; Rating type: 1-20 rating; File score: $rated; Worst mark: No",
             "Round settings changed" -> "Round 1: Jurors per file: 0 → 2"))
       }
     }
@@ -279,11 +285,12 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
         val uk = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("uk")))
         val entry = ContestChange(1, Some(contestId), None, 1, ContestChangeJdbc.RoundChanged, None,
           RoundChanges.detail(Round(Some(1), 1, None, contestId), RoundChanges.Path.Jurors,
-            Seq(("rates", JsString("Yes/No"), JsString("1-20 rating")))) ++ RoundChanges.distributed(12, 0, atSetup = true),
+            Seq(("rates", JsString("Yes/No"), JsString("1-20 rating")))) ++
+            RoundChanges.distributed(12, 0, atSetup = true, Seq("rates" -> JsString("1-20 rating"))),
           None, java.time.Instant.now)
-        (uk(views.RoundChangeText.headKey(entry), "1", "X") === "Раунд 1 розподілено між членами журі (X)") and
+        (uk(views.RoundChangeText.headKey(entry), "1", "X") === "Раунд 1: розподіл між членами журі розпочато (X)") and
           (views.RoundChangeText.items(entry)(uk).map(i => s"${i.label}: ${i.from.fold("")(_ + " → ")}${i.to}") === Seq(
-            "Члени журі: 12", "Кількість членів журі на файл: усі", "Тип оцінювання: Оцінка: 1-20"))
+            "Члени журі: 12", "Кількість членів журі на файл: Усі члени журі", "Тип оцінювання: Оцінка: 1-20"))
       }
     }
 

@@ -297,18 +297,40 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val contest = setUp()
         val held = inReview(contest)
+        val before = entries(contest, held).map(_.id).toSet
         val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
         val result = post(app, Some("admin@example.com"), contest.getId, form.attr("action"),
           replaced(posted(form), "voteType" -> RatingChoice.Rated, "maxRate" -> "20"))
         val code = status(result)
-        val jurorsEntries = entries(contest, held).filter(e => (e.detail \ "path").asOpt[String].contains(RoundChanges.Path.Jurors))
+        // every entry the Distribute wrote: one, of the jurors form's path
+        val written = entries(contest, held).filterNot(e => before(e.id))
         val lines = page(app, "admin@example.com", contest, s"/roundstat/${held.getId}")
           .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
         (flash(result).get("error") must beNone) and (code === SEE_OTHER) and
           (roundDao.findById(held.getId).get.rates.id === 20) and
-          (jurorsEntries.map(_.actorId) === Seq(user("admin@example.com").getId)) and
-          (lines.headOption must beSome(s"Round ${held.number} distributed to its jurors by admin@example.com: Jurors: 2; " +
-            "Jurors per file: all; Rating type: 1-20 rating"))
+          (written.map(e => (e.kind, (e.detail \ "path").asOpt[String], e.actorId)) ===
+            Seq((ContestChangeJdbc.RoundChanged, Some(RoundChanges.Path.Jurors), user("admin@example.com").getId))) and
+          (lines.headOption must beSome(s"Round ${held.number}: distribution to its jurors started by admin@example.com: " +
+            "Jurors: 2; Jurors per file: All jurors; Rating type: 1-20 rating; " +
+            "File score: Average over the jurors who rated it; Worst mark: No"))
+      }
+    }
+
+    "list a Distribute that changes no setting, stating the rating kept" in {
+      testDbApp { app =>
+        val contest = setUp()
+        val held = inReview(contest)
+        val before = entries(contest, held).map(_.id).toSet
+        val form = page(app, "admin@example.com", contest, jurorsPath(held)).selectFirst("#round-jurors-form")
+        val result = post(app, Some("admin@example.com"), contest.getId, form.attr("action"), posted(form))
+        val code = status(result)
+        val written = entries(contest, held).filterNot(e => before(e.id))
+        val lines = page(app, "admin@example.com", contest, s"/roundstat/${held.getId}")
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+        (flash(result).get("error") must beNone) and (code === SEE_OTHER) and
+          (written.map(e => (e.detail \ "path").asOpt[String]) === Seq(Some(RoundChanges.Path.Jurors))) and
+          (lines.headOption must beSome(s"Round ${held.number}: distribution to its jurors started by admin@example.com: " +
+            "Jurors: 2; Jurors per file: All jurors; Rating type: Yes/No"))
       }
     }
 

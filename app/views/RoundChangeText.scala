@@ -91,16 +91,20 @@ object RoundChangeText {
 
   /** The entry's changed settings, known ones first in their order; a creation's without "from". A jurors form's
     * distribution ([[distribution]]) first says its jurors and jurors per file (the latter, if it changed, as its
-    * change); at the round's setup (its first distribute) its settings read as chosen, without "from", since the
-    * round's values before it were a new round's placeholders, never chosen (a yes/no rating, the default score rule).
+    * change); at the round's setup (its first distribute) it then states its rating settings, changed or kept, and its
+    * settings read as chosen, without "from", since the round's values before it were a new round's placeholders,
+    * never chosen (a yes/no rating, the default score rule).
     */
   def items(c: ContestChange)(implicit messages: Messages): Seq[Item] = {
     val changed = (c.detail \ "changed").asOpt[JsObject].getOrElse(Json.obj())
     val dist = distribution(c)
+    // the settings a first distribute states as chosen, changed or kept (RoundChanges.chosenAtSetup)
+    val stated = dist.flatMap(d => (d \ RoundChanges.DistributedSettings).asOpt[JsObject]).getOrElse(Json.obj())
+    val statedFields = RoundChanges.Fields.filter(stated.keys.contains)
     val known = RoundChanges.Fields.filter(changed.keys.contains)
-    // a distribution's jurors per file is said first, with its jurors
+    // a distribution's jurors per file is said first, with its jurors, then the settings it states
     val order = (known ++ changed.keys.toSeq.filterNot(RoundChanges.Fields.contains).sorted)
-      .filterNot(f => dist.isDefined && f == PerFileField)
+      .filterNot(f => (dist.isDefined && f == PerFileField) || stated.keys.contains(f))
     val created = c.kind == db.scalikejdbc.ContestChangeJdbc.RoundCreated
     val asChosen = created || dist.exists(d => (d \ "atSetup").asOpt[Boolean].contains(true))
     val basisJson = (c.detail \ RoundChanges.TopImagesBasis).asOpt[JsObject]
@@ -123,15 +127,20 @@ object RoundChangeText {
         item.copy(from = item.from.map(tagged("from", _)), to = tagged("to", item.to))
       }
     }
-    dist.fold(settings)(d => distributedItems(d, (changed \ PerFileField).asOpt[JsObject], asChosen) ++ settings)
+    val statedItems = statedFields.map { f =>
+      val to = value(f, (stated \ f \ "to").getOrElse(JsNull))
+      Item(f, label(f), None, short(to), None, to)
+    }
+    dist.fold(settings)(d => distributedItems(d, (changed \ PerFileField).asOpt[JsObject], asChosen) ++ statedItems ++
+      settings)
   }
 
   /** The jurors per file's setting (`round.distribution`). */
   private val PerFileField = "distribution"
 
-  /** A jurors per file as a distribution's entry says it: "all" for 0 (every juror gets every file). */
+  /** A jurors per file as a distribution's entry says it: for 0 (every juror gets every file) as Round info says it. */
   private def perFile(v: JsValue)(implicit messages: Messages): String = v match {
-    case JsNumber(n) if n.signum == 0 => messages("round.change.per.file.all")
+    case JsNumber(n) if n.signum == 0 => messages("each.file.to.all.jurors")
     case other                        => value(PerFileField, other)
   }
 

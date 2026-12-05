@@ -551,7 +551,9 @@ class RoundService @Inject() (
                     // last, after every check that refuses it (a refusal, an exception, rolls all back: no entry)
                     for (b <- before; (r, after) <- RoundChanges.snapshot(roundId)(s))
                       RoundChanges.record(ContestChangeJdbc.RoundChanged, Some(b), r, after, createdBy,
-                        RoundChanges.Path.Jurors, extra = RoundChanges.distributed(jurorCount, r.distribution, atSetup))(s)
+                        RoundChanges.Path.Jurors, extra = RoundChanges.distributed(jurorCount, r.distribution, atSetup,
+                          // at the first distribute, its rating settings stated whether changed or kept
+                          if (atSetup) RoundChanges.chosenAtSetup(r, after) else Nil))(s)
                   })
             } catch {
               case StaleRound if left > 0 => attempt(left - 1)

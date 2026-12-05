@@ -259,17 +259,36 @@ object RoundChanges {
     }
 
   /** A [[Path.Jurors]] entry's key of the distribution its Distribute queued (`{"jurors": n, "perFile": n, "atSetup":
-    * bool}`), written whether or not a setting changed: entries of that path written before it have none, and read as
-    * before (`round_changed`).
+    * bool, "settings": {field: {"to": value}}}`), written whether or not a setting changed: entries of that path written
+    * before it have none, and read as before (`round_changed`).
     */
   val Distributed = "distributed"
 
+  /** The [[Distributed]] object's key of the settings stated at the round's first distribute ([[chosenAtSetup]]). */
+  val DistributedSettings = "settings"
+
   /** A jurors form's distribution ([[Distributed]]), as `record`'s `extra`: the jurors the round's files go to, the
-    * jurors per file (0: every juror gets every file), and whether it is the round's first distribute (its setup), whose
-    * settings were first chosen on that form: they read as chosen, not changed ([[views.RoundChangeText]]).
+    * jurors per file (0: every juror gets every file), whether it is the round's first distribute (its setup), whose
+    * settings were first chosen on that form, and at that first distribute those settings as chosen ([[chosenAtSetup]],
+    * stored short as a change's `to`), changed or kept: they read as chosen, never as changed from a new round's
+    * placeholders ([[views.RoundChangeText]]).
     */
-  def distributed(jurors: Int, perFile: Int, atSetup: Boolean): JsObject =
-    Json.obj(Distributed -> Json.obj("jurors" -> jurors, "perFile" -> perFile, "atSetup" -> atSetup))
+  def distributed(jurors: Int, perFile: Int, atSetup: Boolean, chosen: Seq[(String, JsValue)] = Nil): JsObject =
+    Json.obj(Distributed -> (Json.obj("jurors" -> jurors, "perFile" -> perFile, "atSetup" -> atSetup) ++
+      (if (chosen.isEmpty) Json.obj()
+       else Json.obj(DistributedSettings -> JsObject(chosen.map { case (f, v) => f -> stored("to", v) })))))
+
+  /** The jurors form's rating settings of `round` (its settings `after` the distribute's writes) that apply to it, as
+    * stated at its first distribute: the rating type; for a rating also its file score, and its criteria, or without
+    * criteria its worst mark (a worst mark is a rating's without criteria: `EditRound.WorstMarkRatedOnly`).
+    */
+  def chosenAtSetup(round: Round, after: Snapshot): Seq[(String, JsValue)] = {
+    def of(f: String) = f -> after.getOrElse(f, JsNull)
+    val criteria = after.getOrElse("criteria", JsNull)
+    Seq(of("rates")) ++
+      (if (!round.isRated) Nil
+       else Seq(of("averageRule")) :+ (if (criteria == JsNull) of("worstMark") else of("criteria")))
+  }
 
   /** Writes the entry, if anything changed and an account did it: its id. A changed track label is
     * an entry of its own ([[ContestChangeJdbc.RoundTrackChanged]], with the same path), after the
