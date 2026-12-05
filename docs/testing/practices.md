@@ -177,6 +177,10 @@ changes on purpose, these files are written again with the module's tool (`sbt "
 expected"` for the first two, `render` for the reports) and their diff is read in review: it is the change of what
 the round pages offer. They are pinned to LF (`.gitattributes`), since the specs compare line for line.
 `ViewScanSpec` fails on a view folder with no template or no route, so it can't pass by reading nothing (§4.2).
+The round menu's links are addresses `controllers.RoundHeader` builds, not routes its template writes, so the scan
+does not look for them in the template (it still reports a route the template writes that the model lacks);
+`AsBuiltMenuSpec` holds them to `RoundMenuRule` for every phase and viewer on each page that shows the menu
+(`RoundMenu.on`), and the header's buttons to where the header shows them.
 `RoundActionsSpec` has, for each action of a round, the phases, viewers and facts in which it is offered, refused
 (with which message key) or hidden, written from the application's function that decides it. The rules O1 and O2
 hold both models' buttons to it; `ActionsMatrixSpec` has what they leave: every button is an action's, and the
@@ -527,9 +531,9 @@ file's vote, so the three engines can run at once against one server and a rerun
 The jurors per engine: [browser-tests.md](browser-tests.md#jurors-and-fixture-data). A page that
 reloads itself when a background job ends (`job-status.js`: the Rounds page, a round's review and
 jurors pages) changes under a test while a spec in another worker runs a job in its contest:
-`review.spec.js` and `round-form-back.spec.js` add rounds to the fixture contest, whose fill and
-distribution are jobs. A test that works on such a page after its load (opens menus, measures,
-scans) opens it in a contest no spec writes to: `phone-menus.spec.js` takes the round icons
+`review.spec.js`, `round-form-back.spec.js` and `round-menu.spec.js` add rounds to the fixture
+contest, whose fill and distribution are jobs. A test that works on such a page after its load
+(opens menus, measures, scans) opens it in a contest no spec writes to: `phone-menus.spec.js` takes the round icons
 contest's Rounds page, as root (it lost the fixture contest's page to such a reload). The
 specs that still open the fixture contest's Rounds page that way: §12, T9.
 
@@ -683,8 +687,9 @@ Ids continue the dependencies doc's T1–T4.
 - **T8 (4.2):** `RawHtmlSinksSpec`, `RawSqlSpec`, `ErrorTextSpec` and `ExportsSpec` have no
   self-test that their scan still matches anything.
 - **T9 (10.4):** tests that work on the fixture contest's Rounds page after its load, which a
-  round job of `review.spec.js` or `round-form-back.spec.js` in another worker can reload (or
-  change: their rounds are listed there): `pages.spec.js`'s "rounds" (its axe scan; it once failed
-  on a review round's link), `rounds-filter.spec.js`'s "no item of 0" (root) and
+  round job of `review.spec.js`, `round-form-back.spec.js` or `round-menu.spec.js` in another
+  worker can reload (or change: their rounds are listed there): `pages.spec.js`'s "rounds" (its
+  axe scan; it once failed on a review round's link), `rounds-filter.spec.js`'s "no item of 0"
+  (root) and
   `organizer.spec.js`'s rounds list. Fix: give the round-creating specs a contest of their own
   (images of the two monuments, jurors, an admin), or point these at one no spec writes to.

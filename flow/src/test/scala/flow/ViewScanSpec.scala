@@ -56,9 +56,9 @@ class ViewScanSpec extends Specification {
       ViewScan.check(AsBuilt.model, scan) must beEmpty
     }
     "name a link of a view that the model does not list" in {
-      val found = ViewScan.check(changed(AsBuilt.Stat)(_.tail), scan)
+      val found = ViewScan.check(changed(AsBuilt.Stat)(_.filterNot(_.id == "round-conflicts-link")), scan)
       found.map(f => f.rule -> f.page) must_== Seq("V1" -> "roundStat")
-      found.head.text must contain("RoundInfoController.page")
+      found.head.text must contain("RoundConflictsController.page")
     }
     "name a new tab the view does not have" in {
       val found = ViewScan.check(changed(AsBuilt.Info) {
@@ -73,6 +73,26 @@ class ViewScanSpec extends Specification {
         case other                                => other
       }), scan)
       found.map(_.rule) must_== Seq("V2")
+    }
+    "not look for the round menu's links in its template, whose addresses the header's controller builds" in {
+      val menuLinks = AsBuilt.model.resolved.pages.flatMap(_.controls).collect { case l: Link if l.shown.fromMenu => l }
+      // the tabs are in the model (AsBuiltMenuSpec), and no template writes their routes: no finding for them
+      (menuLinks must not(beEmpty)) and (ViewScan.check(AsBuilt.model, scan) must beEmpty)
+    }
+    "still name a link that is not the menu's, listed in the model and absent from its template, also beside a tab's route in the menu's template" in {
+      // a page's own link its template does not write; and one put in the menu's template with a tab's route: only the
+      // menu's own links are exempt, not a key a menu link shares
+      val absent = Link("no-such-link", Label("users"), AsBuilt.Users, shown = Shown(view = Some("roundStat")))
+      val beside = Link("no-such-tab", Label("round.tab.files"), AsBuilt.Review, shown = Shown(view = Some(FlowModel.MenuView)))
+      val found  = ViewScan.check(changed(AsBuilt.Stat)(_ ++ Seq(absent, beside)), scan)
+      (found.map(_.rule) must_== Seq("V1", "V1")) and
+        (found.map(_.text) must contain(allOf(contain("UserController.users in roundStat (no-such-link)"),
+          contain("RoundReviewController.review in round/menu (") and contain("no-such-tab"))))
+    }
+    "still name a route the menu's template writes that the model lacks" in {
+      val noRelease = AsBuilt.model.copy(menu = AsBuilt.model.menu.map(m => m.copy(buttons = m.buttons.filterNot(_.id == "round-release-freeze"))))
+      val found     = ViewScan.check(noRelease, scan)
+      (found.map(f => f.rule -> f.page) must_== Seq("V1" -> "round/menu")) and (found.head.text must contain("RoundJurorsController.releaseFreeze"))
     }
     "say nothing of a proposed model" in {
       ViewScan.check(models.DesignD.model, scan) must beEmpty

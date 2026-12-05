@@ -215,8 +215,13 @@ class RoundActionsSpec extends Specification {
       of(start, CreationCancelled, facts = RoundFacts(hasJurors = false, reviewFirst = false)) must_==
         Refused("round.start.refused.cancelled.no.jurors.new")
     }
-    "be refused in a retired contest" in {
-      of(start, Stopped, facts = RoundFacts(contestRetired = true)) must_== Refused("round.start.refused.retired")
+    "in a retired contest, be refused as a Start and offered as a Stop (Round.setActiveOutcome refuses only a start)" in {
+      val retired = RoundFacts(contestRetired = true)
+      // a Stop: of an open round, or of one held that opens again when its job ends (saved for the job's end)
+      (for (v <- acting) yield in(start, Seq(Open, HeldOpen), v, retired)).flatten.distinct must_== Seq(Offered)
+      // a Start: of a round stopped, held that stays stopped, or frozen (inactive while frozen: Round.freeze)
+      (for (v <- acting) yield in(start, Seq(Stopped, HeldStopped, FrozenForOther, LeftFrozen), v, retired)).flatten.distinct must_==
+        Seq(Refused("round.start.refused.retired"))
     }
   }
 

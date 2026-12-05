@@ -14,6 +14,7 @@ import services.TestRoundServices
 import services.distribution.RoundDistributionHandler
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** After a round's files are given out (the maintainer's decision of 2026-12-01, "Go to statistics"):
   *  - a successful Distribute lands on the round's statistics, with a notice of the files given out
@@ -21,8 +22,9 @@ import scala.concurrent.Future
   *    the review page's job status goes there when it ends, `data-done-url`, or the review page
   *    itself when opened from Distribute after the job ended);
   *  - a failed or cancelled distribute stays in review, at step 3, its page as before;
-  *  - the review page of a distributed round says "its files (given out)", has a notice with
-  *    "Open the round's statistics" at the top, and of its edits only "Edit source and filters…";
+  *  - the review page of a distributed round, "Matching files" under the round's header (design D, step 3), says at
+  *    the top that its files were given out (its statistics are the header's tab), and of its edits keeps only "Edit
+  *    source and filters…";
   *  - a round in review, or being distributed, keeps its page as before.
   */
 class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
@@ -227,11 +229,12 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         job(contest, reapplying, "queued", "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true,
           "reapply" -> true)
         val reapplyPage = page(app, "admin@example.com", s"/admin/rounds/${reapplying.getId}/review")
-        (review.selectFirst("#round-review-title").ownText === "Round “Final”: its files (before distribution)") and
+        (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Final”")) and
+          (review.title === "Matching files: round “Final”") and
           (text(review.selectFirst("#round-review-state")) ===
             "The files are being distributed to the jurors. The round opens to them when it has finished.") and
           (review.select(".job-status").attr("data-done-url") === s"/roundstat/$r?distributed=$running") and
-          (review.select("#round-review-distributed, #round-review-stats").size === 0) and
+          (review.select("#round-review-distributed").size === 0) and
           (reapplyPage.select(".job-status").size === 1) and
           (reapplyPage.select(".job-status[data-done-url]").size === 0)
       }
@@ -252,23 +255,53 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
           val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
           val stat = page(app, "admin@example.com", s"/roundstat/$r?distributed=$jobId")
           (Round.findById(r).get.inReview must beTrue) and
-            (review.selectFirst("#round-review-title").ownText must endWith("its files (before distribution)")) and
-            (review.select("#round-setup-steps").size === 1) and
+            // the header's step 3 (design D, step 3): its numbered tabs, no step bar of the page's own
+            (text(review.selectFirst("#round-header-state")) must startWith("Setting up – step 3 of 3: choose jurors")) and
+            (review.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+            (review.select(".wlx-setup-steps").size === 1) and
             (review.select("a#round-review-distribute-link").size === 1) and
-            // one Edit round N, the next-step box's (round flow plan D2)
-            (review.select("a#round-next-settings").size === 1) and
-            (review.select("#round-review-links a[href^='/admin/rounds/edit']").size === 0) and
-            (review.select("#round-review-distributed, #round-review-stats, .job-status[data-done-url]").size === 0) and
+            // the form: its header's File rules tab only (no Edit round N of the page's own)
+            (review.select("a[href^='/admin/rounds/edit']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+            (review.select("#round-review-distributed, .job-status[data-done-url]").size === 0) and
             (stat.select("#round-distributed-notice").size === 0) and
-            (text(stat.selectFirst("#round-setup-state")) must startWith("Setting up – step 3 of 3: choose jurors"))
+            // its state in the statistics' header (design D, step 3)
+            (text(stat.selectFirst("#round-header-state")) must startWith("Setting up – step 3 of 3: choose jurors")) and
+            (stat.select("#round-setup-state").size === 0)
         }
+      }
+    }
+  }
+
+  "a round's page with the header, its navbar" should {
+
+    "name the page by its tab in the Pages button, cut short, and keep the composed title for the browser, also for a 200-character round name" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val name = "L" * 200
+        val round = inReview(contest, name)
+        val r = round.getId
+        val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
+        val stat = page(app, "admin@example.com", s"/roundstat/$r")
+        val jurors = page(app, "admin@example.com", s"/admin/rounds/$r/jurors")
+        val form = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
+        def label(d: Document) = d.selectFirst("#pages-menu .wlx-nav-label")
+        // the button's label is the tab's name and cut with the project's truncation class; its whole text in its title
+        (Seq(review, stat, jurors, form).map(d => Option(label(d)).map(_.text)) ===
+          Seq(Some("Matching files"), Some("Statistics"), Some("Jurors and voting"), Some("File rules"))) and
+          (Seq(review, stat, jurors, form).map(d => label(d).hasClass("wlx-truncate")).distinct === Seq(true)) and
+          (review.selectFirst("#pages-menu > button").attr("title") === "Go to: Matching files") and
+          // the browser's title the tab and the round
+          (review.title === s"Matching files: round “$name”") and
+          (stat.title === s"Statistics: round “$name”") and
+          (jurors.title === s"Jurors and voting: round “$name”") and
+          (form.title === s"File rules: round “$name”")
       }
     }
   }
 
   "a distributed round's review page" should {
 
-    "say its files were given out, link its statistics, and of its edits keep only Edit source and filters" in {
+    "say its files were given out, its statistics the header's tab, and of its edits keep only Edit source and filters" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest, "Open")
@@ -279,15 +312,19 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         // the deleted-on-Commons tab: the same head
         val deletedTab = page(app, "admin@example.com", s"/admin/rounds/$r/review?status=deleted")
         foreach(Seq(byAdmin, byOrganizer, deletedTab)) { review =>
-          (review.selectFirst("#round-review-title").ownText === "Round “Open”: its files (given out)") and
-            (review.select("#round-review-title a[data-help-topic=review]").size === 1) and
+          (review.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq("round-header-name" -> "Round “Open”")) and
+            (review.title === "Matching files: round “Open”") and
+            (review.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+            // the sentence stays, with the page's help, without a link of its own: the statistics are the header's tab
             (text(review.selectFirst("#round-review-distributed.alert-success #round-review-state")) === DistributedText) and
-            (review.select("a#round-review-stats").attr("href") === s"/roundstat/$r") and
-            (text(review.selectFirst("a#round-review-stats")) === "Open the round's statistics") and
-            // the notice first, under the heading
-            (review.selectFirst("#round-review-title").nextElementSibling().id === "round-review-distributed") and
+            (review.select("#round-review-distributed a[data-help-topic=review]").size === 1) and
+            (review.select("#round-review-distributed a:not(.help-link)").size === 0) and
+            (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("round-header-tab-stat")) and
+            // the notice first, under the header
+            (review.selectFirst("#round-header").nextElementSibling().id === "round-review-distributed") and
             (review.select("#round-review-state").size === 1) and
-            (review.select("a#round-review-edit, #round-setup-steps, #round-next-step, #round-review-distribute-link").size === 0)
+            // the round form linked by the header's File rules tab only (an organizer's is Round info)
+            (review.select("a[href^='/admin/rounds/edit']:not(#round-header-tab-rules), #round-next-step, #round-review-distribute-link").size === 0)
         } and
           (byAdmin.select("a#round-review-source-edit").size === 1) and
           (byOrganizer.select("a#round-review-source-edit").size === 0)
@@ -303,27 +340,33 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val r = created.getId
         val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
         (Round.findById(r).get.distributing must beFalse) and
-          (review.selectFirst("#round-review-title").ownText === "Round “Direct”: its files (given out)") and
-          (review.select("a#round-review-stats").attr("href") === s"/roundstat/$r") and
-          (review.select("a#round-review-edit").size === 0)
+          (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Direct”")) and
+          (text(review.selectFirst("#round-review-distributed #round-review-state")) === DistributedText) and
+          (review.select(s"a[href^='/roundstat/$r']").asScala.map(_.id).toSeq === Seq("round-header-tab-stat")) and
+          (review.select("a[href^='/admin/rounds/edit']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules"))
       }
     }
   }
 
   "a round in review" should {
 
-    "keep its review page: step 2, one Edit round N, no given-out notice" in {
+    "keep its review page under the header: step 2, File rules its tab, Next: jurors and voting, no given-out notice" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest, "Semi")
         val review = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/review")
-        (review.selectFirst("#round-review-title").ownText === "Round “Semi”: its files (before distribution)") and
-          // being set up: the next-step box's, not a second one under the heading (round flow plan D2)
-          (review.select("a#round-next-settings").text === "Edit round 1") and
-          (review.select("a#round-review-edit").size === 0) and
-          (review.select("#round-review-links a[href^='/admin/rounds/edit']").size === 0) and
+        (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Semi”")) and
+          // being set up: the form is the header's step 1, File rules, which comes back here (design D, step 3)
+          (review.select("a[href^='/admin/rounds/edit']").asScala.map(a => a.id -> a.attr("href")).toSeq ===
+            Seq("round-header-tab-rules" -> s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}&from=review")) and
+          (text(review.selectFirst("#round-header + #round-files-help")) === "Check the matching files, then go on to the jurors") and
           (review.select("#round-review-distribute-link").size === 1) and
-          (review.select("#round-review-distributed, #round-review-stats").size === 0)
+          (review.select("#round-review-distributed").size === 0) and
+          // the contest's Import and Authors buttons on a line of their own, under the header and its help line, above
+          // the page's tabs of files (not between the tabs and the files)
+          (review.select("#round-review > #round-review-contest-links #import-files").size === 1) and
+          (review.select("#round-review > #round-review-contest-links ~ #round-review-tabs").size === 1) and
+          (review.select("#round-review-tabs ~ #round-review-contest-links, #round-review-tabs ~ * #round-review-contest-links").size === 0)
       }
     }
   }

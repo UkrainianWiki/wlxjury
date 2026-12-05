@@ -124,6 +124,19 @@ class HelpLinksSpec extends Specification {
       (messages("en")(HelpLinks.messageKey("guide")) === "Help") and (missing must beEmpty)
     }
 
+    "give a round's header and menu its section, with the organizers' note inside it, and keep the setup's steps" in {
+      // the header's help icon after the round's name (design D, step 3): one section for admins and organizers, whose
+      // note (o-round-menu) is part of it, before the next heading; the setup's steps stay a topic of their own, on the
+      // header's state line while a round is set up
+      val text = read(userDocs.resolve("rounds.md"))
+      val (section, note) = (text.indexOf("""<a id="a-round-menu"></a>"""), text.indexOf("""<a id="o-round-menu"></a>"""))
+      val between = if (section >= 0 && note > section) text.substring(section, note) else ""
+      (HelpLinks.topics.get("round-menu") must beSome(HelpTopic("rounds.md", "a-round-menu"))) and
+        (between must contain("## A round's header and menu")) and
+        (between.linesIterator.count(_.startsWith("## ")) === 1) and
+        (HelpLinks.topics.get("setup-steps") must beSome(HelpTopic("round-create.md", "a-setup-steps")))
+    }
+
     "be placed in the templates, which name no other topic" in {
       val unknown = placed.filterNot(p => HelpLinks.topics.contains(p._1))
       val unplaced = HelpLinks.topics.keySet -- placed.map(_._1)

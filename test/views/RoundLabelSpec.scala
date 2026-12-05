@@ -45,6 +45,9 @@ class RoundLabelSpec extends Specification {
         (en("round.info.title", RoundLabel.of(named)) === "Round “Final”: its settings") and
         (en("round.jurors.heading", RoundLabel.of(unnamed), en("round.tab.jurors")) === "Round 3: Jurors and voting") and
         (en("round.jurors.heading", RoundLabel.of(named), en("round.tab.jurors")) === "Round “Final”: Jurors and voting") and
+        // the browser's title of a page with the round's header (RoundHeader.pageTitle): the round form's, File rules
+        (en("round.page.title", en("round.tab.rules"), RoundLabel.of(unnamed)) === "File rules: round 3") and
+        (en("round.page.title", en("round.tab.rules"), RoundLabel.of(named)) === "File rules: round “Final”") and
         (en("round.start.refused.retired", RoundLabel.of(unnamed)) === "Round 3 can't be started: its contest is retired.") and
         (en("round.start.refused.retired", RoundLabel.of(named)) ===
           "Round “Final” can't be started: its contest is retired.") and

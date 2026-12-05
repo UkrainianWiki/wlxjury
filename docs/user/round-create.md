@@ -7,7 +7,8 @@ files](round-files.md), its jurors in [A round's jurors](round-jurors.md).
 <a id="a-create-round"></a>
 ## Creating a round
 
-Press **Add round**. The page **Add round** has these parts, from the top:
+Press **Add round**. The page **Add round** starts with the setup's three steps (below) and the
+line "Which files this round takes", then has these parts:
 
 - **Round name (optional)**: a name for the round next to its number.
 - **Track label (optional)**: leave it empty unless you want another track than the one the tool
@@ -27,36 +28,44 @@ jurors](round-jurors.md#a-round-jurors)), and once the round is given out they c
 and voting](round-jurors.md#a-jurors-and-voting) page.
 
 <a id="a-setup-steps"></a>
-A new round is set up in numbered steps, shown in a step bar at the top of each page. Each step's
-page has that step's settings only:
+A new round is set up in three numbered steps. They are the first three tabs of the [round's
+menu](rounds.md#a-round-menu), under the header of each of the round's pages. Each step's page has
+that step's settings only:
 
-1. **Which files** (this form): the name, the track label and everything that decides the round's
+1. **File rules** (this form): the name, the track label and everything that decides the round's
    files: the file source, the filters, the upload dates, **Leave out conflicts of interest** and
-   **Add extra files**.
-2. **Check the files** (the round's review page, **Round files**): the files that matched, to check.
+   **Add extra files**. A line under the menu says what the step is for: "Which files this round
+   takes".
+2. **Matching files** (the round's review page): the files that matched, to check. The line under
+   the menu says "Check the matching files, then go on to the jurors".
 3. **Jurors and voting** (its jurors form): the jurors, the jurors per file, the rating, the
    directions for jurors, the coordinator note and the deadline, then **Distribute to jurors**.
    Once the round is given out, the same page, [Jurors and
    voting](round-jurors.md#a-jurors-and-voting), is where its jury, its rating and these texts
    change.
 
-Then the round is **Open to jurors**. The bar highlights the step of the page you are on, ticks the
-steps the round has passed, and links the steps you can open now.
+The menu marks the step of the page you are on, ticks the steps the round has passed, and links the
+steps you can open now: **Jurors and voting** once the round's files are found and checked. The
+header's state says where the round is, for example **Setting up – step 3 of 3: choose jurors**;
+once its files are given out, it says **Active**. While the round is set up, the question mark
+after its state opens this section. On **Add round** no step is a link yet: the round doesn't exist
+until you save it.
 
-<img src="images/admin-round-steps.png" alt="The step bar of a new round: 1 Which files, the current step, then 2 Check the files, 3 Jurors and voting, and Open to jurors" width="853">
+<img src="images/admin-round-steps.png" alt="The header of a new round: Add round with its question mark, then the menu's three steps, 1 File rules current, 2 Matching files and 3 Jurors and voting, none a link, and the question mark that explains the steps" width="1280">
 
 The form ends with one button, **Save and find matching files**: the tool picks the contest's files
-that match the settings, for you to check, which can take a few minutes. The tool then opens the
-round's review page (step 2), which says "Round N is saved. Step 2 of 3: its matching files are
-being found." The round waits there, hidden from the jurors: see [Reviewing a round's
+that match the settings, for you to check, which can take a few minutes. The tool then opens
+**Matching files**, the round's review page (step 2), which says "Round N is saved. Step 2 of 3:
+its matching files are being found." The round waits there, hidden from the jurors: see [Reviewing a round's
 files](round-review.md#a-review).
 
 Reference links such as **Show this cut in the ratings** open in a new tab, keeping your draft in
-the form tab. Links to the round's own pages (its review page, its jurors per file, its conflicts,
-**Edit source and filters…**) open in the same tab: the form keeps your unsaved edits as a draft.
+the form tab. Links to the round's own pages (the tabs of the round's menu, its jurors per file,
+its conflicts, **Edit source and filters…**) open in the same tab, and so do the buttons of the
+round's header: each is a way off the form.
 
-With unsaved edits, your browser warns you before you reload or leave; choosing to leave drops
-them. The draft restores your edits when the browser didn't warn you: when you return to the form
+With unsaved edits, your browser warns you before you reload or leave, also by a tab of the menu or
+a button of the header; choosing to leave drops them. The draft restores your edits when the browser didn't warn you: when you return to the form
 with the browser's Back button, or when the tool refuses a save. The form shows a notice when it
 restores them. A browser can't restore a chosen CSV file, so the form asks you to choose it again.
 
@@ -132,14 +141,17 @@ What a cancelled or stopped job leaves depends on the step:
 ## Changing a round
 
 Open the round's form from the rounds list (the pencil button, **Edit round N**, among the round's
-**Actions**), with **Edit round N** on its statistics, or from its [info page](rounds.md#o-round-info),
-whose groups open the form at their fields (on a round given out, the directions, the rating and the
-jurors open [Jurors and voting](round-jurors.md#a-jurors-and-voting) instead). The question mark
-beside the form's heading opens this section.
+**Actions**), with **File rules** in the [round's menu](rounds.md#a-round-menu) on its other pages,
+or from its [info page](rounds.md#o-round-info), whose groups open the form at their fields (on a
+round given out, the directions, the rating and the jurors open [Jurors and
+voting](round-jurors.md#a-jurors-and-voting) instead). The form's page is **File rules**: its
+header names the round, and the question mark after "Which files this round takes", under the
+menu, opens this section.
 
 **Save** and **Cancel** go back to the page you opened the form from: the rounds list, the
-statistics, the info page or the review page. The rounds list's choices (Status, Type, Track, Order)
-are kept, and after **Save** the page shows its message; **Cancel** saves nothing.
+statistics, the info page, **Matching files** or **Jurors and voting**. The rounds list's choices
+(Status, Type, Track, Order) are kept, and after **Save** the page shows its message; **Cancel**
+saves nothing.
 
 On a distributed round you can change the following (a round still being set up has a shorter
 form, see [A round being set up](#a-edit-setup-round)):
@@ -167,9 +179,8 @@ are on Jurors and voting.", and in the rating's place another: "The vote type, t
 file score, the worst mark and the criteria are on Jurors and voting." Their links open that page at
 the directions and at the rating (see [The vote type and the highest
 rate](round-jurors.md#a-rating-type)). A round form opened before the round was given out and saved
-after it keeps the round's rating: a warning says so if the form sent another one. A round being
-set up links its review page from its step bar; another round, with **Round files** at the bottom
-of the form.
+after it keeps the round's rating: a warning says so if the form sent another one. The round's
+review page is **Matching files** in the round's menu.
 
 At the bottom of the form of a distributed round there is also **Download images locally**, which
 fills the [local image cache](contest-files.md#a-image-cache) with this round's files. The form of
@@ -179,8 +190,8 @@ part of the round's [Disqualified files page](conflicts.md#o-conflicts-page).
 <a id="a-edit-setup-round"></a>**A round being set up.** Before a new round is distributed (while it
 waits at step 2 or 3), its form is step 1's, as for a new round: the name, the track label and what
 decides its files. With no votes yet, you change its source and filters and press **Re-apply
-filters** ([Reviewing a round's files](round-review.md#a-review)). A line under the step bar says
-so: saving finds the round's files again, and you check them at step 2 again. Its rating, its
+filters** ([Reviewing a round's files](round-review.md#a-review)). A line above the form says so:
+saving finds the round's files again, and you check them at step 2 again. Its rating, its
 criteria and its directions, coordinator note and deadline are set on its jurors form (step 3), and
 its form's save keeps them as they are.
 

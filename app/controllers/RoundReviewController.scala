@@ -77,6 +77,7 @@ class RoundReviewController @Inject() (
           .filter(_ => user.canViewOrgInfo(round)) match {
           case Some(job) => Redirect(routes.RoundController.roundStat(round.getId, Some(job.id)))
           case None =>
+            val filter = RoundsFilter.fromRequest(request).withStatus(RoundsFilter.Status.All)
             reviewView(round, status, region, country).fold(notFound(user, _), { view =>
               val counts = RoundImageJdbc.statusCounts(round.getId)
               val list = view.list.get
@@ -155,7 +156,19 @@ class RoundReviewController @Inject() (
                   .filter(p => p.toContest > 0 || p.toContestShared || p.toContestSwitched),
                 // its distribute running from the review: its statistics when it ends (decided 2026-12-01)
                 statsAfterJob = job.filter(_ => user.canViewOrgInfo(round)).flatMap(statsAfter(round, _)),
-                mayViewStats = user.canViewOrgInfo(round)
+                // the round's header and menu (round/menu, design D step 3), Matching files current: read for the user the
+                // action's builder passes (a series grant's derived role: RoundHeader.load), the facts only where it shows
+                // a button; with the Rounds page's filter without its Status (`status` is this page's own tab of files).
+                // Its phase from the latest distribution job and the counts read above (the job before the round, in
+                // that order on purpose), so the header and the page say the same, and its buttons' facts from the
+                // contest the view read; only the pausing kinds' latest jobs, the hold and the freeze are read for it
+                header = RoundViewers.of(sessionUser, round).flatMap { viewer =>
+                  val reading = RoundPhases.reading(round, job, counts.getOrElse(RoundImageJdbc.Status.In, 0))(scalikejdbc.AutoSession)
+                  RoundHeader.of(round, viewer, reading,
+                    Option.when(RoundHeader.factsNeeded(viewer, reading.phase))(RoundActionFacts.forHeader(view.contest, reading.latestJob)),
+                    flow.MenuTab.Files, filter)
+                },
+                filter = filter
               )
               Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.contestFiles(user, files, pager, view, Some(summary))))
@@ -272,36 +285,38 @@ class RoundReviewController @Inject() (
           val page = RoundOrigin.filterOf(request).addTo(routes.RoundReviewController.jurors(round.getId).url)
           lazy val refused = Redirect(page).flashing("error" -> messages(TextsRefusedKey, round.number))
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
-          // offered means allowed: the page's Save, as flow.RoundActions offers it
-          else if (!RoundJurorsPage.offered(sessionUser, round, RoundJurorsPage.TextsSave)) refused
-          else RoundJurorsPage.textsForm.bindFromRequest().fold(
-                posted => (for {
-                  contest <- ContestJuryJdbc.findById(round.contestId)
-                  shown   <- RoundJurorsPage.load(sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled)(messages)
-                } yield FormRefusal.badRequest(RoundJurorsPage.TextsFormId, user, Some(round.contestId), round.id, posted)(
-                  views.html.round.jurorsForm(user, jurorsView(contest, round, roundsService, criteriaSwitch.enabled)(messages),
-                    Some(shown.copy(texts = posted)))))
-                  .getOrElse(refused),
-                texts => {
-                  // one transaction under the round's lock, the round read given out there (the page's check, against a
-                  // stale read); logged in the round's settings log as the round form's save logs them (RoundChanges)
-                  val saved = WriteTx.write { implicit s =>
-                    Round.lock(Seq(round.getId))
-                    val givenOut = Round.findById(round.getId).exists(!_.distributing)
-                    if (givenOut) RoundChanges.logged(round.getId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Jurors) {
-                      Round.setDetails(round.getId, texts.directions, texts.coordinatorNote, texts.deadline)
+          else {
+            // the viewer, the phase and the facts read once: for the Save's own check and, refused, the page shown again
+            // with its header, as its GET reads them
+            val read = new JurorsReading(sessionUser, round)
+            // offered means allowed: the page's Save, as flow.RoundActions offers it
+            if (read.availability(RoundJurorsPage.TextsSave) != flow.Availability.Offered) refused
+            else RoundJurorsPage.textsForm.bindFromRequest().fold(
+                  posted => jurorsPage(user, sessionUser, round, roundsService, rebalance, criteriaSwitch.enabled, None, None,
+                      texts = Some(posted), read = Some(read))(request, messages)
+                    .map(FormRefusal.badRequest(RoundJurorsPage.TextsFormId, user, Some(round.contestId), round.id, posted)(_))
+                    .getOrElse(refused),
+                  texts => {
+                    // one transaction under the round's lock, the round read given out there (the page's check, against a
+                    // stale read); logged in the round's settings log as the round form's save logs them (RoundChanges)
+                    val saved = WriteTx.write { implicit s =>
+                      Round.lock(Seq(round.getId))
+                      val givenOut = Round.findById(round.getId).exists(!_.distributing)
+                      if (givenOut) RoundChanges.logged(round.getId, user.id, ContestChangeJdbc.RoundChanged, RoundChanges.Path.Jurors) {
+                        Round.setDetails(round.getId, texts.directions, texts.coordinatorNote, texts.deadline)
+                      }
+                      givenOut
                     }
-                    givenOut
+                    if (!saved) refused
+                    // the receipt for the texts' draft key: the page it lands on forgets what was typed (round-form-draft.js);
+                    // the message at the texts
+                    else Redirect(page + "#" + RoundJurorsPage.TextsAnchor)
+                      .flashing((RoundJurorsPage.succeeded(RoundJurorsPage.TextsAnchor,
+                        messages(TextsSavedKey, views.RoundLabel.of(round)(messages))) ++
+                        RoundFormDraft.textsSaved(user.getId, round.contestId, round.getId)): _*)
                   }
-                  if (!saved) refused
-                  // the receipt for the texts' draft key: the page it lands on forgets what was typed (round-form-draft.js);
-                  // the message at the texts
-                  else Redirect(page + "#" + RoundJurorsPage.TextsAnchor)
-                    .flashing((RoundJurorsPage.succeeded(RoundJurorsPage.TextsAnchor,
-                      messages(TextsSavedKey, views.RoundLabel.of(round)(messages))) ++
-                      RoundFormDraft.textsSaved(user.getId, round.contestId, round.getId)): _*)
-                }
-              )
+                )
+          }
       }
     }
 
@@ -415,9 +430,15 @@ class RoundReviewController @Inject() (
           val filter = RoundOrigin.filterOf(request)
           // a refusal: always the jurors form, which says why (with or without the picker)
           val back = Redirect(filter.addTo(routes.RoundReviewController.jurors(round.getId, 0).url))
+          // the form shown again: the round read once (on a refusal, after the service's), for its header (round/menu,
+          // design D step 3) and its body, so that the two say the same, as on its GET
+          lazy val read = new JurorsReading(sessionUser, round)
+          def header = read.viewer.flatMap(v => RoundHeader.of(round, v, read.reading,
+            Option.when(RoundHeader.factsNeeded(v, read.reading.phase))(read.facts), flow.MenuTab.Jurors, filter))
           // the jurors form as it shows the round now, if it shows a form (in review, no job running)
           def readyView: Option[JurorsFormView] =
-            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round, roundsService, criteriaSwitch.enabled)(messages))
+            ContestJuryJdbc.findById(round.contestId).map(jurorsView(_, round, roundsService, criteriaSwitch.enabled,
+                read.reading.latestDistribution)(messages))
               .filter(_.ready)
           // a refusal of the service (no juror, too many per file…) with texts for the jurors typed that the round
           // doesn't have (the setup steps plan §3): the form again, as the page reads it now, those texts kept as
@@ -427,7 +448,7 @@ class RoundReviewController @Inject() (
               .fold(back.flashing("error" -> text)) { v =>
                 val form = v.form.copy(data = v.form.data ++ RoundReviewController.detailsData(posted.data))
                 FormRefusal.refused(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id,
-                  Seq(key))(BadRequest(views.html.round.jurorsForm(user, v.copy(form = form, error = Some(text)))))
+                  Seq(key))(BadRequest(views.html.round.jurorsForm(user, v.copy(form = form, error = Some(text)), None, header)))
               }
           if (!mayDistribute(user, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           // the vote type or the highest rate refused (RatingChoice), while they can be chosen, or a text for the jurors
@@ -438,7 +459,7 @@ class RoundReviewController @Inject() (
               .filter(v => v.ratesEditable || !posted.errors.exists(RatingChoice.isRatingError))
               .fold(back.flashing("error" -> messages("error.invalid")))(v =>
                 FormRefusal.badRequest(RoundReviewController.JurorsFormId, user, Some(round.contestId), round.id, posted)(
-                  views.html.round.jurorsForm(user, v.copy(form = posted))))
+                  views.html.round.jurorsForm(user, v.copy(form = posted), None, header)))
           else if (bound.isEmpty) back.flashing("error" -> messages("error.invalid"))
           // no file matched: nothing to give out (the pages show Distribute disabled, RoundNextStep)
           else if (RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round))
@@ -537,10 +558,11 @@ object RoundReviewController {
   def detailsData(data: Map[String, String]): Map[String, String] =
     data.view.filterKeys(k => EditRound.DetailFields(k) || k == "detailsShown").toMap
 
-  /** The jurors form's figures and choices, as the page shows them. */
-  def jurorsView(contest: ContestJury, round: Round, roundsService: RoundService, criteriaEnabled: Boolean)(implicit
-      messages: Messages): JurorsFormView = {
-    val job = RoundService.latestJob(round)
+  /** The jurors form's figures and choices, as the page shows them; `job`, the round's latest distribution job as the
+    * page's reading has it ([[JurorsReading]]: the header's phase read from the same job).
+    */
+  def jurorsView(contest: ContestJury, round: Round, roundsService: RoundService, criteriaEnabled: Boolean,
+      job: Option[Job])(implicit messages: Messages): JurorsFormView = {
     // its state as the Rounds page says it (RoundStartBlock): its images being selected (a fill held for
     // review running: the page shows the job and reloads as it ends), or, neither that nor in review,
     // being distributed or its creation failed, cancelled or not finished
@@ -617,20 +639,49 @@ object RoundReviewController {
     */
   def jurorsPage(user: User, sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
       criteriaEnabled: Boolean, choice: Option[RoundJurorsPage.Choice], notice: Option[RoundJurorsPage.Notice],
-      rating: Option[Form[RoundJurorsPage.RatingPosted]] = None)(implicit
+      rating: Option[Form[RoundJurorsPage.RatingPosted]] = None, texts: Option[Form[RoundService.Details]] = None,
+      read: Option[JurorsReading] = None)(implicit
       request: RequestHeader, messages: Messages): Option[play.twirl.api.Html] =
     ContestJuryJdbc.findById(round.contestId).map { contest =>
-      val view = jurorsView(contest, round, roundsService, criteriaEnabled)
-      val page = RoundJurorsPage.load(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice)
-        .map(p => p.copy(success = RoundJurorsPage.successOf(request.flash), rating = rating.getOrElse(p.rating)))
+      // the viewer, the phase and the facts read once, for the page's body, its sections and its header (a POST that
+      // read them for its own check passes them): every fact where the sections show (a round given out or held,
+      // RoundJurorsPage.Phases), which is also where the header shows a button (RoundHeader.factsNeeded); none before
+      val r = read.getOrElse(new JurorsReading(sessionUser, round))
+      val view = jurorsView(contest, round, roundsService, criteriaEnabled, r.reading.latestDistribution)
+      val page = r.viewer.flatMap(v => RoundJurorsPage.loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled,
+          choice, notice, v, r.reading.phase, r.facts))
+        .map(p => p.copy(success = RoundJurorsPage.successOf(request.flash), rating = rating.getOrElse(p.rating),
+          texts = texts.getOrElse(p.texts)))
+      // the round's header and menu (round/menu, design D step 3), Jurors and voting current, with the Rounds page's
+      // filter the page keeps
+      val header = r.viewer.flatMap(v => RoundHeader.of(round, v, r.reading,
+        Option.when(RoundHeader.factsNeeded(v, r.reading.phase))(r.facts), flow.MenuTab.Jurors, RoundOrigin.filterOf(request)))
       views.html.round.jurorsForm(user, if (page.isEmpty) view.copy(error = notice.map(_.text).orElse(view.error)) else view,
-        page)(request.flash, messages, request)
+        page, header)(request.flash, messages, request)
     }
+
+  /** "Jurors and voting"'s reading of `round` for `sessionUser` (the user as the action's builder passes them): the
+    * viewer, the phase with what it was read from, and the facts, read once (the facts on first use) for the page's
+    * sections, its header and a POST's own check of what it offers.
+    */
+  final class JurorsReading(sessionUser: User, round: Round) {
+    val viewer: Option[flow.Viewer]  = RoundViewers.of(sessionUser, round)
+    val reading: RoundPhases.Reading = RoundPhases.reading(round)
+    lazy val facts: flow.RoundFacts =
+      RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution)(scalikejdbc.AutoSession)
+
+    /** What `flow.RoundActions` says of `action` now, as [[RoundJurorsPage.availability]] does: Hidden for anyone but the
+      * round's admins and root, whose facts are then not read.
+      */
+    def availability(action: String): flow.Availability =
+      viewer.filter(RoundJurorsPage.Viewers).fold[flow.Availability](flow.Availability.Hidden)(v =>
+        flow.RoundActions.of(reading.phase, v, facts).getOrElse(action, flow.Availability.Hidden))
+  }
 
   /** Who may open the review pages, in the round's contest (D20): its admins and organizers. */
   val ViewRoles: Set[String] = User.ADMIN_ROLES ++ User.ORG_COM_ROLES
 
-  /** Whether `user` (in the round's contest, `Secured.inContest`) may open the round's review page, Round files: the
+  /** Whether `user` (in the round's contest, `Secured.inContest`) may open the round's review page, Matching files: the
     * page's own check, for the links to it on other pages.
     */
   def mayOpen(user: User, round: Round): Boolean =
@@ -640,9 +691,9 @@ object RoundReviewController {
   val VoteViews: Set[GalleryView] = Set(GalleryView.Gallery, GalleryView.ByRate, GalleryView.FileList)
 
   /** Where a link to the round's `view` goes for `user` while the round is not yet distributed (`distributing`: in
-    * review or being set up; the maintainer, 2026-12-02): its Round files, for those who may open that page, as one of
+    * review or being set up; the maintainer, 2026-12-02): its Matching files, for those who may open that page, as one of
     * the [[VoteViews]] would only be empty. None: the view's own page (a distributed round, another view, or someone
-    * who may not open Round files).
+    * who may not open Matching files).
     */
   def filesPageFor(user: User, round: Round, view: GalleryView): Option[String] =
     Option.when(round.distributing && VoteViews.contains(view) && mayOpen(user, round))(
@@ -814,11 +865,15 @@ final case class RoundReview(
     toContest: Option[services.distribution.Passes] = None,
     /** Its distribute from the review running: the statistics page its job status opens when it ends. */
     statsAfterJob: Option[String] = None,
-    /** The viewer may open its statistics ([[User.canViewOrgInfo]]): the distributed notice's button. */
-    mayViewStats: Boolean = false
+    /** The round's header and menu (design D, step 3), Matching files current; None for a viewer with no menu (none
+      * of those who open the page).
+      */
+    header: Option[RoundHeader] = None,
+    /** The Rounds page's filter without its Status, carried by the page's links into the round's other pages and back. */
+    filter: RoundsFilter = RoundsFilter.Default
 ) {
   /** Its files given out (no longer `distributing`: open or stopped, also long ago or never reviewed): the review
-    * page says so, with the way to its statistics, and keeps only "Edit source and filters…" of its edits.
+    * page says so (its statistics are the header's tab), and keeps only "Edit source and filters…" of its edits.
     */
   def distributed: Boolean = !round.distributing
 

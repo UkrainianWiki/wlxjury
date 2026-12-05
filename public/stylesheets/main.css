@@ -120,6 +120,28 @@ body.gallery {
    have their own chips */
 .wlx-round-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: .375rem 1rem; margin: .5rem 0 .25rem; }
 .wlx-round-tabs .pagination { flex-wrap: wrap; }
+/* a long round name wraps inside its tab and never widens the page (the round menu plan's Review Focus 5: a
+   200-character name without a space at 390 px), and an ordinary tab keeps its whole width, its name on one line. The
+   list (Bootstrap's .pagination, display: flex, wrapped above) may be narrower than its content inside the bar, so it
+   has the bar's width at most; its tabs don't shrink (flex: 0 0 auto: a tab is as wide as its content, and goes to the
+   next line when it doesn't fit), and are at most the list's width. Only inside a tab wider than the list may its name
+   wrap: the name's span (snippets/roundTabs) may shrink below its longest run, beside the icons and the track chip,
+   which keep their widths */
+.wlx-round-tabs .pagination { min-inline-size: 0; max-inline-size: 100%; }
+.wlx-round-tabs .page-item { flex: 0 0 auto; max-inline-size: 100%; }
+.wlx-round-tabs .wlx-round-tab-name { min-inline-size: 0; overflow-wrap: anywhere; }
+/* a round's name, or another user's text, on a round's pages outside its header (which wraps its own) wraps inside
+   the element that holds it, each a block of text, never a flex row of several items: an entry of the statistics'
+   changes made by a juror and of its setting changes (round and account names), a line of the lineage links of the
+   statistics, Matching files and File rules (other rounds' names), Matching files' source lines (a category's or a
+   list's name), the column of File rules' source row that holds the source, the flashes that quote a round (its name
+   in quotes) and Jurors and voting's line on the later rounds that take its files. (The directions and the coordinator
+   note wrap already: .wlx-plain-text) */
+.round-juror-change, .round-setting-change, #round-links > li, #round-review-source, #round-review-source-change,
+#round-review-source-reasons, #round-form-source [role="group"], #flash-success, #flash-error, #flash-warning,
+#round-quorum-next {
+    overflow-wrap: anywhere;
+}
 .wlx-round-tabs-grouped > .wlx-round-tabs-lead { flex-basis: 100%; }
 .wlx-round-tabs-group, .wlx-round-tabs-other {
     display: grid; grid-template-columns: min(12rem, 35%) minmax(0, 1fr);
@@ -256,6 +278,38 @@ body.gallery {
     background: var(--bs-primary);
     border-color: var(--bs-primary);
     color: var(--bs-white);
+}
+/* the header of a round's pages (round/menu.scala.html, design D step 3): the round's name, then its state and its
+   buttons on one line, side by side where they fit and wrapping under each other where they don't. Anything long in it (the name,
+   a reason that names the round) wraps anywhere, and its flex items may shrink below their content, so nothing
+   overflows a narrow screen (WCAG 1.4.10). Its menu is the step bar's list (above), with its separator before each
+   numbered step but the first instead of after each item: none before the unnumbered Statistics, and none at all once
+   the round is given out, when the tabs are no steps. The current tab is underlined by a border as well as bold, not
+   told by colour alone (WCAG 1.4.1); the border is the text's colour, so it shows in forced-colours mode too */
+#round-header { overflow-wrap: anywhere; }
+#round-header .wlx-round-header-status > *, #round-header .wlx-round-header-actions > * { min-inline-size: 0; }
+.wlx-round-header-status {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem 1rem;
+    margin-block-end: .5rem;
+}
+.wlx-round-header-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+.wlx-round-header-actions .wlx-locked-reason { max-inline-size: 40rem; }
+.wlx-round-header-abandon { max-inline-size: 24rem; }
+/* the menu's list, and after it on its line a new round's help for the setup's steps (not an item of the list) */
+.wlx-round-header-menu { display: flex; flex-wrap: wrap; align-items: center; gap: 0 .5rem; }
+.wlx-round-header-menu > .wlx-round-header-menu-list { min-inline-size: 0; }
+.wlx-round-header-menu .wlx-setup-step:not(:last-child)::after { content: none; }
+.wlx-round-header-menu .wlx-setup-step[data-step] + .wlx-setup-step[data-step]::before {
+    content: "\203A";
+    margin-inline-end: .2rem;
+    color: var(--bs-secondary-color);
+}
+.wlx-round-header-menu [aria-current="page"] {
+    border-block-end: 2px solid currentColor;
+    text-decoration: none;
 }
 /* the start/stop button first, its Yes/No after it, a little apart (snippets/startStop) */
 .wlx-start-stop-text { margin-inline-start: .35em; }
@@ -1219,7 +1273,7 @@ div.thumb_small.wlx-thumb-failed .wlx-video-mark {
    of the form wide, wider for a longer label, so "Save and find matching files" (longer still in
    fr, ru and uk) stays on one line where there is room; a label wider than the form wraps */
 .form-action-wide { min-inline-size: 25%; }
-/* the round form's buttons (Save, Cancel, Reset, Round files): equal columns, each the widest button's width and
+/* the round form's buttons (Save, Cancel, Reset, Matching files): equal columns, each the widest button's width and
    at least 10rem, within the form's width (a long label wraps inside its button); on a phone they wrap as any
    form's row of buttons (the maintainer, 2026-12-02: Reset was the narrowest of three) */
 @media (min-width: 576px) {

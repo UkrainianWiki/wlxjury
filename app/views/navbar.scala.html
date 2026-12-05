@@ -64,7 +64,7 @@
               else User.roundsJuredIn(l.asUserId, rounds.flatMap(_.id))) { jurorRounds =>
     @* the open rounds the viewer judges open on their own votes (the conflict-of-interest rule) *@
     @defining(if (l.asUserId == user.getId) Set.empty[Long] else services.GalleryService.ownVotesOnlyRounds(user, rounds)) { ownOnly =>
-    @* a round not yet distributed, in a view of votes it doesn't have yet: its files, Round files
+    @* a round not yet distributed, in a view of votes it doesn't have yet: its files, Matching files
        (RoundReviewController.filesPageFor, the maintainer, 2026-12-02) *@
     @(new UiSelectionDto[Long](
         (roundId: Long) => Call("GET", rounds.find(_.getId == roundId).fold("#")(r =>
@@ -284,7 +284,7 @@
     }
 }
 
-@* A round not yet distributed whose files the viewer may open on Round files: its gallery, by rate and file list
+@* A round not yet distributed whose files the viewer may open on Matching files: its gallery, by rate and file list
    would be empty, and are not linked (RoundReviewController.filesPageFor, the maintainer, 2026-12-02) *@
 @undistributed(round: Round) = @{ RoundReviewController.filesPageFor(user, round, GalleryView.Gallery).isDefined }
 
@@ -406,7 +406,8 @@
 
 @* The bar's first group (the maintainer's decision of 2026-11-14): one Pages menu, its button the
    menu icon and this page's name ("Go to:" read before it by screen readers), its items the
-   pages the viewer may open (pageItems), this page's marked aria-current="page"; none for a
+   pages the viewer may open (pageItems), this page's marked aria-current="page" (the page's name cut with an ellipsis
+   past the truncation class's width, whole in the button's title, so that no name widens the bar); none for a
    juror, who has no such pages. In the organisers' results bar below its full width (main.css) the button is the
    icon alone, the page's name read by screen readers and in its title (wlx-nav-label, main.css).
    `inline` (a bar without filters, order or pager on a page that isn't a gallery, `pagesInline`:
@@ -432,7 +433,7 @@
         @defining(items.find(item => isCurrent(item._1, item._2)).fold(Messages(title))(item => Messages(item._2))) { here =>
         <li class="nav-item dropdown" id="pages-menu">
             <button type="button" class="nav-link dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false"
-                title="@Messages("nav.pages"): @here"><i class="bi bi-list" aria-hidden="true"></i> <span class="visually-hidden">@Messages("nav.pages"): </span><span class="wlx-nav-label">@here</span></button>
+                title="@Messages("nav.pages"): @here"><i class="bi bi-list" aria-hidden="true"></i> <span class="visually-hidden">@Messages("nav.pages"): </span><span class="wlx-nav-label wlx-truncate">@here</span></button>
             <ul class="dropdown-menu">
                 @for((url, key, icon, itemId) <- items) {
                 @defining(isCurrent(url, key)) { current =>

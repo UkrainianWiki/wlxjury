@@ -28,14 +28,39 @@ class StatsSpec extends Specification {
       // buttons, the round form's Re-apply and the jurors form's Distribute (no new route). Task 8: the Rating section's
       // Save (a new route), two rows of the model (the rating's, and a rated round's file score's), and its criteria's
       // catalogue link, for the rating's link to the round form; the round form's line to the section for its criteria's
-      // catalogue link; Round info's Rating link to the section (the filter only, no origin)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 126, 83, 25, 17))
-      (today.originPages, today.originLinks) must_== ((5, 30))
-      (today.busiest, today.busiestPage) must_== ((18, "Jurors and voting"))
+      // catalogue link; Round info's Rating link to the section (the filter only, no origin). Design D, step 3, task 4:
+      // Statistics' eight rows out (Round info, Edit round, Jurors and voting, Round files and the setup line's four
+      // links), the round's menu in (on Statistics so far: its four links, File rules counted for its two pages, and
+      // the header's three buttons, on routes the model has). Task 5: the round form's four rows out (Round info, Round
+      // files and its step bar's two links), the menu on the form too (its links and buttons counted once). Task 6: the
+      // review page's five rows out (its step bar's two links, the next-step box's Edit round N, Open the round's
+      // statistics, Round info) and Jurors and voting's four (its step bar's two links, Round files, Rounds), the menu
+      // on both (its links and buttons counted once)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 113, 67, 28, 17))
+      // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
+      // the review page's step 1 link and its box's Edit round N
+      (today.originPages, today.originLinks) must_== ((5, 26))
+      // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
+      (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
       // where they would not be done (task 6: Statistics' Pause/Resume follows flow.RoundActions, its O1 gone with
       // the D1 and three N1 of its links of the jury's changes), and none of O2 since task 8 (the Rating section's Save)
-      (today.findings, today.accepted) must_== ((46, 0))
+      // Design D, step 3, task 4 (the menu on Statistics): B2 and D1 of Statistics gone; B1, three N1 and N3 of its
+      // tabs come, until the tabs' pages carry the menu and their names (tasks 5 and 6, step 5). Task 5 (the menu on the
+      // round form, named File rules as its tab): B2 of the review page (from Round files) and the N1 of Statistics'
+      // File rules gone; eight N1 of the links that still name the form "Edit round N" or "Which files" (Rounds, Round
+      // info, the conflicts page, the review page, Jurors and voting), the N1 of the form's Matching files and the D1
+      // of its Jurors and voting tab and its line to the texts' section (round-form-texts-link; the rating's line is a
+      // variant of its own, apart) come. Task 6, commit A: the File rules tab names the page it is on (from=), as the
+      // links it replaced did: B1 of Statistics' tab gone. Task 6 (the menu on the review page, named Matching files as
+      // its tab and taking the filter, and on Jurors and voting): ten gone (B1 and N1 of Jurors and voting's Which
+      // files, B2 of it from the form's Change…, D1 of its two links to the review page, D1 of the review page's two
+      // links to the form, F1 of the review page's links taking no filter, N1 of its Edit round N and Which files, N1 of
+      // the form's and Statistics' Matching files tabs); fifteen come: nine F1 of links into the review page, or out of
+      // it, without the filter (it takes one now), five N1 of links that still say "Check the files" and the N1 of an
+      // organizer's File rules tab there (Round info). Part 1's fix wave: one gone, N2 of the form's Back, named "Back to
+      // File rules" now (round.back.form)
+      (today.findings, today.accepted) must_== ((60, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting

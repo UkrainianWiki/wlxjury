@@ -1,0 +1,285 @@
+package controllers
+
+import db.scalikejdbc.{Round, User}
+import flow.{Availability, MenuTab, Phase, RoundActions, RoundMenuRule, TabState, Viewer}
+import scalikejdbc.{AutoSession, DBSession}
+import services.distribution.{RoundJobHold, RoundStartBlock}
+import services.jobs.Job
+
+/** The header of a round's pages (design D, step 3; docs/plans/2026-12-04-round-pages-d.md §1): the round's name and
+  * state, its Start or Stop, root's release of a round left frozen and root's abandon of a failed change, and the
+  * round's menu of four tabs (`flow.RoundMenuRule`), read once by a controller and rendered by
+  * `views.html.round.menu`. The buttons follow `flow.RoundActions`: a form where an action is offered, its reason where
+  * it is refused, nothing where it is hidden. They post to the routes they have on the Rounds page, with this page as
+  * their origin (`from`), so that they land back here.
+  *
+  * @param round       None: the new-round form, where no round exists yet
+  * @param here        the tab of the page that shows the header
+  * @param tabs        the tabs this viewer gets, in their order
+  * @param state       the round's state in one line; None for a new round
+  * @param startStop   Start or Stop
+  * @param release     root's release of a round left frozen
+  * @param abandon     root's abandon of a change that failed after saving
+  * @param origin      the page the buttons land on: this one
+  * @param filter      the Rounds page's filter, carried by the tabs and the buttons
+  * @param active      what Start or Stop starts from: open (Stop), or not (Start); for a round a job holds, the state it
+  *                    takes when the job ends, as the Rounds page shows it
+  * @param whenJobEnds a job of its own holds the round: Start or Stop is saved for the job's end, and says so
+  * @param abandonJob  the failed job that `abandon` abandons, where it is offered (the round's latest job)
+  */
+final case class RoundHeader(
+    round: Option[Round],
+    here: MenuTab,
+    tabs: Seq[RoundHeader.Tab],
+    state: Option[RoundHeader.State],
+    startStop: Availability,
+    release: Availability,
+    abandon: Availability,
+    origin: RoundOrigin,
+    filter: RoundsFilter,
+    active: Boolean = false,
+    whenJobEnds: Boolean = false,
+    abandonJob: Option[Job] = None
+) {
+
+  /** The round is being set up (or created in the new-round form): its first three tabs are numbered steps. */
+  def setup: Boolean = tabs.exists(_.step.isDefined)
+
+  /** The browser's title of the page that shows the header: its tab's name and the round, "Statistics: round 3" or
+    * "Statistics: round “Final”" (views.RoundLabel); "Add round" for a new one.
+    */
+  def pageTitle(implicit messages: play.api.i18n.Messages): String =
+    round.fold(messages("add.round"))(r =>
+      messages(RoundHeader.TitleKey, messages(RoundHeader.labelKey(here)), views.RoundLabel.of(r)))
+
+  /** The page's title for `main` and `mainAdmin`: the navbar names the page by its tab ("Matching files"), the browser
+    * by the tab and the round ([[pageTitle]]); a new round's is "Add round" for both.
+    */
+  def title(implicit messages: play.api.i18n.Messages): views.PageTitle =
+    round.fold(views.PageTitle("add.round"))(_ => views.PageTitle(RoundHeader.labelKey(here), Some(pageTitle)))
+}
+
+object RoundHeader {
+
+  /** A tab of the menu.
+    *
+    * @param labelKey  its name's message key
+    * @param url       where it leads; None: not open (a `NotYet` tab, or a new round's steps)
+    * @param current   the page that shows the header is this tab's: shown as text, not as a link to itself
+    * @param step      its number while the round is set up
+    * @param done      a step behind the round's current one
+    * @param notYetKey why it is not a link yet
+    */
+  final case class Tab(tab: MenuTab, labelKey: String, url: Option[String], current: Boolean, step: Option[Int],
+      done: Boolean, notYetKey: Option[String])
+
+  /** The round's state: a message key and its arguments (a [[Said]] is a key whose text is the argument), and what
+    * happens next, if the state says so.
+    */
+  final case class State(key: String, args: Seq[Any] = Nil, afterKey: Option[String] = None)
+
+  /** An argument of a [[State]] that is itself a message key. */
+  final case class Said(key: String)
+
+  /** An argument of a [[State]] that is the round, as its `h1` names it (views.RoundLabel: its name in quotes, else its
+    * number), not by its number under a heading that names it by its name.
+    */
+  case object TheRound
+
+  /** The state of a round frozen while a job of another round reads it: no page has a text of its own for it. */
+  val FrozenForOtherKey = "round.state.frozen.other"
+
+  /** The nav's accessible name. */
+  val MenuLabelKey = "round.menu.label"
+
+  /** The browser's title of a page with the header ([[RoundHeader.pageTitle]]): the tab's name, then the round. */
+  val TitleKey = "round.page.title"
+
+  def labelKey(tab: MenuTab): String = tab match {
+    case MenuTab.Rules      => "round.tab.rules"
+    case MenuTab.Files      => "round.tab.files"
+    case MenuTab.Jurors     => "round.tab.jurors"
+    case MenuTab.Statistics => "statistics"
+  }
+
+  /** Every key the header shows besides those of `RoundStartBlock`, `RoundJobHold` and `flow.RoundActions` (the
+    * messages files' completeness check).
+    */
+  val Keys: Seq[String] = MenuTab.all.map(labelKey) ++ Seq(MenuLabelKey, TitleKey, RoundMenuRule.JurorsNotYetKey, FrozenForOtherKey,
+    "round.setup.state.2", "round.setup.state.3", "round.badge.active", "round.badge.inactive", "round.freeze.left",
+    "round.setup.step.done", "add.round", "round.links.round")
+
+  /** The page a tab is, as the buttons' origin. File rules is the round form for those who administer the round and
+    * Round info for an organizer, until the form becomes the tab (step 5).
+    */
+  def originOf(tab: MenuTab, administers: Boolean): RoundOrigin = tab match {
+    case MenuTab.Rules      => if (administers) RoundOrigin.Form else RoundOrigin.Info
+    case MenuTab.Files      => RoundOrigin.Review
+    case MenuTab.Jurors     => RoundOrigin.Jurors
+    case MenuTab.Statistics => RoundOrigin.Stat
+  }
+
+  /** A tab's address, with the Rounds page's filter, so that the next tab has it too. The review page takes the
+    * filter without its Status choice (RoundOrigin.url): its `status` is the review page's own tab (`in`, `deleted`, ...), and a
+    * Rounds page's `status=active` there would be no tab of it (a 404). File rules of those who administer the round,
+    * the round form, also names the page `here` it is on (`from`), as the links it replaced did, so that the form's
+    * Save and Cancel come back there; on the form itself, none (a page is never its own way back). An organizer's,
+    * Round info, takes no origin: the filter, as the link it replaced.
+    */
+  def url(tab: MenuTab, round: Round, administers: Boolean, filter: RoundsFilter, here: MenuTab): String = tab match {
+    case MenuTab.Rules if administers && here != MenuTab.Rules =>
+      RoundOrigin.link(routes.RoundController.editRound(round.id, round.contestId).url, originOf(here, administers), filter)
+    case _ => RoundOrigin.url(originOf(tab, administers), round, filter)
+  }
+
+  /** The round's state in one line, for each phase, from the texts the round's pages show today: the setup's state
+    * line and the Rounds page's state of a round not given out (`RoundStartBlock`), a job's hold as the Rounds page
+    * says it (`RoundJobHold`), a round left frozen as the Rounds page flags it; Active or Inactive otherwise, as Round
+    * info says it.
+    *
+    * @param reapplyCancelled a round whose re-apply did not finish was cancelled, not failed
+    * @param hold             the job of its own holding the round, read for a round held
+    */
+  def stateOf(phase: Phase, round: Round, reapplyCancelled: Boolean, hold: Option[RoundJobHold]): State = phase match {
+    case Phase.Matching | Phase.NoFiles => State("round.setup.state.2")
+    case Phase.Ready                    => State("round.setup.state.3")
+    case Phase.Unfinished =>
+      State((if (reapplyCancelled) RoundStartBlock.ReapplyCancelled else RoundStartBlock.ReapplyFailed).stateKey)
+    case Phase.Distributing       => State(RoundStartBlock.Distributing.stateKey)
+    case Phase.CreationFailed     => State(RoundStartBlock.Failed.stateKey)
+    case Phase.CreationCancelled  => State(RoundStartBlock.Cancelled.stateKey)
+    case Phase.CreationIncomplete => State(RoundStartBlock.Incomplete.stateKey)
+    case Phase.Open               => State("round.badge.active")
+    case Phase.Stopped            => State("round.badge.inactive")
+    case Phase.HeldOpen | Phase.HeldStopped =>
+      hold match {
+        case Some(h) => State(h.stateKey, Seq(Said(h.whatKey)), Some(h.afterKey))
+        // its job ended since the phase was read: said in general
+        case None if phase == Phase.HeldOpen =>
+          State(RoundJobHold.PausedKey, Seq(Said(RoundJobHold.OtherKey)), Some(RoundJobHold.AfterOpenKey))
+        case None => State(RoundJobHold.StoppedKey, Seq(Said(RoundJobHold.OtherKey)), Some(RoundJobHold.AfterStaysStoppedKey))
+      }
+    case Phase.FrozenForOther => State(FrozenForOtherKey)
+    case Phase.LeftFrozen     => State("round.freeze.left", Seq(TheRound))
+  }
+
+  /** The tabs of the menu for a viewer, `here` marked. */
+  def tabsOf(round: Round, phase: Phase, menu: Seq[(MenuTab, TabState)], administers: Boolean, here: MenuTab,
+      filter: RoundsFilter): Seq[Tab] = {
+    // the setup's step the round is at: its files checked (ready), the jurors next; else its files
+    val reached = if (phase == Phase.Ready) 3 else 2
+    menu.collect {
+      case (tab, state) if state != TabState.Hidden =>
+        val step = RoundMenuRule.step(tab, phase)
+        Tab(
+          tab = tab,
+          labelKey = labelKey(tab),
+          url = Option.when(state == TabState.Open)(url(tab, round, administers, filter, here)),
+          current = tab == here,
+          step = step,
+          done = step.exists(_ < reached),
+          notYetKey = state match {
+            case TabState.NotYet(key) => Some(key)
+            case _                    => None
+          }
+        )
+    }
+  }
+
+  /** Where the header has Start and Stop: the phases in which the design's menu has the button
+    * (`flow.models.DesignD`), a round given out. Before that, `flow.RoundActions` refuses it with the Rounds page's
+    * texts, which point to the round's row there ("Retry its job in its row"); the header's state line says where the
+    * round is instead, so nothing is shown in the button's place.
+    */
+  val StartStopPhases: Set[Phase] = Phase.givenOut ++ Phase.held
+
+  /** Whether the header needs the round's facts ([[RoundActionFacts.read]], about twenty statements) for `viewer` in
+    * `phase`: only where it can show a button, offered or refused. That is for those who administer the round, once it
+    * is given out ([[StartStopPhases]]): Start or Stop there, and root's release (left frozen) and abandon (given out
+    * or held) inside it. Elsewhere every button is hidden by the viewer and the phase alone (an organizer is offered
+    * none; `flow.RoundActions` hides release and abandon outside those phases), so a page does not read them.
+    */
+  def factsNeeded(viewer: Viewer, phase: Phase): Boolean =
+    (viewer == Viewer.Admin || viewer == Viewer.Root) && StartStopPhases(phase)
+
+  /** The header of `round` from what its page read already: the viewer ([[RoundViewers.of]]), the phase with its
+    * latest job and hold ([[RoundPhases.reading]]) and the facts ([[RoundActionFacts.read]], with that latest job),
+    * read only where [[factsNeeded]] (None elsewhere: every button hidden, as the facts would have it). It reads
+    * nothing. None where `flow.RoundMenuRule` gives the viewer no menu (a juror, who has no round page, or
+    * nobody to the round). One who administers the round and also judges it is an admin here.
+    *
+    * The viewer and the facts are read for the user the action's [[Secured]] builder passes, with the derived role
+    * of a series grant where the page opts in to it (each tab's page does, `derived = true`), never one read from the
+    * session again: rebuilt without it, a series admin gets no menu on a page that opens for them.
+    */
+  def of(round: Round, viewer: Viewer, reading: RoundPhases.Reading, facts: Option[flow.RoundFacts], here: MenuTab,
+      filter: RoundsFilter): Option[RoundHeader] =
+    RoundMenuRule.of(reading.phase, viewer).map { menu =>
+      val phase       = reading.phase
+      val administers = viewer == Viewer.Admin || viewer == Viewer.Root
+      // without the facts (not needed: factsNeeded), every button hidden
+      val actions     = facts.fold(Map.empty[String, Availability])(RoundActions.of(phase, viewer, _))
+      def action(id: String) = actions.getOrElse(id, Availability.Hidden)
+      // a re-apply that did not finish was cancelled, not failed: what the facts' reapplyCancelled reads, from the
+      // reading's latest job (RoundActionFacts.read)
+      val reapplyCancelled = RoundStartBlock.of(round, reading.latestJob).contains(RoundStartBlock.ReapplyCancelled)
+      // the job of its own holding it, as the phase was read: only a round held (the phase's own reading)
+      val hold    = reading.hold.filter(_ => phase == Phase.HeldOpen || phase == Phase.HeldStopped)
+      val abandon = action("round-job-abandon")
+      RoundHeader(
+        round = Some(round),
+        here = here,
+        tabs = tabsOf(round, phase, menu, administers, here, filter),
+        state = Some(stateOf(phase, round, reapplyCancelled, hold)),
+        startStop = if (StartStopPhases(phase)) action("round-start-stop") else Availability.Hidden,
+        release = action("round-release-freeze"),
+        abandon = abandon,
+        origin = originOf(here, administers),
+        filter = filter,
+        active = hold.fold(round.active)(_.open),
+        whenJobEnds = hold.isDefined,
+        // the job the facts found abandonable (the same latest job): the form posts to it
+        abandonJob = reading.latestJob.filter(_ => abandon == Availability.Offered)
+      )
+    }
+
+  /** [[of]], with the viewer, the phase and, where [[factsNeeded]], the facts its buttons look at read now
+    * ([[RoundActionFacts.forHeader]]: the contest's retired flag; not every fact of the round, which a page that reads
+    * them anyway passes to [[of]]): once per page. `user`: as for [[of]], the user the action's builder passes.
+    */
+  def load(round: Round, user: User, here: MenuTab, filter: RoundsFilter)(implicit
+      session: DBSession = AutoSession): Option[RoundHeader] =
+    RoundViewers.of(user, round).flatMap(viewer => loadFor(round, viewer, RoundPhases.reading(round), here, filter))
+
+  /** [[load]], with the phase's reading as the page read it already (the round form's latest distribution job is the
+    * reading's).
+    */
+  def load(round: Round, user: User, here: MenuTab, filter: RoundsFilter, reading: RoundPhases.Reading)(implicit
+      session: DBSession): Option[RoundHeader] =
+    RoundViewers.of(user, round).flatMap(viewer => loadFor(round, viewer, reading, here, filter))
+
+  private def loadFor(round: Round, viewer: Viewer, reading: RoundPhases.Reading, here: MenuTab, filter: RoundsFilter)(
+      implicit session: DBSession): Option[RoundHeader] =
+    RoundMenuRule.of(reading.phase, viewer).flatMap { _ =>
+      val facts = Option.when(factsNeeded(viewer, reading.phase))(RoundActionFacts.forHeader(round, reading.latestJob))
+      of(round, viewer, reading, facts, here, filter)
+    }
+
+  /** The header of the new-round form: the three steps of the setup, the first current, none a link (no round exists
+    * yet), no state and no button.
+    */
+  def forNewRound(filter: RoundsFilter): RoundHeader =
+    RoundHeader(
+      round = None,
+      here = MenuTab.Rules,
+      tabs = Seq(MenuTab.Rules, MenuTab.Files, MenuTab.Jurors).zipWithIndex.map { case (tab, i) =>
+        Tab(tab, labelKey(tab), url = None, current = tab == MenuTab.Rules, step = Some(i + 1), done = false, notYetKey = None)
+      },
+      state = None,
+      startStop = Availability.Hidden,
+      release = Availability.Hidden,
+      abandon = Availability.Hidden,
+      origin = RoundOrigin.Form,
+      filter = filter
+    )
+}

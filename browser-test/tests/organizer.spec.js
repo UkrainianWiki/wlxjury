@@ -8,7 +8,10 @@ test.describe('an organizer', () => {
 
   test('opens a round\'s statistics, with a row per juror', { tag: '@O-01' }, async ({ page, fixture }) => {
     await page.goto(`/roundstat/${fixture.roundBinaryId}`);
-    await expect(page.getByRole('heading', { level: 1, name: 'Statistics' })).toBeAttached();
+    // the round's header (design D, step 3): the round as the page's one h1, Statistics its current tab and the title's
+    await expect(page.getByRole('heading', { level: 1, name: 'Round “Yes/No Round”' })).toBeVisible();
+    await expect(page).toHaveTitle('Statistics: round “Yes/No Round”');
+    await expect(page.locator('#round-header-tab-stat')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('columnheader', { name: 'Selected' })).toBeVisible();
     await expect(page.getByRole('cell', { name: fixture.accounts.juror.login, exact: true })).toBeVisible();
     // the rounds' links: the current one marked
@@ -36,7 +39,10 @@ test.describe('an admin', () => {
     // the row's pencil button, named for the round by its name in quotes (views.RoundLabel, 2026-12-02; the number
     // is plain text since 2026-12-01)
     await page.getByRole('row', { name: /Yes\/No Round/ }).getByRole('link', { name: 'Edit round “Yes/No Round”', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
+    // the round's header (design D, step 3): the round as the h1, File rules the current tab, and the browser's title
+    await expect(page.getByRole('heading', { level: 1, name: 'Round “Yes/No Round”', exact: true })).toBeVisible();
+    await expect(page.locator('#round-header-menu [aria-current]')).toHaveText('File rules');
+    await expect(page).toHaveTitle(/^File rules: round “Yes\/No Round”/);
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
 
     // no Jurors panel (docs/plans/2026-12-04-jurors-and-voting.md, part 1): the texts for the jurors' line links
@@ -134,7 +140,7 @@ test.describe('an admin', () => {
   });
 
   // adding a juror (round_rebalance): on Jurors and voting only, read only here (a POST would change the round the
-  // other tests vote in). The statistics are a page to read: no Add juror…, no Change…, only their link to the page;
+  // other tests vote in). The statistics are a page to read: no Add juror…, no Change…, only the header's tab to the page;
   // there, under the round's jurors, the select of the contest's jurors outside the round, or the line that there is
   // none left
   test("adds a juror on Jurors and voting, opened from the statistics, which have no Add juror…", { tag: '@A-04' },
@@ -143,7 +149,7 @@ test.describe('an admin', () => {
       await expect(page.getByRole('link', { name: 'Add juror…' })).toHaveCount(0);
       await expect(page.locator('#round-quorum-line')).toBeVisible();
       await expect(page.locator('#round-quorum-line a')).toHaveCount(0);
-      await page.locator('#round-stat-jurors').click();
+      await page.locator('#round-header-tab-jurors').click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${fixture.roundBinaryId}/jurors`);
       await expect(page.locator('#round-jurors-jurors table.wlx-stat-table tbody tr').first()).toBeVisible();
       await expect(page.locator('#round-jurors-add')).toBeVisible();
@@ -178,7 +184,11 @@ test.describe('an admin', () => {
 
   test('opens the new round form, whose fields follow the choices', { tag: '@A-01' }, async ({ page, fixture }) => {
     await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+    // the round's header (design D, step 3): "Add round", and the three steps, the first current, none a link
     await expect(page.getByRole('heading', { level: 1, name: 'Add round' })).toBeVisible();
+    await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(3);
+    // (its one link is the setup's steps' help, to the guide)
+    await expect(page.locator('#round-header-menu a:not(.help-link)')).toHaveCount(0);
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('');
     await expect(page.getByLabel('Vote type')).toHaveCount(0);
     await expect(page.getByLabel('Highest rate')).toHaveCount(0);

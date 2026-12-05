@@ -330,8 +330,17 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val round = roundDao.findById(TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("Open"), contest.getId, active = true), jurors.take(2).flatMap(_.id)).getId).get
         val refused = save(app, "admin@example.com", edit(round, "trackLabel" -> "x" * 65, "trackShown" -> "true"): _*)
-        val options = doc(refused).select("select#jurors option").asScala.map(_.attr("value")).toSet
+        val page = doc(refused)
+        val options = page.select("select#jurors option").asScala.map(_.attr("value")).toSet
+        // the refused form keeps the round's header (design D, step 3): its one h1, File rules current (text), and its
+        // Stop, offered for the open round, landing back on the form
+        val stop = page.select("#round-header-start-stop form").asScala.toSeq
         (status(refused) === BAD_REQUEST) and (options === jurors.take(2).map(_.getId.toString).toSet) and
+          (page.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
+          (page.select("#round-header-menu [aria-current]").asScala.map(e => e.id -> e.tagName).toSeq ===
+            Seq("round-header-tab-rules" -> "span")) and
+          (stop.size === 1) and (stop.head.select("input[type=hidden][name=from][value=form]").size === 1) and
+          (stop.head.select("input[name=setActive][value=false]").size === 1) and
           // given out, its rating is not this form's (part 3 of the jurors and voting plan): a vote type that is no valid
           // one, or an older page's rates that is no rating, refuses nothing
           (status(save(app, "admin@example.com", edit(round, "voteType" -> "x"): _*)) === SEE_OTHER) and
@@ -510,7 +519,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
 
   "a round being set up" should {
 
-    "offer Distribute on review once its files matched, to its admin, and step 3 in Edit's step bar; its organizer the line only" in {
+    "offer Distribute on review once its files matched, to its admin, and step 3 in the form's header; its organizer the line only" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest)
@@ -518,21 +527,21 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val review = doc(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/review"))
         val organizer = doc(get(app, "organizer@example.com", s"/admin/rounds/${round.getId}/review"))
         val jurors = s"/admin/rounds/${round.getId}/jurors"
-        // the form is step 1's (the setup steps plan D1): no step-3 box, its step bar links step 3
+        // the form is step 1's (the setup steps plan D1): no step-3 box, its header's tabs (design D, step 3) link step 3
         (editPage.select("#round-next-step, #round-next-distribute").size === 0) and
-          (editPage.select(s"#round-setup-steps a[href='$jurors']").size === 1) and
-          // on the form, one link to the review page (its step bar) and none to the form itself (round flow plan D2)
-          (editPage.select("#round-next-files, #round-next-settings, #round-review-link").size === 0) and
-          (editPage.select(s"#round-setup-steps a[href='/admin/rounds/${round.getId}/review']").size === 1) and
+          (editPage.select(s"#round-header-menu a[href='$jurors']").size === 1) and
+          // on the form, one link to the review page (its header's tab) and none of the page's own to the form itself
+          // (round flow plan D2)
+          (editPage.select(s"a[href='/admin/rounds/${round.getId}/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (review.select("#round-next-step").attr("data-state") === "ready") and
           (review.select("a#round-review-distribute-link").attr("href") === jurors) and
-          // the form's Cancel and Save back to the review page (D1)
-          (review.select("#round-next-settings").attr("href") must contain(s"id=${round.getId}")) and
-          (review.select("#round-next-settings").attr("href") must endWith("&from=review")) and
-          // round flow plan D4: the form is Edit round N, the review page's step and its button Check the files
-          (review.select("#round-next-settings").text === s"Edit round ${round.number}") and
-          (review.select("#round-next-files").text === "Check the files") and
-          (review.select("#round-review-title").first.ownText === s"Round “${round.description}”: its files (before distribution)") and
+          // the form is the review page's header's File rules tab (design D, step 3), its Cancel and Save back to the
+          // review page (D1); the page's own Edit round N and Check the files went with it
+          (review.select("a[href^='/admin/rounds/edit']").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+          (review.select("#round-header-tab-rules").attr("href") must endWith("&from=review")) and
+          (review.select("#round-header-tab-rules").text === "File rules") and
+          (review.select("#round-next-step a:not(#round-review-distribute-link)").size === 0) and
+          (review.select("h1").asScala.map(_.text).toSeq === Seq(s"Round “${round.description}”")) and
           (organizer.select("#round-next-step-text").size === 1) and (organizer.select(".round-next-distribute").size === 0)
       }
     }
@@ -547,7 +556,8 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val refused = route(app, request(POST, "admin@example.com", s"/admin/rounds/${round.getId}/distribute",
           Seq("jurorsShown" -> "true", "jurors[0]" -> juror.getId.toString, "distribution" -> "0"))).get
         (editPage.select("#round-next-step").size === 0) and
-          (editPage.select("#round-setup-steps li[data-step=3] a").size === 0) and
+          (editPage.select("#round-header-menu li[data-step=3] a").size === 0) and
+          (editPage.select("#round-header-menu li[data-step=3]").size === 1) and
           (jurorsForm.select("#round-jurors-form button[type=submit][disabled]").size === 1) and
           (status(refused) === SEE_OTHER) and (flash(refused).get("error").getOrElse("") must contain("No file matches")) and
           (Round.findById(round.getId).get.inReview must beTrue)

@@ -25,9 +25,32 @@ object RoundActionFacts {
   def ownVotesOnly(sessionUser: User, round: Round): Boolean =
     Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !RoundQuorumController.mayPreview(sessionUser, round)
 
+  /** Only what the round's header's three buttons look at in `flow.RoundActions` where the header shows them (a round
+    * given out or held, [[RoundHeader.StartStopPhases]]): Start or Stop, its contest retired (`contestRetired`); root's
+    * abandon, the round's latest job one that may be abandoned (`abandonable`, read with the phase); root's release, no
+    * fact. Every other fact keeps its default: the header's answers are [[read]]'s for those three
+    * (`RoundHeaderSpec` holds them so), for one statement instead of about twenty.
+    */
+  def forHeader(round: Round, latestJob: Option[services.jobs.Job])(implicit session: DBSession): RoundFacts =
+    ContestJuryJdbc.findById(round.contestId).fold(RoundFacts(abandonable = latestJob.exists(RoundJobGate.abandonOffered)))(
+      forHeader(_, latestJob))
+
+  /** [[forHeader]], with the round's contest as the page read it already: no statement. */
+  def forHeader(contest: org.intracer.wmua.ContestJury, latestJob: Option[services.jobs.Job]): RoundFacts =
+    RoundFacts(contestRetired = contest.retired, abandonable = latestJob.exists(RoundJobGate.abandonOffered))
+
   def read(sessionUser: User, round: Round)(implicit session: DBSession = AutoSession): RoundFacts = {
+    val byKind = RoundStartBlock.latestByKind(round.id.toSeq)
+    read(sessionUser, round, RoundStartBlock.latestOf(byKind).get(round.getId),
+      byKind.get(RoundDistributionHandler.Kind).flatMap(_.get(round.getId)))
+  }
+
+  /** [[read]], with the round's latest job ([[RoundStartBlock.latestJobs]]) and its latest distribution job as the
+    * caller read them already ([[RoundPhases.reading]]): not read again.
+    */
+  def read(sessionUser: User, round: Round, latestJob: Option[services.jobs.Job], distribution: Option[services.jobs.Job])(
+      implicit session: DBSession): RoundFacts = {
     val id           = round.getId
-    val distribution = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(id)).get(id)
     RoundFacts(
       contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
       legacy = !RoundRebalanceHandler.hasRoundUsers(id),
@@ -36,10 +59,10 @@ object RoundActionFacts {
       realAdmin = Secured.realAdminOf(sessionUser, Some(round.contestId)),
       hasJurors = User.findRoundJurors(id).nonEmpty,
       reviewFirst = RoundStartBlock.reviewFirst(distribution),
-      reapplyCancelled = RoundStartBlock.of(round).contains(RoundStartBlock.ReapplyCancelled),
+      reapplyCancelled = RoundStartBlock.of(round, latestJob).contains(RoundStartBlock.ReapplyCancelled),
       hasVotes = RoundImageJdbc.hasVotes(id),
       reassignable = RoundReassign.reassignableJurors(round).nonEmpty,
-      abandonable = RoundStartBlock.latestJobs(Seq(id)).get(id).exists(RoundJobGate.abandonOffered),
+      abandonable = latestJob.exists(RoundJobGate.abandonOffered),
       ownVotesOnly = ownVotesOnly(sessionUser, round),
       failedListCreation = RoundService.failedListCreation(round),
       inReview = round.inReview,

@@ -1,40 +1,43 @@
 @import controllers.{ContestFilesView, RoundReview, RoundReviewController}
 @import db.scalikejdbc.RoundImageJdbc
-@(r: RoundReview, view: ContestFilesView)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+@(r: RoundReview, view: ContestFilesView, contestLinks: Option[Html] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
-@* A round's review page's head (P3, RoundReviewController): its state, its files by how they were
-   added, its conflicts of interest, its jurors, the tabs of its files by status, and for its admins
-   Distribute, which opens the round's jurors form (RoundReviewController.jurors: the jurors, the file
-   distribution and the previous rounds' confirmation, D18, are chosen there); when previous rounds'
-   votes changed since the fill, the warning. A re-apply's diff (P3-5). Organizers see the same,
-   without Distribute (D20). A round being set up: step 2 of its setup, its step bar, "N of the
-   contest's M files match", and its next step (round/nextStep), "Distribute to jurors" its main
-   action once the matching has ended. A round whose files have been given out (open or stopped, also long
-   ago or never reviewed, RoundReview.distributed: the maintainer's decision of 2026-12-01): "its files (given
-   out)", a notice at the top with "Open the round's statistics", and of the edits only "Edit source and
-   filters…" (no "Edit round N"). *@
+@* A round's review page's head, "Matching files" (P3, RoundReviewController): the round's header and menu
+   (round/menu, design D step 3: the round as the page's one h1, its state, its Start or Stop landing back here,
+   from=review, and the tabs to its other pages, which this page links no other way), then its files by how they were
+   added, its conflicts of interest, its jurors, the tabs of its files by status, and for its admins the way on to the
+   round's jurors form (RoundReviewController.jurors: the jurors, the file distribution and the previous rounds'
+   confirmation, D18, are chosen there); when previous rounds' votes changed since the fill, the warning. A re-apply's
+   diff (P3-5). Organizers see the same, without the way on (D20). A round being set up: the header's numbered tabs
+   (Matching files its step 2), under them "Check the matching files, then go on to the jurors", "N of the contest's M
+   files match", and its next step (round/nextStep), "Next: jurors and voting" its main action once the matching has
+   ended. A round whose files have been given out (open or stopped, also long ago or never reviewed,
+   RoundReview.distributed: the maintainer's decision of 2026-12-01): a notice at the top that they were (its
+   statistics are the header's tab), and of the edits only "Edit source and filters…". The page's help follows the
+   line that says where the round is: the help line while it is set up, the notice once given out, else its state.
+   Links into the round's own pages carry this page as their way back and the Rounds page's filter without its Status
+   (controllers.RoundOrigin, `r.filter`). *@
 <div id="round-review">
-    @* a round being set up: step 2 of its setup (UI-path plan §4 step 1), its step bar and heading;
-       once its matching has ended, "N files match (the contest has M)", by N's plural form (N may
-       exceed M: "Add files" adds files from outside the contest's category) *@
-    @r.nextStep match {
-        case Some(step) => {
-            @round.setupSteps(controllers.RoundNextStep.CheckFiles, Some(step), mayAct = r.mayEdit)
-            <h2 class="h4" id="round-review-title">@Messages("round.review.title", views.RoundLabel.of(r.round))@snippets.helpLink("review")</h2>
-        }
-        case None if r.distributed => {
-            <h2 class="h4" id="round-review-title">@Messages("round.review.given.out.title", views.RoundLabel.of(r.round))@snippets.helpLink("review")</h2>
-            <div class="alert alert-success d-flex flex-wrap align-items-center gap-2" id="round-review-distributed">
-                <span id="round-review-state">@Messages("round.review.distributed")</span>
-                @if(r.mayViewStats) {
-                    <a class="btn btn-primary btn-sm" id="round-review-stats" href="@routes.RoundController.roundStat(r.round.getId)">@Messages("round.review.stats.open")</a>
-                }
-            </div>
+    @r.header match {
+        case Some(h) => {
+            @views.html.round.menu(h)
+            @* under the menu while the round is set up, what the tab is for (design D's plan §9, 4), with the page's help *@
+            @if(h.setup) {<p class="form-text mb-3" id="round-files-help">@Messages("round.files.help.setup")@snippets.helpLink("review")</p>}
         }
         case None => {
-            <h2 class="h4" id="round-review-title">@Messages("round.review.title", views.RoundLabel.of(r.round))@snippets.helpLink("review")</h2>
+            @* without the round's header (no viewer of this page lacks one: kept safe), the page's own heading *@
+            <h1 class="h4" id="round-review-title">@Messages(if (r.distributed) "round.review.given.out.title" else "round.review.title", views.RoundLabel.of(r.round))</h1>
         }
     }
+    @* given out: the notice first, its sentence without a link (the statistics are the header's tab) *@
+    @if(r.nextStep.isEmpty && r.distributed) {
+        <div class="alert alert-success d-flex flex-wrap align-items-center gap-2" id="round-review-distributed">
+            <span id="round-review-state">@Messages("round.review.distributed")@snippets.helpLink("review")</span>
+        </div>
+    }
+    @* the contest's Import and Authors buttons (contestFiles' `contestLinks`, those the viewer has; none: no line): a line of their own
+       under the menu and its help or the notice, above the page's tabs of files, never between them and the files *@
+    @for(links <- contestLinks) {<p class="mb-2" id="round-review-contest-links">@links</p>}
     @snippets.roundLinks(r.links)
     @* its deadline and directions for jurors, its coordinator note for those who see its organisation info (V119) *@
     @snippets.roundDetails(r.round, showNote = r.showNote)
@@ -44,7 +47,7 @@
             @* a distributed round's "Edit source and filters…" (R2b, R4), beside its source, for those who may change
                it (RoundSourcePreviewController.sourceEditState: a real admin or root who sees its other jurors' votes),
                or, while a change of its files is half applied, what to do (round/sourceEditNote) *@
-            @views.html.round.sourceEditNote(r.round.getId, r.round.number, r.sourceEdit, "round-review")
+            @views.html.round.sourceEditNote(r.round.getId, r.round.number, r.sourceEdit, "round-review", r.filter)
         </p>
         @* its list's files not eligible by why (V124) *@
         @if(r.sourceReasons.nonEmpty) {
@@ -64,13 +67,13 @@
                 case Some(a) if services.distribution.RoundMembershipHandler.stateOf(a).abandonedBy.isDefined => "round.review.source.change.abandoned"
                 case Some(_) => "round.review.source.change.cancelled"
             }, change.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
-            <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.source.change.view")</a>
+            <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>
         </p>
         @* a change previewed since the apply above, not applied: reached from here too (F24) *@
         @for(newer <- change.newer) {
             <p id="round-review-source-newer" data-preview="@newer.previewJobId">
                 @Messages("round.review.source.change.newer", newer.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
-                <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.source.change.view")</a>
+                <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>
             </p>
         }
     }
@@ -104,7 +107,7 @@
     @flash.get(controllers.RoundController.WarningFlash).map { msg => <div class="alert alert-warning" role="status" id="flash-warning">@msg</div> }
 
     @if(r.nextStep.exists(_.state != controllers.RoundNextStep.Matching)) {
-        <h3 class="h5" id="round-review-match" data-in="@r.count(RoundImageJdbc.Status.In)" data-files="@r.contestFiles">@Messages("round.review.match." + views.Plural.form(r.count(RoundImageJdbc.Status.In), messages.lang.language), r.count(RoundImageJdbc.Status.In), r.contestFiles)</h3>
+        <h2 class="h5" id="round-review-match" data-in="@r.count(RoundImageJdbc.Status.In)" data-files="@r.contestFiles">@Messages("round.review.match." + views.Plural.form(r.count(RoundImageJdbc.Status.In), messages.lang.language), r.count(RoundImageJdbc.Status.In), r.contestFiles)</h2>
     } else if(!r.distributed) {
     @* its state from its RoundStartBlock, as the Rounds page says it: its files being selected, being
        distributed (also a creation's fill that opens it when done), its creation failed, cancelled or
@@ -118,7 +121,7 @@
                 services.distribution.RoundStartBlock.ReapplyCancelled => Messages("round.review.ready", r.count(RoundImageJdbc.Status.In))
             case block => Messages(block.stateKey)
         }
-    }</p>
+    }@if(r.nextStep.isEmpty) {@snippets.helpLink("review")}</p>
     }
     @* the job's status with Retry / Cancel (and its poll) for those who may act on it; organizers
        (D20, read only) get the state above, and a failure as text. A distribute from the review goes on to
@@ -176,17 +179,17 @@
         <div class="alert alert-warning" role="alert" id="round-review-prev-changed">@Messages("round.review.prev.changed")</div>
     }
     @if(r.conflicts > 0) {
-        <p id="round-review-conflicts"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(r.round.getId).url + "#coi", controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.conflicts", r.conflicts)</a></p>
+        <p id="round-review-conflicts"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(r.round.getId).url + "#coi", controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.conflicts", r.conflicts)</a></p>
     }
 
     <p id="round-review-jurors">@Messages("jurors"): @if(r.roundJurors.isEmpty) {
         <span id="round-review-jurors-none">@Messages("round.review.jurors.none")</span>
     } else { @r.roundJurors.map(_.fullname).mkString(", ") }</p>
-    @* a round being set up: jurors can't see it yet, and its next step (#186); Distribute opens the
+    @* a round being set up: jurors can't see it yet, and its next step (#186); "Next: jurors and voting" opens the
        round's jurors form, where its admins choose the jurors and the file distribution
-       (RoundReviewController.jurors) *@
+       (RoundReviewController.jurors), keeping the Rounds page's filter *@
     @for(step <- r.nextStep) {
-        @round.nextStep(step, onReviewPage = true, mayAct = r.mayEdit)
+        @round.nextStep(step, onReviewPage = true, mayAct = r.mayEdit, filter = r.filter)
         @if(r.mayEdit && step.distributeAllowed) {
             <p class="form-text" id="round-review-distribute-help">@Messages("round.review.distribute.jurors.help")</p>
         }
@@ -201,12 +204,6 @@
     </ul>
     @* the Disqualified tab: why each was, and requalifying, are on the round's Disqualified files page (the maintainer, 2026-12-02) *@
     @if(view.reviewStatus.contains(RoundImageJdbc.Status.Dq) && r.count(RoundImageJdbc.Status.Dq) > 0) {
-        <p class="mb-2" id="round-review-dq-why"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(r.round.getId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("round.review.dq.why")</a></p>
+        <p class="mb-2" id="round-review-dq-why"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(r.round.getId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.dq.why")</a></p>
     }
-    @* the round form: while it is being set up or not yet given out; once given out, its source and filters are
-       changed by "Edit source and filters…" beside its source; the round form stays on the Rounds page. The links to
-       the round's own pages carry this page as their way back (controllers.RoundOrigin; the page takes no filter) *@
-    @* and the round's info (its settings read only, round info plan Q5), for every viewer of the page. One Edit round N
-       (round flow plan D2): the next-step box's while it shows one (a round being set up, its admins), else this *@
-    <p id="round-review-links"><a id="round-review-info" href="@routes.RoundInfoController.page(r.round.getId)">@Messages("round.info")</a>@if(r.mayEdit && !r.distributed && r.nextStep.isEmpty) { · <a id="round-review-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = r.round.id, contestId = r.round.contestId).url, controllers.RoundOrigin.Review, controllers.RoundsFilter.Default)">@Messages("edit.round.n", r.round.number)</a>}</p>
 </div>

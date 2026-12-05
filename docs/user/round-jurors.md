@@ -33,9 +33,10 @@ You reach the page from:
 - the rounds list: a round given out has a fourth button among its **Actions**, with two people on
   it, named **Jurors and voting of round N**; a round waiting for its jurors has **Next: jurors and
   voting** in its **Active** column
-- the round's statistics: **Jurors and voting**, beside **Round info** and **Edit round N**, once the
-  round is given out; while it waits for its jurors, **Next: jurors and voting** on the line of its
-  setup step
+- the round's other pages: **Jurors and voting** in the [round's menu](rounds.md#a-round-menu), on
+  the round form, **Matching files** and **Statistics**; while the round is being set up, the tab is
+  a link once the round's files are found and checked, and **Matching files** also has **Next:
+  jurors and voting**
 - the round form of a round given out: the lines "The directions for jurors, the coordinator note and
   the deadline are on Jurors and voting." and "The vote type, the highest rate, the file score, the
   worst mark and the criteria are on Jurors and voting."
@@ -66,8 +67,8 @@ The old addresses of the pages for adding a juror, reassigning a juror's files a
 per file open this page at the section, with the same choice.
 
 While a job of the round runs (a juror being added, a juror's files being reassigned, a change of its
-jurors per file or of its files), the page says so above the sections, for example "Paused while a
-juror is being added". The table's **Pause/Resume** column is then **Voting**, with each juror
+jurors per file or of its files), the page's header says so, for example **Paused while a juror is
+being added**, with what happens when the job ends. The table's **Pause/Resume** column is then **Voting**, with each juror
 **Active** or **Paused**, and a line above the table says why jurors can't be paused or resumed now.
 In place of **Add juror…** and **Change…** the page says why they can't be used now, until the job
 has finished; the same while another round's job reads this round's files.
@@ -94,10 +95,11 @@ the round now.
 ## Choosing the jurors
 
 On a round's **jurors form** you choose its jurors and give out its files: step 3 of the round's
-setup ("Round 4 – step 3 of 3: Jurors and voting"), the **Jurors and voting** page before the round
-is given out. It opens from **Next: jurors and voting** on the review page, the round's statistics
-or the rounds list, and from the step bar. While the round's files are being found it shows the
-progress, and the form when that is done.
+setup, the **Jurors and voting** page before the round is given out. Its header says **Setting up –
+step 3 of 3: choose jurors**, and the round's menu marks step 3, **Jurors and voting**. It opens
+from **Next: jurors and voting** on the review page or the rounds list, and from that tab of the
+round's menu. While the round's files are being found it shows the progress, and the form when
+that is done.
 
 The form shows the number of files that passed the round's filters and, for a contest with
 places, the number in each country (region). Then:
@@ -197,7 +199,7 @@ The vote type and the highest rate can't change, and the reason under the vote t
 - a change of the round's files or of its jurors per file is half applied: retry it first (its job
   on the rounds list)
 - the round is frozen: a job of another round reads it, or a job left it frozen (root can release it
-  on the rounds list)
+  on the rounds list or in the round's header)
 - you are also a juror of the round while it is open: you see only your own votes in it, so another
   admin, or root, changes its vote type and highest rate
 

@@ -257,7 +257,7 @@ class ReviewPlacesJurorsFormSpec extends PlaySpecification with PlayTestDb {
         val old = contentAsString(get(app, "admin@example.com", jurorsForm(r) + "?waited=3"))
         (page must contain("id=\"round-jurors-state\"")) and (page must contain("data-state=\"incomplete\"")) and
           (page must not(contain("id=\"round-jurors-filling\""))) and (page must not(contain("http-equiv=\"refresh\""))) and
-          (page must not(contain("id=\"round-jurors-form\""))) and (page must contain("id=\"round-jurors-rounds\"")) and
+          (page must not(contain("id=\"round-jurors-form\""))) and (page must contain("id=\"round-header-menu\"")) and
           (old must contain("data-state=\"incomplete\""))
       }
     }

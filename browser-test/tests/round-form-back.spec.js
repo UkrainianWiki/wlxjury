@@ -47,7 +47,7 @@ for (const [button, landing] of [['Save and find matching files', /^\/admin\/rou
       await page.waitForURL((url) => landing.test(url.pathname));
       // The matching job reloads the review page when it completes. Wait for that reload before
       // navigating back, so it cannot cancel Back's navigation in WebKit.
-      await expect(page.locator('#round-review-title')).toBeVisible();
+      await expect(page.locator('#round-header-name')).toBeVisible();
       await expect(page.locator('.job-status[data-reload-on-done]')).toHaveCount(0, { timeout: 60_000 });
 
       // Back: the saved round's Edit page with its line (in the page as served: the job status script
@@ -59,7 +59,9 @@ for (const [button, landing] of [['Save and find matching files', /^\/admin\/rou
       ]);
       expect(await edit.text()).toMatch(/id="flash-success"[^>]*>\s*Round \d+ is saved\. You can change its settings here\.\s*</);
       await expect(page).toHaveURL(isEdit);
-      await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
+      // the round's header (design D, step 3): the round as the h1, File rules the current tab
+      await expect(page.getByRole('heading', { level: 1, name: `Round “${name}”` })).toBeVisible();
+      await expect(page.locator('#round-header-menu [aria-current]')).toHaveText('File rules');
       await expect(page.getByLabel('Round name (optional)')).toHaveValue(name);
       await expect(page.locator('input[name="submitToken"]')).toHaveCount(0);
       await context.close();

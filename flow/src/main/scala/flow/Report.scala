@@ -70,7 +70,10 @@ object Report {
     model.menu.foreach { menu =>
       out ++= Seq("## The round menu", "",
         "The same links on each of these pages, to the others (in brackets, a link's words while the round is being set up):", "")
-      out ++= menu.items.map(i => s"- ${texts.of(i.label)}" + i.setupLabel.fold("")(l => s" (${texts.of(l)})"))
+      if (menu.on.nonEmpty)
+        out ++= Seq(s"Shown so far on: ${model.pages.filter(p => menu.on(p.id)).map(title).mkString(", ")}.", "")
+      out ++= menu.items.map(i => s"- ${texts.of(i.label)}" + i.setupLabel.fold("")(l => s" (${texts.of(l)})") +
+        i.viewers.fold("")(vs => s" → ${titleOf(i.to)}, for ${Viewer.all.filter(vs).map(_.id).mkString(", ")}"))
       // the model's row as written: on each menu page the button is there for these of the page's viewers and phases
       out ++= menu.buttons.map { b =>
         val shown = (b.shown.viewers.map(vs => Viewer.all.filter(vs).map(_.id).mkString(", ")) ++

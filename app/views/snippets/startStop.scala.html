@@ -1,4 +1,4 @@
-@(active: Boolean, id: Long, parentId: Long, submit: () => Call, withText: Boolean = true, what: String = "round", extraFields: Html = play.twirl.api.HtmlFormat.empty, whenJobEnds: Boolean = false, roundName: Option[String] = None)(implicit messages: Messages, req: RequestHeader)
+@(active: Boolean, id: Long, parentId: Long, submit: () => Call, withText: Boolean = true, what: String = "round", extraFields: Html = play.twirl.api.HtmlFormat.empty, whenJobEnds: Boolean = false, roundName: Option[String] = None, idPrefix: String = "", labelled: Boolean = false)(implicit messages: Messages, req: RequestHeader)
 @* starts or stops a round (`what` "round"), or resumes or pauses a juror in a round ("juror": a
    juror's state reads Pause/Resume, Q10 of the round editing review); its name says which
    (round.start, round.stop, juror.start "Resume…", juror.stop "Pause…"). Grey with or without the
@@ -8,21 +8,29 @@
    after the button. `whenJobEnds`: a round held by a job of its own (RoundJobHold, F11), whose start or stop
    applies when the job ends: its name says so (round.start.when.job.ends, round.stop.when.job.ends). `roundName`: the
    Rounds page's, where every row has one: the name names the round (views.RoundLabel, rounds.action.start, …, the
-   maintainer, 2026-12-02); the button is as compact as the row's Actions there (main.css, wlx-start-stop) *@
+   maintainer, 2026-12-02); the button is as compact as the row's Actions there (main.css, wlx-start-stop). `idPrefix`:
+   before the form's and its fields' ids, where another form of the page has them for the same number (the round
+   header's Start and Stop beside a juror's Pause/Resume on the statistics: "round-header-"); none elsewhere.
+   `labelled`: the button shows its name as words after the icon (the round's header, beside the state line, whose
+   heading names the round), which are then its accessible name, with no title or aria-label to repeat them *@
 @import helper._
 @action = @{ s"${if (active) "stop" else "start"}${if (whenJobEnds) ".when.job.ends" else ""}" }
 @label = @{ roundName.fold(Messages(s"$what.$action"))(name => Messages(s"rounds.action.$action", name)) }
 @icon = @{ if (!active) "bi-play-fill" else if (what == "juror") "bi-pause-fill" else "bi-stop-fill" }
-@form(submit(), Symbol("class") -> "d-inline", Symbol("id") -> s"set-active-form-$id", Symbol("role") -> "form") {
+@form(submit(), Symbol("class") -> "d-inline", Symbol("id") -> s"${idPrefix}set-active-form-$id", Symbol("role") -> "form") {
     @csrfField()
-    <input type="hidden" id="current-@id" name="currentId" value='@id' />
-    <input type="hidden" id="parent-@id" name="parentId" value='@parentId' />
-    <input type="hidden" id="setActive-@id" name="setActive" value='@{!active}' />
+    <input type="hidden" id="@{idPrefix}current-@id" name="currentId" value='@id' />
+    <input type="hidden" id="@{idPrefix}parent-@id" name="parentId" value='@parentId' />
+    <input type="hidden" id="@{idPrefix}setActive-@id" name="setActive" value='@{!active}' />
     @extraFields
+    @if(labelled) {
+    <button type="submit" class="btn btn-sm btn-outline-secondary wlx-start-stop wlx-start-stop-labelled"><i class="bi @icon" aria-hidden="true"></i> @label</button>
+    } else {
     <button type="submit" class="btn btn-sm btn-outline-secondary wlx-start-stop"
         title="@label" aria-label="@label">
         <i class="bi @icon" aria-hidden="true"></i>
     </button>
+    }
 }
 @* the Yes/No after the button, so that every row's button starts at one place whatever the
    word's width ("Так"/"Ні"), the words left-aligned after them (the Rounds table's Active column,

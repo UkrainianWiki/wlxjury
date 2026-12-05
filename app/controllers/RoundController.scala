@@ -189,7 +189,10 @@ class RoundController @Inject() (
     // which settings can change now, and why not: the one computation the Round info page reads too (RoundEditState)
     val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty, criteriaOff = !criteriaSwitch.enabled))(s =>
       RoundEditState.load(user, s, rounds, storedCriteria, criteriaEnabled = criteriaSwitch.enabled))
-    val job = round.id.flatMap(roundsService.distributionJob)
+    // the stored round's phase, read once: the header's, and its latest distribution job the form's (the same read as
+    // RoundService.distributionJob); a round whose stored row is gone, its job read alone
+    val reading = stored.map(RoundPhases.reading(_))
+    val job = reading.fold(round.id.flatMap(roundsService.distributionJob))(_.latestDistribution)
     val contest = ContestJuryJdbc.findById(contestId)
     // New forms keep their token in the URL. A refused edit also needs a GET URL for reload. Both keep the page that
     // opened the form and the Rounds page's filter (RoundOrigin)
@@ -223,7 +226,10 @@ class RoundController @Inject() (
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
         // their author among the active jurors lacks, which the top-up skips (the workflow review's Q6)
         waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
-        nextStep = stored.flatMap(s => RoundNextStep.of(s, job, RoundNextStep.inCount(s))),
+        // the round's header and menu (round/menu, design D step 3), File rules current: read for the user the action's
+        // builder passes (a series grant's derived role: RoundHeader.load), with the Rounds page's filter the form keeps;
+        // a new round's, its three steps
+        header = RoundController.formHeader(round, stored, user, back.filter, reading),
         resolveUrl = resolveUrl,
         // refused to wait for another round's job (Q7): that job's live progress at the top
         waitFor = RoundFormWait.of(form, contestId, waitKey),
@@ -1126,7 +1132,8 @@ class RoundController @Inject() (
 
   /** Starts or stops a round of a contest the user administers: back to the rounds list, or,
     * with `returnTo=conflicts` (the round's conflicts page's "Stop the round"), to that page
-    * with a message. `returnTo` is a fixed word, never a path. While a job of the round's own holds it, the start or
+    * with a message. `returnTo` is a fixed word, never a path. Otherwise, with an origin (`from`, [[RoundOrigin]]: the
+    * round header's form, round/menu), back to that page of the round, as filtered, done or refused. While a job of the round's own holds it, the start or
     * stop is saved for the job's end, with a message saying so ([[services.distribution.RoundJobHold]], F11).
     */
   def setRound(): EssentialAction = withAuth(rolePermission(User.ADMIN_ROLES, derived = true)) {
@@ -1143,8 +1150,14 @@ class RoundController @Inject() (
                 val back =
                   // keeping the page that opened it and the filter (RoundOrigin, the form's hidden fields)
                   if (toConflicts) Redirect(RoundOrigin.back(request).addTo(routes.RoundConflictsController.page(round.getId).url))
-                  // back to the list as it was filtered (the form's hidden fields)
-                  else Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url))
+                  else
+                    RoundOrigin.of(request) match {
+                      // the round header's Start or Stop (round/menu): back to the page it was pressed on, as filtered,
+                      // done or refused
+                      case Some(origin) => Redirect(RoundOrigin.url(origin, round, RoundOrigin.filterOf(request)))
+                      // back to the list as it was filtered (the form's hidden fields)
+                      case None => Redirect(RoundsFilter.fromForm(request).addTo(routes.RoundController.rounds(Some(round.contestId)).url))
+                    }
                 def blockedKey(r: Round, block: RoundStartBlock) =
                   RoundStartBlock.refusedKey(block, User.findRoundJurors(r.getId).nonEmpty,
                     RoundStartBlock.reviewFirst(roundsService.distributionJob(r.getId)))
@@ -1405,19 +1418,29 @@ class RoundController @Inject() (
               val lineage = ContestJuryJdbc.findById(round.contestId).map(services.RoundLineage.of(stat.rounds, _))
               val filter = lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
 
-              // being set up: its one-line state and a link to its current step (UI-path plan §0 row 7)
-              val setupStep =
-                if (!round.distributing) None
-                else RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round))
+              // the round's header and menu (round/menu, design D step 3) and the jurors' Pause/Resume, from one reading
+              // of the viewer, the phase and the facts, for the user the action's builder passes (a series grant's derived
+              // role: RoundHeader.of), as RoundHeader.load and RoundJurorsPage.availability read them
+              val viewer  = RoundViewers.of(sessionUser, round)
+              val reading = RoundPhases.reading(round)
+              // the facts only where the header can show a button (RoundHeader.factsNeeded: those who administer the
+              // round, once it is given out), which is also where Pause/Resume can be shown
+              val facts   = viewer.filter(RoundHeader.factsNeeded(_, reading.phase)).map(_ =>
+                RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution)(scalikejdbc.AutoSession))
+              val header  = viewer.flatMap(RoundHeader.of(round, _, reading, facts, flow.MenuTab.Statistics, filter))
+              // the jurors' Pause/Resume as flow.RoundActions has it for the viewer, as on "Jurors and voting"
+              // (docs/plans/2026-12-04-jurors-and-voting.md, part 2): Hidden for an organizer, and where the facts
+              // are not read (flow.RoundActions hides it outside a round given out); read only for a round with the
+              // jurors' table (not being set up or created)
+              val pause =
+                if (round.distributing) flow.Availability.Hidden
+                else (for (v <- viewer.filter(RoundJurorsPage.Viewers); f <- facts)
+                  yield flow.RoundActions.of(reading.phase, v, f).getOrElse(RoundJurorsPage.Pause, flow.Availability.Hidden))
+                  .getOrElse(flow.Availability.Hidden)
 
               Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.roundStat(user, round, stat, comments, filter, noActiveJuror,
-                  roundChanges, lineage, setupStep, Secured.administersRound(user, round),
-                  // the jurors' Pause/Resume as flow.RoundActions has it for the viewer, as on "Jurors and voting"
-                  // (docs/plans/2026-12-04-jurors-and-voting.md, part 2): Hidden for an organizer; read only for a
-                  // round with the jurors' table (not being set up or created)
-                  pause = if (round.distributing) flow.Availability.Hidden
-                    else RoundJurorsPage.availability(sessionUser, round, RoundJurorsPage.Pause),
+                  roundChanges, lineage, header, pause,
                   distributed = distributed.flatMap(RoundReviewController.distributedNotice(round, _)),
                   names = changeNames)))
             }
@@ -1507,6 +1530,24 @@ object RoundController {
     * info, the review page and Jurors and voting.
     */
   val WarningFlash = "warning"
+
+  /** The round form's header, picked by the round's id, never by whether its stored row was found: a new round (no
+    * id), its three steps ([[RoundHeader.forNewRound]]); an existing one, its header as stored ([[RoundHeader.load]],
+    * with the phase's reading the form made, `reading`), File rules current. None where the stored row is gone (a
+    * refused save shown again as the round is deleted) or the user gets no menu: the form's own h1 then, never a new
+    * round's header over an edit form.
+    */
+  def formHeader(round: Round, stored: Option[Round], user: User, filter: RoundsFilter,
+      reading: Option[RoundPhases.Reading]): Option[RoundHeader] =
+    round.id match {
+      case None => Some(RoundHeader.forNewRound(filter))
+      case Some(_) =>
+        for {
+          s      <- stored
+          header <- reading.fold(RoundHeader.load(s, user, flow.MenuTab.Rules, filter))(r =>
+                      RoundHeader.load(s, user, flow.MenuTab.Rules, filter, r)(scalikejdbc.AutoSession))
+        } yield header
+    }
 
   /** "Count new files" runs here, one at a time: a full read of the round's candidates. */
   private[controllers] lazy val countContext: ExecutionContext =
@@ -1985,7 +2026,8 @@ object RoundController {
   *                       and filters…" beside a distributed round's source, "Leave out conflicts of interest" held
   *                       while a change is half applied
   * @param waiting        its files waiting for a juror: "Also give out the N waiting files"
-  * @param nextStep       a round being set up: its next step (#186)
+  * @param header         the round's header and menu (round/menu; design D, step 3) with File rules current, or a new
+  *                       round's three steps; None for a viewer without a menu (none opens the form)
   * @param resolveUrl     a new round's form: its URL with its token, for the page's history entry
   * @param waitFor        a save refused to wait for another round's job: that job (Q7)
   * @param summaryHeading the error summary's heading, if not "Nothing was saved" (a saved edit's refused distribution)
@@ -1995,7 +2037,7 @@ object RoundController {
 final case class RoundFormState(
     edit: RoundEditState = RoundEditState.NewRound,
     waiting: Option[Long] = None,
-    nextStep: Option[RoundNextStep] = None,
+    header: Option[RoundHeader] = None,
     resolveUrl: Option[String] = None,
     waitFor: Option[RoundFormWait] = None,
     summaryHeading: Option[String] = None,

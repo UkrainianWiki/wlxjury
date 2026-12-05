@@ -24,7 +24,8 @@
 @reapply = @{ edit.reapply }
 @unratedRound = @{ edit.unratedRound }
 @waiting = @{ state.waiting }
-@nextStep = @{ state.nextStep }
+@* the round's header and menu (round/menu, design D step 3), File rules current; a new round's three steps *@
+@header = @{ state.header }
 @* being set up (RoundEditState.settingUp; docs/plans/2026-12-02-setup-wizard-steps.md D1): a new round, one held in review
    or one a re-apply takes. Its form is step 1, "Which files": the name, the track, the source, the filters, the upload
    dates, the conflicts and extra files, all that decides its files. Not on it: the texts for the jurors (directions,
@@ -51,7 +52,8 @@
    once it is started, running or with a vote, as its save refuses any change (RoundCriterion.update), and
    any round's while criteria are turned off (services.CriteriaSwitch), whose save ignores posted ones
    (RoundEditState.lockedCriteria; RoundEditState.criteria says why);
-   `nextStep`: a round being set up, its next step (#186): its step bar;
+   `header`: the round's header (controllers.RoundHeader): its name as the page's h1, its state (a round being set up:
+   its step), its Start or Stop landing back here (from=form), and its tabs, the steps while it is set up;
    `edit.rates`: the rating type of a round being set up can change (#184), its select as a new
    round's; else locked, with its reason;
    `resolveUrl`: the new-round form's URL with its token, which round-form-token.js puts in the
@@ -116,23 +118,40 @@
     })("trackLabel")
 }
 
-@mainAdmin(if (newRound) "add.round" else "edit.round", user, user.getId, contestId = contestId, head = formScripts) {
+@* the page's title: a round's tab and the round for the browser ("File rules: round 3"), File rules for the navbar
+   (RoundHeader.title); a new round's Add round *@
+@mainAdmin(if (newRound) views.PageTitle("add.round") else header.fold(views.PageTitle("edit.round"))(_.title), user, user.getId,
+    contestId = contestId, head = formScripts) {
     <script type="application/json" id="round-form-texts">{"multiSelect": @views.JsTexts.multiSelect, "distribution": @views.JsTexts(
         "all" -> Messages("each.file.to.all.jurors"),
         "some" -> Messages("each.file.to.i.juror.s", "$X"))}</script>
+    @* the round's header and menu (round/menu, design D step 3), across the page as on the round's other tabs: the
+       round, or "Add round", as the page's one h1, its state, Start or Stop landing back on the form (from=form), and
+       its tabs, File rules current (while the round is set up, the first of the numbered steps; a new round's three
+       steps, none a link). Without one (no viewer of this page lacks it: kept safe), the form's own heading *@
+    @header match {
+        case Some(h) => {@views.html.round.menu(h)}
+        case None => {
+            @if(newRound) {
+                <h1 class="h3">@Messages("add.round")</h1>
+            } else {
+                <h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse(""))</h1>
+            }
+        }
+    }
+    @* under the menu, what the tab is for (design D's plan §9, 4), with the page's help: a new round's "Creating a
+       round", an existing one's "Changing a round" (round flow plan D2) *@
+    <p class="form-text mb-3" id="round-rules-help">@Messages("round.rules.help")@if(newRound) {@snippets.helpLink("create-round")} else {@snippets.helpLink("edit-round")}</p>
     <div class="row justify-content-center">
         <div class="col-md-8">
 
+            @* back at step 1 of a round being set up with its filters editable, what saving does: its files found again,
+               step 2 again (the setup steps plan D3) *@
+            @if(reapply && header.exists(_.setup)) {
+                <p class="form-text mb-3" id="round-setup-again">@Messages("round.setup.step.1.again")</p>
+            }
 
-            @if(newRound) {
-                <h1 class="h3">@Messages("add.round")@snippets.helpLink("create-round")</h1>
-            } else {
-                @* an existing round's help: "Changing a round" (round flow plan D2) *@
-                <h1 class="h3">@Messages("edit.round.n", editRoundForm("number").value.getOrElse(""))@snippets.helpLink("edit-round")</h1>
-                @* its info page, the settings read only (round info plan Q5) *@
-                @for(rid <- editRoundForm("id").value.flatMap(_.toLongOption)) {
-                    <p class="mb-2"><a id="round-form-info" href="@roundsFilter.addTo(routes.RoundInfoController.page(rid).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a></p>
-                }
+            @if(!newRound) {
                 @* the rounds it was created from and those created from it (RoundLineage.links), from the
                    contest's rounds the page already has *@
                 @for(rid <- editRoundForm("id").value.flatMap(_.toLongOption); round <- rounds.find(_.id.contains(rid))) {
@@ -142,8 +161,8 @@
                    (RoundSourcePreviewController.sourceEditState: a real admin or root who sees the round's other
                    jurors' votes), "Edit source and filters…": its preview and apply (R2b, R4), or, while a change of
                    its files is half applied, what to do (round/sourceEditNote). Outside the form, a
-                   link of the tool in the same tab: the form's unsaved changes are kept by its draft
-                   (round-form-draft.js, which also asks before leaving) *@
+                   link of the tool in the same tab: with unsaved changes the form asks before it is left
+                   (round-form-draft.js), as for the header's tabs and buttons *@
                 @for((sourceRoundId, source) <- state.source) {
                     @* a row as the form's fields below: the label in their label column, the source and its button
                        in their input column, aligned with the inputs (the maintainer, 2026-12-03) *@
@@ -161,26 +180,16 @@
                 }
             }
 
-            @* a round's setup in numbered steps (UI-path plan §4 step 1): a new round's form is step 1;
-               a round being set up shows its step bar here too, step 1 the page's, the steps it has passed ticked
-               (the bar says which step the round is at: no other line does, setup steps plan D3). Back at step 1
-               with its filters editable, what saving does: its files found again, step 2 again *@
-            @if(newRound) {
-                @round.setupSteps(controllers.RoundNextStep.WhichFiles, None, mayAct = true, filter = roundsFilter)
-            } else {
-                @for(step <- nextStep) {
-                    @round.setupSteps(controllers.RoundNextStep.WhichFiles, Some(step), mayAct = true, filter = roundsFilter)
-                    @if(reapply) {
-                        <p class="form-text mb-3" id="round-setup-again">@Messages("round.setup.step.1.again")</p>
-                    }
-                }
-            }
-
             @flash.get("success").map { msg =>
-                <div class="alert alert-info" id="flash-success">@msg</div>
+                <div class="alert alert-info" role="status" id="flash-success">@msg</div>
             }
             @flash.get("error").map { err =>
-                <div class="alert alert-danger">@err</div>
+                <div class="alert alert-danger" role="alert" id="flash-error">@err</div>
+            }
+            @* a Start pressed in the header that is done with a warning (no active juror; a queued reassign that will be
+               refused: RoundController.setRound), as the round's other pages show it *@
+            @flash.get(controllers.RoundController.WarningFlash).map { text =>
+                <div class="alert alert-warning" role="status" id="flash-warning">@text</div>
             }
 
             @* refused to wait for another round's job (Q7): its live progress, outside the form *@
@@ -516,11 +525,6 @@
                     @for(url <- resetUrl) {
                         <button type="button" class="btn btn-outline-secondary form-action-wide" id="round-form-reset" hidden
                                 data-reset-url="@url" data-reset-confirm="@Messages("round.form.draft.reset.confirm")">@Messages("round.form.draft.reset")</button>
-                    }
-                    @* its review page, in the same tab (round flow plan D2); one link to it: a round being set up has it
-                       in its step bar instead *@
-                    @for(rid <- editRoundForm("id").value.flatMap(v => scala.util.Try(v.toLong).toOption) if !newRound && nextStep.isEmpty) {
-                        <a id="round-review-link" class="btn btn-outline-secondary" href="@routes.RoundReviewController.review(rid)">@Messages("round.review")</a>
                     }
                 </div>
             </div>

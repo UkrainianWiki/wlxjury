@@ -61,6 +61,8 @@ object HelpLinks {
     "create-round"         -> HelpTopic("round-create.md", "a-create-round"),
     "edit-round"           -> HelpTopic("round-create.md", "a-edit-round"),
     "setup-steps"          -> HelpTopic("round-create.md", "a-setup-steps"),
+    // the round's header and menu (design D, step 3): one section for admins and organizers (its note o-round-menu)
+    "round-menu"           -> HelpTopic("rounds.md", "a-round-menu"),
     "round-jurors"         -> field("round-jurors.md", "a-round-jurors", "jurors"),
     "choose-files"         -> HelpTopic("round-files.md", "a-choose-files"),
     "commons-category"     -> HelpTopic("round-files.md", "a-commons-category"),

@@ -31,12 +31,15 @@ class RoundOriginUnitSpec extends Specification {
         (RoundOrigin.parse(None) must beNone)
     }
 
-    "go to each origin's page of the round, with the filter where the page takes one (not the review page)" in {
+    "go to each origin's page of the round, with the filter, the review page's without its Status (its own tabs)" in {
       def to(o: RoundOrigin) = RoundOrigin.url(o, round, filter)
       (to(RoundOrigin.Rounds) === "/admin/rounds?contestId=3&status=active") and
         (to(RoundOrigin.Stat) === "/roundstat/7?status=active") and
         (to(RoundOrigin.Info) === "/admin/rounds/7/info?status=active") and
         (to(RoundOrigin.Review) === "/admin/rounds/7/review") and
+        // the type, the track and the order kept, as the header's Matching files tab keeps them (design D, step 3)
+        (RoundOrigin.url(RoundOrigin.Review, round, filter.withKind(RoundsFilter.Kind.Rated).withOrder(RoundsFilter.Order.Newest)
+          .withTrack(Some("main"))) === "/admin/rounds/7/review?type=rated&track=main&order=newest") and
         (to(RoundOrigin.Form) === "/admin/rounds/edit?id=7&contestId=3&status=active") and
         (to(RoundOrigin.Jurors) === "/admin/rounds/7/jurors?status=active") and
         (RoundOrigin.Back(Some(RoundOrigin.Jurors), filter).key(RoundOrigin.Stat) === "round.back.jurors") and
@@ -169,14 +172,14 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "link the round's own pages in the same tab: Change… to Jurors and voting with the filter, Conflicts back to the form; one link to the review page [D2]" in {
+    "link the round's own pages in the same tab: Change… to Jurors and voting with the filter, Conflicts back to the form; one link to the review page, the header's tab [D2]" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
         val doc = page(app, f.admin, form(f, "&type=rated"))
         val quorum = Option(doc.getElementById("round-quorum-form-link"))
-        (doc.select(s"a[href^='/admin/rounds/$r/review']").size === 1) and
-          (doc.select("#round-review-link[target]").size === 0) and
+        (doc.select(s"a[href^='/admin/rounds/$r/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (doc.select("#round-header-tab-files[target]").size === 0) and
           (doc.select("#round-next-settings").size === 0) and
           (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/jurors?type=rated#round-jurors-per-file" && !a.hasAttr("target")) must beTrue) and
           // the button about conflicts of interest opens their section of the Disqualified files page
@@ -184,15 +187,18 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be named Edit round N, a new round's Add round, and link the review page as Round files [D4]" in {
+    "be named as its tab, File rules, and its round, a new round's Add round, and link the review page as Matching files [design D, step 3]" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, form(f))
         val added = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.a.getId}")
-        (doc.select("h1").first.ownText === "Edit round 2") and
-          (doc.getElementById("round-review-link").text === "Round files") and
-          (added.select("h1").first.ownText === "Add round") and
-          (added.title must startWith("Add round"))
+        val label = views.RoundLabel.of(f.stars)(app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en"))))
+        (doc.select("h1").asScala.map(_.text).toSeq === Seq(s"Round $label")) and
+          (doc.title === s"File rules: round $label") and
+          (doc.select("#round-header-menu [aria-current]").text === "File rules") and
+          (doc.getElementById("round-header-tab-files").text === "Matching files") and
+          (added.select("h1").asScala.map(_.text).toSeq === Seq("Add round")) and
+          (added.title === "Add round")
       }
     }
   }
@@ -225,14 +231,43 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
+  "the review page, Matching files [design D, step 3]" should {
+
+    "link the form by the header's File rules tab as from the review page, keeping the filter but its Status (the page's own tabs), and be where the form comes back to" in {
+      testDbApp { app =>
+        val f = fixture()
+        val r = f.stars.getId
+        val doc = page(app, f.admin, s"/admin/rounds/$r/review?type=rated&order=newest")
+        val tab = doc.getElementById("round-header-tab-rules").attr("href")
+        val opened = page(app, f.admin, tab)
+        // the page's own `status` (its tab of files) is no Rounds page's Status
+        val deleted = page(app, f.admin, s"/admin/rounds/$r/review?status=deleted&type=rated")
+        (tab === form(f, "&from=review&type=rated&order=newest")) and
+          (opened.getElementById("round-form-cancel").attr("href") === s"/admin/rounds/$r/review?type=rated&order=newest") and
+          (doc.getElementById("round-header-tab-stat").attr("href") === s"/roundstat/$r?type=rated&order=newest") and
+          (doc.select("#round-header-menu [aria-current=page]").asScala.map(e => e.id -> e.tagName).toSeq ===
+            Seq("round-header-tab-files" -> "span")) and
+          (deleted.getElementById("round-header-tab-stat").attr("href") === s"/roundstat/$r?type=rated") and
+          (deleted.getElementById("round-header-tab-rules").attr("href") === form(f, "&from=review&type=rated"))
+      }
+    }
+  }
+
   "the statistics [D1]" should {
 
-    "link the form and conflicts as from the statistics" in {
+    "link the form and conflicts as from the statistics: the form by the header's File rules tab, whose Save and Cancel come back" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
         val doc = page(app, f.admin, s"/roundstat/$r?order=newest")
-        (doc.getElementById("round-stat-edit").attr("href") === form(f, "&from=stat&order=newest")) and
+        // the tab carries the page it is on, as the "Edit round N" it replaced did (design D, step 3)
+        val tab = doc.getElementById("round-header-tab-rules").attr("href")
+        val opened = page(app, f.admin, tab)
+        val saved = save(app, f, opened.selectFirst("form#round-form").attr("action").stripPrefix("/admin/rounds/save"))
+        (doc.getElementById("round-stat-edit") must beNull) and
+          (tab === form(f, "&from=stat&order=newest")) and
+          (opened.getElementById("round-form-cancel").attr("href") === s"/roundstat/$r?order=newest") and
+          (redirectLocation(saved) must beSome(s"/roundstat/$r?order=newest")) and
           (doc.select("#round-conflicts-link a").attr("href") === s"/admin/rounds/$r/conflicts?from=stat&order=newest")
       }
     }

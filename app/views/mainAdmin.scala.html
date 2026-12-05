@@ -1,7 +1,7 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
 @(
-        title: String,
+        title: views.PageTitle,
         user: User = null,
         asUserId: Long = 0,
         selectedRound: Option[Round] = None,
@@ -14,11 +14,12 @@
         filters: Html = Html(""),
         orders: Html = Html(""),
         stickyBar: Boolean = false)(content: Html)(implicit messages: Messages, request: RequestHeader)
-@* `title`: a message key, as main's; `head`: the page's own scripts and styles; `roundFilter`: the
+@* `title`: as main's (views.PageTitle: the page's name key, and the browser's title where it says more: a round's
+   page with its header, "File rules: round 3", RoundHeader.title); `head`: the page's own scripts and styles; `roundFilter`: the
    Rounds page's Status, Type and Order menus (navbar.scala.html); `filters`, `orders`: a page's own
    menus in the navbar's filter and order groups (the contests page's); `stickyBar`: the
    navbar stays at the window's top from 576 px wide, as main's (topbar.js), on the lists *@
-@layout(Messages(title), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
+@layout(title.browser.getOrElse(Messages(title.name)), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
         @* the top bar's menus kept inside a phone's window (menu-fit.js) *@
         <script src="@routes.Assets.versioned("javascripts/menu-fit.js")"></script>
         @if(stickyBar) {
@@ -26,7 +27,7 @@
         }
         @head
 } {
-        @navbar(title, user, asUserId, selectedRound, rounds, pager = pager, contestId = contestId, pagesInline = !gallery, roundFilter = roundFilter,
+        @navbar(title.name, user, asUserId, selectedRound, rounds, pager = pager, contestId = contestId, pagesInline = !gallery, roundFilter = roundFilter,
             filters = filters, orders = orders)
         @accountNoticeBar(user)
 

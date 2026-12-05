@@ -19,8 +19,8 @@ the other rounds, pages and contests.
 The row of round names above the statistics table switches round. An icon before each name shows
 its type: a tick and a cross for **Yes/No**, a star for **Rated**, and none for a comments-only
 round. The icon is in colour for a started round and in grey for a stopped one, whose name is grey
-too. Point at the icon for its type and state. Admins also have **Edit round N** under the row of
-rounds, which opens the round's form.
+too. Point at the icon for its type and state. Under the row of rounds are the round's header and
+its menu (see [A round's statistics table](#o-statistics)).
 
 With many rounds, the **Status** (**All**, **Active**, **Not active**), **Type** (**All**,
 **Yes/No**, **Rated**) and **Order** (**Oldest first**, **Newest first**, **Active first**) menus in
@@ -87,17 +87,24 @@ The contest menu at the top of the page switches contest, if you are in more tha
 <a id="o-statistics"></a>
 ## A round's statistics table
 
-**Round info**, at the top, opens the round's [info page](rounds.md#o-round-info): all its
-settings, read only. Admins also have **Edit round N** there, which opens the round form. On the
-same row:
+At the top, the round's header names the round and says its state, for example **Active**,
+**Inactive** or **Setting up – step 2 of 3: check the files**. Under it, the round's menu opens the
+round's other pages (see [A round's header and menu](rounds.md#o-round-menu)):
 
-- for admins, once the round is given out to its jurors, **Jurors and voting**, the page of the
-  round's jury: its jurors, the jurors per file, the rating, and the directions, coordinator note
-  and deadline (see [The Jurors and voting page](round-jurors.md#a-jurors-and-voting)). The jury
-  changes there: adding a juror, reassigning a juror's unrated files and changing the jurors per
-  file;
-- once the round is distributed, **Jurors per file: N** (or **Jurors per file: all**), as text
-  (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)).
+- **File rules**: the round's [info page](rounds.md#o-round-info), all its settings read only; for
+  admins, the round form
+- **Matching files**: the round's files, as they go to the jurors
+- **Jurors and voting** (admins only): the page of the round's jury, with its jurors, the jurors
+  per file, the rating, and the directions, coordinator note and deadline (see [The Jurors and voting
+  page](round-jurors.md#a-jurors-and-voting)). The jury changes there: adding a juror, reassigning
+  a juror's unrated files and changing the jurors per file
+- **Statistics**: this page, marked
+
+Admins also have the round's Start or Stop in the header, once the round is given out to its
+jurors.
+
+Under the menu, once the round is distributed, **Jurors per file: N** (or **Jurors per file:
+all**), as text (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)).
 
 Above the table, the round's own information, when it has any:
 
@@ -123,7 +130,7 @@ Above the table, the round's own information, when it has any:
 The icons next to the counts open the juror's gallery or file list, or only their selected,
 unrated or rejected files.
 
-<img src="images/organizer-round-statistics.png" alt="The statistics page: the Status, Type and Order menus in the top bar, the row of rounds with their type icons, Round info, Jurors per file, and the first three jurors' rows with their counts and icons" width="1280">
+<img src="images/organizer-round-statistics.png" alt="The statistics page: the Status, Type and Order menus in the top bar, the row of rounds with their type icons, the round's header and its menu of three tabs with Statistics marked, Jurors per file, and the first three jurors' rows with their counts and icons" width="1280">
 
 The **Voting** column shows **Active**, or **Paused** when the admins have paused the juror's
 voting in this round: the round is then hidden from that juror, and their votes are kept.
@@ -145,9 +152,9 @@ columns of the totals can add up to more than the files.
 
 A round not yet distributed to its jurors (being set up, or waiting in
 [review](round-review.md#a-review)) has no votes. Instead of the table, a line says so, for example
-**Not distributed to its jurors yet, so it has no votes.**, with the link **Round files** to its
-review page (unless its setup step below links that page already). Its galleries and file lists
-aren't linked until then; an old link to one of them opens **Round files**.
+**Not distributed to its jurors yet, so it has no votes.** Its files are on **Matching files**, in
+the round's menu. Its galleries and file lists aren't linked until then; an old link to one of them
+opens **Matching files**.
 
 The review page shows the round's files as they will go to the jurors, by status (in the round,
 deleted on Commons, disqualified). It is read only to organizers; an admin distributes the files.
@@ -165,12 +172,6 @@ Under the table:
   number of comments written in this round on its files. When the round's files also have
   comments from other rounds of the contest, **all rounds M** follows with all of them, and
   opens the report with **All rounds of the contest**;
-- for a round still being set up, its step, for example **Setting up – step 2 of 3: check the
-  files**, with a link to that step: **Check the files** (its [review
-  page](round-review.md#a-review)), or for admins **Next: jurors and voting** once its files are found
-  (**Edit round N** after a re-apply of its filters failed or was cancelled). While a reviewed
-  round's files are being given out to its jurors, the link is **Round files**, on the line that
-  says it has no votes yet;
 - the link **Disqualified files and conflicts of interest**, see [The Disqualified files
   page](conflicts.md#o-conflicts-page), with the number of the round's disqualified files and of
   its files that are conflicts of interest now, for example "2 disqualified · 3 conflicts". With

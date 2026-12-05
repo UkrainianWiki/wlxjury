@@ -200,7 +200,9 @@ object RoundActions {
   }
 
   /** RoundStartBlock.of and refusedKey for a round not given out; RoundService.startOrStop, which saves a start
-    * or a stop of a held round for its job's end, and refuses in a retired contest.
+    * or a stop of a held round for its job's end, and refuses a start in a retired contest (Round.setActiveOutcome:
+    * a stop is always done). The button is a Stop for a round open, or held to open again when its job ends; a Start
+    * for any other: stopped, held to stay stopped, or frozen (inactive while frozen, Round.freeze).
     */
   private val startStop: Rule = acting { (phase, facts) =>
     def creation(key: String) =
@@ -214,7 +216,8 @@ object RoundActions {
       case CreationFailed     => Refused("round.start.refused.failed")
       case CreationCancelled  => creation("round.start.refused.cancelled")
       case CreationIncomplete => creation("round.start.refused.incomplete")
-      case Open | Stopped | HeldOpen | HeldStopped | FrozenForOther | LeftFrozen =>
+      case Open | HeldOpen => Offered
+      case Stopped | HeldStopped | FrozenForOther | LeftFrozen =>
         if (facts.contestRetired) Refused("round.start.refused.retired") else Offered
     }
   }

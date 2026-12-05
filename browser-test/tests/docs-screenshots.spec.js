@@ -424,7 +424,7 @@ test.describe('the guides\' screenshots', () => {
       cropTop: 1, // the Total row's border, not the last juror's row above it
     });
     // F1: the directions, coordinator note and deadline at the top of the statistics
-    // (a small margin above: the Round info button is just above the block)
+    // (a small margin above: the round's header is just above the block)
     await shot(contextAs, 'organizer', `/roundstat/${fixture.docsCriteria.roundId}`, 'organizer-round-details',
       { crop: '#round-details', cropTop: 4 });
     // F8: the round tabs grouped by track (statistics.md #o-start; tracks.md)
@@ -698,8 +698,14 @@ test.describe('the guides\' screenshots', () => {
     const docs = docsStates(fixture);
     const newForm = `/admin/rounds/edit?contestId=${contest}`;
     const editForm = (id) => `/admin/rounds/edit?id=${id}&contestId=${contest}`;
-    // round-create.md: the step bar of a new round (step 1, its files' settings only)
-    await shot(contextAs, 'admin', newForm, 'admin-round-steps', { crop: '#round-setup-steps' });
+    // round-create.md: the new-round form's header (design D, step 3): Add round and the menu's three steps, File rules
+    // current, none a link (step 1, its files' settings only)
+    await shot(contextAs, 'admin', newForm, 'admin-round-steps', {
+      crop: '#round-header',
+      prepare: async (page) => {
+        await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(3);
+      },
+    });
     // an existing distributed round (round-create.md #a-edit-round): its source line with Edit source and filters…,
     // and the same button at the top of its Filters
     await shot(contextAs, 'admin', editForm(fixture.roundBinaryId), 'admin-round-edit-locked', {
@@ -794,10 +800,35 @@ test.describe('the guides\' screenshots', () => {
       { crop: ['h1', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/review`, 'admin-review-head', {
-      // a round being set up: its heading down to its next step's box (Distribute to jurors)
-      crop: ['#round-review-title', '#round-next-step'],
+      // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting)
+      crop: ['#round-header', '#round-next-step'],
       prepare: async (page) => {
         await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
+      },
+    });
+    // rounds.md #a-round-menu: the header and menu of F2's round being set up, on Matching files: step 3 of 3, File
+    // rules ticked, Matching files marked, Jurors and voting a link, Statistics without a number
+    await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/review`, 'admin-round-menu-setup', {
+      crop: '#round-header',
+      prepare: async (page) => {
+        await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
+        await expect(page.locator('#round-header-state')).toHaveText('Setting up – step 3 of 3: choose jurors');
+      },
+    });
+    // rounds.md #a-round-menu: the header and menu of an open round for an admin, on its statistics: Active, the stop
+    // button, the four tabs with Statistics marked
+    await shot(contextAs, 'admin', `/roundstat/${fixture.roundBinaryId}`, 'admin-round-menu-open', {
+      crop: '#round-header',
+      prepare: async (page) => {
+        // open: no docs state stops it or holds it with a job (F4 rewrites its files' added_how only; the source
+        // previews of F5 come later and hold nothing), but a job of a test run before on the same server could hold it
+        // a while: the page is read again until it says Active
+        await expect(async () => {
+          await page.reload();
+          await expect(page.locator('#round-header-state')).toHaveText('Active', { timeout: 1_000 });
+        }).toPass({ timeout: 60_000, intervals: [1_000, 2_000] });
+        await expect(page.locator('#round-header-start-stop button')).toBeVisible();
+        await expect(page.locator('#round-header-menu [id^="round-header-tab-"]')).toHaveCount(4);
       },
     });
     // round-jurors.md: step 3, the jurors form of F2's round, from its file count to the rating with Rating chosen

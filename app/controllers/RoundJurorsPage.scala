@@ -349,11 +349,22 @@ object RoundJurorsPage {
     val phase = RoundPhases.read(round)
     for {
       viewer <- viewerOf(sessionUser, round) if Phases(phase)
-    } yield {
+      page   <- loadAs(sessionUser, round, roundsService, rebalance, criteriaEnabled, choice, notice, viewer, phase,
+                  RoundActionFacts.read(sessionUser, round))
+    } yield page
+  }
+
+  /** [[load]], with the viewer, the phase and the facts as the page read them already (for its header too,
+    * [[RoundHeader.of]]): read no second time. None outside [[Phases]] or for a viewer the page is not for.
+    */
+  def loadAs(sessionUser: User, round: Round, roundsService: RoundService, rebalance: RoundRebalanceService,
+      criteriaEnabled: Boolean, choice: Option[Choice], notice: Option[Notice], viewer: Viewer, phase: Phase,
+      facts: => flow.RoundFacts)(implicit messages: Messages): Option[RoundJurorsPage] =
+    Option.when(Viewers(viewer) && Phases(phase)) {
       val rounds   = Round.findByContest(round.contestId)
       val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
       val edit     = RoundEditState.load(sessionUser, round, rounds, Some(criteria.map(_.id)), criteriaEnabled)
-      val actions  = RoundActions.of(phase, viewer, RoundActionFacts.read(sessionUser, round))
+      val actions  = RoundActions.of(phase, viewer, facts)
       def offered(action: String) = actions.get(action).contains(Availability.Offered)
       def refused(action: String) = actions.get(action).exists(_.isInstanceOf[Availability.Refused])
       val add = choice.collect { case Choice.Add(juror, donors) if offered(AddJuror) => rebalance.preview(round, juror, donors) }
@@ -386,5 +397,4 @@ object RoundJurorsPage {
         criteriaCatalogue = if (round.isRated) db.scalikejdbc.CriterionJdbc.all() else Nil
       )
     }
-  }
 }

@@ -12,6 +12,7 @@ import services.AccountTokenService
 import services.series.{ContestSeries, SeriesAdmins}
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** Series admins' authorization (contest series plan §3.3, §6; CY-2). The series page, the grant
   * page and the grant: root and the series' admins only (signed out: the login page; a contest's
@@ -162,7 +163,7 @@ class SeriesAdminAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show the round statistics' Edit round button and open the round form as Admin, neither as Organizer [2026-12-01]" in {
+    "show the round statistics' File rules tab to the round form and open it as Admin, to Round info as Organizer [2026-12-01]" in {
       testDbApp { implicit app =>
         val f = fixture()
         val now = roundDao.create(Round(None, 1, Some("Now"), contestId = f.cNow.getId))
@@ -171,17 +172,25 @@ class SeriesAdminAuthorizationSpec extends PlaySpecification with PlayTestDb {
           val result = send(GET, s"/roundstat/${r.getId}", Some(f.sa), Some(c.getId))
           (status(result), Jsoup.parse(contentAsString(result)))
         }
-        def form(r: Round, c: ContestJury) =
-          status(send(GET, s"/admin/rounds/edit?id=${r.getId}&contestId=${c.getId}", Some(f.sa), Some(c.getId)))
+        def formResult(r: Round, c: ContestJury) =
+          send(GET, s"/admin/rounds/edit?id=${r.getId}&contestId=${c.getId}", Some(f.sa), Some(c.getId))
+        def form(r: Round, c: ContestJury) = status(formResult(r, c))
+        def rules(page: org.jsoup.nodes.Document) = Option(page.selectFirst("a#round-header-tab-rules")).map(_.attr("href"))
         val (nowStatus, nowPage) = stat(now, f.cNow)
         val (oldStatus, oldPage) = stat(old, f.cOld)
-        // from the start year on: derived Admin, the button to the form, which opens
+        // from the start year on: derived Admin, the header's File rules tab leads to the form, which opens (the page's
+        // own Edit round button went with design D, step 3); the header is read for the builder's user, so the series
+        // admin gets it
         (nowStatus === OK) and
-          (Option(nowPage.selectFirst("a#round-stat-edit")).map(_.attr("href")) must
-            beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}&from=stat")) and
+          (rules(nowPage) must beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}&from=stat")) and
+          (nowPage.select("#round-stat-edit").size === 0) and
           (form(now, f.cNow) === OK) and
-          // below it: derived Organizer, the statistics read only, no button, the form refused
-          (oldStatus === OK) and (oldPage.select("#round-stat-edit").size === 0) and
+          // the form has the round's header too, read for the builder's user: File rules current (design D, step 3)
+          (Jsoup.parse(contentAsString(formResult(now, f.cNow))).select("#round-header-menu [aria-current]").asScala
+            .map(_.id).toSeq === Seq("round-header-tab-rules")) and
+          // below it: derived Organizer, the statistics read only, File rules is Round info, the form refused
+          (oldStatus === OK) and (rules(oldPage) must beSome(s"/admin/rounds/${old.getId}/info")) and
+          (oldPage.select("#round-stat-edit").size === 0) and
           (form(old, f.cOld) === FORBIDDEN)
       }
     }

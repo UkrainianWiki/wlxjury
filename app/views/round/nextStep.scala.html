@@ -1,15 +1,12 @@
 @(step: controllers.RoundNextStep, onReviewPage: Boolean, mayAct: Boolean,
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default)(implicit messages: Messages)
 @* A round being set up (#186, controllers.RoundNextStep): jurors can't see it yet, and what to do
-   next, on its Edit page and its review page. For its admins (`mayAct`) the three actions: "Edit
-   round N" (the form, from the review page, which re-applies the filters while
-   in review), "Check the files" (the review page's list), "Next: jurors and voting" (the jurors form,
+   next, on its review page. For its admins (`mayAct`) "Next: jurors and voting" (the jurors form,
    where they are chosen and the round distributed by its own "Distribute to jurors"): the main action once the
-   matching has finished, else the same words disabled with its reason. Organizers see the line only. On Edit round, the round's
-   current setup step first ("Setting up – step 2 of 3: check files"), under the step bar, and of the actions
-   "Next: jurors and voting" only (round flow plan D2: no link from the form to itself, and one link to the review page,
-   the step bar's). The form's link carries the review page as its way back (controllers.RoundOrigin); the jurors
-   form's, the Rounds page's filter (`filter`, the form's). *@
+   matching has finished, else the same words disabled with its reason. Organizers see the line only. The form and
+   the review page's list are the round's header's tabs (design D, step 3): the box links neither. The jurors form's
+   link keeps the Rounds page's filter (`filter`). The branch for Edit round (`onReviewPage` false, the round's
+   current setup step first) has no caller since the round form got the header (task 9 of the round menu plan). *@
 @roundId = @{ step.round.getId }
 <div class="card card-body mb-3" id="round-next-step" data-state="@step.state.id" data-step="@step.step">
     @* on Edit round, the round's current setup step (its review page's heading names its own) *@
@@ -19,10 +16,6 @@
     <p class="mb-2" id="round-next-step-text">@Messages("round.next.hidden")</p>
     @if(mayAct) {
     <div class="d-flex flex-wrap align-items-center gap-2" id="@if(onReviewPage) {round-review-distribute} else {round-next-actions}">
-        @if(onReviewPage) {
-            <a class="btn btn-outline-secondary" id="round-next-settings" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = Some(roundId), contestId = step.round.contestId).url, controllers.RoundOrigin.Review, filter)">@Messages("edit.round.n", step.round.number)</a>
-            <a class="btn btn-outline-secondary" id="round-next-files" href="#round-review-tabs">@Messages("round.next.files")</a>
-        }
         @if(step.distributeAllowed) {
             <a class="btn btn-primary round-next-distribute" id="@if(onReviewPage) {round-review-distribute-link} else {round-next-distribute}" href="@filter.addTo(routes.RoundReviewController.jurors(roundId).url)">@Messages("round.next.jurors")</a>
         } else {

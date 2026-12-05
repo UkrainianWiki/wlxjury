@@ -542,6 +542,121 @@ test("a save under way keeps the draft when the page goes", () => {
     expect(page.data.get(slot)).toContain("Draft");
 });
 
+// The round's header as round/menu renders it (design D, step 3): a section named by its h1, its state line with Start's form
+// (the CSRF field, the round, this page as its origin) and the menu's tabs, the current one text (aria-current), the
+// others links to the round's other pages. `from`: the page it is on; `current`: that page's tab.
+const roundHeader = ({ from, current }) => {
+    const tab = (id, label, href) => id === current
+        ? `<li class="wlx-setup-step wlx-round-header-menu-item wlx-setup-current" data-tab="${id}"><span id="round-header-tab-${id}" class="wlx-round-header-menu-text" aria-current="page">${label}</span></li>`
+        : `<li class="wlx-setup-step wlx-round-header-menu-item" data-tab="${id}"><a href="${href}" id="round-header-tab-${id}" class="wlx-setup-link wlx-round-header-menu-link">${label}</a></li>`;
+    return `
+      <section class="wlx-round-header mb-3" id="round-header" aria-labelledby="round-header-name">
+        <div class="mb-1 fs-3 lh-sm wlx-round-header-heading"><h1 class="h3 mb-0 d-inline wlx-round-header-name" id="round-header-name">Round 7</h1></div>
+        <div class="wlx-round-header-status" id="round-header-status">
+          <p class="mb-0 wlx-round-header-state-line"><span id="round-header-state">Inactive</span></p>
+          <div class="wlx-round-header-actions">
+            <div id="round-header-start-stop"><form method="post" action="/admin/setround" id="round-header-set-active-form-7">
+              <input type="hidden" name="csrfToken" value="csrf-header">
+              <input type="hidden" name="currentId" value="7"><input type="hidden" name="parentId" value="1">
+              <input type="hidden" name="setActive" value="true"><input type="hidden" name="from" value="${from}">
+              <button type="submit">Start the round</button></form></div>
+            <form method="post" action="/admin/rounds/7/release-freeze" id="round-header-release" class="d-inline">
+              <input type="hidden" name="csrfToken" value="csrf-header"><input type="hidden" name="from" value="${from}">
+              <button type="submit" aria-describedby="round-header-state">Release</button></form>
+          </div>
+        </div>
+        <nav class="wlx-round-header-menu" id="round-header-menu" aria-label="The round's pages" data-setup="false">
+          <ul class="wlx-setup-steps wlx-round-header-menu-list">
+            ${tab("rules", "File rules", "/admin/rounds/edit?id=7&amp;contestId=1&amp;from=" + from)}
+            ${tab("files", "Matching files", "/admin/rounds/7/review")}
+            ${tab("jurors", "Jurors and voting", "/admin/rounds/7/jurors?type=binary")}
+            ${tab("stat", "Statistics", "/roundstat/7?type=binary")}
+          </ul>
+        </nav>
+      </section>`;
+};
+
+/** The submits and left clicks that reached the window of `page` without being cancelled: the action was sent, past
+  * every handler of the page, and not swallowed (an "asks" whose action never happened would prove nothing).
+  */
+const sentActions = page => {
+    const sent = [];
+    page.win.addEventListener("submit", e => { if (!e.defaultPrevented) sent.push("submit " + e.target.id); });
+    page.win.addEventListener("click", e => {
+        const link = e.target.closest && e.target.closest("a[href]");
+        if (link && !e.defaultPrevented) sent.push("click " + link.id);
+    });
+    return sent;
+};
+
+// The round form under the round's header: its Start or Stop (and root's release and abandon) post outside the round
+// form and land back on it (from=form); its tabs are links to the round's other pages, as the form's Round info and Round
+// files links were; its own tab, File rules, is text. The round form keeps no draft past the browser's question (no
+// data-round-draft-keep): with unsaved edits both ask, as any other way off the page; "Leave" drops the draft.
+describe("the round form under the round's header", () => {
+    const headed = fields => roundHeader({ from: "form", current: "rules" }) + form(fields);
+    const url = "https://jury.example/admin/rounds/edit?id=7&contestId=1";
+    const leave = page => page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    // a click as a person makes it, its navigation stopped after the draft's handlers (and sentActions) have seen it
+    // (jsdom would only log it)
+    const click = (page, selector) => {
+        page.win.addEventListener("click", e => e.preventDefault(), { once: true });
+        page.el(selector).dispatchEvent(new page.win.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    };
+    // edited, the actions that reach the window recorded: the guard has no handler that lets a form outside the round
+    // form, or a link, go without the question, so an "asks" here is the question the edit raised, standing through an
+    // action that was sent (not swallowed by a handler of the page) and that set no skip (a skip would answer `false`)
+    const edited = () => {
+        const page = boot(headed('<input name="name" value="Original">'), new Map(), url);
+        page.change('[name="name"]', "Draft");
+        return { page, sent: sentActions(page) };
+    };
+
+    test("is the header round/menu renders: outside the round form, its own tab text, no link", () => {
+        const page = boot(headed('<input name="name" value="Original">'), new Map(), url);
+        expect(page.el("#round-form #round-header")).toBeNull();
+        expect(page.el("#round-header-tab-rules").tagName).toBe("SPAN");
+        expect(page.el("#round-header-tab-rules").getAttribute("aria-current")).toBe("page");
+        expect(page.el("#round-header-set-active-form-7 [name=csrfToken]")).not.toBeNull();
+    });
+
+    test.each([
+        ["Start", "#round-header-set-active-form-7"],
+        ["root's release", "#round-header-release"]
+    ])("a header button (%s) pressed with unsaved edits asks, and after Leave the form opens again with its saved values", (_, selector) => {
+        const { page, sent } = edited();
+        page.event(page.el(selector), "submit");
+        expect(sent).toEqual(["submit " + page.el(selector).id]);
+        expect(page.warn()).toBe(true);
+        leave(page);
+        expect(page.data.has(slot)).toBe(false);
+        const landed = boot(headed('<input name="name" value="Original">'), page.data, url);
+        expect(landed.el('[name="name"]').value).toBe("Original");
+        expect(landed.el("#round-draft-restored").hidden).toBe(true);
+    });
+
+    test.each([
+        ["Matching files", "#round-header-tab-files"],
+        ["Statistics", "#round-header-tab-stat"]
+    ])("a tab followed with unsaved edits asks (%s), as the form's other links", (_, selector) => {
+        const { page, sent } = edited();
+        click(page, selector);
+        expect(sent).toEqual(["click " + page.el(selector).id]);
+        expect(page.warn()).toBe(true);
+        leave(page);
+        expect(page.data.has(slot)).toBe(false);
+    });
+
+    test("without edits, neither a header button nor a tab asks", () => {
+        const page = boot(headed('<input name="name" value="Original">'), new Map(), url);
+        const sent = sentActions(page);
+        page.event(page.el("#round-header-set-active-form-7"), "submit");
+        click(page, "#round-header-tab-files");
+        expect(sent).toEqual(["submit round-header-set-active-form-7", "click round-header-tab-files"]);
+        expect(page.warn()).toBe(false);
+    });
+});
+
 // "Jurors and voting" of a round given out (docs/plans/2026-12-04-jurors-and-voting.md, part 2): its texts' form, one
 // form of several on the page, guarded by the same script under its own key (controllers.RoundFormDraft.textsKey). Its
 // draft is kept when the page is left past the browser's question (data-round-draft-keep): Pause/Resume and the
@@ -758,6 +873,82 @@ describe("the texts' form of Jurors and voting", () => {
         const page = boot(texts(), data);
         expect(page.el('[name="directions"]').value).toBe("Stored directions");
         expect(page.el("#round-draft-restored").hidden).toBe(true);
+        expect(page.warn()).toBe(false);
+    });
+});
+
+// "Jurors and voting" under the round's header (design D, step 3): the header is the first thing in #round-jurors, the
+// element whose forms come back to this page (data-round-draft-keep). Its Start or Stop and root's release land back
+// here (from=jurors), so with typed texts they ask nothing and keep the draft, as Pause/Resume does; its own tab is text,
+// nothing to follow; a tab to another page is a real departure and asks, the draft kept past the question as for any
+// way off this page.
+describe("Jurors and voting under the round's header", () => {
+    const textsKey = "0d8a5f39-2c1e-3f0b-9a51-6f1d2b7e4c90";
+    const textsSlot = "wlxjury:round-draft:" + textsKey;
+    const pageUrl = "https://jury.example/admin/rounds/7/jurors?type=binary";
+    const headed = () => `
+      <div id="round-jurors">
+      ${roundHeader({ from: "jurors", current: "jurors" })}
+      <p id="round-jurors-help"></p>
+      <form method="post" action="/admin/rounds/7/jurors/texts" id="round-texts-save" data-round-draft-key="${textsKey}" data-round-draft-keep="round-jurors">
+        <input type="hidden" name="csrfToken" value="csrf-fresh">
+        <div id="round-draft-restored" role="status" hidden>Restored your unsaved changes from this tab.</div>
+        <textarea name="directions">Stored directions</textarea>
+        <button type="submit">Save</button>
+      </form>
+      </div>`;
+    const leave = page => page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    const click = (page, selector) => {
+        page.win.addEventListener("click", e => e.preventDefault(), { once: true });
+        page.el(selector).dispatchEvent(new page.win.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    };
+    const typed = () => {
+        const page = boot(headed(), new Map(), pageUrl);
+        page.change('[name="directions"]', "Typed directions");
+        expect(page.warn()).toBe(true);
+        return { page, sent: sentActions(page) };
+    };
+
+    test.each([
+        ["Start", "#round-header-set-active-form-7"],
+        ["root's release", "#round-header-release"]
+    ])("a header button (%s) lands back here: it asks nothing, and the page shown again has the typed texts", (_, selector) => {
+        const { page, sent } = typed();
+        page.event(page.el(selector), "submit");
+        expect(sent).toEqual(["submit " + page.el(selector).id]);
+        // the guard ran for this action and skipped the question: a question was there before it
+        expect(page.warn()).toBe(false);
+        leave(page);
+        expect(page.data.get(textsSlot)).toContain("Typed directions");
+        const again = boot(headed(), page.data, pageUrl);
+        expect(again.el('[name="directions"]').value).toBe("Typed directions");
+        expect(again.el("#round-draft-restored").hidden).toBe(false);
+    });
+
+    test("its own tab is text: nothing to follow", () => {
+        const page = boot(headed(), new Map(), pageUrl);
+        expect(page.el("#round-header-tab-jurors").tagName).toBe("SPAN");
+        expect(page.el("#round-header-tab-jurors").getAttribute("aria-current")).toBe("page");
+        expect(page.el("#round-header-tab-jurors").closest("a")).toBeNull();
+    });
+
+    test.each([
+        ["File rules", "#round-header-tab-rules"],
+        ["Matching files", "#round-header-tab-files"],
+        ["Statistics", "#round-header-tab-stat"]
+    ])("a tab to another page (%s) asks, and the draft is kept past the question", (_, selector) => {
+        const { page, sent } = typed();
+        click(page, selector);
+        expect(sent).toEqual(["click " + page.el(selector).id]);
+        expect(page.warn()).toBe(true);
+        leave(page);
+        expect(page.data.get(textsSlot)).toContain("Typed directions");
+    });
+
+    test("without typed texts, neither a header button nor a tab asks", () => {
+        const page = boot(headed(), new Map(), pageUrl);
+        page.event(page.el("#round-header-set-active-form-7"), "submit");
+        click(page, "#round-header-tab-files");
         expect(page.warn()).toBe(false);
     });
 });
