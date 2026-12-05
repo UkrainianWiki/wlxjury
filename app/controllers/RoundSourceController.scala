@@ -19,6 +19,9 @@ import scala.concurrent.Future
   * ([[RoundSourcePreviewController.page]]): besides those roles, only to a viewer who sees other jurors' votes
   * in the round ([[services.GalleryService.othersVotesVisible]]: not a juror of the open round), the same 404
   * otherwise; its page links back to the preview.
+  *
+  * Why a file is not eligible (V124) is shown to every viewer, but a conflict of interest (its author is one of the
+  * contest's people) only to those who may see the round's conflicts ([[showsCoi]]); the others see "Not eligible".
   */
 class RoundSourceController @Inject() (cc: ControllerComponents, blocking: BlockingExecutionContext)
     extends Secured(cc) with play.api.i18n.I18nSupport {
@@ -50,6 +53,12 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
     Option.when(allowed)(round -> user)
   }
 
+  /** The viewer (as a member of the round's contest) may be shown a conflict-of-interest reason: they may open the
+    * round's conflicts page ([[User.canViewRoundConflicts]], RoundConflictsController's rule). Today everyone who may
+    * open the list page may; the check keeps the two apart should either change.
+    */
+  private def showsCoi(user: User, round: Round): Boolean = user.canViewRoundConflicts(round.contestId)
+
   private def notFound(user: User)(implicit request: RequestHeader) =
     NotFound(views.html.errorPage(Some(user), "error.title", "error.not.found")(request2Messages(request), request))
 
@@ -74,13 +83,16 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
             .filter(s => s.shownId.orElse(s.id).contains(id))
             // a retained or older version: its own mode and counts (its Commons category title and help kept)
             .orElse(RoundSourceSnapshot.summaryOf(id, own = true))
+        val showCoi = showsCoi(user, round)
+        val reasons = RoundSourceSnapshot.breakdown(RoundSourceSnapshot.notEligibleCounts(id), showCoi)
         Secured.switchingContest(sessionUser, user)(
-          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob, total)))
+          Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob, total, showCoi, reasons)))
     }
   })
 
   /** The list version's line report as CSV (R6a): each line's number, its file name and the `file_id` it
-    * gave as entered, its outcome and status (codes, and the status in the viewer's language), and the
+    * gave as entered, its outcome and status (codes, and the status in the viewer's language, with why a file is not
+    * eligible as the page shows it, V124), and the
     * title and page id it was resolved to. For those who see the list's page ([[browse]]); a download,
     * never switching the session's contest.
     */
@@ -88,8 +100,9 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
     rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
     visibleList(sessionUser, id) match {
       case None => notFound(sessionUser)
-      case Some((round, _, _)) =>
+      case Some((round, _, user)) =>
         val messages = request2Messages(request)
+        val showCoi = showsCoi(user, round)
         // a list of up to RoundSourceSnapshot.MaxLines lines: read Csv.Chunk lines at a time as they are sent
         val rows = Source.unfoldAsync(Option(0)) {
           case None => Future.successful(None)
@@ -100,7 +113,7 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
         }.mapConcat(_.map { line =>
           // the file_id as given, also one that is no page id (`badid`)
           Seq(line.number, line.name, line.givenIdText, line.outcome, line.status,
-            messages(line.statusKey), line.file.fold("")(_.title), line.file.map(_.pageId).orElse(
+            messages(line.statusKeyFor(showCoi)), line.file.fold("")(_.title), line.file.map(_.pageId).orElse(
               Option.when(line.shownOutcome == RoundSourceSnapshot.Mismatch)(line.pageId).flatten).fold("")(_.toString))
         })
         Csv.uploadDownload(Source.single(Csv.addBom(Seq(RoundSourceController.ReportHeader)).head) ++ rows,
