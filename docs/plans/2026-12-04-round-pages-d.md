@@ -276,6 +276,16 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
     they are taken out; first uploads not checked yet are looked up by the apply, as for a list); the conflicts
     of interest keep their own way of applying (the round's files of a juror are disqualified, the votes kept),
     asked first as today, from the same section. Until step 5 the two stay where they are.
+13. **The source line links to the round's files for every source** (2026-12-05). The maintainer, on 26.12.2:
+    on the Rounds page a round's source line is a link for one kind of source ("Source: Commons category (574
+    eligible, 29 not eligible, 0 not found)") and plain text for the others. The link opens the stored list's
+    lines (`RoundSourceController.browse`), which only a file list and a Commons category have
+    (`snippets/roundSource`); "all contest files", "category within contest files" and "previous rounds" have no
+    such page, so their line links nothing. With step 4 every round has one page for its files, "Matching
+    files", a list's lines being one of its tabs (§3): the source line then links to it for every source, to the
+    lines' tab where the source is a list, and reads as one kind of link on the Rounds page, the review page and
+    Round info's successor. Step 6 (the Rounds page's row) keeps it. Until step 4 the line stays as it is: a link
+    for the other sources now would be a second link to the files page from the same row.
 
 Not the maintainer's, settled here: both plans stay in one PR; the walker's page is written by the module's task
 under `target/`, as the pilot's is.
