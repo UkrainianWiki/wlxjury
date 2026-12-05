@@ -15,8 +15,12 @@
 // one that matches no file (it leaves out the files of the fixture's two rounds, which hold every file of the
 // contest), one with the long name left in review (hidden from every juror). They are listed in the contest's bar of
 // rounds and on its Rounds page; none is on a track of its own that groups the bar (no category, nomination, region
-// or nomination's monument filter), and no other test's votes change. The search for files and the distribution are
-// background jobs: a page is reloaded until its state says they are done, and a page is read only after them.
+// or nomination's monument filter), and no other test's votes change. The no-files round stays on the fixture's two
+// rounds as a round that leaves them out: their source previews name it among the rounds "excluding" them, and one
+// such round more is left at each run (the tool has no way to delete or cancel a round once its
+// search has ended, and none is added for a test). While its search runs, a change applied to a fixture round could
+// be refused: the test waits for its search to end before anything else. The search for files and the distribution
+// are background jobs: a page is reloaded until its state says they are done, and a page is read only after them.
 import AxeBuilder from '@axe-core/playwright';
 import { test, expect } from '../lib/fixtures.js';
 import { readServer } from '../lib/server.js';
@@ -101,6 +105,22 @@ async function startStop(page, action, path) {
   await Promise.all([page.waitForNavigation(), button.click()]);
   await expect(page).toHaveURL((url) => url.pathname === path);
   return page.locator('#round-header-state');
+}
+
+/** The page's and the window's widths, and what is past the window when the page is wider: the five innermost elements
+  * whose right edge is past it (no element inside them is), as "tag#id.classes width", computed in the page. */
+function pageWidths(page) {
+  return page.evaluate(() => {
+    const window_ = document.documentElement.clientWidth;
+    const past = [...document.body.querySelectorAll('*')].filter((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.right > window_ + 1;
+    });
+    const innermost = past.filter((el) => !past.some((other) => other !== el && el.contains(other)));
+    const name = (el) => `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}` +
+      `${[...el.classList].map((c) => `.${c}`).join('')} ${Math.round(el.getBoundingClientRect().width)}px`;
+    return { page: document.documentElement.scrollWidth, window: window_, past: innermost.slice(0, 5).map(name) };
+  });
 }
 
 /** Chromium: the header scanned for accessibility (the rules of the page tour, pages.spec.js); a serious or critical
@@ -273,9 +293,9 @@ test.describe('an admin', () => {
           await page.goto(path);
           await expect(page.locator('h1'), `${where}: one h1`).toHaveCount(1);
           await expect(page.locator('h1#round-header-name'), where).toHaveText(`Round “${name}”`);
-          const widths = await page.evaluate(() => ({
-            page: document.documentElement.scrollWidth, window: document.documentElement.clientWidth }));
-          expect(widths.page, `${where}: nothing scrolls sideways`).toBeLessThanOrEqual(widths.window);
+          const widths = await pageWidths(page);
+          expect(widths.page, `${where}: nothing scrolls sideways; past the window: ${widths.past.join('; ') || 'none found'}`)
+            .toBeLessThanOrEqual(widths.window);
           // the header and the menu inside the window
           const box = await page.locator('#round-header').boundingBox();
           expect(box.x + box.width, `${where}: the header inside the window`).toBeLessThanOrEqual(widths.window + 1);
@@ -288,6 +308,38 @@ test.describe('an admin', () => {
 
 test.describe('an organizer', () => {
   test.use({ role: 'organizer' });
+
+  // The bar of rounds' wrapping rule (main.css .wlx-round-tabs): only a tab wider than the bar wraps its name; an
+  // ordinary tab keeps its width, its name on one line, never squeezed and broken mid-word. The fixture contest's
+  // statistics at 1366 px, its tabs with names of up to 40 characters (the long names other tests leave are wider than
+  // the bar and may wrap). And the text the round pages wrap inside its element (lineage links, change lists,
+  // flashes) is never wider than that element.
+  test('keeps every ordinary tab of the bar of rounds on one line at 1366 px, its name not wider than its tab', { tag: ['@O-07'] },
+    async ({ page, fixture }) => {
+      await page.setViewportSize({ width: 1366, height: 900 });
+      await page.goto(`/roundstat/${fixture.roundBinaryId}`);
+      await expect(page.locator('#round-stat-rounds .page-item[data-round] .wlx-round-tab-name').first()).toBeVisible();
+      const tabs = await page.locator('#round-stat-rounds .page-item[data-round] > .page-link').evaluateAll((links) =>
+        links.map((a) => {
+          const name = a.querySelector('.wlx-round-tab-name');
+          const range = document.createRange();
+          range.selectNodeContents(name);
+          const lines = new Set([...range.getClientRects()].filter((r) => r.width > 0).map((r) => Math.round(r.top))).size;
+          return { name: name.textContent, lines, height: a.getBoundingClientRect().height,
+            text: range.getBoundingClientRect().width, box: name.getBoundingClientRect().width + 0.5 };
+        }));
+      const ordinary = tabs.filter((t) => t.name.length <= 40);
+      expect(ordinary.length, 'the fixture\'s rounds have tabs').toBeGreaterThan(1);
+      const oneLine = Math.min(...ordinary.map((t) => t.height));
+      for (const t of ordinary) {
+        expect(t.lines, `"${t.name}": its name on one line`).toBe(1);
+        expect(Math.abs(t.height - oneLine), `"${t.name}": as high as a one-line tab`).toBeLessThanOrEqual(1);
+        expect(t.text, `"${t.name}": its text not wider than its box`).toBeLessThanOrEqual(t.box);
+      }
+      const wrapped = await page.locator('#round-links > li, .round-juror-change, .round-setting-change').evaluateAll((els) =>
+        els.map((el) => ({ id: el.id || el.className, over: el.scrollWidth - el.clientWidth })));
+      for (const w of wrapped) expect(w.over, `${w.id}: its text inside it`).toBeLessThanOrEqual(1);
+    });
 
   test('moves between a round\'s Statistics, Matching files and File rules (read only) by the menu, with no Jurors and voting tab and no Start or Stop',
     { tag: ['@O-13'] }, async ({ page, fixture }) => {

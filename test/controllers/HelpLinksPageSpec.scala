@@ -176,7 +176,8 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
             s"$p: ${header(d)}" } ++
           // a new round: no state line; the setup's steps' help after the steps
           Option.when(header(newRound) != ((Seq("round-menu", "setup-steps"), Seq("round-menu"), Nil, 0)) ||
-            topicsOf(newRound, "#round-header-menu li[data-step] ~ li a.help-link") != Seq("setup-steps"))(s"new round: ${header(newRound)}")
+            topicsOf(newRound, "#round-header-menu > ol + .wlx-round-header-menu-help a.help-link") != Seq("setup-steps") ||
+            newRound.select("#round-header-menu li a.help-link").size != 0)(s"new round: ${header(newRound)}")
         val links = ((given ++ settingUp).map(_._2) :+ newRound).map { d =>
           linksRight(d, d.select("#round-jurors-form a[href^='/admin/criteria?']").asScala.toSet).toResult
         }.reduce(_ and _)

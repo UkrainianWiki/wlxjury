@@ -282,7 +282,7 @@ Shown so far on: File rules, Statistics, Matching files, Jurors and voting.
 - Matching files
 - Jurors and voting
 - Statistics
-- the button Start round N (admin, root; open, stopped, held_open, held_stopped, frozen_for_other, left_frozen)
+- the button Start the round (admin, root; open, stopped, held_open, held_stopped, frozen_for_other, left_frozen)
 - the button Release (root; left_frozen)
 - the button Abandon the change (root; open, stopped, held_open, held_stopped, frozen_for_other, left_frozen; a change of its files or of its jurors per file that failed after saving: its reason asked)
 

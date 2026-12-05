@@ -17,7 +17,7 @@
    (design D, step 3, task 7): the menu's topic right after the round's name, outside the h1, whose words (the
    section's name) stay the round's, on a line of the heading's size (the icon as beside other pages' headings); while
    the round is set up, the setup's steps (the step bar's help before) after the state line's words, outside
-   #round-header-state, which the release's aria-describedby and the specs read; a new round's after its steps. *@
+   #round-header-state, which the release's aria-describedby and the specs read; a new round's after its steps' list. *@
 @import helper._
 @originFields = {@for((name, value) <- controllers.RoundOrigin.fields(header.origin, header.filter)) {<input type="hidden" name="@name" value="@value">}}
 @stateArg(arg: Any) = @{ arg match {
@@ -25,7 +25,7 @@
     case controllers.RoundHeader.TheRound => header.round.fold("")(r => views.RoundLabel.of(r))
     case other => other
 } }
-@* the menu's items: each tab (its number and done mark while the round is set up), and a new round's help *@
+@* the menu's items: each tab, its number and done mark while the round is set up *@
 @tabList = {
     @for(tab <- header.tabs) {
         <li class="wlx-setup-step wlx-round-header-menu-item@if(tab.current) { wlx-setup-current}@if(tab.done) { wlx-setup-done}" data-tab="@tab.tab.id"@for(n <- tab.step) { data-step="@n"}>
@@ -37,8 +37,6 @@
             @if(tab.done) {<span class="visually-hidden">(@Messages("round.setup.step.done"))</span>}
         </li>
     }
-    @* a new round has no state line to carry the setup's steps' help: it follows the steps *@
-    @if(header.round.isEmpty) {<li class="wlx-round-header-menu-help">@snippets.helpLink("setup-steps")</li>}
 }
 <section class="wlx-round-header mb-3" id="round-header" aria-labelledby="round-header-name">
     <div class="mb-1 fs-3 lh-sm wlx-round-header-heading"><h1 class="h3 mb-0 d-inline wlx-round-header-name" id="round-header-name">@header.round.fold(Messages("add.round"))(r => Messages("round.links.round", views.RoundLabel.of(r)))</h1>@snippets.helpLink("round-menu")</div>
@@ -85,5 +83,8 @@
         } else {
         <ul class="wlx-setup-steps wlx-round-header-menu-list">@tabList</ul>
         }
+        @* a new round has no state line to carry the setup's steps' help: it follows the steps' list, beside it, not
+           an item of it (the list is the three steps) *@
+        @if(header.round.isEmpty) {<span class="wlx-round-header-menu-help">@snippets.helpLink("setup-steps")</span>}
     </nav>
 </section>

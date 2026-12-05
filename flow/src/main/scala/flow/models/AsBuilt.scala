@@ -76,7 +76,7 @@ object AsBuilt {
         MenuItem(Stat, Label("statistics"))
       ),
       buttons = Seq(
-        Button("round-start-stop", Label("rounds.action.start"), "RoundController.setRound", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, becomes = Some(Becomes.Toggle), shown = Shown(viewers = Some(Acting), phases = Some(Phase.givenOut ++ Phase.held))),
+        Button("round-start-stop", Label("round.start"), "RoundController.setRound", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, becomes = Some(Becomes.Toggle), shown = Shown(viewers = Some(Acting), phases = Some(Phase.givenOut ++ Phase.held))),
         Button("round-release-freeze", Label("round.freeze.release"), "RoundJurorsController.releaseFreeze", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Set[Phase](Phase.LeftFrozen)))),
         Button("round-job-abandon", Label("round.membership.abandon"), "RoundMembershipJobController.abandon", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Phase.givenOut ++ Phase.held), when = Some("a change of its files or of its jurors per file that failed after saving: its reason asked")))
       ),
