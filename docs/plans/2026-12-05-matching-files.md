@@ -59,7 +59,8 @@ Each has a recommendation, and the tasks below assume it.
    one, the last read of a Commons category). Recommended: the tab shows the current version; another version
    by `version={id}` (the address the old page's redirect and the preview's links use), with "Back to the
    preview" where it is a preview's. The tab is there only for a round whose source is a file list or a Commons
-   category. The design's "a tab of the preview" for a proposed list is left: the preview links the tab. (Task 6.)
+   category (and while a version named in the address is shown: a proposed or older list opens for any
+   round it belongs to; added in review, 2026-12-05). The design's "a tab of the preview" for a proposed list is left: the preview links the tab. (Task 6.)
 7. **The model's rule for "a link back".** The rule B2 accepts a return link that only some of the incoming
    viewers have (found in step 3: an admin has no way back from Disqualified files to Round info, and the rule
    was satisfied by the organizer's). Recommended: the rule asks for a return for every incoming viewer and
@@ -111,7 +112,8 @@ Each has a recommendation, and the tasks below assume it.
 What the spec implies and no task below would otherwise test, most likely first:
 
 1. **Old addresses with everything they can carry.** `…/review?status=dq&page=3&region=…&country=…`,
-   `…/review/file/{pageId}?status=deleted`, `…/conflicts?from=info&status=active#coi`,
+   `…/review/file/{pageId}?status=deleted` (`…/review/regions`, the page's own script's address, is not
+   redirected), `…/conflicts?from=info&status=active#coi`,
    `/admin/rounds/source/{id}?show=ineligible&page=2` for a current, an older and a proposed version, and each
    for an account that may not see it. Expected: one redirect to the same content, the filter kept, a refusal
    exactly where the old page refused (the lines page answered a 404, never a 403). Tests in tasks 2, 4 and 6.
@@ -176,14 +178,15 @@ Branch `feature/matching-files-page`.
   - `RoundReviewController.Tabs: Seq[String] = Seq("in", "deleted", "dq")` in this task (`"lines"` joins in task
     6); an unknown `tab` is a 404.
   - `GET …/review`, `…/review/file/:pageId`: 303 to the new address with `status` read as the tab (only
-    `in|deleted|dq`; anything else is the Rounds filter's) and every other parameter kept; `…/review/regions`
-    goes (a script's endpoint of the page itself).
+    `in|deleted|dq`; anything else is the Rounds filter's) and every other parameter kept. `…/review/regions`
+    goes without a redirect: only the page's own place menu calls it; a page left open across the deploy shows
+    the menu's "could not load" line until it is reloaded, and each of its links redirects.
   - `RoundOrigin.url(Review, …)` and the header's Files tab: the new address with the **whole** filter, Status
     included.
 
 - [ ] **Step 1:** `RoundFilesPageSpec`: the page at the new address for each tab and each kind of account (as
-  `RoundImagesReviewSpec` has it for the old); the redirects of Review Focus 1 for the review page's three
-  addresses; Review Focus 2; an unknown `tab` is a 404; the specs listed above changed to the new address.
+  `RoundImagesReviewSpec` has it for the old); the redirects of Review Focus 1 for the review page's two
+  redirecting addresses (`…/review`, `…/review/file/{pageId}`; `…/review/regions` has none); Review Focus 2; an unknown `tab` is a 404; the specs listed above changed to the new address.
 - [ ] **Step 2:** run them; they fail.
 - [ ] **Step 3:** the routes, the controller and the links.
 - [ ] **Step 4:** the model's rows (the page's address; the Stay rows of its tabs); `flow/test`; the affected
@@ -256,7 +259,13 @@ Branch `feature/matching-files-disqualified`, on part 1.
   `flow.RoundActions` (`coi-disqualify`, `coi-requalify`); part 1's page.
 - Produces:
   - `…/files?tab=dq`: the three tables with the ids they have today (`#coi`, `#coi-matches`,
-    `#coi-disqualified`, `#coi-history`), each file's name a link to its large view on this tab.
+    `#coi-disqualified`, `#coi-history`), each file's name a link to its large view.
+  - The large view reads a file from the list of the `tab` it is given, and a conflict of interest not yet
+    disqualified is in the round or deleted, not in the disqualified list. So a link from the tables carries
+    the list its file is in now (`tab=in`, `deleted` or `dq`, by its status in the round) and `back=dq`: one
+    fixed word, read by the large view, which then leads back (its "back to the list" and its comment form's
+    return) to the Disqualified tab instead of the list's page; any other value is ignored. A file of the
+    history that is in none of the three lists any more is text.
   - `GET …/conflicts` → 303 to `…/files?tab=dq` with the filter; `from` is read no more.
   - `POST …/conflicts/disqualify` and `…/requalify`: unchanged routes and permissions; every outcome lands on
     `…/files?tab=dq` with the filter posted.
@@ -265,7 +274,9 @@ Branch `feature/matching-files-disqualified`, on part 1.
 
 - [ ] **Step 1:** `RoundFilesDisqualifiedSpec`: the tab for an admin, root and an organizer in a round of every
   phase: the tables; Disqualify and Requalify as forms exactly where `RoundActions` offers them and their reason
-  where it refuses (the eight O1 findings' states); no `#coi-round-stop`; Review Focus 1 for `…/conflicts`;
+  where it refuses (the eight O1 findings' states); no `#coi-round-stop`; the large view opened from the tables for a conflict whose file is in
+  the round, for one whose file is deleted and for a disqualified file, each leading back to the tab; a crafted
+  `back`; Review Focus 1 for `…/conflicts`;
   Review Focus 3 and 4; the negative cases of the two POSTs (another contest's admin, an organizer, a juror, an
   inactive membership, signed out, a missing CSRF token, a missing round); every example of
   `RoundConflictsAuthorizationSpec` kept or replaced, none dropped.
@@ -311,13 +322,17 @@ Branch `feature/matching-files-lines`, on part 2.
 
 **Interfaces:**
 - Produces: `…/files?tab=lines` with `version: Option[Long]` (none: the round's current or shown version),
-  `show ?= "all"` (`RoundSourceSnapshot.Show.Values`) and `page`; the tab is listed only for a round whose source
-  has lines; for another round `tab=lines` is a 404. `GET /admin/rounds/source/:id` → 303 to it, answering a 404
-  exactly where it did (a version of no round, of another contest, a proposed one the viewer may not see).
+  `show ?= "all"` (`RoundSourceSnapshot.Show.Values`) and `page`. Without `version`: the tab is listed only for a
+  round whose current source has lines, and for another round `tab=lines` is a 404. With `version`: a version of
+  this round that the viewer may see opens whatever the round's current source is (a preview's proposed list
+  for a round that has none yet; a kept older list after the source changed), and the tab is listed while it is
+  shown. `GET /admin/rounds/source/:id` → 303 to it, answering a 404 exactly where it did (a version of no
+  round, of another contest, a proposed one the viewer may not see).
 
 - [ ] **Step 1:** `RoundFilesLinesSpec`: the tab for the current version, an older one and a proposed one (with
   "Back to the preview", which carries the origin the preview was opened with), its four sub-tabs and their
-  counts, the reasons, the lines' CSV, the pending state (Review Focus 5), the paging (Review Focus 6), the
+  counts; a proposed list and a kept older list of a round whose current source has no lines (they open; the
+  tab without `version` is a 404 there), the reasons, the lines' CSV, the pending state (Review Focus 5), the paging (Review Focus 6), the
   filter on every address; who may see it, as the old page; Review Focus 1 for the old address.
 - [ ] **Step 2:** run; fail; then the tab and the redirect.
 - [ ] **Step 3:** the model (the page `Lines` goes); `flow/test`; the affected specs; commit.
