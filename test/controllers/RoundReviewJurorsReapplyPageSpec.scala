@@ -59,7 +59,7 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
   private def post(app: Application, email: String, path: String, body: (String, String)*): Future[Result] =
     route(app, request(POST, email, path, body)).get
 
-  private def review(r: Long) = s"/admin/rounds/$r/review"
+  private def review(r: Long) = s"/admin/rounds/$r/files"
   private def distribute(r: Long) = s"/admin/rounds/$r/distribute"
   private def roundUsers(r: Long): Seq[Long] = RoundUser.byRoundId(r).map(_.userId).sorted
   private def files(r: Long): Seq[Long] = RoundImageJdbc.byRound(r).filter(_.status == "in").map(_.pageId)

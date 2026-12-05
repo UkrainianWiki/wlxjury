@@ -35,6 +35,9 @@
     <logger name="security.roles" level="INFO"/>
     <logger name="round.admin" level="INFO"/>
     <logger name="round.access" level="INFO"/>
+    <!-- a retired address of a round's page used (controllers.RetiredRoundPages): its fixed name only, so that their
+         use can be checked before the redirects are deleted -->
+    <logger name="round.retired" level="INFO"/>
     <!-- a request for another host (AllowedHostsFilter): ErrorHandler logs it once as client_error;
          the filter's own WARN would double every scanner's request -->
     <logger name="play.filters.hosts.AllowedHostsFilter" level="ERROR"/>

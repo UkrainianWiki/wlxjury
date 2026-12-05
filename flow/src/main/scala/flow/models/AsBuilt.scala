@@ -169,7 +169,7 @@ object AsBuilt {
       // named as its tab and the browser's title name it, "Matching files" (design D, step 3): the page no longer says
       // "Round files" or "Check the files". Root opens it too (RoundReviewController.mayView), in every phase, as
       // Statistics and the form: the header's buttons are shown there in each phase they are offered in
-      Page(Review, "round.tab.files", "RoundReviewController.review", backKey = Some("round.back.review"), views = Seq("roundReviewHead", "round/nextStep"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
+      Page(Review, "round.tab.files", "RoundReviewController.files", backKey = Some("round.back.review"), views = Seq("roundReviewHead", "round/nextStep"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
         // the step's own Next button (design D keeps it, round-review-next), beside the menu's step 3
         Link("round-review-distribute-link", Label("round.next.jurors"), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Ready)), view = Some("round/nextStep"))),
         Link("round-review-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), view = Some("round/sourceEditNote"))),
@@ -178,7 +178,7 @@ object AsBuilt {
         Link("round-review-conflicts", Label("round.review.conflicts", generic = true), Conflicts, Carries.OriginAndFilter, shown = Shown(when = Some("conflicts of interest among its files"))),
         Link("round-review-dq-why", Label("round.review.dq.why"), Conflicts, Carries.OriginAndFilter, shown = Shown(when = Some("on the Disqualified tab"))),
         Link("round-links", Label("round.links.round", generic = true), Stat, shown = Shown(when = Some("the rounds it was created from, and those created from it"), view = Some("snippets/roundLinks"))),
-        Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified)"), generic = true), get = Some("RoundReviewController.review"))
+        Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified)"), generic = true), get = Some("RoundReviewController.files"))
       )),
       // Jurors
       Page(Jurors, "round.tab.jurors", "RoundReviewController.jurors", backKey = Some("round.back.jurors"), also = Seq("round.setup.step.3", "round.next.jurors"), views = Seq("round/jurorsForm", "round/jurors/juryTable", "round/jurors/addJuror", "round/jurors/reassignJuror", "round/jurors/perFile", "round/jurors/quorum", "round/jurors/share", "round/jurors/rating", "round/jurors/texts"), takesFilter = true, viewers = Acting, phases = Phase.givenOut ++ Phase.held + Phase.Ready, controls = Seq(

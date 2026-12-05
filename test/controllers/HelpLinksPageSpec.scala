@@ -159,10 +159,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val setUp = roundDao.create(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
           status = Some(Round.Status.Paused)))
         val c = f.contest.getId
-        def four(r: Round) = Seq(s"/admin/rounds/edit?contestId=$c&id=${r.getId}", s"/admin/rounds/${r.getId}/review",
+        def four(r: Round) = Seq(s"/admin/rounds/edit?contestId=$c&id=${r.getId}", s"/admin/rounds/${r.getId}/files",
           s"/admin/rounds/${r.getId}/jurors", s"/roundstat/${r.getId}")
         val given = four(f.round).map(p => p -> page(app, f.admin, p)) ++
-          Seq(s"/admin/rounds/${f.round.getId}/review", s"/roundstat/${f.round.getId}").map(p => s"$p (organizer)" -> page(app, f.organizer, p))
+          Seq(s"/admin/rounds/${f.round.getId}/files", s"/roundstat/${f.round.getId}").map(p => s"$p (organizer)" -> page(app, f.organizer, p))
         val settingUp = four(setUp).map(p => p -> page(app, f.admin, p)) :+
           (s"/roundstat/${setUp.getId} (organizer)" -> page(app, f.organizer, s"/roundstat/${setUp.getId}"))
         val newRound = page(app, f.admin, s"/admin/rounds/edit?contestId=$c")

@@ -25,7 +25,7 @@ const ONE = '73-250-0001';
 async function matched(page, roundId) {
   const heading = page.locator('#round-review-match');
   await expect(async () => {
-    await page.goto(`/admin/rounds/${roundId}/review`);
+    await page.goto(`/admin/rounds/${roundId}/files`);
     await expect(heading).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
   return Number(await heading.getAttribute('data-in'));
@@ -73,9 +73,9 @@ test.describe('an admin', () => {
       // 1. the new round form (step 1): filters only, one button
       await newRound(page, fixture.contestId, name, BOTH);
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
-      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname));
-      const roundId = /^\/admin\/rounds\/(\d+)\/review$/.exec(new URL(page.url()).pathname)[1];
-      const reviewPath = `/admin/rounds/${roundId}/review`;
+      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
+      const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
+      const reviewPath = `/admin/rounds/${roundId}/files`;
       const jurorsPath = `/admin/rounds/${roundId}/jurors`;
 
       // 2. held in review (step 2): the files of both monuments (the ids' spaces trimmed)
@@ -121,7 +121,7 @@ test.describe('an admin', () => {
       // gallery script opens on a click)
       const html = await (await page.request.get(reviewPath)).text();
       const largeUrl = /data-largeUrl="([^"]+)"/.exec(html)?.[1]?.replace(/&amp;/g, '&');
-      expect(largeUrl).toContain(`/admin/rounds/${roundId}/review/file/`);
+      expect(largeUrl).toContain(`/admin/rounds/${roundId}/files/file/`);
       await page.goto(largeUrl);
       await page.locator('#addComment textarea').fill(note);
       await page.locator('#saySomething').click();
@@ -213,8 +213,8 @@ test.describe('an admin', () => {
 
       await newRound(page, fixture.contestId, name, ONE);
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
-      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname));
-      const roundId = /^\/admin\/rounds\/(\d+)\/review$/.exec(new URL(page.url()).pathname)[1];
+      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
+      const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
       const images = await matched(page, roundId);
       expect(images).toBeGreaterThan(0);
 

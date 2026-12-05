@@ -147,9 +147,9 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         // a disqualify keeps them (the form's hidden fields) on its way back to the page
         val dq = post(app, Some("admin@example.com"), disqualify(r), (both ++ Seq("from" -> "info", "status" -> "active")): _*)
         (adminDoc.getElementById("coi-round-back") must beNull) and (organizerDoc.getElementById("coi-round-back") must beNull) and
-          // the page belongs to Matching files: its tab a link to it, marked; the review page without the Status
-          (tab(adminDoc, "files") must beSome((s"/admin/rounds/$r/review?type=rated", "true"))) and
-          (tab(organizerDoc, "files") must beSome((s"/admin/rounds/$r/review", "true"))) and
+          // the page belongs to Matching files: its tab a link to it, marked, with the whole filter (design D, step 4)
+          (tab(adminDoc, "files") must beSome((s"/admin/rounds/$r/files?status=active&type=rated", "true"))) and
+          (tab(organizerDoc, "files") must beSome((s"/admin/rounds/$r/files?status=active", "true"))) and
           // File rules: the form for its admin, its way back the page of the tab this page belongs to, Matching files (no
           // origin names this page: fix round 1, item 4), Round info for its organizer
           (tab(adminDoc, "rules") must beSome((s"$form&from=review&status=active&type=rated", ""))) and
@@ -199,7 +199,7 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
             .withFlash(flash: _*).withCSRFToken).get))
         val conflicts = doc(page(r))
         val stat = doc(s"/roundstat/$r")
-        val review = doc(s"/admin/rounds/$r/review")
+        val review = doc(s"/admin/rounds/$r/files")
         val rounds = doc(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
         // the page's full name, as the links to it say it: not its section's "Disqualified files" (final fix wave, B)
         (conflicts.title must startWith("Disqualified files and conflicts of interest: round")) and
@@ -243,7 +243,7 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         scalikejdbc.DB.autoCommit { implicit s =>
           scalikejdbc.SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
         }
-        def tab(status: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/review?status=$status")))
+        def tab(status: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/$r/files?tab=$status")))
         (tab("dq").select("#round-review-dq-why a").attr("href") must startWith(s"/admin/rounds/$r/conflicts?from=review")) and
           (tab("in").select("#round-review-dq-why").size === 0)
       }

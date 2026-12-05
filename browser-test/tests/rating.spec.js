@@ -36,11 +36,11 @@ test.describe('an admin', () => {
       if ((await filters.getAttribute('aria-expanded')) !== 'true') await filters.click();
       await page.locator('#monumentIds').fill(MONUMENT);
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
-      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname));
-      const roundId = /^\/admin\/rounds\/(\d+)\/review$/.exec(new URL(page.url()).pathname)[1];
+      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
+      const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
       const jurorsPath = `/admin/rounds/${roundId}/jurors`;
       await expect(async () => {
-        await page.goto(`/admin/rounds/${roundId}/review`);
+        await page.goto(`/admin/rounds/${roundId}/files`);
         await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
 

@@ -251,7 +251,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                 // no link of the page's own to another tab's page: the review page, Round info or the round form are the
                 // header's tabs (its File rules tab is the one link to either)
                 Option.when(d.select("#round-setup-state").size > 0 || d.select("a[href]").asScala.exists(a =>
-                    !a.parents.asScala.exists(_.id == "round-header") && a.attr("href").startsWith(s"/admin/rounds/$id/review")) ||
+                    !a.parents.asScala.exists(_.id == "round-header") && a.attr("href").startsWith(s"/admin/rounds/$id/files")) ||
                     Seq(s"/admin/rounds/$id/info", "/admin/rounds/edit").flatMap(outsideHeader(d, _)).nonEmpty)(
                   s"$where: a removed link or line: ${Seq(s"/admin/rounds/$id/info", "/admin/rounds/edit").flatMap(outsideHeader(d, _))}"),
                 skippedHeading(d).map(h => s"$where: $h"),
@@ -380,7 +380,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                   // info or the review page (the header's tab is the one), and the header outside the round form's form
                   Option.when(d.select(".wlx-setup-steps").size != 1 || d.select(s"a[href^='/admin/rounds/$id/info']").size > 0 ||
                       d.select("a[href]").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-header") &&
-                        a.attr("href").startsWith(s"/admin/rounds/$id/review")))(
+                        a.attr("href").startsWith(s"/admin/rounds/$id/files")))(
                     s"$where: the step bar or a removed link"),
                   Option.when(d.select("#round-form #round-header").size > 0 || d.getElementById("round-form") == null)(
                     s"$where: the header inside the round form's form, or no form"),
@@ -417,7 +417,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val seen = for {
           (phase, round) <- rounds
           (from, path)   <- Seq("stat" -> s"/roundstat/${round.getId}", "form" -> formPath(c, round),
-                              "review" -> s"/admin/rounds/${round.getId}/review", "jurors" -> s"/admin/rounds/${round.getId}/jurors")
+                              "review" -> s"/admin/rounds/${round.getId}/files", "jurors" -> s"/admin/rounds/${round.getId}/jurors")
         } yield {
           val stored = roundDao.findById(round.getId).get
           val label  = views.RoundLabel.of(stored)(messages)
@@ -585,7 +585,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         } yield {
           val id    = round.getId
           val where = s"${phase.id}, ${account.email}"
-          val shown = headerShown(app, c, account, round, s"/admin/rounds/$id/review", flow.MenuTab.Files, "review") { d =>
+          val shown = headerShown(app, c, account, round, s"/admin/rounds/$id/files", flow.MenuTab.Files, "review") { d =>
             Seq(
               Option.when(Phase.setup(phase) != (d.select("#round-header + #round-files-help").size == 1) ||
                   Phase.setup(phase) && !Option(d.selectFirst("#round-files-help")).exists(_.text.startsWith(messages("round.files.help.setup"))))(
@@ -631,8 +631,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           val where = s"${phase.id}, ${account.email}"
           val shown = headerShown(app, c, account, round, s"/admin/rounds/$id/jurors", flow.MenuTab.Jurors, "jurors") { d =>
             Seq(
-              Option.when(Seq(s"/admin/rounds/$id/review", s"/admin/rounds/$id/info").flatMap(outsideHeader(d, _)).nonEmpty)(
-                s"links outside the header: ${Seq(s"/admin/rounds/$id/review", s"/admin/rounds/$id/info").flatMap(outsideHeader(d, _))}"),
+              Option.when(Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/info").flatMap(outsideHeader(d, _)).nonEmpty)(
+                s"links outside the header: ${Seq(s"/admin/rounds/$id/files", s"/admin/rounds/$id/info").flatMap(outsideHeader(d, _))}"),
               // Rounds is the top bar's first item: no link of the page's own to it
               Option.when(d.select("#round-jurors a[href^='/admin/rounds?']").size > 0)("a link to Rounds"),
               Option.when(d.select("#round-header + #round-jurors-help a.help-link").size != 1)("the help line"),
@@ -697,7 +697,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             // or a section of Jurors and voting), a preview its Back
             val toTabs = own.filter { a =>
               val path = a.attr("href").takeWhile(ch => ch != '?' && ch != '#')
-              (path == s"/admin/rounds/$id/review" && !a.id.startsWith("round-source-preview-back") &&
+              (path == s"/admin/rounds/$id/files" && !a.id.startsWith("round-source-preview-back") &&
                 a.id != "round-source-edit-cancel") ||
                 path == s"/roundstat/$id" ||
                 (path == "/admin/rounds/edit" && !a.attr("href").contains("#")) ||

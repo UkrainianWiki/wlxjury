@@ -800,7 +800,7 @@ test.describe('the guides\' screenshots', () => {
     await shot(contextAs, 'admin', `/admin/rounds/source/${docs.listSourceId}`, 'admin-round-file-list-lines',
       { crop: ['#round-header', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
-    await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/review`, 'admin-review-head', {
+    await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/files`, 'admin-review-head', {
       // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting)
       crop: ['#round-header', '#round-next-step'],
       prepare: async (page) => {
@@ -809,7 +809,7 @@ test.describe('the guides\' screenshots', () => {
     });
     // rounds.md #a-round-menu: the header and menu of F2's round being set up, on Matching files: step 3 of 3, File
     // rules ticked, Matching files marked, Jurors and voting a link, Statistics without a number
-    await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/review`, 'admin-round-menu-setup', {
+    await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/files`, 'admin-round-menu-setup', {
       crop: '#round-header',
       prepare: async (page) => {
         await expect(page.locator('#round-review-match'), 'the set-up round\'s files were found (its fill job ended)').toBeVisible({ timeout: 60_000 });
@@ -979,7 +979,7 @@ test.describe('the guides\' screenshots', () => {
     await shot(contextAs, 'admin', previewUrl, 'admin-source-apply', { crop: ['#round-source-apply-heading', '#round-source-apply-submit'],
       margin: 24 }); // a list's bullet is left of the form's box
     // the review page's latest change line and the round's files as CSV
-    await shot(contextAs, 'admin', `/admin/rounds/${fixture.roundBinaryId}/review`, 'admin-review-latest-change',
+    await shot(contextAs, 'admin', `/admin/rounds/${fixture.roundBinaryId}/files`, 'admin-review-latest-change',
       { crop: ['#round-review-source-change', '#round-review-entries'] });
   });
 

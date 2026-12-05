@@ -27,7 +27,7 @@ async function newRound(page, contestId, name) {
 }
 
 // the form's one button (UI-path plan §4 step 1), landing on the round's review page (step 2)
-for (const [button, landing] of [['Save and find matching files', /^\/admin\/rounds\/\d+\/review$/]]) {
+for (const [button, landing] of [['Save and find matching files', /^\/admin\/rounds\/\d+\/files$/]]) {
   test(`Back after "${button}" opens the saved round's Edit page, not the stale form`, { tag: ['@A-15', '@A-21'] },
     async ({ routelessAs, fixture, browserName }) => {
       test.setTimeout(120_000);

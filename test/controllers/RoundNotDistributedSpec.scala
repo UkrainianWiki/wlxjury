@@ -87,7 +87,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
           (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
           (stat.select("#round-setup-state").size === 0) and
           // one link to the matching files: the header's tab (round flow plan D2)
-          (stat.select(s"a[href='/admin/rounds/$r/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (voteLinks(stat, r) === 0)
       }
     }
@@ -99,7 +99,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
         (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
           (stat.select("#round-setup-state-link").size === 0) and
-          (stat.select(s"a[href='/admin/rounds/$r/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (stat.select(s"a[href='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (stat.select("table.wlx-stat-table").size === 0) and
           (voteLinks(stat, r) === 0)
       }
@@ -116,7 +116,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
           case (email, path) =>
             val result = get(app, email, path)
             (status(result) aka s"$email $path" must_== SEE_OTHER) and
-              (redirectLocation(result) must beSome(s"/admin/rounds/$r/review"))
+              (redirectLocation(result) must beSome(s"/admin/rounds/$r/files"))
         } and foreach(voteViews(r)) { path =>
           status(get(app, "juror1@example.com", path)) aka path must_== FORBIDDEN
         }
@@ -131,7 +131,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
         val gallery = page(app, "admin@example.com", s"/byrate/round/${opened.getId}/user/0/page/1")
         val menu = gallery.select("#round-menu a.dropdown-item").asScala.map(_.attr("href")).toList
         val report = page(app, "admin@example.com", s"/comments/round/${semi.getId}/user/0/page/1")
-        (menu must contain(s"/admin/rounds/${semi.getId}/review")) and
+        (menu must contain(s"/admin/rounds/${semi.getId}/files")) and
           (menu.exists(_.startsWith(s"/byrate/round/${opened.getId}/")) must beTrue) and
           (voteLinks(gallery, semi.getId) === 0) and
           (voteLinks(report, semi.getId) === 0)

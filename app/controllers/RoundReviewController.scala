@@ -59,10 +59,11 @@ class RoundReviewController @Inject() (
 
   private def mayDistribute(user: User, round: Round): Boolean = Secured.administersRound(user, round)
 
-  /** The review page: the round's files of `status`, a page of them, in a region or of a
-    * country, or all.
+  /** "Matching files", the review page (design D, step 4: at `…/files`): the round's files of the tab `tab` (one of
+    * [[Tabs]], else 404), a page of them, in a region or of a country, or all. `status`, `type`, `track`, `order` and
+    * `group` are the Rounds page's filter ([[RoundsFilter.fromRequest]]), read whole and carried on.
     */
-  def review(id: Long, status: String, page: Int, region: String, country: Option[String]): EssentialAction =
+  def files(id: Long, tab: String, page: Int, region: String, country: Option[String]): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id) { (user, found) =>
         // its latest distribution job, then the round read again: a distribute that ends between the two reads shows
@@ -77,8 +78,8 @@ class RoundReviewController @Inject() (
           .filter(_ => user.canViewOrgInfo(round)) match {
           case Some(job) => Redirect(routes.RoundController.roundStat(round.getId, Some(job.id)))
           case None =>
-            val filter = RoundsFilter.fromRequest(request).withStatus(RoundsFilter.Status.All)
-            reviewView(round, status, region, country).fold(notFound(user, _), { view =>
+            val filter = RoundsFilter.fromRequest(request)
+            reviewView(round, tab, region, country).fold(notFound(user, _), { view =>
               val counts = RoundImageJdbc.statusCounts(round.getId)
               val list = view.list.get
               val status = view.reviewStatus.get
@@ -158,7 +159,7 @@ class RoundReviewController @Inject() (
                 statsAfterJob = job.filter(_ => user.canViewOrgInfo(round)).flatMap(statsAfter(round, _)),
                 // the round's header and menu (round/menu, design D step 3), Matching files current: read for the user the
                 // action's builder passes (a series grant's derived role: RoundHeader.load), the facts only where it shows
-                // a button; with the Rounds page's filter without its Status (`status` is this page's own tab of files).
+                // a button; with the Rounds page's whole filter (the page's own tabs of files are `tab`).
                 // Its phase from the latest distribution job and the counts read above (the job before the round, in
                 // that order on purpose), so the header and the page say the same, and its buttons' facts from the
                 // contest the view read; only the pausing kinds' latest jobs, the hold and the freeze are read for it
@@ -178,18 +179,18 @@ class RoundReviewController @Inject() (
     }
 
   /** The review list's places, the contest's one level of them ([[PlaceScheme]]: countries or
-    * regions), with its files of `status` in each: the place menu's (region-menu.js), `region` or
+    * regions), with its files of the tab `tab` in each: the place menu's (region-menu.js), `region` or
     * `country` the place shown. For those who may see the review page (a juror gets JSON 403); a
     * script request, which never switches the session's contest.
     */
-  def regions(id: Long, status: String, region: String, country: Option[String]): EssentialAction =
+  def regions(id: Long, tab: String, region: String, country: Option[String]): EssentialAction =
     withAuthJsonOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       Round.findById(id) match {
         case None => NotFound(Json.obj("error" -> "round_not_found"))
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           if (!mayView(user, round)) onUnAuthorizedJson(sessionUser, request, Secured.Denial.round(round, ViewRoles))
-          else reviewView(round, status, "all", None).fold(_ => NotFound(Json.obj("error" -> "not_found")), { view =>
+          else reviewView(round, tab, "all", None).fold(_ => NotFound(Json.obj("error" -> "not_found")), { view =>
             val messages: Messages = messagesApi.preferred(request)
             placeCounts(view.contest, round, view.reviewStatus.get, view.countries).fold(
               Ok(PlaceMenu.json(None, messages("region.all"), view.regionUrl("all"), Nil, view.regionUrl))) {
@@ -210,10 +211,10 @@ class RoundReviewController @Inject() (
   /** The large view of a file of the review list, among its neighbours: read only, but for its
     * comments, which its staff may write ([[ImageDiscussionController.addComment]]).
     */
-  def file(id: Long, pageId: Long, status: String, region: String, country: Option[String]): EssentialAction =
+  def file(id: Long, pageId: Long, tab: String, region: String, country: Option[String]): EssentialAction =
     withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
       withRound(sessionUser, id) { (user, round) =>
-        reviewView(round, status, region, country).fold(notFound(user, _), { view =>
+        reviewView(round, tab, region, country).fold(notFound(user, _), { view =>
           val list = view.list.get
           val offset = math.max(0, ImageJdbc.fileRank(list, view.region, pageId) - Neighbourhood.Side)
           val read = ImageJdbc.listFiles(list, view.region, Neighbourhood.Side + 1 + Neighbourhood.Following, offset)
@@ -424,7 +425,7 @@ class RoundReviewController @Inject() (
           val posted = distributeForm.bindFromRequest()
           val bound = posted.fold(_ => None, Some(_))
           val choice = bound.getOrElse(DistributeChoice())
-          val toReview = Redirect(routes.RoundReviewController.review(round.getId))
+          val toReview = Redirect(routes.RoundReviewController.files(round.getId))
           // the Rounds page's filter, from the jurors form's action (round flow plan D3): kept to the statistics and
           // back to the form
           val filter = RoundOrigin.filterOf(request)
@@ -513,14 +514,14 @@ class RoundReviewController @Inject() (
   private def notFound(user: User, key: String)(implicit request: Request[AnyContent]): Result =
     NotFound(views.html.errorPage(Some(user), "error.title", key))
 
-  /** The review list of the round's files of `status` (one of [[Statuses]]), in the region
+  /** The review list of the round's files of the tab `status` (one of [[Tabs]], a `round_image` status), in the region
     * ("all": every region) or of the country (an international contest's, [[PlaceScheme]]: one
     * not among the contest's files is not found); the message key of what isn't found otherwise.
     * The contest's countries are read (cached, db.scalikejdbc.CountryFilesCache) only with a country.
     */
   private def reviewView(round: Round, status: String, region: String, country: Option[String])
       : Either[String, ContestFilesView] =
-    if (!Statuses.contains(status)) Left("error.not.found")
+    if (!Tabs.contains(status)) Left("error.not.found")
     else
       ContestJuryJdbc.findById(round.contestId).toRight("error.contest.not.found").flatMap { contest =>
         val countries = country.filter(_ => PlaceScheme.byCountries(contest)).flatMap(_ => PlaceScheme.countries(contest))
@@ -698,7 +699,7 @@ object RoundReviewController {
     */
   def filesPageFor(user: User, round: Round, view: GalleryView): Option[String] =
     Option.when(round.distributing && VoteViews.contains(view) && mayOpen(user, round))(
-      routes.RoundReviewController.review(round.getId).url)
+      routes.RoundReviewController.files(round.getId).url)
 
   /** The flash key by which Distribute tells the review page its job (the id): if it has ended by the time the
     * page is opened, the page goes on to the round's statistics.
@@ -732,8 +733,19 @@ object RoundReviewController {
       RoundDistributionHandler.distributeMode(job) && !RoundDistributionHandler.topUpWaiting(job))(
       routes.RoundController.roundStat(round.getId, Some(job.id)).url)
 
-  /** The review list's tabs: the round's files `in` it, deleted on Commons, disqualified. */
-  val Statuses: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted, RoundImageJdbc.Status.Dq)
+  /** Matching files' tabs (`tab`): the round's files `in` it, deleted on Commons, disqualified; each the `round_image`
+    * status it lists.
+    */
+  val Tabs: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted, RoundImageJdbc.Status.Dq)
+
+  /** Where an old address of the review page goes ([[RetiredRoundPages.review]], [[RetiredRoundPages.reviewFile]]): `at` of the tab its `status` names
+    * if it names one (`in`, `deleted`, `dq`), else of the first tab, with the Rounds page's filter of the request
+    * (`status`, `type`, `track`, `order`, `group`, parsed to known values: a `status` that is a tab or unknown is the
+    * filter's default). Nothing else of the old address is copied: the target is built by the reverse router and the
+    * filter's own encoding from parsed values, never a URL taken from the request.
+    */
+  def movedTo(request: RequestHeader, status: Option[String])(at: String => String): String =
+    RoundsFilter.fromRequest(request).addTo(at(status.filter(Tabs.contains).getOrElse(RoundImageJdbc.Status.In)))
 
   /** The round's files of `status` in each of the contest's places ([[PlaceScheme]]), with the
     * scheme: countries counted as every page counts them ([[PlaceScheme.Countries.counts]] of the
@@ -870,7 +882,7 @@ final case class RoundReview(
       * of those who open the page).
       */
     header: Option[RoundHeader] = None,
-    /** The Rounds page's filter without its Status, carried by the page's links into the round's other pages and back. */
+    /** The Rounds page's filter, Status included, carried by the page's links into the round's other pages and back. */
     filter: RoundsFilter = RoundsFilter.Default
 ) {
   /** Its files given out (no longer `distributing`: open or stopped, also long ago or never reviewed): the review

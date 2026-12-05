@@ -17,9 +17,8 @@ import java.nio.charset.StandardCharsets
   * may still carry it.
   *
   * The Rounds page's filter ([[RoundsFilter]], decision D3) goes along with it, as query parameters or hidden fields,
-  * and comes back on the way back ([[RoundOrigin.Back]]): the review page takes it without its Status choice (its
-  * `status` is its own tab of files, and a Rounds page's `status=active` there would be a 404), as the header's
-  * Matching files tab does (design D, step 3), so that its type, track and order come back there too.
+  * and comes back on the way back ([[RoundOrigin.Back]]): the review page, Matching files, takes it whole, its Status
+  * too, since its own tabs of files are `tab` (design D, step 4), as the header's Matching files tab does.
   */
 sealed abstract class RoundOrigin(val name: String, val backKey: String)
 
@@ -34,7 +33,7 @@ object RoundOrigin {
   case object Stat extends RoundOrigin("stat", "round.juror.add.back")
   /** Round info ([[RoundInfoController.page]]). */
   case object Info extends RoundOrigin("info", "round.back.info")
-  /** The round's review page ([[RoundReviewController.review]]). */
+  /** The round's review page, Matching files ([[RoundReviewController.files]]). */
   case object Review extends RoundOrigin("review", "round.back.review")
   /** The round form ([[RoundController.editRound]]). */
   case object Form extends RoundOrigin("form", "round.back.form")
@@ -63,13 +62,13 @@ object RoundOrigin {
   def back(request: RequestHeader): Back = Back(of(request), filterOf(request))
 
   /** The origin's page of the round (`roundId`; none, a new round: the Rounds page), with the filter; the review
-    * page's without its Status (its own tabs).
+    * page's (Matching files) too, its Status included.
     */
   def url(origin: RoundOrigin, contestId: Long, roundId: Option[Long], filter: RoundsFilter): String =
     (origin, roundId) match {
       case (Stat, Some(id))   => filter.addTo(routes.RoundController.roundStat(id).url)
       case (Info, Some(id))   => filter.addTo(routes.RoundInfoController.page(id).url)
-      case (Review, Some(id)) => filter.withStatus(RoundsFilter.Status.All).addTo(routes.RoundReviewController.review(id).url)
+      case (Review, Some(id)) => filter.addTo(routes.RoundReviewController.files(id).url)
       case (Form, Some(id))   => filter.addTo(routes.RoundController.editRound(Some(id), contestId).url)
       case (Jurors, Some(id)) => filter.addTo(routes.RoundReviewController.jurors(id).url)
       case _                  => filter.addTo(routes.RoundController.rounds(Some(contestId)).url)

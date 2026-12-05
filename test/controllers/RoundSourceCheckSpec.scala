@@ -36,7 +36,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val saved = postAs(app, Some(admin.email), "/admin/rounds/save", listFields(contest.getId, listed.map(_.title).mkString("\n")))
         val savedStatus = status(saved)
         val rounds = Round.findByContest(contest.getId)
-        (savedStatus === SEE_OTHER) and (redirectLocation(saved) must beSome(contain("/review"))) and
+        (savedStatus === SEE_OTHER) and (redirectLocation(saved) must beSome(contain("/files"))) and
           (rounds.size === 1) and (inRound(rounds.head.getId) === listed.map(_.pageId).toSet) and
           (rounds.head.inReview must beTrue) and (outcomes(rounds.head).map(_._1).distinct === Seq("found"))
       }
@@ -195,7 +195,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
         val link = s"/admin/rounds/source/$sourceId"
-        val review = Jsoup.parse(contentAsString(getAs(app, organizer, s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, organizer, s"/admin/rounds/${round.getId}/files")))
         def lines(show: String) = Jsoup.parse(contentAsString(getAs(app, organizer, s"$link?show=$show")))
           .select("#round-source-lines tbody tr").asScala.map(_.attr("data-outcome")).toSeq
         val page = Jsoup.parse(contentAsString(getAs(app, admin, link)))
@@ -311,7 +311,7 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
           sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 2".update()
         }
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, admin.id)
-        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         (inRound(round.getId) === Set(1L, 3L)) and (review.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F2.jpg"))
       }
     }
@@ -465,10 +465,10 @@ class RoundSourceCheckSpec extends PlaySpecification with PlayTestDb {
         service.distributeReviewed(round.getId, admin.id, jurors = Some(Seq(juror.getId)), distribution = Some(1))
         service.distributeNewFiles(round.getId, admin.id)
         val latest = service.distributionJob(round.getId).get
-        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         // then an "Add files" fill with nothing new: it reads no source, and hides nothing
         service.distributeNewFiles(round.getId, admin.id, titles = Seq("File:F1.jpg"), newFiles = false)
-        val afterAddFiles = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        val afterAddFiles = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         (Round.findById(round.getId).get.distributing must beFalse) and (RoundDistributionHandler.distributeMode(latest) must beTrue) and
           (review.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F3.jpg")) and
           (afterAddFiles.select("#round-review-left-out-list li").asScala.map(_.text) === Seq("File:F3.jpg"))

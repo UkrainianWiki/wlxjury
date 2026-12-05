@@ -24,7 +24,7 @@ import scala.jdk.CollectionConverters._
   *    status that page gives that account today (written below per page and account), never 200;
   *  - "Jurors and voting" while the round's files are not checked yet is text with its reason in the header, and its
   *    page answers as it does today in that phase: 200, with its own "not yet" content;
-  *  - with the Rounds page's filter, each tab's address carries it (Matching files without its Status, until step 4).
+  *  - with the Rounds page's filter, each tab's address carries it, Matching files' too, its Status included (step 4).
   *
   * Where the menu and a page disagree, the page is right: `flow.RoundMenuRule` is corrected to it, never a page.
   *
@@ -112,7 +112,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
   private def address(page: Page, r: Round): String = page match {
     case Form   => RoundOrigin.url(RoundOrigin.Form, r, RoundsFilter.Default)
     case Info   => RoundOrigin.url(RoundOrigin.Info, r, RoundsFilter.Default)
-    case Review => routes.RoundReviewController.review(r.getId).url
+    case Review => RoundOrigin.url(RoundOrigin.Review, r, RoundsFilter.Default)
     case Jurors => RoundOrigin.url(RoundOrigin.Jurors, r, RoundsFilter.Default)
     case Stat   => RoundOrigin.url(RoundOrigin.Stat, r, RoundsFilter.Default)
   }
@@ -155,7 +155,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
   private def pageOf(url: String): Page =
     if (url.startsWith("/admin/rounds/edit")) Form
     else if (url.contains("/info")) Info
-    else if (url.contains("/review")) Review
+    else if (url.contains("/files")) Review
     else if (url.contains("/jurors")) Jurors
     else Stat
 
@@ -311,7 +311,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "carry the Rounds page's filter on every tab, Matching files without its Status, and each tab so opens" in {
+    "carry the Rounds page's whole filter on every tab, Matching files with its Status too [design D, step 4], and each tab so opens" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -328,15 +328,12 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
           tab <- RoundHeader.load(r, who.sessionUser.get, MenuTab.Statistics, Some(RoundOrigin.Stat), filter).toSeq.flatMap(_.tabs)
           url  = tab.url.get
         } yield (who.name, tab.tab, params(url), answer(get(app, who, url)))
-        // design D's step 4 decides how Matching files carries the Status: until then `status` is the review page's own
-        // parameter (its tab of files: in, out, deleted, ...), and the Rounds page's Status is left out of its address
-        val withoutStatus = query - "status"
+        // Matching files' tabs of files are `tab` since design D's step 4: its `status` is the Rounds page's Status, as on
+        // every other tab, with no exception
         (seen.map(s => (s._1, s._2.id)) === Seq("admin" -> "rules", "admin" -> "files", "admin" -> "jurors", "admin" -> "stat",
           "organizer" -> "rules", "organizer" -> "files", "organizer" -> "stat")) and
           forall(seen) { case (who, tab, ps, got) =>
-            val carried = if (tab == MenuTab.Files) withoutStatus else query
-            ((who, tab.id, carried.toSeq.filterNot { case (k, v) => ps.get(k).contains(v) }) === ((who, tab.id, Nil))) and
-              ((who, tab.id, tab == MenuTab.Files && ps.contains("status")) === ((who, tab.id, false))) and
+            ((who, tab.id, query.toSeq.filterNot { case (k, v) => ps.get(k).contains(v) }) === ((who, tab.id, Nil))) and
               ((who, tab.id, got) === ((who, tab.id, "200")))
           }
       }

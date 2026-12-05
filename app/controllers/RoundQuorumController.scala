@@ -16,7 +16,8 @@ import javax.inject.Inject
   * request: [[RoundQuorum.preview]]) is in place on "Jurors and voting" (docs/plans/2026-12-04-jurors-and-voting.md,
   * part 2: [[RoundReviewController.jurors]], `?perFile=`): done, the POST goes back to the page's section with its
   * message; refused, the page again with the preview of the round as it is now and the reason there, nothing changed.
-  * The old preview's address (GET) sends to that section with the number chosen.
+  * The old preview's address (GET) sends to that section with the number chosen: a retired address, in
+  * [[RetiredRoundPages]] since design D's step 4.
   *
   * Authorization (§5): the old address for the round's contest's admins and organizers, sent to the page whoever
   * they are to the round (the page then refuses an organizer, as it is for those who administer the round, and tells
@@ -38,19 +39,6 @@ class RoundQuorumController @Inject() (
   import RoundRebalanceService._
   import RoundJurorsController.{sharesChanged, sharesWillChange}
   import RoundJurorsPage.{Choice, Notice, Section}
-
-  /** Who could open the old preview, in the round's contest: its admins and organizers. */
-  private val ViewRoles: Set[String] = RoundReviewController.ViewRoles
-
-  /** The old preview's address: to the page's jurors per file, the number chosen (`to`) as `perFile`, for everyone its
-    * builder admits (the page says the rest; decided in part 2's fix wave).
-    */
-  def page(id: Long, to: Option[Int]): EssentialAction =
-    withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
-      withRound(sessionUser, id, ViewRoles, admin = false) { (_, round) =>
-        SeeOther(RoundJurorsPage.choiceUrl(round, to.map("perFile" -> _.toString), None, request, Section.PerFile.anchor))
-      }
-    }
 
   /** Queues the change if the preview's figures still hold (`from`, `jury`, `outcome`); otherwise the page again with
     * the preview of the round as it is now. Done: the page at the jurors per file, with its message (and, when tasks

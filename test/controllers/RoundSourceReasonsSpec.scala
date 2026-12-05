@@ -73,7 +73,7 @@ class RoundSourceReasonsSpec extends PlaySpecification with PlayTestDb {
         def page(user: User) = Jsoup.parse(contentAsString(getAs(app, user, link, Some(contest.getId))))
         def statuses(user: User): Map[String, String] = page(user).select("#round-source-lines tbody tr").asScala
           .map(tr => tr.select("td").get(3).text -> tr.select("td").get(2).text).toMap
-        def review(user: User) = Jsoup.parse(contentAsString(getAs(app, user, s"/admin/rounds/${round.getId}/review",
+        def review(user: User) = Jsoup.parse(contentAsString(getAs(app, user, s"/admin/rounds/${round.getId}/files",
           Some(contest.getId))))
         // the line report's status text: the same reason as the page
         def report(user: User): Map[String, String] = CsvRows(contentAsString(getAs(app, user, s"$link/report", Some(contest.getId)))(defaultAwaitTimeout, app.materializer))

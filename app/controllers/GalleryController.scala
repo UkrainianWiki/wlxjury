@@ -848,7 +848,7 @@ final case class ContestFilesView(
 
   private def pageUrl(page: Int, region: String, country: Option[String]): String =
     (round, reviewStatus) match {
-      case (Some(r), Some(status)) => routes.RoundReviewController.review(r.getId, status, page, region, country).url
+      case (Some(r), Some(status)) => routes.RoundReviewController.files(r.getId, status, page, region, country).url
       case _ =>
         routes.GalleryController.contestFiles(contest.getId, page, deletedOnly, roundId, region, country, coi, author,
           monument).url
@@ -865,7 +865,7 @@ final case class ContestFilesView(
     }
 
   /** A comment on the file of a round's review list, from its large view, going back to it there
-    * ([[ImageDiscussionController.addComment]]: its tab and country as query parameters).
+    * ([[ImageDiscussionController.addComment]]: its tab (`review`) and country as query parameters).
     */
   def commentUrl(pageId: Long): Option[String] =
     for {

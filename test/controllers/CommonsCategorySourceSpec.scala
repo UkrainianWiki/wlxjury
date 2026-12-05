@@ -79,11 +79,11 @@ class CommonsCategorySourceSpec extends PlaySpecification with PlayTestDb {
         status(saved) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val sourceId = DistributionSource.currentList(round.getId).get
-        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         val browse = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$sourceId")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val category = contestDao.findById(contest.getId).get.categoryId.get
-        (status(saved) === SEE_OTHER) and (redirectLocation(saved) must beSome(contain("/review"))) and
+        (status(saved) === SEE_OTHER) and (redirectLocation(saved) must beSome(contain("/files"))) and
           (DistributionSource.currentSource(round.getId).map(_._2) must beSome(RoundSourceSnapshot.CommonsCategory)) and
           (RoundImageJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 101L)) and
           (review.select(s"#round-review-source a[href^='/admin/rounds/source/$sourceId']").text ===

@@ -19,7 +19,8 @@ import javax.inject.Inject
   * part 2: [[RoundReviewController.jurors]], `?add=`, `?reassign=`), whose confirms post here: done, back to the page
   * at the section, with the message there; refused (the jury changed since the preview, a job on the round's key, the
   * service's refusal, a form error), the page again with the section's preview computed again and the reason there,
-  * nothing changed. The old pages' addresses (GET) send to the page's section with the choice.
+  * nothing changed. The old pages' addresses (GET) send to the page's section with the choice: retired addresses, in
+  * [[RetiredRoundPages]] since design D's step 4.
   *
   * The round's contest's admins and root, the round checked in its own contest
   * ([[Secured.inContest]], never switching the session's contest on the POST); organizers and
@@ -37,14 +38,6 @@ class RoundJurorsController @Inject() (
   import RoundRebalanceService._
   import RoundJurorsController.{sharesChanged, sharesWillChange}
   import RoundJurorsPage.{Choice, Notice, Section}
-
-  /** The old add page's address: to the page's add section, the juror chosen (`add`), the donors ticked kept. */
-  def addPage(id: Long, juror: Option[Long]): EssentialAction =
-    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
-      withAdminRound(sessionUser, id) { (_, round) =>
-        SeeOther(RoundJurorsPage.choiceUrl(round, juror.map("add" -> _.toString), Some("donor"), request, Section.Add.anchor))
-      }
-    }
 
   /** Queues the add of the posted juror (`juror`) if the round's jury is still the one the preview showed (`jury`,
     * [[RoundRebalanceService.signature]]); otherwise the page again, its add's preview with fresh figures. Done: the
@@ -83,17 +76,6 @@ class RoundJurorsController @Inject() (
             }
           }
         )
-      }
-    }
-
-  /** The old reassign page's address: to the page's reassign of the juror (`reassign`), the receivers ticked kept; with
-    * no juror, the page's jurors.
-    */
-  def reassignPage(id: Long, juror: Option[Long]): EssentialAction =
-    withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
-      withAdminRound(sessionUser, id) { (_, round) =>
-        SeeOther(RoundJurorsPage.choiceUrl(round, juror.map("reassign" -> _.toString), Some("receiver"), request,
-          if (juror.isDefined) Section.ReassignPreviewAnchor else Section.Reassign.anchor))
       }
     }
 

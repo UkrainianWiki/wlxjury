@@ -443,7 +443,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         (status(opened) === OK) and (shownToken !== t) and
           (status(refused) === BAD_REQUEST) and (refusedToken must beMatching("[0-9a-f-]{36}")) and (refusedToken !== t) and
           (status(unreadable) === BAD_REQUEST) and (unreadableToken must beMatching("[0-9a-f-]{36}")) and (unreadableToken !== t) and
-          (status(again) === SEE_OTHER) and (redirectLocation(again).get must beMatching("/admin/rounds/[0-9]+/review")) and
+          (status(again) === SEE_OTHER) and (redirectLocation(again).get must beMatching("/admin/rounds/[0-9]+/files")) and
           (Round.findByContest(contest.getId).exists(r => r.name.contains("Again") && r.deletedAt.isEmpty) must beTrue)
       }
     }
@@ -493,7 +493,7 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val review = doc(route(app, FakeRequest(GET, redirectLocation(saved).get)
           .withSession(Secured.UserName -> "admin@example.com").withFlash(flash(saved).data.toSeq: _*).withCSRFToken).get)
         val onReview = review.select("#flash-success").text
-        (redirectLocation(saved) must beSome(s"/admin/rounds/${round.getId}/review")) and
+        (redirectLocation(saved) must beSome(s"/admin/rounds/${round.getId}/files")) and
           (onReview === "Round 1 is saved. Step 2 of 3: its matching files are being found. Check them, then choose jurors.") and
           (onReview must not(contain("created"))) and (onReview must not(contain("ready"))) and
           (draftKey must not(beEmpty)) and
@@ -524,15 +524,15 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val contest = setUp()
         val round = inReview(contest)
         val editPage = doc(get(app, "admin@example.com", s"/admin/rounds/edit?id=${round.getId}&contestId=${contest.getId}"))
-        val review = doc(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/review"))
-        val organizer = doc(get(app, "organizer@example.com", s"/admin/rounds/${round.getId}/review"))
+        val review = doc(get(app, "admin@example.com", s"/admin/rounds/${round.getId}/files"))
+        val organizer = doc(get(app, "organizer@example.com", s"/admin/rounds/${round.getId}/files"))
         val jurors = s"/admin/rounds/${round.getId}/jurors"
         // the form is step 1's (the setup steps plan D1): no step-3 box, its header's tabs (design D, step 3) link step 3
         (editPage.select("#round-next-step, #round-next-distribute").size === 0) and
           (editPage.select(s"#round-header-menu a[href='$jurors']").size === 1) and
           // on the form, one link to the review page (its header's tab) and none of the page's own to the form itself
           // (round flow plan D2)
-          (editPage.select(s"a[href='/admin/rounds/${round.getId}/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (editPage.select(s"a[href='/admin/rounds/${round.getId}/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (review.select("#round-next-step").attr("data-state") === "ready") and
           (review.select("a#round-review-distribute-link").attr("href") === jurors) and
           // the form is the review page's header's File rules tab (design D, step 3), its Cancel and Save back to the

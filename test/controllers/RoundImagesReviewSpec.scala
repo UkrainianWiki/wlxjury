@@ -60,7 +60,7 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
   private def get(app: Application, email: String, path: String): Future[Result] = route(app, request(GET, Some(email), path)).get
   private def post(app: Application, email: Option[String], path: String): Future[Result] = route(app, request(POST, email, path)).get
 
-  private def review(r: Long) = s"/admin/rounds/$r/review"
+  private def review(r: Long) = s"/admin/rounds/$r/files"
   private def distribute(r: Long) = s"/admin/rounds/$r/distribute"
 
   private def votes(r: Long): Int = VoteJdbc.byRound(r).size
@@ -77,17 +77,17 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
         val organizer = get(app, "organizer@example.com", review(r))
         (status(admin) === OK) and (contentAsString(admin) must contain("id=\"round-review-distribute\"")) and
           (contentAsString(admin) must contain("data-pageId=\"2\"")) and
-          (contentAsString(admin) must contain(s"/admin/rounds/$r/review/file/3")) and
+          (contentAsString(admin) must contain(s"/admin/rounds/$r/files/file/3")) and
           // each tab's count after its name as the bar's (snippets/count), without brackets
           {
             val tabs = contentAsString(admin).split("id=\"round-review-tabs\"")(1).split("</ul>")(0)
             ("""<a [^>]*id="round-review-tab-[a-z]+"[^>]*>[^<(]+<span class="wlx-count"> \d+</span></a>""".r
-              .findAllIn(tabs).size === RoundReviewController.Statuses.size) and (tabs must not(contain("(")))
+              .findAllIn(tabs).size === RoundReviewController.Tabs.size) and (tabs must not(contain("(")))
           } and
           (status(organizer) === OK) and (contentAsString(organizer) must contain("data-pageId=\"4\"")) and
           (contentAsString(organizer) must not(contain(distribute(r)))) and
-          (status(get(app, "organizer@example.com", s"/admin/rounds/$r/review/file/2")) === OK) and
-          (status(get(app, "organizer@example.com", s"/admin/rounds/$r/review/regions")) === OK) and
+          (status(get(app, "organizer@example.com", s"/admin/rounds/$r/files/file/2")) === OK) and
+          (status(get(app, "organizer@example.com", s"/admin/rounds/$r/files/regions")) === OK) and
           (status(get(app, "root@example.com", review(r))) === OK)
       }
     }
@@ -97,15 +97,15 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
         val (round, other, _) = setUp()
         val r = round.getId
         val signedOut = route(app, FakeRequest(GET, review(r))).get
-        val signedOutScript = route(app, FakeRequest(GET, s"/admin/rounds/$r/review/regions")
+        val signedOutScript = route(app, FakeRequest(GET, s"/admin/rounds/$r/files/regions")
           .withHeaders("X-Requested-With" -> "XMLHttpRequest")).get
         (status(get(app, "juror@example.com", review(r))) === FORBIDDEN) and
-          (status(get(app, "juror@example.com", s"/admin/rounds/$r/review/file/2")) === FORBIDDEN) and
+          (status(get(app, "juror@example.com", s"/admin/rounds/$r/files/file/2")) === FORBIDDEN) and
           (status(get(app, "other-admin@example.com", review(r))) === FORBIDDEN) and
           // another contest's round under one's own contest
           (status(get(app, "admin@example.com", review(other.getId))) === FORBIDDEN) and
           (status(get(app, "admin@example.com", review(99999L))) === NOT_FOUND) and
-          (status(get(app, "admin@example.com", review(r) + "?status=nope")) === NOT_FOUND) and
+          (status(get(app, "admin@example.com", review(r) + "?tab=nope")) === NOT_FOUND) and
           (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome.which(_.contains("returnTo"))) and
           (status(signedOutScript) === UNAUTHORIZED)
       }
@@ -134,12 +134,12 @@ class RoundImagesReviewSpec extends PlaySpecification with PlayTestDb {
           route(app, FakeRequest(GET, path).withHeaders("X-Requested-With" -> "XMLHttpRequest")
             .withSession(Secured.UserName -> email,
               Secured.CurrentContestId -> (if (email.startsWith("other-")) "20" else contestId.toString))).get
-        (status(script("juror@example.com", s"/admin/rounds/$r/review/regions")) === FORBIDDEN) and
-          (status(script("other-admin@example.com", s"/admin/rounds/$r/review/regions")) === FORBIDDEN) and
-          (status(script("admin@example.com", "/admin/rounds/99999/review/regions")) === NOT_FOUND) and
-          (status(get(app, "other-admin@example.com", s"/admin/rounds/$r/review/file/2")) === FORBIDDEN) and
-          (status(get(app, "admin@example.com", "/admin/rounds/99999/review/file/2")) === NOT_FOUND) and
-          (status(get(app, "admin@example.com", s"/admin/rounds/$r/review/regions")) === OK)
+        (status(script("juror@example.com", s"/admin/rounds/$r/files/regions")) === FORBIDDEN) and
+          (status(script("other-admin@example.com", s"/admin/rounds/$r/files/regions")) === FORBIDDEN) and
+          (status(script("admin@example.com", "/admin/rounds/99999/files/regions")) === NOT_FOUND) and
+          (status(get(app, "other-admin@example.com", s"/admin/rounds/$r/files/file/2")) === FORBIDDEN) and
+          (status(get(app, "admin@example.com", "/admin/rounds/99999/files/file/2")) === NOT_FOUND) and
+          (status(get(app, "admin@example.com", s"/admin/rounds/$r/files/regions")) === OK)
       }
     }
 

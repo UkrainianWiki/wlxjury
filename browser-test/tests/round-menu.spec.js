@@ -58,15 +58,15 @@ async function createRound(page, contestId, name, { monuments, leaveOut } = {}) 
     expect(chosen, 'the rounds to leave out are chosen').toEqual(leaveOut.map(String));
   }
   await page.getByRole('button', { name: 'Save and find matching files' }).click();
-  await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname));
-  return /^\/admin\/rounds\/(\d+)\/review$/.exec(new URL(page.url()).pathname)[1];
+  await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
+  return /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
 }
 
 /** Reloads a round's review page until its search for files has ended ("N files match"). */
 async function matched(page, roundId) {
   const heading = page.locator('#round-review-match');
   await expect(async () => {
-    await page.goto(`/admin/rounds/${roundId}/review`);
+    await page.goto(`/admin/rounds/${roundId}/files`);
     await expect(heading).toBeVisible({ timeout: 1_000 });
   }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
 }
@@ -193,7 +193,7 @@ test.describe('an admin', () => {
 
       // saved: Matching files (step 2), once its files are found the round waits at step 3
       const roundId = await createRound(page, fixture.contestId, name, { monuments: ONE });
-      const paths = { rules: `/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`, files: `/admin/rounds/${roundId}/review`,
+      const paths = { rules: `/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`, files: `/admin/rounds/${roundId}/files`,
         jurors: `/admin/rounds/${roundId}/jurors`, stat: `/roundstat/${roundId}` };
       await matched(page, roundId);
       await expect(page.locator('h1')).toHaveCount(1);
@@ -277,7 +277,7 @@ test.describe('an admin', () => {
       // read once its search has ended (no job of its own reloads its pages then): step 2, Jurors and voting not a link
       await matched(page, roundId);
       await expect(page.locator('#round-review-match')).toHaveAttribute('data-in', '0');
-      for (const path of [`/admin/rounds/${roundId}/review`, `/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`, `/roundstat/${roundId}`]) {
+      for (const path of [`/admin/rounds/${roundId}/files`, `/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`, `/roundstat/${roundId}`]) {
         await page.goto(path);
         await expect(page.locator('#round-header-state'), path).toHaveText(SETTING_UP_2);
         const jurors = page.locator('span#round-header-tab-jurors');
@@ -327,7 +327,7 @@ test.describe('an admin', () => {
       }
       await fits([
         ['File rules', `/admin/rounds/edit?id=${roundId}&contestId=${fixture.contestId}`],
-        ['Matching files', `/admin/rounds/${roundId}/review`],
+        ['Matching files', `/admin/rounds/${roundId}/files`],
         ['Jurors and voting', `/admin/rounds/${roundId}/jurors`],
         ['Statistics', `/roundstat/${roundId}`],
         ['Round info', info],
@@ -412,7 +412,7 @@ test.describe('an organizer', () => {
 
       // Matching files, by its tab
       await page.locator('#round-header-tab-files').click();
-      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/review`);
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/files`);
       await expect(page).toHaveTitle(/^Matching files: round /);
       await current(page, 'files', 'page');
       await tabsAre(page, ['rules', 'files', 'stat']);
@@ -438,11 +438,11 @@ test.describe('an organizer', () => {
       await expect(page.locator('#round-header form, #round-header-start-stop')).toHaveCount(0);
       await expect(page.locator('h2#coi-round-title')).toHaveText(/^Disqualified files and conflicts of interest/); // then its help link's hidden words
       await page.locator('#round-header-tab-files').click();
-      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/review`);
+      await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${id}/files`);
       await current(page, 'files', 'page');
 
       // and back to Statistics by its tab
-      await page.goto(`/admin/rounds/${id}/review`);
+      await page.goto(`/admin/rounds/${id}/files`);
       await page.locator('#round-header-tab-stat').click();
       await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${id}`);
       await current(page, 'stat', 'page');

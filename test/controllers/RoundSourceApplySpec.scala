@@ -437,7 +437,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
             '{"phase": "remove", "committed": true}',
             ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ab12cd34")).encode})""".update())
-        def pages(email: String) = Seq(s"/admin/rounds/$r/review", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+        def pages(email: String) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/edit?contestId=$contestId&id=$r")
           .map(p => Jsoup.parse(contentAsString(get(app, Some(email), p))))
         val Seq(review, form) = pages("admin@example.com")
         val Seq(rootReview, rootForm) = pages("root@example.com")
@@ -477,7 +477,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             $state)""".updateAndReturnGeneratedKey())
         val older = insert("failed", """{"phase": "remove", "committed": true}""")
         val newer = Seq(insert("cancelled", """{"phase": "pause"}"""), insert("failed", """{"phase": "pause"}"""))
-        val review = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/review")))
+        val review = Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), s"/admin/rounds/$r/files")))
         (newer.forall(_ > older) must beTrue) and
           (RoundMembershipHandler.halfApplied(r).map(_.id) must beSome(older)) and
           (services.distribution.RoundJobGate.halfApplied(r).map(_.id) must beSome(older)) and
@@ -497,7 +497,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             'failed', ${s"""{"roundId": $r, "action": "quorum", "from": 0, "to": 1}"""},
             '{"phase": "trim", "committed": true}',
             ${services.jobs.JobError(services.jobs.JobError.CrashedKey, Nil, Some("ef56ab78")).encode})""".update())
-        val Seq(review, form) = Seq(s"/admin/rounds/$r/review", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+        val Seq(review, form) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/edit?contestId=$contestId&id=$r")
           .map(p => Jsoup.parse(contentAsString(get(app, Some("admin@example.com"), p))))
         def note(doc: org.jsoup.nodes.Document, id: String) = Option(doc.getElementById(id)).map(_.text).getOrElse("")
         val notes = Seq(note(review, "round-review-source-half-applied"), note(form, "round-form-source-half-applied"))
@@ -557,7 +557,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
             ${s"""{"roundId": $r, "previewJobId": $pv, "action": "source_edit", "voted": "keep", "reason": "Old"}"""},
             '{"phase": "remove", "committed": true, "abandonedBy": 1}')""".update())
         val shown = contentAsString(get(app, Some("admin@example.com"), page(r, pv)))
-        val review = contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review"))
+        val review = contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/files"))
         (shown must not(contain("id=\"round-source-apply-form\""))) and
           (shown must contain("id=\"round-source-apply-state\"")) and
           (review must contain("abandoned by root")) and (review must not(contain("cancelled (")))
@@ -900,7 +900,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val form = doc.getElementById("round-source-preview-again")
         val fields = againFields(html)
         val organizer = contentAsString(get(app, Some("organizer@example.com"), page(r, pv)))
-        val review = contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review"))
+        val review = contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/files"))
         val again = post(app, Some("admin@example.com"), form.attr("action"), fields: _*)
         val againCode = status(again)
         val newer = SourcePreview.latestPreview(r).get
@@ -997,7 +997,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val (open, _) = setUp()
         val r = open.getId
-        def pages(email: String) = Seq(s"/admin/rounds/$r/review", s"/admin/rounds/edit?contestId=$contestId&id=$r")
+        def pages(email: String) = Seq(s"/admin/rounds/$r/files", s"/admin/rounds/edit?contestId=$contestId&id=$r")
           .map(p => contentAsString(get(app, Some(email), p)))
         val Seq(review, form) = pages("admin@example.com")
         val Seq(rootReview, rootForm) = pages("root@example.com")
@@ -1026,16 +1026,16 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val (open, review) = setUp()
         val r = open.getId
-        val organizer = get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review")
-        val judgingReview = get(app, Some("admin-juror@example.com"), s"/admin/rounds/$r/review")
+        val organizer = get(app, Some("organizer@example.com"), s"/admin/rounds/$r/files")
+        val judgingReview = get(app, Some("admin-juror@example.com"), s"/admin/rounds/$r/files")
         val judgingForm = get(app, Some("admin-juror@example.com"), s"/admin/rounds/edit?contestId=$contestId&id=$r")
-        val inReview = get(app, Some("admin@example.com"), s"/admin/rounds/${review.getId}/review")
+        val inReview = get(app, Some("admin@example.com"), s"/admin/rounds/${review.getId}/files")
         def juror(doc: Future[Result], id: String) =
           Option(Jsoup.parse(contentAsString(doc)).getElementById(id)).map(_.text).getOrElse("")
         // read before the round is finalized below (the requests run on their own threads)
         val judgingNotes = (juror(judgingReview, "round-review-source-juror"), juror(judgingForm, "round-form-source-juror"))
         DB.localTx(implicit s => Round.setStatus(r, Round.Status.Finalized, None))
-        val finalized = get(app, Some("admin@example.com"), s"/admin/rounds/$r/review")
+        val finalized = get(app, Some("admin@example.com"), s"/admin/rounds/$r/files")
         (status(organizer) === OK) and (contentAsString(organizer) must not(contain("/source/edit"))) and
           (status(judgingReview) === OK) and (contentAsString(judgingReview) must not(contain("/source/edit"))) and
           (status(judgingForm) === OK) and (contentAsString(judgingForm) must not(contain("/source/edit"))) and
@@ -1074,7 +1074,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
           Seq(juror.getId)).getId
         def as(path: String) = route(app, FakeRequest(GET, path).withSession(Secured.UserName -> sa.email,
           Secured.CurrentContestId -> old.toString).withCSRFToken).get
-        val review = as(s"/admin/rounds/$rOld/review")
+        val review = as(s"/admin/rounds/$rOld/files")
         val form = as(s"/admin/rounds/edit?contestId=$old&id=$rOld")
         // a preview of the round by root; its apply refused to the series admin, nothing written
         require(status(route(app, FakeRequest(POST, submit(rOld)).withSession(Secured.UserName -> "root@example.com",
@@ -1101,7 +1101,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         val (open, _) = setUp()
         val r = open.getId
         val pv = previewed(app, r)
-        val review = s"/admin/rounds/$r/review"
+        val review = s"/admin/rounds/$r/files"
         val previewedLine = contentAsString(get(app, Some("organizer@example.com"), review))
         status(post(app, Some("admin@example.com"), apply(r, pv), "reason" -> "Applied"))
         val appliedLine = contentAsString(get(app, Some("organizer@example.com"), review))
@@ -1125,7 +1125,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
           VALUES (${SourcePreview.Kind}, $contestId, 'round', $r, 'failed', ${s"""{"roundId": $r}"""}, '{"phase": "members"}')"""
           .update())
-        val line = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review")))
+        val line = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/files")))
           .getElementById("round-review-source-change")
         (line must not(beNull)) and (line.attr("data-preview") === pv.toString)
       }
@@ -1140,7 +1140,7 @@ class RoundSourceApplySpec extends PlaySpecification with PlayTestDb {
         require(status(post(app, Some("admin@example.com"), submit(r),
           narrowed.filterNot(_._1 == "minMpx") :+ ("minMpx" -> "No"): _*)) == SEE_OTHER)
         val newer = SourcePreview.latestPreview(r).get.id
-        val doc = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/review")))
+        val doc = Jsoup.parse(contentAsString(get(app, Some("organizer@example.com"), s"/admin/rounds/$r/files")))
         val line = doc.getElementById("round-review-source-newer")
         (newer must be_>(pv)) and (doc.getElementById("round-review-source-change").attr("data-preview") === pv.toString) and
           (line must not(beNull)) and (line.text must contain("A newer change of source and filters")) and
