@@ -35,7 +35,9 @@ Each has a recommendation, and the tasks below assume it. An answer that differs
 
 1. **Who gets which tab.** Recommended: what each can open today. Those who administer the round: all four.
    An organizer: File rules (read only: today's Round info), Matching files and Statistics, not Jurors and voting
-   (step 2's question 1). A juror: no menu; their statistics page stays as it is. (Tasks 1 and 3.)
+   (step 2's question 1). A juror: no menu. (As first written this said "their statistics page stays as it is":
+   a juror has no page of a round's statistics today, it answers them "access denied", which task 3's spec
+   found.) (Tasks 1 and 3.)
 2. **Where "File rules" leads until step 5.** Recommended: for those who administer, the round form; for an
    organizer, Round info. Round info stays a page until step 5 and shows the menu with File rules marked; an admin
    still reaches it from the Rounds page's "i" button. The alternative is a "Round info" link in the header for
@@ -76,7 +78,7 @@ Each has a recommendation, and the tasks below assume it. An answer that differs
   POSTs, keep their `Secured` builders and permissions, and never switch (`Secured.inContest`). A tab is shown
   exactly where its page opens for that viewer: `RoundMenuParitySpec` follows every tab of every phase and viewer
   (admin, root, organizer, juror, another contest's admin, an inactive membership, signed out).
-- **Own votes:** a juror gets no menu, and the statistics show them only their own votes, as today.
+- **Own votes:** a juror gets no menu and opens none of a round's pages, as today.
 - **CSRF and errors:** every header button is a POST with the token; a refusal is a message key shown on the page
   it was pressed on.
 - **"Offered means allowed":** a header button is shown exactly where `flow.RoundActions` says `Offered`, its
