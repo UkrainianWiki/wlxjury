@@ -67,6 +67,9 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
   private def save(c: PhaseContest, r: Round, change: RatingChange): RatingSaved =
     RoundService.saveRating(r.getId, c.admin.id, change)
 
+  /** The rating a vote's page showed: the round's `rates` when it was rendered. */
+  private def shown(rates: Rates): Round.PageRating = Round.PageRating.Shown(rates.id)
+
   private def refusedFor(key: String, args: String*): RatingSaved =
     RatingSaved.Refused(RoundController.RatesLockedKey, key +: args)
 
@@ -90,7 +93,7 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         (ratingEntries(round).map(e => (e \ "changed" \ "rates" \ "from").as[String] -> (e \ "changed" \ "rates" \ "to").as[String]) ===
           Seq(Round.binaryRound.name -> Rated5.name)) and
         // the round takes votes again, of the new rating
-        (VoteJdbc.rateIfOpen(rows.head.pageId, rows.head.juryId, round.getId, 4) === Right(1))
+        (VoteJdbc.rateIfOpen(rows.head.pageId, rows.head.juryId, round.getId, 4, shown(Rated5)) === Right(1))
     }
 
     "save a new rating of a stopped round with no cast vote, and keep it stopped" in {
@@ -198,6 +201,19 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         (cases.flatMap { case (r, _) => ratingEntries(r) } must beEmpty)
     }
 
+    "read the viewer's own-votes fact only when the rating changes" in {
+      val c     = phaseContest()
+      val round = roundIn(c, Phase.Stopped)
+      var asked = 0
+      def ownVotes(r: Round): Boolean = { asked += 1; false }
+      val other = AverageRule.all.find(_ != AverageRule.Default).get
+      val ruleOnly = RoundService.saveRating(round.getId, c.admin.id, RatingChange(averageRule = Some(other)), ownVotes)
+      val askedForRule = asked
+      (ruleOnly === RatingSaved.Saved(ratingChanged = false)) and (askedForRule === 0) and
+        (RoundService.saveRating(round.getId, c.admin.id, RatingChange(rates = Some(Rated5)), ownVotes) === RatingSaved.Saved(true)) and
+        (asked === 1)
+    }
+
     "refuse a round not given out, changing nothing" in {
       val c     = phaseContest()
       val round = roundIn(c, Phase.Ready)
@@ -216,7 +232,7 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         val go    = new CountDownLatch(1)
         // a juror's vote past its gate (the round shared), before its write: the page showed no cast vote
         val voting = Future(DB.localTx { implicit s =>
-          val gate = Round.voteGate(round.getId)
+          val gate = Round.voteGate(round.getId, shown(Round.binaryRound))
           ready.countDown()
           go.await(30, TimeUnit.SECONDS)
           VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
@@ -233,8 +249,10 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
       }
 
     // A vote that arrives while the change waits for the round's lock (behind a vote in progress) queues behind the
-    // change's FOR UPDATE: InnoDB grants the round's shared lock to no newcomer while an exclusive request waits
-    "store a vote that arrives while the change waits for the round's lock after the change, when it waits less than the gate's limit" in
+    // change's FOR UPDATE: InnoDB grants the round's shared lock to no newcomer while an exclusive request waits. Its
+    // page showed the old rating (its controller checked the rate against the round it read before the change): its
+    // gate reads the new rating under the lock and refuses it (task 8b), where it was stored before
+    "refuse a vote from a page of the old rating that waits for the change at its gate, storing nothing; take one of the new rating after" in
       withPool { implicit ec =>
         val c     = phaseContest()
         val round = roundIn(c, Phase.Open)
@@ -243,21 +261,25 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         val go    = new CountDownLatch(1)
         // a juror's vote past its gate, before its write: it then writes nothing (its rate as it was)
         val inProgress = Future(DB.localTx { implicit s =>
-          Round.voteGate(round.getId)
+          Round.voteGate(round.getId, shown(Round.binaryRound))
           ready.countDown()
           go.await(30, TimeUnit.SECONDS)
         })
         ready.await(30, TimeUnit.SECONDS) must beTrue
         val change = Future(save(c, round, RatingChange(rates = Some(Rated5))))
         (LockWaits.lockWait(change) === "LOCK WAIT") and {
-          val arriving = Future(VoteJdbc.rateIfOpen(second.pageId, second.juryId, round.getId, 4))
+          // the yes/no page's "yes", which the round read before the change takes
+          val arriving = Future(VoteJdbc.rateIfOpen(second.pageId, second.juryId, round.getId, 1, shown(Round.binaryRound)))
           (LockWaits.lockWaits(2, arriving) === "LOCK WAIT") and {
             go.countDown()
             Await.result(inProgress, 30.seconds)
             (Await.result(change, 30.seconds) === RatingSaved.Saved(ratingChanged = true)) and
-              (Await.result(arriving, 30.seconds) === Right(1)) and (stored(round).rates.id === 5) and
-              (VoteJdbc.findBy(second.pageId, second.juryId, round.getId).map(_.rate) === Some(4)) and
-              (VoteJdbc.findBy(first.pageId, first.juryId, round.getId).map(_.rate) === Some(0))
+              (Await.result(arriving, 30.seconds) === Left(Round.VoteGate.RatingChanged)) and (stored(round).rates.id === 5) and
+              (VoteJdbc.findBy(second.pageId, second.juryId, round.getId).map(_.rate) === Some(0)) and
+              (VoteJdbc.findBy(first.pageId, first.juryId, round.getId).map(_.rate) === Some(0)) and
+              // the page reloaded: the new rating's vote is stored
+              (VoteJdbc.rateIfOpen(second.pageId, second.juryId, round.getId, 4, shown(Rated5)) === Right(1)) and
+              (VoteJdbc.findBy(second.pageId, second.juryId, round.getId).map(_.rate) === Some(4))
           }
         }
       }
@@ -270,7 +292,7 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         val ready = new CountDownLatch(1)
         val go    = new CountDownLatch(1)
         val inProgress = Future(DB.localTx { implicit s =>
-          Round.voteGate(round.getId)
+          Round.voteGate(round.getId, shown(Round.binaryRound))
           ready.countDown()
           go.await(30, TimeUnit.SECONDS)
         })
@@ -279,13 +301,13 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         (LockWaits.lockWait(change) === "LOCK WAIT") and {
           // behind the waiting change for longer than Round.VoteGateWaitSeconds: the gallery's and the large view's
           // round_paused ("reload shortly")
-          val during = VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1)
+          val during = VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, shown(Round.binaryRound))
           val storedDuring = VoteJdbc.findBy(row.pageId, row.juryId, round.getId).map(_.rate)
           go.countDown()
           Await.result(inProgress, 30.seconds)
           (during === Left(Round.VoteGate.Busy)) and (storedDuring === Some(0)) and
             (Await.result(change, 30.seconds) === RatingSaved.Saved(ratingChanged = true)) and
-            (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 4) === Right(1)) and (stored(round).active must beTrue)
+            (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 4, shown(Rated5)) === Right(1)) and (stored(round).active must beTrue)
         }
       }
 
@@ -299,6 +321,96 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         controllers.RoundActionFacts.ownVotesOnly(sessionOf(u, c.id), _))
       (as(c.adminJuror) === refusedFor(controllers.RoundEditState.RatesLockedOwnVotesKey)) and
         (as(c.admin) === refusedFor(RoundService.RatingVotedKey)) and (stored(round).rates.id === Round.binaryRound.id)
+    }
+  }
+
+  /** The latest rating change as (from, to), as [[RoundRatingChanges.latest]] finds it. */
+  private def latestChange(r: Round): Option[(Option[Rates], Option[Rates])] =
+    DB.readOnly(implicit s => RoundRatingChanges.latest(stored(r))).map(ch => ch.from -> ch.to)
+
+  private def rateOf(row: org.intracer.wmua.Vote): Option[Int] = VoteJdbc.findBy(row.pageId, row.juryId, row.roundId).map(_.rate)
+
+  "a vote's check of the rating its page showed (task 8b), under its gate" should {
+
+    "refuse a vote and a clear from a page of the old vote type, storing nothing, and take one of the new rating" in {
+      val c     = phaseContest()
+      val round = roundIn(c, Phase.Open)
+      val Seq(a, b) = votes(round).take(2)
+      save(c, round, RatingChange(rates = Some(Rated5))) === RatingSaved.Saved(true)
+      (VoteJdbc.rateIfOpen(a.pageId, a.juryId, round.getId, 1, shown(Round.binaryRound)) === Left(Round.VoteGate.RatingChanged)) and
+        (VoteJdbc.rateIfOpen(a.pageId, a.juryId, round.getId, 0, shown(Round.binaryRound)) === Left(Round.VoteGate.RatingChanged)) and
+        (rateOf(a) === Some(0)) and
+        (VoteJdbc.rateIfOpen(b.pageId, b.juryId, round.getId, 4, shown(Rated5)) === Right(1)) and (rateOf(b) === Some(4))
+    }
+
+    "refuse a vote from a page of the old highest rate, storing nothing, and take one of the new" in {
+      val c     = phaseContest()
+      val round = rated(roundIn(c, Phase.Open), Rated5)
+      val row   = votes(round).head
+      save(c, round, RatingChange(rates = Some(Rated10))) === RatingSaved.Saved(true)
+      (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 3, shown(Rated5)) === Left(Round.VoteGate.RatingChanged)) and
+        (rateOf(row) === Some(0)) and
+        (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 8, shown(Rated10)) === Right(1)) and (rateOf(row) === Some(8))
+    }
+
+    "refuse a criterion's mark from a page of the old highest rate, storing nothing, and take one of the new" in {
+      val c     = phaseContest()
+      val round = rated(roundIn(c, Phase.Open), Rated10, criteria(2))
+      val row   = votes(round).head
+      val criterion = criteria(2).head
+      save(c, round, RatingChange(rates = Some(Rated5), criteria = Some(criteria(2)))) === RatingSaved.Saved(true)
+      def marks = org.intracer.wmua.CriteriaRate.getRates(row.getId).map(_.rate)
+      (org.intracer.wmua.CriteriaRate.rateCriterionIfOpen(round.getId, row.getId, criterion, 7, shown(Rated10)) ===
+        Left(Round.VoteGate.RatingChanged)) and (marks must beEmpty) and
+        (org.intracer.wmua.CriteriaRate.rateCriterionIfOpen(round.getId, row.getId, criterion, 3, shown(Rated5)) === Right(Some(2))) and
+        (marks === Seq(3))
+    }
+
+    "take a vote that names no rating (a page from before the release) before a change, and refuse it after" in {
+      val c     = phaseContest()
+      val round = roundIn(c, Phase.Open)
+      val row   = votes(round).head
+      val before = VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, Round.PageRating.Unknown)
+      val storedBefore = rateOf(row)
+      // cleared again: no cast vote, so the rating may change
+      VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 0, Round.PageRating.Unknown) === Right(1)
+      save(c, round, RatingChange(rates = Some(Rated5))) === RatingSaved.Saved(true)
+      (before === Right(1)) and (storedBefore === Some(1)) and
+        (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, Round.PageRating.Unknown) === Left(Round.VoteGate.RatingChanged)) and
+        (rateOf(row) === Some(0))
+    }
+
+    "find a round's latest rating change, from and to; none for a round never changed, another round, or a change of its score rule only" in {
+      val c     = phaseContest()
+      val round = roundIn(c, Phase.Open)
+      val other = roundIn(c, Phase.Open)
+      val rule  = roundIn(c, Phase.Stopped)
+      save(c, round, RatingChange(rates = Some(Rated5)))
+      save(c, round, RatingChange(rates = Some(Rated10)))
+      save(c, rule, RatingChange(averageRule = Some(AverageRule.all.find(_ != AverageRule.Default).get))) === RatingSaved.Saved(false)
+      (latestChange(round) === Some(Some(Rated5) -> Some(Rated10))) and (latestChange(other) === None) and (latestChange(rule) === None) and
+        (DB.readOnly(implicit s => RoundRatingChanges.latest(stored(round))).map(_.at.toEpochMilli) must
+          beSome(beBetween(System.currentTimeMillis() - 60000L, System.currentTimeMillis() + 60000L)))
+    }
+
+    s"not find a change older than the contest's ${RoundRatingChanges.RecentEntries} newest entries: a page of the old rating that names none then has its vote stored (the read's bound)" in {
+      val c     = phaseContest()
+      val round = roundIn(c, Phase.Open)
+      val row   = votes(round).head
+      save(c, round, RatingChange(rates = Some(Rated5))) === RatingSaved.Saved(true)
+      val found = latestChange(round)
+      // later entries of the contest, of any kind: the change is past the bound
+      DB.localTx { implicit s =>
+        (1 to RoundRatingChanges.RecentEntries).foreach(_ =>
+          ContestChangeJdbc.create(Some(c.id), None, c.admin.getId, ContestChangeJdbc.Identity))
+      }
+      (found === Some(Some(Round.binaryRound) -> Some(Rated5))) and (latestChange(round) === None) and
+        // the yes/no page's "yes", stored as one star of five: the limit of the bounded read
+        (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1, Round.PageRating.Unknown) === Right(1)) and
+        (rateOf(row) === Some(1)) and
+        // a page that names its rating is refused whatever the bound
+        (VoteJdbc.rateIfOpen(votes(round)(1).pageId, votes(round)(1).juryId, round.getId, 1, shown(Round.binaryRound)) ===
+          Left(Round.VoteGate.RatingChanged))
     }
   }
 }

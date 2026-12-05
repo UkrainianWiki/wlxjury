@@ -1040,7 +1040,8 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
           (entry.map(_.actorId) === Seq(c.admin.getId)) and
           ((entry.head.detail \ "changed" \ "rates" \ "to").as[String] === Round.ratesById(7).name) and
           (back.select("#round-jurors-rating #flash-success").text must endWith(
-            "is saved. Jurors who have the round open must reload its page to vote with the new vote type and highest rate.")) and
+            "is saved. Jurors who haven't voted in the round yet will see a notice of the change on its gallery, and a page " +
+              "left open will ask them to reload it when they vote.")) and
           (back.select("#flash-success").size === 1) and
           (back.select("#round-rating-save select#voteType option[selected]").attr("value") === "rated")
       }

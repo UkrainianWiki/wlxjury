@@ -1180,8 +1180,10 @@ object RoundService {
         }
     }
 
-  /** [[saveRating]]'s writes and checks, the round `fresh` read under its lock: whether its rating changed. */
-  private def saveRatingLocked(fresh: Round, by: Option[Long], change: RatingChange, ownVotesOnly: Boolean)(implicit
+  /** [[saveRating]]'s writes and checks, the round `fresh` read under its lock: whether its rating changed.
+    * `ownVotesOnly` by name: its reads are made only when the rating changed.
+    */
+  private def saveRatingLocked(fresh: Round, by: Option[Long], change: RatingChange, ownVotesOnly: => Boolean)(implicit
       session: DBSession): Boolean = {
     import db.scalikejdbc.RoundCriterion
     val roundId = fresh.getId

@@ -20,7 +20,7 @@ require("../public/javascripts/large-rate.js");
 const { voteErrorMessage, voteErrorTexts } = require("../public/javascripts/vote-errors.js");
 window.voteErrorMessage = voteErrorMessage;
 window.voteErrorTexts = voteErrorTexts;
-const { addStars, addVote, vote, addListStars, addTally, addVoteTime, addVoteMark, addComments } = require("../public/javascripts/tile-votes.js");
+const { addStars, addVote, vote, addListStars, addTally, addVoteTime, addVoteMark, addComments, voteUrl } = require("../public/javascripts/tile-votes.js");
 
 let requests; // the votes sent: { options, answer (a Deferred) }
 
@@ -787,5 +787,32 @@ describe("a tile's read-only vote", () => {
     test("none in a rated round (its by-rate list shows the stars)", () => {
         expect(addVoteMark(tile(), { rate: "4" }, { binary: false })).toBeNull();
         expect(tile().className).toBe("ug-tile");
+    });
+});
+
+// The rating the page shows (voteTexts' data-vote-rates, the round's rates id) goes with every vote, which the server
+// compares with the round's: a page of an old rating votes nothing and the juror is told to reload
+describe("the page's rating", () => {
+
+    beforeEach(() => {
+        document.querySelector("[data-csrf-token]").setAttribute("data-vote-rates", "5");
+        document.querySelector("[data-csrf-token]").setAttribute("data-vote-rating-changed", "Rating changed: reload.");
+    });
+
+    test("is sent with a vote, after a criterion's", () => {
+        const { el } = stars(2);
+        star(el, 4).trigger("click");
+        expect(requests[0].options.url).toBe("/rate/round/2/pageid/101/select/4?rates=5");
+        expect(voteUrl({ roundId: "2", pageId: "101", criterion: "6" }, 3)).toBe("/rate/round/2/pageid/101/select/3?criteria=6&rates=5");
+    });
+
+    test("refused as changed: the stored stars again, and the page's text saying to reload", () => {
+        const { el, item } = stars(3);
+        star(el, 5).trigger("click");
+        requests[0].answer.reject({ status: 409, responseJSON: { error: "round_rating_changed" } });
+        $(el).trigger("mouseleave");
+        expect(drawn(el)).toBe("***..");
+        expect(item.rate).toBe("3");
+        expect(window.alert).toHaveBeenCalledWith("Rating changed: reload.");
     });
 });

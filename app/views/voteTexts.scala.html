@@ -1,15 +1,18 @@
-@()(implicit messages: Messages, request: RequestHeader)
+@(rates: Int)(implicit messages: Messages, request: RequestHeader)
 @* the attributes of the element holding a page's votes by script (tile-votes.js): the session's
    CSRF token, sent as the Csrf-Token header (empty if the request has none, as without the
    CSRF filter), and the texts saying why a vote failed (vote-errors.js), signed out going on
    to the login page, back here after it; the name of a tile's comments link ("{0}" the count in
-   words, tile-votes.js addComments) *@
+   words, tile-votes.js addComments); the rating the page shows (`rates`: the round's rates id, sent with each vote and
+   compared under the vote's gate) and what a vote refused for another rating says *@
 data-csrf-token="@play.filters.csrf.CSRF.getToken.fold("")(_.value)"
             data-vote-signed-out="@Messages("vote.error.signed.out")"
             data-vote-expired="@Messages("vote.error.expired")"
             data-vote-closed="@Messages("vote.error.closed")"
             data-vote-paused="@Messages("vote.error.paused")"
             data-vote-invalid-rate="@Messages("vote.error.invalid.rate")"
+            data-vote-rates="@rates"
+            data-vote-rating-changed="@Messages("vote.error.rating.changed")"
             data-vote-not-found="@Messages("vote.error.not.found")"
             data-vote-forbidden="@Messages("vote.error.forbidden")"
             data-vote-selected="@Messages("selected")"

@@ -11,7 +11,8 @@
         regionMenu: Option[RegionMenu],
         rates: RateDistribution,
         commented: Option[Int] = None,
-        commentCounts: Map[Long, Int] = Map.empty)(implicit flash: Flash, messages: Messages, request: RequestHeader)
+        commentCounts: Map[Long, Int] = Map.empty,
+        ratingChange: Option[db.scalikejdbc.RoundRatingChanges.Change] = None)(implicit flash: Flash, messages: Messages, request: RequestHeader)
 
 @import java.net.URLEncoder
 
@@ -26,13 +27,15 @@
             @* the page's title, for screen readers: the navbar shows where it is *@
             <h1 class="visually-hidden">@Messages("gallery")</h1>
             @large.voteMoved(list)
+            @* the jurors' notice that the round's rating changed (GalleryController: a juror with no cast vote) *@
+            @snippets.ratingChanged(ratingChange, list.round)
             @* the round's deadline and directions for jurors, its coordinator note for the organisers (V119):
                behind the navbar's Directions button; here only for a browser without scripts *@
             @snippets.roundDirectionsNoScript(list.round, showNote = user.canViewOrgInfo(list.round))
 
         @* a vote on a tile (ug-theme-tiles.js) sends the session's CSRF token; a failed one shows
            why (voteTexts) *@
-        <div class="row" @voteTexts()>
+        <div class="row" @voteTexts(list.round.rates.id)>
             @* the tiles' chips, which tile-votes.js clones *@
             @snippets.chipTemplates()
 

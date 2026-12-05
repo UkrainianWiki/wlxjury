@@ -8,6 +8,7 @@ const texts = {
     closed: "CLOSED",
     paused: "PAUSED",
     invalidRate: "INVALID RATE",
+    ratingChanged: "RATING CHANGED",
     notFound: "NOT FOUND",
     forbidden: "FORBIDDEN",
     failed: "FAILED",
@@ -43,6 +44,14 @@ describe("voteErrorMessage", () => {
         expect(voteErrorMessage(409, null, texts)).toBe("CLOSED");
     });
 
+    test("says the round's rating changed since the page, to reload: nothing saved", () => {
+        expect(voteErrorMessage(409, { error: "round_rating_changed" }, texts)).toBe("RATING CHANGED");
+    });
+
+    test("tells the juror to reload a page that sent no rating", () => {
+        expect(voteErrorMessage(400, { error: "invalid_rates" }, texts)).toBe("EXPIRED");
+    });
+
     test("says the round doesn't take the rate", () => {
         expect(voteErrorMessage(400, { error: "invalid_rate" }, texts)).toBe("INVALID RATE");
         // another bad request: generic
@@ -75,6 +84,7 @@ describe("voteErrorTexts", () => {
             "data-vote-closed": "Fermé",
             "data-vote-paused": "En pause",
             "data-vote-invalid-rate": "Note refusée",
+            "data-vote-rating-changed": "Notation changée",
             "data-vote-not-found": "Plus attribué",
             "data-vote-forbidden": "Plus de vote",
             "data-vote-failed": "Échec",
@@ -82,7 +92,7 @@ describe("voteErrorTexts", () => {
             "data-vote-login-url": "/login"
         }));
         expect(read).toEqual({
-            signedOut: "Déconnecté", expired: "Expirée", closed: "Fermé", paused: "En pause", invalidRate: "Note refusée", notFound: "Plus attribué",
+            signedOut: "Déconnecté", expired: "Expirée", closed: "Fermé", paused: "En pause", invalidRate: "Note refusée", ratingChanged: "Notation changée", notFound: "Plus attribué",
             forbidden: "Plus de vote", failed: "Échec",
             reference: "Référence : {0}", loginUrl: "/login"
         });
@@ -95,6 +105,7 @@ describe("voteErrorTexts", () => {
         const read = voteErrorTexts(null);
         expect(read.expired).toBe("This page has expired. Reload it and vote again.");
         expect(read.forbidden).toBe("You can no longer vote in this round. Reload the page.");
+        expect(read.ratingChanged).toBe("This round's rating has changed since the page was opened, so your vote wasn't saved. Reload the page and vote again.");
         expect(read.loginUrl).toBe("");
     });
 });

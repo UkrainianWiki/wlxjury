@@ -82,7 +82,7 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
         implicit s => sql"DELETE FROM vote WHERE id = ${vote.getId}".update()
       }
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1))
+      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, Round.PageRating.Unknown))
       (lockWait(voting) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(deleter, 30.seconds) === 1) and (Await.result(voting, 30.seconds) === Right(0)) and
@@ -107,7 +107,7 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
             .updateAndReturnGeneratedKey()
       }
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1))
+      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, Round.PageRating.Unknown))
       (lockWait(voting) === "LOCK WAIT") and {
         go.countDown()
         val restored = Await.result(restorer, 30.seconds)
@@ -128,7 +128,7 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
       val go = new CountDownLatch(1)
       val stop = held({ implicit s => sql"UPDATE round_user SET active = FALSE WHERE round_id = $round".update(); () }, go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1))
+      val voting = Future(VoteJdbc.rateIfOpen(1L, juror.getId, round, 1, Round.PageRating.Unknown))
       (lockWait(voting) === "LOCK WAIT") and {
         go.countDown()
         Await.result(stop, 30.seconds)

@@ -348,12 +348,12 @@ class RoundMembershipHandlerSpec extends Specification with TestDb with BeforeAl
         // after the pause's commit, the round frozen: a vote on file 8 (it stays) is refused, paused
         @volatile var afterPause: Option[Either[Round.VoteGate, Int]] = None
         s.membership.afterPhases(RoundMembershipHandler.Phase.Pause) = () =>
-          afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1))
+          afterPause = Some(VoteJdbc.rateIfOpen(8, jurors(1).getId, r, 1, Round.PageRating.Unknown))
         // a vote on file 7 (it stays), past its gate (the round share-locked) when the apply is confirmed
         val ready = new java.util.concurrent.CountDownLatch(1)
         val go = new java.util.concurrent.CountDownLatch(1)
         val voting = scala.concurrent.Future(DB.localTx { tx =>
-          Round.voteGate(r)(tx) must_=== Round.VoteGate.Open
+          Round.voteGate(r, Round.PageRating.Unknown)(tx) must_=== Round.VoteGate.Open
           ready.countDown()
           go.await(30, java.util.concurrent.TimeUnit.SECONDS)
           VoteJdbc.rate(7, jurors.head.getId, r, 1)(tx)

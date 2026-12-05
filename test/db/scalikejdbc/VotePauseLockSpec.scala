@@ -91,7 +91,7 @@ class VotePauseLockSpec extends Specification with TestDb with BeforeAll with Be
         val go = new CountDownLatch(1)
         val stop = held(freeze(round)(_), go, ready)(_ => ())
         ready.await(30, TimeUnit.SECONDS) must beTrue
-        val voting = Future(VoteJdbc.rateIfOpen(1L, juror, round, 1))
+        val voting = Future(VoteJdbc.rateIfOpen(1L, juror, round, 1, Round.PageRating.Unknown))
         (lockWait(voting) === "LOCK WAIT") and {
           go.countDown()
           Await.result(stop, 30.seconds)
@@ -105,7 +105,7 @@ class VotePauseLockSpec extends Specification with TestDb with BeforeAll with Be
         val ready = new CountDownLatch(1)
         val go = new CountDownLatch(1)
         // a vote's transaction past its gate, before its write
-        val voting = held(s => Round.voteGate(round)(s) must_=== Round.VoteGate.Open, go, ready) { implicit s =>
+        val voting = held(s => Round.voteGate(round, Round.PageRating.Unknown)(s) must_=== Round.VoteGate.Open, go, ready) { implicit s =>
           VoteJdbc.rate(1L, juror, round, 1)
         }
         ready.await(30, TimeUnit.SECONDS) must beTrue
@@ -114,7 +114,7 @@ class VotePauseLockSpec extends Specification with TestDb with BeforeAll with Be
           go.countDown()
           (Await.result(voting, 30.seconds) === 1) and (Await.result(freezing, 30.seconds) must beTrue) and
             (rateOf(round, juror) === Some(1)) and
-            (VoteJdbc.rateIfOpen(1L, juror, round, 0) === Left(Round.VoteGate.Paused)) and (rateOf(round, juror) === Some(1))
+            (VoteJdbc.rateIfOpen(1L, juror, round, 0, Round.PageRating.Unknown) === Left(Round.VoteGate.Paused)) and (rateOf(round, juror) === Some(1))
         }
       }
 
@@ -127,7 +127,7 @@ class VotePauseLockSpec extends Specification with TestDb with BeforeAll with Be
       val go = new CountDownLatch(1)
       val stop = held(freeze(round)(_), go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(CriteriaRate.rateCriterionIfOpen(round, vote, criterion, 4))
+      val voting = Future(CriteriaRate.rateCriterionIfOpen(round, vote, criterion, 4, Round.PageRating.Unknown))
       (lockWait(voting) === "LOCK WAIT") and {
         go.countDown()
         Await.result(stop, 30.seconds)
@@ -142,7 +142,7 @@ class VotePauseLockSpec extends Specification with TestDb with BeforeAll with Be
       val criterion = CriterionJdbc.add("Pause spec quality", None).map(_.id).getOrElse(CriterionJdbc.all().head.id)
       sql"INSERT INTO round_criterion (round_id, position, criterion_id) VALUES ($round, 1, $criterion)".update.apply()(AutoSession)
       val vote = VoteJdbc.findBy(1L, juror, round).get.getId
-      CriteriaRate.rateCriterionIfOpen(other, vote, criterion, 4) === Right(None)
+      CriteriaRate.rateCriterionIfOpen(other, vote, criterion, 4, Round.PageRating.Unknown) === Right(None)
     }
 
     "finish many votes beside a job's steps on the round without a deadlock, each written or refused whole" in
@@ -163,7 +163,7 @@ class VotePauseLockSpec extends Specification with TestDb with BeforeAll with Be
           }
         }
         val deadlocksBefore = deadlocks()
-        val votes = (1L to files.toLong).map(p => p -> Future(VoteJdbc.rateIfOpen(p, juror, round, 1)))
+        val votes = (1L to files.toLong).map(p => p -> Future(VoteJdbc.rateIfOpen(p, juror, round, 1, Round.PageRating.Unknown)))
         val results = votes.map { case (p, f) => p -> Await.result(f, 60.seconds) }
         Await.result(job, 60.seconds)
         val stored = (1L to files.toLong).map(p => p -> rateOf(round, juror, p)).toMap
@@ -183,7 +183,7 @@ class VotePauseLockSpec extends Specification with TestDb with BeforeAll with Be
         val t0 = held({ implicit s => sql"SELECT id FROM vote WHERE id = $vote FOR UPDATE".map(_.long(1)).single(); () }, go, ready)(_ => ())
         ready.await(30, TimeUnit.SECONDS) must beTrue
         // the vote passes its gate (the round shared) and waits on the row
-        val voting = Future(VoteJdbc.rateIfOpen(1L, juror, round, 1))
+        val voting = Future(VoteJdbc.rateIfOpen(1L, juror, round, 1, Round.PageRating.Unknown))
         val voteWaits = LockWaits.lockWaits(1, voting)
         // the freeze waits for the vote's shared lock on the round: two transactions waiting
         val freezing = Future(DB.localTx { implicit s => freeze(round); Round.isPaused(round) })
@@ -203,7 +203,7 @@ class VotePauseLockSpec extends Specification with TestDb with BeforeAll with Be
       val go = new CountDownLatch(1)
       val t0 = held({ implicit s => sql"SELECT id FROM vote WHERE id = $vote FOR UPDATE".map(_.long(1)).single(); () }, go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
-      val voting = Future(CriteriaRate.rateCriterionIfOpen(round, vote, criterion, 4))
+      val voting = Future(CriteriaRate.rateCriterionIfOpen(round, vote, criterion, 4, Round.PageRating.Unknown))
       val voteWaits = LockWaits.lockWaits(1, voting)
       val freezing = Future(DB.localTx { implicit s => freeze(round); Round.isPaused(round) })
       val freezeWaits = LockWaits.lockWaits(2, freezing)
@@ -225,14 +225,14 @@ class VotePauseLockSpec extends Specification with TestDb with BeforeAll with Be
       val holder = held(s => RoundWrites.lock(Seq(round))(s), go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val t0 = System.nanoTime()
-      val answer = VoteJdbc.rateIfOpen(1L, juror, round, 1)
+      val answer = VoteJdbc.rateIfOpen(1L, juror, round, 1, Round.PageRating.Unknown)
       val tookMs = (System.nanoTime() - t0) / 1000000L
       go.countDown()
       Await.result(holder, 30.seconds)
       (answer === Left(Round.VoteGate.Busy)) and (tookMs must beLessThan(Round.VoteGateWaitSeconds * 1000L + 2000L)) and
         (tookMs must beGreaterThanOrEqualTo(Round.VoteGateWaitSeconds * 1000L - 500L)) and (rateOf(round, juror) === Some(0)) and
         // once the holder is gone, the vote goes in
-        (VoteJdbc.rateIfOpen(1L, juror, round, 1) === Right(1))
+        (VoteJdbc.rateIfOpen(1L, juror, round, 1, Round.PageRating.Unknown) === Right(1))
     }
   }
 }

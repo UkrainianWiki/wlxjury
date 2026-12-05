@@ -1,0 +1,354 @@
+package controllers
+
+import db.scalikejdbc._
+import flow.Phase
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import play.api.Application
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
+import services.RoundService
+import services.RoundService.{RatingChange, RatingSaved}
+
+import java.time.{LocalDate, ZoneOffset}
+import scala.concurrent.Future
+
+/** A vote from a page that shows a round's old rating is refused, and jurors are told that the rating changed
+  * (docs/plans/2026-12-04-jurors-and-voting.md, task 8b; Review Focus 6). Each vote request names the rating its page
+  * showed (the round's rates id): the gallery's tile votes as the query's `rates`, the large view's vote form as its
+  * field `rates`. A different one is refused under the vote's gate, nothing stored; a request that names none is taken
+  * unless the round's rating changed. A juror of the round with no cast vote in it sees, on the round's galleries,
+  * what changed and when, until their first vote; never an organizer or admin viewing a juror's files; never on the
+  * large view (the voting loop: no read added there).
+  */
+class VoteRatingGuardSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
+
+  sequential
+
+  private val Rated5  = Round.ratesById(5)
+  private val Rated10 = Round.ratesById(10)
+
+  private def stored(r: Round): Round = Round.findById(r.getId).get
+
+  private def rows(r: Round, juror: User): Seq[org.intracer.wmua.Vote] = VoteJdbc.byRound(r.getId).filter(_.juryId == juror.getId)
+
+  private def rateOf(r: Round, juror: User, pageId: Long): Option[Int] = VoteJdbc.findBy(pageId, juror.getId, r.getId).map(_.rate)
+
+  /** The round's rating changed on "Jurors and voting" (task 8's save), as its admin. */
+  private def change(c: PhaseContest, r: Round, rates: Rates, criteria: Option[Seq[Long]] = None): Round = {
+    RoundService.saveRating(r.getId, c.admin.id, RatingChange(rates = Some(rates), criteria = criteria)) must_===
+      RatingSaved.Saved(ratingChanged = true)
+    stored(r)
+  }
+
+  /** Given `rates` (and criteria) before any change: as set up, no log entry. */
+  private def ratedAs(r: Round, rates: Rates, criteria: Seq[Long] = Nil): Round = {
+    DB.localTx { implicit s =>
+      Round.updateRates(r.getId, rates)
+      RoundCriterion.insert(r.getId, criteria)
+    }
+    stored(r)
+  }
+
+  private def criteria(n: Int): Seq[Long] = CriterionJdbc.all().take(n).map(_.id)
+
+  private def signed[A](request: FakeRequest[A], user: User, c: PhaseContest): FakeRequest[A] =
+    request.withSession(Secured.UserName -> user.email, Secured.CurrentContestId -> c.id.toString)
+
+  /** The gallery's tile vote (tile-votes.js): `rates` in the query, the token in the header. */
+  private def tileVote(app: Application, c: PhaseContest, juror: User, r: Round, pageId: Long, rate: Int,
+      rates: Option[String], criterion: Option[Long] = None): Future[Result] = {
+    val query = (rates.map("rates=" + _) ++ criterion.map("criteria=" + _)).mkString("&")
+    val path  = s"/rate/round/${r.getId}/pageid/$pageId/select/$rate" + (if (query.isEmpty) "" else "?" + query)
+    route(app, signed(FakeRequest(POST, path), juror, c).withHeaders("X-Requested-With" -> "XMLHttpRequest").withCSRFToken).get
+  }
+
+  /** The large view's vote form (large-view.js): `rates` a field of the form, beside its CSRF token. */
+  private def largeVote(app: Application, c: PhaseContest, juror: User, r: Round, pageId: Long, rate: Int,
+      rates: Option[String], criterion: Option[Long] = None): Future[Result] = {
+    val path = s"/large/round/${r.getId}/pageid/$pageId/select/$rate" + criterion.fold("")(id => s"?criteria=$id")
+    route(app, signed(FakeRequest(POST, path), juror, c).withFormUrlEncodedBody(rates.map("rates" -> _).toSeq: _*)
+      .withCSRFToken).get
+  }
+
+  private def error(result: Future[Result]): String = (contentAsJson(result) \ "error").as[String]
+
+  private def get(app: Application, c: PhaseContest, user: User, path: String): Document = {
+    val result = route(app, signed(FakeRequest(GET, path), user, c).withCSRFToken).get
+    status(result) aka path must_== OK
+    Jsoup.parse(contentAsString(result))
+  }
+
+  private def gallery(app: Application, c: PhaseContest, viewer: User, r: Round, juror: User): Document =
+    get(app, c, viewer, s"/gallery/round/${r.getId}/user/${juror.getId}/page/1")
+
+  private def notice(page: Document): Option[org.jsoup.nodes.Element] = Option(page.getElementById("rating-changed-notice"))
+
+  private def today: String = LocalDate.now(ZoneOffset.UTC).toString
+
+  "the gallery's tile vote [J-40]" should {
+
+    "refuse a page of the old vote type and one of the old highest rate with round_rating_changed, storing nothing; take the current rating" in {
+      testDbApp { app =>
+        val c      = phaseContest()
+        val juror  = c.jurors.head
+        val binary = roundIn(c, Phase.Open)
+        val rated  = ratedAs(roundIn(c, Phase.Open), Rated5)
+        val Seq(a, b) = rows(binary, juror).take(2)
+        val p = rows(rated, juror).head
+        change(c, binary, Rated5)
+        change(c, rated, Rated10)
+        val oldType = tileVote(app, c, juror, binary, a.pageId, 1, Some("1"))
+        val oldMax  = tileVote(app, c, juror, rated, p.pageId, 3, Some("5"))
+        (status(oldType) === CONFLICT) and (error(oldType) === "round_rating_changed") and
+          (status(oldMax) === CONFLICT) and (error(oldMax) === "round_rating_changed") and
+          (rateOf(binary, juror, a.pageId) === Some(0)) and (rateOf(rated, juror, p.pageId) === Some(0)) and
+          (status(tileVote(app, c, juror, binary, b.pageId, 4, Some("5"))) === OK) and (rateOf(binary, juror, b.pageId) === Some(4)) and
+          (status(tileVote(app, c, juror, rated, p.pageId, 8, Some("10"))) === OK) and (rateOf(rated, juror, p.pageId) === Some(8))
+      }
+    }
+
+    "refuse a clear from a page of the old rating too, leaving the vote" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = ratedAs(roundIn(c, Phase.Open), Rated5)
+        val p     = rows(round, juror).head
+        change(c, round, Rated10)
+        status(tileVote(app, c, juror, round, p.pageId, 6, Some("10"))) must_=== OK
+        val cleared = tileVote(app, c, juror, round, p.pageId, 0, Some("5"))
+        (status(cleared) === CONFLICT) and (error(cleared) === "round_rating_changed") and (rateOf(round, juror, p.pageId) === Some(6))
+      }
+    }
+
+    "take a request that names no rating before a change, and refuse it after" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, juror).head
+        val before = status(tileVote(app, c, juror, round, p.pageId, 1, None))
+        val storedBefore = rateOf(round, juror, p.pageId)
+        status(tileVote(app, c, juror, round, p.pageId, 0, None)) must_=== OK // no cast vote: the rating may change
+        change(c, round, Rated5)
+        val after = tileVote(app, c, juror, round, p.pageId, 1, None)
+        (before === OK) and (storedBefore === Some(1)) and (status(after) === CONFLICT) and
+          (error(after) === "round_rating_changed") and (rateOf(round, juror, p.pageId) === Some(0))
+      }
+    }
+
+    "refuse a value that is no rating as a bad request, with no request text" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, juror).head
+        val unknown = tileVote(app, c, juror, round, p.pageId, 1, Some("2"))
+        val word    = tileVote(app, c, juror, round, p.pageId, 1, Some("yes"))
+        (status(unknown) === BAD_REQUEST) and (error(unknown) === "invalid_rates") and
+          (status(word) === BAD_REQUEST) and (contentAsString(word) must not(contain("yes"))) and
+          (rateOf(round, juror, p.pageId) === Some(0))
+      }
+    }
+
+    "refuse a criterion's mark from a page of the old highest rate, storing nothing; take the current one" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = ratedAs(roundIn(c, Phase.Open), Rated10, criteria(2))
+        val p     = rows(round, juror).head
+        val criterion = criteria(2).head
+        change(c, round, Rated5, criteria = Some(criteria(2)))
+        val old = tileVote(app, c, juror, round, p.pageId, 7, Some("10"), Some(criterion))
+        def marks = org.intracer.wmua.CriteriaRate.getRates(p.getId).map(_.rate)
+        (status(old) === CONFLICT) and (error(old) === "round_rating_changed") and (marks must beEmpty) and
+          (status(tileVote(app, c, juror, round, p.pageId, 3, Some("5"), Some(criterion))) === OK) and (marks === Seq(3))
+      }
+    }
+  }
+
+  "the large view's vote [J-40]" should {
+
+    "show the same file again saying the rating changed, storing nothing, for a page of the old vote type or highest rate; take the current rating" in {
+      testDbApp { app =>
+        val c      = phaseContest()
+        val juror  = c.jurors.head
+        val binary = roundIn(c, Phase.Open)
+        val rated  = ratedAs(roundIn(c, Phase.Open), Rated5)
+        val Seq(a, b) = rows(binary, juror).take(2)
+        val p = rows(rated, juror).head
+        change(c, binary, Rated5)
+        change(c, rated, Rated10)
+        val oldType = largeVote(app, c, juror, binary, a.pageId, 1, Some("1"))
+        val oldMax  = largeVote(app, c, juror, rated, p.pageId, 3, Some("5"))
+        def sameFile(result: Future[Result], pageId: Long) =
+          (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(contain(s"/pageid/$pageId"))) and
+            (flash(result).get(LargeViewController.VoteRatingChanged) must beSome)
+        sameFile(oldType, a.pageId) and sameFile(oldMax, p.pageId) and
+          (rateOf(binary, juror, a.pageId) === Some(0)) and (rateOf(rated, juror, p.pageId) === Some(0)) and {
+            val current = largeVote(app, c, juror, binary, b.pageId, 4, Some("5"))
+            (status(current) === SEE_OTHER) and (flash(current).get(LargeViewController.VoteRatingChanged) must beNone) and
+              (rateOf(binary, juror, b.pageId) === Some(4))
+          } and {
+            status(largeVote(app, c, juror, rated, p.pageId, 8, Some("10")))
+            rateOf(rated, juror, p.pageId) === Some(8)
+          }
+      }
+    }
+
+    "say on the file shown again what the round's rating is now" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, juror).head
+        change(c, round, Rated5)
+        val path   = s"/large/round/${round.getId}/user/${juror.getId}/pageid/${p.pageId}"
+        val result = route(app, signed(FakeRequest(GET, path), juror, c).withFlash(LargeViewController.VoteRatingChanged -> "1")
+          .withCSRFToken).get
+        val note = Option(Jsoup.parse(contentAsString(result)).getElementById("vote-rating-changed"))
+        (status(result) === OK) and (note.map(_.attr("role")) must beSome("status")) and
+          (note.map(_.text) must beSome(contain("1-5 rating")))
+      }
+    }
+
+    "take a form without the field (a page from before the release) before a change, and refuse it after" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, juror).head
+        status(largeVote(app, c, juror, round, p.pageId, 1, None))
+        val storedBefore = rateOf(round, juror, p.pageId)
+        status(largeVote(app, c, juror, round, p.pageId, 0, None))
+        change(c, round, Rated5)
+        val after = largeVote(app, c, juror, round, p.pageId, 1, None)
+        (storedBefore === Some(1)) and (status(after) === SEE_OTHER) and
+          (flash(after).get(LargeViewController.VoteRatingChanged) must beSome) and (rateOf(round, juror, p.pageId) === Some(0))
+      }
+    }
+
+    "refuse a value that is no rating as a bad request page" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = roundIn(c, Phase.Open)
+        val p     = rows(round, juror).head
+        val unknown = largeVote(app, c, juror, round, p.pageId, 1, Some("2"))
+        val word    = largeVote(app, c, juror, round, p.pageId, 1, Some("yes"))
+        (status(unknown) === BAD_REQUEST) and (status(word) === BAD_REQUEST) and
+          (contentAsString(word) must not(contain("yes"))) and (rateOf(round, juror, p.pageId) === Some(0))
+      }
+    }
+
+    "refuse a criterion's mark from a page of the old highest rate, storing nothing" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = ratedAs(roundIn(c, Phase.Open), Rated10, criteria(2))
+        val p     = rows(round, juror).head
+        val criterion = criteria(2).head
+        change(c, round, Rated5, criteria = Some(criteria(2)))
+        val old = largeVote(app, c, juror, round, p.pageId, 7, Some("10"), Some(criterion))
+        def marks = org.intracer.wmua.CriteriaRate.getRates(p.getId).map(_.rate)
+        (status(old) === SEE_OTHER) and (flash(old).get(LargeViewController.VoteRatingChanged) must beSome) and (marks must beEmpty) and {
+          status(largeVote(app, c, juror, round, p.pageId, 3, Some("5"), Some(criterion)))
+          marks === Seq(3)
+        }
+      }
+    }
+
+    "carry the page's rating in the vote form, beside its CSRF token" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = ratedAs(roundIn(c, Phase.Open), Rated5)
+        val p     = rows(round, juror).head
+        val page  = get(app, c, juror, s"/large/round/${round.getId}/user/${juror.getId}/pageid/${p.pageId}")
+        page.select("#vote-form input[name=rates]").attr("value") === "5"
+      }
+    }
+  }
+
+  "the jurors' notice that the round's rating changed [J-40]" should {
+
+    "show a juror with no cast vote, on the round's gallery, the rating now and before and the date, never who changed it" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, roundIn(c, Phase.Open), Rated5)
+        val shown = notice(gallery(app, c, juror, round, juror))
+        (shown.map(_.attr("role")) must beSome("status")) and
+          (shown.map(_.text) must beSome(contain("1-5 rating") and contain("Yes/No") and contain(today))) and
+          (shown.map(_.text) must beSome(not(contain(c.admin.email)) and not(contain(c.admin.fullname))))
+      }
+    }
+
+    "show it on a yes/no round's gallery too (a rated round made yes/no)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, ratedAs(roundIn(c, Phase.Open), Rated5), Round.binaryRound)
+        notice(gallery(app, c, juror, round, juror)).map(_.text) must beSome(contain("Yes/No") and contain("1-5 rating"))
+      }
+    }
+
+    "be gone after the juror's first vote in the round, and stay for a juror who has not voted" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, roundIn(c, Phase.Open), Rated5)
+        val before = notice(gallery(app, c, juror, round, juror))
+        status(tileVote(app, c, juror, round, rows(round, juror).last.pageId, 3, Some("5"))) must_=== OK
+        (before must beSome) and (notice(gallery(app, c, juror, round, juror)) must beNone) and
+          // the other juror has not voted: still told
+          (notice(gallery(app, c, c.jurors(1), round, c.jurors(1))) must beSome)
+      }
+    }
+
+    "not be shown on a round never changed, nor for a change of another round" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val never = roundIn(c, Phase.Open)
+        change(c, roundIn(c, Phase.Open), Rated5)
+        notice(gallery(app, c, juror, never, juror)) must beNone
+      }
+    }
+
+    "not be shown to an organizer or an admin viewing a juror's files" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, roundIn(c, Phase.Open), Rated5)
+        (notice(gallery(app, c, c.organizer, round, juror)) must beNone) and (notice(gallery(app, c, c.admin, round, juror)) must beNone)
+      }
+    }
+
+    "not be shown on the large view, which reads nothing for it" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, roundIn(c, Phase.Open), Rated5)
+        val p     = rows(round, juror).head
+        notice(get(app, c, juror, s"/large/round/${round.getId}/user/${juror.getId}/pageid/${p.pageId}")) must beNone
+      }
+    }
+
+    s"not be shown for a change older than the contest's ${RoundRatingChanges.RecentEntries} newest entries (the read's bound)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val juror = c.jurors.head
+        val round = change(c, roundIn(c, Phase.Open), Rated5)
+        val before = notice(gallery(app, c, juror, round, juror))
+        DB.localTx { implicit s =>
+          (1 to RoundRatingChanges.RecentEntries).foreach(_ =>
+            ContestChangeJdbc.create(Some(c.id), None, c.admin.getId, ContestChangeJdbc.Identity))
+        }
+        (before must beSome) and (notice(gallery(app, c, juror, round, juror)) must beNone)
+      }
+    }
+  }
+}

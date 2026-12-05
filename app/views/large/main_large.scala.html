@@ -7,7 +7,8 @@
         hood: Neighbourhood)(content: Html)(implicit request: Request[Any], messages: Messages)
 @* A round's large view's shell: its scripts (large-view.js: votes and image fallbacks, before
    the body; the side sections; the stars; the keys), the vote form, unless read-only, and the
-   keys' paths (#large-keys) *@
+   keys' paths (#large-keys). The vote form names the rating its page shows (the round's rates id, `rates`), which
+   the server compares with the round's under the vote's gate: a page of an old rating votes nothing *@
 @layout(Messages(list.view.name), bodyClass = "gallery", fullHeight = true) {
         <script src="@routes.Assets.versioned("javascripts/large-view.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/large-sections.js")"></script>
@@ -24,7 +25,7 @@
         @* the page's title, for screen readers *@
         <h1 class="visually-hidden">@Messages(list.view.name)</h1>
         @if(!readOnly) {
-            <form id="vote-form" method="post" class="d-none">@csrfField()</form>
+            <form id="vote-form" method="post" class="d-none">@csrfField()<input type="hidden" name="@controllers.LargeViewController.RatesField" value="@list.round.rates.id"></form>
         }
         @fileKeyboardNav(hood.index, hood.files.size, i => list.largeUrl(hood.files(i).pageId), list.atUrl(hood.file.pageId),
             keyboardNav(user, list, hood.file))

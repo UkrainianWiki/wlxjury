@@ -224,11 +224,12 @@ object VoteJdbc extends CRUDMapper[Vote] {
     * share-locked ([[Round.voteGate]], the airtight pause): written only while the round is open to its jurors as
     * committed now, so that a job's freeze waits for it and it never lands in a frozen round. Left: not written,
     * the round paused or closed. Lock order: `round` (shared) → `vote` → `round_user`, `round_criterion` (shared)
-    * → `round_image_dirty` (db practices §7.1). Retried on a deadlock ([[WriteTx]]).
+    * → `round_image_dirty` (db practices §7.1). Retried on a deadlock ([[WriteTx]]). `shown`: the rating the vote's
+    * page showed, checked by the gate under its lock (not written if it differs: [[Round.VoteGate.RatingChanged]]).
     */
-  def rateIfOpen(pageId: Long, juryId: Long, roundId: Long, rate: Int): Either[Round.VoteGate, Int] =
+  def rateIfOpen(pageId: Long, juryId: Long, roundId: Long, rate: Int, shown: Round.PageRating): Either[Round.VoteGate, Int] =
     WriteTx.write { tx =>
-      Round.voteGate(roundId)(tx) match {
+      Round.voteGate(roundId, shown)(tx) match {
         case Round.VoteGate.Open => Right(rateFound(pageId, juryId, roundId, rate)(tx))
         case closed              => Left(closed)
       }
@@ -322,6 +323,21 @@ object VoteJdbc extends CRUDMapper[Vote] {
       sql"SELECT 1 FROM $table WHERE round_id = $roundId AND rate <> 0 LIMIT 1".map(_.int(1)).single().isDefined ||
         criteria && sql"""SELECT 1 FROM $table v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
                           WHERE v.round_id = $roundId AND v.rate = 0 AND cr.rate > 0 LIMIT 1""".map(_.int(1)).single().isDefined
+    }
+
+  /** Whether the juror has a cast vote in the round, as [[castIn]] means it (a rate other than 0 in `vote` or
+    * `vote_aside`, or a criterion's mark on a partly rated vote), for this juror only: the jurors' notice of a rating
+    * change, shown until the juror's first vote (task 8b). Plain reads, each `LIMIT 1`, stopping at the first found: by
+    * `vote_jury_round_rate_mon_page_idx` (`jury_id, round_id, rate`) and `vote_aside`'s copy; for the marks, the
+    * juror's rate-0 rows probing `criteria_rate` by their vote.
+    */
+  def castBy(roundId: Long, juryId: Long, criteria: Boolean)(implicit session: DBSession = AutoSession): Boolean =
+    Seq(sqls"vote", sqls"vote_aside").exists { table =>
+      sql"SELECT 1 FROM $table WHERE jury_id = $juryId AND round_id = $roundId AND rate <> 0 LIMIT 1"
+        .map(_.int(1)).single().isDefined ||
+        criteria && sql"""SELECT 1 FROM $table v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
+                          WHERE v.jury_id = $juryId AND v.round_id = $roundId AND v.rate = 0 AND cr.rate > 0 LIMIT 1"""
+          .map(_.int(1)).single().isDefined
     }
 
   /** How many cast votes (`rate <> 0`, in `vote`) the round's files `pageIds` have together: a source preview's

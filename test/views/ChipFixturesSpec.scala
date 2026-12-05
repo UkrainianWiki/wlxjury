@@ -30,7 +30,7 @@ class ChipFixturesSpec extends Specification {
     implicit val msgs: Messages = LargeViewRenders.realMessages
     def sample(id: String, html: play.twirl.api.Html) = s"""<div id="server-$id">${html.body.trim}</div>"""
     Seq(
-      s"""<div id="holder" ${html.voteTexts().body.trim}>""",
+      s"""<div id="holder" ${html.voteTexts(5).body.trim}>""",
       html.snippets.chipTemplates().body,
       """<div class="ug-tile"></div>""",
       "</div>",
