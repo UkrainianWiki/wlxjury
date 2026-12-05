@@ -50,7 +50,12 @@ up); `admin-round-steps` (the new-round form's header with its three steps, wher
 `admin-review-head` and `organizer-round-statistics` (the header and menu in place of the pages' own
 headings and buttons), and `admin-round-info` and `admin-rounds-list` (the link now reads **Matching
 files**). The others of that run that differ are the same pictures moved by a pixel or two, or differ in
-clock times, tokens and one count of the fixture's votes, and were not copied. Text rendering
+clock times, tokens and one count of the fixture's votes, and were not copied. Four more the same day, for the
+header on the pages of a tab (#342): `admin-round-info` (the header and menu, the heading **Round
+info** and the round's type in words, where the page's own heading and buttons were),
+`admin-round-info-rating` (the jurors' count is text, no longer a link), `organizer-conflicts` (the
+header with its three tabs and the page's full name as its heading) and
+`admin-round-file-list-lines` (the header above the list's lines). Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Size:** 76 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the

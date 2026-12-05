@@ -69,7 +69,7 @@ and there is no history. An empty part says so.
 Admins also have the controls to disqualify and requalify files on the page, see [Disqualifying
 and requalifying](#a-disqualify); for organizers the page is read only.
 
-<img src="images/organizer-conflicts.png" alt="The Disqualified files page of a round, for an organizer: the round's header with its three tabs and Matching files marked, the heading Disqualified files and conflicts of interest, one file by a juror that is a conflict of interest, no disqualified files and no history" width="1066">
+<img src="images/organizer-conflicts.png" alt="The Disqualified files page of a round, for an organizer: the round's header with its three tabs and Matching files marked, the heading Disqualified files and conflicts of interest, one file by a juror that is a conflict of interest, no disqualified files and no history" width="1280">
 
 <a id="a-leave-out-conflicts"></a>
 ## Leaving conflicts of interest out of a round
