@@ -98,7 +98,7 @@
                                            form="coi-disqualify" aria-label="@title"/></td>
                             }
                             <td class="text-break">@title</td>
-                            <td class="text-break">@member.label</td>
+                            <td>@member.label</td>
                         </tr>
                     }
                     </tbody>
@@ -197,7 +197,7 @@
                             <td>@Messages("coi.event." + entry.event.action)</td>
                             <td>@codeText(entry.event.action, entry.event.code)</td>
                             <td>@statusText(Some(entry.event.priorStatus)) → @statusText(entry.event.newStatus)</td>
-                            <td class="text-break">@entry.byName.getOrElse(entry.event.by.fold("—")(id => s"#$id"))</td>
+                            <td>@entry.byName.getOrElse(entry.event.by.fold("—")(id => s"#$id"))</td>
                         </tr>
                     }
                     </tbody>

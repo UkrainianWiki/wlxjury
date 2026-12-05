@@ -426,9 +426,15 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         def line(r: Round) = page(app, "organizer@example.com", info(r)).getElementById("round-info-state")
         val rated  = line(f.running)
         val binary = line(f.setUp)
+        // a comments-only round has no icon (its slot is empty): the word alone
+        val commentsOnly = roundDao.create(Round(None, 4, Some("Notes"), contestId, active = false,
+          status = Some(Round.Status.Paused), rates = Round.commentsOnlyRound))
+        val comments = line(commentsOnly)
         (rated.select("#round-info-type").text === "Rating") and (binary.select("#round-info-type").text === "Yes/No") and
+          (comments.select("#round-info-type").text === "Comments only") and
           (rated.select(".wlx-round-icon").attr("aria-hidden") === "true") and
-          (binary.select(".wlx-round-icon").attr("aria-hidden") === "true")
+          (binary.select(".wlx-round-icon").attr("aria-hidden") === "true") and
+          (comments.select(".wlx-round-icon i").size === 0) and (comments.text === "Comments only")
       }
     }
   }

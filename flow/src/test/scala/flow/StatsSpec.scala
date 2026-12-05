@@ -41,8 +41,9 @@ class StatsSpec extends Specification {
       (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 98, 53, 28, 17))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
-      // out (Disqualified files still takes an origin, with no Back: its fix round 1)
-      (today.originPages, today.originLinks) must_== ((5, 24))
+      // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
+      // to the page that opened it since the final fix wave)
+      (today.originPages, today.originLinks) must_== ((4, 24))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
       (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show

@@ -183,7 +183,7 @@ object Rules {
       for ((on, link) <- links; a = on.page; b = byId(link.to) if !b.external && a.id != b.id) {
         // a page that takes an origin with no Back to use it (Disqualified files) has its own B1; a link into it is
         // judged as one into a page without an origin: whether a link leads back
-        if (b.takesOrigin && hasBack(b)) {
+        if (b.backsToOrigin) {
           if (link.carries.namesThisPage) ()
           else if (link.carries == Carries.PassAndFilter)
             add("B1", a.id, s""""${words(link)}" opens "${title(b)}" with this page's own origin: its Back skips "${title(a)}"""",
@@ -203,11 +203,9 @@ object Rules {
             add("B2", b.id, s"""opened from "${title(a)}" ("${words(link)}"), it has no link back there""", Seq(link))
         }
       }
-      for (p <- m.pages if p.takesOrigin && !hasBack(p))
+      for (p <- m.pages if p.takesOrigin && !p.backsToOrigin)
         add("B1", p.id, "takes an origin but has no Back or Cancel")
     }
-
-    private def hasBack(p: Page): Boolean = p.controls.exists(_.isInstanceOf[Back])
 
     private def oneLinkPerTarget(): Unit =
       for (p <- m.pages) {

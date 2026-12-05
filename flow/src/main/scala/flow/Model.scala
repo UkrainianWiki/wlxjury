@@ -142,7 +142,13 @@ final case class Page(
     viewers: Set[Viewer] = Viewer.all.toSet,
     phases: Set[Phase] = Phase.pilot,
     controls: Seq[Control] = Nil
-)
+) {
+
+  /** Whether it goes back to the page that opened it: it takes its origin and has a Back (or Cancel) to use it. A page
+    * that only takes an origin (Disqualified files, which keeps it through its forms) does not.
+    */
+  def backsToOrigin: Boolean = takesOrigin && controls.exists(_.isInstanceOf[Back])
+}
 
 /** A link of the round menu: `setupLabel`, its words while the round is being set up (its step's); `viewers`, those
   * it is for, where a tab leads to another page for another viewer (File rules: the round form for those who

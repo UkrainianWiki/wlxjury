@@ -6,7 +6,7 @@
 | of them links | 53 | 20 |
 | of them buttons | 28 | 22 |
 | Different actions behind the buttons | 17 | 17 |
-| Pages with a Back to the page that opened them | 5 | 2 |
+| Pages with a Back to the page that opened them | 4 | 2 |
 | Links that must carry the way back | 24 | 4 |
 | Most controls an admin sees on one page | 20 (Jurors and voting) | 13 (Jurors and voting) |
 | Findings | 58 | 0 |

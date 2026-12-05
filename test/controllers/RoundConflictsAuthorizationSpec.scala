@@ -456,9 +456,8 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
         val named = rows(contentAsString(get(app, "organizer@example.com", page(r))))
         DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${admin.getId}".update())
         val deleted = rows(contentAsString(get(app, "organizer@example.com", page(r))))
-        // the cell's whole text (it wraps: class text-break)
-        (named.size === 1) and (named.head must contain(""""text-break">admin@example.com</td>""")) and
-          (deleted.size === 1) and (deleted.head must contain(s""""text-break">#${admin.getId}</td>""")) and
+        (named.size === 1) and (named.head must contain("<td>admin@example.com</td>")) and
+          (deleted.size === 1) and (deleted.head must contain(s"<td>#${admin.getId}</td>")) and
           (deleted.head must not(contain("admin@example.com")))
       }
     }

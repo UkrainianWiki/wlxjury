@@ -540,15 +540,16 @@ the build differs from the tasks above, this section holds.
   is never an icon alone.
 - **The clean-up:** the templates `round/setupSteps` and `round/setupState`, `round/nextStep`'s branch for the round
   form, `RoundNextStep.stateKey`, `linksReview`, `WhichFiles` and `Steps`, Round info's `filesLink`, the step bar's
-  separator rules and the class `wlx-setup-link`, and thirteen keys from the four messages files:
+  separator rules and the class `wlx-setup-link`, and fourteen keys from the four messages files, thirteen in task 9:
   `round.review.stats.open`, `round.jurors.setup.heading`, `round.setup.steps`, `round.setup.step.1`, `.2` and
   `.open`, `round.review.title`, `round.review.given.out.title`, `round.jurors.heading`, `round.info.title`,
   `coi.round.title.of`, `round.source.edit.heading`, `round.source.preview.heading`; in the fix wave
   `coi.round.title`, which the page's new name left without a reader.
 - **Long text wraps on the pages of a tab** (the fix wave): Round info's settings' values (the round's name and its
   track label among them), a list's heading, a preview's source cells and its lines on the rounds the change affects
-  (`overflow-wrap: anywhere` on the element that holds the text), and Disqualified files' file and person cells
-  (`text-break`).
+  (`overflow-wrap: anywhere` on the element that holds the text), and Disqualified files' file cells (`text-break`).
+  Its person and "by" cells stay whole: a cell with `text-break` can be given less than its shortest word when the
+  table is narrow, and a name or an e-mail address would then split mid-word.
 - **The model:** `RoundMenu.on` gains the five pages; `RoundMenu.noOrigin` (new) names the four without an origin,
   where `resolved` puts no header button and File rules passes on another page (`Carries.PassAndFilter`); Round info
   is open to root and in every phase, as the statistics are, a list's lines to root. A page that takes an origin
