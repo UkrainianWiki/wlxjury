@@ -10,7 +10,8 @@ it needs, in order:
 - [Admin guide](admin-guide.md): for a contest's admins, who set it up and run the judging, and
   for root, the tool's own administrators.
 
-[What's new in 2026 (up to version 26.11)](whats-new-26.11.md) lists the changes of the year.
+[What's new in version 26.12](whats-new-26.12.md) lists the latest changes, and [What's new in 2026
+(up to version 26.11)](whats-new-26.11.md) the earlier ones of the year.
 
 Labels in **bold** are the ones the tool shows in English. The pages are in English; in the tool,
 the same buttons and menus are in the same places in every language.
