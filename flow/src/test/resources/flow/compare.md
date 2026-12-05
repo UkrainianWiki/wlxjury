@@ -2,14 +2,14 @@
 |---|---|---|
 | Pages | 11 | 3 |
 | Views (a page's tabs counted each) | 11 | 7 |
-| Controls (a round menu's counted once) | 122 | 50 |
+| Controls (a round menu's counted once) | 124 | 52 |
 | of them links | 83 | 20 |
-| of them buttons | 21 | 21 |
-| Different actions behind the buttons | 16 | 16 |
+| of them buttons | 23 | 23 |
+| Different actions behind the buttons | 16 | 17 |
 | Pages with a Back to the page that opened them | 5 | 2 |
 | Links that must carry the way back | 32 | 4 |
-| Most controls an admin sees on one page | 17 (Jurors and voting) | 12 (Jurors and voting) |
-| Findings | 45 | 0 |
+| Most controls an admin sees on one page | 17 (Jurors and voting) | 13 (Jurors and voting) |
+| Findings | 48 | 0 |
 | Findings accepted with a reason | 0 | 1 |
 | **Clicks from Rounds to the button, with it** |  |  |
 | Distribute a round to its jurors | 2 | 2 |

@@ -100,6 +100,8 @@ object AsBuilt {
         Link("round-form-texts-link", Label("round.tab.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("in the place of the directions, the coordinator note and the deadline"))),
         Button("round-form-reapply", Label("round.form.reapply"), "RoundController.saveRound", Landing.On(Review), Landing.On(Form), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Matching)), shown = Shown(phases = Some(Phase.setup - Phase.Matching))),
         Button("round-form-save", Label("save", generic = true), "RoundController.saveRound", Landing.Origin, Landing.On(Form), carries = Carries.Filter, shown = Shown(phases = Some(Phase.all.toSet -- (Phase.setup - Phase.Matching)))),
+        // the rating's fields with the form's Save where the round is not being set up (part 3 of docs/plans/2026-12-04-jurors-and-voting.md, task 7): read only, with the rule's reason; given out with no vote cast, "changed on Jurors and voting", the save keeping them as stored until the page's own Save (task 8)
+        Button("round-rating-save", Label("save", generic = true), "RoundController.saveRound", Landing.Origin, Landing.On(Form), carries = Carries.Filter, shown = Shown(phases = Some(Phase.givenOut ++ Phase.held + Phase.CreationFailed + Phase.CreationCancelled + Phase.CreationIncomplete), when = Some("the vote type and the highest rate, read only with their reason"))),
         Back("round-form-cancel", Label("cancel", generic = true)),
         Link("round-review-link", Label("round.review"), Review, shown = Shown(phases = Some(Phase.givenOut))),
         Button("round-cache-start", Label("local.image.cache", generic = true), "ImageController.startRoundImageCache", Landing.On(Form), Landing.On(Form), carries = Carries.Filter, shown = Shown(phases = Some(Phase.all.toSet -- Phase.setup - Phase.Distributing))),
@@ -167,6 +169,8 @@ object AsBuilt {
         Link("round-setup-step-1", Label("round.setup.step.1"), Form, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), view = Some("round/setupSteps"))),
         Link("round-setup-step-2", Label("round.setup.step.2"), Review, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), view = Some("round/setupSteps"))),
         Button("round-jurors-form", Label("round.review.distribute"), "RoundReviewController.distribute", Landing.On(Stat), Landing.On(Jurors), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Open)), shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
+        // the jurors form's vote type and highest rate, editable as the rule allows and saved with Distribute (disabled while no file matched or a re-apply did not finish)
+        Button("round-rating-save", Label("round.review.distribute"), "RoundReviewController.distribute", Landing.On(Stat), Landing.On(Jurors), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Open)), shown = Shown(phases = Some(Set[Phase](Phase.NoFiles, Phase.Unfinished, Phase.Ready)), when = Some("the jurors form's vote type and highest rate, saved with Distribute"))),
         Link("round-jurors-invite", Label("round.review.jurors.invite"), Users, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), when = Some("the contest has no jurors"))),
         Link("criteria-catalogue", Label("criteria.catalogue"), Catalogue, newTab = true, shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
         // given out: the statistics' table and its actions row (part 1 of docs/plans/2026-12-04-jurors-and-voting.md)

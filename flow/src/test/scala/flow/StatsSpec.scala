@@ -24,25 +24,29 @@ class StatsSpec extends Specification {
       // Statistics; Round info's Add juror… replaced by its Rating group's own link (to the round form, the About
       // group's now to the page). Part 2 (task 5): the add, reassign and jurors per file pages gone, their buttons and
       // their choices the page's sections' (its busiest page now). Task 6: Statistics' four links of the jury's changes
-      // gone (Add juror…, Change…, Resume and give a fair share…, Reassign files…)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 122, 83, 21, 16))
+      // gone (Add juror…, Change…, Resume and give a fair share…, Reassign files…). Part 3, task 7: the rating's two
+      // buttons, the round form's Save and the jurors form's Distribute (no new route)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 124, 83, 23, 16))
       (today.originPages, today.originLinks) must_== ((5, 32))
       (today.busiest, today.busiestPage) must_== ((17, "Jurors and voting"))
-      // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
+      // flow/src/test/resources/flow/round-pages.findings.tsv: among them 12 of the rule O1, buttons the pages show
       // where they would not be done (task 6: Statistics' Pause/Resume follows flow.RoundActions, its O1 gone with
-      // the D1 and three N1 of its links of the jury's changes)
-      (today.findings, today.accepted) must_== ((45, 0))
+      // the D1 and three N1 of its links of the jury's changes; part 3, task 7: three of the round form's Save with its
+      // read-only rating, held by a job, frozen, and before the files are found)
+      (today.findings, today.accepted) must_== ((48, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
-      (d.pages, d.views, d.controls) must_== ((3, 7, 50))
-      (d.busiest, d.busiestPage) must_== ((12, "Jurors and voting"))
+      // part 3 of the jurors and voting plan: the rating's two rows on Jurors and voting (step 3's Distribute, the
+      // Rating section's Save)
+      (d.pages, d.views, d.controls) must_== ((3, 7, 52))
+      (d.busiest, d.busiestPage) must_== ((13, "Jurors and voting"))
       (d.findings, d.accepted) must_== ((0, 1))
     }
   }
 
   "a round menu" should {
     "have its links counted once among the links, and its button once among the buttons" in {
-      (d.links, d.buttons, d.actions) must_== ((20, 21, 16))
+      (d.links, d.buttons, d.actions) must_== ((20, 23, 17))
       val menu = small.menu.get
       val none = Stats.of(small.copy(menu = None), Fixtures.texts, Nil)
       val all  = Stats.of(small, Fixtures.texts, Nil)

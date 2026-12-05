@@ -40,6 +40,9 @@ O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the 
 O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (coi.remove.distributing)
 O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the round is matching or nofiles or unfinished or ready or distributing or creation_failed or creation_cancelled or creation_incomplete, where it would be refused (coi.action.setup)
 O1	conflicts	-	"Requalify the selected files" is shown to admin, root while the round is open, where it would be refused (coi.action.open)
+O1	form	-	"Save" is shown to admin, root while the round is creation_failed or creation_cancelled or creation_incomplete, where it is not theirs, or there is nothing to do
+O1	form	-	"Save" is shown to admin, root while the round is frozen_for_other or left_frozen, where it would be refused (round.rates.locked.frozen)
+O1	form	-	"Save" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.rates.locked.job)
 O1	srcedit	-	"Preview the change" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (round.source.preview.busy)
 T1	add	-	"Round N on the Rounds list" opens "Rounds" in a new tab
 T1	form	-	"Round N on the Rounds list" opens "Rounds" in a new tab

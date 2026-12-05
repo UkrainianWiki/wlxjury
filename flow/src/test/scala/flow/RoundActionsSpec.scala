@@ -259,6 +259,58 @@ class RoundActionsSpec extends Specification {
     }
   }
 
+  "changing the vote type and the highest rate (RoundService.ratingChangeRefusal: until the first cast vote)" should {
+    val rating = "round-rating-save"
+    val setUp  = Seq(NoFiles, Unfinished, Ready)
+    val voted  = RoundFacts(votesCast = true)
+    val taken  = RoundFacts(takenByLaterRound = true)
+    val half   = RoundFacts(halfApplied = Some("round.half.applied.x"))
+    "be offered to those who administer the round while it is held in review, and given out with no vote cast" in {
+      (for (v <- acting) yield in(rating, setUp ++ Phase.givenOut, v)).flatten.distinct must_== Seq(Offered)
+    }
+    "be offered with vote rows of rate 0 only (a distribution's tasks, no votes)" in {
+      in(rating, setUp ++ Phase.givenOut, facts = RoundFacts(hasVotes = true)) must_== Seq(Offered)
+    }
+    "be refused once a vote is cast, in every phase that shows it" in {
+      in(rating, setUp ++ Phase.givenOut ++ Phase.held :+ Distributing, facts = voted) must_== Seq(Refused("round.rates.locked.voted"))
+    }
+    "be refused while a later round takes its files" in {
+      in(rating, setUp ++ Phase.givenOut ++ Phase.held :+ Distributing, facts = taken) must_== Seq(Refused("round.rates.locked.taken"))
+    }
+    "be refused while a job has the round: held by it, giving its files out, or on its key" in {
+      (in(rating, Seq(HeldOpen, HeldStopped, Distributing)) must_== Seq(Refused("round.rates.locked.job"))) and
+        (in(rating, setUp ++ Phase.givenOut ++ frozen, facts = RoundFacts(busy = true)) must_== Seq(Refused("round.rates.locked.job")))
+    }
+    "be refused while a change of its files or of its jurors per file is half applied, in its own words" in {
+      in(rating, Phase.givenOut ++ frozen, facts = half) must_== Seq(Refused("round.rates.locked.half.applied"))
+    }
+    "be refused while the round is frozen with no job on its key" in {
+      in(rating, frozen) must_== Seq(Refused("round.rates.locked.frozen"))
+    }
+    "be refused, in this order: a vote cast, a later round, a job on its key, a change half applied, frozen" in {
+      val all = RoundFacts(votesCast = true, takenByLaterRound = true, busy = true, halfApplied = Some("round.half.applied.x"))
+      (of(rating, Open, facts = all) must_== Refused("round.rates.locked.voted")) and
+        (of(rating, Open, facts = all.copy(votesCast = false)) must_== Refused("round.rates.locked.taken")) and
+        (of(rating, Ready, facts = all.copy(votesCast = false)) must_== Refused("round.rates.locked.taken")) and
+        (of(rating, LeftFrozen, facts = all.copy(votesCast = false, takenByLaterRound = false)) must_== Refused("round.rates.locked.job")) and
+        (of(rating, LeftFrozen, facts = half) must_== Refused("round.rates.locked.half.applied")) and
+        (of(rating, HeldOpen, facts = half) must_== Refused("round.rates.locked.job"))
+    }
+    "tell one who judges the open round why not, before every other reason: whether others voted is not theirs to see" in {
+      val judgingAll = judging.copy(votesCast = true, takenByLaterRound = true, busy = true)
+      (for (v <- acting; f <- Seq(judging, judgingAll)) yield in(rating, Seq(Open, HeldOpen, FrozenForOther, LeftFrozen), v, f))
+        .flatten.distinct must_== Seq(Refused("round.rates.locked.own.votes"))
+    }
+    "be hidden before the round's files are found: while they are matched, and for a creation that failed, was cancelled or did not finish" in {
+      (for (f <- Seq(RoundFacts(), voted, taken, RoundFacts(failedListCreation = true), RoundFacts(busy = true), judging))
+        yield in(rating, Seq(Matching, CreationFailed, CreationCancelled, CreationIncomplete), facts = f)).flatten.distinct must_==
+        Seq(Hidden)
+    }
+    "be hidden from an organizer and a juror, whatever the facts" in {
+      (for (v <- watching; f <- Seq(RoundFacts(), voted, judging)) yield in(rating, Phase.all, v, f)).flatten.distinct must_== Seq(Hidden)
+    }
+  }
+
   "finding the matching files again (RoundStartBlock.mayFindFilesAgain)" should {
     val again = "round-find-again"
     "be offered for a cancelled or unfinished creation held for review, with no jurors" in {

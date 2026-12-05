@@ -34,6 +34,9 @@ object Availability {
   * @param failedListCreation a round of a file list whose creation's fill failed: its list can be applied again
   * @param inReview         while a job matches its files or gives them out: the round is held in review (set up in
   *                         steps), not a creation that opens by itself
+  * @param votesCast        a vote was cast in it: a rate other than 0, or a criterion's mark, in `vote` or `vote_aside`
+  *                         (the rows of rate 0 a distribution adds are tasks, no votes: `hasVotes` counts them)
+  * @param takenByLaterRound a later round of the contest takes its files
   */
 final case class RoundFacts(
     contestRetired: Boolean = false,
@@ -49,7 +52,9 @@ final case class RoundFacts(
     abandonable: Boolean = false,
     ownVotesOnly: Boolean = false,
     failedListCreation: Boolean = false,
-    inReview: Boolean = true
+    inReview: Boolean = true,
+    votesCast: Boolean = false,
+    takenByLaterRound: Boolean = false
 )
 
 /** For every action of a round: offered, refused with its reason, or hidden, from the round's phase, the viewer and
@@ -312,9 +317,38 @@ object RoundActions {
     }
   }
 
+  /** The vote type and the highest rate (RoundService.ratingChangeRefusal; the maintainer's decisions of 2026-12-01,
+    * 2026-12-03 and 2026-12-04, docs/plans/2026-12-01-rating-lock-new-rounds.md): they change until the first cast
+    * vote (`votesCast`: the rows of rate 0 a distribution adds are no votes), also while the round is open; on the
+    * jurors form while it is held in review (saved with Distribute), on "Jurors and voting" once it is given out. In
+    * this order: one who judges the open round is told why not, whatever else holds (whether the others voted is not
+    * theirs to see: the plan's "Own votes"); the lasting reasons, a vote cast and a later round taking its files; then
+    * a job that has the round (on its key, holding it or giving its files out), a change half applied, a round frozen.
+    * Hidden before its files are found: while they are matched, and for a creation that failed, was cancelled or did
+    * not finish (the pages say the round's state there).
+    */
+  private val ratingSave: Rule = acting { (phase, facts) =>
+    val Job = Refused("round.rates.locked.job")
+    def lasting(otherwise: => Availability): Availability =
+      if (facts.ownVotesOnly) Refused("round.rates.locked.own.votes")
+      else if (facts.votesCast) Refused("round.rates.locked.voted")
+      else if (facts.takenByLaterRound) Refused("round.rates.locked.taken")
+      else otherwise
+    def unlessChanging(otherwise: => Availability): Availability =
+      if (facts.busy) Job else if (facts.halfApplied.isDefined) Refused("round.rates.locked.half.applied") else otherwise
+    phase match {
+      case Matching | CreationFailed | CreationCancelled | CreationIncomplete => Hidden
+      case NoFiles | Unfinished | Ready                                       => lasting(if (facts.busy) Job else Offered)
+      case Distributing | HeldOpen | HeldStopped                              => lasting(Job)
+      case Open | Stopped                                                     => lasting(unlessChanging(Offered))
+      case FrozenForOther | LeftFrozen => lasting(unlessChanging(Refused("round.rates.locked.frozen")))
+    }
+  }
+
   private val rules: Seq[(String, Rule)] = Seq(
     "round-form-save"             -> saveForm,
     "round-texts-save"            -> saveTexts,
+    "round-rating-save"           -> ratingSave,
     "round-form-reapply"          -> reapply,
     "round-find-again"            -> findAgain,
     "round-jurors-form"           -> distribute,
