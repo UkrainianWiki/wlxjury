@@ -1,0 +1,257 @@
+package services
+
+import controllers.{RoundController, RoundPhaseFixtures}
+import db.scalikejdbc._
+import flow.Phase
+import org.intracer.wmua.AverageRule
+import org.specs2.mutable.Specification
+import org.specs2.specification.{BeforeAll, BeforeEach}
+import play.api.libs.json.JsObject
+import scalikejdbc._
+import services.RoundService.{RatingChange, RatingSaved}
+import services.distribution.{RoundDistributionHandler, RoundMembershipHandler}
+
+import java.util.concurrent.{CountDownLatch, Executors, TimeUnit}
+import scala.concurrent.duration._
+import scala.concurrent.{Await, ExecutionContext, Future}
+
+/** The change of a given-out round's vote type and highest rate on "Jurors and voting", applied under the round's lock
+  * (`RoundService.saveRating`; docs/plans/2026-12-04-jurors-and-voting.md, part 3, task 8; the states of
+  * docs/plans/2026-12-01-rating-lock-new-rounds.md, "Tests"): saved in each open state, with the criteria and the worst
+  * mark the round form's rule gives; refused in each other state with its key and nothing changed; and a vote racing
+  * the change (db practices §7.6: two connections and `INNODB_TRX`'s `LOCK WAIT`).
+  */
+class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFixtures with BeforeAll with BeforeEach {
+
+  sequential
+
+  override def beforeAll(): Unit = SharedTestDb.init()
+  override protected def before: Any = SharedTestDb.truncateAll()
+
+  private val Rated5  = Round.ratesById(5)
+  private val Rated10 = Round.ratesById(10)
+
+  private def stored(r: Round): Round = Round.findById(r.getId).get
+  private def votes(r: Round): Seq[org.intracer.wmua.Vote] = VoteJdbc.byRound(r.getId)
+
+  /** The round's entries of the Rating section's path, the newest first. */
+  private def ratingEntries(r: Round): Seq[JsObject] =
+    ContestChangeJdbc.findByRound(r.contestId, r.getId, 50).map(_.detail)
+      .filter(d => (d \ "path").asOpt[String].contains(RoundChanges.Path.Rating))
+
+  /** The settings the section saves, and whether the round is open, as stored. */
+  private def settings(r: Round): (Int, AverageRule, Boolean, Seq[Long], Boolean, Option[String]) = {
+    val s = stored(r)
+    (s.rates.id, s.averageRule, s.worstMark, RoundCriterion.idsOf(r.getId), s.active, s.status)
+  }
+
+  private def rated(r: Round, rates: Rates = Rated5, criteria: Seq[Long] = Nil, worstMark: Boolean = false): Round = {
+    DB.localTx { implicit s =>
+      Round.updateRates(r.getId, rates)
+      RoundCriterion.insert(r.getId, criteria)
+      if (worstMark) Round.updateRound(r.getId, stored(r).copy(worstMark = true))
+    }
+    stored(r)
+  }
+
+  private def criteria(n: Int): Seq[Long] = CriterionJdbc.all().take(n).map(_.id)
+
+  /** A change of the jurors per file or of the files that failed after saving: half applied. */
+  private def halfApplied(c: PhaseContest, r: Round): Unit = DB.localTx { implicit s =>
+    val state  = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
+    val params = s"""{"roundId": ${r.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
+    sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${RoundMembershipHandler.Kind}, ${c.id}, 'round', ${r.getId}, 'failed', $params, $state)""".update(): Unit
+  }
+
+  private def save(c: PhaseContest, r: Round, change: RatingChange): RatingSaved =
+    RoundService.saveRating(r.getId, c.admin.id, change)
+
+  private def refusedFor(key: String, args: String*): RatingSaved =
+    RatingSaved.Refused(RoundController.RatesLockedKey, key +: args)
+
+  private def withPool[A](body: ExecutionContext => A): A = {
+    val pool = Executors.newFixedThreadPool(2)
+    try body(ExecutionContext.fromExecutor(pool))
+    finally pool.shutdownNow(): Unit
+  }
+
+  "the Rating section's save of a round given out" should {
+
+    "save a new rating of an open round with rows of rate 0 only, keep it open, and log it under its own path" in {
+      val c     = phaseContest()
+      val round = roundIn(c, Phase.Open)
+      val rows  = votes(round)
+      (rows must not(beEmpty)) and (rows.map(_.rate).toSet === Set(0)) and
+        (save(c, round, RatingChange(rates = Some(Rated5))) === RatingSaved.Saved(ratingChanged = true)) and
+        (settings(round) === ((5, AverageRule.Default, false, Nil, true, stored(round).status))) and
+        (votes(round).map(_.rate).toSet === Set(0)) and
+        (ratingEntries(round).map(e => (e \ "changed" \ "rates" \ "from").as[String] -> (e \ "changed" \ "rates" \ "to").as[String]) ===
+          Seq(Round.binaryRound.name -> Rated5.name)) and
+        // the round takes votes again, of the new rating
+        (VoteJdbc.rateIfOpen(rows.head.pageId, rows.head.juryId, round.getId, 4) === Right(1))
+    }
+
+    "save a new rating of a stopped round with no cast vote, and keep it stopped" in {
+      val c     = phaseContest()
+      val round = roundIn(c, Phase.Stopped)
+      val before = stored(round)
+      (save(c, round, RatingChange(rates = Some(Round.commentsOnlyRound))) === RatingSaved.Saved(ratingChanged = true)) and
+        (stored(round).rates.id === Round.commentsOnlyRound.id) and (stored(round).active must beFalse) and
+        (stored(round).status === before.status) and (ratingEntries(round).size === 1)
+    }
+
+    "drop the worst mark and clear the criteria when the rating becomes yes/no, as the round form's rule" in {
+      val c       = phaseContest()
+      val worst   = rated(roundIn(c, Phase.Stopped), worstMark = true)
+      val withCri = rated(roundIn(c, Phase.Stopped), Rated10, criteria(2))
+      (save(c, worst, RatingChange(rates = Some(Round.binaryRound), worstMark = Some(true))) === RatingSaved.Saved(true)) and
+        (stored(worst).rates.id === Round.binaryRound.id) and (stored(worst).worstMark must beFalse) and
+        (save(c, withCri, RatingChange(rates = Some(Round.binaryRound))) === RatingSaved.Saved(true)) and
+        (stored(withCri).rates.id === Round.binaryRound.id) and (RoundCriterion.idsOf(withCri.getId) must beEmpty) and
+        (stored(withCri).hasCriteria must beFalse)
+    }
+
+    "change the highest rate of a criteria round and keep its criteria, also while it is open" in {
+      val c     = phaseContest()
+      val round = rated(roundIn(c, Phase.Open), Rated10, criteria(2))
+      (save(c, round, RatingChange(rates = Some(Rated5), criteria = Some(criteria(2)))) === RatingSaved.Saved(true)) and
+        (stored(round).rates.id === 5) and (RoundCriterion.idsOf(round.getId) === criteria(2))
+    }
+
+    "refuse to drop the criteria of an open round (they can't change while it runs), changing nothing" in {
+      val c      = phaseContest()
+      val round  = rated(roundIn(c, Phase.Open), Rated10, criteria(2))
+      val before = settings(round)
+      (save(c, round, RatingChange(rates = Some(Round.binaryRound))) === RatingSaved.Refused("criteria.locked", Nil)) and
+        (settings(round) === before) and (ratingEntries(round) must beEmpty)
+    }
+
+    "refuse a worst mark with criteria, and criteria for yes/no, changing nothing" in {
+      val c      = phaseContest()
+      val round  = rated(roundIn(c, Phase.Stopped), Rated10, criteria(2))
+      val binary = roundIn(c, Phase.Stopped)
+      (save(c, round, RatingChange(worstMark = Some(true))) === RatingSaved.Refused(controllers.EditRound.WorstMarkRatedOnly, Nil)) and
+        (save(c, binary, RatingChange(criteria = Some(criteria(2)))) === RatingSaved.Refused(org.intracer.wmua.Criterion.RatedOnly, Nil)) and
+        (stored(round).worstMark must beFalse) and (RoundCriterion.idsOf(binary.getId) must beEmpty)
+    }
+
+    "save the file score rule of a round with cast votes, whose rating is locked" in {
+      val c     = phaseContest()
+      val round = rated(roundIn(c, Phase.Open))
+      VoteJdbc.rate(votes(round).head.pageId, votes(round).head.juryId, round.getId, 3)
+      val other = AverageRule.all.find(_ != AverageRule.Default).get
+      (save(c, round, RatingChange(rates = Some(Rated5), averageRule = Some(other))) === RatingSaved.Saved(ratingChanged = false)) and
+        (stored(round).averageRule === other) and (ratingEntries(round).map(e => (e \ "changed" \ "rates").isDefined) === Seq(false))
+    }
+
+    "refuse a new rating in each state the rule refuses, with its key, changing nothing" in {
+      val c = phaseContest()
+      def rows(r: Round) = votes(r)
+      // a cast vote; a "no" of a yes/no round; a criterion's mark only; a vote aside only
+      val cast = roundIn(c, Phase.Open)
+      VoteJdbc.rate(rows(cast).head.pageId, rows(cast).head.juryId, cast.getId, 1)
+      val no = roundIn(c, Phase.Open)
+      VoteJdbc.rate(rows(no).head.pageId, rows(no).head.juryId, no.getId, -1)
+      val marked = rated(roundIn(c, Phase.Stopped), Rated5, criteria(2))
+      DB.localTx { implicit s =>
+        sql"INSERT INTO criteria_rate (vote_id, criterion_id, rate) VALUES (${rows(marked).head.getId}, ${criteria(1).head}, 3)".update(): Unit
+      }
+      val aside = roundIn(c, Phase.Stopped)
+      DB.localTx { implicit s =>
+        val id = rows(aside).head.getId
+        sql"INSERT INTO vote_aside SELECT * FROM vote WHERE id = $id".update()
+        sql"UPDATE vote_aside SET rate = 1 WHERE id = $id".update()
+        sql"DELETE FROM vote WHERE id = $id".update(): Unit
+      }
+      // a job on its key that does not hold it; a later round taking its files; half applied; held; frozen
+      val busy = roundIn(c, Phase.Open)
+      job(c, busy, RoundDistributionHandler.Kind, None, "roundId" -> busy.getId, "mode" -> RoundDistributionHandler.Mode.Distribute)
+      val taken = roundIn(c, Phase.Stopped)
+      val later = roundDao.create(Round(None, 0, Some("Later"), c.id, previous = Some(taken.getId.toString)))
+      val half   = roundIn(c, Phase.Stopped)
+      halfApplied(c, half)
+      val held   = roundIn(c, Phase.HeldOpen)
+      val frozen = roundIn(c, Phase.FrozenForOther)
+      val left   = roundIn(c, Phase.LeftFrozen)
+      val cases = Seq(
+        cast -> refusedFor(RoundService.RatingVotedKey),
+        no -> refusedFor(RoundService.RatingVotedKey),
+        marked -> refusedFor(RoundService.RatingVotedKey),
+        aside -> refusedFor(RoundService.RatingVotedKey),
+        busy -> refusedFor(RoundService.RatingJobKey),
+        taken -> refusedFor(RoundService.RatingTakenKey, later.number.toString),
+        half -> refusedFor(RoundService.RatingHalfAppliedKey),
+        held -> refusedFor(RoundService.RatingJobKey),
+        // a next round being created reads it, and takes its files
+        frozen -> refusedFor(RoundService.RatingTakenKey,
+          RoundService.takenBy(frozen.getId, Round.findByContest(c.id)).get.toString),
+        left -> refusedFor(RoundService.RatingFrozenKey))
+      val before = cases.map { case (r, _) => r.getId -> settings(r) }.toMap
+      val outcomes = cases.map { case (r, _) =>
+        val target = if (stored(r).rates.id == Rated10.id) Round.binaryRound else Rated10
+        r.getId -> save(c, r, RatingChange(rates = Some(target)))
+      }.toMap
+      (cases.map { case (r, expected) => outcomes(r.getId) === expected }.reduce(_ and _)) and
+        (cases.map { case (r, _) => settings(r) === before(r.getId) }.reduce(_ and _)) and
+        (cases.flatMap { case (r, _) => ratingEntries(r) } must beEmpty)
+    }
+
+    "refuse a round not given out, changing nothing" in {
+      val c     = phaseContest()
+      val round = roundIn(c, Phase.Ready)
+      (save(c, round, RatingChange(rates = Some(Rated5))) === RatingSaved.NotGivenOut) and (stored(round).rates.id === Round.binaryRound.id)
+    }
+  }
+
+  "a vote racing the change" should {
+
+    "refuse the change under the lock when a vote in progress is cast before it: the lock waits for the vote's commit" in
+      withPool { implicit ec =>
+        val c     = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val row   = votes(round).head
+        val ready = new CountDownLatch(1)
+        val go    = new CountDownLatch(1)
+        // a juror's vote past its gate (the round shared), before its write: the page showed no cast vote
+        val voting = Future(DB.localTx { implicit s =>
+          val gate = Round.voteGate(round.getId)
+          ready.countDown()
+          go.await(30, TimeUnit.SECONDS)
+          VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
+          gate
+        })
+        ready.await(30, TimeUnit.SECONDS) must beTrue
+        val change = Future(save(c, round, RatingChange(rates = Some(Rated5))))
+        (LockWaits.lockWait(change) === "LOCK WAIT") and {
+          go.countDown()
+          (Await.result(voting, 30.seconds) === Round.VoteGate.Open) and
+            (Await.result(change, 30.seconds) === refusedFor(RoundService.RatingVotedKey)) and
+            (stored(round).rates.id === Round.binaryRound.id) and (VoteJdbc.findBy(row.pageId, row.juryId, round.getId).map(_.rate) === Some(1))
+        }
+      }
+
+    "answer a juror's vote while the round is held as the change holds it with \"reload shortly\", store nothing, and take it after" in
+      withPool { implicit ec =>
+        val c     = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val row   = votes(round).head
+        val ready = new CountDownLatch(1)
+        val go    = new CountDownLatch(1)
+        // the change's transaction: the round locked for update (RoundWrites.lock, as saveRating takes it), held
+        val holding = Future(DB.localTx { implicit s =>
+          Round.lock(Seq(round.getId))
+          ready.countDown()
+          go.await(30, TimeUnit.SECONDS)
+        })
+        ready.await(30, TimeUnit.SECONDS) must beTrue
+        // longer than the gate waits (Round.VoteGateWaitSeconds): the gallery's and the large view's round_paused
+        val during = VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1)
+        val storedDuring = VoteJdbc.findBy(row.pageId, row.juryId, round.getId).map(_.rate)
+        go.countDown()
+        Await.result(holding, 30.seconds)
+        (during === Left(Round.VoteGate.Busy)) and (storedDuring === Some(0)) and
+          (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1) === Right(1)) and (stored(round).active must beTrue)
+      }
+  }
+}
