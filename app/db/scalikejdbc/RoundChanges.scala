@@ -78,9 +78,34 @@ object RoundChanges {
       * and the contest's switch to its own file list ([[ToContestOwnList]]), by the account that queued the search.
       */
     val ToContest = "to_contest"
+    /** "Distribute new files" (or the round form's "Also give out the waiting files" alone) queued a distribution to
+      * the round's jurors ([[services.RoundService.distributeNewFiles]]): what was asked ([[NewFilesAsked]]). A fill that only
+      * finds files for review writes none.
+      */
+    val NewFiles = "new_files"
+    /** A distribution whose start the round's log has ([[Jurors]]' `distributed`, [[NewFiles]]) ended: finished,
+      * failed or cancelled ([[Ended]]), written by its job's own ending step.
+      */
+    val DistributionEnd = "distribution_end"
+    /** A juror added to the round ([[Jury]]): an add's job (`round_rebalance`) at its first "stop", which writes the
+      * juror's `round_user` row (the "Resume and give a fair share…" variant too: `restart`), or a round held in review
+      * given the juror's row at once.
+      */
+    val JurorAdd = "juror_add"
+    /** An add's job ended: finished, failed or cancelled ([[Ended]]). */
+    val JurorAddEnd = "juror_add_end"
+    /** A juror's unrated files reassigned ([[Jury]]): the reassign's job at its first "stop", which stops the juror. */
+    val JurorReassign = "juror_reassign"
+    /** A reassign's job ended: finished, failed or cancelled ([[Ended]]). */
+    val JurorReassignEnd = "juror_reassign_end"
+    /** A juror paused by the jurors' table's Pause ([[Jury]]). */
+    val JurorPause = "juror_pause"
+    /** A juror resumed by the jurors' table's Resume ([[Jury]]). */
+    val JurorResume = "juror_resume"
 
     val All: Seq[String] = Seq(Create, Edit, Reapply, Start, Stop, StartDuringJob, StopDuringJob, Jurors, Rating, Reinstate, Cancel, SourceEdit, SourceEditAbandoned,
-      SourceEditOutOfDate, Quorum, QuorumAbandoned, ToContest)
+      SourceEditOutOfDate, Quorum, QuorumAbandoned, ToContest, NewFiles, DistributionEnd, JurorAdd, JurorAddEnd,
+      JurorReassign, JurorReassignEnd, JurorPause, JurorResume)
   }
 
   /** The track label (V115, round lineage slice A): its change is an entry of its own kind,
@@ -296,6 +321,54 @@ object RoundChanges {
     Seq(of("rates")) ++
       (if (!round.isRated) Nil
        else Seq(of("averageRule")) :+ (if (criteria == JsNull) of("worstMark") else of("criteria")))
+  }
+
+  /** The jury's change of a [[Path.JurorAdd]], [[Path.JurorReassign]], [[Path.JurorPause]] or [[Path.JurorResume]]
+    * entry (`{"juror": id, ...}`): accounts by their ids only, never a name or an email (the page names them).
+    */
+  val Jury = "jury"
+
+  /** A [[Path.NewFiles]] entry's object of what was asked (`{"files": true}` the round's new matching files, `"listed":
+    * n` files of a pasted list, `"waiting": true` the files waiting for a juror also given out).
+    */
+  val NewFilesAsked = "newFiles"
+
+  /** An end entry's object ([[Path.DistributionEnd]], [[Path.JurorAddEnd]], [[Path.JurorReassignEnd]]): `outcome`
+    * ([[Outcome]]) and what the job knows without a new scan: a distribution's files given out and its jurors (and the
+    * waiting files it gave out), an add's files given, a reassign's files moved, left waiting or removed; a failure's
+    * reference (the one its job error carries, never an exception's text); an add's or a reassign's juror (an id).
+    */
+  val Ended = "ended"
+
+  object Outcome {
+    val Finished = "finished"
+    val Failed = "failed"
+    val Cancelled = "cancelled"
+    val All: Seq[String] = Seq(Finished, Failed, Cancelled)
+  }
+
+  /** The jury's change ([[Jury]]): the juror's account id and the change's other accounts' ids (an add's donors, a
+    * reassign's receivers), or flags (`restart`, `toAll`).
+    */
+  def jury(juror: Long, more: JsObject = Json.obj()): JsObject = Json.obj(Jury -> (Json.obj("juror" -> juror) ++ more))
+
+  /** An end's object ([[Ended]]): its outcome and `more`. */
+  def ended(outcome: String, more: JsObject = Json.obj()): JsObject = {
+    require(Outcome.All.contains(outcome), "unknown outcome")
+    Json.obj(Ended -> (Json.obj("outcome" -> outcome) ++ more))
+  }
+
+  /** A job's id as an entry keeps it (`job`), beside what it did. */
+  def job(id: Long): JsObject = Json.obj("job" -> id)
+
+  /** Writes an entry of something the round's settings don't hold (a distribution's start or end, the jury's change:
+    * `extra`) on [[ContestChangeJdbc.RoundChanged]] and `path`, by `actorId` (none without one): its id. In the caller's
+    * transaction, which holds the round's lock (`contest_change` after the round, db practices §7.1); no read.
+    */
+  def event(round: Round, actorId: Option[Long], path: String, extra: JsObject)(implicit session: DBSession): Option[Long] = {
+    require(Path.All.contains(path), "unknown round change path")
+    actorId.map(actor => ContestChangeJdbc.create(Some(round.contestId), None, actor, ContestChangeJdbc.RoundChanged,
+      detail = detail(round, path, Nil) ++ extra))
   }
 
   /** Writes the entry, if anything changed and an account did it: its id. A changed track label is

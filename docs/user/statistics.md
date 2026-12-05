@@ -196,7 +196,11 @@ At the bottom of a round's statistics, two lists say who changed the round and w
 first, each with the time in UTC (Coordinated Universal Time). A list shows only when it has
 entries, and each shows the latest 20.
 
-**Changes to this round's settings:** every save of the round's settings, with who saved it:
+**Changes to this round's settings:** every save of the round's settings, with who saved it, and
+what happened to the round's distributions and jury. The jury's changes and a distribution's end
+are entries of this list too, so a round with many of them shows fewer saves of its settings
+among its latest 20; the page does not show older entries (root sees a contest's latest 50 round
+entries in its change log):
 
 - **Round 3 created by** a name: the settings the round was created with, those not left at their
   defaults (the rating type always);
@@ -207,8 +211,8 @@ entries, and each shows the latest 20.
   **Cancel** and started again with **Find the matching files again** (the entry shows the
   state). Older entries of the round's jurors form read this way too;
 - **Round 3: distribution to its jurors started by** a name: **Distribute** on the round's jurors
-  form, also when no setting changed. The entry is added when Distribute is pressed; the
-  distribution may still fail or be cancelled, as its job page shows. The entry shows **Jurors**,
+  form, also when no setting changed. The entry is added when Distribute is pressed; how the
+  distribution ended is a later entry (below). The entry shows **Jurors**,
   how many jurors get the files, and **Jurors per file**, "All jurors" when every juror gets every
   file. The first time a round is given out, it also states its rating as chosen, changed or kept:
   the rating type and, for a rating, the file score and the criteria or the worst mark, for
@@ -216,6 +220,35 @@ entries, and each shows the latest 20.
   starts with. The entry also lists the other settings that form changed, such as the texts for
   the jurors. Pressed again after a distribution that failed or was cancelled, a changed setting
   shows "old → new";
+- **Round 3: distribution of new files to its jurors started by** a name: **Distribute new files**
+  (or **Also give out the files waiting for a juror** alone, or **Find the matching files again** on
+  a setup that was to be given out), with what was asked: **New files matching the round**, **Files
+  of a list** and their number, **Also give out the files waiting for a juror**. Finding the files
+  of a round held for review gives nothing to the jurors and adds no entry;
+- **Round 3: distribution to its jurors finished**, **failed** or **cancelled by** a name: the end of
+  a distribution whose start is listed, once its job ends. A finished one shows **Files given out**
+  and **Jurors** (and **Waiting files given out**); a failed one shows the **Reference** its job page
+  shows, to send to the tool's administrators. These entries name nobody: the start says who. A
+  **Retry** on the job page continues the same distribution: no new start, and its end is listed
+  again when it ends; after a Retry that counted the files again (its count check had failed), the
+  finished entry leaves the number of files out. A cancel that also cancels a round's setup shows
+  only the setup's own entry;
+- **Round 3: juror added by** a name, followed by the juror: [Add juror](round-jurors.md#a-jury-changes) on a round
+  given out, with **Files taken from** and the jurors chosen to give files, when there are; on a
+  round held for review the juror is added at once. **Round 3: juror resumed with a fair share of
+  files by** a name: **Resume and give a fair share…** for a paused juror. The entry is added when
+  the add starts; **Round 3: adding a juror finished** (with **Files given out**), **failed** (with
+  its **Reference**) or **cancelled by** a name follows when its job ends. An add refused when it
+  starts (the jury changed, the juror is already active) adds no entry, unlike a distribution that
+  started and then failed;
+- **Round 3: juror's files reassigned by** a name, followed by the juror: **Reassign files…**, with
+  **Files to** and the jurors who get them, or "all the other jurors" when every juror gets every
+  file; **Round 3: reassigning a juror's files finished** (with **Files moved** and **Files left
+  waiting for a juror**, or **Files removed**), **failed** or **cancelled by** a name follows when its
+  job ends; a refused reassign adds no entry. After a Retry that counted again, the finished entries
+  of an add or a reassign leave their numbers out;
+- **Round 3: juror paused by** a name and **Round 3: juror resumed by** a name, followed by the
+  juror: **Pause** and **Resume** in the round's jurors table;
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);
 - **Round 3: source and filters changed by** a name: a change applied with [Edit source and

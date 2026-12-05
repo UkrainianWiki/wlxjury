@@ -819,4 +819,80 @@ describe("cut-list: the cut's control as a Tom Select", () => {
         expect(enter.defaultPrevented).toBe(true);
         expect(ts().isOpen).toBe(true);
     });
+
+    test("Enter on the open list picks the highlighted cut and closes the list (not opened again)", () => {
+        jest.useFakeTimers();
+        try {
+            page({ prev: "1", loaded: true, box: LABELLED(2) });
+            create(document, { fetch: jest.fn() });
+            ts().refreshOptions(true);
+            jest.advanceTimersByTime(0);
+            ts().setActiveOption(ts().getOption("4"));
+            const enter = new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true });
+            ts().focus_node.dispatchEvent(enter);
+            expect(enter.defaultPrevented).toBe(true);
+            expect(ts().getValue()).toBe("4");
+            expect(ts().isOpen).toBe(false);
+            jest.advanceTimersByTime(1000);
+            expect(ts().isOpen).toBe(false);
+        } finally {
+            jest.useRealTimers();
+        }
+    });
+
+    // Typing searches the list at once, not after Tom Select's pause (refreshThrottle, 300 ms by default): a search
+    // still pending when a cut was picked reopened the list after the pick, over "Show this cut in the ratings"
+    // (cut-picker.spec.js on CI, 2026-12-05), and an Enter typed within the pause picked the option highlighted
+    // before the search, not the cut typed.
+    describe("typing then picking at once", () => {
+        const type = (text) => {
+            const input = ts().control_input;
+            input.value = text;
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        // opened as a click opens it, its focus settled (Tom Select's focus ends in a timer)
+        const open = () => {
+            ts().refreshOptions(true);
+            jest.advanceTimersByTime(0);
+        };
+        beforeEach(() => jest.useFakeTimers());
+        afterEach(() => jest.useRealTimers());
+
+        test("the list is searched as it is typed", () => {
+            page({ prev: "1", loaded: true, box: LABELLED(2) });
+            create(document, { fetch: jest.fn() });
+            open();
+            type("9");
+            const shown = Array.from(ts().dropdown_content.querySelectorAll(".option")).map(o => o.getAttribute("data-value"));
+            expect(shown).toEqual(["9"]);
+        });
+
+        test("a cut clicked right after typing: the list stays closed", () => {
+            page({ prev: "1", loaded: true, box: LABELLED(2) });
+            create(document, { fetch: jest.fn() });
+            open();
+            expect(ts().isOpen).toBe(true);
+            type("4");
+            ts().dropdown_content.querySelector('[data-value="4"]').click();
+            expect(ts().getValue()).toBe("4");
+            expect(ts().isOpen).toBe(false);
+            jest.advanceTimersByTime(1000);
+            expect(ts().isOpen).toBe(false);
+            expect(ts().dropdown.style.display).toBe("none");
+            expect(document.getElementById("top-n-cut-link").hidden).toBe(false);
+        });
+
+        test("Enter right after typing picks the cut typed", () => {
+            page({ prev: "1", loaded: true, box: LABELLED(2) });
+            create(document, { fetch: jest.fn() });
+            open();
+            type("9");
+            const enter = new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true, cancelable: true });
+            ts().focus_node.dispatchEvent(enter);
+            expect(ts().getValue()).toBe("9");
+            expect(posted()).toEqual(["9"]);
+            jest.advanceTimersByTime(1000);
+            expect(ts().isOpen).toBe(false);
+        });
+    });
 });

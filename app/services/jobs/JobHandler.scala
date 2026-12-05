@@ -85,7 +85,8 @@ trait JobHandler {
   def step(job: Job, ctx: StepContext): StepResult
 
   /** The job has failed: undo what must not outlast it (e.g. frozen rounds), in the
-    * same transaction as the status change. Returns the job's new state.
+    * same transaction as the status change. Returns the job's new state. `job` is the job as it
+    * fails: its state and its error (`job.failure`, with the reference a crash logged) as recorded.
     */
   def onFailed(job: Job, ctx: StepContext): JsObject = job.state
 

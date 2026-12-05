@@ -88,7 +88,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
     */
   private def entries(c: PhaseContest, r: Round): Seq[ContestChange] =
     ContestChangeJdbc.findByRound(c.id, r.getId, 50, ContestChangeJdbc.RoundSettingKinds)
-      .filter(e => (e.detail \ "distributed").toOption.isEmpty)
+      .filter(e => (e.detail \ "distributed").toOption.isEmpty && (e.detail \ "ended").toOption.isEmpty)
 
   /** The forms posting to a route that start with `action`, with a submit that is not disabled. */
   private def liveForms(d: Document, action: String) =

@@ -34,8 +34,11 @@ cropped under their own paragraphs. Seven were made again by the same job on 202
 `admin-pause-juror`) and the new `admin-jurors-page-share`; the others of that run differed only in
 clock times and invitation tokens and were not copied. Two more on 2026-12-05, for the jury's changes
 as sections of that page: `admin-jurors-page-share` (its Jurors per file section now has the list and
-the **Change…** button) and `admin-jurors-per-file` (the preview's heading). Text rendering depends on the operating
-system, so regenerate all the images together on CI and update this line.
+the **Change…** button) and `admin-jurors-per-file` (the preview's heading); and, the same day, two for
+other changes: `admin-invitations` (the table lists password links with invitations, #328) and
+`admin-round-file-list-lines` (the reason beside a not-eligible line and the count by reason, #332; the
+fixture's line has a reason for it). Text rendering depends on the operating system, so regenerate all
+the images together on CI and update this line.
 
 **Size:** 72 images, about 4.4 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two

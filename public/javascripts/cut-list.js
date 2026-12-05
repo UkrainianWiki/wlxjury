@@ -107,7 +107,8 @@
     * Makes the cut's control `select` a single-choice Tom Select (as the form's other enhanced
     * selects); returns it, or null (no Tom Select on the page, no select, or one already made):
     * - every cut listed (no limit), in the server's order, also while searching (the typed text
-    *   matched in the option texts, "top 88 · score ≥ 8.0");
+    *   matched in the option texts, "top 88 · score ≥ 8.0") at each key typed, so a pick or an
+    *   Enter right after typing takes the cut typed and the list stays closed;
     * - "No top N" (an empty value) a choice like any other (allowEmptyOption), never Tom Select's
     *   placeholder; the control is never left without a choice: emptied (Backspace), it shows
     *   "No top N" again, which the native select then holds;
@@ -120,7 +121,8 @@
     *   required carried to the control typed in (its label names it: Tom Select points it there),
     *   its classes (is-invalid) to Tom Select's wrapper;
     * - Enter on the closed list opens it rather than sending the form (a native select's Enter
-    *   never sends it); arrows, Escape and typing are Tom Select's.
+    *   never sends it); Enter on the open list picks the highlighted cut and closes it; arrows,
+    *   Escape and typing are Tom Select's.
     */
   function enhanceCut(select) {
     var TomSelect = typeof window !== 'undefined' ? window.TomSelect : null;
@@ -131,9 +133,13 @@
     var settings = {
       allowEmptyOption: true,
       maxOptions: null,
-      // the list closed by the pick itself (a single select also closes once full, but that path left it open
-      // over "Show this cut in the ratings" on a slow CI run)
+      // the list closed by the pick itself (a single select also closes once full)
       closeAfterSelect: true,
+      // searched as each key is typed, not after Tom Select's 300 ms pause (refreshThrottle): a search still
+      // pending at a pick ran after it and opened the list again, over "Show this cut in the ratings"
+      // (cut-picker.spec.js on CI, 2026-12-05), and an Enter within the pause picked the option
+      // highlighted before the search, not the cut typed. A few hundred cuts are searched at once without it
+      refreshThrottle: 0,
       sortField: [{ field: '$order' }, { field: '$score' }],
       onInitialize: function () {
         var node = this.focus_node;
@@ -158,8 +164,10 @@
         if (!ts.items.length && ts.options['']) ts.addItem('', true);
       });
     }
+    // after Tom Select's own keydown: an Enter that picked a cut on the open list (Tom Select closed it and
+    // prevented the default) is left alone, not taken for an Enter on a closed list and opened again
     ts.focus_node.addEventListener('keydown', function (e) {
-      if (e.key === 'Enter' && !ts.isOpen && !e.isComposing) {
+      if (e.key === 'Enter' && !e.defaultPrevented && !ts.isOpen && !e.isComposing) {
         e.preventDefault();
         ts.open();
       }
