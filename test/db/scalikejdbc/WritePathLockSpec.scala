@@ -128,11 +128,14 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
       sql"UPDATE images SET deleted_at = NOW(3) WHERE page_id = 1".update.apply()(AutoSession)
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
-      // DeletedFiles.restore's lock and clear, held
-      val restore = held({ implicit s => ImageJdbc.lockFiles(Seq(1L)); ImageJdbc.clearDeleted(Seq(1L)) }, go, ready)(_ => ())
+      // DeletedFiles.restore's lock and clear, held (deleted_at is indexed: its index's entries held too)
+      val restorer = new LockWaits.Connection
+      val restore = held({ implicit s =>
+        restorer.record(); ImageJdbc.lockFiles(Seq(1L)); ImageJdbc.clearDeleted(Seq(1L))
+      }, go, ready)(_ => ())
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val opening = Future(Round.setActiveGuarded(round, active = true))
-      (LockWaits.rowLockWaits("images", 1L, Seq("S"), opening) === "LOCK WAIT") and {
+      (LockWaits.waitsFor(restorer, "images", "S", opening) === "LOCK WAIT") and {
         go.countDown()
         Await.result(restore, 30.seconds)
         (Await.result(opening, 30.seconds) must beTrue) and
@@ -158,13 +161,15 @@ class WritePathLockSpec extends Specification with TestDb with BeforeAll with Be
       val ready = new CountDownLatch(1)
       val go = new CountDownLatch(1)
       // ImageJdbc.updateMonumentIdIn on file 2 (in no round now), held after the image's update
+      val changer = new LockWaits.Connection
       val change = held({ implicit s =>
+        changer.record()
         RoundWrites.lockForFiles(Seq(2L))
         sql"UPDATE images SET monument_id = '46-101-0002' WHERE page_id = 2".update(); ()
       }, go, ready)(implicit s => ImageJdbc.updateMonumentIdIn(2L, "46-101-0002"))
       ready.await(30, TimeUnit.SECONDS) must beTrue
       val distribute = Future(service.distributeNewImages(round))
-      (LockWaits.rowLockWaits("images", 2L, Seq("S"), distribute) === "LOCK WAIT") and {
+      (LockWaits.waitsFor(changer, "images", "S", distribute) === "LOCK WAIT") and {
         go.countDown()
         Await.result(change, 30.seconds)
         (Await.result(distribute, 60.seconds) === 1) and

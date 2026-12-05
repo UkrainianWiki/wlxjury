@@ -84,18 +84,6 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
       .map(_.long(1)).single().get
   }
 
-  /** A waiter's database connection, recorded by the waiter as its transaction begins
-    * ([[record]]): [[LockWaits]] then counts only that connection's lock wait. Any other
-    * transaction of the server in LOCK WAIT (another spec's or app's, in the full suite) would
-    * otherwise end the wait before the waiter even ran: CI's failure of 2026-11-16, the restore
-    * started after the removal had committed, and found nothing to restore.
-    */
-  private final class Waiter {
-    @volatile private var id: Option[Long] = None
-    def record()(implicit session: DBSession): Unit = id = sql"SELECT CONNECTION_ID()".map(_.long(1)).single()
-    def connection: Option[Long] = id
-  }
-
   private def ids(table: String): Set[Long] =
     DB.readOnly(implicit s => SQL(s"SELECT id FROM $table").map(_.long(1)).list()).toSet
 
@@ -228,8 +216,10 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
       try {
         val voted = new CountDownLatch(1)
         val commit = new CountDownLatch(1)
-        // the round's first vote, not committed yet
+        // the round's first vote, not committed yet (its rate, of an index of vote, changed)
+        val voter = new LockWaits.Connection
         val first = Future(DB.localTx { implicit s =>
+          voter.record()
           val v = CriteriaRate.updateRateIn(id, 2, 5)
           voted.countDown()
           commit.await(30, TimeUnit.SECONDS)
@@ -238,7 +228,9 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
         voted.await(30, TimeUnit.SECONDS) must beTrue
         // criteria moved: taken before a vote, refused after one; it waits at the round's votes
         val change = Future(RoundCriterion.update(round.getId, Seq(2L, 1L)))
-        LockWaits.rowLockWaits("vote", id, Seq("X"), change) === "LOCK WAIT"
+        // on the vote's row or an entry of an index of vote that the voter holds: the change reads the round's votes
+        // through an index
+        LockWaits.waitsFor(voter, "vote", "X", change) === "LOCK WAIT"
         RoundCriterion.idsOf(round.getId) === Seq(1L, 2L)
         commit.countDown()
         Await.result(first, 30.seconds) must beTrue
@@ -519,12 +511,12 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
           } finally sql"SET SESSION innodb_lock_wait_timeout = DEFAULT".execute.apply(): Unit
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
-        val waiter = new Waiter
+        val waiter = new LockWaits.Connection
         val restore = Future(DB.localTx { implicit s =>
           waiter.record(); RoundWrites.lock(Seq(round.getId)); ImageJdbc.restoreVotes(Seq(1L)) })
         // the restore waits at the file's votes, holding nothing aside: the holder locks those
         // next without waiting (the restore that locked vote_aside first deadlocked here)
-        LockWaits.lockWait(restore, Some(() => waiter.connection)) === "LOCK WAIT"
+        LockWaits.lockWait(restore, Some(waiter)) === "LOCK WAIT"
         lockAside.countDown()
         Await.result(holder, 30.seconds) === 1
         Await.result(restore, 30.seconds) === Seq(round.getId)
@@ -555,12 +547,12 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
           } finally sql"SET SESSION innodb_lock_wait_timeout = DEFAULT".execute.apply(): Unit
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
-        val waiter = new Waiter
+        val waiter = new LockWaits.Connection
         val restore = Future(DB.localTx { implicit s => waiter.record(); DeletedFiles.restore(Seq(1L)) })
         // the restore waits at the round, holding none of the file's votes: the removal takes
         // them without waiting (the restore that read the round last, after locking the votes,
         // deadlocked here)
-        LockWaits.rowLockWaits("round", round.getId, Seq("X"), restore, Some(() => waiter.connection)) ===
+        LockWaits.rowLockWaits("round", round.getId, Seq("X"), restore, Some(waiter)) ===
           "LOCK WAIT"
         removeVotes.countDown()
         Await.result(holder, 30.seconds) === 1

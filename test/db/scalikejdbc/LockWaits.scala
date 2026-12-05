@@ -15,57 +15,96 @@ import scala.concurrent.duration._
   * read sooner gets the rows of the earlier one. So the first read waits 200 ms too: otherwise a wait that ended
   * just before (seen by the example before, whose end and the next one's set-up took under 100 ms) is seen again,
   * and the wait returns before the waiter asked for its lock (`RoundRatingChangeSpec`'s CI failure of 2026-12-05).
+  *
+  * What each wait proves, from the weakest: [[lockWait]], that some transaction of the server waits for some lock;
+  * [[rowLockWaits]], that some transaction waits for that row's primary-key record lock in that mode (a wait on
+  * another row, table or index is not counted, but any transaction's wait on that row is); [[waitsFor]], that some
+  * transaction waits for a lock on that table, on any index, that the given holder's transaction holds. `of`, on
+  * each, counts only the waits of that connection: the transaction's own, where the spec runs it on a connection it
+  * can record ([[Connection]]).
   */
 object LockWaits {
 
   /** Before each read: more than the cache's 100 ms. */
   private val PollMillis = 200L
 
-  /** A waiting transaction: its connection, and the record lock it asks for (None: a table lock). */
-  private final case class Waiting(connection: Long, lock: Option[RecordLock])
-
-  /** A record lock asked for: its mode (`X`, `S`), table (`` `db`.`t` ``), index and the record's key there. */
-  private final case class RecordLock(mode: String, table: String, index: String, data: String)
-
-  /** "LOCK WAIT" once a transaction waits for a lock, or why not: `waiter` done without waiting, or no wait in 20 s.
-    * With `of`, only the wait of that connection counts (none while it is None: not recorded yet).
+  /** A transaction's connection, recorded in its transaction ([[record]]): the waiter (`of`) or the holder
+    * ([[waitsFor]]). None until recorded. (Without it, another transaction's wait once ended a wait before the waiter
+    * ran: `CriteriaRateSpec`'s restore, CI's failure of 2026-11-16.)
     */
-  def lockWait(waiter: Future[_], of: Option[() => Option[Long]] = None): String = lockWaits(1, waiter, of)
+  final class Connection {
+    @volatile private var recorded: Option[Long] = None
+    def record()(implicit session: DBSession): Unit = recorded = sql"SELECT CONNECTION_ID()".map(_.long(1)).single()
+    def id: Option[Long] = recorded
+  }
+
+  /** A waiting transaction: its connection, the record lock it asks for (None: a table lock), and the connections of
+    * the transactions it waits for.
+    */
+  private final case class Waiting(connection: Long, lock: Option[RecordLock], blockers: Set[Long])
+
+  /** A record lock asked for: its mode (`X`, `S`, `X,GAP`...), table (`` `db`.`t` ``), index and the record's key. */
+  private final case class RecordLock(mode: String, table: String, index: String, data: String) {
+    def in(t: String): Boolean = table.endsWith(s".`$t`")
+    def is(m: String): Boolean = mode == m || mode.startsWith(s"$m,")
+  }
+
+  /** "LOCK WAIT" once a transaction waits for a lock, or why not: `waiter` done without waiting, or no wait in 20 s. */
+  def lockWait(waiter: Future[_], of: Option[Connection] = None): String = lockWaits(1, waiter, of)
 
   /** "LOCK WAIT" once at least `n` transactions wait for locks at once, or why not, as [[lockWait]]. */
-  def lockWaits(n: Int, waiter: Future[_], of: Option[() => Option[Long]] = None): String =
+  def lockWaits(n: Int, waiter: Future[_], of: Option[Connection] = None): String =
     poll(waiter, s"$n lock waits", of)(_.size >= n)
 
-  /** "LOCK WAIT" once the transactions that wait for the row `id` of `table` (a record lock on its primary key) ask
-    * for at least the lock modes `modes` (`X`, `S`: one per waiting transaction), or why not, as [[lockWait]]. A wait
-    * for anything else (another table, row or mode, another spec's) is not counted: the wait is the waiter's own.
+  /** "LOCK WAIT" once transactions wait for the row `id` of `table`'s primary-key record lock in at least the modes
+    * `modes` (`X`, `S`: one per waiting transaction), or why not, as [[lockWait]]. Use it only where the waiter's
+    * wait can be on that record alone: its statement locks the row by primary key, or the holder holds that record
+    * and no entry of another index of the table (it locked by primary key and changed no indexed column).
     */
   def rowLockWaits(table: String, id: Long, modes: Seq[String], waiter: Future[_],
-      of: Option[() => Option[Long]] = None): String =
+      of: Option[Connection] = None): String =
     poll(waiter, s"${modes.mkString("+")} waits on $table $id", of) { waiting =>
-      val onRow = waiting.flatMap(_.lock).filter(l =>
-        l.table.endsWith(s".`$table`") && l.index == "PRIMARY" && l.data == id.toString).map(_.mode)
-      modes.groupBy(identity).forall { case (mode, wanted) => onRow.count(_ == mode) >= wanted.size }
+      val onRow = waiting.flatMap(_.lock).filter(l => l.in(table) && l.index == "PRIMARY" && l.data == id.toString)
+      modes.groupBy(identity).forall { case (mode, wanted) => onRow.count(_.is(mode)) >= wanted.size }
     }
 
-  private def poll(waiter: Future[_], what: String, of: Option[() => Option[Long]])(
-      done: List[Waiting] => Boolean): String = {
+  /** "LOCK WAIT" once a transaction waits in `mode` for a record lock on `table`, on any of its indexes, that
+    * `holder`'s transaction holds (`INNODB_LOCK_WAITS`), or why not, as [[lockWait]]: where the waiter runs on a
+    * connection the spec can't record and may wait on a secondary index's entry (the holder changed an indexed column,
+    * or locked through a secondary index, and the waiter's statement may read through one).
+    */
+  def waitsFor(holder: Connection, table: String, mode: String, waiter: Future[_]): String =
+    poll(waiter, s"$mode waits on $table for ${holder.id}", None) { waiting =>
+      waiting.exists(w => w.lock.exists(l => l.in(table) && l.is(mode)) && holder.id.exists(w.blockers.contains))
+    }
+
+  private def poll(waiter: Future[_], what: String, of: Option[Connection])(done: List[Waiting] => Boolean): String = {
     // the pool's URL without its options: they name the pool's user
     val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
     val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
     try {
-      // trx_requested_lock_id: the lock a transaction in LOCK WAIT waits for (INNODB_LOCKS, kept by MariaDB)
+      // trx_requested_lock_id: the lock a transaction in LOCK WAIT waits for (INNODB_LOCKS, kept by MariaDB);
+      // INNODB_LOCK_WAITS: the transactions holding a lock it conflicts with
       def waiting: List[Waiting] = {
         val statement = root.createStatement()
         try {
           val rs = statement.executeQuery(
-            """SELECT t.trx_mysql_thread_id, l.lock_type, l.lock_mode, l.lock_table, l.lock_index, l.lock_data
+            """SELECT t.trx_mysql_thread_id, l.lock_type, l.lock_mode, l.lock_table, l.lock_index, l.lock_data,
+                      b.trx_mysql_thread_id
                FROM information_schema.INNODB_TRX t
                LEFT JOIN information_schema.INNODB_LOCKS l ON l.lock_id = t.trx_requested_lock_id
+               LEFT JOIN information_schema.INNODB_LOCK_WAITS w
+                 ON w.requesting_trx_id = t.trx_id AND w.requested_lock_id = t.trx_requested_lock_id
+               LEFT JOIN information_schema.INNODB_TRX b ON b.trx_id = w.blocking_trx_id
                WHERE t.trx_state = 'LOCK WAIT'""")
-          Iterator.continually(rs).takeWhile(_.next()).map { r =>
-            Waiting(r.getLong(1), Option.when(r.getString(2) == "RECORD")(
-              RecordLock(r.getString(3), r.getString(4), r.getString(5), String.valueOf(r.getString(6)))))
+          val rows = Iterator.continually(rs).takeWhile(_.next()).map { r =>
+            val lock = Option.when(r.getString(2) == "RECORD")(
+              RecordLock(r.getString(3), r.getString(4), r.getString(5), String.valueOf(r.getString(6))))
+            val blocker = Option(r.getObject(7)).map(_ => r.getLong(7))
+            (r.getLong(1), lock, blocker)
+          }.toList
+          rows.groupBy(_._1).map { case (connection, rs) =>
+            Waiting(connection, rs.head._2, rs.flatMap(_._3).toSet)
           }.toList
         } finally statement.close()
       }
@@ -73,7 +112,7 @@ object LockWaits {
       var outcome = Option.empty[String]
       while (outcome.isEmpty) {
         Thread.sleep(PollMillis)
-        val now = waiting.filter(w => of.forall(_().contains(w.connection)))
+        val now = waiting.filter(w => of.forall(_.id.contains(w.connection)))
         if (done(now)) outcome = Some("LOCK WAIT")
         else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
         else if (deadline.isOverdue()) outcome = Some(s"no $what in 20 s: $now")

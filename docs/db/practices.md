@@ -558,11 +558,19 @@ the spec fails without the lock (C1 M3). *Examples:* `CriteriaRateSpec`, `RoundI
 `WritePathLockSpec`. Every lock spec waits through `LockWaits`. Its first read waits 200 ms too: a
 read within 100 ms of the last one gets that one's rows, so the lock wait the example before saw,
 seen again, once ended the wait before the waiter had asked for its lock (`RoundRatingChangeSpec`,
-2026-12-05). Where the example knows the row its waiter must wait for (always where the order of
-two waits is the point: a vote queued behind a waiting `FOR UPDATE`), wait for that request:
-`LockWaits.rowLockWaits` counts only the waits for that row's primary-key record lock, by mode
-(`INNODB_LOCKS` through `trx_requested_lock_id`); a wait on a secondary index or a composite key
-uses `lockWait`. InnoDB grants a new request on a row only if
+2026-12-05). Where the example knows what its waiter must wait for (always where the order of two
+waits is the point: a vote queued behind a waiting `FOR UPDATE`), the wait says so.
+`LockWaits.rowLockWaits` counts only waits for that row's primary-key record lock in that mode
+(`INNODB_LOCKS` through `trx_requested_lock_id`): it excludes waits on other rows, tables and
+indexes, not another transaction's wait on the same row, so it proves which transaction waits
+only with the waiter's connection (`of`, recorded in the waiter's transaction). Use it only where
+the wait can be on that record alone: the waiter locks the row by primary key, or the holder holds
+that record and no entry of another index (it locked by primary key and changed no indexed
+column). Otherwise (the holder changed an indexed column, such as a vote's `rate`, or locked
+through a secondary index, and the waiter's statement may read through one) use
+`LockWaits.waitsFor`: a wait, on any index of the table, for a lock that the recorded holder's
+transaction holds (`INNODB_LOCK_WAITS`). The other waits use `lockWait`. InnoDB grants a
+new request on a row only if
 no granted or waiting request on it conflicts (`lock_rec_other_has_conflicting`, MariaDB 10.6, which
 has no other lock scheduling): a shared request made after an exclusive one is queued waits behind
 it; one made before is granted beside the holders, and the exclusive one waits for it too.

@@ -96,8 +96,10 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         // by its gate, so in production no vote is in flight here; the data-level race below, with the ungated
         // writer in its transaction (the vote row by its primary key, then the rate), stays as robustness
         val gated = VoteJdbc.rateIfOpen(1L, juror.getId, round, 5, PageRates)
-        val row = VoteJdbc.findBy(1L, juror.getId, round).get.getId
+        // the vote's rate is in an index of vote: the voter holds its entries there too
+        val voter = new LockWaits.Connection
         val vote = Future(DB.localTx { implicit s =>
+          voter.record()
           val rated = VoteJdbc.rate(1L, juror.getId, round, 5)
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
@@ -105,8 +107,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
         val dq = Future(RoundConflicts.disqualify(round, admin, key(round)))
-        (gated === Left(Round.VoteGate.Closed)) and
-          (LockWaits.rowLockWaits("vote", row, Seq("X"), dq) === "LOCK WAIT") and {
+        (gated === Left(Round.VoteGate.Closed)) and (LockWaits.waitsFor(voter, "vote", "X", dq) === "LOCK WAIT") and {
           go.countDown()
           (Await.result(vote, 30.seconds) === 1) and
             (Await.result(dq, 30.seconds) must beLike {
