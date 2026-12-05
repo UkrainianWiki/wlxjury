@@ -223,7 +223,11 @@ class RoundController @Inject() (
         // its files waiting for a juror (round-editing plan §7): "Also give out the N waiting files"; not those only
         // their author among the active jurors lacks, which the top-up skips (the workflow review's Q6)
         waiting = stored.flatMap(r => services.distribution.RoundReassign.waitingSplit(r)).map(_.waiting).filter(_ > 0),
-        nextStep = stored.flatMap(s => RoundNextStep.of(s, job, RoundNextStep.inCount(s))),
+        // the round's header and menu (round/menu, design D step 3), File rules current: read for the user the action's
+        // builder passes (a series grant's derived role: RoundHeader.load), with the Rounds page's filter the form keeps;
+        // a new round's, its three steps
+        header = stored.fold(Option(RoundHeader.forNewRound(back.filter)))(s =>
+          RoundHeader.load(s, user, flow.MenuTab.Rules, back.filter)),
         resolveUrl = resolveUrl,
         // refused to wait for another round's job (Q7): that job's live progress at the top
         waitFor = RoundFormWait.of(form, contestId, waitKey),
@@ -2002,7 +2006,8 @@ object RoundController {
   *                       and filters…" beside a distributed round's source, "Leave out conflicts of interest" held
   *                       while a change is half applied
   * @param waiting        its files waiting for a juror: "Also give out the N waiting files"
-  * @param nextStep       a round being set up: its next step (#186)
+  * @param header         the round's header and menu (round/menu; design D, step 3) with File rules current, or a new
+  *                       round's three steps; None for a viewer without a menu (none opens the form)
   * @param resolveUrl     a new round's form: its URL with its token, for the page's history entry
   * @param waitFor        a save refused to wait for another round's job: that job (Q7)
   * @param summaryHeading the error summary's heading, if not "Nothing was saved" (a saved edit's refused distribution)
@@ -2012,7 +2017,7 @@ object RoundController {
 final case class RoundFormState(
     edit: RoundEditState = RoundEditState.NewRound,
     waiting: Option[Long] = None,
-    nextStep: Option[RoundNextStep] = None,
+    header: Option[RoundHeader] = None,
     resolveUrl: Option[String] = None,
     waitFor: Option[RoundFormWait] = None,
     summaryHeading: Option[String] = None,

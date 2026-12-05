@@ -698,8 +698,9 @@ test.describe('the guides\' screenshots', () => {
     const docs = docsStates(fixture);
     const newForm = `/admin/rounds/edit?contestId=${contest}`;
     const editForm = (id) => `/admin/rounds/edit?id=${id}&contestId=${contest}`;
-    // round-create.md: the step bar of a new round (step 1, its files' settings only)
-    await shot(contextAs, 'admin', newForm, 'admin-round-steps', { crop: '#round-setup-steps' });
+    // round-create.md: the steps of a new round in the round's header (design D, step 3; step 1, its files' settings
+    // only)
+    await shot(contextAs, 'admin', newForm, 'admin-round-steps', { crop: '#round-header-menu' });
     // an existing distributed round (round-create.md #a-edit-round): its source line with Edit source and filters…,
     // and the same button at the top of its Filters
     await shot(contextAs, 'admin', editForm(fixture.roundBinaryId), 'admin-round-edit-locked', {

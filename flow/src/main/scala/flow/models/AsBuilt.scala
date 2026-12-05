@@ -61,10 +61,11 @@ object AsBuilt {
       Unmodelled("round/jurors/texts", Seq("RoundReviewController.jurors"), "the page's own URL (the texts' Reset form)"),
       Unmodelled("rounds", Seq("RoundController.rounds"), "the page's own URL for its filter bar and its jobs' return")
     ),
-    // the round's header and menu (design D, step 3; controllers.RoundHeader, round/menu): on Statistics so far (tasks 5
-    // and 6 add the round form, the review page and Jurors and voting). Its tabs are links the header's controller
-    // builds (ViewScan does not see them in the template; AsBuiltMenuSpec holds them to flow.RoundMenuRule); its
-    // buttons post this page as their origin and land back on it
+    // the round's header and menu (design D, step 3; controllers.RoundHeader, round/menu): on Statistics and the round
+    // form so far (task 6 adds the review page and Jurors and voting). The new-round form (Add) shows the header's three
+    // steps as text, with no link and no button, so nothing of the menu is on it. Its tabs are links the header's
+    // controller builds (ViewScan does not see them in the template; AsBuiltMenuSpec holds them to flow.RoundMenuRule);
+    // its buttons post this page as their origin and land back on it
     menu = Some(RoundMenu(
       items = Seq(
         MenuItem(Form, Label("round.tab.rules"), viewers = Some(Acting)),
@@ -78,7 +79,7 @@ object AsBuilt {
         Button("round-release-freeze", Label("round.freeze.release"), "RoundJurorsController.releaseFreeze", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Set[Phase](Phase.LeftFrozen)))),
         Button("round-job-abandon", Label("round.membership.abandon"), "RoundMembershipJobController.abandon", Landing.Origin, Landing.Origin, carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Root)), phases = Some(Phase.givenOut ++ Phase.held), when = Some("a change of its files or of its jurors per file that failed after saving: its reason asked")))
       ),
-      on = Set(Stat)
+      on = Set(Stat, Form)
     )),
     pages = Seq(
       // Rounds
@@ -105,15 +106,14 @@ object AsBuilt {
         Link("round-form-wait-link", Label("round.wait.link"), Rounds, newTab = true, shown = Shown(when = Some("the save waits for another round's job"), view = Some("round/edit/waitBox")))
       )),
       // Form
-      Page(Form, "edit.round.n", "RoundController.editRound", backKey = Some("round.back.form"), also = Seq("round.setup.step.1"), views = Seq("editRound", "round/edit/imageFiltering", "round/edit/quorumChange", "round/edit/waitBox"), takesFilter = true, takesOrigin = true, defaultBack = Some(Rounds), viewers = Acting, phases = Phase.all.toSet, controls = Seq(
-        Link("round-form-info", Label("round.info"), Info, Carries.Filter),
+      // named as its tab and the browser's title name it, "File rules" (design D, step 3): the page no longer says
+      // "Edit round N" or "Which files"
+      Page(Form, "round.tab.rules", "RoundController.editRound", backKey = Some("round.back.form"), views = Seq("editRound", "round/edit/imageFiltering", "round/edit/quorumChange", "round/edit/waitBox"), takesFilter = true, takesOrigin = true, defaultBack = Some(Rounds), viewers = Acting, phases = Phase.all.toSet, controls = Seq(
         Link("round-links", Label("round.links.round", generic = true), Stat, shown = Shown(when = Some("the rounds it was created from, and those created from it"), view = Some("snippets/roundLinks"))),
         Link("round-form-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), view = Some("round/sourceEditNote"))),
         Link("round-form-to-contest-edit", Label("round.to.contest.state.change"), SourceEdit, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("a file list or a Commons category is the source"))),
         Link("round-filters-source-edit", Label("round.source.edit.link"), SourceEdit, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("in the Filters section"))),
         Link("round-form-source-lines", Label("round.source.lines", generic = true), Lines, shown = Shown(when = Some("a file list is the source"), view = Some("snippets/roundSource"))),
-        Link("round-setup-step-2", Label("round.setup.step.2"), Review, shown = Shown(phases = Some(Phase.setup), view = Some("round/setupSteps"))),
-        Link("round-setup-step-3", Label("round.setup.step.3"), Jurors, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), view = Some("round/setupSteps"))),
         Link("round-quorum-form-link", Label("round.quorum.change", generic = true), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("at the Jurors per file field: at their section"), view = Some("round/edit/quorumChange"))),
         // no Jurors panel (part 1 of docs/plans/2026-12-04-jurors-and-voting.md): the jury and the texts for the jurors are on Jurors and voting
         Link("round-form-texts-link", Label("round.tab.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("in the place of the directions, the coordinator note and the deadline"))),
@@ -124,7 +124,6 @@ object AsBuilt {
         // the rating written by the form's save where it writes it (part 3 of docs/plans/2026-12-04-jurors-and-voting.md, task 7): a round held in review, its vote type and highest rate posted as stored (hidden fields; step 3 chooses them). Given out, the form has no rating (task 8: a line links "Jurors and voting", whose Rating section saves it), and drops a posted one
         Button("round-rating-save", Label("round.form.reapply"), "RoundController.saveRound", Landing.On(Review), Landing.On(Form), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Matching)), shown = Shown(phases = Some(Phase.setup - Phase.Matching), when = Some("the vote type and the highest rate, posted as stored and written with the re-apply; a round in review whose only vote rows are of rate 0 has Save instead, which writes them too"))),
         Back("round-form-cancel", Label("cancel", generic = true)),
-        Link("round-review-link", Label("round.review"), Review, shown = Shown(phases = Some(Phase.givenOut))),
         Button("round-cache-start", Label("local.image.cache", generic = true), "ImageController.startRoundImageCache", Landing.On(Form), Landing.On(Form), carries = Carries.Filter, shown = Shown(phases = Some(Phase.all.toSet -- Phase.setup - Phase.Distributing))),
         Link("round-form-conflicts", Label("coi.round.link"), Conflicts, Carries.OriginAndFilter),
         // no criteria catalogue link: a round given out has its criteria on Jurors and voting (part 3, the shared

@@ -13,12 +13,15 @@
         roundFilter: Option[RoundsFilterBar] = None,
         filters: Html = Html(""),
         orders: Html = Html(""),
-        stickyBar: Boolean = false)(content: Html)(implicit messages: Messages, request: RequestHeader)
+        stickyBar: Boolean = false,
+        browserTitle: Option[String] = None)(content: Html)(implicit messages: Messages, request: RequestHeader)
 @* `title`: a message key, as main's; `head`: the page's own scripts and styles; `roundFilter`: the
    Rounds page's Status, Type and Order menus (navbar.scala.html); `filters`, `orders`: a page's own
    menus in the navbar's filter and order groups (the contests page's); `stickyBar`: the
-   navbar stays at the window's top from 576 px wide, as main's (topbar.js), on the lists *@
-@layout(Messages(title), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
+   navbar stays at the window's top from 576 px wide, as main's (topbar.js), on the lists; `browserTitle`: the
+   browser's title where it says more than `title`'s name, as text: a round's page with its header, "File rules: round
+   3" (RoundHeader.pageTitle), whose navbar keeps the name alone *@
+@layout(browserTitle.getOrElse(Messages(title)), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
         @* the top bar's menus kept inside a phone's window (menu-fit.js) *@
         <script src="@routes.Assets.versioned("javascripts/menu-fit.js")"></script>
         @if(stickyBar) {

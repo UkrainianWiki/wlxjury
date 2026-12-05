@@ -1340,6 +1340,7 @@ round.tab.rules = Règles des fichiers
 round.tab.files = Fichiers correspondants
 round.menu.label = Pages du tour
 round.menu.jurors.not.yet = Disponible une fois les fichiers du tour trouvés et vérifiés
+round.rules.help = Quels fichiers ce tour retient
 round.page.title = {0} : tour {1}
 round.state.frozen.other = Retenu par une tâche d’un autre tour
 round.jurors.section.jurors = Jurés

@@ -101,7 +101,8 @@ test.describe('an admin', () => {
       await expect(page.locator('#round-review-edit')).toHaveCount(0);
       await expect(page.locator('#round-next-settings')).toHaveText(/^Edit round \d+$/);
       await page.locator('#round-next-settings').click();
-      await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
+      // the round form under the round's header (design D, step 3): File rules, the current step
+      await expect(page.locator('#round-header-menu [aria-current="step"]')).toHaveText('File rules');
       const reapply = page.getByRole('button', { name: 'Re-apply filters' });
       await expect(reapply).toBeVisible();
       await openFiltering(page);

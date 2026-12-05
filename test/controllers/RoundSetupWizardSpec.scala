@@ -22,7 +22,7 @@ import scala.jdk.CollectionConverters._
   *    track, source, filters, upload dates, conflicts and extra files only; no texts for the jurors, no rating, no
   *    jurors, no step-3 box nor Distribute, no "Distribute new files", no local image cache. Saved as rendered, it
   *    keeps what it doesn't show (the texts, the rating, the file score, the worst mark). Back at step 1 of a round
-  *    at step 3, the bar marks the page and the passed steps, and a line says what saving does;
+  *    at step 3, the header's numbered tabs mark the page and the passed steps, and a line says what saving does;
   *  - a distributed round's form is the full form (D4);
   *  - the jurors form (step 3) has the texts for the jurors, filled from the round, with the round form's limits and
   *    help; Distribute saves them in its transaction, in the round's change log; a text it refuses, or a refused
@@ -137,11 +137,11 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
   private def jurorsPath(r: Round) = s"/admin/rounds/${r.getId}/jurors"
   private def distributePath(r: Round) = s"/admin/rounds/${r.getId}/distribute"
 
-  /** The step bar's items: (step, current, done, linked to). */
+  /** The round header's numbered tabs (design D, step 3): (step, current, done, linked to, without the query). */
   private def steps(doc: Document): Seq[(String, Boolean, Boolean, Option[String])] =
-    doc.select("#round-setup-steps li").asScala.toSeq.map { li =>
-      (li.attr("data-step"), li.attr("aria-current") == "step", li.hasClass("wlx-setup-done"),
-        Option(li.selectFirst("a:not(.help-link)")).map(_.attr("href")))
+    doc.select("#round-header-menu li[data-step]").asScala.toSeq.map { li =>
+      (li.attr("data-step"), li.select("[aria-current=step]").size == 1, li.hasClass("wlx-setup-done"),
+        Option(li.selectFirst("a")).map(_.attr("href").takeWhile(_ != '?')))
     }
 
   /** The settings of step 3 and of a distributed round, none of which a round being set up's form has. */
@@ -181,12 +181,13 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
         step1(newForm) and step1(form) and absent(newForm, NotStep1) and absent(form, NotStep1 ++ NotPosted) and
           // the rating posted hidden, as stored (a save keeps it)
           (form.select("input[type=hidden][name=voteType]").size === 1) and
-          // the bar marks the page (step 1), the steps the round has passed; step 3 linked, its Distribute allowed
-          (steps(form) === Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/${held.getId}/review")),
-            ("3", false, false, Some(jurorsPath(held))), ("open", false, false, None))) and
-          (form.select("#round-setup-steps [aria-current]").size === 1) and
+          // the header's numbered tabs (design D, step 3) mark the page (step 1), the steps the round has passed;
+          // step 3 linked, its Distribute allowed; no step bar
+          (steps(form) === Seq(("1", true, true, Some("/admin/rounds/edit")), ("2", false, true, Some(s"/admin/rounds/${held.getId}/review")),
+            ("3", false, false, Some(jurorsPath(held))))) and
+          (form.select("#round-header-menu [aria-current]").size === 1) and (form.select("#round-setup-steps").size === 0) and
           // what saving does, back at step 1 (D3); not on a new round's form
-          (form.select("#round-setup-steps + #round-setup-again").text ===
+          (form.select("#round-setup-again").text ===
             "Saving finds the round’s files again; you then check them at step 2.") and
           (newForm.select("#round-setup-again").size === 0) and
           (form.select("#round-form [type=submit]").attr("value") === "Re-apply filters") and
@@ -202,7 +203,8 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
         matching(contest, held)
         val form = page(app, "admin@example.com", contest, formPath(contest, Some(held)))
         absent(form, NotStep1) and (form.select("#round-setup-again").size === 0) and
-          (form.select("#round-setup-steps").attr("data-step") === "2")
+          // the header's state: step 2, its files being found (design D, step 3)
+          (form.select("#round-header-state").text === "Setting up – step 2 of 3: check the files")
       }
     }
 

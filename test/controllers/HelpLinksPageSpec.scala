@@ -72,7 +72,11 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         val review = roundDao.create(Round(None, 3, Some("Review"), f.contest.getId, distributing = true,
           status = Some(Round.Status.Paused)))
         val jurors = page(app, f.admin, s"/admin/rounds/${review.getId}/jurors")
-        (topics(doc) must containAllOf(Seq("create-round", "setup-steps", "tracks", "choose-files", "categories", "top-files",
+        // the page's help on the help line under the round's header (design D, step 3); the step bar and its help
+        // ("setup-steps") went from the form with the header's numbered tabs
+        (doc.select("#round-rules-help a.help-link").attr("data-help-topic") === "create-round") and
+          (topics(doc) must not(contain("setup-steps"))) and
+          (topics(doc) must containAllOf(Seq("create-round", "tracks", "choose-files", "categories", "top-files",
           "rejection-filter", "leave-out-rounds", "add-files", "leave-out-conflicts", "previous-rounds", "selected-by",
           "media-type", "min-size"))) and
           (topics(jurors) must containAllOf(Seq("round-jurors", "rating-type", "score-rule", "worst-mark", "criteria"))) and
@@ -99,8 +103,8 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.contest.getId}&id=${f.round.getId}")
-        // an existing round's heading opens "Changing a round" (round flow plan D2); the round's own pages (the review
-        // page, the jurors per file change, F33) open in the same tab, the form's draft keeping its changes
+        // an existing round's help line under its header opens "Changing a round" (round flow plan D2; design D, step
+        // 3); the round's own pages (the header's tabs, the jurors per file change, F33) open in the same tab
         (topics(doc) must containAllOf(Seq("edit-round", "distribute-new-files", "image-cache", "conflicts"))) and
           // its jurors, their texts and its rating are on Jurors and voting, which has their help (no Jurors panel, no
           // rating here: part 3 of the jurors and voting plan)
@@ -108,9 +112,10 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
           (doc.select("#distribution_field a.help-link").attr("data-help-topic") === "distribution") and
           (topics(doc) must not(contain("image-check"))) and
           (topics(doc) must not(contain("create-round"))) and
-          (doc.select("h1 a.help-link").attr("data-help-topic") === "edit-round") and
+          (doc.select("#round-rules-help a.help-link").attr("data-help-topic") === "edit-round") and
+          (doc.select("h1 a.help-link").size === 0) and
           (doc.select("#round-form #round-quorum-form-link").size === 1) and
-          (doc.select("#round-form #round-review-link[target], #round-form #round-quorum-form-link[target]").size === 0) and
+          (doc.select("#round-header-menu a[target], #round-form #round-quorum-form-link[target]").size === 0) and
           linksRight(doc)
       }
     }

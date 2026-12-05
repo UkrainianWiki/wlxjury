@@ -169,14 +169,14 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "link the round's own pages in the same tab: Change… to Jurors and voting with the filter, Conflicts back to the form; one link to the review page [D2]" in {
+    "link the round's own pages in the same tab: Change… to Jurors and voting with the filter, Conflicts back to the form; one link to the review page, the header's tab [D2]" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
         val doc = page(app, f.admin, form(f, "&type=rated"))
         val quorum = Option(doc.getElementById("round-quorum-form-link"))
-        (doc.select(s"a[href^='/admin/rounds/$r/review']").size === 1) and
-          (doc.select("#round-review-link[target]").size === 0) and
+        (doc.select(s"a[href^='/admin/rounds/$r/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          (doc.select("#round-header-tab-files[target], #round-review-link").size === 0) and
           (doc.select("#round-next-settings").size === 0) and
           (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/jurors?type=rated#round-jurors-per-file" && !a.hasAttr("target")) must beTrue) and
           // the button about conflicts of interest opens their section of the Disqualified files page
@@ -184,15 +184,18 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be named Edit round N, a new round's Add round, and link the review page as Round files [D4]" in {
+    "be named as its tab, File rules, and its round, a new round's Add round, and link the review page as Matching files [design D, step 3]" in {
       testDbApp { app =>
         val f = fixture()
         val doc = page(app, f.admin, form(f))
         val added = page(app, f.admin, s"/admin/rounds/edit?contestId=${f.a.getId}")
-        (doc.select("h1").first.ownText === "Edit round 2") and
-          (doc.getElementById("round-review-link").text === "Round files") and
-          (added.select("h1").first.ownText === "Add round") and
-          (added.title must startWith("Add round"))
+        val label = views.RoundLabel.of(f.stars)(app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en"))))
+        (doc.select("h1").asScala.map(_.text).toSeq === Seq(s"Round $label")) and
+          (doc.title === s"File rules: round $label") and
+          (doc.select("#round-header-menu [aria-current]").text === "File rules") and
+          (doc.getElementById("round-header-tab-files").text === "Matching files") and
+          (added.select("h1").asScala.map(_.text).toSeq === Seq("Add round")) and
+          (added.title === "Add round")
       }
     }
   }

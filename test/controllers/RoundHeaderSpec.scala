@@ -233,6 +233,20 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       }
     }
 
+    "be a section labelled by its h1, not a header element (outside sectioning content that is the page's banner), on a round's page and the new-round form" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val r = stored(roundIn(c, Phase.Open))
+        val headers = Seq(RoundHeader.load(r, builderUser(c.admin, c.id), MenuTab.Statistics, filter).get, RoundHeader.forNewRound(filter))
+        forall(headers.map(render(app, _))) { doc =>
+          val top = doc.getElementById("round-header")
+          (top.tagName === "section") and (top.attr("aria-labelledby") === "round-header-name") and
+            (doc.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
+            (doc.select("header").size === 0)
+        }
+      }
+    }
+
     "show root the release of a round left frozen and the abandon of a failed change, each a form to its route; neither to an admin" in {
       testDbApp { app =>
         val c      = phaseContest()

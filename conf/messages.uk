@@ -1332,6 +1332,7 @@ round.tab.rules = Правила файлів
 round.tab.files = Відповідні файли
 round.menu.label = Сторінки раунду
 round.menu.jurors.not.yet = Відкриється, коли файли раунду буде знайдено й перевірено
+round.rules.help = Які файли бере цей раунд
 round.page.title = {0}: раунд {1}
 round.state.frozen.other = Утримується завданням іншого раунду
 round.jurors.section.jurors = Члени журі

@@ -542,6 +542,60 @@ test("a save under way keeps the draft when the page goes", () => {
     expect(page.data.get(slot)).toContain("Draft");
 });
 
+// The round form under the round's header (round/menu, design D, step 3): its Start or Stop (and root's release and
+// abandon) post outside the round form and land back on it (from=form); its tabs are links to the round's other pages,
+// as the form's Round info and Round files links were. The round form keeps no draft past the browser's question
+// (no data-round-draft-keep): with unsaved edits both ask, as any other way off the page; "Leave" drops the draft.
+describe("the round form under the round's header", () => {
+    const headed = fields => `
+      <header id="round-header">
+        <form method="post" action="/admin/setround" id="round-header-set-active-form-7">
+          <input type="hidden" name="from" value="form"><button type="submit">Start</button></form>
+        <nav id="round-header-menu"><ol>
+          <li><a id="round-header-tab-rules" href="/admin/rounds/edit?id=7&amp;contestId=1" aria-current="page">File rules</a></li>
+          <li><a id="round-header-tab-files" href="/admin/rounds/7/review">Matching files</a></li>
+        </ol></nav>
+      </header>` + form(fields);
+    const url = "https://jury.example/admin/rounds/edit?id=7&contestId=1";
+    const leave = page => page.win.dispatchEvent(new page.win.PageTransitionEvent("pagehide", { persisted: false }));
+    // a click as a person makes it, its navigation stopped after the draft's handlers have seen it (jsdom would only log it)
+    const click = (page, selector) => {
+        page.win.addEventListener("click", e => e.preventDefault(), { once: true });
+        page.el(selector).dispatchEvent(new page.win.MouseEvent("click", { bubbles: true, cancelable: true, button: 0 }));
+    };
+
+    test("a header button pressed with unsaved edits asks, and after Leave the form opens again with its saved values", () => {
+        const page = boot(headed('<input name="name" value="Original">'), new Map(), url);
+        page.change('[name="name"]', "Draft");
+        page.event(page.el("#round-header-set-active-form-7"), "submit");
+        expect(page.warn()).toBe(true);
+        leave(page);
+        expect(page.data.has(slot)).toBe(false);
+        const landed = boot(headed('<input name="name" value="Original">'), page.data, url);
+        expect(landed.el('[name="name"]').value).toBe("Original");
+        expect(landed.el("#round-draft-restored").hidden).toBe(true);
+    });
+
+    test.each([
+        ["Matching files", "#round-header-tab-files"],
+        ["File rules, the form's own address", "#round-header-tab-rules"]
+    ])("a tab followed with unsaved edits asks (%s), as the form's other links", (_, selector) => {
+        const page = boot(headed('<input name="name" value="Original">'), new Map(), url);
+        page.change('[name="name"]', "Draft");
+        click(page, selector);
+        expect(page.warn()).toBe(true);
+        leave(page);
+        expect(page.data.has(slot)).toBe(false);
+    });
+
+    test("without edits, neither a header button nor a tab asks", () => {
+        const page = boot(headed('<input name="name" value="Original">'), new Map(), url);
+        page.event(page.el("#round-header-set-active-form-7"), "submit");
+        click(page, "#round-header-tab-files");
+        expect(page.warn()).toBe(false);
+    });
+});
+
 // "Jurors and voting" of a round given out (docs/plans/2026-12-04-jurors-and-voting.md, part 2): its texts' form, one
 // form of several on the page, guarded by the same script under its own key (controllers.RoundFormDraft.textsKey). Its
 // draft is kept when the page is left past the browser's question (data-round-draft-keep): Pause/Resume and the

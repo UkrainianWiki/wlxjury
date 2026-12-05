@@ -29,8 +29,8 @@ class AsBuiltMenuSpec extends Specification {
 
   "the live model's round menu" should {
 
-    "be on Statistics only, so far" in {
-      menu.pages must_== Set(AsBuilt.Stat)
+    "be on Statistics and the round form, so far; not on the new-round form, whose header has no link and no button" in {
+      (menu.pages must_== Set(AsBuilt.Stat, AsBuilt.Form)) and (menuControls(AsBuilt.Add) must beEmpty)
     }
 
     "link a tab's page exactly where RoundMenuRule has the tab open, on every page that shows it" in {
@@ -55,6 +55,9 @@ class AsBuiltMenuSpec extends Specification {
 
     "have each tab's link named menu-<page>, with the tab's words" in {
       val links = menuControls(AsBuilt.Stat).collect { case l: Link => l }
+      // on the round form (admin and root's File rules), the other tabs: Round info is an organizer's, who has no form
+      val onForm = menuControls(AsBuilt.Form).collect { case l: Link => l.id -> l.label.key }.toSet
+      (onForm must_== Set("menu-review" -> "round.tab.files", "menu-jurors" -> "round.tab.jurors", "menu-stat" -> "statistics")) and
       (links.map(l => l.id -> l.label.key).toSet must_== Set("menu-form" -> "round.tab.rules", "menu-info" -> "round.tab.rules",
         "menu-review" -> "round.tab.files", "menu-jurors" -> "round.tab.jurors")) and
         // not by seeing nothing: the admin's and the organizer's tabs while open
@@ -63,23 +66,28 @@ class AsBuiltMenuSpec extends Specification {
             AsBuilt.Review -> Set[Viewer](Viewer.Admin, Viewer.Organizer), AsBuilt.Jurors -> Set[Viewer](Viewer.Admin)))
     }
 
-    "show the header's buttons where the header shows them: Start or Stop to those who administer the round once it is given out, release and abandon to root where RoundActions offers them" in {
-      val buttons = menuControls(AsBuilt.Stat).collect { case b: Button => b.id -> b }.toMap
-      def shown(id: String, phase: Phase, viewer: Viewer) =
-        buttons(id).shown.viewers.exists(_(viewer)) && buttons(id).shown.phases.exists(_(phase))
-      val acting = Set[Viewer](Viewer.Admin, Viewer.Root)
-      val differences = for {
-        phase  <- Phase.all
-        viewer <- Viewer.all
-        (id, expected) <- Seq(
-          "round-start-stop"     -> (acting(viewer) && (Phase.givenOut ++ Phase.held)(phase)),
-          "round-release-freeze" -> (RoundActions.of(phase, viewer, RoundActions.showing("round-release-freeze"))("round-release-freeze") == Availability.Offered),
-          "round-job-abandon"    -> (RoundActions.of(phase, viewer, RoundActions.showing("round-job-abandon"))("round-job-abandon") == Availability.Offered))
-        if shown(id, phase, viewer) != expected
-      } yield s"$id, ${phase.id}, ${viewer.id}: shown ${shown(id, phase, viewer)}, the header ${expected}"
-      (buttons.keySet must_== Set("round-start-stop", "round-release-freeze", "round-job-abandon")) and
-        (differences must beEmpty) and
-        (buttons.values.map(b => (b.done, b.refused)).toSet must_== Set((Landing.On(AsBuilt.Stat), Landing.On(AsBuilt.Stat))))
+    "show the header's buttons where the header shows them: Start or Stop to those who administer the round once it is given out, release and abandon to root where RoundActions offers them; landing on the page they are pressed on" in {
+      foreach(menu.pages.toSeq)(page => buttonsOn(page))
     }
+  }
+
+  /** The header's buttons on `page` against where the header shows them. */
+  private def buttonsOn(page: PageId) = {
+    val buttons = menuControls(page).collect { case b: Button => b.id -> b }.toMap
+    def shown(id: String, phase: Phase, viewer: Viewer) =
+      buttons(id).shown.viewers.exists(_(viewer)) && buttons(id).shown.phases.exists(_(phase))
+    val acting = Set[Viewer](Viewer.Admin, Viewer.Root)
+    val differences = for {
+      phase  <- Phase.all
+      viewer <- Viewer.all
+      (id, expected) <- Seq(
+        "round-start-stop"     -> (acting(viewer) && (Phase.givenOut ++ Phase.held)(phase)),
+        "round-release-freeze" -> (RoundActions.of(phase, viewer, RoundActions.showing("round-release-freeze"))("round-release-freeze") == Availability.Offered),
+        "round-job-abandon"    -> (RoundActions.of(phase, viewer, RoundActions.showing("round-job-abandon"))("round-job-abandon") == Availability.Offered))
+      if shown(id, phase, viewer) != expected
+    } yield s"$id, ${phase.id}, ${viewer.id}: shown ${shown(id, phase, viewer)}, the header ${expected}"
+    (buttons.keySet must_== Set("round-start-stop", "round-release-freeze", "round-job-abandon")) and
+      (differences must beEmpty) and
+      (buttons.values.map(b => (b.done, b.refused)).toSet must_== Set((Landing.On(page), Landing.On(page))))
   }
 }

@@ -388,7 +388,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
 
   "the pages linking to a round's info [O-12] [A-40]" should {
 
-    "be the Rounds page's Round info button, the statistics' File rules tab for an organizer, the review page and the round form" in {
+    "be the Rounds page's Round info button, the statistics' File rules tab for an organizer and the review page; not the round form, whose File rules tab is the form" in {
       testDbApp { app =>
         val f = setUp()
         val rounds = page(app, "admin@example.com", s"/admin/rounds?contestId=$contestId")
@@ -401,7 +401,11 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (href(stat, "#round-header-tab-rules") must beSome(info(f.running))) and
           (stat.select("#round-stat-info, #round-stat-edit, #round-stat-jurors").size === 0) and
           (href(review, "#round-review-info") must beSome(info(f.running))) and
-          (href(form, "#round-form-info") must beSome(info(f.running)))
+          // the round form (File rules for an admin, design D, step 3): no link of its own to Round info, which an admin
+          // opens from the Rounds page
+          (form.select("#round-form-info").size === 0) and
+          (form.select(s"a[href^='/admin/rounds/${f.running.getId}/info']").size === 0) and
+          (href(form, "#round-header-tab-rules").map(_.takeWhile(_ != '?')) must beSome("/admin/rounds/edit"))
       }
     }
 

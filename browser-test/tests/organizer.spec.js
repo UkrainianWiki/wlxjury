@@ -39,7 +39,10 @@ test.describe('an admin', () => {
     // the row's pencil button, named for the round by its name in quotes (views.RoundLabel, 2026-12-02; the number
     // is plain text since 2026-12-01)
     await page.getByRole('row', { name: /Yes\/No Round/ }).getByRole('link', { name: 'Edit round “Yes/No Round”', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Edit round' })).toBeVisible();
+    // the round's header (design D, step 3): the round as the h1, File rules the current tab, and the browser's title
+    await expect(page.getByRole('heading', { level: 1, name: 'Round “Yes/No Round”', exact: true })).toBeVisible();
+    await expect(page.locator('#round-header-menu [aria-current]')).toHaveText('File rules');
+    await expect(page).toHaveTitle(/^File rules: round “Yes\/No Round”/);
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('Yes/No Round');
 
     // no Jurors panel (docs/plans/2026-12-04-jurors-and-voting.md, part 1): the texts for the jurors' line links
@@ -181,7 +184,10 @@ test.describe('an admin', () => {
 
   test('opens the new round form, whose fields follow the choices', { tag: '@A-01' }, async ({ page, fixture }) => {
     await page.goto(`/admin/rounds/edit?contestId=${fixture.contestId}`);
+    // the round's header (design D, step 3): "Add round", and the three steps, the first current, none a link
     await expect(page.getByRole('heading', { level: 1, name: 'Add round' })).toBeVisible();
+    await expect(page.locator('#round-header-menu li[data-step]')).toHaveCount(3);
+    await expect(page.locator('#round-header-menu a')).toHaveCount(0);
     await expect(page.getByLabel('Round name (optional)')).toHaveValue('');
     await expect(page.getByLabel('Vote type')).toHaveCount(0);
     await expect(page.getByLabel('Highest rate')).toHaveCount(0);

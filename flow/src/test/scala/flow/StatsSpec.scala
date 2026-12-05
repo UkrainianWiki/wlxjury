@@ -31,8 +31,9 @@ class StatsSpec extends Specification {
       // catalogue link; Round info's Rating link to the section (the filter only, no origin). Design D, step 3, task 4:
       // Statistics' eight rows out (Round info, Edit round, Jurors and voting, Round files and the setup line's four
       // links), the round's menu in (on Statistics so far: its four links, File rules counted for its two pages, and
-      // the header's three buttons, on routes the model has)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 125, 79, 28, 17))
+      // the header's three buttons, on routes the model has). Task 5: the round form's four rows out (Round info, Round
+      // files and its step bar's two links), the menu on the form too (its links and buttons counted once)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 122, 76, 28, 17))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out
       (today.originPages, today.originLinks) must_== ((5, 28))
       (today.busiest, today.busiestPage) must_== ((18, "Jurors and voting"))
@@ -40,8 +41,12 @@ class StatsSpec extends Specification {
       // where they would not be done (task 6: Statistics' Pause/Resume follows flow.RoundActions, its O1 gone with
       // the D1 and three N1 of its links of the jury's changes), and none of O2 since task 8 (the Rating section's Save)
       // Design D, step 3, task 4 (the menu on Statistics): B2 and D1 of Statistics gone; B1, three N1 and N3 of its
-      // tabs come, until the tabs' pages carry the menu and their names (tasks 5 and 6, step 5)
-      (today.findings, today.accepted) must_== ((49, 0))
+      // tabs come, until the tabs' pages carry the menu and their names (tasks 5 and 6, step 5). Task 5 (the menu on the
+      // round form, named File rules as its tab): B2 of the review page (from Round files) and the N1 of Statistics'
+      // File rules gone; eight N1 of the links that still name the form "Edit round N" or "Which files" (Rounds, Round
+      // info, the conflicts page, the review page, Jurors and voting), the N1 of the form's Matching files and the D1
+      // of its tab and its two lines to sections of Jurors and voting come
+      (today.findings, today.accepted) must_== ((57, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting
