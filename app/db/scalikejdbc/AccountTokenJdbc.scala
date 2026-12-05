@@ -133,6 +133,30 @@ object AccountTokenJdbc {
                           AND COALESCE(u.email, '') = account_token.email)
           ORDER BY id DESC""".map(extract).list.apply()
 
+  /** The latest password link (`password_reset`) of each of the accounts that still has the address
+    * it was sent to ("" for an account without one), not deleted: live ones, and the others created
+    * in the last `days` days, the latest first. `inContest`: only links created in that contest or
+    * in none (root's mailed reset), the latest among those (an admin's view, the users page);
+    * None: of any contest (root's). The users page's password links, with their status.
+    */
+  def latestPasswordLinks(userIds: Seq[Long], inContest: Option[Long], days: Int)(implicit
+      session: DBSession = AutoSession): Seq[AccountToken] =
+    if (userIds.isEmpty) Nil
+    else {
+      val anyContest = inContest.isEmpty
+      sql"""SELECT $columns FROM account_token
+            WHERE user_id IN (${userIds.distinct}) AND purpose = $PasswordReset
+              AND ($anyContest OR contest_id IS NULL OR contest_id = $inContest)
+              AND id = (SELECT MAX(t2.id) FROM account_token t2
+                        WHERE t2.user_id = account_token.user_id AND t2.purpose = $PasswordReset
+                          AND ($anyContest OR t2.contest_id IS NULL OR t2.contest_id = $inContest))
+              AND ((used_at IS NULL AND revoked_at IS NULL AND expires_at > NOW(3))
+                   OR created_at > NOW(3) - INTERVAL $days DAY)
+              AND EXISTS (SELECT 1 FROM users u WHERE u.id = account_token.user_id AND u.deleted_at IS NULL
+                            AND COALESCE(u.email, '') = account_token.email)
+            ORDER BY id DESC""".map(extract).list.apply()
+    }
+
   def findByHash(tokenHash: String)(implicit session: DBSession = AutoSession): Option[AccountToken] =
     sql"SELECT $columns FROM account_token WHERE token_hash = $tokenHash".map(extract).single.apply()
 

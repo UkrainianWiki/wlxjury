@@ -32,7 +32,9 @@ cropped under their own paragraphs. Seven were made again by the same job on 202
 **Jurors and voting** page (#327): the six whose content it changes (`admin-round-steps`,
 `admin-rounds-list`, `admin-rounds-actions`, `admin-review-head`, `admin-round-info-rating`,
 `admin-pause-juror`) and the new `admin-jurors-page-share`; the others of that run differed only in
-clock times and invitation tokens and were not copied. Text rendering depends on the operating
+clock times and invitation tokens and were not copied. Two more on 2026-12-05, for the jury's changes
+as sections of that page: `admin-jurors-page-share` (its Jurors per file section now has the list and
+the **Change…** button) and `admin-jurors-per-file` (the preview's heading). Text rendering depends on the operating
 system, so regenerate all the images together on CI and update this line.
 
 **Size:** 72 images, about 4.4 MiB in all. The largest are the by-rate results (about 710 KiB), the

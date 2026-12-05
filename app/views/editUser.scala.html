@@ -43,7 +43,7 @@
 
 
             @if(!editUserForm("id").value.contains("0")) {
-                <h1 class="h3">@Messages("edit.user")@if(othersAccount) {@snippets.helpLink("edit-person")}</h1>
+                <h1 class="h3">@Messages("edit.user")@if(othersAccount) {@snippets.helpLink("edit-person")} else if(ownProfile) {@snippets.helpLink("own-profile")}</h1>
             } else {
                 <h1 class="h3">@Messages("create.user")@snippets.helpLink("add-person")</h1>
             }
@@ -383,15 +383,6 @@
             </section>
             }
 
-            @* another account: what admins and root changed in it (V96): root sees every entry, an admin
-               those made in this contest *@
-            @if(!ownProfile && changes.nonEmpty) {
-            <section class="mt-4" id="account-changes" aria-labelledby="account-changes-title">
-                <h2 class="h5" id="account-changes-title">@Messages("account.changes.title")@snippets.helpLink("account-changes")</h2>
-                @accountChangeTable(changes, showAccount = false)
-            </section>
-            }
-
             @* the own profile: sign out on every device (S3), this one included *@
             @if(ownProfile) {
             <section class="mt-4" id="sessions" aria-labelledby="sessions-title">
@@ -425,4 +416,16 @@
             </div>
         }
     </div>
+    @* another account: what admins and root changed in it (V96): root sees every entry, an admin
+       those made in this contest. Under the form's column, at the page's width (the maintainer,
+       2026-12-05: in the column its seven columns scrolled sideways): long values wrap, and on a
+       narrow screen the table scrolls in its own box, which the keyboard can scroll (main.css) *@
+    @if(!ownProfile && changes.nonEmpty) {
+    <div class="row">
+        <section class="col-12 mt-4" id="account-changes" aria-labelledby="account-changes-title">
+            <h2 class="h5" id="account-changes-title">@Messages("account.changes.title")@snippets.helpLink("account-changes")</h2>
+            @accountChangeTable(changes, showAccount = false, scrollLabelledBy = Some("account-changes-title"))
+        </section>
+    </div>
+    }
 }

@@ -1340,3 +1340,10 @@ label.wlx-field-label.col-form-label > span { pointer-events: auto; }
 /* The local image cache's status (contest_images, editRound: cache-status.js): one line reserved, so that its
    text appearing never moves "Download images locally" below it (A-02, image-cache.spec.js). */
 #cache-status, #round-cache-status { min-height: 1.5em; }
+
+/* The edit page's Account changes (editUser.scala.html, the maintainer, 2026-12-05): at the page's width, its
+   seven columns show without scrolling on a desktop window; a long value (an address, a comment) wraps instead of
+   widening the table. Below 48rem (a phone) the table keeps that width and scrolls in its own box
+   (.table-responsive), the page itself never sideways. */
+#account-changes table.account-changes { min-inline-size: 48rem; }
+#account-changes table.account-changes td { overflow-wrap: anywhere; }

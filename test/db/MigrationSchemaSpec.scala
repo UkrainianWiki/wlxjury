@@ -25,7 +25,11 @@ class MigrationSchemaSpec extends Specification {
   import MigrationSchemaSpec._
 
   /** (migration file, the name or `unnamed`) of a reviewed exception, with why. */
-  private val Allowed: Map[(String, String), String] = Map.empty
+  private val Allowed: Map[(String, String), String] = Map(
+    // a column check in the instant ADD COLUMN: a named table check on round_source_file copies the table (a list's
+    // files, up to 100,000 a version); MariaDB names a column check after its column (`reason`), and a later value
+    // is added by MODIFY COLUMN, instant too (the migration's comment)
+    ("V124__Round_source_file_reason.sql", "unnamed") -> "round_source_file.reason's check, a column check")
 
   private def migrations: Seq[File] =
     new File("conf/db/migration/default").listFiles().toSeq

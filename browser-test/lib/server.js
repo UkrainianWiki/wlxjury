@@ -61,6 +61,9 @@ export function fixtureFor(browserName) {
     // a binary round's file none of the listed jurors has, and its juror (id): where a test may
     // write a comment without giving the jurors above one (UiShotsServer)
     commentFile: s.commentFile,
+    // this engine's juror of the binary round whom no spec signs in as, paused and resumed by organizer.spec.js's
+    // typed-text test on Jurors and voting (UiShotsServer)
+    pauseJuror: (s.pauseJurors || [])[i] || null,
     // a yes/no round of one juror and six files in a contest of its own, where gallery-back.spec.js
     // writes its own comments for the comments report's Back checks; null in the guides'
     // screenshot mode

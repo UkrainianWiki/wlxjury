@@ -1,5 +1,6 @@
-// The confirm of a page that shows what an action does before it is done: adding a juror to a running
-// round and reassigning a juror's files (round/addJuror.scala.html, round/reassignJuror.scala.html).
+// The confirm of a change shown before it is done, in its section of "Jurors and voting": adding a juror,
+// reassigning a juror's files, the jurors per file (round/jurors/addJuror, reassignJuror, quorum.scala.html).
+// Each confirm is tied to its own choose form, so a page with more than one is fine.
 // Its form (data-preview-form = the id of the form that chose, a GET) posts the choice the figures were
 // shown for, not the boxes as they are now. While the choice differs from the one the page was rendered
 // with (the boxes' and options' default state), its submit buttons are disabled and its hint

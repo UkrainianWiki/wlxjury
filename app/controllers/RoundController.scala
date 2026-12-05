@@ -1402,9 +1402,11 @@ class RoundController @Inject() (
               Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.roundStat(user, round, stat, comments, filter, noActiveJuror,
                   roundChanges, lineage, setupStep, Secured.administersRound(user, round),
-                  // "Change…" beside the jurors per file (R5), or an admin juror's reason: read here, not by the template
-                  Option.when(user.canViewOrgInfo(round) && services.distribution.RoundQuorum.offered(round))(
-                    RoundQuorumController.mayPreview(sessionUser, round)),
+                  // the jurors' Pause/Resume as flow.RoundActions has it for the viewer, as on "Jurors and voting"
+                  // (docs/plans/2026-12-04-jurors-and-voting.md, part 2): Hidden for an organizer; read only for a
+                  // round with the jurors' table (not being set up or created)
+                  pause = if (round.distributing) flow.Availability.Hidden
+                    else RoundJurorsPage.availability(sessionUser, round, RoundJurorsPage.Pause),
                   distributed = distributed.flatMap(RoundReviewController.distributedNotice(round, _)))))
             }
           }

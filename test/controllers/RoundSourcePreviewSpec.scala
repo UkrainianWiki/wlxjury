@@ -449,6 +449,27 @@ class RoundSourcePreviewSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "say on its proposed version's page why a listed file is not eligible, as a round's own list does (V124)" in {
+      val small = FakeFile(Image(101L, "File:Small.jpg", None, None, 1000, 800))
+      testDbAppWith(bind[CommonsSource].toInstance(new FakeCommonsSource(((1L to 6L) :+ 100L).map(i =>
+          FakeFile(Image(i, s"File:Image$i.jpg", None, None, 3000, 2000, Some(s"14-101-$i")))) :+ small))) { app =>
+        val (open, _, _) = setUp()
+        val r = open.getId
+        status(post(app, Some("admin@example.com"), submit(r), listed("File:Image3.jpg\nFile:Small.jpg"): _*)) must_== SEE_OTHER
+        val version = RoundSourceSnapshot.proposedOf(previews(r).head._1).get
+        val m = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        def statuses(email: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, Some(email), s"/admin/rounds/source/$version")))
+          .select("#round-source-lines tbody tr").asScala.map(tr => tr.select("td").get(3).select("a").text -> tr.select("td").get(2).text).toMap
+        def reasons(email: String) = org.jsoup.Jsoup.parse(contentAsString(get(app, Some(email), s"/admin/rounds/source/$version")))
+          .select("#round-source-reasons").text
+        val shown = Map("File:Image3.jpg" -> m("round.source.status.eligible"),
+          "File:Small.jpg" -> m("round.source.status.ineligible.mpx"))
+        val counted = m("round.source.reasons", m("round.source.reasons.part", m("round.source.reason.mpx"), 1))
+        Seq("admin@example.com", "organizer@example.com", "root@example.com").map(e =>
+          (statuses(e) aka e must_== shown) and (reasons(e) aka e must_== counted)).reduce(_ and _)
+      }
+    }
+
     "refuse a previous round of another contest with a message key and a logged reference, never the check's text" in {
       testDbApp { app =>
         val (open, _, other) = setUp()

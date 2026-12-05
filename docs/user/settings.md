@@ -24,11 +24,17 @@ or Українська) and press **Save**.
 <a id="j-profile"></a>
 ## Your profile
 
-Your profile page is headed **Edit user**. It also lets you change your **Full name**, your
-**Email** and your password. To change your password or email, type your **Current password**
-too.
+Your profile page is headed **Edit user**; open it from the person icon. There you change your
+**Full name**, your **Email**, your password, your **Language** and your **Theme**. To change your
+password or email, type your **Current password** too.
 
 A new email address takes effect once you follow the link sent to it.
+
+Your **Wiki account** is shown, but you can't change it here: ask your contest's admin. Jurors and
+organizers don't see their role on this page: the contest's admins set it.
+
+Under **Sessions**, **Sign out everywhere** signs you out on every device and browser, this one
+included.
 
 <a id="j-browsers"></a>
 ## Supported browsers

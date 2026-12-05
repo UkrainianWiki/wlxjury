@@ -125,6 +125,12 @@ object UiShotsServer {
            AND NOT EXISTS (SELECT 1 FROM vote w WHERE w.round_id = v.round_id AND w.page_id = v.page_id
                            AND w.jury_id IN ($listedIds))
            ORDER BY others, v.page_id LIMIT 1""".map(r => (r.long(1), r.long(2), r.long(3))).single().getOrElse((0L, 0L, 0L))
+    // Jurors and voting's typed-text test (browser-test/tests/organizer.spec.js) pauses and resumes a juror of the
+    // binary round: one for each engine, whom no spec signs in as or reads (none of the listed jurors, the first
+    // juror, the comment file's juror, nor juror20, whose row organizer.spec.js reads)
+    val pauseJurors = f.jurorsIn(Some(f.roundBinaryId))
+      .filterNot { case (id, email, _) => listedIds.contains(id) || id == commentJuror || email == "juror20@gatling.test" }
+      .take(3).map { case (id, email, _) => s"""{"id": $id, "login": ${q(email)}}""" }
     val (_, orgEmail, orgPassword) = f.organizer
     // a root account, in this run's container only, for the root-only pages (the contests page)
     val (rootEmail, rootPassword) = ("root@ui-shots.test", "rootpass")
@@ -610,6 +616,7 @@ object UiShotsServer {
          |  "closedRoundJurors": [${closedRoundJurors.mkString(", ")}],
          |  "aloneRound": ${aloneRound.fold("null") { case (r, j) => s"""{"roundId": $r, "jurorId": $j}""" }},
          |  "commentFile": {"juror": $commentJuror, "pageId": $commentPage, "otherRounds": $commentOthers},
+         |  "pauseJurors": [${pauseJurors.mkString(", ")}],
          |  "anchorRound": ${anchorRound.fold("null") { case (r, j, files) => s"""{"roundId": $r, "jurorId": $j, "pageIds": [${files.mkString(", ")}]}""" }},
          |  "pageId": $pageId,
          |  "ratedPageId": $ratedPageId
@@ -689,10 +696,12 @@ object UiShotsServer {
               sql"""UPDATE round_source_input SET outcome = 'found', page_id = $pageId
                     WHERE source_id = $id AND line_number = ${i + 1}""".update.apply()(tx)
               val disposition = if (i == files.size - 1) "ineligible" else "eligible"
+              // the not-eligible line's reason (V124), as a list step records it: the guide's shot shows it
+              val reason = Option.when(disposition == "ineligible")(org.intracer.wmua.cmd.FilterReason.Mpx)
               val info = known.get(pageId).map(im => play.api.libs.json.Json.stringify(
                 play.api.libs.json.Json.toJson(im)(services.distribution.RoundSourceSnapshot.imageFormat)))
-              sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition)
-                    VALUES ($id, $pageId, $title, $info, $disposition)""".update.apply()(tx)
+              sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, disposition, reason)
+                    VALUES ($id, $pageId, $title, $info, $disposition, $reason)""".update.apply()(tx)
             }
             sql"""UPDATE round_source_input SET outcome = 'missing'
                   WHERE source_id = $id AND line_number = ${files.size + 1}""".update.apply()(tx)

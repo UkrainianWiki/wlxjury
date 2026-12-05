@@ -1,14 +1,16 @@
 package services
 
-import db.scalikejdbc.{AccountChange, AccountChangeJdbc, ContestJuryJdbc, User}
+import db.scalikejdbc.{AccountChange, AccountChangeJdbc, AccountToken, AccountTokenJdbc, ContestJuryJdbc, User,
+  UserContestJdbc}
 import org.intracer.wmua.ContestJury
 import scalikejdbc.{AutoSession, DBSession}
 
 /** The account change log (V96, the maintainer's decision of 2026-11-12): what an admin or root
   * changed in another person's account, written in the transaction of the change where there is
-  * one, never for a refused change. One's own changes are not logged here. The `security.account`
-  * lines stay as they are (ids only); this log is for the contest's admins and root, and holds
-  * addresses.
+  * one, never for a refused change. One's own changes are not logged here, but for one: the
+  * password a set-password link set ([[linkUsed]], the maintainer, 2026-12-05: whether a person
+  * used their link). The `security.account` lines stay as they are (ids only); this log is for the
+  * contest's admins and root, and holds addresses.
   */
 object AccountChangeLog {
 
@@ -27,6 +29,24 @@ object AccountChangeLog {
   )(implicit session: DBSession = AutoSession): Option[Long] =
     for (actorId <- actor.id if actorId != accountId)
       yield AccountChangeJdbc.create(accountId, actorId, contestId, field, oldValue, newValue, mailSent, comment)
+
+  /** Records that `link`, an invitation or a New password link, set account `accountId`'s password:
+    * "Password set" by the account itself, the link's kind as its new value and, as its mail flag,
+    * whether the link was mailed (true) or shared (false); never the token, its hash or any part
+    * of the link. In the contest the link was made in: an invitation's; a password link's if the
+    * account is a member of it now, else none (root's mailed reset has none). That is mostly where
+    * the link's creation was logged ([[ShareLinkService.create]]'s rule, checked then), so that root
+    * and that contest's admins see both; but the membership is read after [[AccountTokenService]]'s
+    * proof, which may just have given a pending invitation's role: a password link root made naming
+    * a contest the account was only invited into is created without a contest and used in it. In the
+    * caller's transaction (the link's use); the entry's id.
+    */
+  def linkUsed(link: AccountToken, accountId: Long)(implicit session: DBSession): Long = {
+    val invitation = link.purpose == AccountTokenJdbc.Invitation
+    val logContest = link.contestId.filter(c => invitation || UserContestJdbc.find(accountId, c).nonEmpty)
+    AccountChangeJdbc.create(accountId, accountId, logContest, AccountChangeJdbc.Password, newValue = Some(link.purpose),
+      mailSent = Some(!link.shared))
+  }
 
   /** How many entries the edit page shows. */
   val ShownOnEditPage = 50

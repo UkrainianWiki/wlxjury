@@ -366,6 +366,9 @@ test.describe('the guides\' screenshots', () => {
       prepare: async (page) => {
         await expect(page.getByRole('columnheader', { name: 'Voting', exact: true })).toBeVisible();
         await expect(page.locator('td.juror-voting').first()).toBeVisible();
+        // the jurors per file as text: the change is on Jurors and voting (statistics.md)
+        await expect(page.locator('#round-quorum-line')).toBeVisible();
+        await expect(page.locator('#round-quorum-line a')).toHaveCount(0);
       },
     });
     await shot(contextAs, 'organizer', `/byrate/round/${fixture.roundRatingId}/user/0/page/1`, 'organizer-results-by-rate', { rows: 1 });
@@ -527,8 +530,8 @@ test.describe('the guides\' screenshots', () => {
     await page.screenshot({ path: path.join(OUT_DIR, 'admin-add-person.png'), fullPage: true,
       clip: { x: 0, y: lastMember.y + addScrollY - 2, width: VIEWPORT.width,
         height: sendHelp.y + sendHelp.height - lastMember.y + 14 } });
-    // the heading over the invitations' table, named Invitations (its name ends with the help link's
-    // hidden text, #243)
+    // the heading over the invitations' table, named Invitations and password links (its name ends
+    // with the help link's hidden text, #243)
     const heading = await page.getByRole('heading', { name: /^Invitations/ })
       .and(page.locator('h2:has(+ .table-responsive table.pending-invitations)')).boundingBox();
     const table = await page.locator('table.pending-invitations').boundingBox();
@@ -806,21 +809,21 @@ test.describe('the guides\' screenshots', () => {
         await page.locator('#deadline').fill('2026-12-15');
       },
     });
-    // round-jurors.md #a-jurors-per-file: the yes/no round's jurors per file preview, a number other than its own
-    // chosen and previewed (a GET: nothing changes)
-    await shot(contextAs, 'admin', `/admin/rounds/${fixture.roundBinaryId}/quorum`, 'admin-jurors-per-file', {
+    // round-jurors.md #a-jurors-per-file: the yes/no round's jurors per file preview on Jurors and voting, a number
+    // other than its own chosen and previewed (a GET of the page: nothing changes)
+    await shot(contextAs, 'admin', `/admin/rounds/${fixture.roundBinaryId}/jurors`, 'admin-jurors-per-file', {
       crop: ['#round-quorum-summary-heading', '#round-quorum-files'],
       // a small margin: the buttons above and the next heading below are close (the list's bullets hang out of
       // the page's column, at the window's edge, and are left out)
       margin: 8,
       prepare: async (page) => {
-        const now = page.locator('#round-quorum-now');
-        const current = Number(await now.getAttribute('data-distribution'));
-        const eligible = Number(await now.getAttribute('data-eligible'));
+        const current = Number(await page.locator('#round-quorum-line').getAttribute('data-distribution'));
+        // the select's numbers: every file to all (0), then 1 up to the jurors who can take files (or the number now)
+        const most = (await page.locator('#round-quorum-to option').count()) - 1;
         // fewer jurors per file than now (all jurors: 0), so that unrated tasks are removed
-        const to = current === 0 || current > 2 ? Math.min(2, eligible) : current + 1;
+        const to = current === 0 || current > 2 ? Math.min(2, most) : current + 1;
         await page.locator('#round-quorum-to').selectOption(String(to));
-        await page.getByRole('button', { name: 'Preview the change' }).click();
+        await page.locator('#round-quorum-choose').getByRole('button', { name: 'Change…' }).click();
         await expect(page.locator('#round-quorum-files')).toBeVisible();
       },
     });
@@ -832,7 +835,7 @@ test.describe('the guides\' screenshots', () => {
     await shot(contextAs, 'admin', `/admin/rounds/${fixture.docsCriteria.roundId}/info`, 'admin-round-info-rating',
       { crop: ['#round-info-rating', '#round-info-jurors'] });
     // Jurors and voting of the yes/no round, given out (round-jurors.md #a-jurors-and-voting): its Pause/Resume column
-    // with the jurors' names, the header and two rows (#a-pause-juror; Add juror… is above the table, with its own
+    // with the jurors' names, the header and two rows (#a-pause-juror; Add juror… is under the table, with its own
     // paragraph); the statistics show the same table
     const jurorsPage = `/admin/rounds/${fixture.roundBinaryId}/jurors`;
     await shot(contextAs, 'admin', jurorsPage, 'admin-pause-juror', {
@@ -843,10 +846,12 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#round-jurors-jurors table.wlx-stat-table thead th').nth(3)).toHaveText(/Pause\/Resume/);
       },
     });
-    // its Jurors per file and Files for each juror, under their headings (#a-files-for-each-juror)
+    // its Jurors per file, with the list of numbers and Change… (the change previewed in place, part 2 of the jurors and
+    // voting plan), and Files for each juror, under their headings (#a-files-for-each-juror)
     await shot(contextAs, 'admin', jurorsPage, 'admin-jurors-page-share', {
       crop: ['#round-jurors-per-file', '#round-jurors-share'],
       prepare: async (page) => {
+        await expect(page.locator('#round-quorum-choose #round-quorum-to')).toBeVisible();
         await expect(page.locator('#round-jurors-share-line')).toBeVisible();
       },
     });

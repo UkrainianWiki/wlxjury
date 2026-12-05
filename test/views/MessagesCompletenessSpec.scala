@@ -117,6 +117,7 @@ class MessagesCompletenessSpec extends Specification {
     "round.source." -> services.distribution.RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
     "round.source.all." -> views.Plural.Forms,                                       // editRound: all contest files, by N's plural form
     "round.source.show." -> services.distribution.RoundSourceSnapshot.Show.Values,                // roundSource.scala.html's tabs
+    "round.source.reason." -> services.distribution.RoundSourceSnapshot.BreakdownCodes,           // snippets/sourceReasons (V124)
     "round.source.preview.tab." -> services.distribution.SourcePreview.Category.Tabs,       // round/sourcePreview's tabs
     "round.source.preview.about." -> services.distribution.SourcePreview.Category.Tabs,     // and each tab's line
     "round.source.preview.sub." -> Seq(services.distribution.SourcePreview.Category.AddedReplacing,
@@ -188,12 +189,13 @@ class MessagesCompletenessSpec extends Specification {
       Seq(s"api.token.scope.${s.value}", s"api.token.scope.short.${s.value}")), // apiTokens, apiTokenScope
     services.distribution.RoundSourceSnapshot.Dispositions.map("round.source.status." + _), // RoundSourceController.Line.statusKey
     services.distribution.RoundSourceSnapshot.Outcomes.map("round.source.outcome." + _),    // and a line naming no file
+    org.intracer.wmua.cmd.FilterReason.Order.map("round.source.status.ineligible." + _), // Line.statusKeyFor: why not eligible (V124)
     services.distribution.RoundSourceSnapshot.DerivedOutcomes.map("round.source.outcome." + _), // a line with a file_id (R6a)
     db.scalikejdbc.RoundChanges.ToContestFields.map("round.change.field." + _),  // RoundChangeText.label (R6a)
     Seq(services.imports.FirstUploadBackfillHandler.FailedKey),            // the backfill's JobError
     controllers.RoundOrigin.values.map(_.backKey),                         // a round page's "Back to …" (RoundOrigin)
     ImageCheckSummary.Keys,                                                // a file list repair's messages, one round's or every round's
-    QuorumSummary.Keys,                                                    // round/quorum's summary of a change of jurors per file
+    QuorumSummary.Keys,                                                    // round/jurors/quorum's summary of a change of jurors per file
     HelpLinks.topics.keys.toSeq.map(HelpLinks.messageKey) :+ HelpLinks.EnglishKey // snippets/helpLink's texts
   ).flatten
 

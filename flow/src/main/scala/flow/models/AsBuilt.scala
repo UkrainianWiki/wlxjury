@@ -27,9 +27,6 @@ object AsBuilt {
   val Stat = PageId("stat")
   val Review = PageId("review")
   val Jurors = PageId("jurors")
-  val Quorum = PageId("quorum")
-  val AddJuror = PageId("addjuror")
-  val Reassign = PageId("reassign")
   val Conflicts = PageId("conflicts")
   val SourceEdit = PageId("srcedit")
   val Preview = PageId("preview")
@@ -61,6 +58,7 @@ object AsBuilt {
       Unmodelled("roundReviewHead", Seq("RoundController.editRound"), "\"Edit round N\" under the tabs: only for a round neither being set up nor given out (its creation failed or was cancelled), a state the pilot leaves out"),
       Unmodelled("editRound", Seq("RoundController.editRound", "RoundController.rounds"), "the form's own URL (Reset) and the Rounds page's as the default of Cancel and of its jobs' return: Cancel is modelled as a Back"),
       Unmodelled("roundStat", Seq("RoundController.roundStat"), "the page's own URL for its filter bar and round menu"),
+      Unmodelled("round/jurors/texts", Seq("RoundReviewController.jurors"), "the page's own URL (the texts' Reset form)"),
       Unmodelled("rounds", Seq("RoundController.rounds"), "the page's own URL for its filter bar and its jobs' return")
     ),
     pages = Seq(
@@ -97,7 +95,7 @@ object AsBuilt {
         Link("round-form-source-lines", Label("round.source.lines", generic = true), Lines, shown = Shown(when = Some("a file list is the source"), view = Some("snippets/roundSource"))),
         Link("round-setup-step-2", Label("round.setup.step.2"), Review, shown = Shown(phases = Some(Phase.setup), view = Some("round/setupSteps"))),
         Link("round-setup-step-3", Label("round.setup.step.3"), Jurors, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), view = Some("round/setupSteps"))),
-        Link("round-quorum-form-link", Label("round.quorum.change", generic = true), Quorum, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("at the Jurors per file field"), view = Some("round/edit/quorumChange"))),
+        Link("round-quorum-form-link", Label("round.quorum.change", generic = true), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("at the Jurors per file field: at their section"), view = Some("round/edit/quorumChange"))),
         // no Jurors panel (part 1 of docs/plans/2026-12-04-jurors-and-voting.md): the jury and the texts for the jurors are on Jurors and voting
         Link("round-form-texts-link", Label("round.tab.jurors"), Jurors, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("in the place of the directions, the coordinator note and the deadline"))),
         Button("round-form-reapply", Label("round.form.reapply"), "RoundController.saveRound", Landing.On(Review), Landing.On(Form), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Matching)), shown = Shown(phases = Some(Phase.setup - Phase.Matching))),
@@ -136,11 +134,8 @@ object AsBuilt {
         Link("round-stat-info", Label("round.info"), Info, Carries.Filter),
         Link("round-stat-edit", Label("edit.round.n"), Form, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)))),
         Link("round-stat-jurors", Label("round.tab.jurors"), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut))),
-        Link("round-juror-add-link", Label("round.juror.add"), AddJuror, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), view = Some("round/statActions"))),
-        Link("round-quorum-link", Label("round.quorum.change", generic = true), Quorum, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), view = Some("round/statActions"))),
-        Button("round-juror-pause", Label("juror.pause.resume"), "RoundController.setRoundUser", Landing.On(Stat), Landing.On(Stat), carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Acting), phases = Some(Phase.givenOut ++ Phase.held), view = Some("roundStatTable"))),
-        Link("round-juror-share", Label("round.juror.share"), AddJuror, Carries.OriginAndFilter, variant = Some("restart"), shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Phase.givenOut), when = Some("a paused juror"), view = Some("roundStatTable"))),
-        Link("round-juror-reassign", Label("round.juror.reassign"), Reassign, Carries.OriginAndFilter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Open)), when = Some("a juror with unrated files"), view = Some("roundStatTable"))),
+        // a page to read (part 2 of docs/plans/2026-12-04-jurors-and-voting.md): the jury's changes are made on Jurors and voting only; Pause/Resume as flow.RoundActions has it
+        Button("round-juror-pause", Label("juror.pause.resume"), "RoundController.setRoundUser", Landing.On(Stat), Landing.On(Stat), carries = Carries.OriginAndFilter, shown = Shown(viewers = Some(Acting), phases = Some(Free), when = Some("held by a job, each juror's state and the reason instead"), view = Some("roundStatTable"))),
         Link("round-review-link", Label("round.review"), Review, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Unfinished, Phase.Ready)), view = Some("roundStatTable"))),
         Link("round-setup-state-link-review", Label("round.next.files"), Review, shown = Shown(phases = Some(Set[Phase](Phase.Matching, Phase.NoFiles)), view = Some("round/setupState"))),
         Link("round-setup-state-link-review-organizer", Label("round.next.files"), Review, shown = Shown(viewers = Some(Set[Viewer](Viewer.Organizer)), phases = Some(Set[Phase](Phase.Unfinished, Phase.Ready)), view = Some("round/setupState"))),
@@ -168,7 +163,7 @@ object AsBuilt {
         Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified)"), generic = true), get = Some("RoundReviewController.review"))
       )),
       // Jurors
-      Page(Jurors, "round.tab.jurors", "RoundReviewController.jurors", backKey = Some("round.back.jurors"), also = Seq("round.setup.step.3", "round.next.jurors"), views = Seq("round/jurorsForm", "round/jurors/juryTable", "round/jurors/perFile", "round/jurors/share", "round/jurors/rating", "round/jurors/texts"), takesFilter = true, viewers = Acting, phases = Phase.givenOut ++ Phase.held + Phase.Ready, controls = Seq(
+      Page(Jurors, "round.tab.jurors", "RoundReviewController.jurors", backKey = Some("round.back.jurors"), also = Seq("round.setup.step.3", "round.next.jurors"), views = Seq("round/jurorsForm", "round/jurors/juryTable", "round/jurors/addJuror", "round/jurors/reassignJuror", "round/jurors/perFile", "round/jurors/quorum", "round/jurors/share", "round/jurors/rating", "round/jurors/texts"), takesFilter = true, viewers = Acting, phases = Phase.givenOut ++ Phase.held + Phase.Ready, controls = Seq(
         Link("round-setup-step-1", Label("round.setup.step.1"), Form, Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), view = Some("round/setupSteps"))),
         Link("round-setup-step-2", Label("round.setup.step.2"), Review, shown = Shown(phases = Some(Set[Phase](Phase.Ready)), view = Some("round/setupSteps"))),
         Button("round-jurors-form", Label("round.review.distribute"), "RoundReviewController.distribute", Landing.On(Stat), Landing.On(Jurors), carries = Carries.Filter, becomes = Some(Becomes.To(Phase.Open)), shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
@@ -176,33 +171,23 @@ object AsBuilt {
         Link("criteria-catalogue", Label("criteria.catalogue"), Catalogue, newTab = true, shown = Shown(phases = Some(Set[Phase](Phase.Ready)))),
         // given out: the statistics' table and its actions row (part 1 of docs/plans/2026-12-04-jurors-and-voting.md)
         Button("round-juror-pause", Label("juror.pause.resume"), "RoundController.setRoundUser", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.OriginAndFilter, shown = Shown(phases = Some(Free), when = Some("in the Jurors section; held by a job, each juror's state and the reason instead"), view = Some("roundStatTable"))),
-        Link("round-juror-add-link", Label("round.juror.add"), AddJuror, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("above the jurors' table"), view = Some("round/statActions"))),
-        Link("round-juror-share", Label("round.juror.share"), AddJuror, Carries.OriginAndFilter, variant = Some("restart"), shown = Shown(phases = Some(Phase.givenOut), when = Some("a paused juror"), view = Some("roundStatTable"))),
-        Link("round-juror-reassign", Label("round.juror.reassign"), Reassign, Carries.OriginAndFilter, shown = Shown(phases = Some(Set[Phase](Phase.Open)), when = Some("a juror with unrated files"), view = Some("roundStatTable"))),
-        Link("round-quorum-link", Label("round.quorum.change", generic = true), Quorum, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("in the Jurors per file section; an admin who judges the open round is told why not"), view = Some("round/statActions"))),
+        // part 2: the jury's changes in place, each a GET of the page opening its section's preview, then its confirm, landing back here
+        Stay("round-juror-add-choose", Label("round.juror.add", generic = true), get = Some("RoundReviewController.jurors"), shown = Shown(phases = Some(Phase.givenOut), when = Some("under the jurors' table, a juror chosen: its preview opens in place; refused, the reason in its place"), view = Some("round/jurors/addJuror"))),
+        Stay("round-juror-share", Label("round.juror.share", generic = true), get = Some("RoundReviewController.jurors"), carries = Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("a paused juror: the add's preview opens in place"), view = Some("roundStatTable"))),
+        Button("round-juror-add-form", Label("round.juror.add.confirm"), "RoundJurorsController.add", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, after = Some("round-juror-add-choose"), says = Some("Each juror's share changed. Check the directions and the deadline below."), shown = Shown(phases = Some(Phase.givenOut), when = Some("the add's preview, its Resume for a paused juror"), view = Some("round/jurors/addJuror"))),
+        Link("round-juror-add-next", Label("round.juror.add.next.round", generic = true), Stat, Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("the add's preview: the rounds created from this one, their statistics"), view = Some("round/jurors/addJuror"))),
+        Stay("round-juror-add-cancel", Label("cancel", generic = true), get = Some("RoundReviewController.jurors"), carries = Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("the add's preview"), view = Some("round/jurors/addJuror"))),
+        Stay("round-juror-reassign", Label("round.juror.reassign", generic = true), get = Some("RoundReviewController.jurors"), carries = Carries.Filter, shown = Shown(phases = Some(Set[Phase](Phase.Open)), when = Some("a juror with unrated files: the reassign's preview opens in place"), view = Some("roundStatTable"))),
+        Stay("round-juror-reassign-choose", Label("round.juror.reassign.show"), get = Some("RoundReviewController.jurors"), shown = Shown(phases = Some(Set[Phase](Phase.Open)), when = Some("the reassign's preview: the receivers ticked"), view = Some("round/jurors/reassignJuror"))),
+        Button("round-juror-reassign-form", Label("round.juror.reassign.confirm"), "RoundJurorsController.reassign", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, after = Some("round-juror-reassign"), says = Some("Each juror's share changed. Check the directions and the deadline below."), shown = Shown(phases = Some(Set[Phase](Phase.Open)), when = Some("the reassign's preview"), view = Some("round/jurors/reassignJuror"))),
+        Stay("round-juror-reassign-cancel", Label("cancel", generic = true), get = Some("RoundReviewController.jurors"), carries = Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("the reassign's preview, or why it is refused"), view = Some("round/jurors/reassignJuror"))),
+        Stay("round-quorum-choose", Label("round.quorum.change", generic = true), get = Some("RoundReviewController.jurors"), shown = Shown(phases = Some(Phase.givenOut), when = Some("in the Jurors per file section, a number chosen: its preview opens in place; an admin who judges the open round is told why not"), view = Some("round/jurors/perFile"))),
+        Button("round-quorum-form", Label("round.quorum.confirm"), "RoundQuorumController.change", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, after = Some("round-quorum-choose"), says = Some("Each juror's share changed. Check the directions and the deadline below."), shown = Shown(phases = Some(Phase.givenOut), when = Some("the jurors per file's preview"), view = Some("round/jurors/quorum"))),
+        Stay("round-quorum-cancel", Label("cancel", generic = true), get = Some("RoundReviewController.jurors"), carries = Carries.Filter, shown = Shown(phases = Some(Phase.givenOut), when = Some("the jurors per file's preview"), view = Some("round/jurors/quorum"))),
         Link("round-jurors-rating-edit", Label("edit", generic = true), Form, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("in the Rating section: the round form's field of what can still change (a rated round's file score or worst mark)"), view = Some("round/jurors/rating"))),
         Button("round-texts-save", Label("save", generic = true), "RoundReviewController.saveTexts", Landing.On(Jurors), Landing.On(Jurors), carries = Carries.Filter, shown = Shown(phases = Some(Phase.givenOut ++ Phase.held), when = Some("the directions, the coordinator note and the deadline"), view = Some("round/jurors/texts"))),
         Link("round-jurors-review", Label("round.review"), Review),
         Link("round-jurors-rounds", Label("rounds"), Rounds, Carries.Filter)
-      )),
-      // Quorum
-      Page(Quorum, "round.quorum.title", "RoundQuorumController.page", views = Seq("round/quorum"), takesFilter = true, takesOrigin = true, defaultBack = Some(Stat), viewers = Acting, phases = Phase.givenOut, controls = Seq(
-        Stay("round-quorum-choose", Label("round.quorum.show"), get = Some("RoundQuorumController.page")),
-        Button("round-quorum-form", Label("round.quorum.confirm"), "RoundQuorumController.change", Landing.Origin, Landing.On(Quorum), carries = Carries.PassAndFilter, after = Some("round-quorum-choose")),
-        Back("round-quorum-back", Label("back", generic = true))
-      )),
-      // AddJuror
-      Page(AddJuror, "round.juror.add", "RoundJurorsController.addPage", also = Seq("round.juror.share"), views = Seq("round/addJuror"), takesFilter = true, takesOrigin = true, defaultBack = Some(Stat), viewers = Acting, phases = Phase.givenOut ++ (Phase.setup - Phase.Matching), controls = Seq(
-        Stay("round-juror-add-choose", Label("round.juror.add.show"), get = Some("RoundJurorsController.addPage")),
-        Button("round-juror-add-form", Label("round.juror.add.confirm"), "RoundJurorsController.add", Landing.Origin, Landing.On(AddJuror), carries = Carries.PassAndFilter, after = Some("round-juror-add-choose")),
-        Link("round-juror-add-next", Label("round.juror.add.next.round", generic = true), Stat, shown = Shown(when = Some("rounds created from this one: their statistics"))),
-        Back("round-juror-add-back", Label("back", generic = true))
-      )),
-      // Reassign
-      Page(Reassign, "round.juror.reassign", "RoundJurorsController.reassignPage", views = Seq("round/reassignJuror"), takesFilter = true, takesOrigin = true, defaultBack = Some(Stat), viewers = Acting, phases = Set[Phase](Phase.Open), controls = Seq(
-        Stay("round-juror-reassign-choose", Label("round.juror.reassign.show"), get = Some("RoundJurorsController.reassignPage")),
-        Button("round-juror-reassign-form", Label("round.juror.reassign.confirm"), "RoundJurorsController.reassign", Landing.Origin, Landing.On(Reassign), carries = Carries.PassAndFilter, after = Some("round-juror-reassign-choose")),
-        Back("round-juror-reassign-back", Label("back", generic = true))
       )),
       // Conflicts
       Page(Conflicts, "coi.round.title", "RoundConflictsController.page", views = Seq("round/conflicts"), takesFilter = true, takesOrigin = true, defaultBack = Some(Form), defaultBackFor = Map(Viewer.Organizer -> Stat), viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
