@@ -264,6 +264,18 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
     value, its spec, a sentence in the guide and a changelog line. One thing to settle when it is built: a round
     that takes its files from previous rounds gets the same default if its form shows the rule, though those
     files passed the dates once already.
+12. **File rules of a round given out holds the upload dates and the conflicts of interest too** (2026-12-05).
+    The maintainer, on 26.12.2: "Edit source and filters…" of a round given out has neither. Today the upload-date
+    rule of such a round is read only, on the round form, with "It can't be changed once the round is distributed"
+    (`round.upload.locked`; `RoundSourcePreviewController` keeps the stored window whatever is posted), and
+    "Leave out conflicts of interest" is a box of the round form only, saved by that form. The round editing
+    parity plan's R3 left the first open ("show and apply the same rule in the source preview"). Step 5 closes
+    both: the tab's section of a round given out shows every rule that chooses its files, the upload dates and the
+    conflicts of interest among them (§1's table says so already); a changed upload-date rule goes through the
+    same preview and apply as a changed source or filter (files that fall outside the dates are shown before
+    they are taken out; first uploads not checked yet are looked up by the apply, as for a list); the conflicts
+    of interest keep their own way of applying (the round's files of a juror are disqualified, the votes kept),
+    asked first as today, from the same section. Until step 5 the two stay where they are.
 
 Not the maintainer's, settled here: both plans stay in one PR; the walker's page is written by the module's task
 under `target/`, as the pilot's is.
