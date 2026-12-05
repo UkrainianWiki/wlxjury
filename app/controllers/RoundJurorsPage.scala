@@ -112,12 +112,17 @@ final case class RoundJurorsPage(
     case Availability.Hidden       => edit.rates
   }
 
-  /** The vote type alone: [[ratingLock]]; else, with criteria turned off, held at Rating for a rated round that has
-    * criteria, as on the round form ([[RoundEditState.voteTypeHeld]]).
+  /** The vote type alone: [[ratingLock]]; else held at Rating for a rated round that has criteria which can't be dropped
+    * now: with criteria turned off, as on the round form ([[RoundEditState.voteTypeHeld]]); or once they are started
+    * (running, or a vote: [[RoundEditState.startedCriteria]]), as a change to yes/no or comments only clears them and
+    * the save refuses that ([[RoundEditState.VoteTypeStartedKey]]). The highest rate still follows [[ratingLock]].
     */
   def voteTypeLock: SettingLock =
-    if (ratingLock.editable && RoundEditState.voteTypeHeld(round, criteriaEnabled = !edit.criteriaOff))
+    if (!ratingLock.editable) ratingLock
+    else if (RoundEditState.voteTypeHeld(round, criteriaEnabled = !edit.criteriaOff))
       SettingLock.Locked(RoundEditState.VoteTypeCriteriaKey)
+    else if (round.isRated && criteria.nonEmpty && edit.startedCriteria.isDefined)
+      SettingLock.Locked(RoundEditState.VoteTypeStartedKey)
     else ratingLock
 }
 

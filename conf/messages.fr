@@ -2260,6 +2260,7 @@ round.filters.locked.source.note = Le tour est distribué : sa source et ses fil
 round.vote.type = Type de vote
 round.vote.type.rated = Notation
 round.vote.type.locked.criteria = Le type de vote reste Notation : le tour a des critères, et tant que les critères sont désactivés, un tour ne peut pas les retrouver une fois retirés. La note la plus haute peut encore changer.
+round.vote.type.locked.started = Le type de vote reste Notation : les critères du tour ne peuvent pas être retirés tant qu’il est en cours ou dès qu’il a des votes. La note la plus haute peut encore changer.
 round.max.rate = Note la plus haute
 round.max.rate.help = Les notes vont de 1 à ce nombre ({0}–{1}).
 round.max.rate.required = Indiquez la note la plus haute de la notation, un nombre de {0} à {1}.

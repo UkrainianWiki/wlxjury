@@ -70,8 +70,9 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
   private def refusedFor(key: String, args: String*): RatingSaved =
     RatingSaved.Refused(RoundController.RatesLockedKey, key +: args)
 
+  /** Three threads: a vote in progress, the change, and a vote arriving while both wait. */
   private def withPool[A](body: ExecutionContext => A): A = {
-    val pool = Executors.newFixedThreadPool(2)
+    val pool = Executors.newFixedThreadPool(3)
     try body(ExecutionContext.fromExecutor(pool))
     finally pool.shutdownNow(): Unit
   }
@@ -231,27 +232,73 @@ class RoundRatingChangeSpec extends Specification with TestDb with RoundPhaseFix
         }
       }
 
-    "answer a juror's vote while the round is held as the change holds it with \"reload shortly\", store nothing, and take it after" in
+    // A vote that arrives while the change waits for the round's lock (behind a vote in progress) queues behind the
+    // change's FOR UPDATE: InnoDB grants the round's shared lock to no newcomer while an exclusive request waits
+    "store a vote that arrives while the change waits for the round's lock after the change, when it waits less than the gate's limit" in
+      withPool { implicit ec =>
+        val c     = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val Seq(first, second) = votes(round).take(2)
+        val ready = new CountDownLatch(1)
+        val go    = new CountDownLatch(1)
+        // a juror's vote past its gate, before its write: it then writes nothing (its rate as it was)
+        val inProgress = Future(DB.localTx { implicit s =>
+          Round.voteGate(round.getId)
+          ready.countDown()
+          go.await(30, TimeUnit.SECONDS)
+        })
+        ready.await(30, TimeUnit.SECONDS) must beTrue
+        val change = Future(save(c, round, RatingChange(rates = Some(Rated5))))
+        (LockWaits.lockWait(change) === "LOCK WAIT") and {
+          val arriving = Future(VoteJdbc.rateIfOpen(second.pageId, second.juryId, round.getId, 4))
+          (LockWaits.lockWaits(2, arriving) === "LOCK WAIT") and {
+            go.countDown()
+            Await.result(inProgress, 30.seconds)
+            (Await.result(change, 30.seconds) === RatingSaved.Saved(ratingChanged = true)) and
+              (Await.result(arriving, 30.seconds) === Right(1)) and (stored(round).rates.id === 5) and
+              (VoteJdbc.findBy(second.pageId, second.juryId, round.getId).map(_.rate) === Some(4)) and
+              (VoteJdbc.findBy(first.pageId, first.juryId, round.getId).map(_.rate) === Some(0))
+          }
+        }
+      }
+
+    "answer a vote that waits for the change longer than the gate's limit with \"reload shortly\", store nothing, and take votes after" in
       withPool { implicit ec =>
         val c     = phaseContest()
         val round = roundIn(c, Phase.Open)
         val row   = votes(round).head
         val ready = new CountDownLatch(1)
         val go    = new CountDownLatch(1)
-        // the change's transaction: the round locked for update (RoundWrites.lock, as saveRating takes it), held
-        val holding = Future(DB.localTx { implicit s =>
-          Round.lock(Seq(round.getId))
+        val inProgress = Future(DB.localTx { implicit s =>
+          Round.voteGate(round.getId)
           ready.countDown()
           go.await(30, TimeUnit.SECONDS)
         })
         ready.await(30, TimeUnit.SECONDS) must beTrue
-        // longer than the gate waits (Round.VoteGateWaitSeconds): the gallery's and the large view's round_paused
-        val during = VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1)
-        val storedDuring = VoteJdbc.findBy(row.pageId, row.juryId, round.getId).map(_.rate)
-        go.countDown()
-        Await.result(holding, 30.seconds)
-        (during === Left(Round.VoteGate.Busy)) and (storedDuring === Some(0)) and
-          (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1) === Right(1)) and (stored(round).active must beTrue)
+        val change = Future(save(c, round, RatingChange(rates = Some(Rated5))))
+        (LockWaits.lockWait(change) === "LOCK WAIT") and {
+          // behind the waiting change for longer than Round.VoteGateWaitSeconds: the gallery's and the large view's
+          // round_paused ("reload shortly")
+          val during = VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 1)
+          val storedDuring = VoteJdbc.findBy(row.pageId, row.juryId, round.getId).map(_.rate)
+          go.countDown()
+          Await.result(inProgress, 30.seconds)
+          (during === Left(Round.VoteGate.Busy)) and (storedDuring === Some(0)) and
+            (Await.result(change, 30.seconds) === RatingSaved.Saved(ratingChanged = true)) and
+            (VoteJdbc.rateIfOpen(row.pageId, row.juryId, round.getId, 4) === Right(1)) and (stored(round).active must beTrue)
+        }
       }
+
+    "refuse a new rating as one who judges the round while it is open, under the lock, never saying that a vote was cast" in {
+      val c     = phaseContest()
+      val round = roundIn(c, Phase.Open)
+      val row   = votes(round).head
+      VoteJdbc.rate(row.pageId, row.juryId, round.getId, 1)
+      // the viewer's fact read again under the lock (the controller passes RoundActionFacts.ownVotesOnly)
+      def as(u: User) = RoundService.saveRating(round.getId, u.id, RatingChange(rates = Some(Rated5)),
+        controllers.RoundActionFacts.ownVotesOnly(sessionOf(u, c.id), _))
+      (as(c.adminJuror) === refusedFor(controllers.RoundEditState.RatesLockedOwnVotesKey)) and
+        (as(c.admin) === refusedFor(RoundService.RatingVotedKey)) and (stored(round).rates.id === Round.binaryRound.id)
+    }
   }
 }

@@ -354,7 +354,9 @@ class RoundReviewController @Inject() (
                     averageRule = p.averageRule.flatMap(org.intracer.wmua.AverageRule.parse),
                     worstMark = Option.when(p.worstMarkShown)(p.worstMark),
                     // criteria turned off (CriteriaSwitch): any posted ignored, the round's kept
-                    criteria = Option.when(criteriaSwitch.enabled && p.criteriaShown)(EditRound.criterionIdsOf(p.criteria)))) match {
+                    criteria = Option.when(criteriaSwitch.enabled && p.criteriaShown)(EditRound.criterionIdsOf(p.criteria))),
+                    // read again under the round's lock: started since the page, the round may now be one this viewer judges
+                    ownVotesOnly = RoundActionFacts.ownVotesOnly(sessionUser, _)) match {
                   case RoundService.RatingSaved.Saved(ratingChanged) =>
                     val saved = messages(RatingSavedKey, views.RoundLabel.of(round)(messages))
                     val text = if (ratingChanged) saved + " " + messages(RatingReloadKey) else saved

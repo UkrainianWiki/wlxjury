@@ -275,6 +275,10 @@ object RoundEditState {
   val CriteriaLockedKey = "criteria.locked"
   val CriteriaOffKey = "criteria.off"
   val VoteTypeCriteriaKey = "round.vote.type.locked.criteria"
+  /** "Jurors and voting"'s vote type of a rated round whose criteria are started (running, or a vote): held at Rating, as
+    * its criteria can't be dropped now.
+    */
+  val VoteTypeStartedKey = "round.vote.type.locked.started"
   val WorstMarkKey: String = EditRound.WorstMarkRatedOnly
   val CoiLockedKey = "round.half.applied.coi.locked"
   val QuorumLockedKey = "round.distribution.locked"
@@ -302,7 +306,7 @@ object RoundEditState {
   /** Every reason's key. */
   val Keys: Seq[String] = Seq(FiltersLockedKey, FiltersSourceEditKey, FiltersSourceNoteKey, UploadLockedKey,
     RatesLockedVotedKey, RatesLockedTakenKey, RatesLockedJobKey, RatesLockedHalfAppliedKey, RatesLockedFrozenKey,
-    RatesLockedSetupKey, RatesLockedOwnVotesKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey, OwnVotesKey,
+    RatesLockedSetupKey, RatesLockedOwnVotesKey, RatesElsewhereKey, CriteriaLockedKey, CriteriaOffKey, VoteTypeCriteriaKey, VoteTypeStartedKey, WorstMarkKey, CoiLockedKey, QuorumLockedKey, QuorumSetupKey, QuorumChangeKey, OwnVotesKey,
     ScoreRuleLockedKey)
 
   /** The state of a saved round for `user`, its facts read here in plain reads, each on its own connection

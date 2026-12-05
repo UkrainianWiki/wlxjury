@@ -1123,6 +1123,30 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "hold the vote type at Rating for an open rated round with criteria, saying why; leave it open for a stopped one, whose criteria can still be dropped" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        def withCriteria(phase: Phase) = {
+          val r = rated(roundIn(c, phase), 10)
+          DB.localTx(implicit s => RoundCriterion.insert(r.getId, Seq(a, b)))
+          roundDao.findById(r.getId).get
+        }
+        val open = page(app, c.admin, withCriteria(Phase.Open))
+        val stopped = page(app, c.admin, withCriteria(Phase.Stopped))
+        (open.select("#round-rating-save select#voteType[disabled] option[selected]").attr("value") === "rated") and
+          (open.select("#round-rating-save input[type=hidden][name=voteType]").attr("value") === "rated") and
+          (open.select("#voteType_help").text ===
+            "The vote type stays Rating: the round’s criteria can’t be dropped while it is running or once it has votes. The highest rate can still change.") and
+          // the highest rate still open
+          (open.select("#round-rating-save input#maxRate:not([readonly])").size === 1) and
+          (stopped.select("#round-rating-save select#voteType:not([disabled])").size === 1) and
+          (stopped.select("#voteType_help").text must not(contain("stays Rating"))) and
+          // the section's rating follows its vote type in the browser (round-form.js) where the section has its Save
+          (open.select("script[src*=round-form.js]").size === 1)
+      }
+    }
+
     "refuse the save, unchanged, to another contest's admin, an organizer, a juror, an inactive membership and the signed out; 404 for an unknown round" in {
       testDbApp { app =>
         val c = phaseContest()

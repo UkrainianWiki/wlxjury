@@ -2276,6 +2276,7 @@ round.filters.locked.source.note = The round is distributed: its source and filt
 round.vote.type = Vote type
 round.vote.type.rated = Rating
 round.vote.type.locked.criteria = The vote type stays Rating: the round has criteria, and while criteria are turned off a round can’t get them back once they are dropped. The highest rate can still change.
+round.vote.type.locked.started = The vote type stays Rating: the round’s criteria can’t be dropped while it is running or once it has votes. The highest rate can still change.
 round.max.rate = Highest rate
 round.max.rate.help = Rates go from 1 to this number ({0}–{1}).
 round.max.rate.required = Enter the highest rate of the rating, a number from {0} to {1}.

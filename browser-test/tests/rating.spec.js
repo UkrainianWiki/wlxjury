@@ -62,10 +62,14 @@ test.describe('an admin', () => {
       await expect(form).toBeVisible();
       // by id: the fields' labels carry their help links
       const voteType = form.locator('select#voteType');
+      const maxRate = form.locator('input#maxRate');
       await expect(voteType).toBeEnabled();
       await expect(voteType).toHaveValue('binary');
+      // round-form.js: the highest rate for Rating only
+      await expect(maxRate).toBeHidden();
       await voteType.selectOption('rated');
-      await form.locator('input#maxRate').fill('5');
+      await expect(maxRate).toBeVisible();
+      await maxRate.fill('5');
       await form.getByRole('button', { name: 'Save' }).click();
       await expect(page).toHaveURL((url) => url.pathname === jurorsPath && url.hash === '#round-jurors-rating');
       const message = section.locator('#flash-success');

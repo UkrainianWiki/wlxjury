@@ -1150,8 +1150,9 @@ object RoundService {
     * rolls everything back and leaves the round as it was.
     *
     * Each field under the rule the round form's save applied to it ([[controllers.RoundController]]'s `saveEdit`):
-    *  - the vote type and the highest rate: [[ratingChangeRefusal]] (refused as `round.rates.locked` with its reason;
-    *    who may change them, not one who judges the open round, is the caller's check);
+    *  - the vote type and the highest rate: [[ratingChangeRefusal]] (refused as `round.rates.locked` with its reason),
+    *    after `ownVotesOnly` (the viewer judges the round while it is open, read again under the lock by the caller's
+    *    function: refused with that reason, whatever else holds);
     *  - changed to yes/no or comments only: the worst mark dropped, the criteria cleared ([[RoundCriterion.updateIn]],
     *    refused once the round runs or has a vote), as the round form's #184 rule;
     *  - the criteria ([[RoundCriterion.updateIn]]: refused once the round runs or has a vote), only for a rated round
@@ -1160,7 +1161,8 @@ object RoundService {
     *  - the file score rule: refused while a change to a round taking its files is half applied
     *    ([[distribution.RoundJobGate.scoreRuleRefusal]]).
     */
-  def saveRating(roundId: Long, by: Option[Long], change: RatingChange): RatingSaved =
+  def saveRating(roundId: Long, by: Option[Long], change: RatingChange,
+      ownVotesOnly: Round => Boolean = _ => false): RatingSaved =
     Round.findById(roundId) match {
       case None => RatingSaved.NotGivenOut
       case Some(stored) =>
@@ -1170,7 +1172,7 @@ object RoundService {
           val takers = if (!ruleChanged) Nil else distribution.RoundJobGate.scoreRuleReaders(stored, Round.findByContestIn(stored.contestId))
           Round.lock((roundId +: takers).distinct.sorted)
           Round.findById(roundId) match {
-            case Some(fresh) if !fresh.distributing => RatingSaved.Saved(saveRatingLocked(fresh, by, change))
+            case Some(fresh) if !fresh.distributing => RatingSaved.Saved(saveRatingLocked(fresh, by, change, ownVotesOnly(fresh)))
             case _                                  => RatingSaved.NotGivenOut
           }
         } catch {
@@ -1179,14 +1181,18 @@ object RoundService {
     }
 
   /** [[saveRating]]'s writes and checks, the round `fresh` read under its lock: whether its rating changed. */
-  private def saveRatingLocked(fresh: Round, by: Option[Long], change: RatingChange)(implicit session: DBSession): Boolean = {
+  private def saveRatingLocked(fresh: Round, by: Option[Long], change: RatingChange, ownVotesOnly: Boolean)(implicit
+      session: DBSession): Boolean = {
     import db.scalikejdbc.RoundCriterion
     val roundId = fresh.getId
     def refuse(key: String, args: String*): Nothing = throw RatingRefused(key, args)
     val rates = change.rates.getOrElse(fresh.rates)
     val ratingChanged = rates != fresh.rates
     val rated = fresh.copy(rates = rates).isRated
-    // the rule, read again under the lock: a vote cast since the page was shown refuses it here
+    // the rule, read again under the lock: a vote cast since the page was shown refuses it here. One who judges the
+    // round while it is open now (started since the page) is told that, first, never whether a vote was cast
+    if (ratingChanged && ownVotesOnly)
+      refuse(controllers.RoundController.RatesLockedKey, controllers.RoundEditState.RatesLockedOwnVotesKey)
     if (ratingChanged) ratingChangeRefusal(fresh).foreach(e => refuse(controllers.RoundController.RatesLockedKey, e.key +: e.args: _*))
     val storedCriteria = RoundCriterion.idsOf(roundId)
     // changed to yes/no or comments only: cleared; else as posted

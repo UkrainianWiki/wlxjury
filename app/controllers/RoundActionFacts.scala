@@ -18,9 +18,15 @@ import services.jobs.JobJdbc
   */
 object RoundActionFacts {
 
+  /** `sessionUser` judges `round` while it is open (`RoundFacts.ownVotesOnly`): may see its organizer info, and does not
+    * see the other jurors' votes (the conflict-of-interest rule, read where the jurors per file read it). Plain reads,
+    * each on its own connection; the Rating section's save reads it again under the round's lock.
+    */
+  def ownVotesOnly(sessionUser: User, round: Round): Boolean =
+    Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !RoundQuorumController.mayPreview(sessionUser, round)
+
   def read(sessionUser: User, round: Round)(implicit session: DBSession = AutoSession): RoundFacts = {
     val id           = round.getId
-    val user         = Secured.inContest(sessionUser, round.contestId)
     val distribution = JobJdbc.latestBySubjects(RoundDistributionHandler.Kind, RoundDistributionHandler.SubjectType, Seq(id)).get(id)
     RoundFacts(
       contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
@@ -34,9 +40,7 @@ object RoundActionFacts {
       hasVotes = RoundImageJdbc.hasVotes(id),
       reassignable = RoundReassign.reassignableJurors(round).nonEmpty,
       abandonable = RoundStartBlock.latestJobs(Seq(id)).get(id).exists(RoundJobGate.abandonOffered),
-      // may see its organizer info, and does not see the other jurors' votes: judges it while it is open (the
-      // conflict-of-interest rule, read where the jurors per file read it)
-      ownVotesOnly = user.canViewOrgInfo(round) && !RoundQuorumController.mayPreview(sessionUser, round),
+      ownVotesOnly = ownVotesOnly(sessionUser, round),
       failedListCreation = RoundService.failedListCreation(round),
       inReview = round.inReview,
       // the rating's rule reads these two with the facts above (RoundService.ratingChangeRefusal, by the same functions)

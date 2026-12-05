@@ -38,6 +38,12 @@
         @if(v.jurorsEditable && v.contestJurors.nonEmpty) { @snippets.multiSelectScripts() }
         <script src="@routes.Assets.versioned("javascripts/round-form.js")"></script>
     }
+    @* a round given out: the Rating section's form follows its vote type as the round form's does (the highest rate,
+       the criteria and the worst mark for Rating only; the criteria selects start small); the script's other parts find
+       none of their elements on this page *@
+    @if(!v.ready && page.exists(_.ratingSave)) {
+        <script src="@routes.Assets.versioned("javascripts/round-form.js")"></script>
+    }
 }
 @mainAdmin("round.tab.jurors", user, user.getId, contestId = Some(v.round.contestId), head = scripts) {
     <div class="row">
