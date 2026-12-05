@@ -3,8 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** a draft for the maintainer (2026-12-05). Nothing is built. "Questions for the maintainer" below has
-seven questions, each with a recommendation; the tasks are written for the recommendations.
+**Status:** decided (the maintainer, 2026-12-05: "Go with your recommendations", on all seven questions below);
+being built, part 1 first. The tasks are written for the recommendations.
 
 **Goal:** Every page of a round carries one header (the round's name and state, Start and Stop) and one menu of
 four tabs, "File rules", "Matching files", "Jurors and voting" and "Statistics", in place of the links these pages
@@ -27,6 +27,9 @@ viewers); `flow/src/main/scala/flow/Model.scala` (`RoundMenu`, `MenuItem`, `Flow
 puts a model's menu on its pages as the links `menu-<page>` and the header's buttons, in the view `round/menu`).
 
 ## Questions for the maintainer
+
+**Decided, 2026-12-05:** the maintainer took the recommendation of each of the seven. The proposed words of
+question 6 still go through translation review with the PR that introduces them.
 
 Each has a recommendation, and the tasks below assume it. An answer that differs changes the task named.
 
