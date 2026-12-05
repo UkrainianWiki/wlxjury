@@ -122,3 +122,25 @@ describes how.
 
 Some rounds take no votes: you only comment on their files (see [Comments on a
 file](juror-large-view.md#j-comments)).
+
+<a id="j-rating-changed"></a>
+### When a round's rating changes
+
+The contest's admins can change a round's rating, for example from yes/no to stars or to another
+highest rate, until the first vote is cast in it, also after it has opened to you. Until you vote
+in the round, its gallery then says so at the top, with the date (in UTC), for example "This
+round's rating changed on 2026-12-05: it is now 1-5 rating, it was Yes/No."
+
+<img src="images/juror-gallery-rating-changed.png" alt="The notice at the top of a juror's gallery: This round's rating changed on a date: it is now 1-5 rating, it was Yes/No." width="1256">
+
+The notice goes once you have voted in the round. The large view doesn't show it.
+
+A page you opened before the change still shows the old rating, and a vote from it isn't saved:
+
+- in the gallery, a message says "This round's rating has changed since the page was opened, so
+  your vote wasn't saved. Reload the page and vote again.";
+- in the large view, the same file is shown again with the new rating's buttons or stars, and a
+  note says "Your vote wasn't saved: this round's rating has changed and is now …. The page shows it
+  now: vote again." (for example "1-5 rating").
+
+Reload the page if needed, and vote again.

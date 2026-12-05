@@ -46,6 +46,7 @@ On [Finding your rounds](juror-rounds.md):
 - <a id="rated-rounds-stars"></a>[Rated rounds (stars)](juror-rounds.md#j-rated)
 - <a id="rounds-rated-by-criteria"></a>[Rounds rated by criteria](juror-rounds.md#j-criteria)
 - <a id="comments-only-rounds"></a>[Comments-only rounds](juror-rounds.md#j-comments-only)
+- <a id="j-rating-changed"></a>[When a round's rating changes](juror-rounds.md#j-rating-changed)
 
 ## The gallery
 

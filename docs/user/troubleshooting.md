@@ -52,5 +52,10 @@ reference to your contest admin.
 **This file is no longer assigned to you. Reload the page.** means the contest admins changed
 the round's files. Reload the page to see your current list.
 
+**This round's rating has changed since the page was opened, so your vote wasn't saved. Reload the
+page and vote again.** means the contest admins changed the round's rating, for example from yes/no
+to stars. Reload the page and vote with its new buttons or stars (see [When a round's rating
+changes](juror-rounds.md#j-rating-changed)).
+
 **Too many sign-ins at once.** means many people are signing in at the same moment. Wait a few
 seconds and try again.

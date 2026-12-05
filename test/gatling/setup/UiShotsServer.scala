@@ -645,6 +645,10 @@ object UiShotsServer {
     *  - F4: the yes/no round's files as its filters' fill adds them ('fill'), not as the fixture's votes left them
     *    ('manual', which a change of the round's files keeps as exceptions), so that the spec's preview of a change
     *    (F4, F5: made by the spec, not applied) takes some of them out.
+    *  - F9: a round given out and open whose rating changed before its first vote ("Rating changed", part 3 of
+    *    docs/plans/2026-12-04-jurors-and-voting.md): the juror among its jurors with six files and no cast vote, a
+    *    yes/no round made a 1-5 rating by the Rating section's save (`RoundService.saveRating`, which logs the change),
+    *    for that section on Jurors and voting (its fields open, its Save) and the juror's notice on its gallery.
     * F1 and F8 above.
     */
   private def docsStates(f: GatlingTestFixture.type, jurorId: Long)(implicit session: DBSession): Option[String] =
@@ -728,6 +732,20 @@ object UiShotsServer {
         r
       }
 
+      // F9: a round given out and open, its rating changed from yes/no to a 1-5 rating before any vote, the juror
+      // among its jurors with no cast vote (the distribution's rows of rate 0 are no votes)
+      val ratingChanged = named("Rating changed").getOrElse {
+        val r = Round.create(Round(None, nextNumber, Some("Rating changed"), contestId, active = true))
+        r.addUsers(Seq(RoundUser(r.getId, jurorId, User.JURY_ROLE, active = true)))
+        sql"SELECT page_id FROM images ORDER BY page_id LIMIT 6 OFFSET 70".map(_.long(1)).list()
+          .foreach(p => VoteJdbc.create(p, 0, jurorId, r.getId))
+        services.RoundService.saveRating(r.getId, Some(organizerId),
+            services.RoundService.RatingChange(rates = Some(Round.rateRounds(2)))) match {
+          case services.RoundService.RatingSaved.Saved(true) => r
+          case other => sys.error(s"the docs round ${r.getId}'s rating was not changed: $other")
+        }
+      }
+
       // F7: comments by two jurors on two of the juror's yes/no files past the gallery's first page
       val commentFiles = sql"""SELECT page_id FROM vote WHERE jury_id = $jurorId AND round_id = ${f.roundBinaryId}
                                ORDER BY page_id LIMIT 2 OFFSET ${DocsPhotos.ShownPerList + 10}"""
@@ -742,7 +760,8 @@ object UiShotsServer {
         } org.intracer.wmua.CommentJdbc.create(author, name, f.roundBinaryId, Some(contestId), page, body)
 
       s"""{"setUpRoundId": ${setUp.getId}, "listRoundId": ${listRound.getId}, "listSourceId": $sourceId, """ +
-        s""""pausedRoundId": ${paused.getId}, "commentPageIds": [${commentFiles.mkString(", ")}]}"""
+        s""""pausedRoundId": ${paused.getId}, "ratingRoundId": ${ratingChanged.getId}, """ +
+        s""""commentPageIds": [${commentFiles.mkString(", ")}]}"""
     }
 
   /** The titles of the files the guides' shots (docs-screenshots.spec.js) show near the top of a

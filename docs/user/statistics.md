@@ -202,9 +202,10 @@ entries, and each shows the latest 20.
   defaults (the rating type always);
 - **Round 3 changed by** a name: a save of the round form, a start or stop on the rounds list
   (also one pressed while the tool was updating the round's files, applied once that was done),
-  the jurors per file and the rating settings on the round's jurors form, or a setup cancelled
-  with **Cancel** and started again with **Find the matching files again** (the entry shows the
-  state);
+  the jurors per file and the rating settings on the round's jurors form, a **Save** of the
+  directions, coordinator note and deadline or of the **Rating** section on its [Jurors and
+  voting](round-jurors.md#a-jurors-and-voting) page, or a setup cancelled with **Cancel** and
+  started again with **Find the matching files again** (the entry shows the state);
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);
 - **Round 3: source and filters changed by** a name: a change applied with [Edit source and
