@@ -145,7 +145,7 @@
                         } else { @v.roundJurors.map(_.fullname).mkString(", ") }</p>
                     }
                     @for(signature <- v.form("ratingSignature").value) { <input type="hidden" name="ratingSignature" value="@signature" /> }
-                    @* the jurors form's own rule (RoundEditState.rates's comment), its reason the round form's (ratesReason) *@
+                    @* the rating's rule and its reason (RoundService.ratingChangeRefusal), as the round form and Round info read them *@
                     @views.html.round.edit.ratingChoice(v.form, v.ratesLock, v.ratePrefill, typeLock = Some(v.voteTypeLock))
                     @bs.select(v.form("averageRule"),
                         org.intracer.wmua.AverageRule.all.map(r => (r.param, Messages(r.messageKey))),

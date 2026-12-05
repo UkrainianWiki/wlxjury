@@ -308,6 +308,22 @@ object VoteJdbc extends CRUDMapper[Vote] {
       (cast ++ aside ++ marked).toSet
     }
 
+  /** Whether the round has a cast vote (the maintainer's decision of 2026-12-01, docs/plans/2026-12-01-rating-lock-new-rounds.md):
+    * a rate other than 0, in `vote` or aside in `vote_aside`, or, `criteria` (a round with criteria), a criterion's mark
+    * (a criteria rate above 0) on a vote whose own rate is 0 (partly rated). The rows of rate 0 a distribution adds are
+    * tasks, no votes ([[RoundImageJdbc.hasVotes]] counts them). A round without criteria has no marks: its criteria
+    * can't change once one is cast (`RoundCriterion.update`). Plain reads, each `LIMIT 1`: by the round's rates in its
+    * index, and for the marks the round's rate-0 rows probing `criteria_rate` by their vote. Read under the round's lock
+    * (`FOR UPDATE`) it sees every vote committed: the gallery's and the large view's votes hold the round shared while
+    * they write (`Round.voteGate`).
+    */
+  def castIn(roundId: Long, criteria: Boolean)(implicit session: DBSession): Boolean =
+    Seq(sqls"vote", sqls"vote_aside").exists { table =>
+      sql"SELECT 1 FROM $table WHERE round_id = $roundId AND rate <> 0 LIMIT 1".map(_.int(1)).single().isDefined ||
+        criteria && sql"""SELECT 1 FROM $table v STRAIGHT_JOIN criteria_rate cr ON cr.vote_id = v.id
+                          WHERE v.round_id = $roundId AND v.rate = 0 AND cr.rate > 0 LIMIT 1""".map(_.int(1)).single().isDefined
+    }
+
   /** How many cast votes (`rate <> 0`, in `vote`) the round's files `pageIds` have together: a source preview's
     * "votes on the voted removals" (R4's effect on the round's results). A count over all jurors, never per juror.
     */

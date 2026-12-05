@@ -313,34 +313,40 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
       }
     }
 
-    "say why the rating is locked, and refuse a change with that reason: a later round, files given out (2026-12-01)" in {
+    "say why the rating is locked, and refuse a change with that reason: a later round, a cast vote, not rows of rate 0 (2026-12-04)" in {
       testDbAppWith() { app =>
         def page(r: Round) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
         def refused(r: Round, juror: User) = post(app, "admin@example.com", distribute(r.getId), "jurorsShown" -> "true",
           "jurors[0]" -> juror.getId.toString, "voteType" -> "rated", "maxRate" -> "7")
         val taken = "The vote type and the highest rate can’t change: round 2 takes this round’s files."
-        val given = "The vote type and the highest rate can’t change: some of the round’s files were already given to " +
-          "jurors by a distribution that didn’t finish."
-        // row 2: a later round takes its files
+        val voted = "The vote type and the highest rate can’t change once a vote is cast in the round. To use another " +
+          "rating, set up a new round."
+        // a later round takes its files
         val (round, jurors) = setUp()
         roundDao.create(Round(None, 2, Some("Later"), contestId, previous = Some(round.getId.toString)))
         val takenPage = page(round)
         val takenRefusal = refused(round, jurors.head)
         val takenFlash = flash(takenRefusal).get("error")
         val takenRates = Round.findById(round.getId).get.rates
-        // row 4: in review with a vote row (a distribution that didn't finish)
+        // in review with a vote row of rate 0 (a distribution that didn't finish): no vote, the rating free, its
+        // criteria with it
         SharedTestDb.truncateAll()
-        val (other, otherJurors) = setUp()
-        // its juror given a file (the page then has no juror picker: the form posts the rating alone)
-        other.addUsers(Seq(RoundUser(other.getId, otherJurors.head.getId, "jury", active = true)))
-        VoteJdbc.create(1L, 0, otherJurors.head.getId, other.getId)
-        val givenPage = page(other)
-        val givenFlash = flash(post(app, "admin@example.com", distribute(other.getId), "voteType" -> "rated",
+        val (given, givenJurors) = setUp()
+        given.addUsers(Seq(RoundUser(given.getId, givenJurors.head.getId, "jury", active = true)))
+        VoteJdbc.create(1L, 0, givenJurors.head.getId, given.getId)
+        val givenPage = page(given)
+        // and with a cast vote: refused with that reason (the page then has no juror picker: the form posts the rating
+        // alone)
+        VoteJdbc.rate(1L, givenJurors.head.getId, given.getId, 1)
+        val votedPage = page(given)
+        val votedFlash = flash(post(app, "admin@example.com", distribute(given.getId), "voteType" -> "rated",
           "maxRate" -> "7")).get("error")
         (takenPage.select("#voteType_help").text === taken) and (takenFlash must beSome(s"$taken Nothing was saved.")) and
           (takenRates === round.rates) and
-          (givenPage.select("#voteType_help").text === given) and (givenFlash must beSome(s"$given Nothing was saved.")) and
-          (Round.findById(other.getId).get.rates === other.rates)
+          (givenPage.select("#round-jurors-form select#voteType[disabled], #round-jurors-form input#maxRate[readonly]").size === 0) and
+          (givenPage.select("#round-jurors-form #round-criteria").size === 1) and
+          (votedPage.select("#voteType_help").text === voted) and (votedFlash must beSome(s"$voted Nothing was saved.")) and
+          (Round.findById(given.getId).get.rates === given.rates)
       }(Map("jobs.mode" -> "inline"))
     }
 

@@ -761,15 +761,16 @@ class RoundController @Inject() (
             def unreadableLines: Result =
               reRender(round, "files.list.unreadable", unreadable.size, unreadable.take(5).mkString(" · "))
 
-            // #184: the rating type posted, for a round being set up (a re-apply's round: in review, no
-            // vote, no job; and no later round taking its files): `r` with it, a worst mark dropped if
-            // it isn't a rated one; else `r` with the stored one (its select read only: as before, a
-            // posted other one is ignored)
+            // #184: the rating type posted, for a round not given out that the rule lets change (in review or a list
+            // round whose creation's fill failed; no cast vote, no later round taking its files, no job:
+            // RoundEditState.ratesEditable): `r` with it, a worst mark dropped if it isn't a rated one; else `r` with
+            // the stored one (its select read only: as before, a posted other one is ignored). A round given out
+            // changes its rating on Jurors and voting, never by this form's save
             // With criteria turned off, a rated round with criteria keeps Rating (RoundEditState.voteTypeHeld): another
             // vote type posted is ignored, a highest rate taken
             def withRating(stored: Round, r: Round): Round =
               if (round.rates == stored.rates ||
-                  !RoundEditState.ratesEditable(stored, Round.findByContest(contestId)) ||
+                  !RoundEditState.ratesEditable(stored) ||
                   (RoundEditState.voteTypeHeld(stored, criteriaSwitch.enabled) && !round.isRated))
                 r.copy(rates = stored.rates)
               else r.copy(rates = round.rates, worstMark = r.worstMark && round.isRated)
@@ -784,23 +785,22 @@ class RoundController @Inject() (
               if (edited.rates != stored.rates && !edited.isRated) Some(Nil)
               else Option.when(editForm.criteriaShown)(round.criterionIds)
 
-            // the rating of `edited` written, if changed (#184), under the round's lock (held by the
-            // caller, `s`): refused if a later round takes its files, read in the same transaction
+            // the rating of `edited` written, if changed (#184), under the round's lock (held by the caller, `s`),
+            // by the rule the form and the check before the transaction read, read again here
+            // (RoundService.ratingChangeRefusal): refused with its reason (round.rates.locked: "{0} Nothing was
+            // saved."); a round given out by now, which the rule would let change, with the reason that its rating
+            // changes on Jurors and voting (this save never changes a given-out round's rating)
             def writeRating(stored: Round, edited: Round)(implicit s: scalikejdbc.DBSession): Unit =
               if (edited.rates != stored.rates) {
-                val rounds = Round.findByContestIn(contestId)
-                if (RoundController.takenFrom(stored.getId, rounds)) ratesRefused(stored, rounds)
+                val fresh = Round.findById(stored.getId).getOrElse(stored)
+                RoundService.ratingChangeRefusal(fresh).map(e => e.key -> e.args)
+                  .orElse(Option.when(RoundEditState.givenOut(fresh))(RoundEditState.RatesElsewhereKey -> Nil))
+                  .foreach { case (key, args) =>
+                    throw RoundController.CriteriaRefused(RoundController.RatesLockedKey,
+                      Seq(messagesApi.preferred(request)(key, args: _*)))
+                  }
                 Round.updateRates(stored.getId, edited.rates)
               }
-
-            // the rating's refusal (round.rates.locked: "{0} Nothing was saved."), its reason the first that holds
-            // now, read under the round's lock (RoundEditState.ratesReason, the maintainer's decision of 2026-12-01)
-            def ratesRefused(stored: Round, rounds: Seq[Round])(implicit s: scalikejdbc.DBSession): Nothing = {
-              val fresh = Round.findById(stored.getId).getOrElse(stored)
-              val (key, args) = RoundEditState.ratesLockReason(fresh, rounds)
-              throw RoundController.CriteriaRefused(RoundController.RatesLockedKey,
-                Seq(messagesApi.preferred(request)(key, args: _*)))
-            }
 
             // "Re-apply filters" (P3-5): a round held in review, with no vote and no job, gets the
             // posted filters and a re-apply fill; to its review page, which shows the result. The form's
@@ -839,8 +839,7 @@ class RoundController @Inject() (
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids)(s).left.foreach(r =>
                         throw RoundController.CriteriaRefused(r.messageKey)))
-                    // #184: its rating type, checked again under the lock (the re-apply's checks: in
-                    // review, no vote, no job)
+                    // #184: its rating type, checked again under the lock by the rule (writeRating)
                     writeRating(stored, edited)(s)
                     // its score rule, read by a round taking its files (decision Q2): refused while a change to that
                     // round is half applied. A plain read: those rounds aren't locked here (the re-apply's lock order
@@ -927,13 +926,8 @@ class RoundController @Inject() (
                     criteriaToWrite(stored, edited).foreach(ids =>
                       RoundCriterion.updateIn(roundId, ids).left.foreach(r =>
                         throw RoundController.CriteriaRefused(r.messageKey)))
-                    // #184: its rating type, only while it is being set up, checked under the lock by the rule the
-                    // form and the check before this transaction read (RoundService.reapplyable, RoundEditState.rates:
-                    // also a list round whose creation's fill failed); a later round taking its files: writeRating
-                    if (edited.rates != stored.rates) {
-                      val fresh = Round.findById(roundId).getOrElse(stored)
-                      if (!RoundService.reapplyable(fresh)) ratesRefused(fresh, Round.findByContestIn(contestId))
-                    }
+                    // #184: its rating type, only for a round not given out, checked under the lock by the rule the
+                    // form and the check before this transaction read (writeRating)
                     writeRating(stored, edited)
                     Round.updateRound(roundId, edited)
                     // the track label (round lineage decision 4), by its own setter; a client without

@@ -454,12 +454,11 @@ object RoundReviewController {
     val contestJurors = if (ready) User.loadJurors(round.contestId).filter(_.deletedAt.isEmpty) else Nil
     val chosen = if (roundJurors.nonEmpty) roundJurors.flatMap(_.id) else contestJurors.flatMap(_.id)
     val contestRounds = Round.findByContest(round.contestId)
-    val ratesEditable = ready && !RoundImageJdbc.hasVotes(round.getId) && !RoundController.takenFrom(round.getId, contestRounds)
-    // locked: why, as the round form and Round info say it (RoundEditState.ratesReason), its facts read only then
-    val ratesLock = if (!ready || ratesEditable) SettingLock.Editable
-      else RoundEditState.ratesLockReason(round, contestRounds)(scalikejdbc.AutoSession) match {
-        case (key, args) => SettingLock.Locked(key, args)
-      }
+    // the rating's rule (RoundService.ratingChangeRefusal: no cast vote, no later round taking its files), read only
+    // while the form is shown; locked: its reason, as the round form and Round info say it
+    val ratingRefusal = if (ready) RoundService.ratingChangeRefusal(round)(scalikejdbc.AutoSession) else None
+    val ratesEditable = ready && ratingRefusal.isEmpty
+    val ratesLock = ratingRefusal.fold[SettingLock](SettingLock.Editable)(e => SettingLock.Locked(e.key, e.args))
     // the images that passed the filters, and per place: only once the fill ended
     val places = if (!ready) None else placeCounts(contest, round, RoundImageJdbc.Status.In, None).map {
       case (scheme, counts) => (scheme, scheme.places(counts.map { case (p, n) => p -> Some(n) }))
@@ -762,7 +761,7 @@ final case class JurorsFormView(
     contestJurors: Seq[User],
     jurorsEditable: Boolean,
     ratesEditable: Boolean,
-    /** The rating's lock, with its reason when locked (RoundEditState.ratesReason). */
+    /** The rating's lock, with its reason when locked (RoundService.ratingChangeRefusal). */
     ratesLock: SettingLock = SettingLock.Editable,
     /** The vote type's own lock ([[RoundEditState.voteType]]): the rating's, or Rating held for a round with criteria
       * while criteria are turned off. */

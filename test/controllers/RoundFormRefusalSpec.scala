@@ -866,8 +866,10 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
         (RoundEditState.refusalText(RoundController.RatesLockedKey, Seq(RoundEditState.RatesLockedTakenKey, "2")) ===
           "The vote type and the highest rate can’t change: round 2 takes this round’s files. Nothing was saved.") and
-          (RoundEditState.refusalText(RoundController.RatesLockedKey, Seq(RoundEditState.RatesLockedDistributedKey)) ===
-            "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round. Nothing was saved.") and
+          (RoundEditState.refusalText(RoundController.RatesLockedKey, Seq(RoundEditState.RatesLockedVotedKey)) ===
+            "The vote type and the highest rate can’t change once a vote is cast in the round. To use another rating, set up a new round. Nothing was saved.") and
+          (RoundEditState.refusalText(RoundController.RatesLockedKey, Seq(RoundEditState.RatesElsewhereKey)) ===
+            "The vote type and the highest rate change on Jurors and voting, until the first vote is cast. Nothing was saved.") and
           // another refusal: its own arguments
           (RoundEditState.refusalText("round.distribute.running", Seq("4")) === messages("round.distribute.running", "4"))
       }

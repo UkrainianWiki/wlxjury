@@ -205,7 +205,7 @@ class RoundJurorsPageSpec extends PlaySpecification with PlayTestDb with RoundPh
         val rating = page(app, c.admin, round).getElementById("round-jurors-rating")
         (rating.select("form, select, input").size === 0) and
           (rating.select("[data-field=rates]").size must be_>=(1)) and
-          (rating.select("#round-jurors-rates-note").text must contain("can’t change once the round is distributed"))
+          (rating.select("#round-jurors-rates-note").text must contain("change on Jurors and voting, until the first vote is cast"))
       }
     }
 

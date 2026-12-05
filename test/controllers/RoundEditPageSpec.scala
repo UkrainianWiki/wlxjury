@@ -561,7 +561,8 @@ class RoundEditPageSpec extends PlaySpecification with PlayTestDb with RoundPhas
         doc.select("select[multiple]:not([data-wlx-locked])").asScala.map(_.id).toSeq === Seq("jurors")
 
         (doc.getElementById("voteType").hasClass("wlx-locked") must beTrue) and
-          (doc.select("#voteType_help").text === "The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.") and
+          // given out with no vote cast: read only here, changed on Jurors and voting (part 3 of the jurors and voting plan)
+          (doc.select("#voteType_help").text === "The vote type and the highest rate change on Jurors and voting, until the first vote is cast.") and
           (doc.getElementById("maxRate").hasClass("wlx-locked") must beTrue) and
           (doc.getElementById("maxRate").hasAttr("readonly") must beTrue) and
           (doc.getElementById("distribution").hasClass("wlx-locked") must beTrue) and

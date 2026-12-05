@@ -2178,11 +2178,14 @@ round.review.match.many = {0} fichiers correspondent (le concours en a {1})
 round.review.match.other = {0} fichiers correspondent (le concours en a {1})
 round.jurors.setup.heading = Tour {0} – étape 3 sur 3 : {1}
 round.rates.locked = {0} Rien n’a été enregistré.
-round.rates.locked.distributed = Le type de vote et la note la plus haute ne peuvent plus changer une fois le tour distribué à ses jurés, même avant tout vote. Pour une autre notation, créez un nouveau tour.
+round.rates.locked.voted = Le type de vote et la note la plus haute ne peuvent plus changer une fois qu’un vote a été émis dans le tour. Pour une autre notation, créez un nouveau tour.
 round.rates.locked.taken = Le type de vote et la note la plus haute ne peuvent pas changer : le tour {0} prend les fichiers de ce tour.
-round.rates.locked.job = Le type de vote et la note la plus haute ne peuvent pas changer pendant qu’une tâche de ce tour est en cours (recherche de ses fichiers ou distribution aux jurés). Rechargez la page quand elle est terminée.
-round.rates.locked.given = Le type de vote et la note la plus haute ne peuvent pas changer : certains fichiers du tour ont déjà été donnés aux jurés par une distribution qui ne s’est pas terminée.
+round.rates.locked.job = Le type de vote et la note la plus haute ne peuvent pas changer pendant qu’une tâche de ce tour est en cours (recherche de ses fichiers, distribution aux jurés, ou modification de ses fichiers ou de ses jurés). Rechargez la page quand elle est terminée.
+round.rates.locked.half.applied = Le type de vote et la note la plus haute ne peuvent pas changer tant qu’une modification des fichiers de ce tour ou de son nombre de jurés par fichier est à moitié appliquée. Réessayez-la d’abord (sa tâche sur la page des tours).
+round.rates.locked.frozen = Le type de vote et la note la plus haute ne peuvent pas changer tant que le tour est gelé : une tâche d’un autre tour le lit, ou une tâche l’a laissé gelé (root peut le libérer sur la page des tours).
 round.rates.locked.setup = Le type de vote et la note la plus haute ne peuvent pas changer tant que les fichiers du tour ne sont pas trouvés. Pour une autre notation, créez un nouveau tour.
+round.rates.locked.own.votes = Vous êtes juré de ce tour pendant qu’il est ouvert et n’y voyez que vos propres votes : un autre administrateur, ou root, en modifie le type de vote et la note la plus haute.
+round.rates.elsewhere = Le type de vote et la note la plus haute se modifient sur la page « Jurés et vote », jusqu’au premier vote.
 # a round form refused to wait for another round’s job (UI-path plan Q7)
 round.wait.distributing = Le tour {0} est en cours de distribution :
 round.wait.rebalancing = Des fichiers de jurés sont en cours de déplacement dans le tour {0} :

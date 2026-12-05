@@ -38,7 +38,10 @@ object RoundActionFacts {
       // conflict-of-interest rule, read where the jurors per file read it)
       ownVotesOnly = user.canViewOrgInfo(round) && !RoundQuorumController.mayPreview(sessionUser, round),
       failedListCreation = RoundService.failedListCreation(round),
-      inReview = round.inReview
+      inReview = round.inReview,
+      // the rating's rule reads these two with the facts above (RoundService.ratingChangeRefusal, by the same functions)
+      votesCast = RoundService.votesCast(round),
+      takenByLaterRound = RoundService.takenByLaterRound(round)
     )
   }
 }

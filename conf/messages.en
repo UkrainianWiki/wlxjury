@@ -2194,11 +2194,14 @@ round.review.match.many = {0} files match (the contest has {1})
 round.review.match.other = {0} files match (the contest has {1})
 round.jurors.setup.heading = Round {0} – step 3 of 3: {1}
 round.rates.locked = {0} Nothing was saved.
-round.rates.locked.distributed = The vote type and the highest rate can’t change once the round is distributed to its jurors, even before anyone votes. To use another rating, set up a new round.
+round.rates.locked.voted = The vote type and the highest rate can’t change once a vote is cast in the round. To use another rating, set up a new round.
 round.rates.locked.taken = The vote type and the highest rate can’t change: round {0} takes this round’s files.
-round.rates.locked.job = The vote type and the highest rate can’t change while a job of this round is running (finding its files or giving them to jurors). Reload the page when it ends.
-round.rates.locked.given = The vote type and the highest rate can’t change: some of the round’s files were already given to jurors by a distribution that didn’t finish.
+round.rates.locked.job = The vote type and the highest rate can’t change while a job of this round is running (finding its files, giving them to jurors, or changing its files or jurors). Reload the page when it ends.
+round.rates.locked.half.applied = The vote type and the highest rate can’t change while a change of this round’s files or of its jurors per file is half applied. Retry it first (its job on the Rounds page).
+round.rates.locked.frozen = The vote type and the highest rate can’t change while the round is frozen: a job of another round reads it, or a job left it frozen (root can release it on the Rounds page).
 round.rates.locked.setup = The vote type and the highest rate can’t change until the round’s files are found. To use another rating, set up a new round.
+round.rates.locked.own.votes = You are a juror of this round while it is open, so you see only your own votes in it: another admin, or root, changes its vote type and highest rate.
+round.rates.elsewhere = The vote type and the highest rate change on Jurors and voting, until the first vote is cast.
 # a round form refused to wait for another round’s job (UI-path plan Q7)
 round.wait.distributing = Round {0} is being distributed:
 round.wait.rebalancing = Jurors’ files are being moved in round {0}:
