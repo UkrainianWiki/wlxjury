@@ -5,9 +5,10 @@
    round's menu: a nav of links, not an ARIA tab list. Each button as flow.RoundActions says it (round/jurors/action:
    the form where offered, the reason in its place where refused, nothing where hidden); each form posts this page as
    its origin and the Rounds page's filter (controllers.RoundOrigin.fields), so that it lands back here. The current
-   tab is marked aria-current="page", or "step" for a numbered step while the round is set up, as the step bar marked
-   it (round/setupSteps, whose classes the menu reuses); a tab that is not a link yet is text with its reason, shown on
-   hover and read by a screen reader. Anything long in the header wraps (main.css, #round-header). Before the round
+   tab is text, not a link to the page's own address (following one would drop the page's `from`, the way its Back or
+   Cancel goes, with no question asked), marked aria-current="page", or "step" for a numbered step while the round is
+   set up, as the step bar marked it (round/setupSteps, whose classes the menu reuses); a tab that is not a link yet is
+   text with its reason, shown on hover and read by a screen reader. Anything long in the header wraps (main.css, #round-header). Before the round
    is given out there is no Start: controllers.RoundHeader.StartStopPhases. #round-header-start-stop is the button's
    place: the wrapper of Start's or Stop's form where it is offered, its reason where it is refused. A section named by
    its h1, not a header element: outside sectioning content that would be the page's banner landmark. *@
@@ -64,7 +65,7 @@
                 @defining(if (tab.step.isDefined) "step" else "page") { currentAs =>
                 <li class="wlx-setup-step wlx-round-header-menu-item@if(tab.current) { wlx-setup-current}@if(tab.done) { wlx-setup-done}" data-tab="@tab.tab.id"@for(n <- tab.step) { data-step="@n"}>
                     @for(n <- tab.step) {<span class="wlx-setup-num" aria-hidden="true">@if(tab.done && !tab.current) {<i class="bi bi-check-lg"></i>} else {@n}</span>}
-                    @tab.url match {
+                    @tab.url.filterNot(_ => tab.current) match {
                         case Some(url) => {<a href="@url" id="round-header-tab-@tab.tab.id" class="wlx-setup-link wlx-round-header-menu-link"@if(tab.current) { aria-current="@currentAs"}>@Messages(tab.labelKey)</a>}
                         case None => {<span id="round-header-tab-@tab.tab.id" class="wlx-round-header-menu-text"@if(tab.current) { aria-current="@currentAs"}@for(why <- tab.notYetKey) { title="@Messages(why)"}>@Messages(tab.labelKey)</span>@for(why <- tab.notYetKey) {<span class="visually-hidden wlx-round-header-menu-why">(@Messages(why))</span>}}
                     }

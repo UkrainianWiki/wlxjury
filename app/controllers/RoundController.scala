@@ -189,7 +189,10 @@ class RoundController @Inject() (
     // which settings can change now, and why not: the one computation the Round info page reads too (RoundEditState)
     val edit = stored.fold(RoundEditState(isNew = round.id.isEmpty, criteriaOff = !criteriaSwitch.enabled))(s =>
       RoundEditState.load(user, s, rounds, storedCriteria, criteriaEnabled = criteriaSwitch.enabled))
-    val job = round.id.flatMap(roundsService.distributionJob)
+    // the stored round's phase, read once: the header's, and its latest distribution job the form's (the same read as
+    // RoundService.distributionJob); a round whose stored row is gone, its job read alone
+    val reading = stored.map(RoundPhases.reading(_))
+    val job = reading.fold(round.id.flatMap(roundsService.distributionJob))(_.latestDistribution)
     val contest = ContestJuryJdbc.findById(contestId)
     // New forms keep their token in the URL. A refused edit also needs a GET URL for reload. Both keep the page that
     // opened the form and the Rounds page's filter (RoundOrigin)
@@ -226,8 +229,7 @@ class RoundController @Inject() (
         // the round's header and menu (round/menu, design D step 3), File rules current: read for the user the action's
         // builder passes (a series grant's derived role: RoundHeader.load), with the Rounds page's filter the form keeps;
         // a new round's, its three steps
-        header = stored.fold(Option(RoundHeader.forNewRound(back.filter)))(s =>
-          RoundHeader.load(s, user, flow.MenuTab.Rules, back.filter)),
+        header = RoundController.formHeader(round, stored, user, back.filter, reading),
         resolveUrl = resolveUrl,
         // refused to wait for another round's job (Q7): that job's live progress at the top
         waitFor = RoundFormWait.of(form, contestId, waitKey),
@@ -1528,6 +1530,24 @@ object RoundController {
     * info, the review page and Jurors and voting.
     */
   val WarningFlash = "warning"
+
+  /** The round form's header, picked by the round's id, never by whether its stored row was found: a new round (no
+    * id), its three steps ([[RoundHeader.forNewRound]]); an existing one, its header as stored ([[RoundHeader.load]],
+    * with the phase's reading the form made, `reading`), File rules current. None where the stored row is gone (a
+    * refused save shown again as the round is deleted) or the user gets no menu: the form's own h1 then, never a new
+    * round's header over an edit form.
+    */
+  def formHeader(round: Round, stored: Option[Round], user: User, filter: RoundsFilter,
+      reading: Option[RoundPhases.Reading]): Option[RoundHeader] =
+    round.id match {
+      case None => Some(RoundHeader.forNewRound(filter))
+      case Some(_) =>
+        for {
+          s      <- stored
+          header <- reading.fold(RoundHeader.load(s, user, flow.MenuTab.Rules, filter))(r =>
+                      RoundHeader.load(s, user, flow.MenuTab.Rules, filter, r)(scalikejdbc.AutoSession))
+        } yield header
+    }
 
   /** "Count new files" runs here, one at a time: a full read of the round's candidates. */
   private[controllers] lazy val countContext: ExecutionContext =

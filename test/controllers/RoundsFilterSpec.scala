@@ -614,13 +614,13 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         val edit = stat.selectFirst("a#round-header-tab-rules")
         edit must not(beNull)
         stat.select("#round-stat-edit").size === 0
-        // a tab carries the filter and no origin: the form's Cancel goes to the Rounds page (step 5 makes the form the tab)
-        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+        // its Cancel and Save back to the statistics (RoundOrigin, round flow plan D1), as the Edit round button's were
+        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
         edit.text === "File rules"
         page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst("a#round-header-tab-rules")
-          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&status=active&order=newest"
-        // and the form opens for them
-        status(get(app, f.admin, edit.attr("href"))) === OK
+          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat&status=active&order=newest"
+        // and the form opens for them, its Cancel back to the statistics
+        page(app, f.admin, edit.attr("href")).getElementById("round-form-cancel").attr("href") === s"/roundstat/${f.stars.getId}"
         // an organizer reads the statistics, File rules being Round info (the form refuses them)
         val org = page(app, f.organizer, s"/roundstat/${f.stars.getId}")
         org.select("#round-stat-edit").size === 0
@@ -630,7 +630,7 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
         // root: the tab too, and the form
         val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
         page(app, root, s"/roundstat/${f.stars.getId}").selectFirst("a#round-header-tab-rules").attr("href") ===
-          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
         status(get(app, root, edit.attr("href"))) === OK
         // a juror, another contest's admin and an admin of B whose membership in A is inactive (no
         // role) have no statistics page of it at all, nor its form

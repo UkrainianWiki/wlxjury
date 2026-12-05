@@ -330,8 +330,17 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
         val round = roundDao.findById(TestRoundServices.roundService().createNewRound(
           Round(None, 0, Some("Open"), contest.getId, active = true), jurors.take(2).flatMap(_.id)).getId).get
         val refused = save(app, "admin@example.com", edit(round, "trackLabel" -> "x" * 65, "trackShown" -> "true"): _*)
-        val options = doc(refused).select("select#jurors option").asScala.map(_.attr("value")).toSet
+        val page = doc(refused)
+        val options = page.select("select#jurors option").asScala.map(_.attr("value")).toSet
+        // the refused form keeps the round's header (design D, step 3): its one h1, File rules current (text), and its
+        // Stop, offered for the open round, landing back on the form
+        val stop = page.select("#round-header-start-stop form").asScala.toSeq
         (status(refused) === BAD_REQUEST) and (options === jurors.take(2).map(_.getId.toString).toSet) and
+          (page.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
+          (page.select("#round-header-menu [aria-current]").asScala.map(e => e.id -> e.tagName).toSeq ===
+            Seq("round-header-tab-rules" -> "span")) and
+          (stop.size === 1) and (stop.head.select("input[type=hidden][name=from][value=form]").size === 1) and
+          (stop.head.select("input[name=setActive][value=false]").size === 1) and
           // given out, its rating is not this form's (part 3 of the jurors and voting plan): a vote type that is no valid
           // one, or an older page's rates that is no rating, refuses nothing
           (status(save(app, "admin@example.com", edit(round, "voteType" -> "x"): _*)) === SEE_OTHER) and
@@ -523,7 +532,6 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
           (editPage.select(s"#round-header-menu a[href='$jurors']").size === 1) and
           // on the form, one link to the review page (its header's tab) and none of the page's own to the form itself
           // (round flow plan D2)
-          (editPage.select("#round-next-files, #round-next-settings, #round-review-link").size === 0) and
           (editPage.select(s"a[href='/admin/rounds/${round.getId}/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (review.select("#round-next-step").attr("data-state") === "ready") and
           (review.select("a#round-review-distribute-link").attr("href") === jurors) and

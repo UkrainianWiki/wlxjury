@@ -25,6 +25,18 @@ object RoundActionFacts {
   def ownVotesOnly(sessionUser: User, round: Round): Boolean =
     Secured.inContest(sessionUser, round.contestId).canViewOrgInfo(round) && !RoundQuorumController.mayPreview(sessionUser, round)
 
+  /** Only what the round's header's three buttons look at in `flow.RoundActions` where the header shows them (a round
+    * given out or held, [[RoundHeader.StartStopPhases]]): Start or Stop, its contest retired (`contestRetired`); root's
+    * abandon, the round's latest job one that may be abandoned (`abandonable`, read with the phase); root's release, no
+    * fact. Every other fact keeps its default: the header's answers are [[read]]'s for those three
+    * (`RoundHeaderSpec` holds them so), for one statement instead of about twenty.
+    */
+  def forHeader(round: Round, latestJob: Option[services.jobs.Job])(implicit session: DBSession): RoundFacts =
+    RoundFacts(
+      contestRetired = ContestJuryJdbc.findById(round.contestId).exists(_.retired),
+      abandonable = latestJob.exists(RoundJobGate.abandonOffered)
+    )
+
   def read(sessionUser: User, round: Round)(implicit session: DBSession = AutoSession): RoundFacts = {
     val byKind = RoundStartBlock.latestByKind(round.id.toSeq)
     read(sessionUser, round, RoundStartBlock.latestOf(byKind).get(round.getId),

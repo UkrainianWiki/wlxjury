@@ -405,7 +405,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           // opens from the Rounds page
           (form.select("#round-form-info").size === 0) and
           (form.select(s"a[href^='/admin/rounds/${f.running.getId}/info']").size === 0) and
-          (href(form, "#round-header-tab-rules").map(_.takeWhile(_ != '?')) must beSome("/admin/rounds/edit"))
+          // File rules is the form's own tab: current, as text
+          (form.select("#round-header-tab-rules[aria-current]").size === 1) and (form.select("a#round-header-tab-rules").size === 0)
       }
     }
 

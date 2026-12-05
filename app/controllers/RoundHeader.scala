@@ -58,8 +58,8 @@ object RoundHeader {
   /** A tab of the menu.
     *
     * @param labelKey  its name's message key
-    * @param url       where it leads; None: text, not a link (a `NotYet` tab, or a new round's steps)
-    * @param current   the page that shows the header is this tab's
+    * @param url       where it leads; None: not open (a `NotYet` tab, or a new round's steps)
+    * @param current   the page that shows the header is this tab's: shown as text, not as a link to itself
     * @param step      its number while the round is set up
     * @param done      a step behind the round's current one
     * @param notYetKey why it is not a link yet
@@ -110,11 +110,16 @@ object RoundHeader {
 
   /** A tab's address, with the Rounds page's filter, so that the next tab has it too. The review page takes the
     * filter without its Status choice: its `status` is the review page's own tab (`in`, `deleted`, ...), and a
-    * Rounds page's `status=active` there would be no tab of it (a 404).
+    * Rounds page's `status=active` there would be no tab of it (a 404). File rules of those who administer the round,
+    * the round form, also names the page `here` it is on (`from`), as the links it replaced did, so that the form's
+    * Save and Cancel come back there; on the form itself, none (a page is never its own way back). An organizer's,
+    * Round info, takes no origin: the filter, as the link it replaced.
     */
-  def url(tab: MenuTab, round: Round, administers: Boolean, filter: RoundsFilter): String = tab match {
+  def url(tab: MenuTab, round: Round, administers: Boolean, filter: RoundsFilter, here: MenuTab): String = tab match {
     case MenuTab.Files =>
       filter.withStatus(RoundsFilter.Status.All).addTo(routes.RoundReviewController.review(round.getId).url)
+    case MenuTab.Rules if administers && here != MenuTab.Rules =>
+      RoundOrigin.link(routes.RoundController.editRound(round.id, round.contestId).url, originOf(here, administers), filter)
     case _ => RoundOrigin.url(originOf(tab, administers), round, filter)
   }
 
@@ -160,7 +165,7 @@ object RoundHeader {
         Tab(
           tab = tab,
           labelKey = labelKey(tab),
-          url = Option.when(state == TabState.Open)(url(tab, round, administers, filter)),
+          url = Option.when(state == TabState.Open)(url(tab, round, administers, filter, here)),
           current = tab == here,
           step = step,
           done = step.exists(_ < reached),
@@ -229,20 +234,27 @@ object RoundHeader {
       )
     }
 
-  /** [[of]], with the viewer, the phase and, where [[factsNeeded]], the facts read now: once per page (about twenty
-    * statements with the facts, most of them [[RoundActionFacts.read]]'s). `user`: as for [[of]], the user the action's
-    * builder passes.
+  /** [[of]], with the viewer, the phase and, where [[factsNeeded]], the facts its buttons look at read now
+    * ([[RoundActionFacts.forHeader]]: the contest's retired flag; not every fact of the round, which a page that reads
+    * them anyway passes to [[of]]): once per page. `user`: as for [[of]], the user the action's builder passes.
     */
   def load(round: Round, user: User, here: MenuTab, filter: RoundsFilter)(implicit
       session: DBSession = AutoSession): Option[RoundHeader] =
-    for {
-      viewer <- RoundViewers.of(user, round)
-      reading = RoundPhases.reading(round)
-      _      <- RoundMenuRule.of(reading.phase, viewer)
-      facts   = Option.when(factsNeeded(viewer, reading.phase))(
-                  RoundActionFacts.read(user, round, reading.latestJob, reading.latestDistribution))
-      header <- of(round, viewer, reading, facts, here, filter)
-    } yield header
+    RoundViewers.of(user, round).flatMap(viewer => loadFor(round, viewer, RoundPhases.reading(round), here, filter))
+
+  /** [[load]], with the phase's reading as the page read it already (the round form's latest distribution job is the
+    * reading's).
+    */
+  def load(round: Round, user: User, here: MenuTab, filter: RoundsFilter, reading: RoundPhases.Reading)(implicit
+      session: DBSession): Option[RoundHeader] =
+    RoundViewers.of(user, round).flatMap(viewer => loadFor(round, viewer, reading, here, filter))
+
+  private def loadFor(round: Round, viewer: Viewer, reading: RoundPhases.Reading, here: MenuTab, filter: RoundsFilter)(
+      implicit session: DBSession): Option[RoundHeader] =
+    RoundMenuRule.of(reading.phase, viewer).flatMap { _ =>
+      val facts = Option.when(factsNeeded(viewer, reading.phase))(RoundActionFacts.forHeader(round, reading.latestJob))
+      of(round, viewer, reading, facts, here, filter)
+    }
 
   /** The header of the new-round form: the three steps of the setup, the first current, none a link (no round exists
     * yet), no state and no button.

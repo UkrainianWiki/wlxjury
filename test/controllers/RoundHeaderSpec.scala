@@ -130,10 +130,13 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
                 Option.when(h.abandon != actions("round-job-abandon"))(s"abandon ${h.abandon}"),
                 Option.when(doc.select("h1").size != 1 || doc.select("h1").text != messages("round.links.round", label))(
                   s"h1 ${doc.select("h1")}"),
-                Option.when(current.map(_.id) != Seq("round-header-tab-files") ||
+                // the current tab is text, not a link to the page's own address (following it would drop the page's
+                // `from`, with no question asked)
+                Option.when(current.map(_.id) != Seq("round-header-tab-files") || current.head.tagName == "a" ||
+                    current.head.hasAttr("href") ||
                     current.head.attr("aria-current") != (if (Phase.setup(phase)) "step" else "page"))(s"current $current"),
                 Option.when(doc.getElementById("round-header-state") == null)("no state line"),
-                Option.when(doc.select("#round-header-menu a").size != h.tabs.count(_.url.isDefined))("the tabs' links"),
+                Option.when(doc.select("#round-header-menu a").size != h.tabs.count(t => t.url.isDefined && !t.current))("the tabs' links"),
                 shown(doc, "round-header-start-stop", h.startStop, h.origin, messages(_, label)),
                 shown(doc, "round-header-release", h.release, h.origin, messages(_, label)),
                 shown(doc, "round-header-abandon", h.abandon, h.origin, messages(_, label))
@@ -167,7 +170,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       }
     }
 
-    "lead each tab to its page with the Rounds page's filter (the review page without its Status), File rules to the round form for an admin and to Round info for an organizer" in {
+    "lead each tab to its page with the Rounds page's filter (the review page without its Status), File rules to the round form for an admin, carrying the page it is on, and to Round info for an organizer" in {
       testDbApp { app =>
         val c  = phaseContest()
         val r  = stored(roundIn(c, Phase.Open))
@@ -176,8 +179,12 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           RoundHeader.load(r, sessionOf(account, c.id), MenuTab.Statistics, filter).toSeq.flatMap(_.tabs).map(t => t.tab.id -> t.url).toMap
         def origin(account: User, here: MenuTab) = RoundHeader.load(r, sessionOf(account, c.id), here, filter).map(_.origin)
         val q = "status=active&type=rated"
+        def rules(account: User, here: MenuTab) = RoundHeader.load(r, sessionOf(account, c.id), here, filter).toSeq.flatMap(_.tabs)
+          .find(_.tab == MenuTab.Rules).flatMap(_.url)
+        val form = s"/admin/rounds/edit?id=$id&contestId=${c.id}"
         (urls(c.admin) === Map(
-          "rules"  -> Some(s"/admin/rounds/edit?id=$id&contestId=${c.id}&$q"),
+          // the form's Save and Cancel come back to the page the tab is on, as the links it replaced did
+          "rules"  -> Some(s"$form&from=stat&$q"),
           "files"  -> Some(s"/admin/rounds/$id/review?type=rated"),
           "jurors" -> Some(s"/admin/rounds/$id/jurors?$q"),
           "stat"   -> Some(s"/roundstat/$id?$q"))) and
@@ -188,6 +195,12 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
             "stat"  -> Some(s"/roundstat/$id?$q"))) and
           (MenuTab.all.map(origin(c.admin, _)) === Seq(RoundOrigin.Form, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat).map(Some(_))) and
           (origin(c.organizer, MenuTab.Rules) must beSome[RoundOrigin](RoundOrigin.Info)) and
+          // from each page its own name; on the form, itself, the tab names no origin (a page is never its own way back)
+          (Seq(MenuTab.Files, MenuTab.Jurors, MenuTab.Statistics).map(rules(c.admin, _)) ===
+            Seq("review", "jurors", "stat").map(from => Some(s"$form&from=$from&$q"))) and
+          (rules(c.admin, MenuTab.Rules) must beSome(s"$form&$q")) and
+          // an organizer's Round info, as the link it replaced: the filter, no origin (Round info takes none)
+          (Seq(MenuTab.Files, MenuTab.Statistics).map(rules(c.organizer, _)) === Seq.fill(2)(Some(s"/admin/rounds/$id/info?$q"))) and
           (RoundHeader.load(r, sessionOf(c.jurors.head, c.id), MenuTab.Statistics, filter) must beNone)
       }
     }
@@ -217,7 +230,11 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           (doc.getElementById("round-header-menu").attr("aria-label") === messages("round.menu.label")) and
           // given out: no numbers, the current tab a page
           (open.select("#round-header-menu .wlx-setup-num").size === 0) and
-          (open.select("#round-header-menu a[aria-current=page]").asScala.map(_.id).toSeq === Seq("round-header-tab-stat"))
+          (open.select("#round-header-menu [aria-current=page]").asScala.map(e => e.id -> e.tagName).toSeq ===
+            Seq("round-header-tab-stat" -> "span")) and
+          // as text, every tab current on its page: the others are links
+          (open.select("#round-header-menu a").asScala.map(_.id).toSeq ===
+            Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-jurors"))
       }
     }
 
@@ -329,8 +346,9 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         def repeated(all: Seq[String]) = all.groupBy(identity).collect { case (sql, n) if n.size > 1 => s"${n.size}x $sql" }
         // the counts, for the report
         println(s"RoundHeader.load statements: open round ${o.size}, held round ${h.size}")
-        // the listener fired: an empty list would have no statement run twice either
-        (o.size must beGreaterThan(10)) and (h.size must beGreaterThan(10)) and
+        // the listener fired: an empty list would have no statement run twice either (the narrowed facts,
+        // RoundActionFacts.forHeader: 5 for the open round, 6 for the held one when this was written)
+        (o.size must beGreaterThan(2)) and (h.size must beGreaterThan(2)) and
           (repeated(o) must beEmpty) and (repeated(h) must beEmpty)
       }
     }
@@ -363,6 +381,46 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           // and where it shows one, it reads them (the buttons as before)
           (RoundHeader.factsNeeded(Viewer.Admin, Phase.Open) must beTrue) and
           (RoundHeader.load(open, builderUser(c.admin, c.id), MenuTab.Statistics, filter).map(_.startStop) must beSome(Availability.Offered: Availability))
+      }
+    }
+
+    "read, where it shows a button, only what its three buttons look at: the contest's retired flag (the latest job's abandon read with the phase), none of the other facts" in {
+      testDbApp { app =>
+        val c    = phaseContest()
+        val open = stored(roundIn(c, Phase.Open))
+        val user = builderUser(c.admin, c.id)
+        def statements(run: => Any): Seq[String] = {
+          val seen     = scala.collection.mutable.ListBuffer.empty[String]
+          val previous = GlobalSettings.queryCompletionListener
+          GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms) }
+          try run
+          finally GlobalSettings.queryCompletionListener = previous
+          seen.synchronized(seen.toList)
+        }
+        val base  = statements { RoundViewers.of(user, open); RoundPhases.reading(open) }.toSet
+        val facts = statements { val rd = RoundPhases.reading(open); RoundActionFacts.read(user, open, rd.latestJob, rd.latestDistribution)(AutoSession) }.toSet
+        val load  = statements(RoundHeader.load(open, user, MenuTab.Statistics, filter))
+        val beyond = load.filterNot(base)
+        // not by counting nothing: the full facts read many statements of their own; load runs one of them, the contest's
+        (RoundHeader.factsNeeded(Viewer.Admin, Phase.Open) must beTrue) and ((facts -- base).size must beGreaterThan(5)) and
+          (beyond.size aka beyond.mkString("; ") must beLessThanOrEqualTo(1)) and
+          (beyond.forall(_.contains("contest_jury")) must beTrue)
+      }
+    }
+
+    "be picked on the round form by the round's id: a new round's three steps; an existing round's as stored; none where its stored row is gone (the form's own h1 then), never a new round's over an edit form" in {
+      testDbApp { app =>
+        val c       = phaseContest()
+        val open    = stored(roundIn(c, Phase.Open))
+        val user    = builderUser(c.admin, c.id)
+        val fresh   = Round(None, 0, None, contestId = c.id)
+        val gone    = open.copy(id = Some(open.getId + 1000))
+        val created = RoundController.formHeader(fresh, None, user, filter, None)
+        val edited  = RoundController.formHeader(open, Some(open), user, filter, Some(RoundPhases.reading(open)))
+        (created.map(h => (h.round, h.tabs.map(_.step))) must beSome((None, Seq(Some(1), Some(2), Some(3))))) and
+          (edited.flatMap(_.round).flatMap(_.id) must beSome(open.getId)) and
+          (edited.map(_.here) must beSome(MenuTab.Rules: MenuTab)) and
+          (RoundController.formHeader(gone, None, user, filter, None) must beNone)
       }
     }
 

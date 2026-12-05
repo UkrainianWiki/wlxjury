@@ -68,7 +68,9 @@ object AsBuilt {
     // its buttons post this page as their origin and land back on it
     menu = Some(RoundMenu(
       items = Seq(
-        MenuItem(Form, Label("round.tab.rules"), viewers = Some(Acting)),
+        // the round form names the page it is opened from (from=, with the filter), as the links it replaced did, so that
+        // its Save and Cancel come back there
+        MenuItem(Form, Label("round.tab.rules"), carries = Some(Carries.OriginAndFilter), viewers = Some(Acting)),
         MenuItem(Info, Label("round.tab.rules"), viewers = Some(Set[Viewer](Viewer.Organizer))),
         MenuItem(Review, Label("round.tab.files")),
         MenuItem(Jurors, Label("round.tab.jurors")),

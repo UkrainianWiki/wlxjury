@@ -66,6 +66,13 @@ class AsBuiltMenuSpec extends Specification {
             AsBuilt.Review -> Set[Viewer](Viewer.Admin, Viewer.Organizer), AsBuilt.Jurors -> Set[Viewer](Viewer.Admin)))
     }
 
+    "carry the page it is on to the round form, as the links it replaced did (its Back returns there), and the filter to the other tabs" in {
+      val carried = menu.pages.toSeq.flatMap(menuControls).collect { case l: Link => l.to -> l.carries }.toSet
+      (carried.filter(_._1 == AsBuilt.Form) must_== Set(AsBuilt.Form -> Carries.OriginAndFilter)) and
+        (carried.filter(_._1 == AsBuilt.Info) must_== Set(AsBuilt.Info -> Carries.Filter)) and
+        (carried.filter(_._1 == AsBuilt.Jurors) must_== Set(AsBuilt.Jurors -> Carries.Filter))
+    }
+
     "show the header's buttons where the header shows them: Start or Stop to those who administer the round once it is given out, release and abandon to root where RoundActions offers them; landing on the page they are pressed on" in {
       foreach(menu.pages.toSeq)(page => buttonsOn(page))
     }

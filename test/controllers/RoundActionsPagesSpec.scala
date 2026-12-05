@@ -248,7 +248,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                 Option.when(tabs != h.tabs.map(t => s"round-header-tab-${t.tab.id}"))(s"$where: tabs $tabs"),
                 Option.when(d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq("round-header-tab-stat"))(
                   s"$where: the current tab"),
-                Option.when(d.select("#round-stat-info, #round-stat-edit, #round-stat-jurors, #round-setup-state, #round-review-link").size > 0)(
+                Option.when(d.select("#round-setup-state").size > 0 || d.select("a[href]").asScala.exists(a =>
+                    !a.parents.asScala.exists(_.id == "round-header") && a.attr("href").startsWith(s"/admin/rounds/$id/review")))(
                   s"$where: a removed link or line"),
                 Option.when(!(d.getElementById("round-header-state") != null && h.state.nonEmpty))(s"$where: no state"),
                 button("start-stop", h.startStop, "/admin/setround"),
@@ -371,8 +372,14 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                   Option.when(tabs != h.tabs.map(t => s"round-header-tab-${t.tab.id}"))(s"$where: tabs $tabs"),
                   Option.when(d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq("round-header-tab-rules"))(
                     s"$where: the current tab"),
-                  Option.when(d.select("#round-setup-steps, #round-form-info, #round-review-link").size > 0)(
+                  // the step bar's list gone (the menu's own is the one list of steps), no link of the page's own to Round
+                  // info or the review page (the header's tab is the one), and the header outside the round form's form
+                  Option.when(d.select(".wlx-setup-steps").size != 1 || d.select(s"a[href^='/admin/rounds/$id/info']").size > 0 ||
+                      d.select("a[href]").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-header") &&
+                        a.attr("href").startsWith(s"/admin/rounds/$id/review")))(
                     s"$where: the step bar or a removed link"),
+                  Option.when(d.select("#round-form #round-header").size > 0 || d.getElementById("round-form") == null)(
+                    s"$where: the header inside the round form's form, or no form"),
                   Option.when(!Option(d.selectFirst("#round-header + #round-rules-help")).exists(_.text.startsWith(messages("round.rules.help"))))(
                     s"$where: no help line under the menu"),
                   Option.when(!(d.getElementById("round-header-state") != null && h.state.nonEmpty))(s"$where: no state"),

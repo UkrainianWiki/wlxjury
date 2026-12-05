@@ -45,8 +45,10 @@ class StatsSpec extends Specification {
       // round form, named File rules as its tab): B2 of the review page (from Round files) and the N1 of Statistics'
       // File rules gone; eight N1 of the links that still name the form "Edit round N" or "Which files" (Rounds, Round
       // info, the conflicts page, the review page, Jurors and voting), the N1 of the form's Matching files and the D1
-      // of its tab and its two lines to sections of Jurors and voting come
-      (today.findings, today.accepted) must_== ((57, 0))
+      // of its Jurors and voting tab and its line to the texts' section (round-form-texts-link; the rating's line is a
+      // variant of its own, apart) come. Task 6, commit A: the File rules tab names the page it is on (from=), as the
+      // links it replaced did: B1 of Statistics' tab gone
+      (today.findings, today.accepted) must_== ((56, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting

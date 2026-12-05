@@ -4,7 +4,6 @@ B1	jurors	-	"Which files" opens "File rules" without saying where from: its Back
 B1	lines	-	"Back to the preview" opens "Preview of a file change" without saying where from: its Back goes to "Round files"
 B1	preview	-	"Edit source and filters…" opens "Edit source and filters…" with this page's own origin: its Back skips "Preview of a file change"
 B1	preview	-	"The round's conflicts of interest" opens "Disqualified files" with this page's own origin: its Back skips "Preview of a file change"
-B1	stat	-	"File rules" opens "File rules" without saying where from: its Back goes to "Rounds"
 B2	jurors	-	opened from "Disqualified files" ("Next: jurors and voting"), it has no link back there
 B2	jurors	-	opened from "File rules" ("Change…"), it has no link back there
 B2	jurors	-	opened from "Round info" ("Next: jurors and voting"), it has no link back there

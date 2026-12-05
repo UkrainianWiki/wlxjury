@@ -182,7 +182,7 @@ class SeriesAdminAuthorizationSpec extends PlaySpecification with PlayTestDb {
         // own Edit round button went with design D, step 3); the header is read for the builder's user, so the series
         // admin gets it
         (nowStatus === OK) and
-          (rules(nowPage) must beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}")) and
+          (rules(nowPage) must beSome(s"/admin/rounds/edit?id=${now.getId}&contestId=${f.cNow.getId}&from=stat")) and
           (nowPage.select("#round-stat-edit").size === 0) and
           (form(now, f.cNow) === OK) and
           // the form has the round's header too, read for the builder's user: File rules current (design D, step 3)

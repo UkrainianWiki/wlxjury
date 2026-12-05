@@ -176,7 +176,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         val doc = page(app, f.admin, form(f, "&type=rated"))
         val quorum = Option(doc.getElementById("round-quorum-form-link"))
         (doc.select(s"a[href^='/admin/rounds/$r/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
-          (doc.select("#round-header-tab-files[target], #round-review-link").size === 0) and
+          (doc.select("#round-header-tab-files[target]").size === 0) and
           (doc.select("#round-next-settings").size === 0) and
           (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/jurors?type=rated#round-jurors-per-file" && !a.hasAttr("target")) must beTrue) and
           // the button about conflicts of interest opens their section of the Disqualified files page
@@ -230,14 +230,19 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
 
   "the statistics [D1]" should {
 
-    "link conflicts as from the statistics; the form is the header's File rules tab, with the filter and no origin" in {
+    "link the form and conflicts as from the statistics: the form by the header's File rules tab, whose Save and Cancel come back" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
         val doc = page(app, f.admin, s"/roundstat/$r?order=newest")
-        // a tab carries no origin (design D, step 3): the form's Cancel goes to the Rounds page until step 5
+        // the tab carries the page it is on, as the "Edit round N" it replaced did (design D, step 3)
+        val tab = doc.getElementById("round-header-tab-rules").attr("href")
+        val opened = page(app, f.admin, tab)
+        val saved = save(app, f, opened.selectFirst("form#round-form").attr("action").stripPrefix("/admin/rounds/save"))
         (doc.getElementById("round-stat-edit") must beNull) and
-          (doc.getElementById("round-header-tab-rules").attr("href") === form(f, "&order=newest")) and
+          (tab === form(f, "&from=stat&order=newest")) and
+          (opened.getElementById("round-form-cancel").attr("href") === s"/roundstat/$r?order=newest") and
+          (redirectLocation(saved) must beSome(s"/roundstat/$r?order=newest")) and
           (doc.select("#round-conflicts-link a").attr("href") === s"/admin/rounds/$r/conflicts?from=stat&order=newest")
       }
     }

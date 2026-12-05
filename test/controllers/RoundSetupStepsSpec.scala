@@ -230,7 +230,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         // state the header's, no step bar and no other line stating a step
         (edit.select("#round-setup-steps, #round-setup-state, #round-next-step").size === 0) and
           (menuSteps(edit).map { case (n, current, done, to) => (n, current, done, to.map(_.takeWhile(_ != '?'))) } ===
-            Seq(("1", true, true, Some("/admin/rounds/edit")), ("2", false, true, Some(s"/admin/rounds/$r/review")),
+            // the current step text, not a link to the form itself (design D, step 3)
+            Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/$r/review")),
               ("3", false, false, Some(s"/admin/rounds/$r/jurors")))) and
           (text(edit.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
           // one link per target on the form: the files and the jurors form are its tabs
@@ -247,7 +248,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (stat.select(s"a[href='/admin/rounds/$r/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           // the line that says it has no votes yet (2026-12-02) stays, without its link
           (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
-          (stat.select("#round-not-distributed a, #round-review-link").size === 0) and
+          (stat.select("#round-not-distributed a").size === 0) and
           // no Start before it is given out (RoundHeader.StartStopPhases)
           (stat.select("#round-header-start-stop").size === 0) and
           (conflicts.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors")
@@ -271,7 +272,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (stat.select("#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/info") and
           (stat.select("#round-header-tab-files").attr("href") === s"/admin/rounds/$r/review") and
           (stat.select(s"a[href='/admin/rounds/$r/jurors']").size === 0) and
-          (stat.select("#round-setup-state, #round-stat-jurors, #round-review-link, #round-header-start-stop").size === 0) and
+          (stat.select("#round-setup-state, #round-header-start-stop").size === 0) and
           (conflicts.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and
           (status(get(app, "organizer@example.com", s"/admin/rounds/$r/jurors")) === FORBIDDEN) and
           (status(get(app, "organizer@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")) === FORBIDDEN) and

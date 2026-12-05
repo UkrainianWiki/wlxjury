@@ -183,7 +183,7 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
           (form.select("input[type=hidden][name=voteType]").size === 1) and
           // the header's numbered tabs (design D, step 3) mark the page (step 1), the steps the round has passed;
           // step 3 linked, its Distribute allowed; no step bar
-          (steps(form) === Seq(("1", true, true, Some("/admin/rounds/edit")), ("2", false, true, Some(s"/admin/rounds/${held.getId}/review")),
+          (steps(form) === Seq(("1", true, true, None), ("2", false, true, Some(s"/admin/rounds/${held.getId}/review")),
             ("3", false, false, Some(jurorsPath(held))))) and
           (form.select("#round-header-menu [aria-current]").size === 1) and (form.select("#round-setup-steps").size === 0) and
           // what saving does, back at step 1 (D3); not on a new round's form

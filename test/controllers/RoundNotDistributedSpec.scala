@@ -82,7 +82,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
         (stat.select("table.wlx-stat-table").size === 0) and
           (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
-          (stat.select("#round-not-distributed a, #round-review-link").size === 0) and
+          (stat.select("#round-not-distributed a").size === 0) and
           // the header says its step (design D, step 3); no setup line of the page's own
           (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
           (stat.select("#round-setup-state").size === 0) and
@@ -98,7 +98,7 @@ class RoundNotDistributedSpec extends PlaySpecification with PlayTestDb {
         val r = inReview(contest, "Semi").getId
         val stat = page(app, "organizer@example.com", s"/roundstat/$r")
         (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
-          (stat.select("#round-review-link, #round-setup-state-link").size === 0) and
+          (stat.select("#round-setup-state-link").size === 0) and
           (stat.select(s"a[href='/admin/rounds/$r/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (stat.select("table.wlx-stat-table").size === 0) and
           (voteLinks(stat, r) === 0)
