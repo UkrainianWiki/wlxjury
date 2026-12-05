@@ -174,12 +174,11 @@ object RoundHeader {
     * It reads nothing. None where `flow.RoundMenuRule` gives the viewer no menu (a juror, who has no round page, or
     * nobody to the round). One who administers the round and also judges it is an admin here.
     *
-    * `user` is the one the viewer and the facts were read for (nothing else of it is read here): the user the action's
-    * [[Secured]] builder passes, with the derived role of a series grant where the
-    * page opts in to it (each tab's page does, `derived = true`), never one read from the session again: rebuilt
-    * without it, a series admin gets no menu on a page that opens for them.
+    * The viewer and the facts are read for the user the action's [[Secured]] builder passes, with the derived role
+    * of a series grant where the page opts in to it (each tab's page does, `derived = true`), never one read from the
+    * session again: rebuilt without it, a series admin gets no menu on a page that opens for them.
     */
-  def of(round: Round, user: User, viewer: Viewer, reading: RoundPhases.Reading, facts: flow.RoundFacts, here: MenuTab,
+  def of(round: Round, viewer: Viewer, reading: RoundPhases.Reading, facts: flow.RoundFacts, here: MenuTab,
       filter: RoundsFilter): Option[RoundHeader] =
     RoundMenuRule.of(reading.phase, viewer).map { menu =>
       val phase       = reading.phase
@@ -215,7 +214,7 @@ object RoundHeader {
       viewer <- RoundViewers.of(user, round)
       reading = RoundPhases.reading(round)
       _      <- RoundMenuRule.of(reading.phase, viewer)
-      header <- of(round, user, viewer, reading, RoundActionFacts.read(user, round, reading.latestJob, reading.latestDistribution), here,
+      header <- of(round, viewer, reading, RoundActionFacts.read(user, round, reading.latestJob, reading.latestDistribution), here,
         filter)
     } yield header
 
