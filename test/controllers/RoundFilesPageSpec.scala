@@ -137,7 +137,11 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val r   = roundIn(c, Phase.Ready).getId
         val res = get(app, a.admin, s"${files(r)}?status=dq")
         val doc = Jsoup.parse(contentAsString(res))
-        (status(res) === OK) and
+        // the filter at its default: no address of the round on the page carries a filter value, `dq` or another
+        val filtered = addresses(contentAsString(res)).filter(ofRound(_, r, Set.empty)).distinct
+          .filter(u => paramsOf(u).exists { case (k, _) => FilterQuery.map(_._1).contains(k) })
+        (status(res) === OK) and (filtered must beEmpty) and
+          (addresses(contentAsString(res)).count(ofRound(_, r, Set.empty)) must beGreaterThan(3)) and
           (doc.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-in")) and
           // its files are the In tab's
           (doc.select("#gallery img[data-pageId]").size === 8) and
@@ -330,7 +334,7 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
       }
     }
 
-    "carry it on a round given out too: Edit source and filters, the header, the large view's comment form landing back with it" in {
+    "carry it on a round given out too: Edit source and filters, the header's buttons, the comment form's address" in {
       testDbApp { app =>
         val c     = phaseContest()
         val a     = accounts(c)

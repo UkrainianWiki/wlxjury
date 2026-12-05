@@ -739,15 +739,6 @@ object RoundReviewController {
     */
   val Tabs: Seq[String] = Seq(RoundImageJdbc.Status.In, RoundImageJdbc.Status.Deleted, RoundImageJdbc.Status.Dq)
 
-  /** Where an old address of the review page goes ([[RetiredRoundPages.review]], [[RetiredRoundPages.reviewFile]]): `at` of the tab its `status` names
-    * if it names one (`in`, `deleted`, `dq`), else of the first tab, with the Rounds page's filter of the request
-    * (`status`, `type`, `track`, `order`, `group`, parsed to known values: a `status` that is a tab or unknown is the
-    * filter's default). Nothing else of the old address is copied: the target is built by the reverse router and the
-    * filter's own encoding from parsed values, never a URL taken from the request.
-    */
-  def movedTo(request: RequestHeader, status: Option[String])(at: String => String): String =
-    RoundsFilter.fromRequest(request).addTo(at(status.filter(Tabs.contains).getOrElse(RoundImageJdbc.Status.In)))
-
   /** The round's files of `status` in each of the contest's places ([[PlaceScheme]]), with the
     * scheme: countries counted as every page counts them ([[PlaceScheme.Countries.counts]] of the
     * round's files, `countries` if already read), regions by the round's files' monument ids

@@ -204,8 +204,8 @@ POST        /admin/rounds/:id/quorum                                            
 # root's Release of a round left frozen with no job holding it
 POST        /admin/rounds/:id/release-freeze                                        @controllers.RoundJurorsController.releaseFreeze(id: Long)
 # RETIRED ROUND PAGES (design D): each only redirects; delete this block, controllers.RetiredRoundPages and
-# RetiredRoundPagesSpec together. Each a GET of controllers.RetiredRoundPages, with the page's own check first; nothing
-# else in this block, and no route outside it points at RetiredRoundPages.
+# RetiredRoundPagesSpec together, with what RetiredRoundPages' doc lists. Each a GET of controllers.RetiredRoundPages,
+# with the page's own check first; nothing else in this block, and no route outside it points at RetiredRoundPages.
 # retired in 26.12.3 → …/jurors?add= (the add section of "Jurors and voting")
 GET         /admin/rounds/:id/add-juror                                             @controllers.RetiredRoundPages.addJuror(id: Long, juror: Option[Long] ?= None)
 # retired in 26.12.3 → …/jurors?reassign= (the reassign section of "Jurors and voting")

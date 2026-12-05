@@ -50,19 +50,38 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
   /** The retired paths, from the block's own routes (`/admin/rounds/:id/review`, ...). */
   private lazy val retiredPaths: Seq[String] = routeLines.filter(_._2).map(_._1.split("\\s+")(1))
 
-  /** A retired path written as text: whole (each `:param` anything but a slash, a quote or a space), or built by
-    * concatenation as a script would (`'/admin/rounds/' + id + '/review'`): `/admin/rounds/` closing its string, then on
-    * the same line a string that starts with the path's fixed part after its first parameter.
+  /** A retired path written as text, as exactly that path (a longer live path that starts with it, such as a future
+    * `/admin/rounds/source/:id/report` beside `/admin/rounds/source/:id`, is not it):
+    *  - whole, each `:param` anything but a slash, a quote or a space, then anything but a word character, a slash or a
+    *    hyphen (the end, a query, a fragment, a quote);
+    *  - built by concatenation as a script would (`'/admin/rounds/' + id + '/review'`): the path up to its first
+    *    parameter closing its string, then on the same line a string that starts with the fixed part after that
+    *    parameter (followed by a slash if another parameter follows); for a path that ends in its parameter, the
+    *    parameter's expression with no further string concatenated after it.
     */
   private def written(path: String): Seq[scala.util.matching.Regex] = {
+    def quote(t: String) = java.util.regex.Pattern.quote(t)
     val segments = path.split("/").toSeq
-    val param    = """[^/\s"'`]+"""
-    val whole    = segments.map(s => if (s.startsWith(":")) param else java.util.regex.Pattern.quote(s)).mkString("/")
+    val param    = """[^/\s"'`]++"""
+    val end      = """(?![\w/-])"""
+    val whole    = segments.map(s => if (s.startsWith(":")) param else quote(s)).mkString("/")
     val first    = segments.indexWhere(_.startsWith(":"))
-    val tail     = "/" + segments.drop(first + 1).takeWhile(!_.startsWith(":")).mkString("/")
-    Seq((whole + """(?![\w-])""").r,
-      ("""/admin/rounds/['"`]\s*\+[^\n]*['"`]""" + java.util.regex.Pattern.quote(tail) + """(?![\w-])""").r)
+    val prefix   = segments.take(first).mkString("/") + "/"
+    val fixed    = segments.drop(first + 1).takeWhile(!_.startsWith(":"))
+    val more     = segments.drop(first + 1 + fixed.size).nonEmpty
+    val concat =
+      if (fixed.isEmpty && !more) quote(prefix) + """['"`]\s*\+\s*[^\s+;,)'"`]++(?!\s*\+\s*['"`]/)"""
+      else quote(prefix) + """['"`]\s*\+[^\n]*['"`]""" + quote("/" + fixed.mkString("/")) + (if (more) "/" else end)
+    Seq((whole + end).r, concat.r)
   }
+
+  /** Whether a live POST's reverse route on `line` (the text `before` it) is a form's action: in a template, inside
+    * `@form(Call("POST", …` or a `<form … action=` written before it on its line; in a Scala source, anything but a
+    * redirect (`Redirect(`, `SeeOther(`) on its line.
+    */
+  private def usedAsForm(path: String, before: String, line: String): Boolean =
+    if (path.endsWith(".html")) before.contains("Call(\"POST\"") || (before.contains("<form") && before.contains("action="))
+    else !line.contains("Redirect(") && !line.contains("SeeOther(")
 
   /** The public actions of the class, by name. */
   private lazy val actions: Set[String] =
@@ -106,6 +125,43 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         (patterns.exists(_.findFirstIn("""href="/admin/rounds/@round.getId/review?status=dq"""").isDefined) must beTrue) and
         (patterns.exists(_.findFirstIn("""fetch('/admin/rounds/' + id + '/review/file/' + page)""").isDefined) must beTrue) and
         (patterns.exists(_.findFirstIn("""href="/admin/rounds/7/review-notes"""").isDefined) must beFalse)
+    }
+
+    "find a retired path written as text, and not a longer live path beside it: shown on a path that ends in its parameter" in {
+      // `/admin/rounds/source/:id` (part 3 retires it; `/admin/rounds/source/:id/report` stays): not added to the block
+      val patterns = written("/admin/rounds/source/:id")
+      def hit(text: String) = patterns.exists(_.findFirstIn(text).isDefined)
+      (hit("""href="/admin/rounds/source/@version"""") must beTrue) and
+        (hit("""href="/admin/rounds/source/5?show=ineligible&page=2"""") must beTrue) and
+        (hit("""fetch('/admin/rounds/source/' + id)""") must beTrue) and
+        (hit("""href="/admin/rounds/source/5/report"""") must beFalse) and
+        (hit("""fetch('/admin/rounds/source/' + id + '/report')""") must beFalse) and
+        // the paths of the block today, likewise
+        (retiredPaths.flatMap(written).exists(_.findFirstIn("""fetch('/admin/rounds/' + id + '/review/file/' + page)""").isDefined) must beTrue) and
+        (retiredPaths.flatMap(written).exists(_.findFirstIn("""href="/admin/rounds/7/review/notes"""").isDefined) must beFalse)
+    }
+
+    "use the reverse route of a live POST that shares a retired GET's path only as a form's action, never as a link or a redirect" in {
+      // `…/add-juror`, `…/reassign-juror`, `…/quorum`: their POSTs stay live; a link (or a redirect) built from the
+      // POST's reverse route would be a GET of the retired address
+      val sharing = routeLines.filterNot(_._2).map(_._1.split("\\s+")).collect {
+        case Array("POST", path, target, _*) if retiredPaths.contains(path) => "routes." + target.stripPrefix("@").stripPrefix("controllers.").takeWhile(_ != '(') + "("
+      }
+      val sources = security.SourceScan.files("app", ".scala", ".html").filterNot(_.path.endsWith("RetiredRoundPages.scala"))
+      val misused = for {
+        source <- sources
+        route  <- sharing
+        at     <- java.util.regex.Pattern.quote(route).r.findAllMatchIn(source.text).toSeq
+        line    = source.text.linesIterator.drop(source.lineOf(at.start) - 1).next()
+        before  = line.substring(0, math.max(0, line.indexOf(route)))
+        if !usedAsForm(source.path, before, line)
+      } yield s"${source.path}:${source.lineOf(at.start)}: ${line.trim.take(160)}"
+      (sharing.size === 3) and (misused must beEmpty) and
+        // not vacuous: today's three forms are found, and the rule tells a form from a link and a redirect
+        (sources.count(src => sharing.exists(src.text.contains)) must beGreaterThanOrEqualTo(3)) and
+        (usedAsForm("x.scala.html", "@form(Call(\"POST\", filter.addTo(", "") must beTrue) and
+        (usedAsForm("x.scala.html", "<a href=\"@", "") must beFalse) and
+        (usedAsForm("X.scala", "", "Redirect(routes.RoundQuorumController.change(id))") must beFalse)
     }
 
     "say before each route the release that retired it: a comment line `# retired in <release>`" in {

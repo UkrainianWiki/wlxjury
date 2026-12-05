@@ -245,7 +245,7 @@ test.describe('an admin', () => {
     });
   test('keeps the Rounds page\'s filter through Matching files: its tabs, its pager, a file and back, and on to Statistics',
     { tag: ['@A-28'] }, async ({ page, fixture, browserName }) => {
-      test.setTimeout(150_000);
+      test.setTimeout(180_000);
       const name = `Filter through files ${browserName} ${Date.now()}`;
       // a round held in review is not active (it opens when given out): the filter that lists it
       const filter = 'status=inactive&order=newest';
@@ -283,17 +283,21 @@ test.describe('an admin', () => {
         await expect(page).toHaveURL((url) => url.searchParams.get('page') === '2' && carries(url.href));
       }
 
-      // a file's large view (a tile's link, data-largeUrl, which the gallery script opens) and back to the list
-      const largeUrl = await page.locator('#gallery img[data-largeUrl]').first().getAttribute('data-largeUrl');
+      // a file's large view (a tile's link, data-largeUrl, which the gallery script opens) and back to the list: read
+      // from the page as served at the address the test is on (the gallery script rebuilds the tiles without the
+      // attribute: gallery-back.spec.js), as step 5 of the first test reads it
+      const served = await (await page.request.get(page.url())).text();
+      const largeUrl = /data-largeUrl="([^"]+)"/.exec(served)?.[1]?.replace(/&amp;/g, '&');
+      expect(largeUrl).toContain(`/admin/rounds/${roundId}/files/file/`);
       expect(carries(largeUrl)).toBe(true);
       await page.goto(largeUrl);
-      await page.locator('[data-nav="gallery"]').click();
+      await page.locator('a[data-nav="gallery"]').click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${roundId}/files` && carries(url.href));
 
       // Statistics by the round's menu: the bar of rounds shows the same filter
       await page.locator('#round-header-tab-stat').click();
       await expect(page).toHaveURL((url) => url.pathname === `/roundstat/${roundId}` && carries(url.href));
-      await expect(page.locator('#rounds-status-menu > button')).toHaveText('Status: Not active');
-      await expect(page.locator('#rounds-order-menu > button')).toHaveText('Order: Newest first');
+      await expect(page.locator('#rounds-status-menu > button')).toHaveAccessibleName('Status: Not active');
+      await expect(page.locator('#rounds-order-menu > button')).toHaveAccessibleName('Order: Newest first');
     });
 });

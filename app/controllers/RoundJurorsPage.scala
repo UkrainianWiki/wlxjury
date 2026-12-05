@@ -263,23 +263,6 @@ object RoundJurorsPage {
   def at(round: Round, filter: RoundsFilter, section: Section): String =
     filter.addTo(routes.RoundReviewController.jurors(round.getId).url) + "#" + section.anchor
 
-  /** Where an old page's address (`…/add-juror`, `…/reassign-juror`, `…/quorum`) sends: the page with the choice
-    * (`choice`, the page's parameter and its value), the old page's ticks for its preview (`picked` and each value of
-    * the parameter `ticks` names, as numbers, with a choice only; None: an old page with no ticks), the Rounds page's filter, at `anchor`. Never the origin (`from`): the page
-    * takes none.
-    */
-  def choiceUrl(round: Round, choice: Option[(String, String)], ticks: Option[String], request: RequestHeader,
-      anchor: String): String = {
-    val query = request.queryString
-    val params = choice.toSeq ++ choice.toSeq.flatMap(_ =>
-      query.get("picked").flatMap(_.headOption).map("picked" -> _).toSeq ++
-        ticks.toSeq.flatMap(name => query.getOrElse(name, Nil).filter(_.toLongOption.isDefined).map(name -> _)))
-    val path = routes.RoundReviewController.jurors(round.getId).url
-    val url = if (params.isEmpty) path
-      else path + "?" + params.map { case (k, v) => k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }.mkString("&")
-    RoundOrigin.filterOf(request).addTo(url) + "#" + anchor
-  }
-
   /** The section of the texts, where a save comes back to (one of [[SuccessAnchors]]). */
   val TextsAnchor = "round-jurors-texts"
 

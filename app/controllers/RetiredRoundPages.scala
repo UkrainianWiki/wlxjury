@@ -2,7 +2,10 @@ package controllers
 
 import db.scalikejdbc.{Round, User}
 import modules.BlockingExecutionContext
-import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, Result}
+import play.api.mvc.{AnyContent, ControllerComponents, EssentialAction, Request, RequestHeader, Result}
+
+import java.net.URLEncoder
+import java.nio.charset.StandardCharsets
 
 import javax.inject.Inject
 
@@ -18,8 +21,16 @@ import javax.inject.Inject
   * values, never a URL taken from the request. Each redirect writes one INFO line on `round.retired` with the fixed
   * name of its address ([[RetiredRoundPages.used]]), so that their use can be checked before they go.
   *
-  * Removing the set: delete this class, the block "RETIRED ROUND PAGES" of `conf/routes` and
-  * `controllers.RetiredRoundPagesSpec` together (the spec holds the block and the class to each other).
+  * Removing the set, once the log shows the addresses unused, deletes together (the one list; `conf/routes` and
+  * docs/ui/practices.md §3.7 point here):
+  *  - this class (with its helpers `choiceUrl` and `movedTo`) and the block "RETIRED ROUND PAGES" of `conf/routes`;
+  *  - `controllers.RetiredRoundPagesSpec`, which holds the block and the class to each other;
+  *  - the `round.retired` logger lines of `conf/logback.xml` and `conf/logback-production.xml`, and its sentence in
+  *    docs/operations/practices.md §1.3;
+  *  - this file's entry in `security.SeriesReachGuardSpec`'s derived opt-ins;
+  *  - the old-address examples of `controllers.RoundFilesPageSpec` ("the review page's old addresses"),
+  *    `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and `RoundQuorumAuthorizationSpec` (their GETs of
+  *    `…/add-juror`, `…/reassign-juror`, `…/quorum`).
   */
 class RetiredRoundPages @Inject() (
     cc: ControllerComponents,
@@ -35,7 +46,7 @@ class RetiredRoundPages @Inject() (
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (_, round) =>
         used(AddJuror)
-        SeeOther(RoundJurorsPage.choiceUrl(round, juror.map("add" -> _.toString), Some("donor"), request, Section.Add.anchor))
+        SeeOther(choiceUrl(round, juror.map("add" -> _.toString), Some("donor"), request, Section.Add.anchor))
       }
     }
 
@@ -46,7 +57,7 @@ class RetiredRoundPages @Inject() (
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
       withAdminRound(sessionUser, id) { (_, round) =>
         used(ReassignJuror)
-        SeeOther(RoundJurorsPage.choiceUrl(round, juror.map("reassign" -> _.toString), Some("receiver"), request,
+        SeeOther(choiceUrl(round, juror.map("reassign" -> _.toString), Some("receiver"), request,
           if (juror.isDefined) Section.ReassignPreviewAnchor else Section.Reassign.anchor))
       }
     }
@@ -58,18 +69,18 @@ class RetiredRoundPages @Inject() (
     withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
       withViewRound(sessionUser, id, RoundReviewController.ViewRoles) { (_, round) =>
         used(Quorum)
-        SeeOther(RoundJurorsPage.choiceUrl(round, to.map("perFile" -> _.toString), None, request, Section.PerFile.anchor))
+        SeeOther(choiceUrl(round, to.map("perFile" -> _.toString), None, request, Section.PerFile.anchor))
       }
     }
 
   /** The review page's old address, `…/review` (before design D's step 4): to its place on Matching files
-    * ([[RoundReviewController.movedTo]]), with the review page's own check first.
+    * ([[RetiredRoundPages.movedTo]]), with the review page's own check first.
     */
   def review(id: Long, status: Option[String], page: Int, region: String, country: Option[String]): EssentialAction =
     withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
       withReviewRound(sessionUser, id) { (_, round) =>
         used(Review)
-        Redirect(RoundReviewController.movedTo(request, status)(
+        Redirect(movedTo(request, status)(
           routes.RoundReviewController.files(round.getId, _, page, region, country).url))
       }
     }
@@ -79,7 +90,7 @@ class RetiredRoundPages @Inject() (
     withAuthOn(blocking)(rolePermission(RoundReviewController.ViewRoles, derived = true)) { sessionUser => implicit request =>
       withReviewRound(sessionUser, id) { (_, round) =>
         used(ReviewFile)
-        Redirect(RoundReviewController.movedTo(request, status)(
+        Redirect(movedTo(request, status)(
           routes.RoundReviewController.file(round.getId, pageId, _, region, country).url))
       }
     }
@@ -139,4 +150,30 @@ object RetiredRoundPages {
 
   /** Writes that the retired address `name` (one of the fixed names above) was used: never its query, nor the account. */
   def used(name: String): Unit = Log.info(s"retired_round_page name=$name")
+
+  /** Where an old page's address (`…/add-juror`, `…/reassign-juror`, `…/quorum`) sends: the page with the choice
+    * (`choice`, the page's parameter and its value), the old page's ticks for its preview (`picked` and each value of
+    * the parameter `ticks` names, as numbers, with a choice only; None: an old page with no ticks), the Rounds page's filter, at `anchor`. Never the origin (`from`): the page
+    * takes none.
+    */
+  def choiceUrl(round: Round, choice: Option[(String, String)], ticks: Option[String], request: RequestHeader,
+      anchor: String): String = {
+    val query = request.queryString
+    val params = choice.toSeq ++ choice.toSeq.flatMap(_ =>
+      query.get("picked").flatMap(_.headOption).map("picked" -> _).toSeq ++
+        ticks.toSeq.flatMap(name => query.getOrElse(name, Nil).filter(_.toLongOption.isDefined).map(name -> _)))
+    val path = routes.RoundReviewController.jurors(round.getId).url
+    val url = if (params.isEmpty) path
+      else path + "?" + params.map { case (k, v) => k + "=" + URLEncoder.encode(v, StandardCharsets.UTF_8) }.mkString("&")
+    RoundOrigin.filterOf(request).addTo(url) + "#" + anchor
+  }
+
+  /** Where an old address of the review page goes ([[RetiredRoundPages.review]], [[RetiredRoundPages.reviewFile]]): `at` of the tab its `status` names
+    * if it names one (`in`, `deleted`, `dq`), else of the first tab, with the Rounds page's filter of the request
+    * (`status`, `type`, `track`, `order`, `group`, parsed to known values: a `status` that is a tab or unknown is the
+    * filter's default). Nothing else of the old address is copied: the target is built by the reverse router and the
+    * filter's own encoding from parsed values, never a URL taken from the request.
+    */
+  def movedTo(request: RequestHeader, status: Option[String])(at: String => String): String =
+    RoundsFilter.fromRequest(request).addTo(at(status.filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)))
 }

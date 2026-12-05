@@ -185,9 +185,9 @@ A round page's retired address (a page folded into a tab, a page moved) answers 
 lives now, from `controllers.RetiredRoundPages`, routed in the block "RETIRED ROUND PAGES" of `conf/routes`, never from
 the page's own controller: a GET that only redirects, with the check of the page it was first, and one INFO line on
 `round.retired` with the address's fixed name. Each route of the block says the release that retired it and where it
-leads. No template or script links one (`controllers.RetiredRoundPagesSpec`). The set goes at once: the class, the
-block and that spec are deleted together, once the log shows the addresses unused. *Why:* the redirects of several
-steps of design D can be found and removed as one.
+leads. No template or script links one (`controllers.RetiredRoundPagesSpec`). The set goes at once, once the log shows
+the addresses unused: the class, the block, that spec and the rest `RetiredRoundPages`' doc lists are deleted
+together. *Why:* the redirects of several steps of design D can be found and removed as one.
 
 A rebuilt round page (the first: "Jurors and voting", `controllers.RoundJurorsPage`) asks the model, not its own
 checks. Its controller reads the round's phase, the viewer and the facts once (`RoundPhases.read`,
