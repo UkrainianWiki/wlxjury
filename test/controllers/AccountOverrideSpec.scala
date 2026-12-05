@@ -351,6 +351,16 @@ class AccountOverrideSpec extends PlaySpecification with PlayTestDb with Account
         // the edit page: the admin, this contest's entries; root, all of them
         val adminEdit = Jsoup.parse(editPage(admin, juror.getId, Some(10)))
         adminEdit.select("#account-changes tbody tr").size === 1
+        // at the page's width, not in the form's narrow column; on a narrow screen it scrolls in its
+        // own box, a region the keyboard can focus, named by the section's heading
+        adminEdit.select("#edit-user").size === 1
+        adminEdit.select("#edit-user #account-changes").size === 0
+        adminEdit.select("div.row > section.col-12#account-changes").size === 1
+        val box = adminEdit.select("#account-changes > div.table-responsive").first()
+        box.select("> table.account-changes").size === 1
+        (box.attr("tabindex"), box.attr("role"), box.attr("aria-labelledby")) === (("0", "region", "account-changes-title"))
+        // the contest's own page keeps its plain box
+        Jsoup.parse(contentAsString(forAdmin)).select("div.table-responsive[role]").size === 0
         val rootEdit = Jsoup.parse(editPage(root, juror.getId, Some(10)))
         rootEdit.select("#account-changes tbody tr").size === 2
         // the users page links to it
