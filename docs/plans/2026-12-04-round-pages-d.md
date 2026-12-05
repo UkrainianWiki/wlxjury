@@ -256,7 +256,9 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
     posted afterwards from a page that still shows the old rating is refused and the juror told to reload, and a
     juror of such a round is told on its pages that the rating changed (the maintainer, 2026-12-05: a guard after
     all, "just to make sure that nothing goes wrong", and the jurors told; no marker on the round; the step's
-    plan, Review Focus 6 and task 8b).
+    plan, Review Focus 6 and task 8b). **Built** (2026-12-05, part 3 of step 2, in review; the step's plan, "As built:
+    part 3"): the change is one transaction under the round's lock rather than the pause of a job, and the jurors'
+    notice is on the round's galleries, not its large view; its open points are there.
 11. **A new round takes the contest's upload dates by default** (2026-12-04). Today a new round's upload-date rule
     starts at "No date rule" whatever the contest has (`round/edit/uploadDates`: the form's value, else none). The
     maintainer: when the contest's upload dates are set, "Use contest upload dates" is the default. It applies to

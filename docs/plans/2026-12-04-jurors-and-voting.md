@@ -4,7 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** part 1 built (2026-12-04, "As built: part 1" below), in review; part 2 built (2026-12-05, "As built:
-part 2" below, with the texts' draft of the Review Focus's item 2), in review; part 3 not started. The
+part 2" below, with the texts' draft of the Review Focus's item 2), in review; part 3 built (2026-12-05, "As built:
+part 3" below, with task 8b's guard and notice), in review, its open points for the maintainer listed there. The
 maintainer saw the plan and its four questions with their recommendations and said to continue; none was changed,
 so the plan is built as written, and "Questions for the maintainer" stays open for a later change of mind.
 
@@ -596,6 +597,172 @@ while a job holds the round, gone): 45. None came. Compare, part 2 as a whole: c
   organizer's view reads none of them.
 - The statistics' table still calls DAOs while rendering (part 1's "templates run no queries" debt), now on both
   pages.
+
+---
+
+## As built: part 3
+
+- **The rule** (task 7): `flow.RoundActions`' action `round-rating-save`, with the facts `votesCast` and
+  `takenByLaterRound`, and one statement in the application, `RoundService.ratingChangeRefusal`, held equal by
+  `RoundActionsParitySpec`. A cast vote is a rate other than 0 in `vote` or `vote_aside`, or, in a round with
+  criteria, a criterion's mark above 0 on a vote of rate 0 (`VoteJdbc.castIn`); the rows of rate 0 a distribution
+  adds, and a mark cleared to 0, are not votes. Offered to those who administer in `nofiles`, `unfinished` and `ready`
+  (the jurors form) and in `open` and `stopped`; refused, in this order, for one who judges the open round
+  (`round.rates.locked.own.votes`), a cast vote (`.voted`), a later round taking its files (`.taken`), then a job of
+  the round (`.job`, also while held or being given out), a change half applied (`.half.applied`) and frozen
+  (`.frozen`); hidden before its files are found. Every place that read "the round has votes" for the rating reads
+  the rule now: the round form, Round info, the jurors form and its Distribute (`distributeReviewed`); the jury's
+  changes, the re-apply and the criteria's own lock keep `hasVotes`.
+- **The Rating section's Save** (task 8): the section of a round given out is a form with its own Save
+  (`POST /admin/rounds/{id}/jurors/rating`, `RoundReviewController.saveRating`: the round's contest checked without
+  switching the session, `Secured.administersRound`, 404 for an unknown round). The vote type and the highest rate
+  are open where `RoundActions` offers `round-rating-save`; the file score, the worst mark and the criteria (a rated
+  round's only) by the round form's locks; the vote type held at Rating for a round with criteria while criteria are
+  turned off (`round.vote.type.locked.criteria`) or once they are started (`round.vote.type.locked.started`). The
+  Save is shown, and its POST acts, where `round-rating-save` is offered or, for a rated round, `round-form-save`
+  (`RoundJurorsPage.ratingSaveShown`). `RoundService.saveRating` is one transaction under the round's `FOR UPDATE`
+  (with the rounds that take its files when the score rule changes), the rule read again under the lock, logged in
+  the round's change log on the path `rating` (`changed.rates`, from and to). The success message names the round
+  and, when the vote type or the highest rate changed, says that jurors who haven't voted will see a notice and that
+  a page left open asks them to reload (`round.rating.saved`, `round.rating.saved.reload`).
+- **The round form of a round given out** has no rating fields: one line links the section
+  (`round.form.rating.elsewhere`). A rating posted to it (a stale or crafted form) is replaced by the stored one before
+  binding (`RoundController.withoutGivenOutRating`), with a warning when it differed (`round.rating.not.changed`);
+  its save writes the score rule and the worst mark as read under its lock, so it never writes back what the section
+  saved meanwhile. Round info's Rating Edit opens the section; under the type, `round.rates.elsewhere` says the
+  vote type and the highest rate change there until the first vote is cast.
+- **The guard and the notice** (task 8b, the Review Focus's item 6): each vote request names the rating its page
+  showed (the round's rates id: a query parameter of the gallery's tile votes, a hidden field of the large view's
+  vote form), compared in `Round.voteGate`'s statement under the round's shared lock (it now also reads `rates` and
+  `contest_id`); another rating refuses the vote before any `vote` row is read, storing nothing (`VoteGate.RatingChanged`):
+  the gallery answers 409 `round_rating_changed` and shows `vote.error.rating.changed` in its alert, the large view
+  shows the same file again with `vote.rating.changed`, which names the rating now. A request that names no rating
+  (a page opened before the release) reads the round's latest rating change under the gate
+  (`RoundRatingChanges.latest`) and is refused if there is one. A juror of the round viewing their own files with no
+  cast vote in it sees the notice `round.rating.changed.notice` (the day in UTC, the rating now and before, never who)
+  on the round's gallery, by rate, comments report and file list, until their first vote; never on the large view,
+  the CSVs or an organizer's or admin's view of a juror's files.
+- **Guide, stories, screenshots, changelog** (task 9): `docs/user/round-jurors.md` has a section of its own for the
+  vote type and the highest rate (the help topic `rating-type`'s id, `a-rating-type`, moved there from the jurors
+  form's list: it says what they are, until when they change, the section, its refusals, the Save and its message,
+  what jurors see); the jurors' pages say what a juror sees (`juror-rounds.md` `j-rating-changed`, the gallery, the
+  large view, the common problems); `round-create.md`, `rounds.md`, `scoring.md`, `statistics.md` and
+  `round-files-running.md` lost the sentences of the old rule and of the round form's rating; stories A-41 and J-40
+  link their sections. The screenshots' spec makes the section (`admin-jurors-page-rating`) and the notice
+  (`juror-gallery-rating-changed`) from a new docs state, F9 (`UiShotsServer`: a yes/no round given out to the juror,
+  made a 1-5 rating by `RoundService.saveRating` before any vote), and takes the score rule's warning and the worst
+  mark's option from the section, since the round form of a round given out no longer has them.
+
+**Decided while building.**
+
+- One who judges the open round is answered first, so that "a vote was cast" never tells them whether others voted;
+  the lasting reasons (a vote, a later round) come before the passing ones (a job, half applied, frozen), as the
+  rating lock plan's order of 2026-12-01 did.
+- Criteria turned off is not a refusal of the action (the brief listed it): the vote type alone stays Rating, the
+  highest rate follows the rule.
+- The cast vote is its own query (`VoteJdbc.castIn`), not the criteria's `RoundCriterion.hasVote`, which counts a
+  mark cleared to 0.
+- At a round's first Distribute, a round still in review whose only vote rows are of rate 0 (a distribution that did
+  not finish) can change its criteria too, not only its rating: the jurors form shows them together, and left on
+  `hasVotes` it would have shown criteria its save refused (task 7's judgement call, accepted by the coordinator).
+- The pause is one transaction under the round's `FOR UPDATE` (db practices §7.1, §7.2), not the freeze of the
+  decision of 2026-12-03: no job, no held phase, no state left half way; a vote in progress commits first and the
+  change then sees it; a vote that comes during the change waits at the gate (at most 3 s, then "reload shortly")
+  and is checked against the new rating by the guard.
+- No new action for the section's other fields: the round form's `round-form-save` answers them, as it did when the
+  round form saved them. The model has two rows for the one button.
+- The section shows the file score, the worst mark and the criteria for a rated round only, as the read-only rows
+  did: a yes/no round made rated gets its stored score rule, and its worst mark or criteria take a second save.
+- The notice is on the galleries only (the coordinator's option C): the large view is the voting loop and has no
+  per-juror counts, so a notice there would cost a read on every view; its refusal names the rating instead. Each
+  gallery decides from the juror's counts per rate it reads anyway, and reads the cast votes and the log only when
+  they show none.
+- The change is found behind one function, `RoundRatingChanges.latest(roundId, contestId)`, its body a bounded read
+  (the contest's `RecentEntries`, 200, newest entries); a column on the round would change only its body. The gate
+  passes the contest's id it already reads, so a vote that names no rating makes one plain read more, not two.
+- The gallery's refusal stays in its alert, as its other refusals are shown (the amendments over the brief's "beside
+  the file"); its text is static and does not name the new rating, which the reloaded gallery's notice says.
+- Every simulation and `GatlingSmokeSpec` name the rating (`GatlingTestFixture.ratesOf`), so the load tests measure
+  today's pages, not the path of a page from before the release.
+- `round.rates.locked.distributed` and `round.rates.locked.given`, two of #286's per-state texts, are removed: the
+  cast-vote reason replaces both. `round.rates.locked.setup` stays for the application only (the module hides those
+  phases).
+- The guide's anchor `a-rating-type` moved from the jurors form's bullet to the new section, which every help link
+  of the topic (the vote type field on the jurors form and in the section, the section's heading, the rounds list's
+  column, Round info's row) now opens; no help link changed.
+
+**The model's findings.** After part 2: 45. Task 7 first came with three O1 on the round form's Save of a read-only
+rating, then, its rows corrected, with one O2 (the rating's action done in open and stopped with no button: the
+round form's Re-apply row); task 8 gave it the section's Save (O2 gone) and removed the section's Edit to the round
+form, which brought `B2 jurors: opened from "Edit round N" ("Change…"), it has no link back there`: 46. Today's pages:
+controls 122 → 126, buttons 21 → 25, actions 16 → 17, links 83, links that carry the way back 32 → 30, the busiest
+page Jurors and voting 17 → 18. Design D: 0 findings; controls 50 → 51, buttons 21 → 22, actions 16 → 17, its busiest
+page 12 → 13.
+
+**The measurement** (task 8b; `gatling.simulations.VotingSimulation`, performance §1.4, one sbt session per run,
+`coverage` off; 20 users, a 10 s ramp, 60 s at a constant rate; 2100 votes a run, all answered 200; the base
+`a7d768d0`, the head `ecadb4f4`, then `1ccd1a0b` after the review's fix). "cast vote", in ms:
+
+| Run | Commit | mean | p50 | p75 | p95 | p99 | max |
+|---|---|---|---|---|---|---|---|
+| B1 | base | 21 | 16 | 29 | 40 | 51 | 158 |
+| B2 | base | 21 | 16 | 28 | 40 | 50 | 168 |
+| B3 | base | 20 | 16 | 28 | 40 | 47 | 151 |
+| H1 | head, votes naming their rating | 15 | 12 | 23 | 29 | 35 | 159 |
+| H2 | head, votes naming their rating | 20 | 16 | 27 | 40 | 47 | 167 |
+| H0 | `ecadb4f4`, votes naming none | 25 | 20 | 33 | 51 | 57 | 173 |
+| H0′ | `1ccd1a0b`, votes naming none | 23 | 17 | 31 | 44 | 53 | 171 |
+| H0″ | `1ccd1a0b`, votes naming none | 22 | 17 | 29 | 44 | 51 | 137 |
+
+A vote from today's pages runs the same statements with the guard as without it (13 or 14: the gate returns one more
+column of the row it already locks, and the comparison is in Scala), and H2 is within the base's spread (H1, the
+first run, faster than every other, is taken as run-order noise). A vote that names no rating, only from a page
+opened before the release, ran two reads more under the gate at first (H0); after the fix it runs one, the bounded
+log read (14 or 15 statements): +1 to 2 ms at the mean and +4 at p95 under the simulation's load.
+
+**Not done in part 3.**
+
+- The browser tests (`rating.spec.js`, A-41 and J-40) and the screenshots run on CI only. The images
+  `admin-jurors-page-rating` and `juror-gallery-rating-changed` are new and are made by the screenshots' CI run;
+  until they are committed the guide's link check names them as missing. `admin-round-info-rating` (the
+  cast-vote reason under the rating type) and `admin-score-rule-warning` (now from the section) change;
+  `juror-round-menu` and `admin-rounds-type-menu` may change, since F9 adds a round to the juror's menu and to the
+  Type menu's counts.
+- The other simulations were changed to name the rating but not run; only `GatlingSmokeSpec` ran.
+- The rest of part 2's "Not done" stands.
+
+**Open points for the maintainer.**
+
+- **How the tool knows a round's rating was changed.** Today a bounded read of the contest's 200 newest change-log
+  entries (`RoundRatingChanges.latest`). A change older than that is not found: a page opened before the release
+  then has its vote stored as a rate of the new scale, and a juror who has not voted gets no notice. On a busy
+  contest 200 entries can pass within a day. A column on the round (the time of its latest rating change) would make
+  it exact and remove the one extra read of a vote that names no rating; only `latest`'s body would change. Asked of
+  the maintainer on 2026-12-05, not answered when this was written.
+- **The "pause" is one transaction under the round's lock,** not the freeze of the decision of 2026-12-03. No vote is
+  stored while the change holds the round, and a vote that waited for it is refused by the guard (its page shows the
+  old rating). A vote is answered "reload shortly" only when the change outlasts the gate's 3 s; otherwise it waits a
+  few milliseconds. A freeze with "reload shortly" for every vote during the change would need a job (a held phase,
+  other actions refused meanwhile, Retry or Cancel on failure).
+- **The jurors' notice is not on the large view:** it would cost a read in the voting loop. A juror on a large view
+  of the old rating learns of the change at their first vote there, whose refusal names the rating now.
+- **"Jurors and voting" has no link back to the round form of a round given out** (the model's new B2): the section's
+  Edit to the round form went with task 8. A link "Edit round N" on the page would remove it; a UI decision.
+- **A round in review with rows of rate 0 only can change its criteria at Distribute** (above): to confirm.
+- **`DesignD`'s row for the Rating section's Save before the round is given out** (`nofiles`, `unfinished`,
+  `ready`) is the builders' reading of the design (§1: one way of editing, a section's fields open where the round's
+  state allows); as built, a round in review keeps the jurors form's Distribute, which saves the rating.
+- **The measurement** above: today's pages vote within the base's spread with the guard; the path of a page from
+  before the release costs one bounded read (+1 to 2 ms at the mean, +4 at p95), until the open pages of the deploy
+  are gone or a column replaces the read.
+- An open round with criteria can't become yes/no: the vote type is held at Rating with its reason, since its
+  criteria can't be dropped while it runs; a stopped one with no vote can.
+- The notice's date is the change's day in UTC, as the round's deadline is shown; a round sent back to review and
+  given out again after a change still shows the notice to a juror with no cast vote.
+- Code left as it is: the rounds that take the files are chosen from a read made before the transaction (as the
+  round form's save does); `saveRating`'s checks could move from the controller into `RoundJurorsPage`; a juror
+  stopped on the round after the controller's checks, whose round's rating also changed, is told "rating changed"
+  first and "closed" after the reload.
 
 ---
 
