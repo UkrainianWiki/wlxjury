@@ -4,6 +4,7 @@ import db.scalikejdbc.{ImageJdbc, PlayTestDb, Round, RoundImageJdbc, TestDb, Use
 import org.intracer.wmua.Image
 import org.intracer.wmua.cmd.DistributeImages
 import org.jsoup.Jsoup
+import org.scalawiki.dto.Page
 import play.api.Application
 import play.api.i18n.{Lang, Messages, MessagesApi}
 import play.api.inject.bind
@@ -38,6 +39,13 @@ class RoundReapplySourceSpec extends PlaySpecification with PlayTestDb {
   /** Commons: the contest's files 1-3 and file 101, outside the contest; the category Intake has 1 and 101. */
   private def commons = new FakeCommonsSource((images :+ image(101L)).map(FakeFile(_)), members = Map(Intake -> Seq(1L, 101L)))
 
+  /** Commons that fails its lookups of a list while `down` (a list round's creation's fill fails). */
+  private class FlakyCommons extends FakeCommonsSource((images :+ image(101L)).map(FakeFile(_))) {
+    @volatile var down = false
+    override def filesByTitles(titles: Seq[String], info: Boolean, text: Boolean): Seq[Page] =
+      if (down) throw new RuntimeException("Commons is down") else super.filesByTitles(titles, info, text)
+  }
+
   /** The category filter's files, from the same members. */
   private val distributeImages = new DistributeImages(ImageJdbc) {
     override def categoryFileIds(category: Option[String]): Iterable[Long] =
@@ -59,8 +67,46 @@ class RoundReapplySourceSpec extends PlaySpecification with PlayTestDb {
         val before = state(round)
         val refused = postAs(admin, crafted(round, "previousRound[0]" -> earlier.getId.toString))
         (status(refused) === BAD_REQUEST) and
+          // said at the previous rounds, as the form says it
+          (Jsoup.parse(contentAsString(refused)).select("#source-panel-previous").text must
+            contain(messages.apply("round.source.previous.unused"))) and
+          (state(round) === before) and (before._2.map(_._2) must beSome("list"))
+      }
+    }
+
+    "be refused for a list round whose creation's fill failed, given previous rounds, nothing saved" in {
+      val flaky = new FlakyCommons
+      testDbAppWith(bind[CommonsSource].toInstance(flaky), bind[DistributeImages].toInstance(distributeImages)) { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val earlier = earlierRound(contest.getId)
+        flaky.down = true
+        status(postAs(admin, withSource(contest.getId, "list", "sourceFileList" -> "File:F1.jpg"))) must_== SEE_OTHER
+        flaky.down = false
+        val round = Round.findByContest(contest.getId).filterNot(_.id == earlier.id).head
+        val failed = RoundService.failedListCreation(round)
+        val before = state(round)
+        val refused = postAs(admin, crafted(round, "previousRound[0]" -> earlier.getId.toString))
+        (failed must beTrue) and (status(refused) === BAD_REQUEST) and
           (Jsoup.parse(contentAsString(refused)).text must contain(messages.apply("round.source.previous.unused"))) and
           (state(round) === before) and (before._2.map(_._2) must beSome("list"))
+      }
+    }
+
+    "be refused for a category round given previous rounds, or left without a category it takes files from" in {
+      app { implicit app =>
+        val (contest, admin) = contestWithFiles()
+        val earlier = earlierRound(contest.getId)
+        val round = saved(admin, withSource(contest.getId, "category", "source" -> Intake))
+        val before = state(round)
+        val withPrevious = postAs(admin, crafted(round, "source" -> Intake, "previousRound[0]" -> earlier.getId.toString))
+        val previousRefused = (status(withPrevious),
+          Jsoup.parse(contentAsString(withPrevious)).text.contains(messages.apply("round.source.previous.unused")))
+        // no category: the category source's own refusal, said at the source choice
+        val noCategory = postAs(admin, crafted(round))
+        (previousRefused === ((BAD_REQUEST, true))) and (status(noCategory) === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(noCategory)).select("#sourceMode_field").text must
+            contain(messages.apply("round.source.mode.required"))) and
+          (state(round) === before) and (before._2.map(_._2) must beSome("category"))
       }
     }
 
@@ -76,20 +122,27 @@ class RoundReapplySourceSpec extends PlaySpecification with PlayTestDb {
         // no category the round takes its files from: said as at "Only files in category"
         val noCategory = postAs(admin, crafted(round))
         (previousRefused === ((BAD_REQUEST, true))) and (status(noCategory) === BAD_REQUEST) and
-          (Jsoup.parse(contentAsString(noCategory)).text must contain(messages.apply(EditRound.CommonsCategoryRequiredKey))) and
+          // said at "Only files in category", as the form says it
+          (Jsoup.parse(contentAsString(noCategory)).select("#category-first").text must
+            contain(messages.apply(EditRound.CommonsCategoryRequiredKey))) and
           (state(round) === before) and (before._2.map(_._2) must beSome(RoundSourceSnapshot.CommonsCategory))
       }
     }
 
-    "be refused for an all contest files round given a category it only takes files from" in {
+    "be refused for an all contest files round given a category it only takes files from, or previous rounds" in {
       app { implicit app =>
         val (contest, admin) = contestWithFiles()
+        val earlier = earlierRound(contest.getId)
         val round = saved(admin, withSource(contest.getId, "all"))
         val before = state(round)
-        val refused = postAs(admin, crafted(round, "source" -> "Category:Contest"))
-        (status(refused) === BAD_REQUEST) and
-          (Jsoup.parse(contentAsString(refused)).text must contain(messages.apply("round.source.all.category"))) and
-          (state(round) === before)
+        val withCategory = postAs(admin, crafted(round, "source" -> "Category:Contest"))
+        val categoryRefused = (status(withCategory),
+          Jsoup.parse(contentAsString(withCategory)).select("#sourceMode_field").text
+            .contains(messages.apply("round.source.all.category")))
+        val withPrevious = postAs(admin, crafted(round, "previousRound[0]" -> earlier.getId.toString))
+        (categoryRefused === ((BAD_REQUEST, true))) and (status(withPrevious) === BAD_REQUEST) and
+          (Jsoup.parse(contentAsString(withPrevious)).text must contain(messages.apply("round.source.previous.unused"))) and
+          (state(round) === before) and (before._2.map(_._2) must beSome("all"))
       }
     }
 

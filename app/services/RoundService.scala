@@ -635,7 +635,9 @@ class RoundService @Inject() (
     * refused unless it is in review with no job ([[RoundService.ReviewDistribution.NotInReview]],
     * [[RoundService.ReviewDistribution.Running]]) and no vote; previous rounds of another contest, of
     * mixed rating, the round itself or a round taking files from it are refused before anything is
-    * written. Authorization is the caller's: the round's contest's admins and root (D20).
+    * written; so are filters that don't fit the round's source ([[RoundService.sourceRefusal]]): the posted one
+    * (`explicitSource`), else the recorded one (a form without the source choice; a round with none takes them as
+    * before). Authorization is the caller's: the round's contest's admins and root (D20).
     *
     * @param titles a pasted list of files ("Add files"), added after the filters' files
     * @param alsoWrite the caller's other writes of the round, under its lock: done only if the re-apply
@@ -695,7 +697,8 @@ class RoundService @Inject() (
                   }
                   // none posted on a Commons category round whose categories change (R6b, review of #263): its version
                   // lists the old ones, so the new ones are read as a new version, as the source choice would; a rule
-                  // with no category to take refused, as that choice is
+                  // with no category to take refused, as that choice is (sourceRefusal, above, has already refused one
+                  // with no category or with previous rounds: validSource below fails now only without an account)
                   if (recorded.exists(_._2 == RoundSourceSnapshot.CommonsCategory) &&
                       Round.findById(roundId)(s).exists(now =>
                         RoundSourceSnapshot.intakeCategories(now) != RoundSourceSnapshot.intakeCategories(configured))) {
