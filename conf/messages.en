@@ -2625,7 +2625,7 @@ help.more.upload-dates=More about upload dates
 help.more.contest-upload-period=More about the upload period
 round.source.status.no_time=No upload time on Commons
 # why a listed file is not eligible (V124, RoundSourceSnapshot.Line.statusKeyFor); a conflict of interest names no one
-round.source.status.ineligible.coi=Not eligible: conflict of interest (the author is a member of the contest)
+round.source.status.ineligible.coi=Not eligible: conflict of interest (the author is one of the contest''s members, series admins or root users)
 round.source.status.ineligible.excluded_round=Not eligible: in a round this round leaves out
 round.source.status.ineligible.category=Not eligible: not taken by the round''s category rule
 round.source.status.ineligible.region=Not eligible: not in the round''s regions

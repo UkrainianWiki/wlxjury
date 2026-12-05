@@ -84,7 +84,8 @@ class RoundSourceController @Inject() (cc: ControllerComponents, blocking: Block
             // a retained or older version: its own mode and counts (its Commons category title and help kept)
             .orElse(RoundSourceSnapshot.summaryOf(id, own = true))
         val showCoi = showsCoi(user, round)
-        val reasons = RoundSourceSnapshot.breakdown(RoundSourceSnapshot.notEligibleCounts(id), showCoi)
+        // its files not eligible by why (V124), counted with the summary's counts (of this version)
+        val reasons = RoundSourceSnapshot.breakdown(summary.fold(Map.empty[(String, Option[String]), Int])(_.notEligible), showCoi)
         Secured.switchingContest(sessionUser, user)(
           Ok(views.html.roundSource(user, round, id, pager, lines, filter, summary, previewJob, total, showCoi, reasons)))
     }

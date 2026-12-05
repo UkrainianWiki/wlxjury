@@ -26,7 +26,10 @@ object RoundSourceSnapshot {
       // a Commons category version whose files are not listed yet (R6b, review F51, G3): its reading's state
       // ([[Reading]]), so no count of 0 files is shown for it; `shownId`, the round's last version read, whose
       // counts these are and whose lines the page links instead (the maintainer's decision of 2026-11-30)
-      reading: Option[Reading] = None, shownId: Option[Long] = None) {
+      reading: Option[Reading] = None, shownId: Option[Long] = None,
+      // its files not eligible by disposition and, for `ineligible`, reason (V124; None: decided before it): the
+      // count by reason ([[breakdown]]), read with the counts above in one statement
+      notEligible: Map[(String, Option[String]), Int] = Map.empty) {
     def recorded: Boolean = id.isDefined
 
     /** A Commons category version not read yet ([[reading]]). */
@@ -268,13 +271,17 @@ object RoundSourceSnapshot {
   private def withListCounts(latest: Seq[(Long, Long, String, Option[Long])], showLast: Boolean = true)(implicit
       session: DBSession): Seq[(Long, Summary)] = {
     val lists = latest.collect { case (_, id, mode, _) if Checked(mode) => id }
-    val files = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int, Int, Int, Int)] else
-      sql"""SELECT source_id, COUNT(CASE WHEN disposition = 'eligible' THEN 1 END),
-                   COUNT(CASE WHEN disposition <> 'eligible' THEN 1 END),
-                   COUNT(CASE WHEN disposition = 'early' THEN 1 END), COUNT(CASE WHEN disposition = 'late' THEN 1 END),
-                   COUNT(CASE WHEN disposition = 'unknown' THEN 1 END), COUNT(CASE WHEN disposition = 'no_time' THEN 1 END)
-            FROM round_source_file WHERE source_id IN ($lists) GROUP BY source_id"""
-        .map(rs => rs.long(1) -> (rs.int(2), rs.int(3), rs.int(4), rs.int(5), rs.int(6), rs.int(7))).list().toMap
+    // by disposition and reason (V124): a few groups a version, one scan of its rows (the primary key's prefix)
+    val groups = if (lists.isEmpty) Map.empty[Long, Map[(String, Option[String]), Int]] else
+      sql"""SELECT source_id, disposition, reason, COUNT(*) FROM round_source_file WHERE source_id IN ($lists)
+            GROUP BY source_id, disposition, reason"""
+        .map(rs => (rs.long(1), (rs.string(2), rs.stringOpt(3)), rs.int(4))).list()
+        .groupMap(_._1)(g => g._2 -> g._3).view.mapValues(_.toMap).toMap
+    val files = groups.view.mapValues { byGroup =>
+      def of(disposition: String) = byGroup.collect { case ((`disposition`, _), n) => n }.sum
+      (of("eligible"), byGroup.collect { case ((d, _), n) if d != "eligible" => n }.sum, of("early"), of("late"),
+        of("unknown"), of("no_time"))
+    }.toMap
     // an entries export's rows not `in` the round (Q8): counted apart from the lines that name no file; the marker
     // compared as bytes, as [[skippedStatus]] reads it (the column's collation is case-insensitive)
     val lines = if (lists.isEmpty) Map.empty[Long, (Int, Int, Int)] else
@@ -293,7 +300,8 @@ object RoundSourceSnapshot {
       shown.flatMap(s => withListCounts(Seq((roundId, s, mode, None))).headOption.map(_._2)) match {
         case Some(last) => roundId -> last.copy(id = Some(id), reading = reading, shownId = shown)
         case None => roundId -> Summary(Some(id), Some(mode), eligible, ineligible, notFound, pending, early, late,
-          unknown, noTime, skipped = skipped, reading = reading)
+          unknown, noTime, skipped = skipped, reading = reading,
+          notEligible = groups.getOrElse(id, Map.empty).filter(_._1._1 != "eligible"))
       }
     }
   }
@@ -673,15 +681,6 @@ object RoundSourceSnapshot {
       File(id, title, disposition, checked, different, rs.stringOpt(9))
     }
     Line(rs.int(1), rs.string(2), rs.string(3), file, rs.longOpt(4))
-  }
-
-  /** The version's files not eligible, counted by disposition and, for `ineligible`, reason (V124; None: decided
-    * before it). By the version's rows (its primary key's prefix).
-    */
-  def notEligibleCounts(sourceId: Long): Map[(String, Option[String]), Int] = DB.readOnly { implicit s =>
-    sql"""SELECT disposition, reason, COUNT(*) FROM round_source_file WHERE source_id = $sourceId
-          AND disposition <> 'eligible' GROUP BY disposition, reason"""
-      .map(rs => (rs.string(1), rs.stringOpt(2)) -> rs.int(3)).list().toMap
   }
 
   /** The not-eligible count by why (the summaries' breakdown, V124): each reason in

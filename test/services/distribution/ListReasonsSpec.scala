@@ -104,8 +104,14 @@ class ListReasonsSpec extends Specification with TestDb with BeforeAll with Befo
       val r = service.submit(filtered(Round(None, 0, Some("L"), contest.getId, active = true), x), jurors.map(_.getId),
         createdBy = Some(1L), review = true, explicitSource = Some("list"), sourceList = Some(titles)).round.getId
       val sourceId = DistributionSource.currentList(r)
+      val summary = RoundSourceSnapshot.summaries(Seq(r)).get(r)
       (sourceId must beSome) and (sourceId.map(files) must beSome(expected)) and
-        (RoundImageJdbc.byRound(r).map(_.pageId).sorted === Seq(1L))
+        (RoundImageJdbc.byRound(r).map(_.pageId).sorted === Seq(1L)) and
+        // the summary counts them by reason in the same read as its other counts
+        (summary.map(s => (s.eligible, s.ineligible)) must beSome((1, 10))) and
+        (summary.map(_.notEligible) must beSome(Map(("ineligible", Some("coi")) -> 2, ("ineligible", Some("excluded_round")) -> 2,
+          ("ineligible", Some("mpx")) -> 1, ("ineligible", Some("size")) -> 2, ("ineligible", Some("media_type")) -> 1,
+          ("ineligible", Some("region")) -> 1, ("ineligible", Some("monument")) -> 1)))
     }
   }
 

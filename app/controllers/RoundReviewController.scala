@@ -130,10 +130,10 @@ class RoundReviewController @Inject() (
                 source = source,
                 // a list's or Commons category's files not eligible by why (V124), of the version the summary shows, once
                 // looked up; a conflict of interest only for a viewer who may see the round's conflicts (as on its page)
+                // (counted with the summary's counts: no query of its own)
                 sourceReasons = source.filter(s => s.mode.exists(services.distribution.RoundSourceSnapshot.Checked) &&
-                    s.pending == 0).flatMap(s => s.shownId.orElse(s.id)).fold(Seq.empty[(String, Int)])(version =>
-                  services.distribution.RoundSourceSnapshot.breakdown(
-                    services.distribution.RoundSourceSnapshot.notEligibleCounts(version),
+                    s.pending == 0).fold(Seq.empty[(String, Int)])(s =>
+                  services.distribution.RoundSourceSnapshot.breakdown(s.notEligible,
                     showCoi = user.canViewRoundConflicts(round.contestId))),
                 // a distributed round's "Edit source and filters…" (R2b, R4), and its latest change of them, linked
                 sourceEdit = RoundSourcePreviewController.sourceEditState(sessionUser, round),

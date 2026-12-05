@@ -2609,7 +2609,7 @@ help.more.upload-dates=En savoir plus sur les dates de téléversement
 help.more.contest-upload-period=En savoir plus sur la période de téléversement
 round.source.status.no_time=Aucune date de téléversement sur Commons
 # why a listed file is not eligible (V124, RoundSourceSnapshot.Line.statusKeyFor); a conflict of interest names no one
-round.source.status.ineligible.coi=Non admissible : conflit d''intérêts (l''auteur est membre du concours)
+round.source.status.ineligible.coi=Non admissible : conflit d''intérêts (l''auteur est membre du concours, administrateur de la série ou utilisateur root)
 round.source.status.ineligible.excluded_round=Non admissible : présent dans un tour que ce tour exclut
 round.source.status.ineligible.category=Non admissible : non retenu par la règle de catégorie du tour
 round.source.status.ineligible.region=Non admissible : hors des régions du tour

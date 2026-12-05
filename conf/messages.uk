@@ -2601,7 +2601,7 @@ help.more.upload-dates=Докладніше про дати завантажен
 help.more.contest-upload-period=Докладніше про період завантаження
 round.source.status.no_time=Немає часу завантаження на Вікісховищі
 # why a listed file is not eligible (V124, RoundSourceSnapshot.Line.statusKeyFor); a conflict of interest names no one
-round.source.status.ineligible.coi=Не відповідає: конфлікт інтересів (автор — учасник конкурсу)
+round.source.status.ineligible.coi=Не відповідає: конфлікт інтересів (автор — учасник конкурсу, адміністратор серії або root)
 round.source.status.ineligible.excluded_round=Не відповідає: є в раунді, файли якого цей раунд виключає
 round.source.status.ineligible.category=Не відповідає: не проходить правило категорій раунду
 round.source.status.ineligible.region=Не відповідає: не з регіонів раунду

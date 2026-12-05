@@ -11,6 +11,7 @@ import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 import services.distribution.DistributionSource
 import services.imports.{CommonsSource, FakeCommonsSource, FakeFile}
+import services.series.{ContestSeries, SeriesAdmins}
 
 import scala.jdk.CollectionConverters._
 
@@ -42,7 +43,15 @@ class RoundSourceReasonsSpec extends PlaySpecification with PlayTestDb {
         TestDb.setSource(contest.getId, Some("Category:Contest"))
         val admin = userDao.create(User("Admin", "admin@example.com", None, Set("admin"), contestId = contest.id))
         val organizer = userDao.create(User("Org", "org@example.com", None, Set("organizer"), contestId = contest.id))
-        val root = User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+        val root = User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash"),
+          isRoot = true))
+        // a series admin of the contest's series, with no membership of it: an admin there by a derived role
+        val seriesId = ContestSeries.createSeriesTx("WLE in Nepal", Some("wle"), Some("Nepal"), None, root.getId).toOption.get
+        ContestSeries.setSeries(contest.getId, Some(seriesId), root.getId, None) must beRight
+        val seriesAdmin = User.create(User("series@example.com", "series@example.com", None, Set("organizer"), Some("hash"),
+          contest.id))
+        SeriesAdmins.grant(root, seriesId, seriesAdmin.getId, None, None) must beRight
+        UserContestJdbc.delete(seriesAdmin.getId, contest.getId)
         val juror = userDao.create(User("Jury", "jury@example.com", None, Set("jury"), contestId = contest.id))
         val outsider = userDao.create(User("Other", "other@example.com", None, Set("admin"), contestId = other.id))
         val inactive = userDao.create(User("Former", "former@example.com", None, Set("admin"), contestId = other.id))
@@ -61,10 +70,14 @@ class RoundSourceReasonsSpec extends PlaySpecification with PlayTestDb {
         DB.autoCommit(implicit s => sql"UPDATE round_source_file SET reason = NULL WHERE page_id = 104".update())
         val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val link = s"/admin/rounds/source/$sourceId"
-        def page(user: User) = Jsoup.parse(contentAsString(getAs(app, user, link)))
+        def page(user: User) = Jsoup.parse(contentAsString(getAs(app, user, link, Some(contest.getId))))
         def statuses(user: User): Map[String, String] = page(user).select("#round-source-lines tbody tr").asScala
           .map(tr => tr.select("td").get(3).text -> tr.select("td").get(2).text).toMap
-        def review(user: User) = Jsoup.parse(contentAsString(getAs(app, user, s"/admin/rounds/${round.getId}/review")))
+        def review(user: User) = Jsoup.parse(contentAsString(getAs(app, user, s"/admin/rounds/${round.getId}/review",
+          Some(contest.getId))))
+        // the line report's status text: the same reason as the page
+        def report(user: User): Map[String, String] = CsvRows(contentAsString(getAs(app, user, s"$link/report", Some(contest.getId)))(defaultAwaitTimeout, app.materializer))
+          .drop(1).collect { case row if row.size >= 7 => row(6) -> row(5) }.toMap
         val shown = Map(
           "File:One.jpg" -> m("round.source.status.eligible"),
           "File:Small.jpg" -> m("round.source.status.ineligible.mpx"),
@@ -82,8 +95,8 @@ class RoundSourceReasonsSpec extends PlaySpecification with PlayTestDb {
         val signedOut = browse(None, contest.getId)
         // each kind of viewer the page admits sees the round's conflicts (the review page's roles are the conflicts
         // page's): the reason in full, and the not-eligible count by reason, here and on the review page
-        Seq(admin, organizer, root).map { user =>
-          (statuses(user) === shown) and
+        Seq(admin, organizer, root, seriesAdmin).map { user =>
+          (statuses(user) aka user.email must_== shown) and (report(user) aka user.email must_== shown) and
             (page(user).select("#round-source-reasons").text === breakdown) and
             (review(user).select("#round-review-source-reasons").text === breakdown)
         }.reduce(_ and _) and
@@ -123,6 +136,7 @@ class RoundSourceReasonsSpec extends PlaySpecification with PlayTestDb {
     }
   }
 
-  private def getAs(app: Application, user: User, path: String) =
-    route(app, FakeRequest(GET, path).withSession(Secured.UserName -> user.email)).get
+  private def getAs(app: Application, user: User, path: String, current: Option[Long] = None) =
+    route(app, FakeRequest(GET, path).withSession(
+      ((Secured.UserName -> user.email) +: current.toSeq.map(Secured.CurrentContestId -> _.toString)): _*)).get
 }
