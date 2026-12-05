@@ -19,7 +19,7 @@ WLX Jury Tool is a Play Framework (Scala) web application for image selection an
 - **Merges, not rebases:** review fixes are new commits; newer master comes in by `git merge origin/master`. No `--amend`, rebase or force push on a pushed branch; no `--no-verify`. Commit only your own paths (`git commit -- <paths>`), with the message from a file (`git commit -F`) ([workflow](docs/workflow/practices.md) §5, §6).
 - **Review before merge:** every change is a PR to `master` with one theme, reviewed (workflow §2.1), and merged by a maintainer with "Squash and merge" once CI is green (§6.2, §6.6). The practices doc a change affects is updated in the same PR (§8.1).
 - **Review threads before merge:** every review thread, CodeRabbit's or a person's, gets a reply on the thread (the fixing `<commit>`, or one of workflow §3.1's classes) and is resolved; real points go to the builder. If CodeRabbit posted nothing (rate limit), don't wait for it: our own review stays the gate. The `master` ruleset blocks a merge while a thread is unresolved (workflow §3.4).
-- **One sbt or test JVM at a time,** across all worktrees: the shared lock `.sbt-jvm.lock` in the folder that holds the repository and its worktrees, taken by `python scripts/agent-check.py --lock`. A held lock is waited for; a `LOCK OWNER GONE` or `STALE LOCK` is reported to the user, never removed by an agent (workflow §4.2).
+- **sbt and test JVMs run in the slots of one lock,** across all worktrees: the shared lock `.sbt-jvm.lock` in the folder that holds the repository and its worktrees, taken by `python scripts/agent-check.py --lock`, which admits a run when a slot is free and memory allows it (one run at a time on a small host, on macOS and on Windows). A benchmark, a load test, the live specs, the full suite and a run that writes what other worktrees read (scalawiki's `publishLocal`, `sbt Docker/publishLocal`) run alone: `--lock --exclusive`. A held slot is waited for; a `LOCK OWNER GONE` or `STALE LOCK` is reported to the user, never removed by an agent (workflow §4.2).
 
 ## Build, run and test
 
@@ -48,7 +48,7 @@ sbt "testOnly db.scalikejdbc.*"                       # Run all DB tests
 
 ### Running checks as an agent
 
-Run checks through `python scripts/agent-check.py -- COMMAND`: it saves full output under `target/checks/`, prints a bounded summary, preserves the exit code, stops a stalled run after `--timeout` (default 1200 s, exit 124) and takes the sbt lock with `--lock`. Run a check longer than the Bash tool's 600 s foreground limit with `run_in_background`. Details (the lock's `owner` file, time limits, waits, models and effort): [workflow](docs/workflow/practices.md) §4.2 and §9, [testing](docs/testing/practices.md) §8.1a.
+Run checks through `python scripts/agent-check.py -- COMMAND`: it saves full output under `target/checks/`, prints a bounded summary, preserves the exit code, stops a stalled run after `--timeout` (default 1200 s, exit 124) and takes a slot of the sbt lock with `--lock` (the whole lock, for a run that must be alone, with `--lock --exclusive`). Run a check longer than the Bash tool's 600 s foreground limit with `run_in_background`. Details (the lock's slots and their `owner` files, time limits, waits, models and effort): [workflow](docs/workflow/practices.md) §4.2 and §9, [testing](docs/testing/practices.md) §8.1a.
 
 Compile changed Scala/tests before a costly run. Where `python` isn't installed (current Linux distributions), run the scripts with `python3`. On Linux and macOS run sbt itself:
 
@@ -61,7 +61,7 @@ On Windows use UTF-8 and the direct sbt launcher, since `sbt.bat` can strip quot
 ```bash
 python scripts/agent-check.py --lock -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'Test/compile' 'testOnly controllers.ContestFilesPageSpec'
 # the full suite, with the longer limit
-python scripts/agent-check.py --lock --timeout 1800 -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'test'
+python scripts/agent-check.py --lock --exclusive --timeout 1800 -- java -Xmx3g -Dfile.encoding=UTF-8 -jar 'C:/Program Files (x86)/sbt/bin/sbt-launch.jar' 'set Test / javaOptions ++= Seq("-Xmx768m", "-Dfile.encoding=UTF-8")' 'test'
 ```
 
 `-Xmx3g` is sbt's own heap, where scalac runs; a fresh worktree's first `Test/compile` needs about 3 GB (1536m ran out). The process is then about 3.5–4 GB, plus the 768m test JVM and MariaDB, so check about 5 GB of free RAM first (workflow §4.7).
