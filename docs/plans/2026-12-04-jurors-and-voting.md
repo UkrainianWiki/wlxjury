@@ -342,7 +342,11 @@ Added 2026-12-05 (the maintainer; Review Focus 6). After task 8, which leaves th
   without the value before and after a change; the notice for a juror with no vote, gone after their first vote,
   never for an organizer's or admin's read-only view of a juror's files, never naming who changed it; a browser
   test of both. `testOnly security.*`. The gate's cost: one comparison of a value already read under the lock;
-  say in the report what a vote request reads now and before.
+  say in the report what a vote request, the gallery and the large view each read now and before.
+- [ ] **Measured before it is put up for merge** (the maintainer asked whether the guard affects voting,
+  2026-12-05): `gatling.simulations.VotingSimulation` on the branch's base and on its head, as
+  `docs/performance/practices.md` says (never in an sbt session where `coverage` is on), the two results in the
+  PR. A difference beyond the run-to-run spread is a finding to fix, not to explain.
 
 ### Task 9: guide, texts, changelog
 
