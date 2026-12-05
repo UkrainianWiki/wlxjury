@@ -759,7 +759,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         (contentAsJson(count) \ "count").as[Long] === 0L
         session(count).get(Secured.CurrentContestId) must beNone
 
-        val table = jurorsPage(app).jurors(round.getId, 0)
+        val table = jurorsPage(app).jurors(round.getId, 0, None, None, None)
           .apply(inContest(GET, s"/admin/rounds/${round.getId}/jurors", both.email, b.getId)).run()
         status(table) === OK
         session(table).get(Secured.CurrentContestId) must beNone
@@ -785,7 +785,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
           status(count) === FORBIDDEN
           (contentAsJson(count) \ "error").as[String] === "forbidden"
 
-          status(jurorsPage(app).jurors(round.getId, 0)
+          status(jurorsPage(app).jurors(round.getId, 0, None, None, None)
             .apply(inContest(GET, s"/admin/rounds/${round.getId}/jurors", admin.email, b.getId)).run()) ===
             FORBIDDEN
         }
@@ -815,7 +815,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
       testDbApp { app =>
         implicit val materializer: Materializer = app.materializer
         val (a, c, user, round) = setup()
-        def table(headers: (String, String)*) = jurorsPage(app).jurors(round.getId, 0)
+        def table(headers: (String, String)*) = jurorsPage(app).jurors(round.getId, 0, None, None, None)
           .apply(inC(GET, s"/admin/rounds/${round.getId}/jurors", user.email, c.getId, headers: _*)).run()
 
         val xhr = table("X-Requested-With" -> "XMLHttpRequest")
@@ -1227,7 +1227,7 @@ class MutationAuthorizationSpec extends PlaySpecification with PlayTestDb {
         val round = roundDao.create(Round(None, 1, Some("Round"), contestId = contest.getId, active = true))
         val url = s"/admin/rounds/${round.getId}/jurors"
         def table(headers: (String, String)*) =
-          call(jurorsPage(app).jurors(round.getId, 0), FakeRequest(GET, url).withHeaders(headers: _*))
+          call(jurorsPage(app).jurors(round.getId, 0, None, None, None), FakeRequest(GET, url).withHeaders(headers: _*))
 
         val xhr = table("X-Requested-With" -> "XMLHttpRequest")
         status(xhr) === UNAUTHORIZED

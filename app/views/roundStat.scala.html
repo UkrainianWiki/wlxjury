@@ -8,7 +8,7 @@
   roundChanges: Seq[(db.scalikejdbc.ContestChange, String)] = Nil,
   lineage: Option[services.RoundLineage.Lineage] = None,
   setupStep: Option[controllers.RoundNextStep] = None, administers: Boolean = false,
-  quorumChange: Option[Boolean] = None,
+  pause: flow.Availability = flow.Availability.Hidden,
   distributed: Option[controllers.DistributedNotice] = None)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 
 @* the label templates roundstat-counts.js fills in with the counts (`{0}` kept as it is) *@
@@ -66,12 +66,13 @@
            bar, after the page's name: navbar, the maintainer, 2026-12-04) *@
         @* then "Jurors and voting", the round's jury page, for those who administer it, once the round is given out
            (docs/plans/2026-12-04-jurors-and-voting.md, part 1), the filter kept and no origin (the page has no Back) *@
-        @* then Add juror… and the round's jurors per file (round/statActions), above the jurors table, not under it
-           (the maintainer, 2026-12-03) *@
+        @* then the round's jurors per file as text (round/statActions), above the jurors table, not under it (the
+           maintainer, 2026-12-03). A page to read: the jury's changes are made on "Jurors and voting" only (part 2 of
+           docs/plans/2026-12-04-jurors-and-voting.md) *@
         @if(user.canViewOrgInfo(round)) {
             <p class="mb-2 d-flex flex-wrap gap-2"><a class="btn btn-outline-secondary btn-sm" id="round-stat-info" href="@filter.addTo(routes.RoundInfoController.page(round.getId).url)"><i class="bi bi-info-circle" aria-hidden="true"></i> @Messages("round.info")</a>@if(administers) {
                 <a class="btn btn-outline-secondary btn-sm" id="round-stat-edit" href="@controllers.RoundOrigin.link(routes.RoundController.editRound(id = round.id, contestId = round.contestId).url, controllers.RoundOrigin.Stat, filter)"><i class="bi bi-pencil" aria-hidden="true"></i> @Messages("edit.round.n", round.number)</a>@if(jurorsPage) {
-                <a class="btn btn-outline-secondary btn-sm" id="round-stat-jurors" href="@filter.addTo(routes.RoundReviewController.jurors(round.getId).url)"><i class="bi bi-people" aria-hidden="true"></i> @Messages("round.tab.jurors")</a>}}@views.html.round.statActions(user, round, quorumChange)</p>
+                <a class="btn btn-outline-secondary btn-sm" id="round-stat-jurors" href="@filter.addTo(routes.RoundReviewController.jurors(round.getId).url)"><i class="bi bi-people" aria-hidden="true"></i> @Messages("round.tab.jurors")</a>}}@views.html.round.statActions(user, round)</p>
         }
 
         @* landed here as the round's distribute ended (its review page's job status, or Distribute; the
@@ -105,11 +106,12 @@
         }
 
         @* the jurors table scrolls sideways in its own box on a phone, never the page; a round not yet distributed, a
-           line saying it has no votes, with Round files unless its setup line below links that page (D2) *@
+           line saying it has no votes, with Round files unless its setup line below links that page (D2). Its
+           Pause/Resume as flow.RoundActions has it for the viewer (`pause`) *@
         <div class="row">
             <div class="table-responsive">
-            @roundStatTable(user, round, stat, quorumChange, filesLink = user.canViewRoundConflicts(round.contestId) &&
-                controllers.RoundReviewController.mayOpen(user, round) && !setupStep.exists(_.linksReview(administers, mayView = true)), actions = false)
+            @roundStatTable(user, round, stat, pause, filesLink = user.canViewRoundConflicts(round.contestId) &&
+                controllers.RoundReviewController.mayOpen(user, round) && !setupStep.exists(_.linksReview(administers, mayView = true)))
             </div>
         </div>
 

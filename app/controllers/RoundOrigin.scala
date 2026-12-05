@@ -6,12 +6,12 @@ import play.api.mvc.{AnyContent, Request, RequestHeader}
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 
-/** The page that opened one of a round's own pages (the round form, jurors per file, Add juror, Reassign, Conflicts,
-  * the source edit and its preview; a juror's Pause/Resume), where its Back, Cancel and a success with a message go back to (the round flow
+/** The page that opened one of a round's own pages (the round form, Conflicts, the source edit and its preview; a
+  * juror's Pause/Resume), where its Back, Cancel and a success with a message go back to (the round flow
   * plan, docs/plans/2026-12-02-round-flow-navigation.md, decision D1). Named by a fixed word, never a URL, so that a
   * link can't send the browser elsewhere: carried as the `from` query parameter of the links into a page, and through
-  * its forms as a hidden field (or in the form's action, where the form has a `from` of its own: jurors per file's
-  * POST). An unknown word is none: the page's own default.
+  * its forms as a hidden field. An unknown word is none: the page's own default. The jury's changes (Add juror,
+  * Reassign, the jurors per file) take no origin since they are previewed on "Jurors and voting" and land there.
   *
   * The Rounds page's filter ([[RoundsFilter]], decision D3) goes along with it, as query parameters or hidden fields,
   * and comes back on the way back ([[RoundOrigin.Back]]): the review page alone takes no filter (its `status` is its
@@ -34,8 +34,8 @@ object RoundOrigin {
   case object Review extends RoundOrigin("review", "round.back.review")
   /** The round form ([[RoundController.editRound]]). */
   case object Form extends RoundOrigin("form", "round.back.form")
-  /** "Jurors and voting" ([[RoundReviewController.jurors]]): its table's Pause/Resume, Add juror…, Reassign files…,
-    * Resume and give a fair share… and the jurors per file's Change…, and its rating's link to the round form.
+  /** "Jurors and voting" ([[RoundReviewController.jurors]]): its table's Pause/Resume, and its rating's link to the
+    * round form.
     */
   case object Jurors extends RoundOrigin("jurors", "round.back.jurors")
 

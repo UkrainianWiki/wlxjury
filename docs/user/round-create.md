@@ -66,8 +66,8 @@ If you press Save twice, or send the form again from the browser's Back button, 
 one round, not two, and tells you.
 
 You choose the jurors on the jurors form; a distributed round's form can't change them. A
-distributed round's jurors still change from its statistics page:
-[add a juror](round-jurors.md#a-add-juror), [pause or resume a juror](round-jurors.md#a-pause-juror),
+distributed round's jurors still change on its [Jurors and voting](round-jurors.md#a-jurors-and-voting)
+page: [add a juror](round-jurors.md#a-add-juror), [pause or resume a juror](round-jurors.md#a-pause-juror),
 [move a juror's unrated files to the others](round-jurors.md#a-reassign-juror), or [change the
 jurors per file](round-jurors.md#a-jurors-per-file).
 
@@ -158,7 +158,7 @@ jurors per file. A distributed round's source and filters change with the button
 filters…**, beside its source and at the top of its **Filters** section, which previews the change
 first; see [Changing the files of a running round](round-files-running.md#a-edit-source). To start
 over, create another round. On a running or stopped round, the jurors per file's **Change…** opens
-[their own page](round-jurors.md#a-jurors-per-file).
+[their section of Jurors and voting](round-jurors.md#a-jurors-per-file).
 
 <img src="images/admin-round-edit-locked.png" alt="A distributed round's form: its File source read only, Source: all contest files, with the button Edit source and filters…" width="877">
 

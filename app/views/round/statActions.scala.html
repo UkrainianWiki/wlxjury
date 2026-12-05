@@ -1,26 +1,11 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@(user: User, round: Round, quorumChange: Option[Boolean], here: Option[controllers.RoundOrigin] = None, add: Boolean = true,
-  quorum: Boolean = true)(implicit messages: Messages, req: RequestHeader)
-@* The jurors table's actions, above it (the maintainer, 2026-12-03): on the statistics in the row of Round info and
-   Edit round (roundStat), on "Jurors and voting" above its table (roundStatTable). Phrasing content only,
-   for that row. Its links carry the page they are on (controllers.RoundOrigin) as the table's do.
+@(user: User, round: Round)(implicit messages: Messages)
+@* What the statistics say of the round's jury above its jurors table (the maintainer, 2026-12-03), in the row of Round
+   info and Edit round (roundStat). Phrasing content only, for that row.
 
-   "Add juror…" for the round's admins (RoundJurorsController), exactly when the add page and its POST take a juror
-   into this round (RoundRebalanceHandler.addOffered): the page lists the contest's jurors outside the round and says
-   what the add does, or why it can't be done now.
-
-   The round's jurors per file (R5): for its contest's admins and organizers once distributed; "Change…", with its help
-   icon, only for the round's admins (the maintainer, 2026-12-04: an organizer can't change it, so the page doesn't
-   suggest it; the preview page itself still shows them its figures only), and opens the preview while N can change (`quorumChange`, computed by the controller: Some
-   while RoundQuorum.offered, running or stopped, not held by a job, not finished), and only for a viewer who sees the
-   other jurors' votes in the round's own contest, as the preview needs (Some(true), RoundQuorumController.mayPreview);
-   an admin who is a juror of the round (Some(false): own votes only, so no preview) is told why there is no
-   "Change…" (F26 of the workflow review).
-
-   `here`: the page it is on, where its page doesn't say it by its URL ("Jurors and voting", which shows "Add juror…"
-   above its table, `quorum` false, and the jurors per file under their own heading, `add` false) *@
-@origin = @{ here.getOrElse(controllers.RoundOrigin.Stat) }
-@onward(url: String) = @{ controllers.RoundOrigin.link(url, origin, controllers.RoundOrigin.filterOf(req)) }
-@administers = @{ controllers.Secured.administersRound(user, round) }
-@if(!round.distributing) {@if(add && administers && services.distribution.RoundRebalanceHandler.addOffered(round)) {<a class="btn btn-sm btn-outline-secondary" id="round-juror-add-link" href="@onward(routes.RoundJurorsController.addPage(round.getId, None).url)"><i class="bi bi-person-plus" aria-hidden="true"></i> @Messages("round.juror.add")</a>}@if(quorum && user.canViewOrgInfo(round) && !round.inReview) {<span class="align-self-center" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}@if(administers && quorumChange.contains(true)) { — <a href="@onward(routes.RoundQuorumController.page(round.getId, None).url)" id="round-quorum-link">@Messages("round.quorum.change")</a>@snippets.helpLink("jurors-per-file")}@if(administers && quorumChange.contains(false)) { — <span class="text-body-secondary" id="round-quorum-own-juror">@Messages("round.own.votes.changes")</span>}</span>}}
+   The round's jurors per file (R5), as text: for its contest's admins and organizers once distributed. The
+   statistics are a page to read: the jury's changes (Add juror…, the jurors per file's Change…) are made on "Jurors
+   and voting" only, which the row links for those who administer the round (part 2 of
+   docs/plans/2026-12-04-jurors-and-voting.md). *@
+@if(!round.distributing && user.canViewOrgInfo(round)) {<span class="align-self-center" id="round-quorum-line" data-distribution="@round.distribution">@if(round.distribution > 0) {@Messages("round.quorum.stat", round.distribution)} else {@Messages("round.quorum.stat.all")}</span>}

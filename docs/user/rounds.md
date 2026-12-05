@@ -182,7 +182,8 @@ a reload, a link and the round's own pages keep them; on the round's info page a
 also narrow the row of rounds there. **Rounds**, starting or stopping a round, and the round form's
 **Save** and **Cancel** (when the form was opened from the list) return to the same list. On the
 round's other pages, **Back to …**, **Cancel** and a change's message go back to the page that
-opened them. With no choice made the list is all rounds, oldest first.
+opened them; the jury's changes, made on [Jurors and voting](round-jurors.md#a-jury-changes), come
+back to that page, keeping the choices too. With no choice made the list is all rounds, oldest first.
 
 **Add round**, on its own row under the contest's name and above the list, creates a new round.
 The question mark right after the contest's name opens this section of the guide.

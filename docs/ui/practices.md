@@ -75,6 +75,22 @@ page's **Import files** and **Update monuments** and the reuse report's **Scan e
 the round form's wait box (`round-form-wait.js`) is the same for a refused save. *Why:* the refusal
 came after the click, as a flash on a page that had lost what was typed.
 
+**2.5 Typed text is kept in the tab.** The round form's draft guard (`round-form-draft.js`) keeps the
+form's changed editable fields in `sessionStorage` under the form's key (`controllers.RoundFormDraft`:
+a UUID of the account, the contest and the form, no personal data), restores them when the page is
+shown again with a notice and **Reset form**, asks before the page is left with unsaved changes, and
+forgets the draft at the receipt of a save that succeeded (`layout.scala.html`'s
+`data-round-draft-saved`). The texts' form of "Jurors and voting" uses the same script under a key of
+its own (`RoundFormDraft.textsKey`), with `data-round-draft-keep`: its draft is kept past the browser's
+question, because Pause/Resume and the sections' previews come back to the page. The round form drops
+its draft then (the maintainer, 2026-12-02). Where the draft is kept, the browser doesn't ask for the
+page's own way out and back: a form inside the element `data-round-draft-keep` names (`round-jurors`:
+the previews, the confirms, Pause/Resume) or a link to the page's own address (not one that only
+changes the `#fragment`), once the draft is stored again (if that fails, it asks); a link to another
+page, a reload, Back, closing the tab and a form outside it (sign-out) still ask. Signing out in the tab forgets every round draft of the tab
+(`sign-out-drafts.js`, loaded by the layout with the sign-out addresses). Only the listed editable
+fields are stored, never a token or a hidden field.
+
 ## 3. Theme modes and the design system
 
 **3.1 Three modes.** `light`, `dark`, `auto` from the `theme` cookie (and `users.theme`, V71,
@@ -137,9 +153,14 @@ checks. Its controller reads the round's phase, the viewer and the facts once (`
 renders each button through one helper, `round/jurors/action` (`views.html.round.jurors.action`): the button where
 the action is offered, the reason's message in the button's place where it is refused, nothing where it is hidden
 (the jurors' table, shared with the statistics, takes the answer for Pause/Resume and puts the reason once above
-the table). The texts' save asks the same function before it acts (`RoundJurorsPage.offered`), so its Save shown
-is a POST allowed; Pause/Resume posts to `RoundController.setRoundUser`, which keeps its own check, and the step's
-Distribute keeps `RoundReviewController.distribute`'s. The round pages rebuilt after it do the same. *Why:* the
+the table; the statistics' controller asks for that one action, `RoundJurorsPage.availability`, and passes the
+table none of the jury's changes, which are made on "Jurors and voting" only). A change of the jury is a GET of the
+page with the choice (`?add=`, `?reassign=`, `?perFile=`): its section shows the preview, with the confirm, a POST,
+where the action is offered, and Cancel, the page without the choice; the POST lands back on the section, or
+shows its preview again with the reason when it refuses. The texts' save asks the same function before it acts
+(`RoundJurorsPage.offered`), so its Save shown is a POST allowed; Pause/Resume posts to
+`RoundController.setRoundUser`, which keeps its own check, and the step's Distribute keeps
+`RoundReviewController.distribute`'s. The round pages rebuilt after it do the same. *Why:* the
 round pages contradicted each other in ways no single page's review saw (`docs/plans/2026-12-04-flow-model.md`
 §1), and a page that decides with its own checks drifts from the model again.
 
@@ -283,7 +304,7 @@ changes after the API is prepared; the patched copy stays until then
 | 2.2 raw HTML sinks listed | `security.RawHtmlSinksSpec` | enforced |
 | 3.1 theme value parsed; switch | `ThemeViewSpec`, `ThemeSwitchSpec`, `theme-switch.test.js` | enforced |
 | 3.3 form helpers | `BsFormHelpersSpec` | enforced |
-| 3.7 the round pages' model: its rules, and the views' links and forms against it | the `flow` module's specs (`flow.RulesSpec`, `flow.ViewScanSpec`, `flow.ReportSpec`, `flow.ActionsMatrixSpec`), run by `sbt test` | enforced for the links and forms a round template names, and for a model's buttons against `flow.RoundActions` (rules O1, O2); for a page rebuilt on `flow.RoundActions` ("Jurors and voting"), its buttons and refusal reasons in every phase and for each account (`controllers.RoundActionsPagesSpec`, `controllers.RoundJurorsPageSpec`); when a link shows, where a button lands, and whether a template shows a button as its model's row says, by review until the pages are built on the model |
+| 3.7 the round pages' model: its rules, and the views' links and forms against it | the `flow` module's specs (`flow.RulesSpec`, `flow.ViewScanSpec`, `flow.ReportSpec`, `flow.ActionsMatrixSpec`), run by `sbt test` | enforced for the links and forms a round template names, and for a model's buttons against `flow.RoundActions` (rules O1, O2); for a page rebuilt on `flow.RoundActions` ("Jurors and voting", and the statistics' Pause/Resume), its buttons and refusal reasons in every phase and for each account (`controllers.RoundActionsPagesSpec`, `controllers.RoundJurorsPageSpec`); when a link shows, where a button lands, and whether a template shows a button as its model's row says, by review until the pages are built on the model |
 | 4.2 one h1 | `views.HeadingsViewSpec` | enforced |
 | 4.4 help links: topics, ids, labels, placed | `views.HelpLinksSpec`, `controllers.HelpLinksPageSpec` | enforced (the icon on every setting: by review) |
 | 4.3 keys vote by path | `views.LargeViewControllerSpec`, `large-view-keys.test.js` | enforced |

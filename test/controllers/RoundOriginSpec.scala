@@ -169,7 +169,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "link the round's own pages in the same tab: Change… and Conflicts back to the form; one link to the review page [D2]" in {
+    "link the round's own pages in the same tab: Change… to Jurors and voting with the filter, Conflicts back to the form; one link to the review page [D2]" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
@@ -178,7 +178,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         (doc.select(s"a[href^='/admin/rounds/$r/review']").size === 1) and
           (doc.select("#round-review-link[target]").size === 0) and
           (doc.select("#round-next-settings").size === 0) and
-          (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/quorum?from=form&type=rated" && !a.hasAttr("target")) must beTrue) and
+          (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/jurors?type=rated#round-jurors-per-file" && !a.hasAttr("target")) must beTrue) and
           // the button about conflicts of interest opens their section of the Disqualified files page
           (doc.select(s"a[href='/admin/rounds/$r/conflicts?from=form&type=rated#coi']").size === 1)
       }
@@ -199,29 +199,27 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
 
   "Jurors and voting" should {
 
-    "carry itself as the way back on its table's links and forms, and be where they come back to, with the filter" in {
+    "carry itself as the way back on its table's pause and its rating's link, its changes keeping the filter with no origin, and be where they come back to" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
+        // a paused juror, whose row has Resume and give a fair share…
+        RoundUser.setActive(r, f.juror.getId, active = false)
         val doc = page(app, f.admin, s"/admin/rounds/$r/jurors?status=active")
         val fields = doc.select(s"form#set-active-form-${f.juror.getId} input[type=hidden]").asScala
           .map(i => i.attr("name") -> i.attr("value")).toSet
-        val links = doc.select("a[href*=/add-juror], a[href*=/reassign-juror], a[href*=/quorum], #round-jurors-rating-edit").asScala
+        val changes = doc.select("a.round-juror-share, a.round-juror-reassign").asScala.map(_.attr("href"))
         val paused = route(app, FakeRequest(POST, "/round/setrounduser")
           .withFormUrlEncodedBody(fields.toSeq.filterNot(_._1 == "csrfToken"): _*)
           .withSession(Secured.UserName -> f.admin.email).withCSRFToken).get
         val jurorsPage = s"/admin/rounds/$r/jurors?status=active"
-        val quorumBack = page(app, f.admin, s"/admin/rounds/$r/quorum?from=jurors&status=active")
-          .getElementById("round-quorum-back")
-        val addBack = page(app, f.admin, s"/admin/rounds/$r/add-juror?from=jurors&status=active")
-          .getElementById("round-juror-add-back")
         val cancel = page(app, f.admin, form(f, "&from=jurors&status=active")).getElementById("round-form-cancel")
         (fields must contain(allOf("from" -> "jurors", "status" -> "active"))) and
-          (links.map(_.attr("href")).filterNot(_.contains("from=jurors&status=active")) must beEmpty) and
-          (links.size must be_>=(2)) and
+          (doc.getElementById("round-jurors-rating-edit").attr("href") must contain("from=jurors&status=active")) and
+          (changes must contain(s"/admin/rounds/$r/jurors?add=${f.juror.getId}&status=active#round-jurors-add")) and
+          (changes.filter(_.contains("from=")) must beEmpty) and
+          (doc.select("a[href*=/add-juror], a[href*=/reassign-juror], a[href*=/quorum]").size === 0) and
           (redirectLocation(paused) must beSome(jurorsPage)) and
-          (quorumBack.attr("href") === jurorsPage) and (quorumBack.text === "Back to Jurors and voting") and
-          (addBack.attr("href") === jurorsPage) and
           (cancel.attr("href") === jurorsPage)
       }
     }
@@ -229,7 +227,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
 
   "the statistics [D1]" should {
 
-    "link the form, jurors per file and conflicts as from the statistics" in {
+    "link the form and conflicts as from the statistics" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId

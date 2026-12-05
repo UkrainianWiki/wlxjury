@@ -92,16 +92,12 @@ settings, read only. Admins also have **Edit round N** there, which opens the ro
 same row:
 
 - for admins, once the round is given out to its jurors, **Jurors and voting**, the page of the
-  round's jury: its jurors, their pausing and adding, the jurors per file, the rating, and the
-  directions, coordinator note and deadline (see [The Jurors and voting
-  page](round-jurors.md#a-jurors-and-voting));
-- for admins, on a running or stopped round, **Add juror…** (see [Adding a juror to a
-  round](round-jurors.md#a-add-juror));
-- once the round is distributed, **Jurors per file: N** (or **Jurors per file: all**), with
-  for admins **Change…** while the number can change: it opens the page that shows what a change
-  does, where they confirm it (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)). An
-  admin who is also a juror of the round can't change it, and sees that another admin or root has
-  to.
+  round's jury: its jurors, the jurors per file, the rating, and the directions, coordinator note
+  and deadline (see [The Jurors and voting page](round-jurors.md#a-jurors-and-voting)). The jury
+  changes there: adding a juror, reassigning a juror's unrated files and changing the jurors per
+  file;
+- once the round is distributed, **Jurors per file: N** (or **Jurors per file: all**), as text
+  (see [Changing the jurors per file](round-jurors.md#a-jurors-per-file)).
 
 Above the table, the round's own information, when it has any:
 
@@ -127,15 +123,16 @@ Above the table, the round's own information, when it has any:
 The icons next to the counts open the juror's gallery or file list, or only their selected,
 unrated or rejected files.
 
-<img src="images/organizer-round-statistics.png" alt="The statistics page: the Status, Type and Order menus in the top bar, the row of rounds with their type icons, Round info, Jurors per file with Change…, and the first three jurors' rows with their counts and icons" width="1280">
+<img src="images/organizer-round-statistics.png" alt="The statistics page: the Status, Type and Order menus in the top bar, the row of rounds with their type icons, Round info, Jurors per file, and the first three jurors' rows with their counts and icons" width="1280">
 
 The **Voting** column shows **Active**, or **Paused** when the admins have paused the juror's
 voting in this round: the round is then hidden from that juror, and their votes are kept.
 
 Admins see pause and resume buttons in this column instead (see [Pausing a
-juror](round-jurors.md#a-pause-juror)). They can also [add a juror](round-jurors.md#a-add-juror)
-to a running or a stopped round, and [reassign a juror's unrated
-files](round-jurors.md#a-reassign-juror) to the other jurors.
+juror](round-jurors.md#a-pause-juror)), except while a job holds the round: then the column is
+**Voting** for them too, and a line above the table says why. The statistics are a page to read:
+admins [add a juror](round-jurors.md#a-add-juror), [reassign a juror's unrated
+files](round-jurors.md#a-reassign-juror) and change the jurors per file on **Jurors and voting**.
 
 While the tool updates the round's files (a juror being added, a juror's files reassigned, a
 change of the jurors per file or of the round's files), the round is paused for its jurors: a few
