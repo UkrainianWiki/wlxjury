@@ -67,6 +67,22 @@ class RoundJobChangesSpec extends Specification with TestDb with BeforeAll with 
       else super.step(job, ctx)
   }
 
+  /** A distribution handler whose distribute fails its count check once at "complete", as a file left to give would
+    * (`verifyFailed`): its Retry rescans with fresh counts.
+    */
+  private class FailingCount extends RoundDistributionHandler(new DistributeImages(ImageJdbc), TestRoundServices.config(100),
+      TestRoundServices.emptyCommons) {
+    @volatile var once = true
+    override def step(job: Job, ctx: StepContext): StepResult = {
+      val st = RoundDistributionHandler.stateOf(job)
+      if (once && RoundDistributionHandler.distributeMode(job) && st.phase == RoundDistributionHandler.Phase.Complete) {
+        once = false
+        StepResult.Failed(JobError(JobError.CountMismatchKey, Seq("1", "1", "0")), Json.toJsObject(st.copy(verifyFailed = true)),
+          Progress())
+      } else super.step(job, ctx)
+    }
+  }
+
   /** A scheduler that queues jobs and never runs them (not started): the job page's Cancel ends them. */
   private def idle(h: JobHandler) = new JobScheduler(Seq(h), JobScheduler.Settings(mode = JobScheduler.Mode.Background))
 
@@ -131,6 +147,23 @@ class RoundJobChangesSpec extends Specification with TestDb with BeforeAll with 
         (views.RoundChangeText.headKey(logged(1)) === "round.change.distribution.cancelled")
     }
 
+    "leave the files out of its end after a Retry that counted them again (a failed count check)" in {
+      val (contest, jurors, admin, _) = setUp()
+      val h = new FailingCount
+      val scheduler = TestRoundServices.inlineScheduler(h)
+      val service = new RoundService(Round, scheduler, h)
+      val r = service.submit(newRound(contest), jurors.map(_.getId), None, review = true).round.getId
+      val job = jobOf(service.distributeReviewed(r, Some(admin.getId)))
+      val failed = JobJdbc.findById(job.id).get
+      val retried = scheduler.retry(job.id, by = Some(admin.getId))
+      val logged = entries(r, contest.getId)
+      (failed.failure.map(_.key) must beSome(JobError.CountMismatchKey)) and (retried.map(_.status) must beRight(JobStatus.Done)) and
+        (logged.map(path) === Seq(RoundChanges.Path.Jurors, RoundChanges.Path.DistributionEnd, RoundChanges.Path.DistributionEnd)) and
+        // a count check's failure carries no reference
+        (ended(logged(1)) === Json.obj("outcome" -> "failed")) and
+        (ended(logged(2)) === Json.obj("outcome" -> "finished", "jurors" -> 3))
+    }
+
     "write no end for a cancel without an account (a shutdown, a script)" in {
       val (contest, jurors, admin, _) = setUp()
       val h = TestRoundServices.handler()
@@ -158,6 +191,33 @@ class RoundJobChangesSpec extends Specification with TestDb with BeforeAll with 
         ((logged.head.detail \ "newFiles").asOpt[JsObject] must beSome(Json.obj("files" -> true))) and
         (views.RoundChangeText.headKey(logged.head) === "round.change.new.files") and
         (ended(logged(1)) === Json.obj("outcome" -> "finished", "files" -> 2, "jurors" -> 3))
+    }
+
+    "write the top-up alone as such: its start asks for the waiting files, its end (nothing waiting) gives none" in {
+      val (contest, jurors, admin, _) = setUp()
+      val service = TestRoundServices.roundService()
+      val r = service.submit(newRound(contest).copy(distribution = 2), jurors.map(_.getId), None, review = false).round.getId
+      val started = service.distributeNewFiles(r, Some(admin.getId), newFiles = false, topUpWaiting = true)
+      val logged = entries(r, contest.getId).filter(e => Distribution(path(e)))
+      (started must beAnInstanceOf[RoundService.Started]) and
+        (logged.map(path) === Seq(RoundChanges.Path.NewFiles, RoundChanges.Path.DistributionEnd)) and
+        ((logged.head.detail \ "newFiles").asOpt[JsObject] must beSome(Json.obj("waiting" -> true))) and
+        (ended(logged(1)) === Json.obj("outcome" -> "finished", "files" -> 0, "jurors" -> 3))
+    }
+
+    "write a finished end with no file given when a setup's list gave the round no file (no distribute queued)" in {
+      val (contest, jurors, admin, _) = setUp()
+      val h = TestRoundServices.handler()
+      val scheduler = idle(h)
+      // a setup to be given out after its fill, from a list whose file Commons doesn't have, cancelled before it ran
+      val r = new RoundService(Round, scheduler, h).submit(newRound(contest), jurors.map(_.getId), None, Some(admin.getId),
+        review = false, explicitSource = Some("list"), sourceList = Some("File:Missing1.jpg")).round.getId
+      RoundService.latestJob(round(r)).foreach(j => scheduler.cancel(j.id, Some(admin.getId)))
+      val again = TestRoundServices.roundService().distributeNewFiles(r, Some(admin.getId))
+      val logged = entries(r, contest.getId).filter(e => Distribution(path(e)))
+      (again must beAnInstanceOf[RoundService.Started]) and (round(r).inReview must beTrue) and
+        (logged.map(path) === Seq(RoundChanges.Path.NewFiles, RoundChanges.Path.DistributionEnd)) and
+        (ended(logged(1)) === Json.obj("outcome" -> "finished", "files" -> 0))
     }
 
     "write nothing for a fill that only finds files for review (a round in review)" in {

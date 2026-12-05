@@ -229,6 +229,32 @@ class RoundChangesServiceSpec extends Specification with TestDb with BeforeAll w
     }
   }
 
+  "the cut picker's basis" should {
+
+    "be found however many entries of the jury's changes followed it (no window of the latest entries)" in {
+      val (contest, jurors, admin) = setUp()
+      val r = roundDao.create(Round(None, 1, Some("R"), contest.getId))
+      val basis = Json.obj("how" -> "list", "chosen" -> 5)
+      DB.localTx { implicit s =>
+        ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+          detail = RoundChanges.detail(r, RoundChanges.Path.Edit, Seq(("topImages", JsNull, JsNumber(5)))) ++
+            Json.obj(RoundChanges.TopImagesBasis -> basis))
+        (1 to 60).foreach { i =>
+          RoundChanges.event(r, Some(admin.getId), if (i % 2 == 0) RoundChanges.Path.JurorPause else RoundChanges.Path.JurorResume,
+            RoundChanges.jury(jurors.head.getId))
+        }
+        // another round's basis, later: not this round's
+        val other = Round.create(Round(None, 2, Some("Q"), contest.getId))
+        ContestChangeJdbc.create(Some(contest.getId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+          detail = RoundChanges.detail(other, RoundChanges.Path.Edit, Nil) ++
+            Json.obj(RoundChanges.TopImagesBasis -> Json.obj("how" -> "list", "chosen" -> 9)))
+      }
+      (ContestChangeJdbc.findByRound(contest.getId, r.getId, 50)
+        .exists(c => (c.detail \ RoundChanges.TopImagesBasis).isDefined) must beFalse) and
+        (ContestChangeJdbc.latestTopImagesBasis(contest.getId, r.getId) must beSome(basis))
+    }
+  }
+
   "a long text value" should {
 
     "be compared whole: a change past the stored length is logged, its lengths and hashes telling the two apart" in {

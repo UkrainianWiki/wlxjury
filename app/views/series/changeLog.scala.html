@@ -1,8 +1,10 @@
-@(changes: Seq[db.scalikejdbc.ContestChange], names: Map[Long, String], id: String)(implicit messages: Messages)
+@(changes: Seq[db.scalikejdbc.ContestChange], names: Map[Long, String], id: String,
+  accounts: Map[Long, String] = Map.empty)(implicit messages: Messages)
 @* A contest's or a series' change log (contest_change, V109; CA8): newest first, what changed,
    who and when; details as stored (names and years root typed, escaped by Twirl). A round's source edit, a change
    of its jurors per file and their Abandon are named by their path, not by the kind they are stored as
-   (RoundChangeText.logKey, as the round's statistics read them by RoundChangeText.headKey) *@
+   (RoundChangeText.logKey, as the round's statistics read them by RoundChangeText.headKey); `names` the actors,
+   `accounts` the accounts a round's jury change names (RoundChangeText.accountNames) *@
 @if(changes.isEmpty) {
     <p class="text-body-secondary" id="@id-none">@Messages("series.changes.none")</p>
 } else {
@@ -27,7 +29,7 @@
                     <td>@names.getOrElse(c.actorId, s"#${c.actorId}")</td>
                     @* a round's settings entry (RoundChanges): its round and what changed, as on the round's statistics *@
                     @if(db.scalikejdbc.ContestChangeJdbc.RoundSettingKinds.contains(c.kind)) {
-                        <td class="small text-break">@Messages("round.change.log.round", views.RoundChangeText.number(c))@if(views.RoundChangeText.items(c, names).nonEmpty) {: @views.html.roundChangeItems(c, names)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</td>
+                        <td class="small text-break">@Messages("round.change.log.round", views.RoundChangeText.number(c))@if(views.RoundChangeText.items(c, accounts).nonEmpty) {: @views.html.roundChangeItems(c, accounts)}@for(reason <- views.RoundChangeText.reason(c)) {<span class="d-block round-change-reason">@Messages("round.change.reason", reason)</span>}</td>
                     } else {
                         <td class="small text-break">@play.api.libs.json.Json.stringify(c.detail - "how")@for(text <- c.comment) { — @text}</td>
                     }

@@ -173,11 +173,13 @@ object UploadTally {
   *                       none) copied into it
   * @param toContestLogged the files of `toContest` its `link` step has written in the round's change log already, and
   *                       `ownListLogged` the switch: a Retry after a failed "verify" logs only what is new
+  * @param recounted      a Retry after a failed count check started `imagesAdded` again (the rescan skips the files
+  *                       given before): the distribution's end in the round's change log leaves the files out
   */
 final case class Passes(rescanned: Boolean = false, topUpRescanned: Boolean = false, toppedUp: Long = 0L,
     topUpRows: Long = 0L, toContest: Long = 0L, toContestShared: Boolean = false, toContestSwitched: Boolean = false,
     toContestCopied: Long = 0L, toContestFrom: Option[String] = None, toContestLogged: Long = 0L,
-    ownListLogged: Boolean = false) {
+    ownListLogged: Boolean = false, recounted: Boolean = false) {
 
   /** The switch to the contest's own file list, if this job made it: the category it copied (None: none), and how many
     * files.
@@ -1000,7 +1002,7 @@ class RoundDistributionHandler @Inject() (
           pruned = st.pruned.copy(count = 0L, leftOut = 0L, leftOutTitles = Nil, uploads = UploadTally()),
           imagesAdded = 0L, rowsAdded = 0L, imagesBefore = None, othersBefore = None, ownBefore = None,
           rebase = false, verifyFailed = false, listIndex = 0, missing = 0L,
-          missingTitles = Nil, coiLeftOut = 0L, coiTitles = Nil)
+          missingTitles = Nil, coiLeftOut = 0L, coiTitles = Nil, passes = st.passes.copy(recounted = true))
     Json.toJsObject(resumed.copy(frozen = prevIds))
   }
 
@@ -1559,10 +1561,10 @@ class RoundDistributionHandler @Inject() (
     val jurorChanges = RoundJurorChanges.record(ContestChangeJdbc.RoundJurorClosed,
       (openBefore -- Round.openIds(openBefore.toSeq)).toSeq.sorted, job.createdBy, Some(roundId))
     ctx.afterCommit(RoundJurorChanges.log(jurorChanges))
-    // its end in the round's settings log, by who queued it: the files this job gave out and to how many jurors (its
-    // state's counts, no new scan), and the waiting files it gave out
+    // its end in the round's settings log, by who queued it: the files this job gave out (its state's count, no new
+    // scan; left out after a Retry that counted again) and to how many jurors, and the waiting files it gave out
     logEnd(job, roundId, job.createdBy, RoundChanges.Outcome.Finished,
-      Json.obj("files" -> st.imagesAdded, "jurors" -> c.jurors.size) ++
+      (if (st.passes.recounted) Json.obj() else Json.obj("files" -> st.imagesAdded)) ++ Json.obj("jurors" -> c.jurors.size) ++
         (if (st.passes.toppedUp > 0) Json.obj("toppedUp" -> st.passes.toppedUp) else Json.obj()))
     settleFiles(roundId) // after the rounds' updates: rounds before votes, as DeletedFiles locks them
     val visible = visibleImageCount(roundId)

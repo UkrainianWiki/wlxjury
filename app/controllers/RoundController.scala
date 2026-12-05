@@ -340,8 +340,8 @@ class RoundController @Inject() (
               val held = found.copy(heldThreshold = RoundController.CutParams.heldRate(request))
                 .holding(round.topImages, round.prevMinAvgRate, RoundController.CutParams.keep(request))
               // an existing round's N chosen before: warned if its previous rounds' votes changed since
-              val basis = shown.id.flatMap(id => ContestChangeJdbc.findByRound(shown.contestId, id, 50)
-                .flatMap(c => (c.detail \ RoundChanges.TopImagesBasis).asOpt[JsObject]).headOption)
+              // (the latest entry that has it, however many entries of the jury's changes followed it)
+              val basis = shown.id.flatMap(id => ContestChangeJdbc.latestTopImagesBasis(shown.contestId, id))
               (bound, Some(withCutLinks(user, round, held.copy(changedSince = basis.exists(held.differsFrom)),
                 skipDqOf)))
           }
@@ -1389,9 +1389,10 @@ class RoundController @Inject() (
                 else {
                   val changes = Seq(ContestChangeJdbc.RoundJurorKinds, ContestChangeJdbc.RoundSettingKinds).flatMap(kinds =>
                     ContestChangeJdbc.findByRound(round.contestId, round.getId, RoundController.JurorChangesShown, kinds))
-                  val names = User.findByIds((changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds))
-                    .distinct).map(u => u.getId -> u.fullname).toMap
-                  (changes.map(c => c -> names.getOrElse(c.actorId, s"#${c.actorId}")), names)
+                  val users = User.findByIds((changes.map(_.actorId) ++ changes.flatMap(views.RoundChangeText.accountIds))
+                    .distinct)
+                  val names = users.map(u => u.getId -> u.fullname).toMap
+                  (changes.map(c => c -> names.getOrElse(c.actorId, s"#${c.actorId}")), views.RoundChangeText.accountNames(users))
                 }
 
               // the contest's tracks (round lineage slice A): the rounds' Track chips and the Track menu

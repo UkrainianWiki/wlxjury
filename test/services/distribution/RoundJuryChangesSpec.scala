@@ -169,7 +169,81 @@ class RoundJuryChangesSpec extends Specification with TestDb with BeforeAll with
     }
   }
 
+  "a job queued before this change (no `logged` param)" should {
+
+    "write no line of its add, nor of its end" in {
+      val (_, round, _, y, admin) = setUp()
+      val scheduler = TestRoundServices.inlineScheduler(new RoundRebalanceHandler(play.api.Configuration()))
+      // the params the add wrote before this change
+      val job = scheduler.enqueue(NewJob(kind = RoundRebalanceHandler.Kind, contestId = Some(round.contestId),
+        subjectType = Some(RoundDistributionHandler.SubjectType), subjectId = round.id,
+        dedupeKey = Some(RoundDistributionHandler.dedupeKey(round.getId)),
+        params = Json.obj("roundId" -> round.getId, "add" -> y.getId, "donors" -> Seq.empty[Long], "by" -> admin.getId),
+        state = Json.toJsObject(RebalanceState()), progress = Progress(unit = Some("files")), createdBy = admin.id))
+        .toOption.get
+      scheduler.started(job.id)
+      (JobJdbc.findById(job.id).map(_.status) must beSome(JobStatus.Done)) and (entries(round) must beEmpty)
+    }
+  }
+
+  "a juror added, after a Retry that counted again" should {
+
+    "leave the files out of its end (the count is that run's only)" in {
+      val (_, round, _, y, admin) = setUp(n = 4)
+      val r = round.getId
+      // a row of the new juror's deleted behind the job's back after its first give: its count check fails
+      val h = new RoundRebalanceHandler(play.api.Configuration("jobs.roundRebalance.chunkRows" -> 10)) {
+        @volatile var once = true
+        override def step(job: Job, ctx: StepContext): StepResult = {
+          val before = RoundRebalanceHandler.filesGiven(job)
+          val result = super.step(job, ctx)
+          if (once && (result.state \ "filesGiven").asOpt[Long].exists(_ > before)) {
+            once = false
+            ctx.afterCommit {
+              import scalikejdbc._
+              sql"DELETE FROM vote WHERE round_id = $r AND jury_id = ${y.getId} AND page_id = 4".update.apply()(autoSession): Unit
+            }
+          }
+          result
+        }
+      }
+      val scheduler = TestRoundServices.inlineScheduler(h)
+      val service = new RoundRebalanceService(scheduler)
+      val job = queued(service.add(round, y.getId, admin, signature(service, round)))
+      val failed = JobJdbc.findById(job.id).flatMap(_.failure).map(_.key)
+      val retried = scheduler.retry(job.id, by = Some(admin.getId))
+      val logged = entries(round)
+      (failed must beSome(RoundRebalanceHandler.VerifyKey)) and (retried.map(_.status) must beRight(JobStatus.Done)) and
+        (logged.map(path) === Seq(RoundChanges.Path.JurorAdd, RoundChanges.Path.JurorAddEnd, RoundChanges.Path.JurorAddEnd)) and
+        (ended(logged(1)) === Json.obj("outcome" -> "failed", "juror" -> y.getId)) and
+        (ended(logged(2)) === Json.obj("outcome" -> "finished", "juror" -> y.getId))
+    }
+  }
+
   "a juror's files reassigned" should {
+
+    "write its end when its job fails (the job's reference) and when it is then cancelled, by who pressed Cancel" in {
+      val (contest, round, js, _, admin) = setUp(n = 6, perFile = 1)
+      val other = createUsers("admin", 201)(contest, autoSession).head
+      val h = new RoundRebalanceHandler(play.api.Configuration()) {
+        @volatile var failed = false
+        override protected def beforeReassign(roundId: Long, voteIds: Seq[Long])(implicit session: scalikejdbc.DBSession): Unit =
+          if (!failed) { failed = true; throw new IllegalStateException("simulated failure") }
+      }
+      val scheduler = TestRoundServices.inlineScheduler(h)
+      val service = new RoundRebalanceService(scheduler)
+      val job = queued(service.reassign(round, js.head.getId, admin, signature(service, round), Seq(js(1).getId)))
+      val reference = JobJdbc.findById(job.id).flatMap(_.failure).flatMap(_.reference)
+      scheduler.cancel(job.id, Some(other.getId))
+      val logged = entries(round)
+      (reference must beSome) and
+        (logged.map(e => (path(e), e.actorId)) === Seq(RoundChanges.Path.JurorReassign -> admin.getId,
+          RoundChanges.Path.JurorReassignEnd -> admin.getId, RoundChanges.Path.JurorReassignEnd -> other.getId)) and
+        (ended(logged(1)) === Json.obj("outcome" -> "failed", "juror" -> js.head.getId, "reference" -> reference.get)) and
+        (ended(logged(2)) === Json.obj("outcome" -> "cancelled", "juror" -> js.head.getId)) and
+        (views.RoundChangeText.headKey(logged(1)) === "round.change.juror.reassign.failed") and
+        (views.RoundChangeText.headKey(logged(2)) === "round.change.juror.reassign.cancelled")
+    }
 
     "write one line by the admin with the juror and the receivers, and its job's end" in {
       val (_, round, js, y, admin) = setUp(n = 6, perFile = 1)

@@ -182,6 +182,16 @@ object ContestChangeJdbc {
             AND CAST(JSON_VALUE(detail, '$$.round') AS UNSIGNED) = $roundId ORDER BY id DESC LIMIT $limit"""
         .map(extract).list.apply()
 
+  /** The round's latest settings entry that keeps how its top N was chosen ([[RoundChanges.TopImagesBasis]], the cut
+    * picker's basis), whatever entries of other kinds or paths followed it (a jury's change writes two per add): its
+    * basis. One read bounded by the contest's entries (the `(contest_id, id)` index), as [[findByRound]].
+    */
+  def latestTopImagesBasis(contestId: Long, roundId: Long)(implicit session: DBSession = AutoSession): Option[JsObject] =
+    sql"""SELECT $columns FROM contest_change WHERE contest_id = $contestId AND kind IN ($RoundSettingKinds)
+          AND CAST(JSON_VALUE(detail, '$$.round') AS UNSIGNED) = $roundId
+          AND JSON_EXTRACT(detail, '$$.topImagesBasis') IS NOT NULL ORDER BY id DESC LIMIT 1"""
+      .map(extract).single.apply().flatMap(c => (c.detail \ RoundChanges.TopImagesBasis).asOpt[JsObject])
+
   /** The latest change of each of the contests (its id), of the contest's own kinds (not its
     * rounds'), for an undo to tell what changed since.
     */

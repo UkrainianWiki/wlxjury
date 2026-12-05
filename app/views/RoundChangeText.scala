@@ -139,10 +139,19 @@ object RoundChangeText {
   }
 
   /** An account an entry names by its id (a juror, an add's donor, a reassign's receiver): by the name `names` has for
-    * it, as the entry's actor is named (the page's viewers may see the round's jurors), else as an actor not found,
-    * "#id".
+    * it ([[accountNames]]: the page's viewers may see the round's jurors), else as an actor not found, "#id".
     */
-  def account(id: Long, names: Map[Long, String]): String = names.getOrElse(id, s"#$id")
+  def account(id: Long, names: Map[Long, String]): String = names.get(id).filter(_.trim.nonEmpty).getOrElse(s"#$id")
+
+  /** How an entry names an account it holds by id: its name; for one with none (an account imported by its wiki
+    * account or a bare email) its wiki account, as the users page shows such an account; else "#id". Never its email.
+    */
+  def nameOf(u: db.scalikejdbc.User): String =
+    Option(u.fullname).map(_.trim).filter(_.nonEmpty)
+      .orElse(u.wikiAccount.map(_.trim).filter(_.nonEmpty)).getOrElse(s"#${u.getId}")
+
+  /** [[nameOf]] of each account, by id: the names [[items]] takes. */
+  def accountNames(users: Seq[db.scalikejdbc.User]): Map[Long, String] = users.map(u => u.getId -> nameOf(u)).toMap
 
   /** The accounts an entry names besides its actor (its juror, donors, receivers): the page loads their names. */
   def accountIds(c: ContestChange): Seq[Long] = {

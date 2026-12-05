@@ -338,6 +338,43 @@ class RoundChangesSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "name an account with no name by its wiki account, else by its id, never its email" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val wiki = User.create(User("", "wiki@example.com", None, Set("jury"), None, Some(contestId), wikiAccount = Some("WikiJuror")))
+        val bare = User.create(User("", "bare@example.com", None, Set("jury"), None, Some(contestId)))
+        scalikejdbc.DB.localTx { implicit s =>
+          Seq(wiki, bare).foreach(u => ContestChangeJdbc.create(Some(contestId), None, admin.getId, ContestChangeJdbc.RoundChanged,
+            detail = play.api.libs.json.Json.obj("round" -> round.getId, "number" -> 1, "path" -> RoundChanges.Path.JurorPause,
+              "changed" -> play.api.libs.json.Json.obj(), "jury" -> play.api.libs.json.Json.obj("juror" -> u.getId))))
+        }
+        val lines = Jsoup.parse(contentAsString(page(app, "admin@example.com", s"/roundstat/${round.getId}")))
+          .select("#round-setting-changes li.round-setting-change").eachText().asScala.map(_.replaceFirst("^.* UTC — ", ""))
+          .toSeq.reverse
+        lines === Seq("Round 1: juror paused by admin@example.com: WikiJuror",
+          s"Round 1: juror paused by admin@example.com: #${bare.getId}")
+      }
+    }
+
+    "log a juror's Pause and Resume in the round's jurors table (the page's POST), by the admin with the juror's id" in {
+      testDbApp { app =>
+        val round = setUp()
+        val admin = User.findByEmail("admin@example.com").head
+        val juror = User.findByEmail("juror@example.com").head
+        def set(active: Boolean) = route(app, FakeRequest(POST, "/round/setrounduser")
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withFormUrlEncodedBody("currentId" -> juror.getId.toString, "parentId" -> round.getId.toString,
+            "setActive" -> active.toString)
+          .withCSRFToken).get
+        val codes = Seq(status(set(active = false)), status(set(active = true)))
+        val logged = entries(round.getId)
+        (codes === Seq(SEE_OTHER, SEE_OTHER)) and
+          (logged.map(e => ((e.detail \ "path").as[String], e.actorId, (e.detail \ "jury" \ "juror").as[Long])) === Seq(
+            (RoundChanges.Path.JurorPause, admin.getId, juror.getId), (RoundChanges.Path.JurorResume, admin.getId, juror.getId)))
+      }
+    }
+
     "read a distribution's line in the viewer's language (uk)" in {
       testDbApp { app =>
         val uk = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("uk")))

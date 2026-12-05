@@ -121,7 +121,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
                     subjectId = fresh.id,
                     dedupeKey = Some(RoundDistributionHandler.dedupeKey(fresh.getId)),
                     params = Json.obj("roundId" -> fresh.getId, "add" -> jurorId, "donors" -> ticked,
-                      "by" -> by.getId),
+                      "by" -> by.getId, LoggedParam -> true),
                     state = Json.toJsObject(RebalanceState()),
                     progress = Progress(unit = Some("files")),
                     createdBy = by.id
@@ -310,7 +310,7 @@ class RoundRebalanceService @Inject() (jobs: JobScheduler) {
       subjectType = Some(RoundDistributionHandler.SubjectType),
       subjectId = fresh.id,
       dedupeKey = Some(RoundDistributionHandler.dedupeKey(fresh.getId)),
-      params = Json.obj("roundId" -> fresh.getId, "from" -> from, "receivers" -> to, "by" -> by.getId),
+      params = Json.obj("roundId" -> fresh.getId, "from" -> from, "receivers" -> to, "by" -> by.getId, LoggedParam -> true),
       state = Json.toJsObject(ReassignState()),
       progress = Progress(unit = Some("files")),
       createdBy = by.id
