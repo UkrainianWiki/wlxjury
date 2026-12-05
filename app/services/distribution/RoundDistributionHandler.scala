@@ -173,11 +173,13 @@ object UploadTally {
   *                       none) copied into it
   * @param toContestLogged the files of `toContest` its `link` step has written in the round's change log already, and
   *                       `ownListLogged` the switch: a Retry after a failed "verify" logs only what is new
+  * @param recounted      a Retry after a failed count check started `imagesAdded` again (the rescan skips the files
+  *                       given before): the distribution's end in the round's change log leaves the files out
   */
 final case class Passes(rescanned: Boolean = false, topUpRescanned: Boolean = false, toppedUp: Long = 0L,
     topUpRows: Long = 0L, toContest: Long = 0L, toContestShared: Boolean = false, toContestSwitched: Boolean = false,
     toContestCopied: Long = 0L, toContestFrom: Option[String] = None, toContestLogged: Long = 0L,
-    ownListLogged: Boolean = false) {
+    ownListLogged: Boolean = false, recounted: Boolean = false) {
 
   /** The switch to the contest's own file list, if this job made it: the category it copied (None: none), and how many
     * files.
@@ -877,20 +879,37 @@ class RoundDistributionHandler @Inject() (
     val roundId = roundIdOf(job)
     lockRounds(stateOf(job).frozen :+ roundId)
     val logged = logToContest(job, roundId, stateOf(job))
+    // its end in the round's settings log, by who queued it, with its error's reference (never an exception's text)
+    logEnd(job, roundId, job.createdBy, RoundChanges.Outcome.Failed,
+      job.failure.flatMap(_.reference).fold(Json.obj())(r => Json.obj("reference" -> r)))
     end(job, ctx).deepMerge(Json.obj("passes" -> Json.toJson(logged.passes)))
   }
+
+  /** A distribution's end ([[startLogged]]) in the round's settings log ([[RoundChanges.Path.DistributionEnd]]), by
+    * `actor` (none without one), with `more`. In the caller's transaction, under the round's lock (`contest_change` after
+    * the round, as `to_contest`'s entry, db practices §7.1).
+    */
+  private def logEnd(job: Job, roundId: Long, actor: Option[Long], outcome: String, more: JsObject = Json.obj())(implicit
+      session: DBSession): Unit =
+    if (startLogged(job)) Round.findById(roundId).foreach { round =>
+      RoundChanges.event(round, actor, RoundChanges.Path.DistributionEnd,
+        RoundChanges.job(job.id) ++ RoundChanges.ended(outcome, more))
+    }
 
   /** [[end]]; a creation that never completed (the round still `distributing`) is `cancelled`
     * (round lineage §2.6: an admin cancelled its creation job), by the admin who cancelled it.
     */
   override def onCancelled(job: Job, ctx: StepContext): JsObject = {
     implicit val session: DBSession = ctx.session
-    lockRounds(stateOf(job).frozen :+ roundIdOf(job))
+    val creating = lockRounds(stateOf(job).frozen :+ roundIdOf(job)).getOrElse(roundIdOf(job), false)
     if (!sourceIsCurrent(job)) throw JobScheduler.CancelRefusal("round.source.stale")
     val roundId = roundIdOf(job)
     // what its committed `link` chunks (or `list` steps) added to the contest's files and no entry logged yet (V123):
     // logged now, under the round's lock taken above; the state keeps it marked logged
     val logged = logToContest(job, roundId, stateOf(job))
+    // its end in the round's settings log, by who pressed Cancel; not for a cancel that cancels the round's creation,
+    // whose own entry below says it (one line for one event)
+    if (!(creating && cancelsCreation(job))) logEnd(job, roundId, ctx.by, RoundChanges.Outcome.Cancelled)
     val ended = end(job, ctx).deepMerge(Json.obj("passes" -> Json.toJson(logged.passes)))
     // locked by end, which runs first
     val distributing = sql"SELECT distributing FROM round WHERE id = $roundId".map(_.boolean(1)).single().getOrElse(false)
@@ -983,7 +1002,7 @@ class RoundDistributionHandler @Inject() (
           pruned = st.pruned.copy(count = 0L, leftOut = 0L, leftOutTitles = Nil, uploads = UploadTally()),
           imagesAdded = 0L, rowsAdded = 0L, imagesBefore = None, othersBefore = None, ownBefore = None,
           rebase = false, verifyFailed = false, listIndex = 0, missing = 0L,
-          missingTitles = Nil, coiLeftOut = 0L, coiTitles = Nil)
+          missingTitles = Nil, coiLeftOut = 0L, coiTitles = Nil, passes = st.passes.copy(recounted = true))
     Json.toJsObject(resumed.copy(frozen = prevIds))
   }
 
@@ -1503,6 +1522,10 @@ class RoundDistributionHandler @Inject() (
     val distributing = lockRounds((st.frozen ++ prevIds) :+ roundId).getOrElse(roundId, false)
     Round.release(st.frozen, close = false)
     if (distributing) Round.setStatus(roundId, Round.Status.Paused, job.createdBy)
+    // a distribution's fill that queues no distribute (a creation's list that gave the round no file): its end, nothing
+    // given out; one that queues it leaves the end to it
+    if (distributeAfter(job) && !queueDistribute)
+      logEnd(job, roundId, job.createdBy, RoundChanges.Outcome.Finished, Json.obj("files" -> 0))
     settleFiles(roundId)
     ctx.afterCommit(RoundImageCounts.invalidate(roundId))
     // the previous rounds' votes as this fill read them (they were frozen while it ran): the review
@@ -1544,6 +1567,11 @@ class RoundDistributionHandler @Inject() (
     val jurorChanges = RoundJurorChanges.record(ContestChangeJdbc.RoundJurorClosed,
       (openBefore -- Round.openIds(openBefore.toSeq)).toSeq.sorted, job.createdBy, Some(roundId))
     ctx.afterCommit(RoundJurorChanges.log(jurorChanges))
+    // its end in the round's settings log, by who queued it: the files this job gave out (its state's count, no new
+    // scan; left out after a Retry that counted again) and to how many jurors, and the waiting files it gave out
+    logEnd(job, roundId, job.createdBy, RoundChanges.Outcome.Finished,
+      (if (st.passes.recounted) Json.obj() else Json.obj("files" -> st.imagesAdded)) ++ Json.obj("jurors" -> c.jurors.size) ++
+        (if (st.passes.toppedUp > 0) Json.obj("toppedUp" -> st.passes.toppedUp) else Json.obj()))
     settleFiles(roundId) // after the rounds' updates: rounds before votes, as DeletedFiles locks them
     val visible = visibleImageCount(roundId)
     ctx.afterCommit(RoundImageCounts.refresh(roundId)(visible.toInt))
@@ -2281,6 +2309,15 @@ object RoundDistributionHandler {
 
   /** The review's Distribute: mode `distribute`. */
   def distributeMode(job: Job): Boolean = modeOf(job).contains(Mode.Distribute)
+
+  /** The job's distribution to the round's jurors has its start in the round's settings log (the jurors form's
+    * Distribute, "Distribute new files": [[RoundChanges.Path.Jurors]], [[RoundChanges.Path.NewFiles]]): the job writes
+    * its end ([[RoundChanges.Path.DistributionEnd]]). Kept by the distribute a fill queues ([[distributeParams]]): the
+    * fill's end then writes none, the distribute's does.
+    */
+  val StartLoggedParam = "startLogged"
+
+  def startLogged(job: Job): Boolean = (job.params \ StartLoggedParam).asOpt[Boolean].contains(true)
 
   /** Queued on a round in review ("Distribute new files" there): its end leaves it in review. */
   def fromReview(job: Job): Boolean = (job.params \ "fromReview").asOpt[Boolean].getOrElse(false)

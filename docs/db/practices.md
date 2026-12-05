@@ -481,6 +481,14 @@ rates deleted) → `round_image` (`syncPairs`). Each `fill` window, as the distr
 `RoundTopUp.window`): `job` → `round` → `images` (share mode, page order) → `vote` (inserted) →
 `round_image` (`addVoted`). Root's Abandon of one failed after its commit: `job` → `round` →
 `contest_change` → the job's update.
+The round's change log entries of a distribution's end and of the jury's changes (`RoundChanges.event`, an insert,
+no read) come after the round's lock and the locks the step takes on the round's own rows, as the entries above; no
+lock is added. A juror's add or a reassign at its first `stop`: `job` → `round` → `users` (shared) → `round_user` →
+`contest_change`. Its end: `verify`'s Done, `job` → `round` → `contest_change`; `onFailed` and `onCancelled`, `job`
+→ `round` → `round_user` (a Cancel puts the juror back) → `contest_change`. A pause or resume: `round` →
+`round_user` → `contest_change`. A distribution's end in `complete` and `endFill`: `job` → the rounds (updated) →
+`contest_change`, before `settleFiles`'s `vote` and `round_image`; in `onFailed` and `onCancelled`: `job` → the
+rounds → `to_contest`'s entry and this one (`contest_change`), before `end`'s `settleFiles`.
 Accounts (the account join plan's J-2): `users` (ascending id) → `user_contest`,
 `account_token` come before `round` in a transaction that holds both (an account join's step,
 `AccountJoinHandler`, and the retirement it ends with, `AccountRetirement.retireIn`): `job` →
