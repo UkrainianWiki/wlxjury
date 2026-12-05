@@ -181,6 +181,30 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       } must beEmpty
     }
 
+    "say of a start or a stop in a retired contest what Round.setActiveOutcome answers, for every round given out or held" in {
+      val c = phaseContest()
+      val rounds = (Phase.givenOut ++ Phase.held).toSeq.sortBy(Phase.all.indexOf(_)).map(phase => phase -> roundIn(c, phase))
+      DB.autoCommit(implicit s => sql"UPDATE contest_jury SET retired_at = NOW(3) WHERE id = ${c.id}".update())
+      val all = casesOf(c, c.jurors.head, rounds)
+      // what the page posts (snippets/startStop): a Stop of a round open, or held to open again when its job ends
+      // (RoundJobHold, the state it takes then); a Start of any other (a frozen round is inactive: Round.freeze).
+      // Asked once per round, after every account's answer is read: a Stop done changes the round
+      lazy val outcome: Map[Long, Round.StartStop] = rounds.map { case (_, r) =>
+        val stored = Round.findById(r.getId).get
+        val open   = RoundJobHold.of(stored).fold(stored.active)(_.open)
+        r.getId -> Round.setActiveOutcome(r.getId, active = !open, c.admin.id)
+      }.toMap
+      val diffs = differences("round-start-stop", all) { c =>
+        acting(c)(if (outcome(c.round.getId) == Round.StartStop.Refused) Refused("round.start.refused.retired") else Offered)
+      }
+      // root: a retired contest's admins administer it no more (ContestPermission), so they have no Start or Stop
+      val byPhase = all.filter(_.account == "root").map(c => c.phase -> c.answers("round-start-stop")).toMap
+      (all.map(_.facts.contestRetired).distinct must_== Seq(true)) and (diffs must beEmpty) and
+        (byPhase must_== Map[Phase, Availability](Phase.Open -> Offered, Phase.HeldOpen -> Offered,
+          Phase.Stopped -> Refused("round.start.refused.retired"), Phase.HeldStopped -> Refused("round.start.refused.retired"),
+          Phase.FrozenForOther -> Refused("round.start.refused.retired"), Phase.LeftFrozen -> Refused("round.start.refused.retired")))
+    }
+
     "say of \"Find the matching files again\" what RoundStartBlock.mayFindFilesAgain says" in {
       differences("round-find-again")(c => acting(c)(if (RoundStartBlock.mayFindFilesAgain(c.round)) Offered else Hidden)) must beEmpty
     }
