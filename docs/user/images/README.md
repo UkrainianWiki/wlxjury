@@ -32,7 +32,9 @@ cropped under their own paragraphs. Seven were made again by the same job on 202
 **Jurors and voting** page (#327): the six whose content it changes (`admin-round-steps`,
 `admin-rounds-list`, `admin-rounds-actions`, `admin-review-head`, `admin-round-info-rating`,
 `admin-pause-juror`) and the new `admin-jurors-page-share`; the others of that run differed only in
-clock times and invitation tokens and were not copied. Text rendering depends on the operating
+clock times and invitation tokens and were not copied. `admin-round-file-list-lines` was made
+again on 2026-12-05 for the reason beside a not-eligible line (the fixture's line now has one) and
+the count by reason above the lines. Text rendering depends on the operating
 system, so regenerate all the images together on CI and update this line.
 
 **Size:** 72 images, about 4.4 MiB in all. The largest are the by-rate results (about 710 KiB), the
