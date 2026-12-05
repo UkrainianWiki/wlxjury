@@ -99,6 +99,29 @@ you, and a round can't be saved without one. Each choice shows its own settings 
 
   <img src="images/admin-round-file-list-lines.png" alt="A file list's lines: the tabs All lines 6, Eligible 3, Not eligible 1 and Not found 1, and each line with what it was found as: three eligible files, one not eligible, one missing and one duplicate" width="1280">
 
+  <a id="a-file-list-reasons"></a>A file that isn't eligible says which of the round's rules left it out,
+  and under the tabs (and beside the source on the review page) the files that aren't eligible are counted
+  by reason. If a file breaks several rules, it shows the first one in the order of this list:
+
+  - **Not eligible: conflict of interest (the author is a member of the contest)**: the round leaves out
+    conflicts of interest, and the file's author is one of the contest's people (jurors, organizers,
+    admins, board, auditors, staff). The line doesn't say who; the round's conflicts page does. To take
+    such files, untick **Leave out conflicts of interest** on the round form. Only those who may open the
+    conflicts page see this reason; anyone else sees **Not eligible**.
+  - **Not eligible: in a round this round leaves out**: the file is in a round chosen under **Leave out
+    files that are in round(s)** on the round form. Change that choice to take it.
+  - **Not eligible: not taken by the round's category rule**, **not in the round's regions**, **not one
+    of the round's monument ids**, **not in the round's special nomination**, **not the round's media
+    type**, **smaller than the round's minimum file size**, **fewer megapixels than the round's
+    minimum**: the round filter of that name leaves the file out. Change the filter on the round form
+    to take it.
+  - **Not eligible: below the previous rounds' thresholds**: the round takes files from previous rounds
+    with a minimum of approvals or rating, and a listed file has none.
+
+  A list checked before the tool recorded reasons shows **Not eligible** alone, and is counted as **no
+  reason given**. Re-applying the round looks the list up again, with its reasons. The **Not eligible**
+  tab lists the files of every reason.
+
   With [upload dates](#a-upload-dates), a line can also have one of these statuses:
 
   - **Not eligible: uploaded before the upload dates** (or **after**): a file uploaded outside them
