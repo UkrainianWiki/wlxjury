@@ -3,8 +3,8 @@
 This page lists the changes you notice in WLX Jury in versions 26.12.1 to 26.12.3, of December
 2026. Nobody announced the changes made in November after version 26.11, so they are here too,
 in [Later in November](#w-11-later). The changes up to version 26.11 are in [What's new in 2026
-(up to version 26.11)](whats-new-26.11.md). Each item links to the part of the guide that
-explains it. The page leaves out changes that only developers or operators see.
+(up to version 26.11)](whats-new-26.11.md). Where the guide explains a change, its item links
+to that part. The page leaves out changes that only developers or operators see.
 
 <a id="w-12"></a>
 ## New in version 26.12
@@ -33,7 +33,7 @@ The changes in versions 26.12.1 to 26.12.3, grouped by who notices them.
 
 - **Help icons**: the admins' and organizers' pages have a question-mark icon beside each page's
   name and each setting. It opens the paragraph of this guide about exactly that page or
-  setting, in a new tab.
+  setting, in a new tab. See [Help in the tool](README.md#help-in-the-tool).
 - **A round's info page**: all of a round's settings on one page, read only, with the number of
   files the round has. See [A round's info page](rounds.md#o-round-info).
 - **The rounds as tabs**: a round's statistics and the authors list show the contest's rounds
@@ -86,9 +86,10 @@ Setting up a round:
 - **The vote type and the highest rate**: two settings, **Vote type** (**Comments only**,
   **Yes/No**, **Rating**) and **Highest rate**, instead of one long list. See [The vote type and
   the highest rate](round-jurors.md#a-rating-type).
-- **A round form that keeps your edits**: the form warns before you leave it with unsaved
-  changes and brings them back after a reload in the same tab; **Reset form** drops them. A
-  setting that can no longer change is greyed out and says why. See [Creating a
+- **A round form that keeps your edits**: with unsaved edits, your browser warns you before
+  you reload or leave the form; choosing to leave drops them. Where the browser didn't warn you,
+  the form brings your edits back when you return to it in the same tab. **Reset form** drops
+  them. A setting that can no longer change is greyed out and says why. See [Creating a
   round](round-create.md#a-create-round).
 
 Running a round:
@@ -102,7 +103,9 @@ Running a round:
   file](round-jurors.md#a-jurors-per-file).
 - **The rating until the first vote**: you can change a round's vote type and highest rate
   after the round is given out, until a juror casts the first vote. The tool tells the jurors.
-  See [The vote type and the highest rate](round-jurors.md#a-rating-type).
+  Other things lock the rating too, for example a later round that takes the round's files: the
+  linked section lists them. See [The vote type and the highest
+  rate](round-jurors.md#a-rating-type).
 - **Changing the files of a running round**: **Edit source and filters…** previews a change of
   a distributed round's files and applies it. You choose whether the voted files that no longer
   match stay or are disqualified. See [Changing the files of a running
@@ -139,23 +142,26 @@ Root:
   [When a round's rating changes](juror-rounds.md#j-rating-changed).
 - **A round given out**: its jurors, its texts for jurors and its rating are no longer on the
   round form. They are on **Jurors and voting**, and the round form has a line that links it.
+  See [The Jurors and voting page](round-jurors.md#a-jurors-and-voting).
 - **The rating's lock**: distributing a round used to lock its rating. Now the first cast vote
-  locks it.
+  locks it. See [The vote type and the highest rate](round-jurors.md#a-rating-type).
 - **Pause and Resume for a juror**: a juror is paused and resumed, not stopped and started;
   **Start** and **Stop** are only for a round. See [Pausing a
   juror](round-jurors.md#a-pause-juror).
 - **The top files of the previous rounds**: the box **Number of top files** and the field
-  **Average file rating is at least** are gone. The cut control replaces both.
+  **Average file rating is at least** are gone. The cut control replaces both. See [The top
+  files (the cut)](round-files.md#a-top-files).
 - **Names of pages**: **Round files**, **Edit round N** and **Add round**; a round's conflicts
-  page is its **Disqualified files** page; the pages say "files" where they said "images".
+  page is its **Disqualified files** page; the pages say "files" where they said "images". See
+  [The Disqualified files page](conflicts.md#o-conflicts-page).
 - **The "thumbnail urls" links**: they and their lists are gone. Nothing needs them.
 - **Repairing a round's file list**: admins no longer have the repair button on the round
-  form; root has it.
+  form; root has it. See [Repairing a round's file list](round-create.md#a-image-check).
 
 <a id="w-11-later"></a>
 ## Later in November
 
-The changes in versions 26.11.1 to 26.11.17, released in November 2026 after version 26.11,
+The changes in versions 26.11.1 to 26.11.17.2, released in November 2026 after version 26.11,
 grouped by who notices them.
 
 <a id="w-11-everyone"></a>
@@ -206,9 +212,11 @@ grouped by who notices them.
   and the time of each vote. See [Reading the results](results.md#o-results).
 - **Finding a round**: the rounds list and the statistics page filter the rounds by status and
   type and sort them. See [The row of rounds](statistics.md#o-round-row).
-- **Tracks**: a contest whose rounds run side by side (Main, Quality, a nomination, a region)
-  shows each round's track as a coloured chip and has a **Track** menu. See [Tracks of
-  rounds](statistics.md#o-round-tracks).
+- **Tracks**: in a contest whose rounds run side by side (Main, Quality, a nomination, a
+  region), the rounds list shows each round's track as a coloured chip, and the statistics show
+  a coloured badge before each group of rounds on one track. Both have a **Track** menu. See
+  [Tracks of rounds](statistics.md#o-round-tracks) and [The chip and the Track
+  menu](tracks.md#a-track-chips).
 - **Where a round's files came from**: a round's statistics and review pages link the rounds it
   was created from and the rounds created from it.
 - **Changes to a round**: saving a round's settings records who changed what, with the old and
@@ -272,10 +280,14 @@ grouped by who notices them.
 ### Changes to be aware of from November
 
 - **Jurors after the files**: the form of a new round has no jurors. You choose them on the
-  jurors form, after you check the round's files.
+  jurors form, after you check the round's files. See [Choosing the
+  jurors](round-jurors.md#a-round-jurors).
 - **Own votes only in an open round**: a juror of an open round sees only their own votes in
-  it, whatever their role in the contest.
-- **No email unless you tick the box**: adding an account sends none by itself.
+  it, whatever their role in the contest. See [Your own votes
+  only](juror-visibility.md#j-own-votes).
+- **No email unless you tick the box**: adding an account sends none by itself. See [Adding a
+  person](people.md#a-add-person).
 - **Comments on a stopped round's files**: the tool refuses them for admins and organizers too.
 - **Saved links with `track=`**: the names of tracks changed in version 26.11.17.1, so an older
-  link with a track in it shows all tracks.
+  link with a track in it shows all tracks. See [The chip and the Track
+  menu](tracks.md#a-track-chips).
