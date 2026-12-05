@@ -10,7 +10,7 @@ module (`feature/flow-module`); step 1, `RoundActions`' core (`feature/round-act
 `feature/vote-type-until-first-vote`), merged as #327, #329 and #337; step 3, the round's menu
 and header ([its plan](2026-12-05-round-menu-and-header.md), decided 2026-12-05), built in two parts and merged
 as #340 and #342. The next step is step 4, "Matching files" as one page
-([its plan](2026-12-05-matching-files.md), decided 2026-12-05, being built).
+([its plan](2026-12-05-matching-files.md), decided 2026-12-05, being built: part 1 is #344).
 
 The design as a model: `flow/src/main/scala/flow/models/DesignD.scala` in the flow module, with its generated
 [report](flow-model/round-pages.variant-d.md) (the diagrams and every page's controls).

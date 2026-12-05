@@ -386,3 +386,123 @@ Then the review, the full suite, CI and the screenshots as for part 1.
 - The preview's own tabs for a proposed list (question 6): the preview links the lines tab.
 - The Rounds page's row (step 6).
 - Stories as paths in the model (design D's plan §9, 9), as in steps 2 and 3.
+
+---
+
+## As built: part 1
+
+Built on `feature/matching-files-page` (2026-12-05), from master `cb7b98d7` (step 3 complete, #340 and #342):
+task 1 (`12486b7e`), tasks 2 and 3 (`e1a5864a`, `c71b92a1`), task 3a (the guide, the stories, the browser
+tests' doc, the fragment) and two fix rounds after the reviews; PR #344. Where the build differs from the tasks above, this section holds.
+
+**What was built:**
+
+- **Task 1, the rule B2:** every link of a page into another is judged together. For each viewer and phase the
+  model walks in which one of them is shown, and where the page it opens is open, that page needs a link back. A
+  finding names the viewers left without one, and the phases only where some are. `overlap` is gone. Five
+  `RulesSpec` examples.
+- **Task 2, the address:** the page is `GET /admin/rounds/:id/files` (`RoundReviewController.files`), with
+  `…/files/regions` and `…/files/file/:pageId`. Its tabs of files are `tab=in|deleted|dq`
+  (`RoundReviewController.Tabs`, renamed from `Statuses`); an unknown `tab`, and `tab=lines` for now, is a 404.
+  `RoundOrigin.url(Review, …)`, the header's Files tab, the gallery's redirect for a round not distributed
+  (`filesPageFor`), the save's and re-apply's landing, a distribute still running, the large view and the
+  comment's way back all use the new address.
+- **Task 3, the filter through the page:** `ContestFilesView` for a round's files holds the Rounds filter
+  (`status`, `type`, `track`, `order`, `group`) and adds it to every address it builds: the tabs of files, the
+  pager, the region and country menus and their JSON, each tile's large view (and in it the way back, previous
+  and next, the strip, the keyboard navigation, the comment form), the round's CSV, the lineage links. Through
+  `r.filter`, now whole (`withStatus(All)` is gone), the header's tabs and buttons, the next-step box, "Edit
+  source and filters…", the latest change's links and the links to Disqualified files carry it too, and so do
+  the Rounds page's "Check the files" and "Matching files" and the page's redirect after a distribute. The
+  contest's own files page (same template, `filter = Default`) carries none, as before.
+
+**What was decided while building:**
+
+- **Task 1 was built before the maintainer answered question 7** (the coordinator's ruling): one rule and its
+  examples, showing what the question costs; the commit would have been dropped on a no. The answer was yes.
+- **Retired addresses are marked for removal together** (the maintainer asked; the coordinator's ruling, now in
+  Global Constraints): `controllers.RetiredRoundPages`, one block of `conf/routes`, a spec, a log line. Step 2's
+  three redirects moved there in task 2's commit.
+- **`…/review?status=<unknown>` is a 303 now, not a 404:** a `status` that is not a tab is the filter's and parses
+  to the default. `…/files?tab=<unknown>` is the 404.
+- **`…/review/regions` goes without a redirect** (only the page's own script called it): a 404.
+- **The redirect checks as the page does, then redirects:** the builder `rolePermission(ViewRoles, derived =
+  true)`, the round in its contest and `mayOpen`; a refused account gets the page's refusal, not a 303. The
+  action itself switches no contest: the builder's own switch (to a contest where the account has the role, as
+  for the old page's GET) and then the target page's (to the round's) leave the session where the old page
+  left it. It does not check a country (the page answers a 404).
+  `page`, `region` and `country` are kept as the route parses them; the filter by `RoundsFilter.fromRequest`;
+  nothing else is copied (`from` and unknown parameters are dropped; a crafted `region` is encoded).
+- **Names:** the retired actions `addJuror`, `reassignJuror`, `quorum`, `review`, `reviewFile`; their log names
+  `add-juror`, `reassign-juror`, `quorum`, `review`, `review-file`. `ContestFilesView.reviewStatus` keeps its name
+  (the `round_image` status a tab lists). The old routes take `status: Option[String]`.
+- **The comment's address keeps its own `review=` parameter** for the tab, with the filter added; the comment's
+  way back reads the filter from the query.
+- **The CSV link carries the filter,** though the download ignores it; `filesPageFor` adds none (the gallery's and
+  the navbar's requests carry none).
+- **`DesignD.scala`'s page `Files`** named the route `RoundReviewController.review`; renamed to `files`, as in
+  AsBuilt. Its report and finding did not change.
+- **The guide:** `docs/user/rounds.md` no longer says that Matching files drops Status and its own links drop
+  the filter. `round-review.md` and `whats-new-26.12.md` had no sentence on the address or the filter to correct;
+  no item was added for the address.
+
+**Retired addresses and how they are marked:** the block `# RETIRED ROUND PAGES (design D)` … `# END OF RETIRED
+ROUND PAGES` of `conf/routes`, each route a GET of `controllers.RetiredRoundPages`, preceded by the release that
+retired it and where it leads:
+
+| Retired address | Retired in | Leads to |
+|---|---|---|
+| `GET /admin/rounds/:id/add-juror` | 26.12.3 | `…/jurors?add=`, the donors ticked kept |
+| `GET /admin/rounds/:id/reassign-juror` | 26.12.3 | `…/jurors?reassign=` (or the jurors), the receivers ticked kept |
+| `GET /admin/rounds/:id/quorum` | 26.12.3 | `…/jurors?perFile=` |
+| `GET /admin/rounds/:id/review` | 26.12.3 | `…/files`, `status` as `tab` where it is `in`, `deleted` or `dq` |
+| `GET /admin/rounds/:id/review/file/:pageId` | 26.12.3 | `…/files/file/:pageId`, likewise |
+
+`RetiredRoundPagesSpec` holds the block and the class to each other (both ways, GETs only), checks that each
+route has its "retired in" line, that each redirects to an address that answers 200, and that nothing in `app/`
+or `public/javascripts` names one, by reverse route or as text (the patterns are built from the block's own
+routes). Each redirect writes `retired_round_page name=<name>` at INFO on the logger `round.retired` (no query,
+no account; none on a refusal); both logback files set that logger to INFO. A POST that shares a retired GET's
+path (`…/add-juror`, `…/reassign-juror`, `…/quorum`) may appear in a template only as a form's action, and the
+spec holds that too. What deleting the set takes is listed once, in the class's doc: the class (with its two
+helpers), the block, the spec, the logger's lines, the operations sentence, a guard spec's entry and the
+old-address examples of four specs. `docs/ui/practices.md` §3.7 and
+`docs/operations/practices.md` §1.3 say so. The POSTs `…/add-juror`, `…/reassign-juror` and `…/quorum` stay with
+their controllers.
+
+**The model's findings on today's pages: 58 before the step, 61 after task 1, 58 after task 3.** Design D: 1
+(accepted) throughout.
+
+- Task 1 added three B2, each "(for admin)": Disqualified files, Matching files and Statistics opened from Round
+  info have no link back there for an admin (their File rules tab is the round form). It reworded eleven B2 to
+  name the viewers left without a link back. None removed.
+- Task 2 changed no finding (the page's route name in AsBuilt, DesignD and a `ViewScanSpec` text).
+- Task 3 removed three F1: the Rounds page's "Check the files" and "Matching files" to Matching files without the
+  filter, and Matching files' "Round N" to Statistics without the filter. `StatsSpec` pins 58.
+
+**Statements per GET of the page** (an open round, the first tab, the second request): admin 36 and organizer 32
+at `…/review` before, admin 36 and organizer 32 at `…/files` after task 3. No statement added.
+
+**Open points for the maintainer:**
+
+- The three B2 findings task 1 added (an admin has no link back to Round info from Disqualified files, Matching
+  files and Statistics) stay on today's pages; design D has none of them.
+- When the retired set is deleted is the maintainer's to say; the log line shows whether the addresses are still
+  used.
+- The redirect to the page after Distribute while the job still runs (`toReview`) is checked by reading only: in
+  the tests jobs run inline, so Distribute always ends at once and goes to the statistics.
+- A list's lines (`/admin/rounds/source/{id}`) take no filter until part 3; the round form's and the statistics'
+  lineage links carry none (their F1s stay, by this step's scope).
+- The browser tests moved to `…/files`, with a new test tagged `@A-28` (`review.spec.js`); it loads the Rounds
+  page and clicks its link again until the click lands (testing practices §10.4, T9).
+- The guide's screenshots were made on CI at the new address: the page's images are pixel-identical to the
+  committed ones (one differs by a date), so none was committed.
+- **For part 2:** a comment posted from the files' large view lands back on Matching files only for a round in
+  review. For a round given out it lands on the round's voting large view, without the filter, and for a stopped
+  round it is refused: older than this step and unchanged by it. Whether it should land back on the page is
+  part 2's question (the Disqualified tab's `back=dq` touches the same return).
+- **For part 3:** `RoundReviewController.Tabs` is read as "a status of `round_image`" by the page's reading, the
+  comment's return and a messages spec. The lines tab must not join that list: a separate list of the tabs of
+  files and of the page's tabs.
+- The fix rounds: a pair's B2 is accepted only if every link left without a way back is (no model has one);
+  ViewScan does not compare the lineage links (said at the model's rows and in testing practices §4.6).
