@@ -20,8 +20,12 @@ test.describe('an admin', () => {
   test.use({ role: 'admin' });
 
   test('changes a given-out round\'s vote type on Jurors and voting before its first vote; the juror\'s open gallery is refused, then told, then rates',
-    { tag: ['@A-41', '@J-40'] }, async ({ page, fixture, contextAs, browserName }) => {
+    { tag: ['@A-41', '@J-40'] }, async ({ page, fixture, contextAs, browserName, diagnostics }) => {
       test.setTimeout(240_000);
+      // the vote from the gallery left open across the change is refused on purpose: its 409, and
+      // Chromium's console line for it, are what this test is about
+      diagnostics.allow(/^HTTP 409: \/rate\/round\/\d+\/pageid\/\d+\/select\//);
+      diagnostics.allow(/^console error: Failed to load resource: the server responded with a status of 409\b/);
       const juror = fixture.freshJuror;
 
       // a round of its own: one monument's files, held in review until they are found
