@@ -170,11 +170,12 @@
         }
 
         @* the rating: on the jurors form while being set up; then the file score and the worst mark, on the round form; the type and
-           the criteria otherwise locked, each with its reason; the worst mark's condition said as such, not as a lock *@
+           the criteria otherwise locked, each with its reason; the worst mark's condition said as such, not as a lock, and
+           so the type's where it still changes on "Jurors and voting" (SettingLock.Elsewhere): a pointer to that page *@
         @group("rating", ratingAction) {
             @for(f <- RoundInfoRows.Rating if RoundInfoRows.shown(f, info, snap)) {
                 @f match {
-                    case "rates" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.rates.editable) {@note(f, edit.rates.text, locked = true)}} }
+                    case "rates" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.rates.editable) {@note(f, edit.rates.text, locked = !edit.rates.isInstanceOf[SettingLock.Elsewhere])}} }
                     case "averageRule" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.scoreRule.editable) {@note(f, edit.scoreRule.text, locked = true)}} }
                     case "worstMark" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.worstMark.editable) {@note(f, edit.worstMark.text, locked = false)}} }
                     case "criteria" => { @setting(f) {@RoundInfoRows.text(f, info, snap)@if(info.administers && !edit.criteria.editable) {@note(f, edit.criteria.text, locked = true)}} }

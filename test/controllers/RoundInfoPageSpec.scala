@@ -225,8 +225,11 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val yesNo = page(app, "admin@example.com", info(f.legacy))
         val rated = page(app, "admin@example.com", info(f.running))
         (f.legacy.rates === Round.binaryRound) and
-          (yesNo.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate change on Jurors and voting, until the first vote is cast.") and
+          // a pointer to the page where they still change: no lock
+          (yesNo.select("#round-info-rates-note:not(.wlx-locked-reason)").text === "The vote type and the highest rate change on Jurors and voting, until the first vote is cast.") and
+          (yesNo.select("#round-info-rates-note .bi-lock-fill").size === 0) and
           (rated.select("#round-info-rates-note.wlx-locked-reason").text === "The vote type and the highest rate can’t change: round 2 takes this round’s files.") and
+          (rated.select("#round-info-rates-note .bi-lock-fill").size === 1) and
           // a round being set up: editable, no reason
           (page(app, "admin@example.com", info(f.setUp)).select("#round-info-rates-note").size === 0)
       }

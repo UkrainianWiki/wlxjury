@@ -409,7 +409,7 @@ admin, root; takes the filter.
 | Change… | this page again |  | given; in the Jurors per file section, a number chosen: its preview opens in place; an admin who judges the open round is told why not |
 | Change to N | button: done → "Jurors and voting"; it says "Each juror's share changed. Check the directions and the deadline below." | filter | given; the jurors per file's preview |
 | Cancel | this page again | filter | given; the jurors per file's preview |
-| Save | button: done → "Jurors and voting"; it says "The rating of round N is saved. Jurors who have the round open must reload its page to vote with the new vote type and highest rate." | filter | given; the Rating section: the vote type and the highest rate, until the first vote is cast |
+| Save | button: done → "Jurors and voting"; it says "The rating of round N is saved. Jurors who haven't voted in the round yet will see a notice of the change on its gallery, and a page left open will ask them to reload it when they vote." | filter | given; the Rating section: the vote type and the highest rate, until the first vote is cast |
 | Save | button: done → "Jurors and voting" | filter | open, stopped, held_open, held_stopped, frozen_for_other, left_frozen; the Rating section of a rated round: its file score, worst mark and criteria, each with the round form's lock |
 | Criteria catalogue | → "Criteria catalogue" (new tab) |  | stopped; the Rating section of a rated round whose criteria can still change (stopped before its first vote) |
 | Save | button: done → "Jurors and voting" | filter | open, stopped, held_open, held_stopped, frozen_for_other, left_frozen; the directions, the coordinator note and the deadline |
