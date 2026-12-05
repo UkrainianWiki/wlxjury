@@ -44,10 +44,16 @@ with no vote cast) and `juror-gallery-rating-changed` (the jurors' notice); `adm
 (the reason now names a cast vote) and `admin-score-rule-warning` (now taken in that Rating section);
 and four that show the fixture's new round, one whose rating was changed after it was given out:
 `juror-round-menu`, `admin-rounds-type-menu` (its counts), `organizer-authors-list` and
-`organizer-round-statistics` (their round tabs). Text rendering depends on the operating system, so
-regenerate all the images together on CI and update this line.
+`organizer-round-statistics` (their round tabs). Seven more the same day, for the round's header
+and menu (#340): the new `admin-round-menu-open` and `admin-round-menu-setup` (the header of an open round and of one being set
+up); `admin-round-steps` (the new-round form's header with its three steps, where the step bar was),
+`admin-review-head` and `organizer-round-statistics` (the header and menu in place of the pages' own
+headings and buttons), and `admin-round-info` and `admin-rounds-list` (the link now reads **Matching
+files**). The others of that run that differ are the same pictures moved by a pixel or two, or differ in
+clock times, tokens and one count of the fixture's votes, and were not copied. Text rendering
+depends on the operating system, so regenerate all the images together on CI and update this line.
 
-**Size:** 74 images, about 4.4 MiB in all. The largest are the by-rate results (about 710 KiB), the
+**Size:** 76 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the
 contest's files (about 660 KiB), the yes/no large view with its photo (about 320 KiB), the two
 galleries' two tiles each (about 290 and 200 KiB) and a file list's lines (about 180 KiB); the other
 large views are cropped to the controls column, and the rest are crops of a control or a few rows,

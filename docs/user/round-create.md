@@ -51,7 +51,7 @@ once its files are given out, it says **Active**. While the round is set up, the
 after its state opens this section. On **Add round** no step is a link yet: the round doesn't exist
 until you save it.
 
-<img src="images/admin-round-steps.png" alt="The header of a new round: Add round with its question mark, then the menu's three steps, 1 File rules current, 2 Matching files and 3 Jurors and voting, none a link" width="853">
+<img src="images/admin-round-steps.png" alt="The header of a new round: Add round with its question mark, then the menu's three steps, 1 File rules current, 2 Matching files and 3 Jurors and voting, none a link, and the question mark that explains the steps" width="1280">
 
 The form ends with one button, **Save and find matching files**: the tool picks the contest's files
 that match the settings, for you to check, which can take a few minutes. The tool then opens

@@ -218,7 +218,7 @@ In the header, root also has two buttons of the rounds list: **Release** for a r
 inactive after a job, and **Abandon the change**, with a reason, for a change of the round's
 files or of its jurors per file that failed after it was saved.
 
-<img src="images/admin-round-menu-open.png" alt="The header and menu of an open round, for an admin: the round's name with its question mark, Active, the stop button, and the four tabs with Statistics marked">
+<img src="images/admin-round-menu-open.png" alt="The header and menu of an open round, for an admin: the round's name with its question mark, Active with the button Stop the round, and the four tabs with Statistics marked" width="1280">
 
 Under the header, the menu has four tabs:
 
@@ -245,7 +245,7 @@ The question mark right after the round's name opens this section of the guide. 
 is being set up, a second one, after its state, opens [The setup's
 steps](round-create.md#a-setup-steps).
 
-<img src="images/admin-round-menu-setup.png" alt="The header and menu of a round being set up, on Matching files: Setting up – step 3 of 3: choose jurors with its question mark, then 1 File rules ticked, 2 Matching files marked, 3 Jurors and voting, and Statistics without a number">
+<img src="images/admin-round-menu-setup.png" alt="The header and menu of a round being set up, on Matching files: Setting up – step 3 of 3: choose jurors with its question mark, then 1 File rules ticked, 2 Matching files marked, 3 Jurors and voting, and Statistics without a number" width="1280">
 
 <a id="o-round-menu"></a>
 **Organizers:** the menu on a round's **Statistics** and **Matching files** has three tabs. **File
