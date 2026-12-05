@@ -477,7 +477,8 @@ wave:
 - Where `RoundActions` hides the reassign (nothing unrated, too few jurors to take the files), `?reassign=` still
   shows that juror's preview with its reason and no confirm, as the old page did.
 - The confirm forms keep the Rounds page's filter; the origins went (`from`), since every change lands on the page.
-- The reminder after a queued change is added on the assumption that a queued change moves files.
+- A queued change gets a reminder too. The fix wave below words it "may change": a queued change can give nothing,
+  or be refused when it runs.
 - A refused confirm's notice has `tabindex="-1" autofocus`: the browser takes it into view and focus with no script.
 - The statistics' table tells the pages apart by parameters, not by a copy: `here` and the jury's changes, which
   default to Hidden. The statistics' `quorumChange` (the controller's read of `RoundQuorumController.mayPreview`
@@ -504,7 +505,9 @@ while a job holds the round, gone): 45. None came. Compare, part 2 as a whole: c
   address is followed (**Reassign files…**, **Resume and give a fair share…**, **Cancel**): the text is kept and comes
   back, so "changes may not be saved" would be untrue, and a confirm's button, disabled by `submit-once.js` before
   the question, no longer stays dead after "Stay". It still asks for a link to another page, a reload, Back, closing
-  the tab and the sign-out form. The round form is unchanged. This replaces task 4a's question before Pause/Resume.
+  the tab and the sign-out form. The draft is stored again before the question is skipped, and the question is kept
+  if that fails (after a sign-out answered with "Stay", or in a tab whose storage refuses it). The round form is
+  unchanged. This replaces task 4a's question before Pause/Resume.
 - The old `GET …/quorum` redirects everyone its builder admits, also an admin who judges the open round: the page
   shows them `round.own.votes.changes` and no preview. `POST …/quorum` keeps its 404 and its logged denial.
 - The reminder after a queued change says "may change": a queued resume can give nothing, and a queued job can be

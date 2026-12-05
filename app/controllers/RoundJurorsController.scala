@@ -48,9 +48,8 @@ class RoundJurorsController @Inject() (
 
   /** Queues the add of the posted juror (`juror`) if the round's jury is still the one the preview showed (`jury`,
     * [[RoundRebalanceService.signature]]); otherwise the page again, its add's preview with fresh figures. Done: the
-    * page at the add, with its message (and, when files were given, that each juror's share changed; queued, that
-    * it will change); added to a
-    * round held in review (its jurors form): that page, saying so.
+    * page at the add, with its message there (and, when files were given, that each juror's share changed; queued,
+    * that it may change); added to a round held in review (its jurors form): that page, saying so.
     */
   def add(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>

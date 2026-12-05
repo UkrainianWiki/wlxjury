@@ -653,6 +653,32 @@ describe("the texts' form of Jurors and voting", () => {
         expect(page.warn()).toBe(true);
     });
 
+    test("stores the draft again before skipping: after a sign-out that was not followed (Stay), Pause keeps the text", () => {
+        const page = typed();
+        // the sign-out's submit forgot the tab's drafts (sign-out-drafts.js); the browser asked, the admin stayed
+        page.event(page.el("#sign-out"), "submit");
+        page.data.delete(textsSlot);
+        expect(page.warn()).toBe(true);
+        page.event(page.el("#set-active-form-11"), "submit");
+        expect(page.data.get(textsSlot)).toContain("Typed directions");
+        expect(page.warn()).toBe(false);
+        leave(page);
+        expect(bootPage(texts(), page.data).el('[name="directions"]').value).toBe("Typed directions");
+    });
+
+    test("still asks for the page's own forms and links in a tab whose storage refuses the draft", () => {
+        const data = new Map();
+        const page = boot(texts(), data, pageUrl + "&add=12");
+        Object.defineProperty(page.win, "sessionStorage", {
+            value: { getItem: () => null, setItem: () => { throw new Error("quota"); }, removeItem: () => {} }
+        });
+        page.change('[name="directions"]', "Typed directions");
+        page.event(page.el("#set-active-form-11"), "submit");
+        expect(page.warn()).toBe(true);
+        click(page, "#cancel");
+        expect(page.warn()).toBe(true);
+    });
+
     test("asks for the page's own forms and links where nothing is typed: no question at all", () => {
         const page = bootPage(texts());
         page.event(page.el("#set-active-form-11"), "submit");

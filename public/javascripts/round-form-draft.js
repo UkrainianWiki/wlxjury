@@ -301,9 +301,12 @@
     // with the typed text restored, so "changes may not be saved" would be untrue (part 2's fix wave). A link
     // elsewhere, a reload, Back, closing the tab and a form outside `home` (sign-out) still ask. On the window, after
     // the document's handlers (submit-once.js, preview-confirm.js): a submit one of them cancelled leaves nothing.
+    // The draft is stored again first, and the question skipped only if that worked: a sign-out the admin didn't
+    // follow ("Stay") has removed it (sign-out-drafts.js), and a tab whose storage refuses it keeps the question.
     if (keep) {
       win.addEventListener('submit', function (event) {
         if (event.defaultPrevented || event.target === form || !home || !home.contains(event.target) || !warning) return;
+        if (!write(win, key, changes)) return;
         skipUnload = true;
       });
       win.addEventListener('click', function (event) {
@@ -315,6 +318,7 @@
         // the same page with only another #fragment is no navigation: no question to skip
         if (to.origin !== here.origin || to.pathname !== here.pathname ||
             (to.search === here.search && to.hash !== '')) return;
+        if (!write(win, key, changes)) return;
         skipUnload = true;
       });
     }

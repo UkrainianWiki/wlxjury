@@ -86,8 +86,8 @@ question, because Pause/Resume and the sections' previews come back to the page.
 its draft then (the maintainer, 2026-12-02). Where the draft is kept, the browser doesn't ask for the
 page's own way out and back: a form inside the element `data-round-draft-keep` names (`round-jurors`:
 the previews, the confirms, Pause/Resume) or a link to the page's own address (not one that only
-changes the `#fragment`); a link to another page, a reload, Back, closing the tab and a form outside
-it (sign-out) still ask. Signing out in the tab forgets every round draft of the tab
+changes the `#fragment`), once the draft is stored again (if that fails, it asks); a link to another
+page, a reload, Back, closing the tab and a form outside it (sign-out) still ask. Signing out in the tab forgets every round draft of the tab
 (`sign-out-drafts.js`, loaded by the layout with the sign-out addresses). Only the listed editable
 fields are stored, never a token or a hidden field.
 

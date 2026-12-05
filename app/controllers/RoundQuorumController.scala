@@ -54,7 +54,7 @@ class RoundQuorumController @Inject() (
 
   /** Queues the change if the preview's figures still hold (`from`, `jury`, `outcome`); otherwise the page again with
     * the preview of the round as it is now. Done: the page at the jurors per file, with its message (and, when tasks
-    * were added or removed, that each juror's share changed; queued, that it will change), keeping the Rounds page's
+    * were added or removed, that each juror's share changed; queued, that it may change), keeping the Rounds page's
     * filter.
     */
   def change(id: Long): EssentialAction =
