@@ -122,6 +122,10 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
     sql"SELECT page_id, disposition FROM round_source_file WHERE source_id = $sourceId"
       .map(rs => rs.long(1) -> rs.string(2)).list().toMap)
 
+  private def reasons(sourceId: Long): Map[Long, String] = DB.readOnly(implicit s =>
+    sql"SELECT page_id, reason FROM round_source_file WHERE source_id = $sourceId AND reason IS NOT NULL"
+      .map(rs => rs.long(1) -> rs.string(2)).list().toMap)
+
   private def contestFiles(contest: ContestJury, ids: Seq[Long]): Set[Long] = {
     val category = contestDao.findById(contest.getId).get.categoryId.get
     DB.readOnly(implicit s => linkedIn(category, ids))
@@ -154,6 +158,8 @@ class CommonsCategoryIntakeSpec extends Specification with TestDb with BeforeAll
           ("File:Gone 999.jpg", "missing", None))) and
         (dispositions(sourceId) === Map(1L -> "eligible", 2L -> "eligible", 3L -> "deleted", 100L -> "eligible",
           101L -> "eligible", 102L -> "ineligible")) and
+        // why the small one is not eligible (V124), the only reason recorded
+        (reasons(sourceId) === Map(102L -> "mpx")) and
         // never the contest's other files (4-6), never a deleted or small one
         (inRound(round.getId) === Set(1L, 2L, 100L, 101L)) and
         (summary.mode must beSome(RoundSourceSnapshot.CommonsCategory)) and (summary.eligible === 4) and
