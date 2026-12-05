@@ -1,7 +1,7 @@
 package services.distribution
 
 import db.scalikejdbc._
-import org.intracer.wmua.cmd.DistributeImages
+import org.intracer.wmua.cmd.{DistributeImages, FilterReason}
 import org.intracer.wmua.{AverageRule, BinaryOrder, CategoryRule, Image, ImageWithRating, RejectedMode, UploadWindow,
   Vote}
 import play.api.libs.json._
@@ -1406,6 +1406,12 @@ class RoundDistributionHandler @Inject() (
       c.upload.fold[UploadWindow.Decision](UploadWindow.InWindow)(_.decide(uploads.get(id).map(_.at.map(_.toEpochMilli))))
     def disposition(id: Long) =
       if (markedDeleted(id)) "deleted" else if (passing(id) && !inExcluded(id)) dated(id).disposition else "ineligible"
+    // why a file is `ineligible` (V124): the first rule it fails in FilterReason.Order, the round's filters each asked
+    // alone (they agree with `passing`, the chain's), and the rounds it leaves out
+    def reason(image: Image): Option[String] =
+      if (disposition(image.pageId) != "ineligible") None
+      else FilterReason.first(c.filter.failed(ImageWithRating(image, Nil)) ++
+        Option.when(inExcluded(image.pageId))(FilterReason.ExcludedRound))
     // only an eligible file needs a shared row (the fill joins it), and for a fill one whose first upload is
     // unknown (its uploads phase may make it eligible); a preview keeps that one in its version only; a stored
     // one is not changed
@@ -1419,9 +1425,9 @@ class RoundDistributionHandler @Inject() (
       val upload = uploads.get(image.pageId)
       val uploadMs = upload.flatMap(_.at).map(_.toEpochMilli)
       sql"""INSERT INTO round_source_file (source_id, page_id, checked_title, checked_info, local_info, disposition,
-              first_upload_ms, original_uploader, first_upload_checked)
+              reason, first_upload_ms, original_uploader, first_upload_checked)
             VALUES ($sourceId, ${image.pageId}, ${image.title}, $info, $local, ${disposition(image.pageId)},
-              $uploadMs, ${upload.flatMap(_.uploader)}, ${upload.isDefined})""".update()
+              ${reason(image)}, $uploadMs, ${upload.flatMap(_.uploader)}, ${upload.isDefined})""".update()
     }
     outcomes.foreach { case (number, outcome, file) =>
       sql"""UPDATE round_source_input SET outcome = $outcome, page_id = ${file.map(_.pageId)}
@@ -2097,7 +2103,8 @@ object RoundDistributionHandler {
       prevRounds: Seq[Round],
       jurors: IndexedSeq[User],
       perImage: Int,
-      filter: Seq[ImageWithRating] => Seq[ImageWithRating],
+      // the per-image filters' chain, each filter named (why a list's file is not eligible, V124)
+      filter: DistributeImages.PerImageFilters,
       coi: Map[String, CoiMembers.Member],
       votes: PrevVotes,
       topN: Option[Int],
