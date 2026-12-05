@@ -75,10 +75,6 @@ class LargeViewController @Inject() (
       Redirect(maybeRound.fold(routes.GalleryController.list(user.getId, 1, region, roundId).url)(round =>
         RoundList.of(round, user, user.getId, region, GalleryView.of(request)).pageUrl(1)))
     ) {
-      // a rate the round doesn't take (the stars and keys give none), or a vote the round
-      // doesn't take: a criteria round's votes are per criterion (a vote of the file's own
-      // rate would overwrite the sum of its criteria), another round's are of the file: a page
-      // saying so
       // the rating the page showed (its vote form's field, large/main_large): no rating at all, a bad request
       case _ if LargeViewController.pageRates(request).exists(_.forall(id => !Round.ratesById.contains(id))) =>
         BadRequest(views.html.errorPage(Some(user), "error.title", "error.bad.request"))
@@ -87,6 +83,10 @@ class LargeViewController @Inject() (
       // The check that counts is the gate's, under the round's lock (below)
       case round if LargeViewController.pageRates(request).exists(_.exists(_ != round.rates.id)) =>
         LargeViewController.ratingChanged(RoundList.of(round, user, user.getId, region, GalleryView.of(request)), pageId)
+      // a rate the round doesn't take (the stars and keys give none), or a vote the round
+      // doesn't take: a criteria round's votes are per criterion (a vote of the file's own
+      // rate would overwrite the sum of its criteria), another round's are of the file: a page
+      // saying so
       case round if !round.acceptsRate(select) || criteria.isDefined != round.hasCriteria =>
         BadRequest(views.html.errorPage(Some(user), "error.title", "vote.error.invalid.rate"))
       case round =>
