@@ -214,6 +214,30 @@ entries, and each shows the latest 20.
   starts with. The entry also lists the other settings that form changed, such as the texts for
   the jurors. Pressed again after a distribution that failed or was cancelled, a changed setting
   shows "old → new";
+- **Round 3: distribution of new files to its jurors started by** a name: **Distribute new files**
+  (or **Also give out the files waiting for a juror** alone, or **Find the matching files again** on
+  a setup that was to be given out), with what was asked: **New files matching the round**, **Files
+  of a list** and their number, **Also give out the files waiting for a juror**. Finding the files
+  of a round held for review gives nothing to the jurors and adds no entry;
+- **Round 3: distribution to its jurors finished**, **failed** or **cancelled by** a name: the end of
+  a distribution whose start is listed, once its job ends. A finished one shows **Files given out**
+  and **Jurors** (and **Waiting files given out**); a failed one shows the **Reference** its job page
+  shows, to send to the tool's administrators. A **Retry** on the job page continues the same
+  distribution: no new start, and its end is listed again when it ends. A cancel that also cancels a
+  round's setup shows only the setup's own entry;
+- **Round 3: juror added by** a name, followed by the juror: [Add juror](round-jurors.md#a-jury-changes) on a round
+  given out, with **Files taken from** and the jurors chosen to give files, when there are; on a
+  round held for review the juror is added at once. **Round 3: juror resumed with a fair share of
+  files by** a name: **Resume and give a fair share…** for a paused juror. The entry is added when
+  the add starts; **Round 3: adding a juror finished** (with **Files given out**), **failed** (with
+  its **Reference**) or **cancelled by** a name follows when its job ends;
+- **Round 3: juror's files reassigned by** a name, followed by the juror: **Reassign files…**, with
+  **Files to** and the jurors who get them, or "all the other jurors" when every juror gets every
+  file; **Round 3: reassigning a juror's files finished** (with **Files moved** and **Files left
+  waiting for a juror**, or **Files removed**), **failed** or **cancelled by** a name follows when its
+  job ends;
+- **Round 3: juror paused by** a name and **Round 3: juror resumed by** a name, followed by the
+  juror: **Pause** and **Resume** in the round's jurors table;
 - **Round 3: filters re-applied by** a name: **Re-apply filters** on a round held for
   [review](round-review.md#a-review);
 - **Round 3: source and filters changed by** a name: a change applied with [Edit source and
