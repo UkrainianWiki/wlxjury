@@ -66,10 +66,14 @@ What the spec implies and no task below would otherwise test, most likely first:
    an unknown juror is a 404. Test in part 2.
 5. **A round nobody can change now** (held by a job, frozen for another round, being given out). Expected: the
    page opens, shows the jury and the job, and every button's place has its reason. Test in part 1.
-6. **A vote from a page that shows the old rating** (CodeRabbit on #324). A juror opened a yes/no page; the round
-   became rated before any vote; the juror then votes on the page still open. The vote's request carries only a
-   number (`…/select/{n}`), so today "yes" would be stored as rate 1 of the new scale. Expected: the vote is
-   refused, nothing is stored, and the juror is told to reload the page. Test in part 3.
+6. **A vote from a page that shows the old rating** (CodeRabbit on #324): **not guarded, the maintainer's decision
+   of 2026-12-05.** A juror opened a yes/no page; the round became rated before any vote; the juror then votes on
+   the page still open. The vote's request carries only a number (`…/select/{n}`), so "yes" is stored as rate 1 of
+   the new scale. The pause of the change refuses a vote only while the change runs (the decision of 2026-12-03).
+   The maintainer, asked whether to add a guard on votes: the case is very unlikely (a round made with the wrong
+   rating is closed fast and not used; it needs a juror with the page open across the change, before any vote), so
+   the change is built with the pause alone. What is done instead: the message after a change tells the admin
+   that jurors who have the round open must reload the page, and the guide says so.
 
 ---
 
@@ -301,19 +305,9 @@ later round takes its files.
 - [ ] The specs first: the change in each open state; each refusal with its key and nothing changed; a vote cast
   between the page and the save refuses it under the lock; a juror's vote during the change gets "reload shortly"
   and the round is open again after; the round's earlier Start or Stop is kept.
-- [ ] **A vote posted from a page of the old rating is refused** (Review Focus 6). The pause refuses votes only
-  while the change runs; afterwards a page opened before it still posts. The stored value must never depend on
-  what an old page meant by its number: the vote's request names the rating its page showed (the vote type and
-  the highest rate), the server compares it with the round's, and a difference is refused with a message key that
-  tells the juror to reload (four files), storing nothing. A request that names no rating (a page opened before
-  this release) is refused the same way once the round's rating has been changed after it was given out. The
-  gallery's and the large view's vote requests both; the criteria's marks too. **The comparison and the store are
-  not separable by a change's commit:** the round's rating is read for the comparison in the vote's own
-  transaction, after the vote gate's shared lock on the round's row (`Round.voteGate`,
-  `app/db/scalikejdbc/Round.scala`), which the change's `FOR UPDATE` waits for; never before the gate or in an
-  earlier transaction. Specs: each vote endpoint, a page of the old vote type and one of the old highest rate; a
-  vote that reads the round before the change and would store after it (it waits for the gate, then is refused);
-  a browser test of a page left open across a change.
+- [ ] **No guard on votes from a page of the old rating** (Review Focus 6: the maintainer's decision of
+  2026-12-05). The success message of a rating change ends with a sentence telling the admin that jurors who have
+  the round open must reload the page (a message key, four files).
 - [ ] Then the save and the section. `testOnly security.*`.
 
 ### Task 9: guide, texts, changelog

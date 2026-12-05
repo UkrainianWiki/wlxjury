@@ -253,9 +253,9 @@ Earlier decisions that D changes. Each is the maintainer's to confirm knowingly.
     applied under the round's pause, as a change of its files or of its jurors per file is; not while a job has the
     round, a change is half applied, or a later round takes its files. It is built with step 2, on the page that
     holds the rating, as an action of `RoundActions` with its own reason for each state that refuses it. A vote
-    posted afterwards from a page that still shows the old rating is refused and the juror told to reload: the
-    stored value never depends on what an old page meant by its number (the step's plan, Review Focus 6 and
-    task 8).
+    posted afterwards from a page that still shows the old rating is not guarded against (the maintainer,
+    2026-12-05: very unlikely, a round made with the wrong rating is closed fast); the admin is told after the
+    change that jurors with the round open must reload (the step's plan, Review Focus 6).
 11. **A new round takes the contest's upload dates by default** (2026-12-04). Today a new round's upload-date rule
     starts at "No date rule" whatever the contest has (`round/edit/uploadDates`: the form's value, else none). The
     maintainer: when the contest's upload dates are set, "Use contest upload dates" is the default. It applies to
