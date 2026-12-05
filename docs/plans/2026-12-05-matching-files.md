@@ -83,6 +83,14 @@ Each has a recommendation, and the tasks below assume it.
   only where `canViewRoundConflicts`, as today.
 - **CSRF and errors:** every button is a POST with the token; a refusal is a message key shown on the tab it was
   pressed on; a missing round, an unknown `tab`, a version of another round or contest: a 404, never a `.get`.
+- **Retired addresses are marked for removal together** (the maintainer, 2026-12-05): every redirect of a
+  retired round page is an action of one controller, `controllers.RetiredRoundPages`, routed in one block of
+  `conf/routes` under a header one search finds, each line with the release that retired it; a spec
+  (`RetiredRoundPagesSpec`) holds the block and the class to each other and checks that each redirects to a page
+  that opens and that nothing links a retired address; a use of one is logged by its fixed name, so that usage
+  can be read before the set is deleted. The three redirects of step 2 (`…/add-juror`, `…/reassign-juror`,
+  `…/quorum`) move there in part 1; parts 2 and 3 and step 5 add theirs. When the set is deleted is the
+  maintainer's to say.
 - **"Offered means allowed":** Disqualify and Requalify are shown exactly where `RoundActions` says `Offered`;
   the rules O1 and O2 hold for the page's rows with no finding.
 - **The model first:** each PR changes `flow.models.AsBuilt`, writes the reports and expected files again and
