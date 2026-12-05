@@ -83,12 +83,12 @@ class AsBuiltMenuSpec extends Specification {
             AsBuilt.Review -> Set[Viewer](Viewer.Admin, Viewer.Organizer), AsBuilt.Jurors -> Set[Viewer](Viewer.Admin)))
     }
 
-    "carry the page it is on to the round form, as the links it replaced did (its Back returns there), but from a page no origin names (the filter only), and the filter to the other tabs" in {
+    "carry the page it is on to the round form, as the links it replaced did (its Back returns there), but from a page no origin names another page (its own origin, or its tab's page), and the filter to the other tabs" in {
       val carried = menu.pages.toSeq.flatMap(menuControls).collect { case l: Link => l.to -> l.carries }.toSet
       def toForm(pages: Set[PageId]) =
         pages.toSeq.flatMap(menuControls).collect { case l: Link if l.to == AsBuilt.Form => l.carries }.toSet
       (toForm(menu.pages -- menu.noOrigin) must_== Set(Carries.OriginAndFilter)) and
-        (toForm(menu.noOrigin) must_== Set(Carries.Filter)) and
+        (toForm(menu.noOrigin) must_== Set(Carries.PassAndFilter)) and
         (carried.filter(_._1 == AsBuilt.Info) must_== Set(AsBuilt.Info -> Carries.Filter)) and
         (carried.filter(_._1 == AsBuilt.Jurors) must_== Set(AsBuilt.Jurors -> Carries.Filter))
     }

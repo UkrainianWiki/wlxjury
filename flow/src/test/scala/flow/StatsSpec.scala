@@ -40,9 +40,9 @@ class StatsSpec extends Specification {
       // files' five (its setup line's four links and its Back), the list's Matching files
       (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 98, 53, 28, 17))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
-      // the review page's step 1 link and its box's Edit round N; task 8: Disqualified files has no Back (a page fewer),
-      // Round info's Edit round N and its setup line's out
-      (today.originPages, today.originLinks) must_== ((4, 24))
+      // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
+      // out (Disqualified files still takes an origin, with no Back: its fix round 1)
+      (today.originPages, today.originLinks) must_== ((5, 24))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
       (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
@@ -68,8 +68,11 @@ class StatsSpec extends Specification {
       // "Next: jurors and voting" and of the list from File rules; B1 of a preview's conflicts link, the page having no
       // Back now; N3 of Statistics, moved), twenty come: the B1 of File rules from a page no origin names (four, the
       // filter only), eleven B2 of a tab's page opened from a page of a tab that its menu does not link back to, N1 of an
-      // organizer's File rules (Round info) on three of them, N3 of File rules (on Round info now, wider)
-      (today.findings, today.accepted) must_== ((57, 0))
+      // organizer's File rules (Round info) on three of them, N3 of File rules (on Round info now, wider). Its fix round
+      // 1: Disqualified files takes the origin it reads (B1: it has no Back), so the B1 of a preview's conflicts link is
+      // back for the B2; File rules passes on another page from the four pages no origin names, its four B1 now saying
+      // that the form's Back skips the page instead of going to Rounds
+      (today.findings, today.accepted) must_== ((58, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting

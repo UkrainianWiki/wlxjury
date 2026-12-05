@@ -86,7 +86,11 @@ final case class RoundInfo(
     files: Map[String, Int] = Map.empty,
     /** Its files being searched now: the count of before is not shown. */
     searching: Boolean = false,
-    header: Option[RoundHeader] = None
+    header: Option[RoundHeader] = None,
+    /** Frozen for another round's job, or left frozen: the header's state says who holds it, not whether it is open, so
+      * the page says Active or Inactive beside its type (fix round 1 of design D, step 3, part 2).
+      */
+    frozen: Boolean = false
 ) {
 
   /** The round tabs' rounds: those the filter keeps, and this round, in the filter's order (as the statistics). */
@@ -125,11 +129,22 @@ object RoundInfo {
     */
   def load(sessionUser: User, user: User, round: Round, criteriaEnabled: Boolean)(implicit request: RequestHeader, messages: Messages): RoundInfo = {
     val rounds = Round.findByContest(round.contestId)
-    val lineage = ContestJuryJdbc.findById(round.contestId).map(services.RoundLineage.of(rounds, _))
+    // the contest, read once: the tracks, and the facts of the header's buttons
+    val contest = ContestJuryJdbc.findById(round.contestId)
+    val lineage = contest.map(services.RoundLineage.of(rounds, _))
     val filter = lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
     val criteria = if (round.isRated) RoundCriterion.ofRound(round.getId) else Nil
-    val administers = Secured.administersRound(user, round)
+    // who the viewer is to the round, read once for the user the action's builder passes: the header's tabs and buttons,
+    // and the links that change something (those who administer the round: Secured.administersRound, as RoundViewers
+    // reads it)
+    val viewer = RoundViewers.of(sessionUser, round)
+    val administers = viewer.exists(v => v == flow.Viewer.Admin || v == flow.Viewer.Root)
     val roundUsers = RoundUser.byRoundId(round.getId).map(_.userId).distinct.size
+    val files = RoundImageJdbc.statusCounts(round.getId)
+    val filesIn = files.getOrElse(RoundImageJdbc.Status.In, 0)
+    // the round's phase, read once with its latest jobs and the files counted above: its setup step, whether its files
+    // are being searched (matching), and the header, as the review page builds it
+    val reading = RoundPhases.reading(round, RoundService.latestJob(round), filesIn)(scalikejdbc.AutoSession)
     RoundInfo(
       round = round,
       rounds = rounds,
@@ -140,16 +155,21 @@ object RoundInfo {
       source = RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId),
       criteria = criteria,
       jurors = if (roundUsers > 0) roundUsers else User.findByRoundSelection(round.getId).size,
-      setupStep = if (!round.distributing) None else RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round)),
+      setupStep = if (!round.distributing) None else RoundNextStep.of(round, reading.latestDistribution, filesIn),
       visible = rounds.filter(user.canViewOrgInfo),
       snapshot = RoundChanges.values(round, criteria.map(_.name)),
-      files = RoundImageJdbc.statusCounts(round.getId),
-      searching = services.distribution.RoundStartBlock.of(round).contains(services.distribution.RoundStartBlock.Selecting),
+      files = files,
+      searching = reading.phase == flow.Phase.Matching,
       // root's only, as the repair itself (RoundImageCheckController.checkRound) and its job's controls (mayManage)
       repair = Option.when(sessionUser.isRoot)(services.jobs.JobJdbc.latestBySubjects(RoundImageCheckHandler.Kind,
         RoundImageCheckHandler.SubjectType, Seq(round.getId)).get(round.getId)),
-      // the round's header (design D, step 3, part 2): a page of File rules, its buttons landing back here
-      header = RoundHeader.load(round, sessionUser, flow.MenuTab.Rules, Some(RoundOrigin.Info), filter)
+      // the round's header (design D, step 3, part 2): a page of File rules, its buttons landing back here; the facts
+      // only where it shows a button, from the contest read above
+      header = viewer.flatMap(v => RoundHeader.of(round, v, reading,
+        Option.when(RoundHeader.factsNeeded(v, reading.phase))(contest.fold(
+          RoundActionFacts.forHeader(round, reading.latestJob)(scalikejdbc.AutoSession))(RoundActionFacts.forHeader(_, reading.latestJob))),
+        flow.MenuTab.Rules, Some(RoundOrigin.Info), filter)),
+      frozen = reading.phase == flow.Phase.FrozenForOther || reading.phase == flow.Phase.LeftFrozen
     )
   }
 }

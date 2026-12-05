@@ -10,6 +10,7 @@ import play.api.test.{FakeRequest, PlaySpecification}
 import scalikejdbc._
 
 import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
 
 /** A round's conflicts page and its forms (P1b, [[RoundConflictsController]]): the page for
   * its contest's admins, organizers (read only) and root; disqualify and requalify for its
@@ -149,12 +150,31 @@ class RoundConflictsAuthorizationSpec extends PlaySpecification with PlayTestDb 
           // the page belongs to Matching files: its tab a link to it, marked; the review page without the Status
           (tab(adminDoc, "files") must beSome((s"/admin/rounds/$r/review?type=rated", "true"))) and
           (tab(organizerDoc, "files") must beSome((s"/admin/rounds/$r/review", "true"))) and
-          // File rules: the form for its admin (no origin names this page: the filter only), Round info for its organizer
-          (tab(adminDoc, "rules") must beSome((s"$form&status=active&type=rated", ""))) and
+          // File rules: the form for its admin, its way back the page of the tab this page belongs to, Matching files (no
+          // origin names this page: fix round 1, item 4), Round info for its organizer
+          (tab(adminDoc, "rules") must beSome((s"$form&from=review&status=active&type=rated", ""))) and
           (tab(organizerDoc, "rules") must beSome((s"/admin/rounds/$r/info?status=active", ""))) and
           (adminDoc.select("#coi-disqualify input[name=from]").attr("value") === "info") and
           (adminDoc.select("#coi-disqualify input[name=status]").attr("value") === "active") and
           (redirectLocation(dq) must beSome(s"${page(r)}?from=info&status=active"))
+      }
+    }
+
+    "take no crafted origin: no from field in its forms and no link built from it, only names [fix round 1, item 5]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val html = contentAsString(get(app, "admin@example.com", page(r) + "?from=%2F%2Fevil.example&status=active"))
+        val doc  = org.jsoup.Jsoup.parse(html)
+        // not by seeing nothing: the forms are there, keeping the filter
+        (doc.select("#coi-disqualify, #coi-requalify").size must be_>(0)) and
+          (doc.select("form input[name=from]").size === 0) and
+          (doc.select("form input[name=status]").asScala.map(_.attr("value")).toSet === Set("active")) and
+          // no link or form address built from it: the crafted word is only in the page's own address as the top bar's
+          // way back here (returnTo), never a destination
+          (doc.select("a[href], form[action]").asScala.filter(e => (e.attr("href") + e.attr("action")).contains("evil") &&
+            !e.attr("href").contains("returnTo=")).map(_.outerHtml.take(120)) must beEmpty) and
+          (doc.select("input[value*=evil]").asScala.map(_.attr("name")).toSet.subsetOf(Set("returnTo")) must beTrue)
       }
     }
 

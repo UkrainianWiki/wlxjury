@@ -673,7 +673,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (page, path, here, from, nameKey, heading, gone) <- Seq(
             ("info", s"/admin/rounds/$id/info", flow.MenuTab.Rules, "info", "round.info", "round-info-title",
               "#round-info-links, #round-info-stat, #round-info-review, #round-info-form, #round-info-jurors-stat, " +
-                "#round-info-files-link, #round-info-status, #round-setup-state"),
+                "#round-info-files-link, #round-setup-state"),
             ("conflicts", s"/admin/rounds/$id/conflicts", flow.MenuTab.Files, "", "coi.round.title", "coi-round-title",
               "#coi-round-back, #round-setup-state, .wlx-round-start-state"),
             ("lines", s"/admin/rounds/source/$lines", flow.MenuTab.Files, "", "round.source.checked", "round-source-title",
@@ -737,6 +737,27 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             opened(page, c.admin) aka page must not(beEmpty)
           } and
           (opened("info", c.organizer) must_== Phase.all.toSet) and (opened("conflicts", c.organizer) must_== Phase.all.toSet)
+      }
+    }
+
+    "keep Round info's Active or Inactive for a round frozen for another round's job or left frozen, which the header's state does not say, for an organizer and an admin; in no other phase [fix round 1, item 3]" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val frozen   = Set[Phase](Phase.FrozenForOther, Phase.LeftFrozen)
+        val seen = for {
+          phase   <- Phase.all
+          round    = roundIn(c, phase)
+          account <- Seq(c.organizer, c.admin)
+          doc     <- get(app, account.email, s"/admin/rounds/${round.getId}/info").toSeq
+        } yield {
+          val stored = roundDao.findById(round.getId).get
+          val badge  = messages(if (stored.active) "round.badge.active" else "round.badge.inactive")
+          val status = Option(doc.selectFirst("#round-info-state #round-info-status")).map(_.text)
+          (phase, account.email, status, if (frozen(phase)) Some(badge) else None)
+        }
+        (seen.collect { case (phase, who, got, want) if got != want => s"${phase.id}, $who: $got, expected $want" } must beEmpty) and
+          (seen.size must_== 2 * Phase.all.size)
       }
     }
   }

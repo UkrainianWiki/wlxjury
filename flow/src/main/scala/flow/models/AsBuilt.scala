@@ -86,7 +86,8 @@ object AsBuilt {
       ),
       on = Set(Stat, Form, Review, Jurors, Info, Conflicts, Lines, SourceEdit, Preview),
       // no RoundOrigin names them (an origin is a fixed word; a list's lines and a preview are addressed by an id): no
-      // button in their header, and File rules opens the form with the filter only
+      // button in their header, and File rules passes on another page as the form's way back: the source edit's and a
+      // preview's own origin, Matching files from Disqualified files and a list's lines (controllers.RoundHeader.Passes)
       noOrigin = Set(Conflicts, Lines, SourceEdit, Preview)
     )),
     pages = Seq(
@@ -209,8 +210,10 @@ object AsBuilt {
       )),
       // Conflicts
       // under the round's header (design D, step 3, part 2), a page of Matching files: its Back and its setup line went
-      // (the header's tabs and state); it keeps the origin it was opened with through its forms, for nothing it shows
-      Page(Conflicts, "coi.round.title", "RoundConflictsController.page", views = Seq("round/conflicts"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
+      // (the header's tabs and state). It still takes the origin it was opened with and keeps it through its forms, with
+      // no Back to use it: the B1 "takes an origin but has no Back" is the page's, until design D's step 4 folds it into
+      // Matching files
+      Page(Conflicts, "coi.round.title", "RoundConflictsController.page", views = Seq("round/conflicts"), takesFilter = true, takesOrigin = true, defaultBack = Some(Form), defaultBackFor = Map(Viewer.Organizer -> Stat), viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
         Button("coi-round-stop", Label("round.stop"), "RoundController.setRound", Landing.On(Conflicts), Landing.On(Conflicts), carries = Carries.PassAndFilter, becomes = Some(Becomes.To(Phase.Stopped)), shown = Shown(viewers = Some(Acting), phases = Some(Set[Phase](Phase.Open)))),
         Button("coi-disqualify", Label("coi.disqualify"), "RoundConflictsController.disqualify", Landing.On(Conflicts), Landing.On(Conflicts), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(Acting), when = Some("files with a conflict of interest; in every phase, with the reason it would be refused above it"))),
         Button("coi-requalify", Label("coi.requalify"), "RoundConflictsController.requalify", Landing.On(Conflicts), Landing.On(Conflicts), carries = Carries.PassAndFilter, shown = Shown(viewers = Some(Acting), when = Some("disqualified files; in every phase, with the reason it would be refused above it"))),
@@ -231,7 +234,8 @@ object AsBuilt {
         Stay("round-source-preview-tab", Label("round.source.preview.tab", text = Some("its tabs"), generic = true), get = Some("RoundSourcePreviewController.page"))
       )),
       // Lines
-      Page(Lines, "round.source.page.title", "RoundSourceController.browse", views = Seq("roundSource", "snippets/roundSource"), viewers = Set[Viewer](Viewer.Admin, Viewer.Organizer), controls = Seq(
+      // root opens it too (RoundSourceController.visibleRound: the review page's roles)
+      Page(Lines, "round.source.page.title", "RoundSourceController.browse", views = Seq("roundSource", "snippets/roundSource"), viewers = Acting + Viewer.Organizer, controls = Seq(
         Link("round-source-preview", Label("round.source.preview.back"), Preview, shown = Shown(phases = Some(Phase.givenOut), when = Some("a preview's proposed list"))),
         Stay("round-source-tab", Label("round.source.tab", text = Some("its tabs"), generic = true), get = Some("RoundSourceController.browse"))
       )),
