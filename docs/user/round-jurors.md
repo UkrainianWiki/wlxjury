@@ -139,9 +139,8 @@ highest rate can change. **Criteria** and **Worst mark** show only for a rated r
 **Yes/No** or **Comments only** hides them, and the round gets neither.
 
 The rating type, the criteria and the worst mark can change here until the first vote is cast in
-the round, unless a later round already takes its files or a job of the round is running; then the
-vote type and the highest rate are shown locked, the reason under the vote type, and the criteria
-and worst mark are not shown. The file score can change at any time, here and, once the round is
+the round, unless a later round already takes its files; then the vote type and the highest rate
+are shown locked, the reason under the vote type, and the criteria and worst mark are not shown. The file score can change at any time, here and, once the round is
 given out, on **Jurors and voting**, except while a change to a later round that takes this round's
 files (its files or its jurors per file) is half applied (see [Changing the files of a running
 round](round-files-running.md#a-edit-source)).
@@ -220,9 +219,8 @@ changed and when, for example "This round's rating changed on 2026-12-05: it is 
 was Yes/No.", until their first vote in the round. A vote from a page opened before the change
 isn't saved, and the juror is asked to reload the page (see [When a round's rating
 changes](juror-rounds.md#j-rating-changed)). Organizers and admins who view a juror's files don't
-see the notice. The tool looks for the change among the contest's 200 latest logged changes (its
-rounds' and its own): after more changes than that in the contest, a juror who hasn't voted yet no
-longer sees the notice.
+see the notice. If more than 200 other changes are made in the contest after the rating change, a
+juror who hasn't voted yet no longer sees the notice.
 
 The round form of a round given out has no rating fields: in their place, the line "The vote type,
 the highest rate, the file score, the worst mark and the criteria are on Jurors and voting." links

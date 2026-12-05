@@ -1,10 +1,14 @@
 # Round pages, design D: the build plan
 
-**Status:** decided, 2026-12-04; not started. Decided by the maintainer that day, in the
+**Status:** decided, 2026-12-04; steps 0, 1 and 2 of 7 built. Decided by the maintainer that day, in the
 [flow model plan](2026-12-04-flow-model.md): design D and its names and rules (its §10.2, §10.4), the `RoundActions`
 matrix as the first step (§11.1), and the model in Scala as a module of its own (§12.4). This file says how D is
-built, as a series of PRs, and records the maintainer's decisions on its own questions (§9). Nothing of it is
-built but step 0, the module (on `feature/flow-module`); the next step is step 1.
+built, as a series of PRs, and records the maintainer's decisions on its own questions (§9). Built: step 0, the
+module (`feature/flow-module`); step 1, `RoundActions`' core (`feature/round-actions-core`,
+`feature/round-actions-app`); step 2, "Jurors and voting", in three parts
+([its plan](2026-12-04-jurors-and-voting.md): `feature/jurors-and-voting-page`, `feature/jurors-changes-in-place`,
+`feature/vote-type-until-first-vote`), each in review, part 3 not merged. The next step is step 3, the tabs and
+header.
 
 The design as a model: `flow/src/main/scala/flow/models/DesignD.scala` in the flow module, with its generated
 [report](flow-model/round-pages.variant-d.md) (the diagrams and every page's controls).
