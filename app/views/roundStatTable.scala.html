@@ -1,6 +1,6 @@
 @import db.scalikejdbc.User
 @import db.scalikejdbc.Round
-@(user: User, round: Round, stat: RoundStat, pause: flow.Availability, filesLink: Boolean = false,
+@(user: User, round: Round, stat: RoundStat, pause: flow.Availability,
   here: controllers.RoundOrigin = controllers.RoundOrigin.Stat, jurorsAdd: flow.Availability = flow.Availability.Hidden,
   jurorsReassign: flow.Availability = flow.Availability.Hidden)(implicit flash: Flash, messages: Messages, req: RequestHeader)
 @* The jurors' table of two pages: the statistics (roundStat), a page to read, and "Jurors and voting"
@@ -9,8 +9,7 @@
    on the statistics they are Hidden, so the table links none of them. *@
 @* A round not yet distributed (`distributing`: in review or being set up) has no votes: in place of the jurors'
    table and its counts, and of its links to galleries and file lists that would only be empty, one line saying so (the
-   maintainer, 2026-12-02); on the statistics with its files' page, Round files (`filesLink`: for those who may open it,
-   and not already linked by the page's setup line, round flow plan D2) *@
+   maintainer, 2026-12-02); its files are the "Matching files" tab of the round's header (round/menu) *@
 @* the jurors' Pause/Resume as flow.RoundActions has it for the viewer (`pause`, read by the page's controller), on
    both pages: the buttons where it is offered; where it is refused (a job holds the round), each juror's state as
    text and the reason once, above the table; where it is hidden (an organizer, a juror), each juror's state as text.
@@ -47,7 +46,7 @@
 @addOffered = @{ jurorsAdd == flow.Availability.Offered }
 
 @if(round.distributing) {
-<p class="text-body-secondary" id="round-not-distributed">@Messages("round.not.distributed")@if(filesLink) { · <a id="round-review-link" href="@routes.RoundReviewController.review(round.getId)">@Messages("round.review")</a>}</p>
+<p class="text-body-secondary" id="round-not-distributed">@Messages("round.not.distributed")</p>
 } else {
 @defining(addOffered) { mayAdd =>
 @views.html.round.jurors.action(pause, "round-juror-pause-refused", Seq(round.number))(play.twirl.api.HtmlFormat.empty)

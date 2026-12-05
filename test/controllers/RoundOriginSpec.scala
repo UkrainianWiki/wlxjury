@@ -227,12 +227,14 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
 
   "the statistics [D1]" should {
 
-    "link the form and conflicts as from the statistics" in {
+    "link conflicts as from the statistics; the form is the header's File rules tab, with the filter and no origin" in {
       testDbApp { app =>
         val f = fixture()
         val r = f.stars.getId
         val doc = page(app, f.admin, s"/roundstat/$r?order=newest")
-        (doc.getElementById("round-stat-edit").attr("href") === form(f, "&from=stat&order=newest")) and
+        // a tab carries no origin (design D, step 3): the form's Cancel goes to the Rounds page until step 5
+        (doc.getElementById("round-stat-edit") must beNull) and
+          (doc.getElementById("round-header-tab-rules").attr("href") === form(f, "&order=newest")) and
           (doc.select("#round-conflicts-link a").attr("href") === s"/admin/rounds/$r/conflicts?from=stat&order=newest")
       }
     }

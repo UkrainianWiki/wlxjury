@@ -8,7 +8,10 @@ test.describe('an organizer', () => {
 
   test('opens a round\'s statistics, with a row per juror', { tag: '@O-01' }, async ({ page, fixture }) => {
     await page.goto(`/roundstat/${fixture.roundBinaryId}`);
-    await expect(page.getByRole('heading', { level: 1, name: 'Statistics' })).toBeAttached();
+    // the round's header (design D, step 3): the round as the page's one h1, Statistics its current tab and the title's
+    await expect(page.getByRole('heading', { level: 1, name: 'Round “Yes/No Round”' })).toBeVisible();
+    await expect(page).toHaveTitle('Statistics: round “Yes/No Round”');
+    await expect(page.locator('#round-header-tab-stat')).toHaveAttribute('aria-current', 'page');
     await expect(page.getByRole('columnheader', { name: 'Selected' })).toBeVisible();
     await expect(page.getByRole('cell', { name: fixture.accounts.juror.login, exact: true })).toBeVisible();
     // the rounds' links: the current one marked
@@ -134,7 +137,7 @@ test.describe('an admin', () => {
   });
 
   // adding a juror (round_rebalance): on Jurors and voting only, read only here (a POST would change the round the
-  // other tests vote in). The statistics are a page to read: no Add juror…, no Change…, only their link to the page;
+  // other tests vote in). The statistics are a page to read: no Add juror…, no Change…, only the header's tab to the page;
   // there, under the round's jurors, the select of the contest's jurors outside the round, or the line that there is
   // none left
   test("adds a juror on Jurors and voting, opened from the statistics, which have no Add juror…", { tag: '@A-04' },
@@ -143,7 +146,7 @@ test.describe('an admin', () => {
       await expect(page.getByRole('link', { name: 'Add juror…' })).toHaveCount(0);
       await expect(page.locator('#round-quorum-line')).toBeVisible();
       await expect(page.locator('#round-quorum-line a')).toHaveCount(0);
-      await page.locator('#round-stat-jurors').click();
+      await page.locator('#round-header-tab-jurors').click();
       await expect(page).toHaveURL((url) => url.pathname === `/admin/rounds/${fixture.roundBinaryId}/jurors`);
       await expect(page.locator('#round-jurors-jurors table.wlx-stat-table tbody tr').first()).toBeVisible();
       await expect(page.locator('#round-jurors-add')).toBeVisible();

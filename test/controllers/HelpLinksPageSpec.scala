@@ -146,10 +146,12 @@ class HelpLinksPageSpec extends PlaySpecification with PlayTestDb {
         (topics(org) must contain("statistics")) and (topics(org) must not(contain("pause-juror"))) and
           (topics(admin) must containAllOf(Seq("statistics", "pause-juror", "score"))) and
           // the page's help in the top bar after the page's name (the maintainer, 2026-12-04), not in the round's
-          // actions row beside the jurors per file, nor in the table's N column
+          // actions row beside the jurors per file, nor in the round's header (design D, step 3), nor in the table's N column
           (org.select("#pages-menu + #nav-page-help a.help-link").attr("data-help-topic") === "statistics") and
           (admin.select("#pages-menu + #nav-page-help a.help-link").attr("data-help-topic") === "statistics") and
-          (admin.select("#round-stat-info").parents.first.select("a.help-link[data-help-topic=statistics]").size === 0) and
+          (admin.select("#round-quorum-line").size === 1) and
+          (admin.select("#round-quorum-line").parents.first.select("a.help-link[data-help-topic=statistics]").size === 0) and
+          (Seq(org, admin).map(_.select("#round-header a.help-link[data-help-topic=statistics]").size) === Seq(0, 0)) and
           (org.select("table a.help-link[data-help-topic=statistics]").size === 0) and
           linksRight(org) and linksRight(admin)
       }

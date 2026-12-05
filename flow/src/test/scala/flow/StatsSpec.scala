@@ -28,14 +28,20 @@ class StatsSpec extends Specification {
       // buttons, the round form's Re-apply and the jurors form's Distribute (no new route). Task 8: the Rating section's
       // Save (a new route), two rows of the model (the rating's, and a rated round's file score's), and its criteria's
       // catalogue link, for the rating's link to the round form; the round form's line to the section for its criteria's
-      // catalogue link; Round info's Rating link to the section (the filter only, no origin)
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 126, 83, 25, 17))
-      (today.originPages, today.originLinks) must_== ((5, 30))
+      // catalogue link; Round info's Rating link to the section (the filter only, no origin). Design D, step 3, task 4:
+      // Statistics' eight rows out (Round info, Edit round, Jurors and voting, Round files and the setup line's four
+      // links), the round's menu in (on Statistics so far: its four links, File rules counted for its two pages, and
+      // the header's three buttons, on routes the model has)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 125, 79, 28, 17))
+      // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out
+      (today.originPages, today.originLinks) must_== ((5, 28))
       (today.busiest, today.busiestPage) must_== ((18, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
       // where they would not be done (task 6: Statistics' Pause/Resume follows flow.RoundActions, its O1 gone with
       // the D1 and three N1 of its links of the jury's changes), and none of O2 since task 8 (the Rating section's Save)
-      (today.findings, today.accepted) must_== ((46, 0))
+      // Design D, step 3, task 4 (the menu on Statistics): B2 and D1 of Statistics gone; B1, three N1 and N3 of its
+      // tabs come, until the tabs' pages carry the menu and their names (tasks 5 and 6, step 5)
+      (today.findings, today.accepted) must_== ((49, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting

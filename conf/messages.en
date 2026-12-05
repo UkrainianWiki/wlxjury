@@ -1356,6 +1356,7 @@ round.tab.rules = File rules
 round.tab.files = Matching files
 round.menu.label = Round pages
 round.menu.jurors.not.yet = Open once the round’s files are found and checked
+round.page.title = {0}: round {1}
 round.state.frozen.other = Held by a job of another round
 round.jurors.section.jurors = Jurors
 round.jurors.section.perFile = Jurors per file

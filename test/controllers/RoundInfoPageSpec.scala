@@ -388,7 +388,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
 
   "the pages linking to a round's info [O-12] [A-40]" should {
 
-    "be the Rounds page's Round info button, the statistics, the review page and the round form" in {
+    "be the Rounds page's Round info button, the statistics' File rules tab for an organizer, the review page and the round form" in {
       testDbApp { app =>
         val f = setUp()
         val rounds = page(app, "admin@example.com", s"/admin/rounds?contestId=$contestId")
@@ -397,30 +397,35 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val form = page(app, "admin@example.com", s"/admin/rounds/edit?id=${f.running.getId}&contestId=$contestId")
         (rounds.select("a.round-info-link").asScala.map(_.attr("href")).toSet ===
           Set(info(f.running), info(f.setUp), info(f.legacy))) and
-          (href(stat, "#round-stat-info") must beSome(info(f.running))) and
-          (stat.select("#round-stat-edit").size === 0) and
+          // the header's File rules tab: Round info for an organizer (design D, step 3), no link of the page's own
+          (href(stat, "#round-header-tab-rules") must beSome(info(f.running))) and
+          (stat.select("#round-stat-info, #round-stat-edit, #round-stat-jurors").size === 0) and
           (href(review, "#round-review-info") must beSome(info(f.running))) and
           (href(form, "#round-form-info") must beSome(info(f.running)))
       }
     }
 
-    "have Jurors and voting and the jurors per file as text beside Round info, above the jurors table, and none of the jury's changes" in {
+    "have the round's pages as the header's tabs, the jurors per file as text above the jurors table, and none of the jury's changes" in {
       testDbApp { app =>
         val f = setUp()
         val stat = page(app, "admin@example.com", s"/roundstat/${f.running.getId}?status=active")
         val organizer = page(app, "organizer@example.com", s"/roundstat/${f.running.getId}")
-        val row = stat.getElementById("round-stat-info").parent
-        val organizerRow = organizer.getElementById("round-stat-info").parent
+        val row = stat.getElementById("round-quorum-line").parent
+        val organizerRow = organizer.getElementById("round-quorum-line").parent
+        def tabs(doc: Document) = doc.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
         // the jury's changes are made on Jurors and voting (part 2 of docs/plans/2026-12-04-jurors-and-voting.md)
         val changes = "#round-juror-add-link, #round-quorum-link, #round-quorum-own-juror, a.round-juror-share, a.round-juror-reassign"
-        (row.select("a.btn").asScala.map(_.id).toSeq === Seq("round-stat-info", "round-stat-edit", "round-stat-jurors")) and
+        // the round's other pages are the header's tabs (design D, step 3): the row has no link of them any more
+        (tabs(stat) === Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-jurors", "round-header-tab-stat")) and
+          (stat.select("#round-stat-info, #round-stat-edit, #round-stat-jurors").size === 0) and (row.select("a").size === 0) and
           // the filter kept, no origin: the page has no Back
-          (row.select("#round-stat-jurors").attr("href") === s"/admin/rounds/${f.running.getId}/jurors?status=active") and
+          (stat.select("#round-header-tab-jurors").attr("href") === s"/admin/rounds/${f.running.getId}/jurors?status=active") and
           (row.select("#round-quorum-line").size === 1) and (row.select("#round-quorum-line a").size === 0) and
           (stat.select("#round-stat-table-actions").size === 0) and
           (stat.select(changes).size === 0) and
-          // an organizer: Round info and the number, as before
-          (organizerRow.select("a.btn").asScala.map(_.id).toSeq === Seq("round-stat-info")) and
+          // an organizer: File rules (Round info), Matching files and Statistics, and the number, as before
+          (tabs(organizer) === Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-stat")) and
+          (organizerRow.select("a").size === 0) and
           (organizerRow.select("#round-quorum-line").text === row.select("#round-quorum-line").text) and
           (organizer.select(changes).size === 0)
       }

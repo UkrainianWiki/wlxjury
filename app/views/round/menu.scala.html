@@ -57,15 +57,15 @@
             }
         }
     </div>
-    <nav class="wlx-round-menu" id="round-menu" aria-label="@Messages("round.menu.label")" data-setup="@header.setup">
-        <ol class="wlx-setup-steps wlx-round-menu-list">
+    <nav class="wlx-round-header-menu" id="round-header-menu" aria-label="@Messages("round.menu.label")" data-setup="@header.setup">
+        <ol class="wlx-setup-steps wlx-round-header-menu-list">
             @for(tab <- header.tabs) {
                 @defining(if (tab.step.isDefined) "step" else "page") { currentAs =>
-                <li class="wlx-setup-step wlx-round-menu-item@if(tab.current) { wlx-setup-current}@if(tab.done) { wlx-setup-done}" data-tab="@tab.tab.id"@for(n <- tab.step) { data-step="@n"}>
+                <li class="wlx-setup-step wlx-round-header-menu-item@if(tab.current) { wlx-setup-current}@if(tab.done) { wlx-setup-done}" data-tab="@tab.tab.id"@for(n <- tab.step) { data-step="@n"}>
                     @for(n <- tab.step) {<span class="wlx-setup-num" aria-hidden="true">@if(tab.done && !tab.current) {<i class="bi bi-check-lg"></i>} else {@n}</span>}
                     @tab.url match {
-                        case Some(url) => {<a href="@url" id="round-menu-@tab.tab.id" class="wlx-setup-link wlx-round-menu-link"@if(tab.current) { aria-current="@currentAs"}>@Messages(tab.labelKey)</a>}
-                        case None => {<span id="round-menu-@tab.tab.id" class="wlx-round-menu-text"@if(tab.current) { aria-current="@currentAs"}@for(why <- tab.notYetKey) { title="@Messages(why)"}>@Messages(tab.labelKey)</span>@for(why <- tab.notYetKey) {<span class="visually-hidden wlx-round-menu-why">(@Messages(why))</span>}}
+                        case Some(url) => {<a href="@url" id="round-header-tab-@tab.tab.id" class="wlx-setup-link wlx-round-header-menu-link"@if(tab.current) { aria-current="@currentAs"}>@Messages(tab.labelKey)</a>}
+                        case None => {<span id="round-header-tab-@tab.tab.id" class="wlx-round-header-menu-text"@if(tab.current) { aria-current="@currentAs"}@for(why <- tab.notYetKey) { title="@Messages(why)"}>@Messages(tab.labelKey)</span>@for(why <- tab.notYetKey) {<span class="visually-hidden wlx-round-header-menu-why">(@Messages(why))</span>}}
                     }
                     @if(tab.done) {<span class="visually-hidden">(@Messages("round.setup.step.done"))</span>}
                 </li>

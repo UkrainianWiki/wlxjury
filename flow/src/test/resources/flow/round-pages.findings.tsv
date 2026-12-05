@@ -4,12 +4,12 @@ B1	jurors	-	"Which files" opens "Edit round N" without saying where from: its Ba
 B1	lines	-	"Back to the preview" opens "Preview of a file change" without saying where from: its Back goes to "Round files"
 B1	preview	-	"Edit source and filters…" opens "Edit source and filters…" with this page's own origin: its Back skips "Preview of a file change"
 B1	preview	-	"The round's conflicts of interest" opens "Disqualified files" with this page's own origin: its Back skips "Preview of a file change"
+B1	stat	-	"File rules" opens "Edit round N" without saying where from: its Back goes to "Rounds"
 B2	jurors	-	opened from "Disqualified files" ("Next: jurors and voting"), it has no link back there
 B2	jurors	-	opened from "Edit round N" ("Change…"), it has no link back there
 B2	jurors	-	opened from "Round info" ("Next: jurors and voting"), it has no link back there
 B2	lines	-	opened from "Edit round N" ("The list's lines"), it has no link back there
 B2	review	-	opened from "Edit round N" ("Round files"), it has no link back there
-B2	stat	-	opened from "Round files" ("Open the round's statistics"), it has no link back there
 D1	form	-	3 links to "Edit source and filters…": "Edit source and filters…", "Change it with the source (Edit source and filters…)", "Edit source and filters…" (while the round is open, stopped)
 D1	info	-	2 links to "Edit round N": "Edit round N", "Edit round N" (while the round is unfinished)
 D1	info	-	2 links to "Statistics": "Statistics", "Statistics"
@@ -18,7 +18,6 @@ D1	jurors	-	2 links to "Round files": "Check the files", "Round files" (while th
 D1	review	-	2 links to "Edit round N": "Which files", "Edit round N" (while the round is matching, nofiles, unfinished, ready)
 D1	review	-	2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready)
 D1	rounds	-	2 links to "Edit round N": "Edit round N", "Edit round N" (while the round is unfinished)
-D1	stat	-	2 links to "Edit round N": "Edit round N", "Edit round N" (while the round is unfinished)
 F1	add	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N" goes to "Statistics" without the filter
@@ -31,8 +30,12 @@ N1	info	-	"Conflicts of interest of this round" opens "Disqualified files"
 N1	preview	-	"The round's conflicts of interest" opens "Disqualified files"
 N1	review	-	"Why they were disqualified, and requalifying them" opens "Disqualified files"
 N1	rounds	-	"Info on round N" opens "Round info"
+N1	stat	-	"File rules" opens "Edit round N"
+N1	stat	-	"File rules" opens "Round info"
+N1	stat	-	"Matching files" opens "Round files"
 N2	form	-	the way back to "Edit round N" is named "Back to the round form"
 N2	preview	-	the way back to "Preview of a file change" is named "Back to the preview"
+N3	stat	-	"File rules" is a link to "Edit round N" (on Statistics) and a link to "Round info" (on Statistics)
 O1	conflicts	-	"Disqualify the selected files" is shown to admin, root while the round is frozen_for_other or left_frozen, where it would be refused (coi.disqualify.frozen)
 O1	conflicts	-	"Disqualify the selected files" is shown to admin, root while the round is held_open or held_stopped, where it would be refused (coi.remove.distributing)
 O1	conflicts	-	"Disqualify the selected files" is shown to admin, root while the round is matching or nofiles or unfinished or ready or distributing or creation_failed or creation_cancelled or creation_incomplete, where it would be refused (coi.action.setup)

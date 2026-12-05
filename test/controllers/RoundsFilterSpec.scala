@@ -606,28 +606,31 @@ class RoundsFilterSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "show the contest's admins an Edit round button to the round form, keeping the filter; never an organizer [2026-12-01]" in {
+    "show the contest's admins the header's File rules tab to the round form, keeping the filter; never an organizer [2026-12-01]" in {
       testDbApp { app =>
         val f = fixture()
-        val edit = page(app, f.admin, s"/roundstat/${f.stars.getId}").selectFirst("a#round-stat-edit")
+        // the round's header (design D, step 3) in place of the page's own Edit round button
+        val stat = page(app, f.admin, s"/roundstat/${f.stars.getId}")
+        val edit = stat.selectFirst("a#round-header-tab-rules")
         edit must not(beNull)
-        // its Cancel and Save back to the statistics (RoundOrigin, round flow plan D1)
-        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
-        edit.text === s"Edit round ${f.stars.number}"
-        edit.select("i.bi.bi-pencil[aria-hidden=true]").size === 1
-        page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst("a#round-stat-edit")
-          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat&status=active&order=newest"
+        stat.select("#round-stat-edit").size === 0
+        // a tab carries the filter and no origin: the form's Cancel goes to the Rounds page (step 5 makes the form the tab)
+        edit.attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
+        edit.text === "File rules"
+        page(app, f.admin, s"/roundstat/${f.stars.getId}?status=active&order=newest").selectFirst("a#round-header-tab-rules")
+          .attr("href") === s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&status=active&order=newest"
         // and the form opens for them
         status(get(app, f.admin, edit.attr("href"))) === OK
-        // an organizer reads the statistics, without the button (the form refuses them too)
+        // an organizer reads the statistics, File rules being Round info (the form refuses them)
         val org = page(app, f.organizer, s"/roundstat/${f.stars.getId}")
         org.select("#round-stat-edit").size === 0
         org.select(s"a[href^=/admin/rounds/edit]").size === 0
+        org.selectFirst("a#round-header-tab-rules").attr("href") === s"/admin/rounds/${f.stars.getId}/info"
         status(get(app, f.organizer, edit.attr("href"))) === FORBIDDEN
-        // root: the button too, and the form
+        // root: the tab too, and the form
         val root = userDao.create(User("Root", "root@example.com", None, Set(User.ROOT_ROLE), isRoot = true))
-        page(app, root, s"/roundstat/${f.stars.getId}").selectFirst("a#round-stat-edit").attr("href") ===
-          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}&from=stat"
+        page(app, root, s"/roundstat/${f.stars.getId}").selectFirst("a#round-header-tab-rules").attr("href") ===
+          s"/admin/rounds/edit?id=${f.stars.getId}&contestId=${f.a.getId}"
         status(get(app, root, edit.attr("href"))) === OK
         // a juror, another contest's admin and an admin of B whose membership in A is inactive (no
         // role) have no statistics page of it at all, nor its form

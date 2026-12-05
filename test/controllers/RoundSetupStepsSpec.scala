@@ -25,8 +25,9 @@ import scala.jdk.CollectionConverters._
   *  - while its files are being matched, that action is disabled with its reason, step 3 isn't
   *    linked, and Distribute is refused (offered == allowed);
   *  - step 3's heading names the round and the step; Edit round of a round being set up has the
-  *    step bar, which alone says its step; round statistics and the conflicts page the one-line state
-  *    and a link to the current step (for an organizer the review page only, no action);
+  *    step bar, which alone says its step; the conflicts page the one-line state and a link to the
+  *    current step (for an organizer the review page only, no action); round statistics the round's
+  *    header (design D, step 3): its state, and the steps as the menu's numbered tabs;
   *  - an open round has none of it, and its edit save is confirmed on the Rounds page;
   *  - a juror sees none of these pages; nothing calls the round "created" or "ready";
   *  - a round whose job opens it by itself when done, and a creation that failed, was cancelled or
@@ -208,7 +209,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
 
   "a round being set up" should {
 
-    "show its step bar on Edit round, its step the bar's only; its state and step link on statistics and conflicts" in {
+    "show its step bar on Edit round, its step the bar's only; its state and step link on conflicts; on statistics the header's state and tabs" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest)
@@ -222,15 +223,21 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           // no other line on the form states a step (the setup steps plan D3): the bar's ticks say it
           (edit.select("#round-setup-state, #round-next-step").size === 0) and
           (edit.select("#round-setup-steps").attr("data-step") === "3") and
-          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Next: jurors and voting") and
-          (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors") and
-          // ready: the setup line's "Next: jurors and voting" is the one link to the page (no "Jurors and voting" beside
-          // Round info until the round is given out: one link per target, the model's D1)
-          (stat.select("#round-stat-jurors").size === 0) and
-          (stat.select(s"a[href='/admin/rounds/$r/jurors']").size === 1) and
-          // Round files on the line that says it has no votes yet (2026-12-02), the setup line linking the jurors form
-          (stat.select("#round-not-distributed #round-review-link").size === 1) and
-          (stat.select(s"a[href='/admin/rounds/$r/review']").size === 1) and
+          // the statistics: the header's state (design D, step 3), no setup line of the page's own
+          (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
+          (stat.select("#round-setup-state, #round-setup-state-link, #round-stat-jurors").size === 0) and
+          // the steps as the menu's numbered tabs, the first two done; Statistics the current tab, unnumbered
+          (stat.select("#round-header-menu li[data-step]").asScala.map(li => (li.attr("data-step"), li.hasClass("wlx-setup-done"))).toSeq ===
+            Seq(("1", true), ("2", true), ("3", false))) and
+          (stat.select("#round-header-menu [aria-current=page]").asScala.map(_.id).toSeq === Seq("round-header-tab-stat")) and
+          // one link per target: the jurors form and the files are the header's tabs, nothing else links them
+          (stat.select(s"a[href='/admin/rounds/$r/jurors']").asScala.map(_.id).toSeq === Seq("round-header-tab-jurors")) and
+          (stat.select(s"a[href='/admin/rounds/$r/review']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+          // the line that says it has no votes yet (2026-12-02) stays, without its link
+          (text(stat.selectFirst("#round-not-distributed")) === "Not distributed to its jurors yet, so it has no votes.") and
+          (stat.select("#round-not-distributed a, #round-review-link").size === 0) and
+          // no Start before it is given out (RoundHeader.StartStopPhases)
+          (stat.select("#round-header-start-stop").size === 0) and
           (conflicts.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/jurors")
       }
     }
@@ -245,10 +252,14 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val conflicts = page(app, "organizer@example.com", s"/admin/rounds/$r/conflicts")
         (review.select("#round-setup-steps").size === 1) and (review.select("#round-setup-steps a:not(.help-link)").size === 0) and
           (review.select(".round-next-distribute").size === 0) and
-          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 3 of 3: choose jurors · Check the files") and
-          (stat.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and
+          // the statistics: the header's state, its tabs File rules (Round info), Matching files and Statistics
+          (text(stat.selectFirst("#round-header-state")) === "Setting up – step 3 of 3: choose jurors") and
+          (stat.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq ===
+            Seq("round-header-tab-rules", "round-header-tab-files", "round-header-tab-stat")) and
+          (stat.select("#round-header-tab-rules").attr("href") === s"/admin/rounds/$r/info") and
+          (stat.select("#round-header-tab-files").attr("href") === s"/admin/rounds/$r/review") and
           (stat.select(s"a[href='/admin/rounds/$r/jurors']").size === 0) and
-          (stat.select("#round-stat-jurors").size === 0) and
+          (stat.select("#round-setup-state, #round-stat-jurors, #round-review-link, #round-header-start-stop").size === 0) and
           (conflicts.select("#round-setup-state-link").attr("href") === s"/admin/rounds/$r/review") and
           (status(get(app, "organizer@example.com", s"/admin/rounds/$r/jurors")) === FORBIDDEN) and
           (status(get(app, "organizer@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")) === FORBIDDEN) and
@@ -269,9 +280,11 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         (text(review.selectFirst("#round-review-match")) === "0 files match (the contest has 8)") and
           (review.select("button#round-next-distribute[disabled]").size === 1) and
-          (text(stat.selectFirst("#round-setup-state")) === "Setting up – step 2 of 3: check the files · Check the files") and
-          // nothing to do on Jurors and voting yet: no link to it
-          (stat.select("#round-stat-jurors").size === 0) and
+          (text(stat.selectFirst("#round-header-state")) === "Setting up – step 2 of 3: check the files") and
+          (stat.select("#round-setup-state").size === 0) and
+          // nothing to do on Jurors and voting yet: its tab is text with its reason, no link to it
+          (stat.select("#round-header-tab-jurors").first.tagName === "span") and
+          (stat.select(s"a[href='/admin/rounds/$r/jurors'], #round-stat-jurors").size === 0) and
           (list.select(s"tr[data-round=$r] a.round-start-check-files").attr("href") === s"/admin/rounds/$r/review")
       }
     }
@@ -321,6 +334,8 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
         val edit = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
         val list = page(app, "admin@example.com", s"/admin/rounds?contestId=${contest.getId}")
         (stat.select("#round-setup-state").size === 0) and
+          // being created by a job: the header's tabs are no numbered steps
+          (stat.select("#round-header-menu").size === 1) and (stat.select("#round-header-menu [data-step]").size === 0) and
           (edit.select("#round-setup-steps, #round-setup-state").size === 0) and
           (list.select(s"tr[data-round=$r] .wlx-round-start-state").attr("data-state") === "distributing")
       }
@@ -356,10 +371,13 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
             // Edit round: its step bar's (the setup steps plan D3)
             (page(app, "admin@example.com", s"/admin/rounds/edit?id=$id&contestId=${contest.getId}")
               .select("#round-setup-steps").attr("data-step") === (if (reapply) "2" else "3")) and
-            (text(stat.selectFirst("#round-setup-state")) must startWith(state)) and
+            // the statistics: the header's state; the current step is its tab (design D, step 3)
+            (text(stat.selectFirst("#round-header-state")) === state) and
             (onPage(s"/admin/rounds/$id/conflicts") must startWith(state)) and
-            (stat.select("#round-setup-state-link").attr("href") must contain(
+            (stat.select(if (reapply) "#round-header-tab-rules" else "#round-header-tab-jurors").attr("href") must contain(
               if (reapply) s"/admin/rounds/edit?id=$id" else s"/admin/rounds/$id/jurors")) and
+            // after a re-apply that did not finish, Jurors and voting is no link yet
+            (stat.select("a#round-header-tab-jurors").size === (if (reapply) 0 else 1)) and
             // Distribute: disabled with its reason after a re-apply that didn't finish, offered after a failed distribute
             (review.select("button#round-next-distribute[disabled]").size === (if (reapply) 1 else 0)) and
             (review.select("a#round-review-distribute-link").size === (if (reapply) 0 else 1))
@@ -480,14 +498,17 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
           (text(list.selectFirst("#flash-success")) === "Round “Renamed” is saved.") and
           (list.select(s"#set-active-form-$r").size === 1) and
           (list.select(s"tr[data-round=$r] .wlx-round-start-state").size === 0) and
-          // given out: "Jurors and voting" among the row's actions and beside Round info on the statistics, the
-          // round's jury page; no "Next" step to it
+          // given out: "Jurors and voting" among the row's actions and the statistics' header's tab, the round's jury
+          // page; no "Next" step to it; the header's state and Stop
           (list.select(s"tr[data-round=$r] a.round-jurors-link").attr("href") === s"/admin/rounds/$r/jurors") and
           (list.select(s"tr[data-round=$r] a.round-start-distribute").size === 0) and
-          (stat.select("#round-stat-jurors").attr("href") === s"/admin/rounds/$r/jurors") and
-          (stat.select("#round-stat-jurors").text === "Jurors and voting") and
+          (stat.select("#round-header-tab-jurors").attr("href") === s"/admin/rounds/$r/jurors") and
+          (stat.select("#round-header-tab-jurors").text === "Jurors and voting") and
+          (stat.select("#round-stat-jurors, #round-header-menu [data-step]").size === 0) and
+          (text(stat.selectFirst("#round-header-state")) === "Active") and
+          (stat.select(s"#round-header-start-stop form#round-header-set-active-form-$r").size === 1) and
           // its organizer: no link to a page that is not theirs
-          (page(app, "organizer@example.com", s"/roundstat/$r").select("#round-stat-jurors, a[href*='/jurors']").size === 0)
+          (page(app, "organizer@example.com", s"/roundstat/$r").select("#round-header-tab-jurors, #round-stat-jurors, a[href*='/jurors']").size === 0)
       }
     }
   }

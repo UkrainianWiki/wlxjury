@@ -424,7 +424,7 @@ test.describe('the guides\' screenshots', () => {
       cropTop: 1, // the Total row's border, not the last juror's row above it
     });
     // F1: the directions, coordinator note and deadline at the top of the statistics
-    // (a small margin above: the Round info button is just above the block)
+    // (a small margin above: the round's header is just above the block)
     await shot(contextAs, 'organizer', `/roundstat/${fixture.docsCriteria.roundId}`, 'organizer-round-details',
       { crop: '#round-details', cropTop: 4 });
     // F8: the round tabs grouped by track (statistics.md #o-start; tracks.md)

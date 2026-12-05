@@ -278,13 +278,13 @@ body.gallery {
 .wlx-round-header-actions { display: flex; flex-wrap: wrap; align-items: flex-start; gap: .5rem; }
 .wlx-round-header-actions .wlx-locked-reason { max-inline-size: 40rem; }
 .wlx-round-header-abandon { max-inline-size: 24rem; }
-.wlx-round-menu .wlx-setup-step:not(:last-child)::after { content: none; }
-.wlx-round-menu .wlx-setup-step[data-step] + .wlx-setup-step[data-step]::before {
+.wlx-round-header-menu .wlx-setup-step:not(:last-child)::after { content: none; }
+.wlx-round-header-menu .wlx-setup-step[data-step] + .wlx-setup-step[data-step]::before {
     content: "\203A";
     margin-inline-end: .2rem;
     color: var(--bs-secondary-color);
 }
-.wlx-round-menu [aria-current="page"] {
+.wlx-round-header-menu [aria-current="page"] {
     border-block-end: 2px solid currentColor;
     text-decoration: none;
 }

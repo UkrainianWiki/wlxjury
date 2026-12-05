@@ -186,13 +186,13 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
                 // not yet: text with its reason in the header; the page as it answers in that phase today
                 val key     = t.notYetKey.getOrElse("")
                 val doc     = Jsoup.parse(views.html.round.menu(header.get)(messages, FakeRequest(GET, "/").withCSRFToken).body)
-                val shown   = Option(doc.getElementById(s"round-menu-${tab.id}"))
+                val shown   = Option(doc.getElementById(s"round-header-tab-${tab.id}"))
                 val result  = get(app, who, address(addresses(tab, organizer = false, menu = true).head, r))
                 val got     = answer(result)
                 val content = NotYetContent.get(phase)
                 Seq("not yet" -> Option.when(!(
                   shown.exists(e => e.tagName != "a" && e.attr("title") == messages(key)) &&
-                    doc.select("#round-menu .wlx-round-menu-why").text.contains(messages(key)) &&
+                    doc.select("#round-header-menu .wlx-round-header-menu-why").text.contains(messages(key)) &&
                     got == "200" && content.exists(sel => !Jsoup.parse(contentAsString(result)).select(sel).isEmpty)))(
                   s"$where: ${tab.id} not yet ($key): shown ${shown.map(_.outerHtml.take(200))}, its page answers $got"))
               case None =>

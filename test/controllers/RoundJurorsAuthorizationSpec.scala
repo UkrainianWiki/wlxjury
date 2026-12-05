@@ -176,15 +176,16 @@ class RoundJurorsAuthorizationSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "be on Jurors and voting only: the statistics link the page for its admin, and its add for nobody" in {
+    "be on Jurors and voting only: the statistics' header has its tab for its admin, and its add for nobody" in {
       testDbApp { app =>
         val (round, _, _) = setUp()
         val stat = s"/roundstat/${round.getId}"
         val admin = contentAsString(get(app, Some("admin@example.com"), stat))
         val organizer = contentAsString(get(app, Some("organizer@example.com"), stat))
-        (admin must contain(s"""id="round-stat-jurors" href="${page(round.getId)}"""")) and
+        (admin must contain(s"""href="${page(round.getId)}" id="round-header-tab-jurors"""")) and
+          (Seq(admin, organizer).map(_ must not(contain("round-stat-jurors"))).reduce(_ and _)) and
           (Seq(admin, organizer).map(_ must not(contain("#round-jurors-add"))).reduce(_ and _)) and
-          (organizer must not(contain("round-stat-jurors"))) and
+          (organizer must not(contain("round-header-tab-jurors"))) and
           (contentAsString(get(app, Some("admin@example.com"), page(round.getId))) must contain("id=\"round-juror-add-choose\""))
       }
     }

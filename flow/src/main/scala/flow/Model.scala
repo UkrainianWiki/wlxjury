@@ -144,13 +144,25 @@ final case class Page(
     controls: Seq[Control] = Nil
 )
 
-/** A link of the round menu: `setupLabel`, its words while the round is being set up (its step's). */
-final case class MenuItem(to: PageId, label: Label, setupLabel: Option[Label] = None, carries: Option[Carries] = None)
+/** A link of the round menu: `setupLabel`, its words while the round is being set up (its step's); `viewers`, those
+  * it is for, where a tab leads to another page for another viewer (File rules: the round form for those who
+  * administer the round, Round info for an organizer); None: everyone who may open both pages.
+  */
+final case class MenuItem(to: PageId, label: Label, setupLabel: Option[Label] = None, carries: Option[Carries] = None,
+    viewers: Option[Set[Viewer]] = None)
 
 /** The same links on each of the menu's pages, to the others, and the shared header's buttons, which land on the
-  * page they were pressed on.
+  * page they were pressed on. `on`: the pages that show the menu, while not all of its pages do yet; empty: every
+  * page it links.
   */
-final case class RoundMenu(items: Seq[MenuItem], buttons: Seq[Button] = Nil)
+final case class RoundMenu(items: Seq[MenuItem], buttons: Seq[Button] = Nil, on: Set[PageId] = Set.empty) {
+
+  /** The pages that show the menu. */
+  def pages: Set[PageId] = if (on.isEmpty) items.map(_.to).toSet else on
+
+  /** The items some page of the menu links: each one but on its own page. */
+  def linked: Seq[MenuItem] = items.filter(i => pages.exists(_ != i.to))
+}
 
 /** Routes the views use that the model leaves out, with the reason. */
 final case class Unmodelled(view: String, routes: Seq[String], why: String)
@@ -202,14 +214,14 @@ final case class FlowModel(
     }
     menu.fold(copy(pages = filled)) { m =>
       val byId = filled.map(p => p.id -> p).toMap
-      val menuPages = m.items.map(_.to).toSet
+      val menuPages = m.pages
       copy(pages = filled.map { p =>
         if (!menuPages(p.id)) p
         else {
           val links = for {
             item   <- m.items if item.to != p.id
             target <- byId.get(item.to).toSeq
-            viewers = p.viewers intersect target.viewers intersect walkedBy
+            viewers = p.viewers intersect target.viewers intersect walkedBy intersect item.viewers.getOrElse(Viewer.all.toSet)
             phases  = p.phases intersect target.phases intersect walked
             (label, shownIn) <- Seq(
               item.label -> (if (item.setupLabel.isDefined) phases -- Phase.setup else phases)

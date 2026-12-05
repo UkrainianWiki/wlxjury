@@ -19,7 +19,8 @@ object Validation {
         model.next.toSeq.collect { case (phase, id) if lost(id) => s"the next step of ${phase.id} is ${id.id}, which is no page" } ++
         model.menu.toSeq.flatMap(_.items).collect {
           case item if lost(item.to) => s"the round menu links ${item.to.id}, which is no page"
-        }
+        } ++
+        model.menu.toSeq.flatMap(_.on).collect { case id if lost(id) => s"the round menu is on ${id.id}, which is no page" }
 
     val perPage = model.pages.flatMap { p =>
       val at = p.id.id
@@ -79,7 +80,7 @@ object Validation {
   private def menu(model: FlowModel, texts: Texts): Seq[String] =
     model.menu.toSeq.flatMap { m =>
       def wordless(label: Label) = label.text.isEmpty && !texts.has(label.key)
-      val pages = m.items.flatMap(item => model.page(item.to))
+      val pages = m.pages.toSeq.flatMap(model.page)
       val links = m.items.flatMap { item =>
         (Seq(item.label) ++ item.setupLabel).filter(wordless).map(label =>
           s"the round menu's link to ${item.to.id}: its label ${label.key} is no message key, and it has no text")

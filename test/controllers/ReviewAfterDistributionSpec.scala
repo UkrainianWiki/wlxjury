@@ -260,7 +260,9 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
             (review.select("#round-review-links a[href^='/admin/rounds/edit']").size === 0) and
             (review.select("#round-review-distributed, #round-review-stats, .job-status[data-done-url]").size === 0) and
             (stat.select("#round-distributed-notice").size === 0) and
-            (text(stat.selectFirst("#round-setup-state")) must startWith("Setting up – step 3 of 3: choose jurors"))
+            // its state in the statistics' header (design D, step 3)
+            (text(stat.selectFirst("#round-header-state")) must startWith("Setting up – step 3 of 3: choose jurors")) and
+            (stat.select("#round-setup-state").size === 0)
         }
       }
     }

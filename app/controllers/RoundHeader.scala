@@ -44,6 +44,13 @@ final case class RoundHeader(
 
   /** The round is being set up (or created in the new-round form): its first three tabs are numbered steps. */
   def setup: Boolean = tabs.exists(_.step.isDefined)
+
+  /** The browser's title of the page that shows the header: its tab's name and the round, "Statistics: round 3" or
+    * "Statistics: round “Final”" (views.RoundLabel); "Add round" for a new one.
+    */
+  def pageTitle(implicit messages: play.api.i18n.Messages): String =
+    round.fold(messages("add.round"))(r =>
+      messages(RoundHeader.TitleKey, messages(RoundHeader.labelKey(here)), views.RoundLabel.of(r)))
 }
 
 object RoundHeader {
@@ -74,6 +81,9 @@ object RoundHeader {
   /** The nav's accessible name. */
   val MenuLabelKey = "round.menu.label"
 
+  /** The browser's title of a page with the header ([[RoundHeader.pageTitle]]): the tab's name, then the round. */
+  val TitleKey = "round.page.title"
+
   def labelKey(tab: MenuTab): String = tab match {
     case MenuTab.Rules      => "round.tab.rules"
     case MenuTab.Files      => "round.tab.files"
@@ -84,7 +94,7 @@ object RoundHeader {
   /** Every key the header shows besides those of `RoundStartBlock`, `RoundJobHold` and `flow.RoundActions` (the
     * messages files' completeness check).
     */
-  val Keys: Seq[String] = MenuTab.all.map(labelKey) ++ Seq(MenuLabelKey, RoundMenuRule.JurorsNotYetKey, FrozenForOtherKey,
+  val Keys: Seq[String] = MenuTab.all.map(labelKey) ++ Seq(MenuLabelKey, TitleKey, RoundMenuRule.JurorsNotYetKey, FrozenForOtherKey,
     "round.setup.state.2", "round.setup.state.3", "round.badge.active", "round.badge.inactive", "round.freeze.left",
     "round.setup.step.done", "add.round", "round.links.round")
 
@@ -169,22 +179,36 @@ object RoundHeader {
     */
   val StartStopPhases: Set[Phase] = Phase.givenOut ++ Phase.held
 
+  /** Whether the header needs the round's facts ([[RoundActionFacts.read]], about twenty statements) for `viewer` in
+    * `phase`: only where it can show a button, offered or refused. That is for those who administer the round, once it
+    * is given out ([[StartStopPhases]]): Start or Stop there, and root's release (left frozen) and abandon (given out
+    * or held) inside it. Elsewhere every button is hidden by the viewer and the phase alone (an organizer is offered
+    * none; `flow.RoundActions` hides release and abandon outside those phases), so a page does not read them.
+    */
+  def factsNeeded(viewer: Viewer, phase: Phase): Boolean =
+    (viewer == Viewer.Admin || viewer == Viewer.Root) && StartStopPhases(phase)
+
   /** The header of `round` from what its page read already: the viewer ([[RoundViewers.of]]), the phase with its
-    * latest job and hold ([[RoundPhases.reading]]) and the facts ([[RoundActionFacts.read]], with that latest job).
-    * It reads nothing. None where `flow.RoundMenuRule` gives the viewer no menu (a juror, who has no round page, or
+    * latest job and hold ([[RoundPhases.reading]]) and the facts ([[RoundActionFacts.read]], with that latest job),
+    * read only where [[factsNeeded]] (None elsewhere: every button hidden, as the facts would have it). It reads
+    * nothing. None where `flow.RoundMenuRule` gives the viewer no menu (a juror, who has no round page, or
     * nobody to the round). One who administers the round and also judges it is an admin here.
     *
     * The viewer and the facts are read for the user the action's [[Secured]] builder passes, with the derived role
     * of a series grant where the page opts in to it (each tab's page does, `derived = true`), never one read from the
     * session again: rebuilt without it, a series admin gets no menu on a page that opens for them.
     */
-  def of(round: Round, viewer: Viewer, reading: RoundPhases.Reading, facts: flow.RoundFacts, here: MenuTab,
+  def of(round: Round, viewer: Viewer, reading: RoundPhases.Reading, facts: Option[flow.RoundFacts], here: MenuTab,
       filter: RoundsFilter): Option[RoundHeader] =
     RoundMenuRule.of(reading.phase, viewer).map { menu =>
       val phase       = reading.phase
       val administers = viewer == Viewer.Admin || viewer == Viewer.Root
-      val actions     = RoundActions.of(phase, viewer, facts)
+      // without the facts (not needed: factsNeeded), every button hidden
+      val actions     = facts.fold(Map.empty[String, Availability])(RoundActions.of(phase, viewer, _))
       def action(id: String) = actions.getOrElse(id, Availability.Hidden)
+      // a re-apply that did not finish was cancelled, not failed: what the facts' reapplyCancelled reads, from the
+      // reading's latest job (RoundActionFacts.read)
+      val reapplyCancelled = RoundStartBlock.of(round, reading.latestJob).contains(RoundStartBlock.ReapplyCancelled)
       // the job of its own holding it, as the phase was read: only a round held (the phase's own reading)
       val hold    = reading.hold.filter(_ => phase == Phase.HeldOpen || phase == Phase.HeldStopped)
       val abandon = action("round-job-abandon")
@@ -192,7 +216,7 @@ object RoundHeader {
         round = Some(round),
         here = here,
         tabs = tabsOf(round, phase, menu, administers, here, filter),
-        state = Some(stateOf(phase, round, facts.reapplyCancelled, hold)),
+        state = Some(stateOf(phase, round, reapplyCancelled, hold)),
         startStop = if (StartStopPhases(phase)) action("round-start-stop") else Availability.Hidden,
         release = action("round-release-freeze"),
         abandon = abandon,
@@ -205,8 +229,9 @@ object RoundHeader {
       )
     }
 
-  /** [[of]], with the viewer, the phase and the facts read now: once per page (about twenty statements, most of
-    * them [[RoundActionFacts.read]]'s). `user`: as for [[of]], the user the action's builder passes.
+  /** [[of]], with the viewer, the phase and, where [[factsNeeded]], the facts read now: once per page (about twenty
+    * statements with the facts, most of them [[RoundActionFacts.read]]'s). `user`: as for [[of]], the user the action's
+    * builder passes.
     */
   def load(round: Round, user: User, here: MenuTab, filter: RoundsFilter)(implicit
       session: DBSession = AutoSession): Option[RoundHeader] =
@@ -214,8 +239,9 @@ object RoundHeader {
       viewer <- RoundViewers.of(user, round)
       reading = RoundPhases.reading(round)
       _      <- RoundMenuRule.of(reading.phase, viewer)
-      header <- of(round, viewer, reading, RoundActionFacts.read(user, round, reading.latestJob, reading.latestDistribution), here,
-        filter)
+      facts   = Option.when(factsNeeded(viewer, reading.phase))(
+                  RoundActionFacts.read(user, round, reading.latestJob, reading.latestDistribution))
+      header <- of(round, viewer, reading, facts, here, filter)
     } yield header
 
   /** The header of the new-round form: the three steps of the setup, the first current, none a link (no round exists

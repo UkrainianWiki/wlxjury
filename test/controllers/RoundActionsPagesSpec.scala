@@ -199,6 +199,89 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
       }
     }
 
+    "show the round's header: its one h1, its title, its tabs, and its forms exactly where RoundHeader offers them, no id twice, for a round of every phase, for an admin, root, an organizer and an admin who judges it [design D, step 3]" in {
+      testDbApp { app =>
+        val c        = phaseContest()
+        val messages = app.injector.instanceOf[play.api.i18n.MessagesApi].preferred(Seq(play.api.i18n.Lang("en")))
+        val accounts = Seq(c.root, c.admin, c.adminJuror, c.organizer)
+        val seen = for {
+          phase   <- Phase.all
+          round    = roundIn(c, phase)
+          account <- accounts
+        } yield {
+          val stored = roundDao.findById(round.getId).get
+          val id     = stored.getId
+          val where  = s"${phase.id}, ${account.email}"
+          val doc    = get(app, account.email, s"/roundstat/$id")
+          // the user as the page's builder passes them (RoundHeader.load's scaladoc)
+          val header = RoundHeader.load(stored, Secured.withDerivedRoles(sessionOf(account, c.id)), flow.MenuTab.Statistics,
+            RoundsFilter.Default)
+          val label  = views.RoundLabel.of(stored)(messages)
+          // a button as the header has it: a POST form to `action` with the CSRF field and from=stat where offered;
+          // its reason, no form, where refused; nothing where hidden
+          def button(name: String, availability: flow.Availability, action: String): Option[String] = doc.flatMap { d =>
+            val place = Option(d.getElementById(s"round-header-$name"))
+            val forms = d.select(s"""#round-header form[action^="$action"]""").asScala.toSeq
+            availability match {
+              case flow.Availability.Offered =>
+                Option.when(!(forms.size == 1 && forms.head.attr("method").equalsIgnoreCase("post") &&
+                  forms.head.select("input[name=csrfToken]").size == 1 &&
+                  forms.head.select("input[type=hidden][name=from][value=stat]").size == 1))(s"$where: $name offered, the page has ${forms.size} forms")
+              case flow.Availability.Refused(key) =>
+                Option.when(forms.nonEmpty || !place.exists(_.text.contains(messages(key, label))))(s"$where: $name refused ($key), the page has ${forms.size} forms")
+              case flow.Availability.Hidden =>
+                Option.when(forms.nonEmpty || place.isDefined)(s"$where: $name hidden, the page has ${forms.size} forms")
+            }
+          }
+          val problems = (doc, header) match {
+            case (None, _) => Seq(s"$where: the statistics do not open")
+            case (_, None) => Seq(s"$where: no header")
+            case (Some(d), Some(h)) =>
+              val ids   = d.select("[id]").asScala.map(_.id).toSeq
+              val twice = ids.groupBy(identity).collect { case (i, n) if n.size > 1 => i }
+              val tabs  = d.select("#round-header-menu [id^=round-header-tab-]").asScala.map(_.id).toSeq
+              Seq(
+                Option.when(d.select("h1").size != 1 || d.select("h1#round-header-name").text != messages("round.links.round", label))(
+                  s"$where: h1s ${d.select("h1").asScala.map(_.outerHtml.take(120)).mkString("; ")}"),
+                Option.when(d.title != messages("round.page.title", messages("statistics"), label))(s"$where: title ${d.title}"),
+                Option.when(twice.nonEmpty)(s"$where: ids twice: ${twice.mkString(", ")}"),
+                Option.when(tabs != h.tabs.map(t => s"round-header-tab-${t.tab.id}"))(s"$where: tabs $tabs"),
+                Option.when(d.select("#round-header-menu [aria-current]").asScala.map(_.id).toSeq != Seq("round-header-tab-stat"))(
+                  s"$where: the current tab"),
+                Option.when(d.select("#round-stat-info, #round-stat-edit, #round-stat-jurors, #round-setup-state, #round-review-link").size > 0)(
+                  s"$where: a removed link or line"),
+                Option.when(!(d.getElementById("round-header-state") != null && h.state.nonEmpty))(s"$where: no state"),
+                button("start-stop", h.startStop, "/admin/setround"),
+                button("release", h.release, s"/admin/rounds/$id/release-freeze"),
+                button("abandon", h.abandon, "/admin/jobs/")
+              ).flatten
+          }
+          (phase, account, header.map(_.startStop), header.map(_.release), problems)
+        }
+        // not by seeing nothing: Start or Stop offered to the admins and root where the round is given out or held, root's
+        // release where it is left frozen, nothing to the organizer
+        (seen.flatMap(_._5) must beEmpty) and
+          (seen.collect { case (phase, a, Some(flow.Availability.Offered), _, _) if a == c.admin => phase }.toSet must_==
+            (Phase.givenOut ++ Phase.held)) and
+          (seen.collect { case (phase, a, _, Some(flow.Availability.Offered), _) if a == c.root => phase }.toSet must_==
+            Set[Phase](Phase.LeftFrozen)) and
+          (seen.collect { case (_, a, Some(s), _, _) if a == c.organizer => s }.toSet must_== Set[flow.Availability](flow.Availability.Hidden))
+      }
+    }
+
+    "show a Start or Stop's success, error and warning where the header's button lands" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val result = route(app, FakeRequest(GET, s"/roundstat/${round.getId}").withSession(Secured.UserName -> c.admin.email)
+          .withFlash("success" -> "Done here", "error" -> "Refused here", RoundController.WarningFlash -> "Warned here").withCSRFToken).get
+        val doc = Jsoup.parse(contentAsString(result))
+        (status(result) === OK) and
+          (Seq("flash-success", "flash-error", "flash-warning").map(i => Option(doc.getElementById(i)).map(_.text)) ===
+            Seq(Some("Done here"), Some("Refused here"), Some("Warned here")))
+      }
+    }
+
     "show an open round with a job on its key that does not hold it with Pause/Resume's reason and no live pause form" in {
       testDbApp { app =>
         val c     = phaseContest()

@@ -31,8 +31,13 @@
    576 px wide (main.css wlx-topbar-sticky, topbar.js), on the galleries and lists; its script
    before file-anchor.js, which reads the bar's height. `directions`: the round's Directions button and
    its dialog (snippets/roundDirections, the galleries a juror votes in), in the navbar, with its
-   script *@
-@layout(Messages(title), bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
+   script. `title`: the message key of the page's name, the browser's title and the navbar's fallback name; or, where
+   the browser's title says more than the name, that text as it is, which is no key: a round's page with its header,
+   "Statistics: round 3" (RoundHeader.pageTitle; the navbar names that page by its own item and picks its help by
+   its path). Callers pass a key or a title composed from a key, which begins with the tab's name and a colon, never a
+   user's text alone: a round named like a key ("statistics") cannot turn the title into that key's text. (A
+   parameter of its own would be the template's 23rd, more than Twirl takes.) *@
+@layout(if (messages.isDefinedAt(title)) Messages(title) else title, bodyClass = Seq(if (gallery) "gallery" else "", if (stickyBar) "wlx-topbar-sticky" else "").filter(_.nonEmpty).mkString(" ")) {
         <script src="@routes.Assets.versioned("javascripts/region-menu.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/menu-fit.js")"></script>
         <script src="@routes.Assets.versioned("javascripts/pager-jump.js")"></script>

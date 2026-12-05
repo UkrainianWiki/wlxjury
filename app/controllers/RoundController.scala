@@ -1412,19 +1412,29 @@ class RoundController @Inject() (
               val lineage = ContestJuryJdbc.findById(round.contestId).map(services.RoundLineage.of(stat.rounds, _))
               val filter = lineage.fold(RoundsFilter.fromRequest(request))(RoundsFilter.fromRequest(request).withLineage(_))
 
-              // being set up: its one-line state and a link to its current step (UI-path plan §0 row 7)
-              val setupStep =
-                if (!round.distributing) None
-                else RoundNextStep.of(round, RoundService.latestJob(round), RoundNextStep.inCount(round))
+              // the round's header and menu (round/menu, design D step 3) and the jurors' Pause/Resume, from one reading
+              // of the viewer, the phase and the facts, for the user the action's builder passes (a series grant's derived
+              // role: RoundHeader.of), as RoundHeader.load and RoundJurorsPage.availability read them
+              val viewer  = RoundViewers.of(sessionUser, round)
+              val reading = RoundPhases.reading(round)
+              // the facts only where the header can show a button (RoundHeader.factsNeeded: those who administer the
+              // round, once it is given out), which is also where Pause/Resume can be shown
+              val facts   = viewer.filter(RoundHeader.factsNeeded(_, reading.phase)).map(_ =>
+                RoundActionFacts.read(sessionUser, round, reading.latestJob, reading.latestDistribution)(scalikejdbc.AutoSession))
+              val header  = viewer.flatMap(RoundHeader.of(round, _, reading, facts, flow.MenuTab.Statistics, filter))
+              // the jurors' Pause/Resume as flow.RoundActions has it for the viewer, as on "Jurors and voting"
+              // (docs/plans/2026-12-04-jurors-and-voting.md, part 2): Hidden for an organizer, and where the facts
+              // are not read (flow.RoundActions hides it outside a round given out); read only for a round with the
+              // jurors' table (not being set up or created)
+              val pause =
+                if (round.distributing) flow.Availability.Hidden
+                else (for (v <- viewer.filter(RoundJurorsPage.Viewers); f <- facts)
+                  yield flow.RoundActions.of(reading.phase, v, f).getOrElse(RoundJurorsPage.Pause, flow.Availability.Hidden))
+                  .getOrElse(flow.Availability.Hidden)
 
               Secured.switchingContest(sessionUser, user)(
                 Ok(views.html.roundStat(user, round, stat, comments, filter, noActiveJuror,
-                  roundChanges, lineage, setupStep, Secured.administersRound(user, round),
-                  // the jurors' Pause/Resume as flow.RoundActions has it for the viewer, as on "Jurors and voting"
-                  // (docs/plans/2026-12-04-jurors-and-voting.md, part 2): Hidden for an organizer; read only for a
-                  // round with the jurors' table (not being set up or created)
-                  pause = if (round.distributing) flow.Availability.Hidden
-                    else RoundJurorsPage.availability(sessionUser, round, RoundJurorsPage.Pause),
+                  roundChanges, lineage, header, pause,
                   distributed = distributed.flatMap(RoundReviewController.distributedNotice(round, _)),
                   names = changeNames)))
             }

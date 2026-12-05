@@ -19,8 +19,9 @@ class ModelsSpec extends Specification {
       // for its 4 links). Task 6: Statistics' four links of the jury's changes out. Part 3, task 7: the rating's two
       // rows (the round form's Re-apply and the jurors form's Distribute, each with the rating they write). Task 8: the
       // Rating section's Save (two rows) and its catalogue link for its link to the round form; the round form's line
-      // to the section for its criteria's catalogue link
-      pages.map(_.controls.size).sum must_== 126
+      // to the section for its criteria's catalogue link. Design D, step 3, task 4: Statistics' eight rows of its links
+      // to the round's other pages and of its setup line out, for the round's menu (RoundMenu, not a page's row)
+      pages.map(_.controls.size).sum must_== 118
     }
   }
 

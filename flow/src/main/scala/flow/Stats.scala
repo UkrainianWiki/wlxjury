@@ -41,8 +41,9 @@ object Stats {
     val m    = model.resolved
     val real = m.pages.filterNot(_.external)
     val own  = real.flatMap(_.controls).filterNot(_.shown.fromMenu)
-    // the round menu's links and its buttons are on each of its pages: counted once
-    val menuLinks   = model.menu.fold(0)(_.items.size)
+    // the round menu's links and its buttons are on each of its pages: counted once (a link only where some page of the
+    // menu has it: not one to the only page that shows the menu)
+    val menuLinks   = model.menu.fold(0)(_.linked.size)
     val menuButtons = model.menu.toSeq.flatMap(_.buttons)
     val buttons     = own.collect { case b: Button => b } ++ menuButtons
     def seen(c: Control, phase: Phase) = c.shown.viewers.exists(_(Viewer.Admin)) && c.shown.phases.exists(_(phase))

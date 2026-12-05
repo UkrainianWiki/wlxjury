@@ -116,7 +116,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
               val actions = RoundActions.of(phase, viewer.get, RoundActionFacts.read(user, r))
               val tabs = h.tabs.map(t => t.tab -> t.url.fold[TabState](TabState.NotYet(t.notYetKey.getOrElse("")))(_ => TabState.Open))
               val doc = render(app, h)
-              val current = doc.select("#round-menu [aria-current]").asScala.toSeq
+              val current = doc.select("#round-header-menu [aria-current]").asScala.toSeq
               Seq(
                 Option.when(RoundPhases.read(r) != phase)(s"phase ${RoundPhases.read(r).id}"),
                 Option.when(tabs != menu.filter(_._2 != TabState.Hidden))(s"tabs $tabs"),
@@ -130,10 +130,10 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
                 Option.when(h.abandon != actions("round-job-abandon"))(s"abandon ${h.abandon}"),
                 Option.when(doc.select("h1").size != 1 || doc.select("h1").text != messages("round.links.round", label))(
                   s"h1 ${doc.select("h1")}"),
-                Option.when(current.map(_.id) != Seq("round-menu-files") ||
+                Option.when(current.map(_.id) != Seq("round-header-tab-files") ||
                     current.head.attr("aria-current") != (if (Phase.setup(phase)) "step" else "page"))(s"current $current"),
                 Option.when(doc.getElementById("round-header-state") == null)("no state line"),
-                Option.when(doc.select("#round-menu a").size != h.tabs.count(_.url.isDefined))("the tabs' links"),
+                Option.when(doc.select("#round-header-menu a").size != h.tabs.count(_.url.isDefined))("the tabs' links"),
                 shown(doc, "round-header-start-stop", h.startStop, h.origin, messages(_, label)),
                 shown(doc, "round-header-release", h.release, h.origin, messages(_, label)),
                 shown(doc, "round-header-abandon", h.abandon, h.origin, messages(_, label))
@@ -201,7 +201,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         def header(r: Round, here: MenuTab = MenuTab.Rules) = RoundHeader.load(r, sessionOf(c.admin, c.id), here, filter).get
         def steps(h: RoundHeader) = h.tabs.map(t => (t.tab.id, t.step, t.done, t.url.isDefined, t.notYetKey))
         val doc = render(app, header(matching))
-        val jurors = doc.getElementById("round-menu-jurors")
+        val jurors = doc.getElementById("round-header-tab-jurors")
         val open = render(app, header(stored(roundIn(c, Phase.Open)), MenuTab.Statistics))
         (steps(header(matching)) === Seq(("rules", Some(1), true, true, None), ("files", Some(2), false, true, None),
           ("jurors", Some(3), false, false, Some(RoundMenuRule.JurorsNotYetKey)), ("stat", None, false, true, None))) and
@@ -211,13 +211,13 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           (header(ready).state.map(_.key) must beSome("round.setup.state.3")) and
           // the reason for a screen reader and on hover; the steps' numbers
           (jurors.tagName must_!= "a") and (jurors.attr("title") === messages(RoundMenuRule.JurorsNotYetKey)) and
-          (doc.select("#round-menu .wlx-round-menu-why").text must contain(messages(RoundMenuRule.JurorsNotYetKey))) and
-          (doc.select("#round-menu .wlx-setup-num").asScala.map(_.text).toSeq === Seq("1", "2", "3")) and
-          (doc.select("#round-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-menu-rules")) and
-          (doc.getElementById("round-menu").attr("aria-label") === messages("round.menu.label")) and
+          (doc.select("#round-header-menu .wlx-round-header-menu-why").text must contain(messages(RoundMenuRule.JurorsNotYetKey))) and
+          (doc.select("#round-header-menu .wlx-setup-num").asScala.map(_.text).toSeq === Seq("1", "2", "3")) and
+          (doc.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
+          (doc.getElementById("round-header-menu").attr("aria-label") === messages("round.menu.label")) and
           // given out: no numbers, the current tab a page
-          (open.select("#round-menu .wlx-setup-num").size === 0) and
-          (open.select("#round-menu a[aria-current=page]").asScala.map(_.id).toSeq === Seq("round-menu-stat"))
+          (open.select("#round-header-menu .wlx-setup-num").size === 0) and
+          (open.select("#round-header-menu a[aria-current=page]").asScala.map(_.id).toSeq === Seq("round-header-tab-stat"))
       }
     }
 
@@ -225,9 +225,9 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       testDbApp { app =>
         val doc = render(app, RoundHeader.forNewRound(filter))
         (doc.select("h1").asScala.map(_.text).toSeq === Seq("Add round")) and
-          (doc.select("#round-menu li").size === 3) and
-          (doc.select("#round-menu .wlx-setup-num").asScala.map(_.text).toSeq === Seq("1", "2", "3")) and
-          (doc.select("#round-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-menu-rules")) and
+          (doc.select("#round-header-menu li").size === 3) and
+          (doc.select("#round-header-menu .wlx-setup-num").asScala.map(_.text).toSeq === Seq("1", "2", "3")) and
+          (doc.select("#round-header-menu [aria-current=step]").asScala.map(_.id).toSeq === Seq("round-header-tab-rules")) and
           (doc.select("a").size === 0) and (doc.select("form").size === 0) and
           (doc.getElementById("round-header-state") must beNull)
       }
@@ -315,7 +315,58 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         def repeated(all: Seq[String]) = all.groupBy(identity).collect { case (sql, n) if n.size > 1 => s"${n.size}x $sql" }
         // the counts, for the report
         println(s"RoundHeader.load statements: open round ${o.size}, held round ${h.size}")
-        (repeated(o) must beEmpty) and (repeated(h) must beEmpty)
+        // the listener fired: an empty list would have no statement run twice either
+        (o.size must beGreaterThan(10)) and (h.size must beGreaterThan(10)) and
+          (repeated(o) must beEmpty) and (repeated(h) must beEmpty)
+      }
+    }
+
+    "read no fact where it shows no button: an organizer's on an open round, an admin's on a round being set up (only the viewer and the phase's reading)" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val open  = stored(roundIn(c, Phase.Open))
+        val ready = stored(roundIn(c, Phase.Ready))
+        def statements(run: => Any): Set[String] = {
+          val seen     = scala.collection.mutable.ListBuffer.empty[String]
+          val previous = GlobalSettings.queryCompletionListener
+          GlobalSettings.queryCompletionListener = (sql, params, ms) => { seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms) }
+          try run
+          finally GlobalSettings.queryCompletionListener = previous
+          seen.synchronized(seen.toSet)
+        }
+        def check(account: User, r: Round, viewer: Viewer) = {
+          val user  = builderUser(account, c.id)
+          // the viewer and the phase's reading first, then the facts, then load: a statement load runs is one of the first
+          val base  = statements { RoundViewers.of(user, r); RoundPhases.reading(r) }
+          val facts = statements { val rd = RoundPhases.reading(r); RoundActionFacts.read(user, r, rd.latestJob, rd.latestDistribution)(AutoSession) }
+          val load  = statements(RoundHeader.load(r, user, MenuTab.Statistics, filter))
+          // not by counting nothing: the facts' read has statements of its own, which load runs none of
+          (RoundViewers.of(user, r) must beSome(viewer)) and (RoundHeader.factsNeeded(viewer, RoundPhases.read(r)) must beFalse) and
+            (base.size must beGreaterThan(3)) and ((facts -- base).size must beGreaterThan(5)) and
+            ((load -- base) must beEmpty) and (load.intersect(facts -- base) must beEmpty)
+        }
+        check(c.organizer, open, Viewer.Organizer) and check(c.admin, ready, Viewer.Admin) and
+          // and where it shows one, it reads them (the buttons as before)
+          (RoundHeader.factsNeeded(Viewer.Admin, Phase.Open) must beTrue) and
+          (RoundHeader.load(open, builderUser(c.admin, c.id), MenuTab.Statistics, filter).map(_.startStop) must beSome(Availability.Offered: Availability))
+      }
+    }
+
+    "give the statistics the browser title of the tab and the round, a round's name never read as a key, and escaped" in {
+      testDbApp { app =>
+        val c       = phaseContest()
+        val asKey   = roundIn(c, Phase.Open)
+        val markup  = roundIn(c, Phase.Open)
+        DB.autoCommit { implicit s =>
+          sql"UPDATE round SET name = 'statistics' WHERE id = ${asKey.getId}".update()
+          sql"UPDATE round SET name = '<b>A & B</b>' WHERE id = ${markup.getId}".update(): Unit
+        }
+        def page(r: Round) = contentAsString(route(app, signed(FakeRequest(GET, s"/roundstat/${r.getId}"), Some(c.admin), Some(c.id))
+          .withCSRFToken).get)
+        val (keyPage, markupPage) = (page(asKey), page(markup))
+        (Jsoup.parse(keyPage).title === "Statistics: round “statistics”") and
+          (Jsoup.parse(markupPage).title === "Statistics: round “<b>A & B</b>”") and
+          (markupPage must contain("<title>Statistics: round “&lt;b&gt;A &amp; B&lt;/b&gt;”</title>"))
       }
     }
   }
