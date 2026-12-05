@@ -27,15 +27,17 @@ object Availability {
   * @param hasJurors        the round has jurors
   * @param reviewFirst      its creation was to hold it in review
   * @param reapplyCancelled unfinished by a cancelled re-apply, not a failed one
-  * @param hasVotes         a vote was cast in it
+  * @param hasVotes         it has a vote row, of a cast vote or a task of rate 0 a distribution added (`RoundImageJdbc.hasVotes`):
+  *                         what the jury's changes and the re-apply read
   * @param reassignable     a juror has unrated files and enough others can take them
   * @param abandonable      its failed change is one root may abandon
   * @param ownVotesOnly     the viewer judges the round while it is open to its jurors: sees only their own votes in it
   * @param failedListCreation a round of a file list whose creation's fill failed: its list can be applied again
   * @param inReview         while a job matches its files or gives them out: the round is held in review (set up in
   *                         steps), not a creation that opens by itself
-  * @param votesCast        a vote was cast in it: a rate other than 0, or a criterion's mark, in `vote` or `vote_aside`
-  *                         (the rows of rate 0 a distribution adds are tasks, no votes: `hasVotes` counts them)
+  * @param votesCast        a vote was cast in it: a rate other than 0, or a criterion's mark, in `vote` or `vote_aside`;
+  *                         the rows of rate 0 a distribution adds are tasks, no votes (`hasVotes` counts them): the
+  *                         rating's rule reads this
   * @param takenByLaterRound a later round of the contest takes its files
   */
 final case class RoundFacts(

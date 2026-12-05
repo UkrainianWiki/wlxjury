@@ -770,6 +770,40 @@ class RoundFormRefusalSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
+    "save a new rating by the plain Save for a round in review whose only vote rows are of rate 0, logged, criteria and worst mark dropped for yes/no (2026-12-04)" in {
+      testDbApp { implicit app =>
+        val contest = setUp()
+        val juror = User.findByEmail("juror1@example.com").head
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        // in review, a file given to a juror by a distribution that didn't finish (a row of rate 0): its filters can't be
+        // re-applied (a vote row), so the form's button is Save; no vote is cast, so the rule lets the rating change
+        def partial(name: String): Round = {
+          val r = inReview(contest, Round(None, 0, Some(name), contest.getId, active = true, rates = Round.ratesById(5)))
+          VoteJdbc.create(1L, 0, juror.getId, r.getId)
+          Round.findById(r.getId).get
+        }
+        val criteria = partial("Criteria")
+        scalikejdbc.DB.localTx { implicit s => RoundCriterion.updateIn(criteria.getId, Seq(a, b)) must beRight }
+        val worst = partial("Worst")
+        scalikejdbc.DB.autoCommit { implicit s =>
+          scalikejdbc.SQL("UPDATE round SET worst_mark = 1 WHERE id = ?").bind(worst.getId).update(): Unit
+        }
+        val formUrl = s"/admin/rounds/edit?id=${criteria.getId}&contestId=${contest.getId}"
+        val form = doc(get(app, "admin@example.com", formUrl))
+        val byCriteria = save(app, "admin@example.com", edit(Round.findById(criteria.getId).get, "voteType" -> "binary",
+          "criteriaShown" -> "true"): _*)
+        val byWorst = save(app, "admin@example.com", edit(Round.findById(worst.getId).get, "voteType" -> "binary"): _*)
+        val codes = (status(byCriteria), status(byWorst))
+        def logged(r: Round) = ContestChangeJdbc.findByRound(contest.getId, r.getId, 50, ContestChangeJdbc.RoundSettingKinds)
+          .exists(e => (e.detail \ "changed").asOpt[play.api.libs.json.JsObject].exists(_.keys.contains("rates")))
+        (services.RoundService.reapplyable(criteria)(scalikejdbc.AutoSession) must beFalse) and (form.select("input[name=reapply]").size === 0) and
+          (codes === ((SEE_OTHER, SEE_OTHER))) and (flash(byCriteria).get("error") must beNone) and
+          (Round.findById(criteria.getId).get.rates.id === 1) and (RoundCriterion.idsOf(criteria.getId) must beEmpty) and
+          (Round.findById(worst.getId).get.rates.id === 1) and (Round.findById(worst.getId).get.worstMark must beFalse) and
+          (logged(criteria) must beTrue) and (logged(worst) must beTrue)
+      }
+    }
+
     "be locked while a later round takes its files" in {
       testDbApp { implicit app =>
         val contest = setUp()

@@ -313,6 +313,27 @@ class RoundReviewJurorsReapplyPageSpec extends PlaySpecification with PlayTestDb
       }
     }
 
+    "save a new rating with Distribute for a round in review whose only vote rows are of rate 0, logged, its criteria dropped for yes/no (2026-12-04)" in {
+      testDbAppWith() { app =>
+        val (round, jurors) = setUp()
+        val Seq(a, b) = CriterionJdbc.all().take(2).map(_.id)
+        DB.localTx { implicit s =>
+          Round.updateRates(round.getId, Round.ratesById(5))
+          RoundCriterion.updateIn(round.getId, Seq(a, b)) must beRight
+        }
+        // a file given to its juror by a distribution that didn't finish: a row of rate 0, no vote
+        round.addUsers(Seq(RoundUser(round.getId, jurors.head.getId, "jury", active = true)))
+        VoteJdbc.create(1L, 0, jurors.head.getId, round.getId)
+        val result = post(app, "admin@example.com", distribute(round.getId), "voteType" -> "binary", "criteriaShown" -> "true")
+        val code = status(result)
+        val logged = ContestChangeJdbc.findByRound(contestId, round.getId, 50, ContestChangeJdbc.RoundSettingKinds)
+          .exists(e => (e.detail \ "changed").asOpt[play.api.libs.json.JsObject].exists(_.keys.contains("rates")))
+        (code === SEE_OTHER) and (flash(result).get("error") must beNone) and
+          (Round.findById(round.getId).get.rates.id === 1) and (RoundCriterion.idsOf(round.getId) must beEmpty) and
+          (logged must beTrue)
+      }(Map("jobs.mode" -> "inline"))
+    }
+
     "say why the rating is locked, and refuse a change with that reason: a later round, a cast vote, not rows of rate 0 (2026-12-04)" in {
       testDbAppWith() { app =>
         def page(r: Round) = org.jsoup.Jsoup.parse(contentAsString(get(app, "admin@example.com", s"/admin/rounds/${r.getId}/jurors")))
