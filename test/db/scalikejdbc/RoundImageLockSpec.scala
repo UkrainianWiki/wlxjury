@@ -22,32 +22,6 @@ class RoundImageLockSpec extends Specification with TestDb with BeforeAll with B
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()
 
-  /** Waits, 20 seconds at most, until a transaction waits for a lock: "LOCK WAIT", or what
-    * happened instead (as CriteriaRateSpec's: INNODB_TRX read as the container's root, on the
-    * pool's server, polled every 200 ms).
-    */
-  private def lockWait(waiter: Future[_]): String = {
-    val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try {
-      def transactions = {
-        val rs = root.createStatement().executeQuery(
-          "SELECT trx_mysql_thread_id, trx_state, trx_query FROM information_schema.INNODB_TRX")
-        Iterator.continually(rs).takeWhile(_.next()).map(r => s"${r.getLong(1)} ${r.getString(2)} ${r.getString(3)}").toList
-      }
-      val deadline = 20.seconds.fromNow
-      var outcome = Option.empty[String]
-      while (outcome.isEmpty) {
-        val now = transactions
-        if (now.exists(_.contains(" LOCK WAIT "))) outcome = Some("LOCK WAIT")
-        else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
-        else if (deadline.isOverdue()) outcome = Some(s"no lock wait in 20 s: $now")
-        else Thread.sleep(200)
-      }
-      outcome.get
-    } finally root.close()
-  }
-
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)
     try body(ExecutionContext.fromExecutor(pool))
@@ -78,7 +52,7 @@ class RoundImageLockSpec extends Specification with TestDb with BeforeAll with B
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
       val chunk = Future(VoteJdbc.batchInsert(votes, Origin(AddedHow.Fill, Some(1L))))
-      (lockWait(chunk) === "LOCK WAIT") and {
+      (LockWaits.rowLockWaits("round", round.getId, Seq("X"), chunk) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(change, 30.seconds) must beRight(true)) and
           (Await.result(chunk, 30.seconds) === (())) and
@@ -109,7 +83,7 @@ class RoundImageLockSpec extends Specification with TestDb with BeforeAll with B
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
       val move = Future(TestVoteWrites.setRound(1L, r1, r2))
-      (lockWait(move) === "LOCK WAIT") and {
+      (LockWaits.rowLockWaits("round", r1, Seq("X"), move) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(change, 30.seconds) === (())) and (Await.result(move, 30.seconds) === (())) and
           // its row kept in r1, with no votes (P3-1)

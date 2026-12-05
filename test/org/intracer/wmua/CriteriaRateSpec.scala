@@ -84,57 +84,6 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
       .map(_.long(1)).single().get
   }
 
-  /** Waits, 20 seconds at most, until a transaction waits for a lock (the specs run one at
-    * a time on their own database): "LOCK WAIT", or what happened instead (`waiter` done, or
-    * the transactions then). INNODB_TRX needs the PROCESS privilege, which the app's user
-    * hasn't: read as the container's root (Testcontainers gives it the same password), on the
-    * server of the pool the transactions use: in the full suite that was once another one
-    * (GatlingSmokeSpec's fixture app had made its pool ScalikeJDBC's default), whose
-    * INNODB_TRX was empty.
-    */
-  private def lockWait(waiter: Future[_]): String = lockWaitOf(waiter, None)
-
-  /** A waiter's database connection, recorded by the waiter as its transaction begins
-    * ([[record]]): [[lockWaitOf]] then counts only that connection's lock wait. Any other
-    * transaction of the server in LOCK WAIT (another spec's or app's, in the full suite) would
-    * otherwise end the wait before the waiter even ran: CI's failure of 2026-11-16, the restore
-    * started after the removal had committed, and found nothing to restore.
-    */
-  private final class Waiter {
-    @volatile private var id: Option[Long] = None
-    def record()(implicit session: DBSession): Unit = id = sql"SELECT CONNECTION_ID()".map(_.long(1)).single()
-    def connection: Option[Long] = id
-  }
-
-  /** [[lockWait]], counting only `of`'s connection when given (none until it has recorded it). */
-  private def lockWaitOf(waiter: Future[_], of: Option[Waiter]): String = {
-    // the pool's URL without its options: they name the pool's user
-    val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try {
-      def transactions = {
-        val rs = root.createStatement().executeQuery(
-          "SELECT trx_mysql_thread_id, trx_state, trx_query FROM information_schema.INNODB_TRX")
-        Iterator.continually(rs).takeWhile(_.next())
-          .map(r => s"${r.getLong(1)} ${r.getString(2)} ${r.getString(3)}").toList
-      }
-      val deadline = 20.seconds.fromNow
-      var outcome = Option.empty[String]
-      while (outcome.isEmpty) {
-        val now = transactions
-        val waiting = now.filter(_.contains(" LOCK WAIT "))
-          .filter(row => of.forall(_.connection.exists(id => row.startsWith(s"$id "))))
-        if (waiting.nonEmpty) outcome = Some("LOCK WAIT")
-        else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
-        else if (deadline.isOverdue()) outcome = Some(s"no lock wait in 20 s: $now")
-        // InnoDB refreshes INNODB_TRX's cache only when it wasn't read for 100 ms: polled more
-        // often, it shows the rows of the first read for good (a lock wait never seen)
-        else Thread.sleep(200)
-      }
-      outcome.get
-    } finally root.close()
-  }
-
   private def ids(table: String): Set[Long] =
     DB.readOnly(implicit s => SQL(s"SELECT id FROM $table").map(_.long(1)).list()).toSet
 
@@ -218,7 +167,7 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
         })
         firstVoted.await(30, TimeUnit.SECONDS) must beTrue
         val second = Future(CriteriaRate.updateRate(id, 2, 4))
-        lockWait(second) === "LOCK WAIT"
+        LockWaits.rowLockWaits("vote", id, Seq("X"), second) === "LOCK WAIT"
         commitFirst.countDown()
         Await.result(first, 30.seconds) must beTrue
         Await.result(second, 30.seconds) must beTrue
@@ -248,7 +197,7 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
         val voting = Future(CriteriaRate.updateRate(id, 1, 9))
         // the vote waits for the vote row, before writing its criterion: the old code's
         // UPDATE criteria_rate didn't wait for it, and wrote a rate of a vote being deleted
-        lockWait(voting) === "LOCK WAIT"
+        LockWaits.rowLockWaits("vote", id, Seq("X"), voting) === "LOCK WAIT"
         ratesOf(id) === Map(1L -> 3, 2L -> 4)
         delete.countDown()
         Await.result(holder, 30.seconds) === 1
@@ -267,8 +216,10 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
       try {
         val voted = new CountDownLatch(1)
         val commit = new CountDownLatch(1)
-        // the round's first vote, not committed yet
+        // the round's first vote, not committed yet (its rate, of an index of vote, changed)
+        val voter = new LockWaits.Connection
         val first = Future(DB.localTx { implicit s =>
+          voter.record()
           val v = CriteriaRate.updateRateIn(id, 2, 5)
           voted.countDown()
           commit.await(30, TimeUnit.SECONDS)
@@ -277,7 +228,9 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
         voted.await(30, TimeUnit.SECONDS) must beTrue
         // criteria moved: taken before a vote, refused after one; it waits at the round's votes
         val change = Future(RoundCriterion.update(round.getId, Seq(2L, 1L)))
-        lockWait(change) === "LOCK WAIT"
+        // on the vote's row or an entry of an index of vote that the voter holds: the change reads the round's votes
+        // through an index
+        LockWaits.waitsFor(voter, "vote", "X", change) === "LOCK WAIT"
         RoundCriterion.idsOf(round.getId) === Seq(1L, 2L)
         commit.countDown()
         Await.result(first, 30.seconds) must beTrue
@@ -304,7 +257,7 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
         })
         changed.await(30, TimeUnit.SECONDS) must beTrue
         val voting = Future(CriteriaRate.updateRate(id, 2, 5))
-        lockWait(voting) === "LOCK WAIT"
+        LockWaits.rowLockWaits("vote", id, Seq("X"), voting) === "LOCK WAIT"
         commit.countDown()
         Await.result(change, 30.seconds) must beRight(true)
         Await.result(voting, 30.seconds) must beFalse
@@ -317,7 +270,7 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
     "refuse a plain vote waiting while criteria are given to its round (no rate without criteria rates)" in {
       val (contest, _, Seq(juror, _)) = setUp()
       val plain = round(contest, 2, criteria = Nil, active = false)
-      vote(1, juror, plain, rates = Nil)
+      val id = vote(1, juror, plain, rates = Nil)
       val pool = Executors.newFixedThreadPool(2)
       implicit val ec: ExecutionContext = ExecutionContext.fromExecutor(pool)
       try {
@@ -332,7 +285,7 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
         changed.await(30, TimeUnit.SECONDS) must beTrue
         // the round read before the change: no criteria, so the caller sends a plain vote
         val voting = Future(VoteJdbc.rate(1, juror.getId, plain.getId, 5))
-        lockWait(voting) === "LOCK WAIT"
+        LockWaits.rowLockWaits("vote", id, Seq("X"), voting) === "LOCK WAIT"
         commit.countDown()
         Await.result(change, 30.seconds) must beRight(true)
         Await.result(voting, 30.seconds) === 0
@@ -558,12 +511,12 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
           } finally sql"SET SESSION innodb_lock_wait_timeout = DEFAULT".execute.apply(): Unit
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
-        val waiter = new Waiter
+        val waiter = new LockWaits.Connection
         val restore = Future(DB.localTx { implicit s =>
           waiter.record(); RoundWrites.lock(Seq(round.getId)); ImageJdbc.restoreVotes(Seq(1L)) })
         // the restore waits at the file's votes, holding nothing aside: the holder locks those
         // next without waiting (the restore that locked vote_aside first deadlocked here)
-        lockWaitOf(restore, Some(waiter)) === "LOCK WAIT"
+        LockWaits.lockWait(restore, Some(waiter)) === "LOCK WAIT"
         lockAside.countDown()
         Await.result(holder, 30.seconds) === 1
         Await.result(restore, 30.seconds) === Seq(round.getId)
@@ -594,12 +547,13 @@ class CriteriaRateSpec extends Specification with TestDb with BeforeAll with Bef
           } finally sql"SET SESSION innodb_lock_wait_timeout = DEFAULT".execute.apply(): Unit
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
-        val waiter = new Waiter
+        val waiter = new LockWaits.Connection
         val restore = Future(DB.localTx { implicit s => waiter.record(); DeletedFiles.restore(Seq(1L)) })
         // the restore waits at the round, holding none of the file's votes: the removal takes
         // them without waiting (the restore that read the round last, after locking the votes,
         // deadlocked here)
-        lockWaitOf(restore, Some(waiter)) === "LOCK WAIT"
+        LockWaits.rowLockWaits("round", round.getId, Seq("X"), restore, Some(waiter)) ===
+          "LOCK WAIT"
         removeVotes.countDown()
         Await.result(holder, 30.seconds) === 1
         // no votes back; the file's row, kept with none (P3-1), is `in` again

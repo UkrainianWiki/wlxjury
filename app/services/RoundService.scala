@@ -1212,8 +1212,8 @@ object RoundService {
     * One transaction, under the round's `FOR UPDATE` (with the rounds that take its files when its score rule changes,
     * in id order, as the round form's save takes them): the airtight pause (db practices §7.1). The lock waits for the
     * votes in progress, which hold the round shared ([[Round.voteGate]]) until they commit; a vote that comes while it
-    * is held waits at the gate (at most [[Round.VoteGateWaitSeconds]], then "reload shortly") and writes nothing before
-    * the commit. So "no cast vote" ([[ratingChangeRefusal]]), read again under the lock, is true when the rating is
+    * is held or asked for (InnoDB queues a new shared request behind the waiting exclusive one) waits at the gate (at
+    * most [[Round.VoteGateWaitSeconds]], then "reload shortly") and writes nothing before the commit. So "no cast vote" ([[ratingChangeRefusal]]), read again under the lock, is true when the rating is
     * written, and stays true until the commit. The round is not frozen and its Start or Stop is not touched: a failure
     * rolls everything back and leaves the round as it was.
     *

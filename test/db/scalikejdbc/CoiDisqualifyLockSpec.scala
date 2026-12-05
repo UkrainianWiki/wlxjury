@@ -27,29 +27,6 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
   override def beforeAll(): Unit = SharedTestDb.init()
   override protected def before: Any = SharedTestDb.truncateAll()
 
-  /** As RoundImageLockSpec's: waits, 20 seconds at most, until a transaction waits for a lock. */
-  private def lockWait(waiter: Future[_]): String = {
-    val url = DB.readOnly(implicit s => s.connection.getMetaData.getURL).takeWhile(_ != '?')
-    val root = java.sql.DriverManager.getConnection(url, "root", SharedTestDb.password)
-    try {
-      def transactions = {
-        val rs = root.createStatement().executeQuery(
-          "SELECT trx_mysql_thread_id, trx_state, trx_query FROM information_schema.INNODB_TRX")
-        Iterator.continually(rs).takeWhile(_.next()).map(r => s"${r.getLong(1)} ${r.getString(2)} ${r.getString(3)}").toList
-      }
-      val deadline = 20.seconds.fromNow
-      var outcome = Option.empty[String]
-      while (outcome.isEmpty) {
-        val now = transactions
-        if (now.exists(_.contains(" LOCK WAIT "))) outcome = Some("LOCK WAIT")
-        else if (waiter.isCompleted) outcome = Some(s"done without waiting: ${waiter.value}")
-        else if (deadline.isOverdue()) outcome = Some(s"no lock wait in 20 s: $now")
-        else Thread.sleep(200)
-      }
-      outcome.get
-    } finally root.close()
-  }
-
   private def withPool[A](body: ExecutionContext => A): A = {
     val pool = Executors.newFixedThreadPool(2)
     try body(ExecutionContext.fromExecutor(pool))
@@ -96,7 +73,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
       held.await(30, TimeUnit.SECONDS) must beTrue
       val back = Future(RoundConflicts.requalify(round, Seq(1L), RoundConflicts.RequalifyReason.ConflictEnded, admin,
         key(round)))
-      (lockWait(back) === "LOCK WAIT") and {
+      (LockWaits.rowLockWaits("images", 1L, Seq("X"), back) === "LOCK WAIT") and {
         go.countDown()
         (Await.result(restore, 30.seconds) must beEmpty) and
           (Await.result(back, 30.seconds) === RoundConflicts.Outcome.Requalified(Seq(1L))) and
@@ -119,7 +96,10 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         // by its gate, so in production no vote is in flight here; the data-level race below, with the ungated
         // writer in its transaction (the vote row by its primary key, then the rate), stays as robustness
         val gated = VoteJdbc.rateIfOpen(1L, juror.getId, round, 5, PageRates)
+        // the vote's rate is in an index of vote: the voter holds its entries there too
+        val voter = new LockWaits.Connection
         val vote = Future(DB.localTx { implicit s =>
+          voter.record()
           val rated = VoteJdbc.rate(1L, juror.getId, round, 5)
           held.countDown()
           go.await(30, TimeUnit.SECONDS)
@@ -127,7 +107,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
         val dq = Future(RoundConflicts.disqualify(round, admin, key(round)))
-        (gated === Left(Round.VoteGate.Closed)) and (lockWait(dq) === "LOCK WAIT") and {
+        (gated === Left(Round.VoteGate.Closed)) and (LockWaits.waitsFor(voter, "vote", "X", dq) === "LOCK WAIT") and {
           go.countDown()
           (Await.result(vote, 30.seconds) === 1) and
             (Await.result(dq, 30.seconds) must beLike {
@@ -168,7 +148,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
         })
         held.await(30, TimeUnit.SECONDS) must beTrue
         val dq = Future(RoundConflicts.disqualify(round, admin, key(round)))
-        (lockWait(dq) === "LOCK WAIT") and {
+        (LockWaits.rowLockWaits("round", round, Seq("X"), dq) === "LOCK WAIT") and {
           go.countDown()
           Await.result(chunk, 30.seconds)
           (Await.result(dq, 30.seconds) must beLike {
@@ -198,7 +178,7 @@ class CoiDisqualifyLockSpec extends Specification with TestDb with BeforeAll wit
       })
       held.await(30, TimeUnit.SECONDS) must beTrue
       val dq = Future(RoundConflicts.disqualify(round, admin, key(round)))
-      (lockWait(dq) === "LOCK WAIT") and {
+      (LockWaits.rowLockWaits("round", round, Seq("X"), dq) === "LOCK WAIT") and {
         go.countDown()
         Await.result(chunk, 30.seconds)
         (Await.result(dq, 30.seconds) === RoundConflicts.Outcome.Distributing) and
