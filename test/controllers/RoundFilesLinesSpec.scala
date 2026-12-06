@@ -142,6 +142,18 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
   private val Filter = Seq("status" -> "active", "type" -> "binary", "order" -> "newest")
   private val qs = "status=active&type=binary&order=newest"
 
+  /** `f`'s result and the lines logged on `security.authz` meanwhile. */
+  private def authzLog[T](f: => T): (T, Seq[String]) = {
+    val logger   = org.slf4j.LoggerFactory.getLogger("security.authz").asInstanceOf[ch.qos.logback.classic.Logger]
+    val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
+    appender.start()
+    logger.addAppender(appender)
+    try {
+      val result = f
+      (result, appender.list.asScala.toSeq.map(_.getFormattedMessage))
+    } finally logger.detachAppender(appender)
+  }
+
   "the lines tab of Matching files" should {
 
     "show the round's current list inside the page: the list's name as its h2, the four sub-tabs with their counts, the reasons, each line with its status and reason, the CSV link; the page's header, head and tabs, the lines tab marked; not stored [S7, V124, R6a]" in {
@@ -253,6 +265,54 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "keep the preview's origin on the tab's own links while a proposed list is shown, so that Back to the preview keeps it after a sub-tab or a page; not on another version's [review V2]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val round = roundIn(c, Phase.Stopped)
+        val r = round.getId
+        val older = version(c, round, (1 to 20).map(i => L(s"File:Missing $i.jpg", "missing")))
+        version(c, round, five(c))
+        val job = previewJob(c, round)
+        val proposed = version(c, round, (1 to 20).map(i => L(s"File:Gone $i.jpg", "missing")), preview = Some(job))
+        val opened = doc(app, a.admin, s"${tab(r, proposed)}&show=notfound&from=info&$qs")
+        def own(d: Document) = (d.select("#round-files-lines a[href^='/admin/rounds/']").asScala ++
+          d.select("#round-review-tab-lines").asScala ++ d.select("a.page-link[href]").asScala)
+          .map(_.attr("href")).toSeq.filter(_.contains("tab=lines"))
+        val all = opened.select("#round-source-tab-all").attr("href")
+        val page2 = opened.select("a.page-link[href*='page=2']").attr("href")
+        val afterAll = doc(app, a.admin, all)
+        val afterPage = doc(app, a.admin, page2)
+        val notProposed = doc(app, a.admin, s"${tab(r, older)}&from=info&$qs")
+        val back = s"/admin/rounds/$r/source/preview/$job?from=info&$qs"
+        (own(opened) must not(beEmpty)) and forall(own(opened))(u => (u must contain("from=info")) and (u must contain(qs))) and
+          (afterAll.select("#round-source-preview").attr("href") === back) and
+          (afterPage.select("#round-source-preview").attr("href") === back) and
+          (own(notProposed) must not(beEmpty)) and forall(own(notProposed))(u => u must not(contain("from=")))
+      }
+    }
+
+    "on another version's tab, link the current version's lines by the source line, text on the current version's; show the head's reasons of the current version on the other tabs only [review V3]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val round = roundIn(c, Phase.Stopped)
+        val r = round.getId
+        val older = version(c, round, five(c).take(2))
+        val current = version(c, round, five(c))
+        def sourceLinks(d: Document) = d.select("#round-review-source a.round-source-link").asScala.map(_.attr("href")).toSeq
+        val onOlder = doc(app, a.admin, tab(r, older))
+        val onCurrent = doc(app, a.admin, tab(r))
+        val onCurrentNamed = doc(app, a.admin, tab(r, current))
+        val first = doc(app, a.admin, files(r))
+        (sourceLinks(onOlder) === Seq(tab(r))) and (sourceLinks(onCurrent) must beEmpty) and
+          (sourceLinks(onCurrentNamed) must beEmpty) and (sourceLinks(first) === Seq(tab(r))) and
+          (first.select("#round-review-source-reasons").size === 1) and
+          forall(Seq(onOlder, onCurrent, onCurrentNamed))(d => (d.select("#round-review-source-reasons").size === 0) and
+            (d.select("#round-source-reasons").size === 1))
+      }
+    }
+
     "open a proposed and an older list of a round whose current source has no lines, and be the 404 page there without `version`; the tab listed only while one is shown [question 6, addition of 2026-12-05]" in {
       testDbApp { app =>
         val c = phaseContest()
@@ -298,9 +358,15 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
           val got = answer(get(app, who, path))
           Option.when(got != expected)(s"${who.name}, $kind: $got, expected $expected")
         }
+        // the 404 of a proposed version the viewer may not see is logged as a denial, the account by its id only
+        val (refused, denials) = authzLog(answer(get(app, a.adminJuror, tab(r, proposed))))
+        val judging = c.adminJuror
         (seen.flatten must beEmpty) and
           (answer(get(app, a.admin, tab(99999))) === "404") and
-          (answer(get(app, a.admin, tab(99999, current))) === "404")
+          (answer(get(app, a.admin, tab(99999, current))) === "404") and
+          (refused === "404") and (denials.size === 1) and
+          (denials.head must contain(s"accountId=${judging.getId}")) and (denials.head must contain(s"round:$r")) and
+          (denials.head must not(contain(judging.email))) and (denials.head must not(contain(judging.fullname)))
       }
     }
 
@@ -438,7 +504,13 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
         } and
           // where it leads opens
           (status(get(app, a.admin, s"${files(r)}?tab=lines&page=2&version=$older&show=ineligible&status=active")) === OK) and
-          (to(old(987654321L)) === "404")
+          (to(old(987654321L)) === "404") and
+          // not stored, as the old page was: its redirect and its 404 (review V4)
+          (header(CACHE_CONTROL, get(app, a.admin, old(older))) must beSome("no-store")) and
+          (header(CACHE_CONTROL, get(app, a.admin, old(987654321L))) must beSome("no-store")) and
+          // the tab's own 404s too: a version of no list, a round with no lines
+          (header(CACHE_CONTROL, get(app, a.admin, tab(r, 987654321L))) must beSome("no-store")) and
+          (header(CACHE_CONTROL, get(app, a.admin, tab(roundIn(c, Phase.Open).getId))) must beSome("no-store"))
       }
     }
 

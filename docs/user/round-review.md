@@ -35,7 +35,8 @@ The round's source is shown on this page, on the rounds page, the round's info p
 and a preview, as a link to this page: for a [file list](round-files.md#a-file-list) or a Commons
 category, its counts open the **List lines** tab, read only and paged (all the lines, or the
 eligible, not eligible or not found ones); for any other source the link opens the first tab. On
-this page itself it links **List lines** from the other tabs. The page also lists the checked files that the latest search left out (deleted on
+this page itself it links **List lines** from the other tabs, and, on **List lines** showing an older or
+a proposed version, the current version's lines. The page also lists the checked files that the latest search left out (deleted on
 Commons, no longer eligible, or in a round this round leaves out). **Download the round's files
 (CSV)** downloads every file of the round with its page id, source, how it was added and its
 disqualification ([The round's files as CSV](results.md#o-round-entries)).

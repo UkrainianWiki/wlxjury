@@ -86,7 +86,9 @@ class RoundReviewController @Inject() (
             // the round's source in one line (the head's), read before the tab's own data: the lines tab's current version
             val source = services.distribution.RoundSourceSnapshot.summariesFor(Seq(round)).get(round.getId)
             reviewView(round, tab, region, country, filter, PageTabs).fold(notFound(user, _), { view =>
-             linesVersion(sessionUser, user, round, tab, source, version).fold(identity, { linesAt =>
+             // the lines tab's own 404s are not stored either, as the page of its own (review V4)
+             linesVersion(sessionUser, user, round, tab, source, version).fold(
+               _.withHeaders(play.api.http.HeaderNames.CACHE_CONTROL -> "no-store"), { linesAt =>
               val counts = RoundImageJdbc.statusCounts(round.getId)
               val list = view.list.get
               val status = view.reviewStatus.get
@@ -1063,9 +1065,15 @@ final case class LinesTabView(round: Round, sourceId: Long, named: Option[Long],
     back: RoundOrigin.Back) {
   import services.distribution.RoundSourceSnapshot.Show
 
-  /** The tab at the sub-tab `show` and the page `page`, with the version named and the filter. */
+  /** `url` (an address of the tab itself) with the Rounds page's filter and, while a preview's proposed version is
+    * shown, the preview's origin (`from`), so that "Back to the preview" keeps it after a sub-tab, a page or the tab's
+    * own link (review V2); `from` rides on Matching files only then.
+    */
+  def addTo(url: String): String = if (previewJob.isDefined) back.addTo(url) else filter.addTo(url)
+
+  /** The tab at the sub-tab `show` and the page `page`, with the version named, the filter and a preview's origin. */
   def url(show: String, page: Int): String =
-    filter.addTo(routes.RoundReviewController.files(round.getId, RoundReviewController.LinesTab, page, version = named,
+    addTo(routes.RoundReviewController.files(round.getId, RoundReviewController.LinesTab, page, version = named,
       show = show).url)
 
   /** The pager's page `page` of the sub-tab shown. */

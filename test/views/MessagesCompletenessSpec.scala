@@ -116,7 +116,7 @@ class MessagesCompletenessSpec extends Specification {
     "round.distributed.jurors." -> views.Plural.Forms,                               // DistributedNotice: to how many jurors, by plural form
     "round.source." -> services.distribution.RoundSourceSnapshot.Modes.filterNot(_ == "all"), // editRound: the source choices
     "round.source.all." -> views.Plural.Forms,                                       // editRound: all contest files, by N's plural form
-    "round.source.show." -> services.distribution.RoundSourceSnapshot.Show.Values,                // roundSource.scala.html's tabs
+    "round.source.show." -> services.distribution.RoundSourceSnapshot.Show.Values,                // round/files/lines' status tabs
     "round.source.reason." -> services.distribution.RoundSourceSnapshot.BreakdownCodes,           // snippets/sourceReasons (V124)
     "round.source.preview.tab." -> services.distribution.SourcePreview.Category.Tabs,       // round/sourcePreview's tabs
     "round.source.preview.about." -> services.distribution.SourcePreview.Category.Tabs,     // and each tab's line

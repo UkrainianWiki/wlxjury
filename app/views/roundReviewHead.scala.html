@@ -41,14 +41,15 @@
     @snippets.roundDetails(r.round, showNote = r.showNote)
     @for(source <- r.source) {
         <p id="round-review-source">
-            @snippets.roundSource(source, r.round.getId, filter = r.filter, onTab = view.reviewStatus)
+            @snippets.roundSource(source, r.round.getId, filter = r.filter, onTab = view.reviewStatus, shownVersion = r.lines.map(_.sourceId))
             @* a distributed round's "Edit source and filters…" (R2b, R4), beside its source, for those who may change
                it (RoundSourcePreviewController.sourceEditState: a real admin or root who sees its other jurors' votes),
                or, while a change of its files is half applied, what to do (round/sourceEditNote) *@
             @views.html.round.sourceEditNote(r.round.getId, r.round.number, r.sourceEdit, "round-review", r.filter)
         </p>
-        @* its list's files not eligible by why (V124) *@
-        @if(r.sourceReasons.nonEmpty) {
+        @* its list's files not eligible by why (V124); not on the lines tab, which shows those of the version it shows
+           (#round-source-reasons: two counts of different versions read as a contradiction; review V3) *@
+        @if(r.sourceReasons.nonEmpty && r.lines.isEmpty) {
             <p class="mb-1" id="round-review-source-reasons">@snippets.sourceReasons(r.sourceReasons)</p>
         }
     }
@@ -207,7 +208,7 @@
     @if(r.linesListed) {
         @defining(RoundReviewController.LinesTab) { lines =>
         <li class="nav-item">
-            <a class="nav-link @if(view.reviewStatus.contains(lines)) {active}" @if(view.reviewStatus.contains(lines)) {aria-current="page"} id="round-review-tab-@lines" href="@r.filter.addTo(routes.RoundReviewController.files(r.round.getId, lines, version = r.linesNamed).url)">@Messages(s"round.review.tab.$lines")</a>
+            <a class="nav-link @if(view.reviewStatus.contains(lines)) {active}" @if(view.reviewStatus.contains(lines)) {aria-current="page"} id="round-review-tab-@lines" href="@{val u = routes.RoundReviewController.files(r.round.getId, lines, version = r.linesNamed).url; r.lines.fold(r.filter.addTo(u))(_.addTo(u))}">@Messages(s"round.review.tab.$lines")</a>
         </li>
         }
     }

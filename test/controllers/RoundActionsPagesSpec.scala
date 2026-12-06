@@ -409,6 +409,11 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
                       d.select("a[href]").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-header") &&
                         !a.hasClass("round-source-link") && toFilesPage(a.attr("href"), id)))(
                     s"$where: the step bar or a removed link"),
+                  // the one exception: the source line (design D, step 4, task 7), once, where the form shows it (a round
+                  // given out)
+                  Option.when(d.select("a.round-source-link").size != d.select("#round-form-source").size ||
+                      d.select("a.round-source-link").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-form-source")))(
+                    s"$where: the source line's link not once in its place"),
                   Option.when(d.select("#round-form #round-header").size > 0 || d.getElementById("round-form") == null)(
                     s"$where: the header inside the round form's form, or no form"),
                   skippedHeading(d).map(h => s"$where: $h"),
@@ -748,6 +753,14 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             Seq(
               Option.when(d.select(gone).size > 0)(s"a removed link or line: ${d.select(gone).asScala.map(_.outerHtml.take(80))}"),
               Option.when(toTabs.nonEmpty)(s"links to a tab's page outside the header: $toTabs"),
+              // the source line's link, the one exception: once on Round info, in its File source row; on a preview in its
+              // source row only (before and after, where the preview is done)
+              Option.when(page == "info" && (d.select("a.round-source-link").size != 1 ||
+                  d.select("#round-info-row-source a.round-source-link").size != 1))(
+                s"the source line's link: ${d.select("a.round-source-link").size}"),
+              Option.when(page != "info" && (d.select("a.round-source-link").size > 2 ||
+                  d.select("a.round-source-link").asScala.exists(a => !a.parents.asScala.exists(_.id == "round-source-preview-source"))))(
+                s"the source line's link out of its place: ${d.select("a.round-source-link").size}"),
               // its name
               Option.when(!Option(d.getElementById(heading)).exists(h => h.tagName == "h2" && h.text.startsWith(messages(nameKey))))(
                 s"the page's h2: ${Option(d.getElementById(heading)).map(_.outerHtml.take(160))}"),

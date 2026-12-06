@@ -1,6 +1,6 @@
 @(source: services.distribution.RoundSourceSnapshot.Summary, roundId: Long, bare: Boolean = false,
   filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, named: Boolean = false, link: Boolean = true,
-  onTab: Option[String] = None)(implicit messages: Messages)
+  onTab: Option[String] = None, shownVersion: Option[Long] = None)(implicit messages: Messages)
 @* A round's file source in one line (Matching files, the Rounds page, Round info, the round form, a preview): a list with
    its counts, being checked while its fill looks them up; a round from before sources were recorded, the source its
    settings establish, or "not recorded"; a Commons category's files (R6b) as a list's, with its counts, or, not listed
@@ -8,8 +8,9 @@
    source: its lines tab where the source has lines (Summary.linesVersion: a list, a Commons category read), else its
    first tab, with the caller's Rounds filter (`filter`, none by default). Text instead for a viewer who may not open
    Matching files (`link` false: the caller checks RoundReviewController.mayOpen) and on Matching files itself (`onTab`,
-   the tab shown) where it would lead to the tab the viewer is on: on the lines tab, and on another tab for a source
-   without lines (it would lead to the page it is on). The texts do not change with the link. *@
+   the tab shown) where it would lead to the tab the viewer is on: on the lines tab where it shows the version the line
+   would link (`shownVersion`; on another version's, a link to the current version's lines: review V3), and on another
+   tab for a source without lines (it would lead to the page it is on). The texts do not change with the link. *@
 @* a text of the line; `bare` (the Round info page's row labelled "File source"): without its "Source: " *@
 @say(key: String, args: Any*) = @{ views.RoundSourceText.text(key, args, bare) }
 @* where the line leads: the lines tab (of the version the round shows, the tab's own choice; where the caller asks,
@@ -20,7 +21,9 @@
         version = Option.when(named)(v)).url)
     if (!link) None
     else onTab match {
-        case Some(t) => if (t == controllers.RoundReviewController.LinesTab) None else source.linesVersion.map(linesUrl)
+        case Some(t) if t == controllers.RoundReviewController.LinesTab =>
+            source.linesVersion.filterNot(v => shownVersion.contains(v)).map(linesUrl)
+        case Some(_) => source.linesVersion.map(linesUrl)
         case None    => Some(source.linesVersion.fold(filter.addTo(routes.RoundReviewController.files(roundId).url))(linesUrl))
     }
 }

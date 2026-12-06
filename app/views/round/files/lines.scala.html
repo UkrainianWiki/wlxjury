@@ -11,7 +11,8 @@
    tab.showCoi (the viewer may see the round's conflicts); tab.reasons, the not-eligible count by why
    (RoundSourceSnapshot.breakdown), under the sub-tabs. A list still being looked up says so (#round-source-pending):
    only this tab reads its lines. The list's name is the tab's h2 (the header's h1 the page's one); every address of the
-   tab carries the Rounds page's filter, the tab, the version its address named and the sub-tab (LinesTabView.url). The
+   tab carries the Rounds page's filter, the tab, the version its address named and the sub-tab, and, while a proposed
+   list is shown, the preview's origin (LinesTabView.addTo, review V2). The
    table is a scrollable region named by its caption, reachable by keyboard, so that a wide one scrolls inside it. *@
 <div id="round-files-lines">
     @* R6b: a Commons category's files are its lines *@
@@ -32,7 +33,7 @@
     <ul class="nav nav-tabs mb-2" id="round-source-tabs">
     @for(filter <- tab.subTabs) {
         <li class="nav-item">
-            <a class="nav-link@if(filter == tab.show) { active}" @if(filter == tab.show) {aria-current="page"} id="round-source-tab-@filter" href="@tab.filter.addTo(routes.RoundReviewController.files(tab.round.getId, controllers.RoundReviewController.LinesTab, version = tab.named, show = filter).url)">@Messages("round.source.show." + filter)@for(n <- tab.counted(filter)) {@snippets.count(n)}</a>
+            <a class="nav-link@if(filter == tab.show) { active}" @if(filter == tab.show) {aria-current="page"} id="round-source-tab-@filter" href="@tab.addTo(routes.RoundReviewController.files(tab.round.getId, controllers.RoundReviewController.LinesTab, version = tab.named, show = filter).url)">@Messages("round.source.show." + filter)@for(n <- tab.counted(filter)) {@snippets.count(n)}</a>
         </li>
     }
     </ul>

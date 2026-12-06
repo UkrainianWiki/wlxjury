@@ -98,7 +98,7 @@ class StatsSpec extends Specification {
       // (a list's lines a tab of Matching files): seven gone (the page's two B1, the B2 of Round info, Jurors and voting
       // and Statistics opened from it, its F1, its N1 of File rules; N3 reworded without it), three come: B1 of the tab's
       // Back to the preview, which passes the preview's own origin; D1 of Matching files' two links to a preview (its
-      // latest change's and a proposed list's Back), shown apart; F1 of the round form's source line, which takes no
+      // latest change's and a proposed list's Back, shown together for the same preview on that tab); F1 of the round form's source line, which takes no
       // filter until task 7. Task 7: that F1 gone (the source line carries the filter). Task 8 (the rulings): the D1 gone
       // (on a proposed list's lines tab the head's latest-change line about that preview has no link, so "Back to the
       // preview" is a use of its own, a variant), the B1 of "Back to the preview" accepted (a side page of the preview)

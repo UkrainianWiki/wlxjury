@@ -127,8 +127,9 @@ class RetiredRoundPages @Inject() (
     * contest, so that the check below answers everyone else alike) and check first
     * ([[RoundSourceController.visibleList]]): the 404 page for everyone it refuses (a version of no list, of a round the
     * user may not see, a proposed one the user may not see, logged as a denial as before), never a 403 but the builder's.
+    * Not stored (`noStore`), as the page was.
     */
-  def sourceLines(id: Long, page: Int, show: String): EssentialAction =
+  def sourceLines(id: Long, page: Int, show: String): EssentialAction = noStore(
     withAuthOn(blocking)(rolePermission(Secured.ViewerRoles, derived = true)) { sessionUser => implicit request =>
       RoundSourceController.visibleList(sessionUser, id) match {
         case None =>
@@ -140,7 +141,7 @@ class RetiredRoundPages @Inject() (
           Redirect(RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.files(round.getId,
             RoundReviewController.LinesTab, page, version = Some(id), show = shown).url))
       }
-    }
+    })
 
   /** The round, if `user` administers it ([[Secured.administersRound]]): `f` with the user in its contest; the 404
     * page for no round, the 403 page (logged) otherwise. As `RoundJurorsController`'s, whose old pages these were.
