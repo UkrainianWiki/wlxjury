@@ -620,7 +620,10 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         (redirectLocation(released) must beSome(s"${tab(frozen.getId)}&status=active")) and
           (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("deleted"), f) === s"${files(frozen.getId)}?tab=deleted&status=active") and
           (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("in"), f) === s"${files(frozen.getId)}?status=active") and
-          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("lines"), f) === s"${files(frozen.getId)}?status=active") and
+          // the lines tab is the page's since part 3, with the version it showed (RoundFilesLinesSpec)
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("lines"), f) === s"${files(frozen.getId)}?tab=lines&status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("lines"), f, Some(7L)) === s"${files(frozen.getId)}?tab=lines&version=7&status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("dq"), f, Some(7L)) === s"${files(frozen.getId)}?tab=dq&status=active") and
           (RoundOrigin.landing(RoundOrigin.Review, frozen, None, f) === s"${files(frozen.getId)}?status=active") and
           (RoundOrigin.landing(RoundOrigin.Stat, frozen, Some("dq"), f) === s"/roundstat/${frozen.getId}?status=active")
       }

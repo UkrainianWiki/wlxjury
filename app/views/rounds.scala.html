@@ -107,7 +107,7 @@
                             <td> <div class="wlx-round-named">@snippets.roundIcon(round)<span class="wlx-round-name">@round.description</span>@snippets.roundSpoken(round)@snippets.trackChip(round, lineage)</div>
                                 @for(source <- sources.get(round.getId)) {
                                     <div class="small round-source-summary">
-                                        @snippets.roundSource(source)
+                                        @snippets.roundSource(source, round.getId)
                                     </div>
                                 }
                                 @* its informational deadline (V119): a date, the same for everyone; it blocks nothing *@

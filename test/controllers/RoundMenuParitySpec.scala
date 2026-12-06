@@ -164,8 +164,9 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     *  - signed out: the sign-in page everywhere;
     *  - Round info and Matching files' Disqualified tab (Disqualified files before): those who administer the round and its organizers, series grants with their
     *    derived roles, 200; a juror, another contest's admin, an inactive membership 403;
-    *  - a list's lines: as the review page; a juror and another contest's admin 404 (as for no list), an inactive
-    *    membership 403 (the action's role gate);
+    *  - a list's lines, now Matching files' lines tab (design D, step 4, part 3): the page's answers, as the
+    *    Disqualified tab (the old page's 404s for a juror and another contest's admin stay with its old address, now a
+    *    redirect: RoundFilesLinesSpec);
     *  - "Edit source and filters…": those who administer the round 200 once it is given out or held, 409 before (not
     *    distributed); the admin who judges it 404 where they see only their own votes (it is open to them: open, held
     *    open, frozen); an organizer, a juror and an inactive membership 403, another contest's admin 404;
@@ -180,7 +181,8 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     else page match {
       // Disqualified files, now Matching files' Disqualified tab (design D, step 4, part 2): the old page's answers
       case "info" | "dq"        => if (staff(who)) "200" else "403"
-      case "lines"              => if (staff(who)) "200" else if (who == "inactive") "403" else "404"
+      // a list's lines, now Matching files' lines tab (design D, step 4, part 3): the page's answers
+      case "lines"              => if (staff(who)) "200" else "403"
       case "srcedit" => who match {
         case "admin" | "root" | "series-admin" => if (givenOut(phase)) "200" else "409"
         case "admin-juror"                     => if (!givenOut(phase)) "409" else if (ownVotes(phase)) "404" else "200"
@@ -265,7 +267,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "leave what the pages of a tab answer as it was, and render on each, where it opens, the tabs RoundMenuRule gives the viewer, the page's tab marked: Round info, Disqualified files (now Matching files' Disqualified tab, step 4), a list's lines, Edit source and filters, a preview [design D, step 3, part 2]" in {
+    "leave what the pages of a tab answer as it was, and render on each, where it opens, the tabs RoundMenuRule gives the viewer, the page's tab marked: Round info, Disqualified files (now Matching files' Disqualified tab, step 4), a list's lines (now its lines tab, step 4, part 3), Edit source and filters, a preview [design D, step 3, part 2]" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -277,7 +279,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
           (page, path, here) <- Seq(
             ("info", s"/admin/rounds/$id/info", MenuTab.Rules),
             ("dq", s"/admin/rounds/$id/files?tab=dq", MenuTab.Files),
-            ("lines", s"/admin/rounds/source/${listVersion(c, r)}", MenuTab.Files),
+            ("lines", s"/admin/rounds/$id/files?tab=lines&version=${listVersion(c, r)}", MenuTab.Files),
             ("srcedit", s"/admin/rounds/$id/source/edit", MenuTab.Rules),
             ("preview", s"/admin/rounds/$id/source/preview/${previewJob(c, r)}", MenuTab.Files))
           who <- a.all

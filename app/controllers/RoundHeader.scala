@@ -21,15 +21,15 @@ import services.jobs.Job
   * @param release     root's release of a round left frozen
   * @param abandon     root's abandon of a change that failed after saving
   * @param origin      the page that shows the header, as the buttons' origin: they land back on it; none (a page no
-  *                    origin names: a list's lines, "Edit source and filters…", a preview): no
-  *                    button at all
+  *                    origin names: "Edit source and filters…", a preview): no button at all
   * @param filter      the Rounds page's filter, carried by the tabs and the buttons
   * @param active      what Start or Stop starts from: open (Stop), or not (Start); for a round a job holds, the state it
   *                    takes when the job ends, as the Rounds page shows it
   * @param whenJobEnds a job of its own holds the round: Start or Stop is saved for the job's end, and says so
   * @param abandonJob  the failed job that `abandon` abandons, where it is offered (the round's latest job)
-  * @param tab         on Matching files, the tab of files shown (`tab`): the buttons post it, so that they land back
-  *                    on it ([[RoundOrigin.landing]]); none on every other page
+  * @param tab         on Matching files, the tab shown (`tab`): the buttons post it, so that they land back on it
+  *                    ([[RoundOrigin.landing]]); none on every other page
+  * @param version     on Matching files' lines tab, the list version its address named: the buttons post it too
   */
 final case class RoundHeader(
     round: Option[Round],
@@ -44,7 +44,8 @@ final case class RoundHeader(
     active: Boolean = false,
     whenJobEnds: Boolean = false,
     abandonJob: Option[Job] = None,
-    tab: Option[String] = None
+    tab: Option[String] = None,
+    version: Option[Long] = None
 ) {
 
   /** The round is being set up (or created in the new-round form): its first three tabs are numbered steps. */
@@ -63,7 +64,7 @@ final case class RoundHeader(
   def title(implicit messages: play.api.i18n.Messages): views.PageTitle =
     round.fold(views.PageTitle("add.round"))(_ => views.PageTitle(RoundHeader.labelKey(here), Some(pageTitle)))
 
-  /** The title of a page of a tab that is not the tab's own (Round info, a list's lines, ...): the navbar names it
+  /** The title of a page of a tab that is not the tab's own (Round info, ...): the navbar names it
     * by its own name, `nameKey`, the browser by that name and the round ("Round info: round 3"), as [[pageTitle]].
     */
   def titleOf(nameKey: String)(implicit messages: play.api.i18n.Messages): views.PageTitle =
@@ -269,11 +270,12 @@ object RoundHeader {
     *
     * `here`: the tab the page belongs to, marked; `origin`: the page that shows the header, the buttons' landing (a
     * tab's own page, or Round info); none: a page no origin names, whose header has no button at all. `tab`: Matching
-    * files' tab of files shown, which its buttons post (kept only with the origin `Review`).
+    * files' tab shown, which its buttons post (kept only with the origin `Review`), and `version`, on its lines tab the
+    * list version the address named, which they post too.
     */
   def of(round: Round, viewer: Viewer, reading: RoundPhases.Reading, facts: Option[flow.RoundFacts], here: MenuTab,
       origin: Option[RoundOrigin], filter: RoundsFilter, passes: Passes = Passes.TabPage,
-      tab: Option[String] = None): Option[RoundHeader] =
+      tab: Option[String] = None, version: Option[Long] = None): Option[RoundHeader] =
     RoundMenuRule.of(reading.phase, viewer).map { menu =>
       val phase       = reading.phase
       val administers = viewer == Viewer.Admin || viewer == Viewer.Root
@@ -301,7 +303,8 @@ object RoundHeader {
         whenJobEnds = hold.isDefined,
         // the job the facts found abandonable (the same latest job): the form posts to it
         abandonJob = reading.latestJob.filter(_ => abandon == Availability.Offered),
-        tab = tab.filter(_ => origin.contains(RoundOrigin.Review))
+        tab = tab.filter(_ => origin.contains(RoundOrigin.Review)),
+        version = version.filter(_ => origin.contains(RoundOrigin.Review) && tab.contains(RoundReviewController.LinesTab))
       )
     }
 

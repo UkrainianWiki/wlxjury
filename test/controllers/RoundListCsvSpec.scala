@@ -353,7 +353,8 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val path = s"/admin/rounds/source/$sourceId/report"
         val report = getAs(app, Some(organizer), path)
         val rows = contentAsString(report)(defaultAwaitTimeout, app.materializer).stripPrefix(Bom).split("\r\n").toSeq
-        val page = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/source/$sourceId")))
+        // its link on Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before)
+        val page = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files?tab=lines")))
         (status(report) === OK) and (contentType(report) must beSome("text/csv")) and
           (header(CONTENT_DISPOSITION, report) must beSome(contain(".csv"))) and
           (rows.head === RoundSourceController.ReportHeader.mkString(",")) and
@@ -401,7 +402,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         val againReview = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${again.getId}/files")))
         val againLines = Jsoup.parse(contentAsString(getAs(app, Some(admin),
-          s"/admin/rounds/source/${DistributionSource.currentList(again.getId).get}")))
+          s"/admin/rounds/${again.getId}/files?tab=lines")))
         (status(exported) === OK) and (rows.head === RoundSourceController.EntriesHeader.mkString(",")) and
           (rows(1) must startWith(s"'-minus.jpg,1,File:-minus.jpg,in,fill,")) and
           (rows(1) must contain(s",$sourceId,list,1,eligible,,")) and

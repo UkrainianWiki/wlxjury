@@ -15,7 +15,7 @@ import services.series.{ContestSeries, SeriesAdmins}
 
 import scala.jdk.CollectionConverters._
 
-/** Why a listed file is not eligible, on the round's file list page and in the review page's source summary
+/** Why a listed file is not eligible, on the round's file list (Matching files' lines tab) and in the review page's source summary
   * (fix/file-list-reasons, V124): each not-eligible line says which rule left it out, a conflict of interest only to
   * those who may see the round's conflicts (`User.canViewRoundConflicts`); the summaries count the files not eligible
   * by reason; a line decided before V124 (no reason) says "Not eligible" alone. Who reaches the pages is unchanged.
@@ -69,14 +69,17 @@ class RoundSourceReasonsSpec extends PlaySpecification with PlayTestDb {
         // as a version written before V124: no reason
         DB.autoCommit(implicit s => sql"UPDATE round_source_file SET reason = NULL WHERE page_id = 104".update())
         val m = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        val link = s"/admin/rounds/source/$sourceId"
+        // Matching files' lines tab (design D, step 4, part 3; the page /admin/rounds/source/{id} before), the version named
+        val link = s"/admin/rounds/${round.getId}/files?tab=lines&version=$sourceId"
+        // its line report keeps its own address
+        val reportPath = s"/admin/rounds/source/$sourceId/report"
         def page(user: User) = Jsoup.parse(contentAsString(getAs(app, user, link, Some(contest.getId))))
         def statuses(user: User): Map[String, String] = page(user).select("#round-source-lines tbody tr").asScala
           .map(tr => tr.select("td").get(3).text -> tr.select("td").get(2).text).toMap
         def review(user: User) = Jsoup.parse(contentAsString(getAs(app, user, s"/admin/rounds/${round.getId}/files",
           Some(contest.getId))))
         // the line report's status text: the same reason as the page
-        def report(user: User): Map[String, String] = CsvRows(contentAsString(getAs(app, user, s"$link/report", Some(contest.getId)))(defaultAwaitTimeout, app.materializer))
+        def report(user: User): Map[String, String] = CsvRows(contentAsString(getAs(app, user, reportPath, Some(contest.getId)))(defaultAwaitTimeout, app.materializer))
           .drop(1).collect { case row if row.size >= 7 => row(6) -> row(5) }.toMap
         val shown = Map(
           "File:One.jpg" -> m("round.source.status.eligible"),
@@ -103,12 +106,12 @@ class RoundSourceReasonsSpec extends PlaySpecification with PlayTestDb {
           // the reason names no member of the contest
           (page(admin).text must not(contain("Board"))) and (m("round.source.status.ineligible.coi") must not(contain("{"))) and
           // the "Not eligible" filter stays one filter: its lines whatever their reason
-          (Jsoup.parse(contentAsString(getAs(app, admin, s"$link?show=ineligible"))).select("#round-source-lines tbody tr")
+          (Jsoup.parse(contentAsString(getAs(app, admin, s"$link&show=ineligible"))).select("#round-source-lines tbody tr")
             .size === 3) and
-          // anyone else gets no page, as before
-          (status(browse(Some(juror), contest.getId)) === NOT_FOUND) and
-          (status(browse(Some(outsider), other.getId)) === NOT_FOUND) and
-          (status(browse(Some(inactive), other.getId)) === NOT_FOUND) and
+          // anyone else gets no page: the page's refusal, as on its other tabs (the old address's 404s: RoundFilesLinesSpec)
+          (status(browse(Some(juror), contest.getId)) === FORBIDDEN) and
+          (status(browse(Some(outsider), other.getId)) === FORBIDDEN) and
+          (status(browse(Some(inactive), other.getId)) === FORBIDDEN) and
           (status(signedOut) === SEE_OTHER) and (redirectLocation(signedOut) must beSome(startWith("/auth")))
       }
     }

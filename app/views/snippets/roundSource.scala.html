@@ -1,16 +1,22 @@
-@(source: services.distribution.RoundSourceSnapshot.Summary, bare: Boolean = false)(implicit messages: Messages)
+@(source: services.distribution.RoundSourceSnapshot.Summary, roundId: Long, bare: Boolean = false,
+  filter: controllers.RoundsFilter = controllers.RoundsFilter.Default, named: Boolean = false)(implicit messages: Messages)
 @* A round's file source in one line (the review page, the Rounds page): a list with its counts and a
-   link to its lines (RoundSourceController.browse), being checked while its fill looks them up; a round
+   link to its lines (Matching files' lines tab, design D step 4 part 3: `linesUrl`), being checked while its fill looks them up; a round
    from before sources were recorded, the source its settings establish, or "not recorded"; a Commons
    category's files (R6b) as a list's, with its counts and page, or, not listed yet, its reading's state *@
 @* a text of the line; `bare` (the Round info page's row labelled "File source"): without its "Source: " *@
 @say(key: String, args: Any*) = @{ views.RoundSourceText.text(key, args, bare) }
+@* the lines tab of round `roundId` with the caller's Rounds filter (none by default); the version `v` named only where the
+   caller asks (`named`: a preview's proposed source, which is not the round's current one), else the tab's own choice,
+   the version the round shows *@
+@linesUrl(v: Long) = @{ filter.addTo(routes.RoundReviewController.files(roundId, controllers.RoundReviewController.LinesTab,
+    version = Option.when(named)(v)).url) }
 @(source.mode, source.id) match {
     case (Some("list"), Some(id)) => {
         @if(source.pending > 0) {
-            <a href="@routes.RoundSourceController.browse(id)">@say("round.source.summary.list.pending")</a>
+            <a href="@linesUrl(id)">@say("round.source.summary.list.pending")</a>
         } else {
-            <a href="@routes.RoundSourceController.browse(id)">@say("round.source.summary.list", source.eligible, source.ineligible, source.notFound)@if(source.skipped > 0) {; @say("round.source.summary.skipped", source.skipped)}</a>
+            <a href="@linesUrl(id)">@say("round.source.summary.list", source.eligible, source.ineligible, source.notFound)@if(source.skipped > 0) {; @say("round.source.summary.skipped", source.skipped)}</a>
         }
     }
     case (Some("commons_category"), Some(id)) => {
@@ -19,7 +25,7 @@
            admins), or not read; no link to a page with no line *@
         @if(source.unread) {
             @for(shown <- source.shownId) {
-                <a href="@routes.RoundSourceController.browse(shown)">@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
+                <a href="@linesUrl(shown)">@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
             }
             @defining(if (source.shownId.isDefined) "round.source.summary.commons_category.newest." else "round.source.summary.commons_category.") { prefix =>
             @source.reading match {
@@ -34,9 +40,9 @@
             }
         } else {
             @if(source.pending > 0) {
-                <a href="@routes.RoundSourceController.browse(id)">@say("round.source.summary.commons_category.pending")</a>
+                <a href="@linesUrl(id)">@say("round.source.summary.commons_category.pending")</a>
             } else {
-                <a href="@routes.RoundSourceController.browse(id)">@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
+                <a href="@linesUrl(id)">@say("round.source.summary.commons_category", source.eligible, source.ineligible, source.notFound)</a>
             }
         }
     }

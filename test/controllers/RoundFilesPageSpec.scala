@@ -20,8 +20,8 @@ import scala.jdk.CollectionConverters._
   * the signed out sent to sign in, a missing round 404); `status` there is the Rounds page's filter's, never a tab; the
   * old review addresses answer a redirect to their place on the page, after the page's own authorization. Every address
   * the page renders that leads to a page of the round carries the Rounds page's whole filter (task 3); the exceptions
-  * are none of the round's pages: the contest's Import and Authors pages, Commons, help, the navbar's other pages, and a
-  * list's lines (`/admin/rounds/source/{id}`, which takes no filter until part 3; the examples' rounds have no list).
+  * are none of the round's pages: the contest's Import and Authors pages, Commons, help, the navbar's other pages. A
+  * list's lines are the page's lines tab since part 3 (`RoundFilesLinesSpec`), collected here too.
   * Not collected, since the fixtures never render them: the links to a change's preview (a source change previewed or
   * applied: its jobs here run inline and leave no change to show) and the job status's way on (`data-done-url`: shown
   * only while a job runs). Both are built with the page's filter (`RoundOrigin.link`, `statsAfter` with `addTo`).
@@ -123,8 +123,10 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           (answer(get(app, a.admin, s"${files(99999)}/file/1")) === "404") and
           (answer(script(app, a.admin, s"${files(99999)}/regions")) === "404") and
           (answer(get(app, a.admin, s"${files(r)}?tab=nope")) === "404") and
-          // the lines tab comes with part 3
+          // the lines tab of a round whose source has no lines (part 3; RoundFilesLinesSpec)
           (answer(get(app, a.admin, s"${files(r)}?tab=lines")) === "404") and
+          (answer(get(app, a.admin, s"${files(r)}/file/${c.id * 1000 + 1}?tab=lines")) === "404") and
+          (answer(script(app, a.admin, s"${files(r)}/regions?tab=lines")) === "404") and
           (answer(get(app, a.admin, s"${files(r)}/file/${c.id * 1000 + 1}?tab=nope")) === "404") and
           (answer(script(app, a.admin, s"${files(r)}/regions?tab=nope")) === "404")
       }
@@ -308,13 +310,22 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
         val stopped = roundIn(c, Phase.Stopped).getId
         DB.autoCommit(implicit s => sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $stopped AND page_id = ${c.id * 1000 + 3}".update())
         val dqForms = contentAsString(get(app, a.admin, s"${files(stopped)}?tab=dq&$q"))
+        // the lines tab (part 3): a list version of the round, a sub-tab of it shown
+        val list = DB.autoCommit { implicit s =>
+          val v = sql"""INSERT INTO round_source (round_id, contest_id, checked_by, mode)
+            VALUES ($r, ${c.id}, ${c.admin.getId}, 'list')""".updateAndReturnGeneratedKey()
+          (1 to 20).foreach(i => sql"""INSERT INTO round_source_input (source_id, line_number, submitted, outcome)
+            VALUES ($v, $i, ${s"File:Missing $i.jpg"}, 'missing')""".update())
+          v
+        }
+        val lines = contentAsString(get(app, a.admin, s"${files(r)}?tab=lines&version=$list&show=notfound&page=2&$q"))
         val doc   = Jsoup.parse(page1)
         val large = doc.select("[data-largeUrl]").first.attr("data-largeUrl")
         val largePage = contentAsString(get(app, a.admin, large))
         val regionsUrl = doc.select("[data-regions-url]").attr("data-regions-url")
         val json  = contentAsJson(script(app, a.admin, regionsUrl))
         val jsonUrls = ((json \ "all" \ "url").as[String] +: (json \ "regions").as[Seq[play.api.libs.json.JsObject]].map(o => (o \ "url").as[String]))
-        val seen  = Seq(page1, page2, dq).flatMap(addresses) ++ addresses(largePage) ++ jsonUrls
+        val seen  = Seq(page1, page2, dq, lines).flatMap(addresses) ++ addresses(largePage) ++ jsonUrls
         val ofIt  = seen.filter(ofRound(_, r, Set(next)))
         val dqTab = addresses(dqForms)
         def kinds(p: String => Boolean) = ofIt.count(p)
@@ -334,13 +345,16 @@ class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPha
           (kinds(u => u.contains(s"/admin/rounds/$r/entries")) must beGreaterThan(0)) and
           (kinds(u => u.startsWith("/admin/rounds/edit")) must beGreaterThan(0)) and
           (kinds(u => u.startsWith("/comment/")) must beGreaterThan(0)) and
+          // the lines tab's sub-tabs and pager, each with its version and sub-tab
+          (kinds(u => u.contains("tab=lines") && u.contains(s"version=$list") && u.contains("show=notfound") && u.contains("page=")) must beGreaterThan(0)) and
+          (kinds(u => u.contains("tab=lines") && u.contains("show=eligible")) must beGreaterThan(0)) and
           // the conflicts' count links the Disqualified tab's section (on the other tabs; that tab has the section itself);
           // no link to another page about why they were disqualified
           (Jsoup.parse(page1).select("#round-review-conflicts a").attr("href") === s"${files(r)}?tab=dq&$q#coi") and
           (Jsoup.parse(dq).select("#round-review-conflicts, #round-review-dq-why").size === 0) and
           (Jsoup.parse(dq).select(s"#coi-disqualified a[href^='${files(r)}/file/${c.id * 1000 + 3}?tab=dq&back=dq']").size === 1) and
           // the crafted track never raw: encoded in every address, escaped in the page
-          forall(Seq(page1, page2, dq, dqForms, largePage))(html => html must not(contain("<b>&order")))
+          forall(Seq(page1, page2, dq, dqForms, largePage, lines))(html => html must not(contain("<b>&order")))
       }
     }
 

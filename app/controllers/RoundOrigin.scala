@@ -75,25 +75,33 @@ object RoundOrigin {
 
   def url(origin: RoundOrigin, round: Round, filter: RoundsFilter): String = url(origin, round.contestId, round.id, filter)
 
-  /** The hidden field by which the round header's buttons on Matching files post the tab of files they were pressed on
+  /** The hidden field by which the round header's buttons on Matching files post the tab they were pressed on
     * (`round/menu`, [[RoundHeader.tab]]).
     */
   val TabField = "tab"
 
+  /** The hidden field by which they post, on the lines tab, the list version shown ([[RoundHeader.version]]). */
+  val VersionField = "version"
+
   /** Where a round header's button (Start or Stop, root's release and abandon) lands, done or refused: the page that
     * posted it (`origin`), with the filter; on Matching files the tab it was pressed on (`tab`), if it is one of
-    * [[RoundReviewController.Tabs]], else the page's first (an unknown word or a URL is ignored, never echoed). Every
-    * other page ignores a posted tab. The one rule of the header's landings.
+    * [[RoundReviewController.PageTabs]], else the page's first (an unknown word or a URL is ignored, never echoed), and
+    * on its lines tab the version it showed (`version`, a number; the tab checks it again). Every other page ignores a
+    * posted tab and version. The one rule of the header's landings.
     */
-  def landing(origin: RoundOrigin, round: Round, tab: Option[String], filter: RoundsFilter): String =
-    (origin, tab.filter(RoundReviewController.Tabs.contains)) match {
-      case (Review, Some(t)) => filter.addTo(routes.RoundReviewController.files(round.getId, t).url)
-      case _                 => url(origin, round, filter)
+  def landing(origin: RoundOrigin, round: Round, tab: Option[String], filter: RoundsFilter,
+      version: Option[Long] = None): String =
+    (origin, tab.filter(RoundReviewController.PageTabs.contains)) match {
+      case (Review, Some(t)) =>
+        filter.addTo(routes.RoundReviewController.files(round.getId, t,
+          version = version.filter(_ => t == RoundReviewController.LinesTab)).url)
+      case _ => url(origin, round, filter)
     }
 
-  /** [[landing]] of a header button's request: its origin's page, the posted tab and the filter. */
+  /** [[landing]] of a header button's request: its origin's page, the posted tab and version, and the filter. */
   def landing(origin: RoundOrigin, round: Round, request: RequestHeader): String =
-    landing(origin, round, posted(request, TabField), filterOf(request))
+    landing(origin, round, posted(request, TabField), filterOf(request),
+      posted(request, VersionField).flatMap(_.toLongOption).filter(_ > 0))
 
   /** A link from page `here` to another of the round's pages (`url`): `from` naming `here`, and the filter. */
   def link(url: String, here: RoundOrigin, filter: RoundsFilter): String =

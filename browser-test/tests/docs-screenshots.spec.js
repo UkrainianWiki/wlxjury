@@ -798,8 +798,8 @@ test.describe('the guides\' screenshots', () => {
         await expect(page.locator('#new-files-count')).not.toBeEmpty();
       },
     });
-    // F3: a file list's lines by status, under the round's header (Matching files marked; round-files.md, step 2)
-    await shot(contextAs, 'admin', `/admin/rounds/source/${docs.listSourceId}`, 'admin-round-file-list-lines',
+    // F3: a file list's lines by status, Matching files' lines tab (design D, step 4, part 3; round-files.md, step 2)
+    await shot(contextAs, 'admin', `/admin/rounds/${docs.listRoundId}/files?tab=lines`, 'admin-round-file-list-lines',
       { crop: ['#round-header', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/files`, 'admin-review-head', {

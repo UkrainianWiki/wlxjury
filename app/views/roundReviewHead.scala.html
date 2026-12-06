@@ -38,7 +38,7 @@
     @snippets.roundDetails(r.round, showNote = r.showNote)
     @for(source <- r.source) {
         <p id="round-review-source">
-            @snippets.roundSource(source)
+            @snippets.roundSource(source, r.round.getId, filter = r.filter)
             @* a distributed round's "Edit source and filters…" (R2b, R4), beside its source, for those who may change
                it (RoundSourcePreviewController.sourceEditState: a real admin or root who sees its other jurors' votes),
                or, while a change of its files is half applied, what to do (round/sourceEditNote) *@
@@ -198,7 +198,16 @@
             <a class="nav-link @if(view.reviewStatus.contains(status)) {active}" @if(view.reviewStatus.contains(status)) {aria-current="page"} id="round-review-tab-@status" href="@r.filter.addTo(routes.RoundReviewController.files(r.round.getId, status).url)">@Messages(s"round.review.tab.$status")@snippets.count(r.count(status))</a>
         </li>
     }
+    @* the lines tab (design D, step 4, part 3): where the round's current source has lines, and while a version named in
+       the address is shown (its link keeps it); no count (the source's summary counts files, not lines) *@
+    @if(r.linesListed) {
+        @defining(RoundReviewController.LinesTab) { lines =>
+        <li class="nav-item">
+            <a class="nav-link @if(view.reviewStatus.contains(lines)) {active}" @if(view.reviewStatus.contains(lines)) {aria-current="page"} id="round-review-tab-@lines" href="@r.filter.addTo(routes.RoundReviewController.files(r.round.getId, lines, version = r.linesNamed).url)">@Messages(s"round.review.tab.$lines")</a>
+        </li>
+        }
+    }
     </ul>
     @* the Disqualified tab's content, why each file was and requalifying it, is the tab itself (contestFiles,
-       round/files/disqualified; design D, step 4, part 2) *@
+       round/files/disqualified; design D, step 4, part 2); the lines tab's, a list's lines (round/files/lines, part 3) *@
 </div>

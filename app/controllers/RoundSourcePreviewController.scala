@@ -839,7 +839,7 @@ object ApplyForm {
   * @param followUp  after the apply, its "Distribute new files" (the round's distribution job queued after it)
   * @param settings  the settings changed: label, before, after
   * @param proposedList a list preview's proposed version (V120) while it is kept: its counts, and its lines on
-  *                     [[RoundSourceController.browse]]
+  *                     Matching files' lines tab ([[RoundReviewController.linesTabView]])
   * @param tasks     a removal tab's files: (open tasks, cast votes)
   * @param addedHow  a removal tab's files: how each was added (older rows marked)
   * @param againRefused the page shows a refused "Preview again" (of a list preview): its refusal with "Edit source and

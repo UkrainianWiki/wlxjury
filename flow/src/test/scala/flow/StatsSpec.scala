@@ -40,15 +40,18 @@ class StatsSpec extends Specification {
       // files' five (its setup line's four links and its Back), the list's Matching files. Step 4, part 2 (Disqualified
       // files a tab of Matching files): the page and its template out, with its three buttons (its own Stop, Disqualify,
       // Requalify); on Matching files the two buttons in, its count of conflicts a reload of its own (a Stay, no longer a
-      // link) and its "Why they were disqualified" out
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((10, 10, 96, 51, 27, 17))
+      // link) and its "Why they were disqualified" out. Part 3 (a list's lines a tab of Matching files): the page and its
+      // template out, its Back to the preview and its tabs on Matching files' lines tab; Matching files' link to the list
+      // a reload of its own (a Stay)
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((9, 9, 96, 50, 27, 17))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
       // to the page that opened it since the final fix wave). Step 4, part 2: the links to Disqualified files, which named
       // the page they were on, lead to Matching files' Disqualified tab with the filter only, and the page's own links
-      // (its menu's File rules) are gone with it
-      (today.originPages, today.originLinks) must_== ((4, 13))
+      // (its menu's File rules) are gone with it. Part 3: a preview's link to its proposed list's lines and the lines tab's
+      // Back to the preview pass the preview's own origin (two in)
+      (today.originPages, today.originLinks) must_== ((4, 15))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
       (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
@@ -89,8 +92,13 @@ class StatsSpec extends Specification {
       // reworded), six come: five N1 of the links to the tab that still name the old page or its section ("Conflicts of
       // interest of this round", "The round's conflicts of interest", "Disqualified files and conflicts of interest" on
       // the round form, Round info, a preview, Rounds and Statistics) and N3 of File rules, reworded without the page.
-      // Its fix round: those five N1 gone, the links named for the page they open ("Matching files: …")
-      (today.findings, today.accepted) must_== ((40, 0))
+      // Its fix round: those five N1 gone, the links named for the page they open ("Matching files: …"). Step 4, task 6
+      // (a list's lines a tab of Matching files): seven gone (the page's two B1, the B2 of Round info, Jurors and voting
+      // and Statistics opened from it, its F1, its N1 of File rules; N3 reworded without it), three come: B1 of the tab's
+      // Back to the preview, which passes the preview's own origin; D1 of Matching files' two links to a preview (its
+      // latest change's and a proposed list's Back), shown apart; F1 of the round form's source line, which takes no
+      // filter until task 7
+      (today.findings, today.accepted) must_== ((36, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting

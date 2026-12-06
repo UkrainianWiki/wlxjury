@@ -1184,6 +1184,7 @@ round.review.distribute.not.in.review = Round {0} isn''t waiting for review: the
 round.review.tab.in = In the round
 round.review.tab.deleted = Deleted on Commons
 round.review.tab.dq = Disqualified
+round.review.tab.lines = List lines
 rounds.images.ready = Matching files: {0}
 round.review.job.failed = Its last job failed. The contest''s admins can retry it.
 round.juror.add.review = {0} is now a juror of round {1}. They get their share when the round is distributed.

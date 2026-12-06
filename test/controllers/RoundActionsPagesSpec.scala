@@ -605,18 +605,28 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         val seen = for {
           phase   <- Phase.all
           round    = roundIn(c, phase)
+          // a list version, so that the lines tab opens (design D, step 4, part 3)
+          lines    = listVersion(c, round)
           account <- accounts
-          // the first tab, and the Disqualified tab (design D, step 4, part 2), whose buttons post it
-          tab     <- Seq("in", "dq")
+          // the first tab, the Disqualified tab (design D, step 4, part 2) and the lines tab (part 3), whose buttons post it
+          tab     <- Seq("in", "dq", "lines")
         } yield {
           val id    = round.getId
           val where = s"${phase.id}, ${account.email}, $tab"
-          val path  = if (tab == "in") s"/admin/rounds/$id/files" else s"/admin/rounds/$id/files?tab=$tab"
+          val path  = tab match {
+            case "in"    => s"/admin/rounds/$id/files"
+            case "lines" => s"/admin/rounds/$id/files?tab=lines&version=$lines"
+            case _       => s"/admin/rounds/$id/files?tab=$tab"
+          }
           val shown = headerShown(app, c, account, round, path, flow.MenuTab.Files, "review") { d =>
             Seq(
               Option.when(d.select("#round-header form").asScala.exists(f =>
                   f.select("input[type=hidden][name=tab]").asScala.map(_.attr("value")).toSeq != Seq(tab)))(
                 "a header button without the tab it was pressed on"),
+              // on the lines tab, also the version it shows
+              Option.when(tab == "lines" && d.select("#round-header form").asScala.exists(f =>
+                  f.select("input[type=hidden][name=version]").asScala.map(_.attr("value")).toSeq != Seq(lines.toString)))(
+                "a header button on the lines tab without the version shown"),
               Option.when(Phase.setup(phase) != (d.select("#round-header + #round-files-help").size == 1) ||
                   Phase.setup(phase) && !Option(d.selectFirst("#round-files-help")).exists(_.text.startsWith(messages("round.files.help.setup"))))(
                 "the help line"),
@@ -636,7 +646,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (phase, account, shown.map(_._1.startStop).toOption, shown.fold(code => Seq(s"$where: refused ($code)"), _._2.map(p => s"$where: $p")))
         }
         (seen.flatMap(_._4) must beEmpty) and
-          (seen.size === Phase.all.size * accounts.size * 2) and
+          (seen.size === Phase.all.size * accounts.size * 3) and
           foreach(Seq(c.root, c.admin, series)) { a =>
             seen.collect { case (phase, `a`, Some(flow.Availability.Offered), _) => phase }.toSet aka a.email must_==
               (Phase.givenOut ++ Phase.held)
@@ -685,7 +695,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
     }
   }
 
-  "the pages of a tab: Round info, a list's lines, Edit source and filters, a preview [design D, step 3, part 2; Disqualified files a tab since step 4, part 2]" should {
+  "the pages of a tab: Round info, Edit source and filters, a preview [design D, step 3, part 2; Disqualified files a tab since step 4, part 2, a list's lines since part 3]" should {
 
     "show the round's header: its one h1, the page's name as its title and h2, the page's tab a link to the tab's page and marked (text on an organizer's Round info), the buttons on Round info only and exactly where RoundHeader offers them, no link of the page's own to a tab's page, no heading level skipped, no id twice; for a round of every phase, for an admin, root, a series admin and an organizer" in {
       testDbApp { app =>
@@ -697,7 +707,6 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           phase   <- Phase.all
           round    = roundIn(c, phase)
           id       = round.getId
-          lines    = listVersion(c, round)
           job      = previewJob(c, round)
           // page, address, its tab, its origin's name ("" for none), its name's key, the id of its h2, and the links it
           // keeps or loses
@@ -705,8 +714,6 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             ("info", s"/admin/rounds/$id/info", flow.MenuTab.Rules, "info", "round.info", "round-info-title",
               "#round-info-links, #round-info-stat, #round-info-review, #round-info-form, #round-info-jurors-stat, " +
                 "#round-info-files-link, #round-setup-state"),
-            ("lines", s"/admin/rounds/source/$lines", flow.MenuTab.Files, "", "round.source.checked", "round-source-title",
-              "#round-source-review"),
             ("srcedit", s"/admin/rounds/$id/source/edit", flow.MenuTab.Rules, "", "round.source.edit.title",
               "round-source-edit-title", "#round-setup-state"),
             // a preview opened without an origin belongs to Matching files, where its Back goes (final fix wave, minor 2)
@@ -735,9 +742,8 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
             Seq(
               Option.when(d.select(gone).size > 0)(s"a removed link or line: ${d.select(gone).asScala.map(_.outerHtml.take(80))}"),
               Option.when(toTabs.nonEmpty)(s"links to a tab's page outside the header: $toTabs"),
-              // its name; a list's lines, the list's name ("File list of round 3")
-              Option.when(!Option(d.getElementById(heading)).exists(h => h.tagName == "h2" && h.text.startsWith(
-                  if (page == "lines") messages("round.source.page.title", views.RoundLabel.of(round)(messages)) else messages(nameKey))))(
+              // its name
+              Option.when(!Option(d.getElementById(heading)).exists(h => h.tagName == "h2" && h.text.startsWith(messages(nameKey))))(
                 s"the page's h2: ${Option(d.getElementById(heading)).map(_.outerHtml.take(160))}"),
               // the bar of rounds above the header on Round info, as on the statistics
               Option.when(page == "info" && !(d.getElementById("round-info-rounds") != null &&
@@ -762,8 +768,9 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
           (seen.collect { case (page, _, _, Some(h), _) if page != "info" &&
             Seq(h.startStop, h.release, h.abandon).exists(_ != flow.Availability.Hidden) => page } must beEmpty) and
           // not by seeing nothing: each page opens for an admin somewhere, an organizer's Round info in every phase
-          // (Disqualified files is Matching files' Disqualified tab since step 4, part 2: checked with that page above)
-          foreach(Seq("info", "lines", "srcedit", "preview", "preview from review")) { page =>
+          // (Disqualified files is Matching files' Disqualified tab since step 4, part 2, a list's lines its lines tab since
+          // part 3: checked with that page above)
+          foreach(Seq("info", "srcedit", "preview", "preview from review")) { page =>
             opened(page, c.admin) aka page must not(beEmpty)
           } and
           (opened("info", c.organizer) must_== Phase.all.toSet)

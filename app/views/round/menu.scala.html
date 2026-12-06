@@ -5,11 +5,11 @@
    a round left frozen and root's abandon of a failed change; then the round's menu: a nav of links, not an ARIA tab list. Each button as flow.RoundActions says it (round/jurors/action:
    the form where offered, the reason in its place where refused, nothing where hidden); each form posts this page as
    its origin and the Rounds page's filter (controllers.RoundOrigin.fields), so that it lands back here; a page no
-   origin names (a list's lines, the source edit, a preview: header.origin none) has no button. The
+   origin names (the source edit, a preview: header.origin none) has no button. The
    current tab is text on its own page (tab.own), not a link to the page's own address (following one would drop the
    page's `from`, the way its Back or Cancel goes, with no question asked), marked aria-current="page", or "step" for a
    numbered step while the round is set up, as the step bar before it marked it (its classes, .wlx-setup-*, are the menu's);
-   on a page of the tab that is not its own (Round info for those who administer the round, a list's lines, ...) it
+   on a page of the tab that is not its own (Round info for those who administer the round, ...) it
    is a link to the tab's page, marked aria-current="true" with the same look, in an ordered list while the tabs
    are steps, else a plain one; a tab that is not a link yet is text with its reason for a screen reader (no title,
    which some read again; the line under the menu says what to do). Anything long in the header wraps (main.css,
@@ -22,8 +22,9 @@
    the round is set up, the setup's steps (the step bar's help before) after the state line's words, outside
    #round-header-state, which the release's aria-describedby and the specs read; a new round's after its steps' list. *@
 @import helper._
-@* on Matching files also its tab of files (header.tab), so that a button lands back on that tab (RoundOrigin.landing) *@
-@originFields = {@for(origin <- header.origin.toSeq; (name, value) <- controllers.RoundOrigin.fields(origin, header.filter)) {<input type="hidden" name="@name" value="@value">}@for(t <- header.tab) {<input type="hidden" name="@controllers.RoundOrigin.TabField" value="@t">}}
+@* on Matching files also its tab (header.tab) and, on its lines tab, the version shown (header.version), so that a button
+   lands back on that tab (RoundOrigin.landing) *@
+@originFields = {@for(origin <- header.origin.toSeq; (name, value) <- controllers.RoundOrigin.fields(origin, header.filter)) {<input type="hidden" name="@name" value="@value">}@for(t <- header.tab) {<input type="hidden" name="@controllers.RoundOrigin.TabField" value="@t">}@for(v <- header.version) {<input type="hidden" name="@controllers.RoundOrigin.VersionField" value="@v">}}
 @stateArg(arg: Any) = @{ arg match {
     case controllers.RoundHeader.Said(key) => Messages(key)
     case controllers.RoundHeader.TheRound => header.round.fold("")(r => views.RoundLabel.of(r))

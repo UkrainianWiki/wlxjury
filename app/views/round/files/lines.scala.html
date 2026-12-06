@@ -1,0 +1,72 @@
+@import controllers.{Global, RoundSourceController}
+@import org.intracer.wmua.Image
+@(tab: controllers.LinesTabView)(implicit messages: Messages, req: RequestHeader)
+
+@* Matching files' lines tab (design D, step 4, part 3; RoundReviewController.files with tab=lines), under the page's
+   header, head and tabs, in place of the gallery: a list version's lines (a pasted or uploaded list's, or a Commons
+   category's files, R6b) with what the round's fill found for each, paged; all of them or those of one status, each
+   status sub-tab with its count. Before design D the page /admin/rounds/source/{id} (now a redirect here), with the same
+   ids. A source preview's proposed list (tab.previewJob, V120) says so and links back to its preview, with the origin
+   and the filter the tab was opened with. A file not eligible says why (V124), a conflict of interest only if
+   tab.showCoi (the viewer may see the round's conflicts); tab.reasons, the not-eligible count by why
+   (RoundSourceSnapshot.breakdown), under the sub-tabs. A list still being looked up says so (#round-source-pending):
+   only this tab reads its lines. The list's name is the tab's h2 (the header's h1 the page's one); every address of the
+   tab carries the Rounds page's filter, the tab, the version its address named and the sub-tab (LinesTabView.url). The
+   table is a scrollable region named by its caption, reachable by keyboard, so that a wide one scrolls inside it. *@
+<div id="round-files-lines">
+    @* R6b: a Commons category's files are its lines *@
+    @if(tab.commonsCategory) {
+        <h2 class="h4" id="round-source-title">@Messages("round.source.page.title.commons_category", views.RoundLabel.of(tab.round))@snippets.helpLink("commons-category")</h2>
+    } else {
+        <h2 class="h4" id="round-source-title">@Messages("round.source.page.title", views.RoundLabel.of(tab.round))@snippets.helpLink("file-list-lines")</h2>
+    }
+    @* a preview's proposed list: back to its preview *@
+    @for(job <- tab.previewJob) {
+        <p id="round-source-proposed">@Messages("round.source.proposed")</p>
+        <p><a id="round-source-preview" href="@tab.back.addTo(routes.RoundSourcePreviewController.page(tab.round.getId, job).url)">@Messages("round.source.preview.back")</a></p>
+    }
+    <p><a id="round-source-report" href="@tab.reportUrl" download>@Messages("round.source.report.download")</a></p>
+    @for(s <- tab.summary if s.pending > 0) {
+        <p class="alert alert-info" id="round-source-pending">@Messages("round.source.pending", s.pending)</p>
+    }
+    <ul class="nav nav-tabs mb-2" id="round-source-tabs">
+    @for(filter <- tab.subTabs) {
+        <li class="nav-item">
+            <a class="nav-link@if(filter == tab.show) { active}" @if(filter == tab.show) {aria-current="page"} id="round-source-tab-@filter" href="@tab.filter.addTo(routes.RoundReviewController.files(tab.round.getId, controllers.RoundReviewController.LinesTab, version = tab.named, show = filter).url)">@Messages("round.source.show." + filter)@for(n <- tab.counted(filter)) {@snippets.count(n)}</a>
+        </li>
+    }
+    </ul>
+    @if(tab.reasons.nonEmpty) {
+        <p class="mb-1" id="round-source-reasons">@views.html.snippets.sourceReasons(tab.reasons)</p>
+    }
+    @* what the Line column counts: an uploaded file's rows start at 2 (its header is row 1), the pager counts the
+       page's lines (the maintainer, 2026-12-02) *@
+    <p class="form-text mt-0" id="round-source-line-help">@Messages("round.source.line.help")</p>
+    <div class="table-responsive" tabindex="0" role="region" aria-labelledby="round-source-caption">
+    <table class="table" id="round-source-lines">
+        <caption id="round-source-caption">@Messages("round.source.lines")</caption>
+        <thead><tr>
+            <th scope="col">@Messages("round.source.line")</th>
+            <th scope="col">@Messages("round.source.submitted")</th>
+            <th scope="col">@Messages("round.source.status")</th>
+            <th scope="col">@Messages("file")</th>
+        </tr></thead>
+        <tbody>
+        @for(line <- tab.lines) {
+            <tr data-outcome="@line.outcome">
+                <td>@line.number</td>
+                <td class="text-break">@{line.name}@for(id <- line.givenPageId) { <span class="text-body-secondary">(@Messages("round.source.given.id", id.toString))</span>}</td>
+                <td>@Messages(line.statusKeyFor(tab.showCoi))@if(line.outcome == "renamed") { <span class="text-body-secondary">(@Messages("round.source.outcome.renamed"))</span>}</td>
+                <td class="text-break">
+                @for(file <- line.file) {
+                    @for(src <- RoundSourceController.thumbnail(file)) { <img class="source-thumbnail" src="@src" alt="" loading="lazy"> }
+                    <a href="@Global.commonsPageUrl(Image(file.pageId, file.title))" target="_blank" rel="noopener">@file.title</a>
+                    @if(file.localDifferent) { <span data-metadata-diff="true">@Messages("round.source.local.diff")</span> }
+                }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+    </div>
+</div>
