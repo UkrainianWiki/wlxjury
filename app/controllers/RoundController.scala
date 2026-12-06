@@ -461,7 +461,7 @@ class RoundController @Inject() (
     outcome match {
       case None => Nil
       case Some(RoundConflicts.Outcome.Disqualified(files)) =>
-        RoundConflicts.logDisqualified(roundId, user, files)
+        RoundConflicts.logDisqualified(roundId, user.getId, files)
         if (files.isEmpty) Nil else Seq("success" -> messages("coi.disqualified", files.size, stored.number))
       // refused before the flag was set: said whether or not the round has conflicts
       case Some(RoundConflicts.Outcome.Distributing) => Seq("error" -> messages("coi.remove.distributing", stored.number))
@@ -869,11 +869,11 @@ class RoundController @Inject() (
                     // newly ticked: the conflicts disqualified (dq, code coi, their events) under the held
                     // lock, before the job; the fill leaves out later ones by the flag
                     if (round.excludeCoi && !stored.excludeCoi)
-                      disqualified = RoundConflicts.disqualifyLocked(roundId, stored.contestId, user, excludeCoi = true)(s)
+                      disqualified = RoundConflicts.disqualifyLocked(roundId, stored.contestId, user.getId, excludeCoi = true)(s)
                     else Round.writeExcludeCoi(roundId, round.excludeCoi)(s)
                   }) match {
                     case RoundService.ReviewDistribution.Started(_) =>
-                      RoundConflicts.logDisqualified(roundId, user, disqualified)
+                      RoundConflicts.logDisqualified(roundId, user.getId, disqualified)
                       val coi = if (disqualified.isEmpty) "" else " " + messages("coi.disqualified", disqualified.size, stored.number)
                       toReview.flashing((Seq("success" -> (messages("round.reapply.started", stored.number) + coi)) ++
                         draftReceipt): _*)

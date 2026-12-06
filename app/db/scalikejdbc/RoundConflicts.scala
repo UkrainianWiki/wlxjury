@@ -34,7 +34,8 @@ import scalikejdbc._
   * or the vote finds its row gone and changes nothing.
   *
   * Each action is a log line on the `coi` logger, written at INFO (`conf/logback.xml` and
-  * production's `conf/logback-production.xml`), with ids and codes only.
+  * production's `conf/logback-production.xml`), with ids, codes and counts only: no file list (the round's history,
+  * `round_image_event`, has the files).
   */
 object RoundConflicts {
 
@@ -124,7 +125,7 @@ object RoundConflicts {
   ): Outcome = {
     val outcome = WriteTx.write(implicit session => disqualifyIn(roundId, by, distributionKey, only, excludeCoi))
     outcome match {
-      case Outcome.Disqualified(files) => logDisqualified(roundId, by, files)
+      case Outcome.Disqualified(files) => logDisqualified(roundId, by.getId, files)
       case _ =>
     }
     outcome
@@ -150,23 +151,27 @@ object RoundConflicts {
         setFlag()
         refused
       case Left(refused) => refused
-      case Right(contestId) => Outcome.Disqualified(disqualifyLocked(roundId, contestId, by, only, excludeCoi))
+      case Right(contestId) => Outcome.Disqualified(disqualifyLocked(roundId, contestId, by.getId, only.map(_.toSeq), excludeCoi))
     }
   }
 
   /** [[disqualify]]'s writes, for a caller that holds the round's lock and has checked what [[gate]]
-    * checks or its equivalent (a re-apply of a round held in review: no job, no vote, P3-5): the
-    * flag (`excludeCoi`), the conflicts' votes moved aside, their rows `dq` (code `coi`) with their
-    * events. The caller logs and invalidates the counts after its commit ([[logDisqualified]]).
+    * checks or its equivalent (a re-apply of a round held in review: no job, no vote, P3-5; a `round_conflicts` job's
+    * window, [[services.distribution.RoundConflictsHandler]]): the flag (`excludeCoi`), the conflicts' votes moved
+    * aside, their rows `dq` (code `coi`) with their events. The caller logs and invalidates the counts after its commit
+    * ([[logDisqualified]]).
     *
+    * @param by   the account that asked: `dq_by` and the events' `created_by`
+    * @param only only these files (a job's window, the tab's selection), if given: the conflicts are read among them
+    *             alone ([[CoiMembers.roundFiles]]'s `only`), so a window reads and writes its own files only; a file
+    *             no longer a conflict, already disqualified or no longer in the round is not disqualified
     * @return the files disqualified: page id, title, the member they match
     */
-  def disqualifyLocked(roundId: Long, contestId: Long, by: User, only: Option[Set[Long]] = None,
+  def disqualifyLocked(roundId: Long, contestId: Long, by: Long, only: Option[Seq[Long]] = None,
       excludeCoi: Boolean = false)(implicit session: DBSession): Seq[(Long, String, CoiMembers.Member)] = {
     RoundWrites.lock(Seq(roundId)) // held already: recorded for the writes below
     if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE, created_at = created_at WHERE id = $roundId".update()
-    val conflicts = CoiMembers.roundFiles(roundId, CoiMembers.forContest(contestId))
-      .filter { case (pageId, _, _) => only.forall(_.contains(pageId)) }
+    val conflicts = CoiMembers.roundFiles(roundId, CoiMembers.forContest(contestId), only = only)
     val pageIds = conflicts.map(_._1)
     // their statuses before (`in`, or `deleted` with the votes aside already), for the
     // events: read under the round's lock, before the move makes them `deleted`
@@ -176,18 +181,17 @@ object RoundConflicts {
     // events: round_image, then round_image_event, last
     ImageJdbc.moveVotesAsideInRound(roundId, pageIds)
     RoundImageJdbc.disqualify(roundId, conflicts.map { case (p, _, m) => p -> m.describe }.toMap, DqCode.Coi,
-      by.id, prior)
+      Some(by), prior)
     conflicts
   }
 
-  /** After a disqualify's commit: the round's counts invalidated and the files logged. */
-  def logDisqualified(roundId: Long, by: User, files: Seq[(Long, String, CoiMembers.Member)]): Unit =
+  /** After a disqualify's commit: the round's counts invalidated and the action logged, by counts and ids (no file
+    * list: the round's history, `round_image_event`, has the files).
+    */
+  def logDisqualified(roundId: Long, by: Long, files: Seq[(Long, String, CoiMembers.Member)]): Unit =
     if (files.nonEmpty) {
       RoundImageCounts.invalidate(roundId)
-      logger.info(
-        s"Round $roundId: disqualified ${files.size} files as conflicts of interest, by user ${by.getId}: " +
-          files.map { case (pageId, _, m) => s"$pageId (user ${m.userId}, ${m.role})" }.mkString(", ")
-      )
+      logger.info(s"coi_disqualified roundId=$roundId accountId=$by files=${files.size}")
     }
 
   /** Requalifies the round's disqualified files among `pageIds` (D8), in one transaction with
@@ -226,46 +230,66 @@ object RoundConflicts {
     val outcome = WriteTx.write { implicit session =>
       gate(roundId, distributionKey) match {
         case Left(refused) => refused
-        case Right(_) =>
-          val requested = pageIds.distinct.sorted
-          // under the round's lock, which every writer of its rows holds: read plainly
-          val dq =
-            if (requested.isEmpty) Nil
-            else
-              sql"""SELECT page_id FROM round_image WHERE round_id = $roundId AND page_id IN ($requested)
-                    AND status = ${Status.Dq} ORDER BY page_id""".map(_.long(1)).list()
-          // the files next, in page order, before their votes (round → images → vote …): the
-          // votes moved back check their image's foreign key, which a restore from Commons
-          // holds for update while it locks the files' votes
-          ImageJdbc.lockFiles(dq)
-          // the files to give back as `deleted`, their votes left aside: deleted on Commons
-          // while the round was open before they were disqualified (their latest event's prior
-          // status, V88), and still deleted (read under their lock). Any other, and one
-          // disqualified before V88 (no event), comes back `in` with its votes.
-          val keepAside = {
-            val wasDeleted = RoundImageEventJdbc.latestDisqualify(roundId, dq).collect {
-              case (pageId, Status.Deleted) => pageId
-            }.toSeq.sorted
-            if (wasDeleted.isEmpty) Set.empty[Long]
-            else
-              sql"SELECT page_id FROM images WHERE page_id IN ($wasDeleted) AND deleted_at IS NOT NULL"
-                .map(_.long(1)).list().toSet
-          }
-          ImageJdbc.moveVotesBackInRound(roundId, dq.filterNot(keepAside))
-          // every one of them follows its votes now (`in`; `deleted` with its votes aside; one
-          // with none stays in the round, P3-1: `deleted` by the same rule, else `in`), then
-          // the events, last
-          RoundImageJdbc.requalifyRows(roundId, dq, reason, by.id, deleted = keepAside)
-          Outcome.Requalified(dq)
+        // the gate admits no open round
+        case Right(_) => Outcome.Requalified(requalifyLocked(roundId, pageIds, reason, by.getId, openNow = false))
       }
     }
     outcome match {
       case Outcome.Requalified(files) if files.nonEmpty =>
         RoundImageCounts.invalidate(roundId)
-        logger.info(s"Round $roundId: requalified ${files.size} files ($reason), by user ${by.getId}: ${files.mkString(", ")}")
+        logger.info(s"coi_requalified roundId=$roundId accountId=${by.getId} files=${files.size} reason=$reason")
       case _ =>
     }
     outcome
+  }
+
+  /** [[requalify]]'s writes, for a caller that holds the round's lock and has checked what [[gate]] checks or its
+    * equivalent (a `round_conflicts` job's window, [[services.distribution.RoundConflictsHandler]]): of `pageIds`, those
+    * `dq` now, their files locked, their votes moved back, their rows lifted with their events. The caller logs and
+    * invalidates the counts after its commit.
+    *
+    * @param by      the account that asked: the events' `created_by`
+    * @param openNow the round is open now ([[Round.openCond]], read by the caller under the round's lock: active, or
+    *                held by a job while open or started since): every file whose image is deleted on Commons now stays
+    *                `deleted`, its votes aside, whatever its status before the disqualify (plan of 2026-12-06,
+    *                question 7: an open round never gets a deleted file's votes back; the residual cases A and B then
+    *                come out as for a file never disqualified). Not open: [[requalify]]'s rule above
+    * @return the files requalified
+    */
+  def requalifyLocked(roundId: Long, pageIds: Seq[Long], reason: String, by: Long, openNow: Boolean)(implicit
+      session: DBSession): Seq[Long] = {
+    require(RequalifyReason.All.contains(reason), s"unknown requalify reason $reason")
+    RoundWrites.lock(Seq(roundId)) // held already: recorded for the writes below
+    val requested = pageIds.distinct.sorted
+    // under the round's lock, which every writer of its rows holds: read plainly
+    val dq =
+      if (requested.isEmpty) Nil
+      else
+        sql"""SELECT page_id FROM round_image WHERE round_id = $roundId AND page_id IN ($requested)
+              AND status = ${Status.Dq} ORDER BY page_id""".map(_.long(1)).list()
+    // the files next, in page order, before their votes (round → images → vote …): the
+    // votes moved back check their image's foreign key, which a restore from Commons
+    // holds for update while it locks the files' votes
+    ImageJdbc.lockFiles(dq)
+    // the files to give back as `deleted`, their votes left aside: on a round open now, every one deleted on Commons
+    // now; else those deleted on Commons while the round was open before they were disqualified (their latest event's
+    // prior status, V88), and still deleted (read under their lock). Any other, and one disqualified before V88 (no
+    // event), comes back `in` with its votes.
+    val keepAside = {
+      val wasDeleted =
+        if (openNow) dq
+        else RoundImageEventJdbc.latestDisqualify(roundId, dq).collect { case (pageId, Status.Deleted) => pageId }.toSeq.sorted
+      if (wasDeleted.isEmpty) Set.empty[Long]
+      else
+        sql"SELECT page_id FROM images WHERE page_id IN ($wasDeleted) AND deleted_at IS NOT NULL"
+          .map(_.long(1)).list().toSet
+    }
+    ImageJdbc.moveVotesBackInRound(roundId, dq.filterNot(keepAside))
+    // every one of them follows its votes now (`in`; `deleted` with its votes aside; one
+    // with none stays in the round, P3-1: `deleted` by the same rule, else `in`), then
+    // the events, last
+    RoundImageJdbc.requalifyRows(roundId, dq, reason, Some(by), deleted = keepAside)
+    dq
   }
 
   /** A disqualified file on the Disqualified tab: its row, title, and whether its author is a

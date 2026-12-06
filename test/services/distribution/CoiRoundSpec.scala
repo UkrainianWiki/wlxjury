@@ -503,6 +503,142 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       RoundImageEventJdbc.byRound(r).map(_.action).toSet === Set("disqualify")
     }
 
+    /** `f`'s result and the statements it ran (their SQL and bound values), on any connection. */
+    def statementsOf[T](f: => T): (T, Seq[(String, Seq[Any])]) = {
+      val seen     = scala.collection.mutable.ListBuffer.empty[(String, Seq[Any])]
+      val previous = GlobalSettings.queryCompletionListener
+      GlobalSettings.queryCompletionListener = (sql, params, ms) => {
+        seen.synchronized(seen += (sql -> params.toSeq)); previous(sql, params, ms)
+      }
+      val result = try f finally GlobalSettings.queryCompletionListener = previous
+      (result, seen.synchronized(seen.toList))
+    }
+
+    /** `f`'s result and the lines logged on the `coi` logger meanwhile, at INFO and above. */
+    def coiLog[T](f: => T): (T, Seq[String]) = {
+      val logger   = org.slf4j.LoggerFactory.getLogger("coi").asInstanceOf[ch.qos.logback.classic.Logger]
+      val appender = new ch.qos.logback.core.read.ListAppender[ch.qos.logback.classic.spi.ILoggingEvent]
+      appender.start()
+      logger.addAppender(appender)
+      try {
+        val result = f
+        import scala.jdk.CollectionConverters._
+        (result, appender.list.asScala.toSeq.filter(_.getLevel.isGreaterOrEqual(ch.qos.logback.classic.Level.INFO))
+          .map(_.getFormattedMessage))
+      } finally logger.detachAppender(appender)
+    }
+
+    def requalifyLocked(roundId: Long, pageIds: Seq[Long], by: User, openNow: Boolean): Seq[Long] =
+      DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(roundId))
+        RoundConflicts.requalifyLocked(roundId, pageIds, RoundConflicts.RequalifyReason.MistakenMatch, by.getId, openNow)
+      }
+
+    def of(p: Long, rows: Set[(Long, Long, Long, Int)]) = rows.filter(_._2 == p)
+
+    "disqualify in windows: only the files given, its read of the conflicts restricted to them (disqualifyLocked's only)" in {
+      val (contest, jurors, _) = setUp()
+      // files 1 and 3 by the juror too: five conflicts, 1, 2, 3, 4 and 6
+      DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Juror one' WHERE page_id IN (1, 3)".update())
+      val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
+      val r = round.getId
+      val admin = jurors.head
+      rateAll(r)
+      val before = votes(sqls"vote", r)
+      stop(r)
+      val (files, statements) = statementsOf(DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(r))
+        RoundConflicts.disqualifyLocked(r, contest.getId, admin.getId, only = Some(Seq(6L, 2L, 3L)))
+      })
+      // the conflicts' read (CoiMembers.roundFiles): its page ids bound in the statement, the three asked, nothing else
+      val reads = statements.filter(_._1.contains("STRAIGHT_JOIN images"))
+      (files.map(_._1) === Seq(2L, 3L, 6L)) and
+        (statuses(r).filter(_._2 == "dq").keySet === Set(2L, 3L, 6L)) and
+        (asidePages(r) === Set(2L, 3L, 6L)) and
+        (votes(sqls"vote_aside", r) === before.filter(v => Set(2L, 3L, 6L).contains(v._2))) and
+        (reads.size === 1) and (reads.head._1 must contain("ri.page_id IN")) and
+        (reads.head._2.map(_.toString).takeRight(3) === Seq("2", "3", "6")) and
+        (Seq(2L, 3L, 6L).map(p => history(r, p)) === Seq.fill(3)(Seq(("disqualify", "coi", "in", Some("dq"), admin.id)))) and
+        (Seq(1L, 4L).flatMap(history(r, _)) must beEmpty) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "log a disqualify and a requalify by counts and ids, no file listed" in {
+      val (contest, jurors, _) = setUp()
+      val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
+      val r = round.getId
+      val admin = jurors.head
+      stop(r)
+      val (_, dq) = coiLog(disqualify(r, admin))
+      val (_, rq) = coiLog(requalify(r, Seq(2L, 4L), admin))
+      (dq === Seq(s"coi_disqualified roundId=$r accountId=${admin.getId} files=3")) and
+        (rq === Seq(s"coi_requalified roundId=$r accountId=${admin.getId} files=2 reason=mistaken_match"))
+    }
+
+    "requalify on a round open now (openNow) a file deleted on Commons since its disqualify as deleted, its votes aside" in {
+      val (contest, jurors, _) = setUp()
+      val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
+      val r = round.getId
+      val admin = jurors.head
+      rateAll(r)
+      val before = votes(sqls"vote", r)
+      stop(r)
+      disqualify(r, admin)
+      // 2 and 6 deleted on Commons while disqualified (the round stopped); 4 not
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L, 6L)))
+      (requalifyLocked(r, Seq(2L, 4L), admin, openNow = true) === Seq(2L, 4L)) and
+        (statuses(r).get(2L) === Some("deleted")) and (of(2L, votes(sqls"vote_aside", r)) === of(2L, before)) and
+        (of(2L, votes(sqls"vote", r)) must beEmpty) and
+        (history(r, 2L).last === (("requalify", "mistaken_match", "dq", Some("deleted"), admin.id))) and
+        // not deleted: in, with its votes
+        (statuses(r).get(4L) === Some("in")) and (of(4L, votes(sqls"vote", r)) === of(4L, before)) and
+        (RoundImageInvariants.violations(r) must beEmpty) and
+        // openNow = false: as today, in with its votes (a round that is not open keeps a deleted file's votes)
+        (requalifyLocked(r, Seq(6L), admin, openNow = false) === Seq(6L)) and
+        (statuses(r).get(6L) === Some("in")) and (of(6L, votes(sqls"vote", r)) === of(6L, before)) and
+        (history(r, 6L).last === (("requalify", "mistaken_match", "dq", Some("in"), admin.id))) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "requalify the residual cases A and B (§15) with openNow as files never disqualified come out" in {
+      val (contest, jurors, _) = setUp()
+      val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
+      val r = round.getId
+      val admin = jurors.head
+      rateAll(r)
+      val before = votes(sqls"vote", r)
+      // A (file 2, and file 8 never disqualified beside it): disqualified on a stopped round, the round opened, both
+      // deleted on Commons, stopped, requalified
+      stop(r)
+      disqualify(r, admin, only = Some(Set(2L)))
+      Round.setActiveGuarded(r, active = true) must beTrue
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L, 8L)))
+      stop(r)
+      val a = requalifyLocked(r, Seq(2L), admin, openNow = true)
+      // A: deleted with its votes aside, as file 8 (asserted before B opens the round, which would move them aside)
+      val aAfter = (statuses(r).get(2L), statuses(r).get(8L), of(2L, votes(sqls"vote_aside", r)), of(2L, votes(sqls"vote", r)))
+      // B (file 4, and file 3 never disqualified): deleted while open, disqualified, restored while disqualified,
+      // deleted again while stopped (3 deleted then too), requalified
+      Round.setActiveGuarded(r, active = true) must beTrue
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(4L)))
+      stop(r)
+      disqualify(r, admin, only = Some(Set(4L)))
+      DB.localTx(implicit s => DeletedFiles.restore(Seq(4L)))
+      DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(4L, 3L)))
+      val b = requalifyLocked(r, Seq(4L), admin, openNow = true)
+      (a === Seq(2L)) and (b === Seq(4L)) and
+        (aAfter === ((Some("deleted"), Some("deleted"), of(2L, before), Set.empty[(Long, Long, Long, Int)]))) and
+        // B: deleted with its votes aside; file 3, deleted while the round is stopped, keeps its votes until it opens
+        (statuses(r).get(4L) === Some("deleted")) and (of(4L, votes(sqls"vote_aside", r)) === of(4L, before)) and
+        (statuses(r).get(3L) === Some("in")) and (RoundImageInvariants.violations(r) must beEmpty) and {
+          // the round opens: file 3 as files 2 and 4, deleted with its votes aside
+          Round.setActiveGuarded(r, active = true) must beTrue
+          (Seq(2L, 3L, 4L, 8L).map(statuses(r).get) === Seq.fill(4)(Some("deleted"))) and
+            (Seq(2L, 3L, 4L, 8L).map(p => of(p, votes(sqls"vote_aside", r))) === Seq(2L, 3L, 4L, 8L).map(of(_, before))) and
+            (RoundImageInvariants.violations(r) must beEmpty)
+        }
+    }
+
     "disqualify only the files asked for that are conflicts" in {
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
