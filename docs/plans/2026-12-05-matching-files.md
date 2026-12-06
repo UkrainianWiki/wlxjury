@@ -263,8 +263,10 @@ Branch `feature/matching-files-disqualified`, on part 1.
   - The large view reads a file from the list of the `tab` it is given, and a conflict of interest not yet
     disqualified is in the round or deleted, not in the disqualified list. So a link from the tables carries
     the list its file is in now (`tab=in`, `deleted` or `dq`, by its status in the round) and `back=dq`: one
-    fixed word, read by the large view, which then leads back (its "back to the list" and its comment form's
-    return) to the Disqualified tab instead of the list's page; any other value is ignored. A file of the
+    fixed word, read by the large view, whose "back to the list" then leads to the Disqualified tab instead of
+    the list's page; its previous and next and its comment form keep the word (a comment in a round in review
+    returns to the file's large view, as today, with it); any other value is ignored. Where a comment lands for
+    a round given out does not change in part 2 (the open point of "As built: part 1"). A file of the
     history that is in none of the three lists any more is text.
   - `GET …/conflicts` → 303 to `…/files?tab=dq` with the filter; `from` is read no more.
   - `POST …/conflicts/disqualify` and `…/requalify`: unchanged routes and permissions; every outcome lands on
@@ -497,10 +499,11 @@ at `…/review` before, admin 36 and organizer 32 at `…/files` after task 3. N
   page and clicks its link again until the click lands (testing practices §10.4, T9).
 - The guide's screenshots were made on CI at the new address: the page's images are pixel-identical to the
   committed ones (one differs by a date), so none was committed.
-- **For part 2:** a comment posted from the files' large view lands back on Matching files only for a round in
-  review. For a round given out it lands on the round's voting large view, without the filter, and for a stopped
-  round it is refused: older than this step and unchanged by it. Whether it should land back on the page is
-  part 2's question (the Disqualified tab's `back=dq` touches the same return).
+- **A comment from the files' large view of a round given out** lands on the round's voting large view, without
+  the filter, and for a stopped round it is refused; only for a round in review does it return to the files'
+  large view. That is older than this step and unchanged by it. Part 2 does not change it either: its `back=dq`
+  is kept by the comment form only where the comment returns to the files' large view (a round in review).
+  Whether a round given out should return there too is the maintainer's to say; it is listed in part 2's PR.
 - **For part 3:** `RoundReviewController.Tabs` is read as "a status of `round_image`" by the page's reading, the
   comment's return and a messages spec. The lines tab must not join that list: a separate list of the tabs of
   files and of the page's tabs.
