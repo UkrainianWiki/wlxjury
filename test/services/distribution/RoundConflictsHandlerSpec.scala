@@ -759,6 +759,36 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         (roundState(r) === Stopped) and (RoundImageInvariants.violations(r) must beEmpty)
     }
 
+    "keep a follow-up refused at its end in its Done state and its end entry, with the refusal's arguments: the other round it names [refix V1]" in {
+      val f = new Fixture(conflicts = 4, window = 2)
+      val r = f.r
+      newFiles(f)
+      // after the first window (the save long done): a round leaving out this round's files starts being distributed
+      f.handler.afterWindows(1) = () => {
+        // created as a row only: its creation would be refused while this job holds the round's key
+        val other = roundDao.create(Round(None, 2, Some("Excluding round"), f.contest.getId, distribution = 0,
+          active = false, excludeRounds = Seq(r))).getId
+        DB.autoCommit(implicit s => JobJdbc.insert(NewJob(RoundDistributionHandler.Kind, Some(f.contest.getId),
+          Some(RoundDistributionHandler.SubjectType), Some(other), Some(RoundDistributionHandler.dedupeKey(other))), owner = None))
+        ()
+      }
+      val job = f.run(Action.Disqualify, f.conflictIds, ask = Some(ask))
+      val end = changes(r).filter(_._1 == RoundChanges.Path.CoiDisqualifyEnd).last._2
+      val entry = DB.readOnly(implicit s => ContestChangeJdbc.findByRound(f.contest.getId, r, 50)).find(c =>
+        (c.detail \ "path").asOpt[String].contains(RoundChanges.Path.CoiDisqualifyEnd))
+      implicit val messages: play.api.i18n.Messages = play.api.test.Helpers.stubMessagesApi(Map("en" -> Map(
+        RoundDistributionHandler.ExcludeRoundsExcluderBusy -> "{0} is being filled",
+        "round.change.coi.newfiles.not_distributed" -> "not distributed"))).preferred(Seq(play.api.i18n.Lang("en")))
+      (job.status === JobStatus.Done) and (followUps(r, job.id) must beEmpty) and
+        ((job.state \ "followUpRefused").asOpt[JsObject] must beSome(Json.obj(
+          "key" -> RoundDistributionHandler.ExcludeRoundsExcluderBusy, "args" -> Seq("Excluding round")))) and
+        ((end \ "ended" \ "newFiles").as[String] === "not_distributed") and
+        ((end \ "ended" \ "newFilesArgs").asOpt[Seq[String]] must beSome(Seq("Excluding round"))) and
+        (entry.toSeq.flatMap(views.RoundChangeText.items(_)).filter(_.field == "coiNewFiles").map(_.to) ===
+          Seq("not distributed: Excluding round is being filled")) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
     "hold its round as a pausing kind: the round's key, the hold's words, priority" in {
       val f = new Fixture(conflicts = 2, window = 2)
       val job = DB.localTx(implicit s => f.scheduler.enqueue(RoundConflictsHandler.newJob(f.round, Action.Requalify,

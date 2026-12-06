@@ -893,46 +893,30 @@ class RoundDistributionHandler @Inject() (
   def newFilesFollowUp(round: Round, createdBy: Option[Long], ask: NewFilesAsk)(implicit
       session: DBSession): Either[JobError, (NewJob, Seq[Long], JsObject)] = {
     val roundId = round.getId
-    val n = round.number.toString
-    try {
-      RoundJobGate.requireNotHalfApplied(round)
-      val latest = JobJdbc.latestBySubjects(Kind, SubjectType, Seq(roundId)).get(roundId)
-      // "Distribute new files" resumes a failed distribution instead; a follow-up can't: said, nothing queued
-      if (latest.exists(j => j.isFailed && !distributeMode(j))) Left(JobError(NewFilesAsk.FailedKey, Seq(n)))
-      else {
-        previousRounds(round)
-        requireNoExcluderBusy(round)
-        excludedRounds(round)
-        DistributeImages.checkJury(round, User.distributionJurors(roundId))
-        val topUpOnly = ask.topUpWaiting && !ask.newFiles && ask.titles.isEmpty
-        val listOnly = ask.titles.nonEmpty && !ask.newFiles
-        if (!listOnly) requireNoPreviousRebalance(round)
-        // a Commons category source (R6b): read again as a new version of the same source, as the save would have
-        if (ask.newFiles) for (by <- createdBy; (_, m) <- DistributionSource.currentSource(roundId)
-             if m == RoundSourceSnapshot.CommonsCategory)
-          RoundSourceSnapshot.write(roundId, round.contestId, by, m, None)
-        val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
-        val toppingUp = ask.topUpWaiting && !topUpOnly && round.distribution > 0
-        val sourceVersion = if (listOnly || topUpOnly) None else DistributionSource.currentSource(roundId)
-        val (state, freeze) =
-          if (listOnly) (Json.toJsObject(DistributionState(phase = Phase.List)), Nil)
-          else if (topUpOnly) (Json.toJsObject(DistributionState(phase = Phase.Assign)), Nil)
-          else (Json.toJsObject(DistributionState(phase = firstFillPhase(round, reapply = false), frozen = round.previousIds)),
-            round.previousIds)
-        val params = jobParams(round, previous, if (topUpOnly) Mode.Distribute else Mode.Fill, completingCreation = false,
-          distributeAfter = true, topUpWaiting = topUpOnly || toppingUp, startLogged = createdBy.isDefined,
-          sourceVersion = sourceVersion, titles = ask.titles, listOnly = listOnly, extrasToContest = ask.extrasToContest)
-        val asked = (if (listOnly || topUpOnly) Json.obj() else Json.obj("files" -> true)) ++
-          (if (ask.titles.nonEmpty) Json.obj("listed" -> ask.titles.size) else Json.obj()) ++
-          (if (topUpOnly || toppingUp) Json.obj("waiting" -> true) else Json.obj())
-        Right((NewJob(kind = Kind, contestId = Some(round.contestId), subjectType = Some(SubjectType), subjectId = Some(roundId),
-          dedupeKey = Some(dedupeKey(roundId)), params = params, state = state, progress = Progress(unit = Some("images")),
-          createdBy = createdBy), freeze, asked))
-      }
-    } catch {
-      case refused: ExcludeRoundsRefused => Left(JobError(refused.refusal.key, refused.refusal.args))
-      // the jurors can't take the files (DistributeImages.checkJury)
-      case _: IllegalArgumentException => Left(JobError(NewFilesAsk.JuryKey, Seq(n)))
+    RoundDistributionHandler.newFilesRefusal(round, ask).toLeft(()).map { _ =>
+      val topUpOnly = ask.topUpOnly
+      val listOnly = ask.listOnly
+      // a Commons category source (R6b): read again as a new version of the same source, as the save would have
+      if (ask.newFiles) for (by <- createdBy; (_, m) <- DistributionSource.currentSource(roundId)
+           if m == RoundSourceSnapshot.CommonsCategory)
+        RoundSourceSnapshot.write(roundId, round.contestId, by, m, None)
+      val previous = if (round.previousIds.isEmpty) Nil else Round.findByIds(round.contestId, round.previousIds)
+      val toppingUp = ask.topUpWaiting && !topUpOnly && round.distribution > 0
+      val sourceVersion = if (listOnly || topUpOnly) None else DistributionSource.currentSource(roundId)
+      val (state, freeze) =
+        if (listOnly) (Json.toJsObject(DistributionState(phase = Phase.List)), Nil)
+        else if (topUpOnly) (Json.toJsObject(DistributionState(phase = Phase.Assign)), Nil)
+        else (Json.toJsObject(DistributionState(phase = firstFillPhase(round, reapply = false), frozen = round.previousIds)),
+          round.previousIds)
+      val params = jobParams(round, previous, if (topUpOnly) Mode.Distribute else Mode.Fill, completingCreation = false,
+        distributeAfter = true, topUpWaiting = topUpOnly || toppingUp, startLogged = createdBy.isDefined,
+        sourceVersion = sourceVersion, titles = ask.titles, listOnly = listOnly, extrasToContest = ask.extrasToContest)
+      val asked = (if (listOnly || topUpOnly) Json.obj() else Json.obj("files" -> true)) ++
+        (if (ask.titles.nonEmpty) Json.obj("listed" -> ask.titles.size) else Json.obj()) ++
+        (if (topUpOnly || toppingUp) Json.obj("waiting" -> true) else Json.obj())
+      (NewJob(kind = Kind, contestId = Some(round.contestId), subjectType = Some(SubjectType), subjectId = Some(roundId),
+        dedupeKey = Some(dedupeKey(roundId)), params = params, state = state, progress = Progress(unit = Some("images")),
+        createdBy = createdBy), freeze, asked)
     }
   }
 
@@ -2063,6 +2047,40 @@ object RoundDistributionHandler {
     * the contest's files (`RoundDistributionHandler.alsoToContest`); absent: round only, as before.
     */
   val ExtrasToContestParam = "extrasToContest"
+
+  /** Why the round form's distribution asked with its "Leave out conflicts of interest" tick can't be queued now
+    * ([[NewFilesAsk]]), if it can't: the checks `RoundService.distributeNewFiles` makes, plain reads under the caller's
+    * locks, nothing written. The one function the save's dry run (under the round's lock, before the conflicts job is
+    * queued with the ask) and the conflicts job's last step (`newFilesFollowUp`) both ask (refix V1). In this order: a
+    * change half applied; a failed fill waiting for its Retry ("Distribute new files" would resume it, which a follow-up
+    * can't); "Also give out the waiting files" alone on a round that has no such files; the previous rounds unreadable
+    * (missing, or of mixed rating); a round it leaves out, or one leaving it out, being distributed; its jurors unable
+    * to take the files ([[DistributeImages.checkJury]]); a previous round held by a job of its own.
+    */
+  def newFilesRefusal(round: Round, ask: NewFilesAsk)(implicit session: DBSession): Option[JobError] = {
+    val roundId = round.getId
+    val n = round.number.toString
+    try {
+      RoundJobGate.requireNotHalfApplied(round)
+      val latest = JobJdbc.latestBySubjects(Kind, SubjectType, Seq(roundId)).get(roundId)
+      if (latest.exists(j => j.isFailed && !distributeMode(j))) Some(JobError(NewFilesAsk.FailedKey, Seq(n)))
+      else if (ask.topUpOnly && (round.distributing || round.distribution <= 0)) Some(JobError(NewFilesAsk.TopUpKey, Seq(n)))
+      else {
+        try previousRounds(round)
+        catch { case _: IllegalArgumentException => throw ExcludeRoundsRefused(ExcludeRoundsRefusal(NewFilesAsk.PreviousKey, Seq(n)),
+          s"round $roundId: its previous rounds can't be read") }
+        requireNoExcluderBusy(round)
+        excludedRounds(round)
+        // the jurors can't take the files: this check only (a require of its own)
+        val jury =
+          try { DistributeImages.checkJury(round, User.distributionJurors(roundId)); None }
+          catch { case _: IllegalArgumentException => Some(JobError(NewFilesAsk.JuryKey, Seq(n))) }
+        jury.orElse { if (!ask.listOnly) requireNoPreviousRebalance(round); None }
+      }
+    } catch {
+      case refused: ExcludeRoundsRefused => Some(JobError(refused.refusal.key, refused.refusal.args))
+    }
+  }
 
   /** A distribution job's params (`RoundService.enqueueOrFail`'s, and a `round_conflicts` job's follow-up,
     * [[RoundDistributionHandler.newFilesFollowUp]]): the round, the mode, what to do after a fill, "Also give out the

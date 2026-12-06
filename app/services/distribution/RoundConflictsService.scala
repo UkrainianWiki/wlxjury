@@ -70,13 +70,21 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
     * and on one with no conflicts (review finding 4). The caller starts the job after its commit ([[started]]). `ask`: the
     * form's "Distribute new files", "Add files" or "Also give out the waiting files" asked with the tick, which the job
     * queues as its follow-up once done ([[NewFilesAsk]]): the job holds the round's key until then.
+    *
+    * The distribution asked is checked first, as a dry run under the round's lock, by the function the job's last step
+    * asks ([[RoundDistributionHandler.newFilesRefusal]]: the jury, a failed fill, the rounds it leaves out or that leave
+    * it out, a previous round held): refused, the job is queued without it, and the refusal comes back with the job
+    * (`notAsked`) for the form to say, as a refused "Distribute new files" is said (refix V1). A job refused itself
+    * returns no such refusal: the caller distributes after its commit as without the tick, and that distribution says its
+    * own refusal.
     */
   def leaveOutIn(user: User, round: Round, ask: Option[NewFilesAsk] = None)(implicit
-      session: DBSession): Either[JobError, Job] = {
+      session: DBSession): LeaveOut = {
+    val refused = ask.flatMap(a => Round.findById(round.getId).flatMap(now => RoundDistributionHandler.newFilesRefusal(now, a)))
     val queued = queueIn(user, round, RoundConflictsHandler.Action.Disqualify, Selection.All, None,
-      RoundConflictsHandler.Source.Form, ask)
+      RoundConflictsHandler.Source.Form, if (refused.isEmpty) ask else None)
     if (queued.fold(e => !FlagUnset(e.key), _ => true)) Round.writeExcludeCoi(round.getId, excludeCoi = true)
-    queued
+    LeaveOut(queued, refused.filter(_ => queued.isRight))
   }
 
   /** After the commit of the transaction that queued `job`: it is logged (ids and counts) and started. */
@@ -91,6 +99,11 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
 object RoundConflictsService {
 
   private val logger: Logger = RoundConflicts.logger
+
+  /** [[RoundConflictsService.leaveOutIn]]'s outcome: the job queued, or why not; with the job, the refusal of the
+    * distribution asked with the tick, queued without it then (refix V1).
+    */
+  final case class LeaveOut(queued: Either[JobError, Job], notAsked: Option[JobError] = None)
 
   /** Which files the admin asked for. */
   sealed trait Selection

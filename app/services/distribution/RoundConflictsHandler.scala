@@ -20,6 +20,9 @@ import scala.collection.concurrent.TrieMap
   * @param skipped     files left as they were: no longer a conflict of interest, or no longer in the round
   * @param votesAside  vote rows (cast votes and open tasks) a disqualify moved aside
   * @param started     the first "pause" wrote the round's change log entry (once: a Retry writes none)
+  * @param followUpRefused the round form's distribution asked with the job ([[NewFilesAsk]]) was refused at its end
+  *                    ([[RoundDistributionHandler.newFilesRefusal]]): the refusal's key and arguments, which the Disqualified
+  *                    tab shows until a distribution of the round is queued (refix V1)
   */
 final case class ConflictsState(
     phase: String = RoundConflictsHandler.Phase.Pause,
@@ -30,11 +33,21 @@ final case class ConflictsState(
     already: Long = 0L,
     skipped: Long = 0L,
     votesAside: Long = 0L,
-    started: Boolean = false
+    started: Boolean = false,
+    followUpRefused: Option[RefusedFollowUp] = None
 ) {
 
   /** The job's files handled so far: the progress. */
   def handled: Long = done + already + skipped
+}
+
+/** A refusal of a conflicts job's follow-up distribution ([[ConflictsState.followUpRefused]]): a message key and its
+  * arguments.
+  */
+final case class RefusedFollowUp(key: String, args: Seq[String] = Nil)
+
+object RefusedFollowUp {
+  implicit val format: OFormat[RefusedFollowUp] = Json.using[Json.WithDefaultValues].format[RefusedFollowUp]
 }
 
 object ConflictsState {
@@ -51,7 +64,14 @@ object ConflictsState {
   * @param topUpWaiting    "Also give out the waiting files"
   * @param extrasToContest "Also add these files to the contest's files", for the pasted list
   */
-final case class NewFilesAsk(newFiles: Boolean, titles: Seq[String], topUpWaiting: Boolean, extrasToContest: Boolean)
+final case class NewFilesAsk(newFiles: Boolean, titles: Seq[String], topUpWaiting: Boolean, extrasToContest: Boolean) {
+
+  /** "Also give out the waiting files" alone: a distribute, no fill. */
+  def topUpOnly: Boolean = topUpWaiting && !newFiles && titles.isEmpty
+
+  /** The pasted list alone: its files looked up, no new matching files. */
+  def listOnly: Boolean = titles.nonEmpty && !newFiles
+}
 
 object NewFilesAsk {
   implicit val format: OFormat[NewFilesAsk] = Json.using[Json.WithDefaultValues].format[NewFilesAsk]
@@ -61,6 +81,14 @@ object NewFilesAsk {
 
   /** The round's jurors can't take the files (no juror, more jurors per file than jurors): not queued. */
   val JuryKey: String = "job.error.coi.then.jury"
+
+  /** "Also give out the waiting files" alone on a round with no such files (not a distributed round of N > 0 jurors
+    * per file): not queued.
+    */
+  val TopUpKey: String = "job.error.coi.then.topup"
+
+  /** The round's previous rounds can't be read (missing, or of mixed rating): not queued. */
+  val PreviousKey: String = "job.error.coi.then.previous"
 }
 
 /** Disqualifies a round's conflicts of interest, or requalifies its disqualified files, as a [[Job]] of kind
@@ -325,13 +353,16 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
         ctx.afterCommit(RoundImageCounts.invalidate(roundId))
         val followUp = thenOf(job).map(ask => distribution.newFilesFollowUp(Round.findById(roundId).getOrElse(round),
           job.createdBy, ask))
+        // refused: why, with its arguments (the round it names), in the end entry and in the state the tab reads
+        val refused = followUp.flatMap(_.left.toOption).map(e => RefusedFollowUp(e.key, e.args))
         val newFiles = followUp.fold(Json.obj()) {
-          case Right(_)    => Json.obj("newFiles" -> "queued")
-          case Left(error) => Json.obj("newFiles" -> "not_distributed", "newFilesReason" -> error.key)
+          case Right(_) => Json.obj("newFiles" -> "queued")
+          case Left(error) =>
+            Json.obj("newFiles" -> "not_distributed", "newFilesReason" -> error.key, "newFilesArgs" -> error.args)
         }
         RoundChanges.event(round, Some(byOf(job)), endPath(actionOf(job)), RoundChanges.job(job.id) ++
           RoundChanges.ended(RoundChanges.Outcome.Finished, counts(st) ++ newFiles))
-        val ended = st.copy(phase = Phase.Done, frozen = Nil)
+        val ended = st.copy(phase = Phase.Done, frozen = Nil, followUpRefused = refused)
         ctx.afterCommit(coiLog.info(line("coi_job_done", job, ended) +
           followUp.fold("")(f => s" newFiles=${f.fold(e => s"not_distributed reason=${e.key}", _ => "queued")}")))
         followUp.collect { case Right(f) => f } match {
@@ -509,6 +540,9 @@ object RoundConflictsHandler {
   val CancelledDisqualifyThenKey: String = "round.conflicts.cancelled.disqualify.then"
   /** Cancelled before it started, with the round form's distribution: not distributed. */
   val CancelledThenKey: String = "round.conflicts.cancelled.then"
+  /** The distribution asked with a Done job was refused at its end ([[followUpRefused]]): why, and what to do. */
+  val ThenRefusedKey: String = "coi.then.refused"
+
   /** The tab, beside a failed job asked with the round form's distribution: not distributed until a Retry finishes it. */
   val ThenWaitingKey: String = "round.conflicts.then.waiting"
 
@@ -517,6 +551,10 @@ object RoundConflictsHandler {
   val TitleRequalifyKey: String = "round.conflicts.job.requalify"
 
   /** `action`'s title key ([[TitleDisqualifyKey]], [[TitleRequalifyKey]]). */
+  /** The follow-up distribution refused at the end of a Done job ([[ConflictsState.followUpRefused]]), if it was. */
+  def followUpRefused(job: Job): Option[RefusedFollowUp] =
+    if (job.isDone) job.state.validate[ConflictsState].asOpt.flatMap(_.followUpRefused) else None
+
   def titleKey(job: Job): String = if (actionOf(job) == Action.Requalify) TitleRequalifyKey else TitleDisqualifyKey
 
   /** Keys of the refusals that are not `job.error.*` (shown as stored, [[JobError.RefusalKeys]]): a change half applied. */
@@ -524,8 +562,9 @@ object RoundConflictsHandler {
 
   /** Every key the job is shown with (the messages files' completeness check). */
   val Keys: Seq[String] = Seq(MissingKey, SetupKey, BusyKey, FrozenKey, OpenKey, ReasonKey, ActionKey, VerifyKey, VerifyVotesKey, StateKey,
-    CancelledDisqualifyKey, CancelledRequalifyKey, CancelledDisqualifyThenKey, CancelledThenKey, ThenWaitingKey,
-    TitleDisqualifyKey, TitleRequalifyKey, NewFilesAsk.FailedKey, NewFilesAsk.JuryKey)
+    CancelledDisqualifyKey, CancelledRequalifyKey, CancelledDisqualifyThenKey, CancelledThenKey, ThenWaitingKey, ThenRefusedKey,
+    TitleDisqualifyKey, TitleRequalifyKey, NewFilesAsk.FailedKey, NewFilesAsk.JuryKey,
+    NewFilesAsk.TopUpKey, NewFilesAsk.PreviousKey)
 
   /** The job of `action` on `round`'s files `pageIds` (the round's dedupe key; its files compactly, [[Removals]]), asked
     * by account `by` from `source`, with a requalify's `reason`. Its caller checks the refusals and fixes the files

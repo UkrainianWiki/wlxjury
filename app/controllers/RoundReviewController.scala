@@ -134,8 +134,11 @@ class RoundReviewController @Inject() (
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
                 // the round's latest conflicts job while it is queued, running or failed (as the header read it, with the
                 // other pausing kinds' latest: no statement of its own, final review Y3), its status with Cancel and Retry
-                // for those JobController lets manage it (its own rule, final review Y6)
-                val conflictsJob = reading.flatMap(_.latestConflicts).filter(j => j.isActive || j.isFailed)
+                // for those JobController lets manage it (its own rule, final review Y6); or Done with its follow-up
+                // distribution refused at its end, while the round has no distribution job newer than it (refix V1): the
+                // files asked for were not distributed, said with why
+                val conflictsJob = reading.flatMap(r => r.latestConflicts.filter(j => j.isActive || j.isFailed ||
+                  (services.distribution.RoundConflictsHandler.followUpRefused(j).isDefined && r.latestDistribution.forall(_.id < j.id))))
                 DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter, conflictsJob,
                   conflictsJob.exists(j => JobController.mayManage(sessionUser, j, roundsService.jobHandler(j.kind))))
               }

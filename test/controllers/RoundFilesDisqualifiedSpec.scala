@@ -1334,6 +1334,32 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
 
+    "show a done job whose distribution asked with it was refused at its end: why, naming the round it names, until a newer distribution job [refix V1]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val ask = services.distribution.NewFilesAsk(newFiles = true, titles = Nil, topUpWaiting = false, extrasToContest = false)
+        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false, ask = Some(ask))
+        // done, its follow-up refused at its end: a round leaving out this round's files was being filled by then
+        val state = """{"phase": "done", "started": true, "followUpRefused": {"key": "error.exclude.rounds.excluder.busy",
+          "args": ["Excluding round"]}}"""
+        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', state = $state WHERE id = $id".update())
+        val done = doc(app, "admin@example.com", tab(r))
+        val org = doc(app, "organizer@example.com", tab(r))
+        // a distribution of the round queued since: the files asked for are being distributed, the line gone
+        DB.autoCommit(implicit s => services.jobs.JobJdbc.insert(services.jobs.NewJob(
+          services.distribution.RoundDistributionHandler.Kind, Some(round.contestId),
+          Some(services.distribution.RoundDistributionHandler.SubjectType), Some(r)), owner = None))
+        val later = doc(app, "admin@example.com", tab(r))
+        (done.select("#coi-job-then-refused").text === "The files asked for with it on the round form were not distributed: " +
+          "A round that leaves out this round's files, Excluding round, is still being filled. Distribute again when it " +
+          "has finished. Distribute them from the round form.") and
+          (done.select("#coi-job .job-status").attr("data-status") === "done") and
+          (org.select("#coi-job-then-refused").size === 1) and
+          (later.select("#coi-job").size === 0) and (later.select("#coi-job-then-refused").size === 0)
+      }
+    }
+
     "show a failed conflicts job also behind a newer job of another kind, its Retry kept [final review Y3]" in {
       testDbApp { app =>
         val (round, _) = setUp()

@@ -50,6 +50,11 @@
         @if(job.isFailed && services.distribution.RoundConflictsHandler.thenOf(job).isDefined) {
             <p class="mb-0 mt-1" id="coi-job-then">@Messages(services.distribution.RoundConflictsHandler.ThenWaitingKey)</p>
         }
+        @* Done, the distribution asked with it refused at its end (refix V1): why, and what to do *@
+        @for(refused <- services.distribution.RoundConflictsHandler.followUpRefused(job)) {
+            <p class="mb-0 mt-1" id="coi-job-then-refused">@Messages(services.distribution.RoundConflictsHandler.ThenRefusedKey,
+                Messages(refused.key, refused.args: _*).stripSuffix("."))</p>
+        }
         </div>
     }
 

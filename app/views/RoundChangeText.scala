@@ -196,7 +196,9 @@ object RoundChangeText {
         // a conflicts job's distribution asked on the round form with it: queued as its follow-up, or not distributed (why)
         (e \ "newFiles").asOpt[String].map { v =>
           val said = known("round.change.coi.newfiles." + v, v)
-          val why = (e \ "newFilesReason").asOpt[String].filter(messages.isDefinedAt).map(k => messages(k, RoundChangeText.number(c)))
+          // its arguments as stored (the round a refusal names: refix V1); an entry from before them, the round's number
+          val args = (e \ "newFilesArgs").asOpt[Seq[String]].getOrElse(Seq(RoundChangeText.number(c)))
+          val why = (e \ "newFilesReason").asOpt[String].filter(messages.isDefinedAt).map(k => messages(k, args: _*))
           plain("coiNewFiles", why.fold(said)(w => s"$said: $w"))
         } ++
         (e \ "reference").asOpt[String].map(r => plain("reference", r))

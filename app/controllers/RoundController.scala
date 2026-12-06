@@ -441,7 +441,7 @@ class RoundController @Inject() (
     */
   private def leaveOutConflictsIn(stored: Round, exclude: Boolean, user: User, ask: Option[NewFilesAsk])(implicit
       session: scalikejdbc.DBSession
-  ): Option[Either[JobError, Job]] = {
+  ): Option[RoundConflictsService.LeaveOut] = {
     val roundId = stored.getId
     val excluding = Round.findById(roundId).exists(_.excludeCoi)
     if (!exclude) {
@@ -455,13 +455,13 @@ class RoundController @Inject() (
   }
 
   /** After the commit of [[leaveOutConflictsIn]]: the job started, and the flash messages to show. */
-  private def leaveOutConflictsDone(stored: Round, outcome: Option[Either[JobError, Job]])(implicit
+  private def leaveOutConflictsDone(stored: Round, outcome: Option[RoundConflictsService.LeaveOut])(implicit
       messages: Messages
   ): Seq[(String, String)] = {
     val roundId = stored.getId
     // the round's conflicts, read only where a message counts them (the files weren't disqualified)
     def inRound = CoiMembers.roundFiles(roundId, CoiMembers.forContest(stored.contestId))
-    outcome match {
+    outcome.map(_.queued) match {
       case None => Nil
       case Some(Right(job)) =>
         conflicts.started(job)
@@ -987,10 +987,23 @@ class RoundController @Inject() (
                   case RoundController.CriteriaRefused(key, args) => Left(key -> args)
                   case refused: RoundDistributionHandler.ExcludeRoundsRefused => Left(refused.refusal.key -> refused.refusal.args)
                 }
-              saved.fold({ case (key, args) => reRender(round, key, args: _*) },
-                outcome => distributeAfterEdit(stored, leaveOutConflictsDone(stored, outcome)(request.messages),
-                  textsDropped || textsKept, ratingDropped,
-                  queuedWithJob = outcome.exists(_.exists(j => RoundConflictsHandler.thenOf(j).isDefined))))
+              saved.fold({ case (key, args) => reRender(round, key, args: _*) }, { outcome =>
+                val coi = leaveOutConflictsDone(stored, outcome)(request.messages)
+                outcome.flatMap(_.notAsked) match {
+                  // the distribution asked with the tick refused by its dry run (refix V1): the job queued without it,
+                  // the form again with its list, headed "Round N is saved. Its new files weren't distributed:", the
+                  // refusal in the page's language, then the job started (a wait for another round's job shows its box)
+                  case Some(e) =>
+                    val m = messagesApi.preferred(request)
+                    logger.warn(s"Round $roundId: the distribution asked with the conflicts job refused: ${e.key}")
+                    notDistributed(Round.findById(roundId).getOrElse(round), Some(e.key).filter(RoundFormWait.Keys),
+                      "round.distribute.failed", ((m(e.key, e.args: _*).stripSuffix(".") + ".") +:
+                        coi.collect { case ("success", t) => t }).mkString(" "))
+                  case None =>
+                    distributeAfterEdit(stored, coi, textsDropped || textsKept, ratingDropped,
+                      queuedWithJob = outcome.exists(_.queued.exists(j => RoundConflictsHandler.thenOf(j).isDefined)))
+                }
+              })
             }
 
             // the edit saved: "Distribute new files", "Add files" and "Also give out the waiting

@@ -156,10 +156,16 @@ refreshed), without Cancel and Retry. An admin who may not manage the job sees t
 whose admin right comes from a contest series' role without its account rules, for example.
 
 If you save the round form with **Leave out conflicts of interest** ticked together with **Distribute new
-files**, a list of files to add, or **Also give out the waiting files**, the new files are distributed when
-the job has finished: the tool says both when you save. If the job fails or you cancel it, the new files are
-not distributed: the tab says so beside a failed job, the cancel's message says so, and so does the job's end
-in the round's change log. A **Retry** that finishes the job distributes them; after a Cancel, ask for them
+files**, a list of files to add, or **Also give out the waiting files**, that distribution is checked when you
+save: if it can't be done now (the round's jurors can't take the files, a failed distribution of the round
+waits for its **Retry**, a round it leaves out or one leaving it out is being distributed, or a previous round
+is held by a job), the form comes back with your list, saying the round is saved and why its new files weren't
+distributed; the job is started without the distribution. Otherwise the distribution starts when the job has
+finished: the tool says both when you save. If it is refused by then (another round became busy meanwhile),
+the tab shows the finished job with why, until a distribution of the round is started; so does the job's end in
+the round's change log: distribute them from the round form. If the job fails or you cancel it, the new files
+are not distributed: the tab says so beside a failed job, the cancel's message says so, and so does the job's
+end in the round's change log. A **Retry** that finishes the job distributes them; after a Cancel, ask for them
 again on the round form.
 
 The round's change log on its statistics page records each job's start and end, with how many
