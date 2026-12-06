@@ -27,9 +27,9 @@ object RoundChanges {
     val Edit = "edit"
     /** The round form's "Re-apply filters" on a round held in review. */
     val Reapply = "reapply"
-    /** The rounds list's (or the round's Disqualified tab of Matching files's) start. */
+    /** The rounds list's (or a round page header's) start. */
     val Start = "start"
-    /** The rounds list's (or the round's Disqualified tab of Matching files's) stop. */
+    /** The rounds list's (or a round page header's) stop. */
     val Stop = "stop"
     /** The rounds list's start of a round held by a job of its own (F11): saved for the job's end. */
     val StartDuringJob = "start_during_job"

@@ -49,7 +49,8 @@ class RoundReviewController @Inject() (
     blocking: BlockingExecutionContext,
     roundsService: RoundService,
     criteriaSwitch: services.CriteriaSwitch,
-    rebalance: RoundRebalanceService
+    rebalance: RoundRebalanceService,
+    galleryService: services.GalleryService
 ) extends Secured(cc)
     with play.api.i18n.I18nSupport {
 
@@ -251,7 +252,10 @@ class RoundReviewController @Inject() (
               else Round.findByIds(round.contestId, otherRounds).map(r => r.getId -> r.description).toMap
             Secured.switchingContest(sessionUser, user)(
               Ok(views.html.large.contestFile(user, view, files, index, following, Pager.pageOf(offset + index), monument,
-                Some(ReviewComments(comments, commentRounds, ImageDiscussionController.mayCommentInReview(user, round))))))
+                // the form where the comment's POST takes it now (ImageDiscussionController.takesComment): a round in
+                // review for its staff; a round given out while open, for a file in it (not a disqualified or a deleted one)
+                Some(ReviewComments(comments, commentRounds,
+                  ImageDiscussionController.takesComment(galleryService)(user, round, pageId))))))
           }
         })
       }

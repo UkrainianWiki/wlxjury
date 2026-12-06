@@ -150,8 +150,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           // no jury link for an organizer: Jurors and voting is for those who administer the round (as the statistics
           // give them no Change… beside the jurors per file)
           (organizer.select("#round-info-quorum-link, #round-info-jurors-edit, a[href*='/jurors']").size === 0) and
-          // the hub's links are the header's tabs now (design D, step 3, part 2), the Disqualified files page's conflicts
-          // of interest for both; the round's name the one h1, the page's name its h2
+          // the hub's links are the header's tabs now (design D, step 3, part 2), Matching files' Disqualified tab's
+          // conflicts of interest for both; the round's name the one h1, the page's name its h2
           forall(Seq(admin, organizer)) { d =>
             (d.select("#round-info-links, #round-info-stat, #round-info-review, #round-info-form, #round-info-jurors-stat").size === 0) and
               (href(d, "#round-header-tab-stat") must beSome(s"/roundstat/${f.running.getId}")) and

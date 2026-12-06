@@ -380,9 +380,10 @@ object RoundImageJdbc {
       Option.when(changed > 0)(roundId)
     }
 
-  /** The statuses of the round's files `pageIds` that have a row: read plainly, under the
-    * round's lock the caller holds (every writer of a round's rows but a juror's vote holds it,
-    * and a vote doesn't change a status).
+  /** The statuses of the round's files `pageIds` that have a row, read plainly. A disqualify reads them under the
+    * round's lock it holds (every writer of a round's rows but a juror's vote holds it, and a vote doesn't change a
+    * status); `RoundConflicts.review`, for the Disqualified tab's links, reads them without the lock, on a read-only
+    * page: a status that changes meanwhile shows on the next load.
     */
   def statuses(roundId: Long, pageIds: Seq[Long])(implicit session: DBSession): Map[Long, String] =
     pageIds.distinct.sorted.grouped(Chunk).flatMap { chunk =>

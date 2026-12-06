@@ -9,7 +9,7 @@ import scalikejdbc._
   * 10.6's), checked first, so a writer that forgets would move it here too. Each writer here runs on a round whose
   * `created_at` is set to a fixed past time first, and each changes the column it writes (MariaDB fires ON UPDATE
   * only for a row that changes): a freeze and its release, a nested freeze, "Leave out conflicts of interest"
-  * (Round.setExcludeCoi, and the conflicts page's disqualify on a stopped and an open round), the criteria's flag set
+  * (Round.setExcludeCoi, and the Disqualified tab's disqualify on a stopped and an open round), the criteria's flag set
   * and cleared. Truncation (autocommit reads).
   */
 class RoundCreatedAtSpec extends Specification with TestDb with BeforeAll with BeforeEach {
@@ -78,7 +78,7 @@ class RoundCreatedAtSpec extends Specification with TestDb with BeforeAll with B
       (createdAt(id) === Past) and (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 
-    "stay as it was through the conflicts page's disqualify with the flag, on a stopped round" in {
+    "stay as it was through the Disqualified tab's disqualify with the flag, on a stopped round" in {
       val id = pastRound()
       Round.setActive(id, active = false)
       reset(id)

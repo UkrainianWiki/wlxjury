@@ -68,7 +68,8 @@ test.describe('the guides\' screenshots', () => {
     for (const a of document.querySelectorAll('a')) {
       if (/^File:/.test(a.textContent.trim())) a.textContent = example(a.textContent);
     }
-    // a file name as plain text in a table cell (the Disqualified files page's files, a file list's lines)
+    // a file name as plain text in a table cell (on the Disqualified tab, a history row's file no longer in the round;
+    // a file list's lines)
     for (const td of document.querySelectorAll('td')) {
       if (td.children.length === 0 && /^File:/.test(td.textContent.trim())) td.textContent = example(td.textContent);
     }

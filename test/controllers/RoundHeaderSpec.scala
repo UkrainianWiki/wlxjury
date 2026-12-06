@@ -265,7 +265,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         // Round info: an admin's File rules is the form (from=info), a link, marked; an organizer's is Round info itself
         val infoAdmin     = at(open, c.admin, MenuTab.Rules, Some(RoundOrigin.Info))
         val infoOrganizer = at(open, c.organizer, MenuTab.Rules, Some(RoundOrigin.Info))
-        // a page no origin names, of Matching files (Disqualified files, a list's lines)
+        // a page no origin names, of Matching files (a list's lines)
         val unnamed       = at(open, c.admin, MenuTab.Files, None)
         val unnamedReady  = at(ready, c.admin, MenuTab.Files, None)
         val unnamedRoot   = at(open, c.root, MenuTab.Files, None)
@@ -305,7 +305,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       }
     }
 
-    "lead File rules from a page no origin names to the round form with a way back: the review page from Disqualified files and a list's lines, the source edit's and a preview's own origin, none without one, never the form itself [fix round 1, item 4]" in {
+    "lead File rules from a page no origin names to the round form with a way back: the review page from a list's lines, the source edit's and a preview's own origin, none without one, never the form itself [fix round 1, item 4]" in {
       testDbApp { app =>
         val c    = phaseContest()
         val open = stored(roundIn(c, Phase.Open))

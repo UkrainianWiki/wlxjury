@@ -70,7 +70,7 @@ and the page you are on, **Statistics** here. **Contest files** opens the contes
 page of the contest, once it has a round, **Statistics** opens the statistics of the round you're
 looking at, or of the latest open round.
 
-On a page whose bar has no filters, order or pages, such as a round's info page,
+On a page whose bar has no filters, order or pages,
 these pages are links in the top bar instead (in a window at least 1280 pixels wide), with the
 current page highlighted. The statistics, the galleries and the contest files have filters, so
 their pages are in the pages menu.
@@ -176,9 +176,9 @@ Under the table:
   of the round's **Matching files** (see [The Disqualified tab of Matching
   files](conflicts.md#o-conflicts-page)), with the number of the round's disqualified files and of
   its files that are conflicts of interest now, for example "2 disqualified · 3 conflicts". With
-  neither it says **Matching files: no disqualified files and no conflicts of interest**, and while
-  the round has a history of disqualified and requalified files, that followed by "· history N"
-  (500+ when it has more than the 500 latest events the tab lists);
+  neither, it says **Matching files: no disqualified files and no conflicts of interest**. While the
+  round has a history of disqualified and requalified files, "· history N" follows it. N is 500+
+  when the round has more than the 500 latest events the tab lists;
 - the link **Authors of this round**, see [The authors list](monuments-authors.md#o-authors-list),
   with the number of authors the list shows and of the files without a stored author, for example
   "148 · 12 files without an author". "None stored" can mean that the files were imported without

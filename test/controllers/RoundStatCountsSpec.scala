@@ -199,7 +199,7 @@ class RoundStatCountsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "equal the conflicts page's open conflicts, disqualified files and history" in {
+    "equal the Disqualified tab's open conflicts, disqualified files and history" in {
       testDbApp { app =>
         val f = fixture()
         val r = okCounts(app, f.round, f.organizer)
@@ -257,7 +257,7 @@ class RoundStatCountsSpec extends PlaySpecification with PlayTestDb {
       }
     }
 
-    "count the history only as far as the conflicts page lists it, and one more" in {
+    "count the history only as far as the Disqualified tab lists it, and one more" in {
       testDbApp { app =>
         val f = fixture()
         def events(n: Int): Unit = DB.autoCommit { implicit s =>

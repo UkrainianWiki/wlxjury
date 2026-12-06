@@ -158,9 +158,10 @@ case class User(
   def canViewAuthors(refContestId: Long): Boolean =
     hasContestRole(User.ADMIN_ROLES ++ User.ORG_COM_ROLES, Some(refContestId))
 
-  /** Whether the user may open a round's conflicts of interest page
-    * (Matching files' Disqualified tab, [[controllers.RoundReviewController.files]]): the contest's admins and organizers (only
-    * its admins disqualify or requalify). The round's statistics page links it for them.
+  /** Whether the user may see a round's conflicts of interest: the contest's admins and organizers (only its admins
+    * disqualify or requalify). The check of the links to Matching files' Disqualified tab (the statistics', Round info's)
+    * and of the retired page's redirect (`RetiredRoundPages.conflicts`); the tab itself is gated by Matching files' own
+    * check, [[controllers.RoundReviewController.mayOpen]], which `RoundFilesDisqualifiedSpec` holds equal to this one.
     */
   def canViewRoundConflicts(refContestId: Long): Boolean =
     hasContestRole(User.RoundConflictsRoles, Some(refContestId))

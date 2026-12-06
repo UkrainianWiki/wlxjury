@@ -365,7 +365,7 @@ class RoundSetupStepsSpec extends PlaySpecification with PlayTestDb {
 
   "a round's state" should {
 
-    "be the same on the Rounds page (shorter there), Edit round, statistics and the conflicts page, with the same action" in {
+    "be the same on the Rounds page (shorter there), Edit round, statistics and Matching files' Disqualified tab, with the same action" in {
       testDbApp { implicit app =>
         val contest = setUp()
         val failedReapply = inReview(contest, "Failed re-apply")

@@ -220,6 +220,15 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         }
         val problems = seen.flatMap(_._5)
         def offered(v: Viewer) = seen.collect { case (phase, _, _, Some(`v`), _) if phase == Phase.Stopped => phase }
+        // the phases whose fixture round had rows in both tables (a conflict and a disqualified file): every phase but those
+        // whose round has no file (no files matched; a creation that failed, was cancelled or did not finish), where
+        // neither table has a row to act on
+        val withRows = rounds.collect { case (phase, round) if {
+            val d = Jsoup.parse(contentAsString(getAs(app, a.admin, tab(round.getId))))
+            d.select("#coi-matches tbody tr").size > 0 && d.select("#coi-disqualified tbody tr").size > 0
+          } => phase }.toSet
+        (withRows === (Phase.all.toSet -- Set[Phase](Phase.NoFiles, Phase.CreationFailed, Phase.CreationCancelled,
+          Phase.CreationIncomplete))) and
         (seen.filter(_._3 != OK).map(s => s"${s._1.id}, ${s._2}: ${s._3}") must beEmpty) and (problems must beEmpty) and
           // not by seeing nothing: the forms in a stopped round, a reason in an open one, for its admin
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.Stopped).getId))))
@@ -373,6 +382,47 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
     }
   }
 
+  "the comment form on the files' large view [final review F8]" should {
+
+    "be shown exactly where its POST takes the comment: a round given out, a file in it, while open; not for a disqualified or a deleted file, nor a stopped round; a round in review as before" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val open = roundIn(c, Phase.Open)
+        val o = open.getId
+        val (inFile, dqFile, deletedFile) = (c.id * 1000 + 1, c.id * 1000 + 3, c.id * 1000 + 4)
+        DB.autoCommit { implicit s =>
+          sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $o AND page_id = $dqFile".update()
+          sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $o AND page_id = $deletedFile".update()
+        }
+        def view(who: Who, path: String) = Jsoup.parse(contentAsString(getAs(app, who, path)))
+        def form(d: Document) = Option(d.selectFirst("form#addComment")).map(_.attr("action"))
+        def send(action: String) = route(app, FakeRequest(POST, action).withSession(Secured.UserName -> c.admin.email,
+          Secured.CurrentContestId -> c.id.toString).withFormUrlEncodedBody("id" -> "0", "text" -> "a note").withCSRFToken).get
+        val inAction = form(view(a.admin, s"${files(o)}/file/$inFile?tab=in"))
+        val organizerForm = form(view(a.organizer, s"${files(o)}/file/$inFile?tab=in"))
+        val dqView = view(a.admin, s"${files(o)}/file/$dqFile?tab=dq&back=dq")
+        val deletedView = view(a.admin, s"${files(o)}/file/$deletedFile?tab=deleted")
+        // a crafted POST for those files, from the in-file's form: refused as today
+        val crafted = inAction.toSeq.flatMap(act => Seq(dqFile, deletedFile).map(p => status(send(act.replace(s"/pageid/$inFile", s"/pageid/$p")))))
+        val accepted = inAction.map(act => status(send(act)))
+        // stopped: no form, nor a POST taken
+        Round.setActive(o, active = false)
+        val stoppedView = view(a.admin, s"${files(o)}/file/$inFile?tab=in")
+        val stoppedPost = inAction.map(act => status(send(act)))
+        // a round in review: as before, its staff's form
+        val ready = roundIn(c, Phase.Ready)
+        val readyForm = form(view(a.admin, s"${files(ready.getId)}/file/${c.id * 1000 + 1}?tab=in"))
+        (inAction must beSome) and (organizerForm must beSome) and (accepted must beSome(SEE_OTHER)) and
+          (form(dqView) must beNone) and (form(deletedView) must beNone) and (crafted === Seq(FORBIDDEN, FORBIDDEN)) and
+          (form(stoppedView) must beNone) and (stoppedPost must beSome(FORBIDDEN)) and
+          (readyForm must beSome) and
+          // the comments stay shown where there is no form (the accepted one above, on the stopped round's view)
+          (stoppedView.select("section.large-comments").text must contain("a note"))
+      }
+    }
+  }
+
   "the retired page's address, …/conflicts" should {
 
     "answer a redirect to the tab with the Rounds page's filter, dropping from and anything else, after the old page's own check [Review Focus 1]" in {
@@ -416,25 +466,46 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         // file 1 no longer a conflict (its author changed since the page was shown): ticked, not disqualified
         DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Someone else' WHERE page_id = 1".update())
         val stale = post(app, Some("admin@example.com"), disqualify(r), ("pageId[]" -> "1") +: filter: _*)
+        // a double submit (or a second admin): file 2 disqualified, then the same form sent again
+        val first  = post(app, Some("admin@example.com"), disqualify(r), ("pageId[]" -> "2") +: filter: _*)
+        val firstCode = status(first)
+        val again2 = post(app, Some("admin@example.com"), disqualify(r), ("pageId[]" -> "2") +: filter: _*)
         // file 3 ticked to requalify, but not disqualified (another admin requalified it meanwhile)
         val staleRequalify = post(app, Some("admin@example.com"), requalify(r), (("pageId[]" -> "3") +: filter) :+ mistaken: _*)
         val tooMany = post(app, Some("admin@example.com"), requalify(r),
           ((1 to RoundConflictsController.MaxFiles + 1).map(p => "pageId[]" -> p.toString) ++ filter :+ mistaken): _*)
+        val staleText = "Round 1: none of the ticked files is left to disqualify: each is already disqualified or no longer a " +
+          "conflict of interest. Nothing changed."
         (shown.select("form#coi-disqualify").size === 1) and
           (redirectLocation(started) must beSome(landing)) and (startedFlash must beSome(contain("stop it first"))) and
           (again.select("#flash-error").text must contain("stop it first")) and
           // announced (review C3): an error as an alert
           (again.select("#flash-error").attr("role") === "alert") and
           (again.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-dq")) and
-          (redirectLocation(stale) must beSome(landing)) and (disqualified(round) must beEmpty) and
-          // not "0 files disqualified": nothing changed, and why
-          (flash(stale).get("error") must beSome("Round 1: none of the ticked files is a conflict of interest now. Nothing changed.")) and
+          (redirectLocation(stale) must beSome(landing)) and
+          // not "0 files disqualified": nothing changed, and why, whichever of the two it is
+          (flash(stale).get("error") must beSome(staleText)) and
+          (firstCode === SEE_OTHER) and (redirectLocation(again2) must beSome(landing)) and
+          (flash(again2).get("error") must beSome(staleText)) and (flash(again2).get("success") must beNone) and
+          (disqualified(round) === Seq(2L)) and
           (flash(stale).get("success") must beNone) and
           (redirectLocation(staleRequalify) must beSome(landing)) and
           (flash(staleRequalify).get("error") must beSome("Round 1: none of the ticked files is disqualified now. Nothing changed.")) and
           (flash(staleRequalify).get("success") must beNone) and
           (redirectLocation(tooMany) must beSome(landing)) and (flash(tooMany).get("error") must beSome(contain("More than 2000"))) and
-          (voted(round) === Set(1L, 2L, 3L))
+          (voted(round) === Set(1L, 3L))
+      }
+    }
+
+    "name each table's region by its heading's own words: the conflicts, the disqualified files, the history [final review F9]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        status(post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1")) === SEE_OTHER
+        val d = doc(app, "admin@example.com", tab(r))
+        d.select("#round-files-dq [role=region]").asScala.map(e =>
+          Option(d.getElementById(e.attr("aria-labelledby"))).map(_.text).getOrElse("")).toSeq ===
+          Seq("Conflicts of interest in the round", "Disqualified files", "History")
       }
     }
 

@@ -162,7 +162,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
   /** What a page of a tab answered each account in each phase before the menu (design D, step 3, part 2), read by a
     * probe on the pages as they were, written as the pages' own checks say it:
     *  - signed out: the sign-in page everywhere;
-    *  - Round info and Disqualified files: those who administer the round and its organizers, series grants with their
+    *  - Round info and Matching files' Disqualified tab (Disqualified files before): those who administer the round and its organizers, series grants with their
     *    derived roles, 200; a juror, another contest's admin, an inactive membership 403;
     *  - a list's lines: as the review page; a juror and another contest's admin 404 (as for no list), an inactive
     *    membership 403 (the action's role gate);

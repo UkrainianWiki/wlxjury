@@ -564,7 +564,7 @@ class RoundActionsPagesSpec extends PlaySpecification with PlayTestDb with Round
         Option.when(twice.nonEmpty)(s"ids twice: ${twice.mkString(", ")}"),
         Option.when(tabs != header.tabs.map(t => s"round-header-tab-${t.tab.id}"))(s"tabs $tabs"),
         // the page's tab marked: as text on the tab's own page; on a page of the tab that is not its own (Round info for
-        // those who administer the round, Disqualified files, ...), a link to the tab's page, marked aria-current="true"
+        // those who administer the round, a list's lines, ...), a link to the tab's page, marked aria-current="true"
         Option.when(current.map(_.id) != Seq(s"round-header-tab-${here.id}") ||
             (if (header.tabs.exists(t => t.current && t.own)) current.exists(_.tagName == "a")
              else !current.forall(e => e.tagName == "a" && e.hasAttr("href") && e.attr("aria-current") == "true")))(

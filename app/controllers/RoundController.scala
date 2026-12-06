@@ -465,8 +465,10 @@ class RoundController @Inject() (
         if (files.isEmpty) Nil else Seq("success" -> messages("coi.disqualified", files.size, stored.number))
       // refused before the flag was set: said whether or not the round has conflicts
       case Some(RoundConflicts.Outcome.Distributing) => Seq("error" -> messages("coi.remove.distributing", stored.number))
-      // the flag is set, and a later save changes nothing: the round's Disqualified tab of Matching files, linked
-      // on the rounds list (`coiRound`), disqualifies them once the round is stopped
+      // the flag is set, and a later save changes nothing: the Disqualified tab of the round's Matching files disqualifies
+      // them once the round is stopped. The message ends with its sentence ("stop the round first"); the Rounds page
+      // follows it with its link to the tab (`coiRound`), the round's other pages (where a save may land) with nothing:
+      // their header has the round's Stop and its Matching files tab
       case Some(RoundConflicts.Outcome.Open) =>
         val n = inRound.size
         if (n == 0) Nil
@@ -1520,8 +1522,8 @@ object RoundController {
 
   /** The flash key of a warning after a done action (DG10: warned, never refused): a juror
     * started in a stopped round, an open round left with no active juror, a round form's texts for the jurors of a
-    * round given out not changed. Shown on the rounds list, the round statistics, the round's Disqualified tab of Matching files, Round
-    * info, the review page and Jurors and voting.
+    * round given out not changed. Shown on the rounds list, the round statistics, Round info, Matching files (any of its
+    * tabs, the Disqualified tab among them) and Jurors and voting.
     */
   val WarningFlash = "warning"
 

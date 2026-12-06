@@ -217,7 +217,7 @@ case class SpecialNominationFilter(specialNominationName: String) extends ImageF
   * `round_source_file.reason`, shown on the round's file list page). Each of the round's per-file filters names its
   * reason ([[ImageFilterGen.reason]]); the list step adds [[ExcludedRound]] for a file in a round this round leaves
   * out. A file failing several gets the first in [[Order]]: those the admin can act on first (a conflict of interest:
-  * the conflicts page; a round left out: the round form's setting), then the source's category rule, the subject
+  * the Disqualified tab of the round's Matching files; a round left out: the round form's setting), then the source's category rule, the subject
   * (region, monument, special nomination), the file's kind and size, the previous rounds' thresholds; [[Other]] last,
   * a filter not named (none of the round's filters today). The values are V124's check of the column.
   */

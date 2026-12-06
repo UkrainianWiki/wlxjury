@@ -138,7 +138,7 @@ body.gallery {
    in quotes) and Jurors and voting's line on the later rounds that take its files; on the pages of a tab, each value
    of Round info's settings (the round's name, its track label, its source, the rounds it names), the heading of a
    list's lines (the round's name), a preview's source cells and its lines on the rounds the change affects. (The
-   directions and the coordinator note wrap already: .wlx-plain-text; Disqualified files' file cells and a list's lines
+   directions and the coordinator note wrap already: .wlx-plain-text; the Disqualified tab's file cells and a list's lines
    are .text-break; its person and "by" cells stay whole, as the navbar's account below) */
 .round-juror-change, .round-setting-change, #round-links > li, #round-review-source, #round-review-source-change,
 #round-review-source-reasons, #round-form-source [role="group"], #flash-success, #flash-error, #flash-warning,
@@ -306,7 +306,7 @@ body.gallery {
     margin-inline-end: .2rem;
     color: var(--bs-secondary-color);
 }
-/* on a page of a tab that is not the tab's own (Round info, Disqualified files, a list's lines, the source edit, a
+/* on a page of a tab that is not the tab's own (Round info, a list's lines, the source edit, a
    preview), the tab is a link to its page marked aria-current="true", with the same look: underlined by the border
    (its link's own underline off) once the round is given out; while it is set up, bold with its number filled, as the
    step's own page (.wlx-setup-current) */

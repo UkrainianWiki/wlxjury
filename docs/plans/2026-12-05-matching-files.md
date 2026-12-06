@@ -3,8 +3,8 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Status:** decided (the maintainer, 2026-12-05: "go with recommended", on all eight questions below); being
-built, part 1 first. The tasks are written for the recommendations.
+**Status:** decided (the maintainer, 2026-12-05: "go with recommended", on all eight questions below). Part 1 is
+merged (#344), part 2 is in review (#345), part 3 is to come. The tasks are written for the recommendations.
 
 **Goal:** One page holds a round's files: "Matching files", at `/admin/rounds/{id}/files`, with four tabs inside
 it: the files in the round, those deleted on Commons, the disqualified files with why and the conflicts of
@@ -584,7 +584,9 @@ browser's and survives the redirect.
 
 **The model's findings on today's pages: 58 before part 2, 45 after task 4, 40 after the rulings; the merge and C1
 changed none.** Design D: 1 (accepted) throughout. Counts: pages 11 → 10, views 11 → 10, controls 98 → 96, links
-53 → 51, buttons 28 → 27, origin links 24 → 13.
+53 → 51, buttons 28 → 27, origin links 24 → 13. The model's comparison (`compare.md`) gives "Change the source or
+filters" 3 clicks where it gave 4: the Rounds page's error-flash link to the tab leads to Matching files, and
+`Stats.clicks` counts a link that is shown only after one particular save. No page changed for it.
 
 - Task 4, gone (19): the eight O1 of Disqualify and Requalify shown where refused; the old page's two B1 (File rules
   with its own origin; an origin with no Back), its B2 from a preview and from Round info, Jurors and voting's B2
