@@ -799,8 +799,10 @@ test.describe('the guides\' screenshots', () => {
       },
     });
     // F3: a file list's lines by status, Matching files' lines tab (design D, step 4, part 3; round-files.md, step 2)
+    // cropped from the page's row of tabs, List lines marked, to the lines: the head between the header and that row
+    // is the page's, not the list's
     await shot(contextAs, 'admin', `/admin/rounds/${docs.listRoundId}/files?tab=lines`, 'admin-round-file-list-lines',
-      { crop: ['#round-header', '#round-source-tabs', '#round-source-lines'] });
+      { crop: ['#round-review-tabs', '#round-source-tabs', '#round-source-lines'] });
     // round-review.md: F2's round at step 2, its heading to its Distribute button
     await shot(contextAs, 'admin', `/admin/rounds/${docs.setUpRoundId}/files`, 'admin-review-head', {
       // a round being set up: its header (design D, step 3) down to its next step's box (Next: jurors and voting)

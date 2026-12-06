@@ -61,7 +61,7 @@ Root is the tool's own administrator account, not a role in a contest. Only root
   contest).
 - Run **Repair every round's file list**, on the rounds list: it checks that every round's list of
   files matches its votes, and repairs any mismatch. **Repair the round's file list**, on a round's
-  [info page](rounds.md#o-round-info), does it for that round (an admin whose round's counts look
+  [**Matching files**](round-review.md#a-review-repair) (its first tab), does it for that round (an admin whose round's counts look
   wrong asks root to run it). See [Repairing a round's file list](round-create.md#a-image-check).
 - Run **Normalize stored authors**, on the rounds list: see [Normalizing stored
   authors](#a-normalize-authors).

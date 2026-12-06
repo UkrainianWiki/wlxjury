@@ -128,8 +128,11 @@ Under a round's name:
   - **Source: previous rounds**
   - for a [file list](round-files.md#a-file-list), **Source: file list (N eligible, N not
     eligible, N lines not found)**, or **Source: file list (being checked)** while its lines are
-    looked up; this line links to the list's lines (see [File
-    source](round-files.md#a-file-source))
+    looked up (see [File source](round-files.md#a-file-source))
+
+  The line is a link to the round's **Matching files**: for a file list or a Commons category, to its
+  [**List lines**](round-files.md#a-file-list-lines) tab; for any other source, to its first tab. The
+  round's info page, the round form and a preview show the same line, with the same link.
 
   A round made before the tool recorded sources shows the source its settings give: previous
   rounds if it has them, a category if it takes files only from one, otherwise **Source: all
@@ -184,8 +187,8 @@ To narrow or order a long list, use the menus in the top bar:
   A coloured chip after a round's name names its track. See [Tracks](tracks.md#a-tracks).
 
 Each item shows in grey how many rounds it would list. The choices stay in the page's address, so
-a reload, a link and the round's own pages keep them; a file list's lines page does not. On
-**Matching files**, its tabs of files, pages, place menu and large view keep them too. On the
+a reload, a link and the round's own pages keep them. On **Matching files**, its tabs, pages, place
+menu and large view keep them too, **List lines** included. On the
 round's info page and statistics they also narrow the row of rounds there.
 **Rounds**, starting or stopping a round in the list, and the round form's
 **Save** and **Cancel** (when the form was opened from the list) return to the same list. On the
@@ -205,7 +208,6 @@ to one of the tabs and show the same header and menu, with that tab marked:
 
 - under **File rules**: the round's [info page](#o-round-info) and **Edit source and filters…**
   (see [Changing the files of a running round](round-files-running.md#a-edit-source))
-- under **Matching files**: a [file list's lines](round-files.md#a-file-list-lines)
 - the preview of a change of the round's files: under the tab its **Back to …** leads to, **File
   rules** when you came to it from the round form or the info page, otherwise **Matching files**
 
@@ -245,8 +247,8 @@ Under the header, the menu has four tabs:
   table](statistics.md#o-statistics))
 
 The tab of the page you're on is marked and isn't a link. On a page that belongs to a tab, the tab
-is marked too and is a link back to the tab's page: from a file list's lines, for example,
-**Matching files** takes you back to the round's files. The browser's tab names the page and the
+is marked too and is a link back to the tab's page: from the info page, for example, an admin's
+**File rules** opens the round form. The browser's tab names the page and the
 round, for example "Matching files: round 3" or "Round info: round 3". Admins and root get
 all four tabs. Jurors have no
 menu: a round's pages are for its admins and organizers.
@@ -338,8 +340,8 @@ Jurors and voting, until the first vote is cast." Organizers see the values with
 
 <img src="images/admin-round-info-rating.png" alt="The Rating and Jurors groups of a round's info page: the rating type and the criteria locked, with their reasons, the file score, the worst mark, the Jurors group's Edit, and Jurors per file with Change…" width="1280">
 
-Root also has, at the bottom, **Repair the round's file list**, see [Repairing a round's file
-list](round-create.md#a-image-check).
+Root's **Repair the round's file list** is on **Matching files**, under the files of its first tab
+(see [Repairing a round's file list](round-create.md#a-image-check)).
 
 <a id="a-start-stop"></a>
 ## Starting and stopping a round

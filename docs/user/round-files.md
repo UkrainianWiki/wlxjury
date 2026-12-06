@@ -43,7 +43,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   - When you press **Save and find matching files**, the round's search for files lists the
     category's files on Commons and checks each file as it checks a [file list](#a-file-list)'s
     lines: the same filters, upload dates and conflicts of interest.
-  - On step 2, the counts link the files found, by status, as for a file list: **Eligible**, **Not
+  - On step 2, the counts link the **List lines** tab, by status, as for a file list: **Eligible**, **Not
     eligible** (marked deleted on Commons, left out by a filter, or outside the upload dates) and
     **Not found** (a file the category lists but Commons no longer has).
   - Under the choice, **Also add these files to the contest's files** decides whether the files
@@ -84,8 +84,10 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   the round's other settings allow it: its filters, leaving out conflicts of interest, and the
   rounds it leaves out. There is no way to take a file these rules leave out.
 
-  <a id="a-file-list-lines"></a>Step 2, the review page **Matching files**, links the list: each line with what was
-  found for it, by status:
+  <a id="a-file-list-lines"></a>The list's lines are the **List lines** tab of the round's **Matching files**,
+  step 2 of the round's setup. The round's source line opens it, on the Rounds page, **Round info**, the round
+  form and a preview, and so does the tab itself on **Matching files**. It shows each line with what was found
+  for it, by status, each status a tab of its own with its count:
 
   - **Eligible**: the round takes the file
   - **Not eligible**: the round's settings leave the file out; a file the tool has marked deleted
@@ -97,15 +99,21 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   - **Not taken (export status)**, in a list uploaded from a round's files CSV: rows for files that
     weren't in that round (disqualified or deleted there); the list doesn't take them
 
-  The list's page starts with the round's [header and menu](rounds.md#a-round-menu), with
-  **Matching files** marked: that tab takes you back to the round's files.
+  The tab is part of **Matching files**: the round's [header and menu](rounds.md#a-round-menu) and the
+  page's other tabs stay above it, and the Rounds page's filter stays in its links. Long lists are paged.
 
-  <img src="images/admin-round-file-list-lines.png" alt="A file list's lines under the round's header, whose menu has Matching files marked: the tabs All lines 6, Eligible 3, Not eligible 1 and Not found 1, and each line with what it was found as: three eligible files, one not eligible with its reason (fewer megapixels than the round's minimum), one missing and one duplicate" width="1280">
+  A round keeps its last versions of the list: a preview of a change of its files links the list it
+  proposes, which the tab shows with **Back to the preview**, and an older version opens from the link
+  that names it. The tab is there for a round whose source is a file list or a
+  [Commons category](#a-commons-category); for another round only while it shows such a version.
+
+  <img src="images/admin-round-file-list-lines.png" alt="A file list's lines on Matching files, its List lines tab marked among the page's tabs: the tabs All lines 6, Eligible 3, Not eligible 1 and Not found 1, and each line with what it was found as: three eligible files, one not eligible with its reason (fewer megapixels than the round's minimum), one missing and one duplicate" width="1280">
 
   <a id="a-file-list-reasons"></a>A file that isn't eligible says which of the round's rules left it out,
-  and the files that aren't eligible are counted by reason: under the tabs of the list's page, and beside
-  the source on the review page once every line has been looked up (while lines are still being looked
-  up, the list's page counts the files checked so far, and the review page shows no count by reason). If a
+  and the files that aren't eligible are counted by reason: under the status tabs of **List lines**, and
+  beside the round's source on **Matching files** once every line has been looked up (while lines are still
+  being looked up, **List lines** says so and counts the files checked so far, and the source shows no count
+  by reason). If a
   file breaks several rules, it shows the first one in the order of this list:
 
   - **Not eligible: conflict of interest (the author is one of the contest's members, series admins or
@@ -230,7 +238,7 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   The tool finds duplicates by the page id Commons gives, not by `file_id`: a wrong `file_id` on an
   earlier row doesn't hide a later, correct row for the same file. The box shows a row's `file_id`
   after its name, separated by a tab and `file_id=`; a typed or pasted line written that way is read
-  the same, as the file's page id. The list's page has **Download the lines (CSV)**: each line's
+  the same, as the file's page id. **List lines** has **Download the lines (CSV)**: each line's
   number, the name and `file_id` as entered, its outcome and status, and the title and page id
   found.
 

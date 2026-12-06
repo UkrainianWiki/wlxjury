@@ -19,7 +19,8 @@ files**) or **Step 3 of 3: choose jurors** (with **Next: jurors and voting**) in
 The header of the round's pages, its info page among them, shows the same step.
 
 The review page has tabs for the files **In the round**, **Deleted on Commons** and
-**Disqualified**, each with its number of files after its name. The first two show the round's
+**Disqualified**, each with its number of files after its name, and, for a round whose source is a
+[file list](round-files.md#a-file-list-lines) or a Commons category, **List lines**. The first two show the round's
 files as the contest's files page does (tiles, pages, the place menu, the large view). The
 **Disqualified** tab lists the round's disqualified files, its conflicts of interest and their
 history, where admins disqualify and requalify files ([The Disqualified tab of Matching
@@ -30,10 +31,11 @@ rounds it was created from (**Created from:**), its deadline, its directions for
 the contest's admins and organizers, its coordinator note ([Directions, coordinator note and
 deadline](round-create.md#a-round-details)).
 
-The round's source is shown on this page and on the rounds page. For a [file
-list](round-files.md#a-file-list), its counts link the list's lines, read only and paged: all of
-them, or the eligible, not eligible or not found ones. Organizers can open it as they open the
-review page. The page also lists the checked files that the latest search left out (deleted on
+The round's source is shown on this page, on the rounds page, the round's info page, the round form
+and a preview, as a link to this page: for a [file list](round-files.md#a-file-list) or a Commons
+category, its counts open the **List lines** tab, read only and paged (all the lines, or the
+eligible, not eligible or not found ones); for any other source the link opens the first tab. On
+this page itself it links **List lines** from the other tabs. The page also lists the checked files that the latest search left out (deleted on
 Commons, no longer eligible, or in a round this round leaves out). **Download the round's files
 (CSV)** downloads every file of the round with its page id, source, how it was added and its
 disqualification ([The round's files as CSV](results.md#o-round-entries)).
@@ -95,9 +97,14 @@ Once the round is distributed:
 - The page then shows the round's latest change of source and filters, its state, and **View the
   preview**. The state is one of: previewed, being applied, applied, failed, cancelled, not applied
   because the round had changed since its preview, or left partly applied and abandoned by root. A
-  change previewed after it and not applied has a line and a link of its own.
+  change previewed after it and not applied has a line and a link of its own. On **List lines**
+  showing that preview's proposed list, the line has no link: **Back to the preview** is there.
 
   <img src="images/admin-review-latest-change.png" alt="The latest change of source and filters, previewed and not applied, with View the preview, above Download the round's files (CSV)" width="1280">
+
+<a id="a-review-repair"></a>**Root:** under the files of **In the round**, **Repair the round's file list** checks
+the round's list of files against its votes and repairs any mismatch, in any state of the round
+([Repairing a round's file list](round-create.md#a-image-check)).
 
 The contest's organizers see the review page too, without **Next: jurors and voting**; they can't
 open the jurors form or re-apply the filters, and their **File rules** tab opens the round's [info

@@ -150,8 +150,7 @@ menu, opens this section.
 
 **Save** and **Cancel** go back to the page you opened the form from: the rounds list, the
 statistics, the info page, **Matching files** or **Jurors and voting**. Opened with **File rules**
-from a file list's lines, they go to **Matching files**; from **Edit
-source and filters…** or a preview, to the page you opened that one from (the rounds list if there is
+from **Edit source and filters…** or a preview, they go to the page you opened that one from (the rounds list if there is
 none, or if that page was the round form itself). The rounds list's choices
 (Status, Type, Track, Order) are kept, and after **Save** the page shows its message; **Cancel**
 saves nothing.
@@ -257,13 +256,13 @@ jurors, deleted on Commons, disqualified), next to the jurors' votes on them. Th
 always agree. They can drift apart after an upgrade of the tool that changes how the list is kept,
 or after the tool was rolled back to an older version.
 
-**Root:** **Repair the round's file list**, at the bottom of the round's [info page](rounds.md#o-round-info),
-repairs that round. It runs in the background as a job: the page says "Repair of the round's file list
+**Root:** **Repair the round's file list**, on the round's [**Matching files**](round-review.md#a-review-repair), under
+the files of its first tab, **In the round**, repairs that round, in any state of the round. It runs in the background as a job: the page says "Repair of the round's file list
 queued (job N)", and shows the job's state under the button, with a link to the job, until it is done.
 While a repair of the round is queued or running, pressing the button again only says so ("A repair of
 the round's file list is already queued or running").
 
-<img src="images/admin-round-image-check.png" alt="Root's Repair the round's file list at the bottom of a round's info page, with the result of a repair: no mismatches" width="1280">
+<img src="images/admin-round-image-check.png" alt="Root's Repair the round's file list under the files of a round's Matching files, with the result of a repair: no mismatches" width="1280">
 
 The repair compares every file of the round with its votes, and repairs what it can:
 
