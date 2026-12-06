@@ -8,7 +8,8 @@ import scalikejdbc._
   * (docs/plans/2026-11-02-round-images-two-step.md, §7 and P1b; D7, D8):
   *
   *  - **Disqualify** ("Leave out conflicts of interest" saved ticked on an existing round, or
-  *    Matching files' Disqualified tab): the files' votes move aside (`vote_aside`) with their ids,
+  *    Matching files' Disqualified tab; a `round_conflicts` job since docs/plans/2026-12-06-disqualify-open-round.md,
+  *    [[services.distribution.RoundConflictsHandler]], a window of files a step): the files' votes move aside (`vote_aside`) with their ids,
   *    so their rates and `criteria_rate` rows are kept, and their `round_image` rows become
   *    `dq` (`dq_code = coi`, the matched account and role as `dq_detail`, who, when). The files
   *    leave the jurors' lists and the round's counts; a restore on Commons leaves their votes
@@ -18,20 +19,17 @@ import scalikejdbc._
   *    the votes back exactly, the rows `in` again; a file that was `deleted` (deleted on Commons
   *    while the round was open) and still is stays `deleted`, its votes aside. A file deleted on
   *    Commons after it was disqualified is `in`, as any deleted file of a round that is not
-  *    open: its votes move aside when the round opens ([[Round.setActiveGuarded]]). Two rare
-  *    residual cases are listed at [[requalify]].
+  *    open: its votes move aside when the round opens ([[Round.setActiveGuarded]]); on a round open now, every file
+  *    deleted on Commons now stays `deleted`. Two rare residual cases are listed at [[requalifyLocked]].
   *
   * Each file disqualified or requalified is recorded in `round_image_event`
   * ([[RoundImageEventJdbc]]) in the action's transaction, after its row: the round's history on
   * Matching files' Disqualified tab.
   *
-  * Both are structural writes (W2): the round is locked for update first, in the action's own
-  * transaction, and they are allowed only while the round is not open to its jurors (W7 of
-  * docs/plans/2026-11-03-write-path-simplification.md): stopped, not being created, not frozen
-  * by a next round's distribution, with no distribution of it queued or running. The status
-  * is read under that lock. A juror's vote already in flight can still land: it is row-level
-  * (its vote row locked by primary key), so a disqualify waits for it and moves the voted row,
-  * or the vote finds its row gone and changes nothing.
+  * Both are structural writes (W2): the round is locked for update first, in the caller's transaction: a
+  * `round_conflicts` job's window, which holds the round frozen (no juror's vote passes its gate meanwhile), or the
+  * re-apply of a round held in review (no votes). Who may ask, and when, is [[services.distribution.RoundConflictsService]]'s
+  * (the refusals) and the job's.
   *
   * Each action is a log line on the `coi` logger, written at INFO (`conf/logback.xml` and
   * production's `conf/logback-production.xml`), with ids, codes and counts only: no file list (the round's history,
@@ -50,114 +48,9 @@ object RoundConflicts {
     val All: Seq[String] = Seq(MistakenMatch, ConflictEnded)
   }
 
-  /** What an action did, or why it did nothing. */
-  sealed trait Outcome
-  object Outcome {
-
-    /** The files disqualified: page id, title and the person each is by. */
-    final case class Disqualified(files: Seq[(Long, String, CoiMembers.Member)]) extends Outcome
-
-    /** The files requalified. */
-    final case class Requalified(pageIds: Seq[Long]) extends Outcome
-
-    /** The round is open to its jurors (W7): it must be stopped first. */
-    case object Open extends Outcome
-
-    /** A next round's distribution reads the round's votes (it is frozen). */
-    case object Frozen extends Outcome
-
-    /** The round is being created, or a distribution of it is queued or running: it may
-      * have read the round before the action, and add the files back.
-      */
-    case object Distributing extends Outcome
-
-    /** A change of the round's files or jurors per file is half applied (R4, R5; decision Q2): its Retry would undo a
-      * requalify or a disqualify of its files. `key`: [[services.distribution.RoundJobGate.keyOf]] the job.
-      */
-    final case class HalfApplied(key: String) extends Outcome
-
-    case object NotFound extends Outcome
-  }
-
-  /** Locks the round for update (recorded, [[RoundWrites]]) and decides from what it reads
-    * under that lock whether an action may run: the contest id, or why not.
-    *
-    * @param distributionKey the dedupe key of the round's distribution jobs. Creating or
-    *                        retrying one locks the round first too, so either the job sees the
-    *                        action's rows, or the action sees the job.
-    */
-  private def gate(roundId: Long, distributionKey: String)(implicit session: DBSession): Either[Outcome, Long] =
-    sql"""SELECT contest_id, distributing, freeze_count, ${Round.openCond(sqls"round")}
-          FROM round WHERE id = $roundId FOR UPDATE"""
-      .map(rs => (rs.long(1), rs.booleanOpt(2).getOrElse(false), rs.int(3), rs.booleanOpt(4).getOrElse(false)))
-      .single() match {
-      case None => Left(Outcome.NotFound)
-      case Some((contestId, distributing, frozen, open)) =>
-        RoundWrites.recordRounds(Seq(roundId))
-        // a plain read under the round's lock (READ COMMITTED: the latest committed job)
-        def jobActive = sql"SELECT 1 FROM job WHERE active_dedupe_key = $distributionKey".map(_ => ()).single().isDefined
-        // a change of its files or jurors per file half applied (its failure recorded under the round's lock)
-        def halfApplied = services.distribution.RoundJobGate.halfApplied(roundId)
-        if (distributing || jobActive) Left(Outcome.Distributing)
-        else if (halfApplied.isDefined) Left(Outcome.HalfApplied(services.distribution.RoundJobGate.keyOf(halfApplied.get)))
-        else if (frozen > 0) Left(Outcome.Frozen)
-        else if (open) Left(Outcome.Open)
-        else Right(contestId)
-    }
-
-  /** Disqualifies the round's conflict-of-interest files that aren't yet, in one transaction
-    * with the round locked first, while the round is not open ([[gate]]).
-    *
-    * @param by              the admin who asked: `dq_by` and the log line
-    * @param distributionKey the dedupe key of the round's distribution jobs ([[gate]])
-    * @param only            only these of them (the Disqualified tab's selection), if given:
-    *                        a file no longer a conflict is never disqualified
-    * @param excludeCoi      also set the round's [[Round.excludeCoi]] (the round form), also
-    *                        when the round is open or frozen (refused, but no distribution of
-    *                        it is active)
-    */
-  def disqualify(
-      roundId: Long,
-      by: User,
-      distributionKey: String,
-      only: Option[Set[Long]] = None,
-      excludeCoi: Boolean = false
-  ): Outcome = {
-    val outcome = WriteTx.write(implicit session => disqualifyIn(roundId, by, distributionKey, only, excludeCoi))
-    outcome match {
-      case Outcome.Disqualified(files) => logDisqualified(roundId, by.getId, files)
-      case _ =>
-    }
-    outcome
-  }
-
-  /** [[disqualify]] in the caller's transaction (the round form's edit: with its other settings
-    * and their change log entry); the caller logs a [[Outcome.Disqualified]] after its commit
-    * ([[logDisqualified]]).
-    */
-  def disqualifyIn(
-      roundId: Long,
-      by: User,
-      distributionKey: String,
-      only: Option[Set[Long]] = None,
-      excludeCoi: Boolean = false
-  )(implicit session: DBSession): Outcome = {
-    def setFlag(): Unit =
-      if (excludeCoi) sql"UPDATE round SET exclude_coi = TRUE, created_at = created_at WHERE id = $roundId".update(): Unit
-    gate(roundId, distributionKey) match {
-      // no distribution of it is active: the flag, set under the round's lock, applies to
-      // its later ones (review finding 4)
-      case Left(refused @ (Outcome.Open | Outcome.Frozen)) =>
-        setFlag()
-        refused
-      case Left(refused) => refused
-      case Right(contestId) => Outcome.Disqualified(disqualifyLocked(roundId, contestId, by.getId, only.map(_.toSeq), excludeCoi))
-    }
-  }
-
-  /** [[disqualify]]'s writes, for a caller that holds the round's lock and has checked what [[gate]]
-    * checks or its equivalent (a re-apply of a round held in review: no job, no vote, P3-5; a `round_conflicts` job's
-    * window, [[services.distribution.RoundConflictsHandler]]): the flag (`excludeCoi`), the conflicts' votes moved
+  /** A disqualify's writes, for a caller that holds the round's lock and has checked the refusals
+    * ([[services.distribution.RoundConflictsHandler.refusal]]) or their equivalent (a re-apply of a round held in review:
+    * no job, no vote, P3-5; a `round_conflicts` job's window, [[services.distribution.RoundConflictsHandler]]): the flag (`excludeCoi`), the conflicts' votes moved
     * aside, their rows `dq` (code `coi`) with their events. The caller logs and invalidates the counts after its commit
     * ([[logDisqualified]]).
     *
@@ -194,10 +87,11 @@ object RoundConflicts {
       logger.info(s"coi_disqualified roundId=$roundId accountId=$by files=${files.size}")
     }
 
-  /** Requalifies the round's disqualified files among `pageIds` (D8), in one transaction with
-    * the round locked first, while the round is not open ([[gate]]): each back to its status
-    * before the disqualify, as its latest `round_image_event` (V88) records it, and the action
-    * recorded (`requalify`, the reason code, who).
+  /** A requalify's writes (D8), for a caller that holds the round's lock and has checked the refusals (a
+    * `round_conflicts` job's window, [[services.distribution.RoundConflictsHandler]]): of `pageIds`, those `dq` now,
+    * their files locked, their votes moved back, their rows lifted with their events, each file back to its status
+    * before the disqualify, as its latest `round_image_event` (V88) records it. The caller logs and invalidates the
+    * counts after its commit. A round not open (`openNow` false):
     *
     *  - Was `in`: its votes back with their exact rates and criteria rates, the row `in`. A file
     *    deleted on Commons meanwhile too: a round that is not open keeps a deleted file's votes
@@ -223,37 +117,13 @@ object RoundConflicts {
     * A requalified file is offered again by a later re-check while its author still matches (no
     * overrides yet, plan §7).
     *
-    * @param reason one of [[RequalifyReason.All]]
-    */
-  def requalify(roundId: Long, pageIds: Seq[Long], reason: String, by: User, distributionKey: String): Outcome = {
-    require(RequalifyReason.All.contains(reason), s"unknown requalify reason $reason")
-    val outcome = WriteTx.write { implicit session =>
-      gate(roundId, distributionKey) match {
-        case Left(refused) => refused
-        // the gate admits no open round
-        case Right(_) => Outcome.Requalified(requalifyLocked(roundId, pageIds, reason, by.getId, openNow = false))
-      }
-    }
-    outcome match {
-      case Outcome.Requalified(files) if files.nonEmpty =>
-        RoundImageCounts.invalidate(roundId)
-        logger.info(s"coi_requalified roundId=$roundId accountId=${by.getId} files=${files.size} reason=$reason")
-      case _ =>
-    }
-    outcome
-  }
-
-  /** [[requalify]]'s writes, for a caller that holds the round's lock and has checked what [[gate]] checks or its
-    * equivalent (a `round_conflicts` job's window, [[services.distribution.RoundConflictsHandler]]): of `pageIds`, those
-    * `dq` now, their files locked, their votes moved back, their rows lifted with their events. The caller logs and
-    * invalidates the counts after its commit.
     *
     * @param by      the account that asked: the events' `created_by`
     * @param openNow the round is open now ([[Round.openCond]], read by the caller under the round's lock: active, or
     *                held by a job while open or started since): every file whose image is deleted on Commons now stays
     *                `deleted`, its votes aside, whatever its status before the disqualify (plan of 2026-12-06,
     *                question 7: an open round never gets a deleted file's votes back; the residual cases A and B then
-    *                come out as for a file never disqualified). Not open: [[requalify]]'s rule above
+    *                come out as for a file never disqualified). Not open: the rule above
     * @return the files requalified
     */
   def requalifyLocked(roundId: Long, pageIds: Seq[Long], reason: String, by: Long, openNow: Boolean)(implicit

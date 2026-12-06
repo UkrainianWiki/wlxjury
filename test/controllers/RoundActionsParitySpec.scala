@@ -92,6 +92,13 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
   /** For those who administer the round; hidden from the others. */
   private def acting(c: Case)(answer: => Availability): Availability = if (c.administers) answer else Hidden
 
+  /** What a press of Disqualify or Requalify is answered on the round as stored now (part 1 of
+    * docs/plans/2026-12-06-disqualify-open-round.md): refused in the tab's words, or offered (a job would be queued).
+    */
+  private def refusal(round: Round): Availability =
+    services.distribution.RoundConflictsService.refusalOf(Round.findById(round.getId).get)(AutoSession)
+      .fold[Availability](Offered)(e => Refused(e.key))
+
   "RoundActions" should {
     "agree with the fixtures on each round's phase" in {
       cases().filter(_.account == "admin").map(c => RoundPhases.read(c.round)) must_== Phase.all
@@ -218,25 +225,13 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       } must beEmpty
     }
 
-    "say of disqualifying and requalifying what the round's gate answers (RoundConflicts)" in {
-      def gate(c: Case): Availability =
-        acting(c) {
-          RoundConflicts.requalify(c.round.getId, Nil, RoundConflicts.RequalifyReason.MistakenMatch, c.session,
-            RoundDistributionHandler.dedupeKey(c.round.getId)) match {
-            case RoundConflicts.Outcome.Open                              => Refused("coi.action.open")
-            case RoundConflicts.Outcome.Frozen                            => Refused("coi.disqualify.frozen")
-            case RoundConflicts.Outcome.Distributing if c.round.distributing => Refused("coi.action.setup")
-            case RoundConflicts.Outcome.Distributing                      => Refused("coi.action.busy")
-            case RoundConflicts.Outcome.HalfApplied(key)                  => Refused(key)
-            case _: RoundConflicts.Outcome.Requalified                    => Offered
-            case other                                                    => sys.error(s"unexpected $other")
-          }
-        }
+    "say of disqualifying and requalifying what a press is answered (RoundConflictsService.refusalOf, the tab's words)" in {
+      def gate(c: Case): Availability = acting(c)(refusal(c.round))
       val all = cases()
       (differences("coi-disqualify", all)(gate) ++ differences("coi-requalify", all)(gate)) must beEmpty
     }
 
-    "say on Matching files' Disqualified tab, from the facts its header reads, what the round's gate answers: in every phase, and for a round with a job on its key or a change half applied [design D, step 4, part 2]" in {
+    "say on Matching files' Disqualified tab, from the facts its header reads, what a press is answered: in every phase, and for a round with a job on its key or a change half applied [design D, step 4, part 2]" in {
       val c = phaseContest()
       // beside a round of every phase: a stopped round and an open one with a job on their key that does not hold them,
       // a stopped round with a change half applied
@@ -257,19 +252,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         val (disqualify, requalify) = RoundReviewController.conflictActions(Some(reading.phase), cs.viewer, facts)
         if (action == 0) disqualify else requalify
       }
-      def gate(cs: Case): Availability =
-        acting(cs) {
-          RoundConflicts.requalify(cs.round.getId, Nil, RoundConflicts.RequalifyReason.MistakenMatch, cs.session,
-            RoundDistributionHandler.dedupeKey(cs.round.getId)) match {
-            case RoundConflicts.Outcome.Open                                  => Refused("coi.action.open")
-            case RoundConflicts.Outcome.Frozen                                => Refused("coi.disqualify.frozen")
-            case RoundConflicts.Outcome.Distributing if cs.round.distributing => Refused("coi.action.setup")
-            case RoundConflicts.Outcome.Distributing                          => Refused("coi.action.busy")
-            case RoundConflicts.Outcome.HalfApplied(key)                      => Refused(key)
-            case _: RoundConflicts.Outcome.Requalified                        => Offered
-            case other                                                        => sys.error(s"unexpected $other")
-          }
-        }
+      def gate(cs: Case): Availability = acting(cs)(refusal(cs.round))
       val diffs = all.flatMap { cs =>
         val (d, r, g) = (tab(cs, 0), tab(cs, 1), gate(cs))
         Option.when(d != g || r != g)(s"${cs.phase.id} (round ${cs.round.getId}), ${cs.account}: the tab says $d and $r, the gate $g")

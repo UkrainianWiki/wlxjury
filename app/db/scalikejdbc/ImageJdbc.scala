@@ -341,7 +341,7 @@ object ImageJdbc extends CRUDMapper[Image]
         .list()
 
   /** The votes aside of `alias` are not those of a file disqualified in their round (P1b):
-    * those stay aside until it is requalified ([[RoundConflicts.requalify]]). Read plainly:
+    * those stay aside until it is requalified ([[RoundConflicts.requalifyLocked]]). Read plainly:
     * a disqualify or requalify locks the round first, as the caller has (or is about to).
     */
   private def notDisqualified(alias: SQLSyntax): SQLSyntax =
@@ -446,7 +446,7 @@ object ImageJdbc extends CRUDMapper[Image]
   }
 
   /** Moves aside the votes of the round's files `pageIds` (to disqualify them, P1b:
-    * [[RoundConflicts.disqualify]]): their ids kept, so their rates and criteria rates come
+    * [[RoundConflicts.disqualifyLocked]]): their ids kept, so their rates and criteria rates come
     * back exactly with [[moveVotesBackInRound]]. The caller has locked the round
     * ([[RoundWrites]]; checked) and marks the rows `dq` after this
     * ([[RoundImageJdbc.disqualify]]).
@@ -511,7 +511,7 @@ object ImageJdbc extends CRUDMapper[Image]
     }
 
   /** Moves back the votes aside of the round's disqualified files `pageIds`, to requalify
-    * them ([[RoundConflicts.requalify]]), with their exact rates and criteria rates (their
+    * them ([[RoundConflicts.requalifyLocked]]), with their exact rates and criteria rates (their
     * ids kept). The caller has locked the round, and lifts their rows' `dq` after this
     * ([[RoundImageJdbc.requalifyRows]], which records it).
     *

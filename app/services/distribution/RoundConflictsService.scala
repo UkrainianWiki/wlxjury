@@ -1,0 +1,159 @@
+package services.distribution
+
+import db.scalikejdbc._
+import play.api.Logger
+import scalikejdbc._
+import services.jobs.{Job, JobError, JobScheduler}
+
+import javax.inject.{Inject, Singleton}
+
+/** Disqualifying a round's conflicts of interest, and requalifying its disqualified files, as the admin asks for them
+  * (docs/plans/2026-12-06-disqualify-open-round.md, part 1, task 3): the Disqualified tab's two buttons and the round
+  * form's "Leave out conflicts of interest". No request writes the files: under the round's lock the refusals are
+  * checked and the files fixed, then a `round_conflicts` job is queued ([[RoundConflictsHandler]]), which writes them a
+  * window at a time, holding the round.
+  *
+  * A refusal met here, before any job exists, has the tab's words ([[RoundConflictsService.pressed]]: `coi.action.setup`,
+  * `coi.action.busy`, a change half applied's own key, `coi.disqualify.frozen`, `coi.action.open`); the job's own keys
+  * (`job.error.coi.*`) are for a job refused at its "pause".
+  */
+@Singleton
+class RoundConflictsService @Inject() (jobs: JobScheduler) {
+
+  import RoundConflictsService._
+
+  /** [[queueIn]] in its own transaction, then the job started and logged after the commit. */
+  def queue(user: User, round: Round, action: String, selection: Selection, reason: Option[String],
+      source: String): Either[JobError, Job] = {
+    val result = WriteTx.write(implicit session => queueIn(user, round, action, selection, reason, source))
+    result.foreach(started)
+    result
+  }
+
+  /** In the caller's transaction: the round locked first ([[RoundRebalanceHandler.lockRun]], recorded), the refusal
+    * ([[RoundConflictsHandler.refusal]], in the tab's words), the files fixed from `selection` as they are now, and the
+    * job queued (the round's dedupe key: a second press finds the first job, [[JobScheduler.enqueue]]'s `Left`). The
+    * caller starts it after its commit ([[started]]).
+    *
+    * @return the job, or why not: a refusal, no file to do ([[staleKey]]), a requalify's reason missing
+    */
+  def queueIn(user: User, round: Round, action: String, selection: Selection, reason: Option[String], source: String)(
+      implicit session: DBSession): Either[JobError, Job] = {
+    val roundId = round.getId
+    val n = round.number.toString
+    RoundRebalanceHandler.lockRun(roundId) match {
+      case None => Left(JobError("error.round.not.found"))
+      case Some(run) =>
+        val now = Round.findById(roundId).getOrElse(round)
+        val requalify = action == RoundConflictsHandler.Action.Requalify
+        if (!RoundConflictsHandler.Action.All.contains(action)) Left(JobError("error.invalid"))
+        else if (requalify && !reason.exists(RoundConflicts.RequalifyReason.All.contains))
+          Left(JobError("coi.requalify.reason.missing"))
+        else RoundConflictsHandler.refusal(now, run, frozenByUs = false).map(pressed) match {
+          case Some(refused) => Left(refused)
+          case None =>
+            filesOf(now, action, selection) match {
+              case None                         => Left(JobError("error.invalid"))
+              case Some(ids) if ids.isEmpty     => Left(JobError(staleKey(action), Seq(n)))
+              case Some(ids) =>
+                jobs.enqueue(RoundConflictsHandler.newJob(now, action, ids, reason.filter(_ => requalify), source,
+                  user.getId)).left.map(_ => JobError("coi.action.busy", Seq(n)))
+            }
+        }
+    }
+  }
+
+  /** The round form's "Leave out conflicts of interest" newly ticked on an existing round, in the save's transaction:
+    * a job of every conflict of interest of the round now ([[queueIn]], source `form`), and the flag
+    * ([[Round.writeExcludeCoi]]) under the round's lock, unless a job holds the round's key, it is being set up, or a
+    * change of it is half applied ([[FlagUnset]]): its later distributions read the flag, also on an open or frozen round
+    * and on one with no conflicts (review finding 4). The caller starts the job after its commit ([[started]]).
+    */
+  def leaveOutIn(user: User, round: Round)(implicit session: DBSession): Either[JobError, Job] = {
+    val queued = queueIn(user, round, RoundConflictsHandler.Action.Disqualify, Selection.All, None,
+      RoundConflictsHandler.Source.Form)
+    if (queued.fold(e => !FlagUnset(e.key), _ => true)) Round.writeExcludeCoi(round.getId, excludeCoi = true)
+    queued
+  }
+
+  /** After the commit of the transaction that queued `job`: it is logged (ids and counts) and started. */
+  def started(job: Job): Unit = {
+    logger.info(s"coi_job_queued roundId=${RoundConflictsHandler.roundIdOf(job)} jobId=${job.id} " +
+      s"action=${RoundConflictsHandler.actionOf(job)} accountId=${job.createdBy.getOrElse(0L)} " +
+      s"asked=${RoundConflictsHandler.askedOf(job)} source=${RoundConflictsHandler.sourceOf(job)}")
+    jobs.started(job.id)
+  }
+}
+
+object RoundConflictsService {
+
+  private val logger: Logger = RoundConflicts.logger
+
+  /** Which files the admin asked for. */
+  sealed trait Selection
+  object Selection {
+
+    /** Every one: a disqualify's every conflict of interest of the round now, a requalify's every disqualified file. */
+    case object All extends Selection
+
+    /** A disqualify's conflicts of interest whose author is one of these people (account ids; part 2's selection by
+      * person). Not for a requalify.
+      */
+    final case class People(userIds: Seq[Long]) extends Selection
+
+    /** These files (the tab's ticked ones): a disqualify's those that are conflicts of interest now and `in` or
+      * `deleted`; a requalify's those disqualified now. Any other (another round's, crafted, stale) is left out.
+      */
+    final case class Pages(pageIds: Seq[Long]) extends Selection
+  }
+
+  /** The words the tab shows for a refusal met when the admin presses (the job's own key → the tab's): one mapping, the
+    * parity spec holds it to `flow.RoundActions`. A change half applied keeps its own key.
+    */
+  val TabKeys: Map[String, String] = Map(
+    RoundConflictsHandler.SetupKey  -> "coi.action.setup",
+    RoundConflictsHandler.BusyKey   -> "coi.action.busy",
+    RoundConflictsHandler.FrozenKey -> "coi.disqualify.frozen",
+    RoundConflictsHandler.OpenKey   -> "coi.action.open")
+
+  /** The refusals after which the round form's tick sets no flag ([[RoundConflictsService.leaveOutIn]]): a job of the
+    * round's key, being set up, a change half applied (refused before as a whole, `RoundJobGate.CoiKey`).
+    */
+  val FlagUnset: Set[String] = Set("coi.action.busy", "coi.action.setup") ++ RoundJobGate.HalfAppliedKeys
+
+  /** A refusal of the job ([[RoundConflictsHandler.refusal]]) in the tab's words ([[TabKeys]]). */
+  def pressed(error: JobError): JobError = error.copy(key = TabKeys.getOrElse(error.key, error.key))
+
+  /** Nothing to do: none of the files asked is a conflict of interest now (a disqualify) or disqualified now (a
+    * requalify).
+    */
+  def staleKey(action: String): String =
+    if (action == RoundConflictsHandler.Action.Requalify) "coi.requalify.stale" else "coi.disqualify.stale"
+
+  /** Why the admin's press would be refused now, from the round as read (plain reads, no lock), in the tab's words: the
+    * parity spec's, and the tab's own view of the round is `flow.RoundActions`'.
+    */
+  def refusalOf(round: Round)(implicit session: DBSession = AutoSession): Option[JobError] =
+    RoundConflictsHandler.refusal(round,
+      RoundRebalanceHandler.RoundRun(round.active, round.distributing, round.freezeCount, activeBeforeFreeze = false),
+      frozenByUs = false).map(pressed)
+
+  /** The files of `selection` as they are now, under the caller's round lock (plain reads: every writer of the round's
+    * rows holds it); None for a selection the action doesn't take (people for a requalify).
+    */
+  private[distribution] def filesOf(round: Round, action: String, selection: Selection)(implicit session: DBSession): Option[Seq[Long]] = {
+    val roundId = round.getId
+    def conflicts(only: Option[Seq[Long]]) = CoiMembers.roundFiles(roundId, CoiMembers.forContest(round.contestId), only = only)
+    if (action == RoundConflictsHandler.Action.Requalify) selection match {
+      case Selection.All         => Some(RoundImageJdbc.disqualified(roundId).map(_.pageId))
+      case Selection.Pages(ids)  =>
+        Some(RoundImageJdbc.statuses(roundId, ids).collect { case (p, RoundImageJdbc.Status.Dq) => p }.toSeq.sorted)
+      case Selection.People(_)   => None
+    }
+    else selection match {
+      case Selection.All          => Some(conflicts(None).map(_._1))
+      case Selection.People(ids)  => Some(conflicts(None).collect { case (p, _, m) if ids.contains(m.userId) => p })
+      case Selection.Pages(ids)   => Some(if (ids.isEmpty) Nil else conflicts(Some(ids)).map(_._1))
+    }
+  }
+}

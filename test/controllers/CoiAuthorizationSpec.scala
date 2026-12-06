@@ -215,7 +215,14 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         Round.setActive(round.getId, active = false)
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(result) === SEE_OTHER
-        flash(result).get("success") must beSome(contain("2"))
+        flash(result).get("success") must beSome(contain("Round 1: 2 files are being disqualified as conflicts of interest"))
+        // one round_conflicts job of the round's conflicts, from the form, by the admin (run inline here), then its effect
+        val jobs = DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = 'round_conflicts'
+          AND subject_id = ${round.getId}""".map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+        jobs.map(j => ((j.params \ "action").as[String], (j.params \ "source").as[String], (j.params \ "asked").as[Long])) ===
+          Seq(("disqualify", "form", 2L))
+        jobs.map(_.createdBy) === Seq(User.findByEmail("admin@example.com").head.id)
+        jobs.map(_.status) === Seq(services.jobs.JobStatus.Done)
         VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(3L)
         RoundImageJdbc.disqualified(round.getId).map(_.pageId) === Seq(1L, 2L)
         DB.readOnly(implicit s => sql"SELECT page_id FROM vote_aside WHERE round_id = ${round.getId}".map(_.long(1)).list())
@@ -238,9 +245,12 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         Round.setActive(r, active = false)
         status(save(app, "admin@example.com", saveRound(round, excludeCoi = true))) === SEE_OTHER
         RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(1L, 2L)
-        val admin = User.findByEmail("admin@example.com").head
-        RoundConflicts.requalify(r, Seq(1L), RoundConflicts.RequalifyReason.MistakenMatch, admin,
-          services.distribution.RoundDistributionHandler.dedupeKey(r)) === RoundConflicts.Outcome.Requalified(Seq(1L))
+        // file 1 requalified on the tab (a job)
+        status(route(app, FakeRequest(POST, s"/admin/rounds/$r/conflicts/requalify")
+          .withFormUrlEncodedBody("pageId[]" -> "1", "reason" -> "mistaken_match")
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withCSRFToken).get) === SEE_OTHER
+        RoundImageJdbc.disqualified(r).map(_.pageId) === Seq(2L)
         // the form, the flag set: no confirm, and a save changes nothing
         contentAsString(page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=$contestId")) must
           contain("data-coi-round-files=\"0\"")

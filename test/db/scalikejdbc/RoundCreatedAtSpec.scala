@@ -78,20 +78,20 @@ class RoundCreatedAtSpec extends Specification with TestDb with BeforeAll with B
       (createdAt(id) === Past) and (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 
-    "stay as it was through the Disqualified tab's disqualify with the flag, on a stopped round" in {
+    "stay as it was through the round form's tick (the flag and a round_conflicts job), on a stopped round" in {
       val id = pastRound()
       Round.setActive(id, active = false)
       reset(id)
-      val outcome = RoundConflicts.disqualify(id, admin(id), s"round-$id", excludeCoi = true)
-      (outcome must beAnInstanceOf[RoundConflicts.Outcome.Disqualified]) and (createdAt(id) === Past) and
+      val outcome = services.TestConflicts.disqualify(id, admin(id), excludeCoi = true)
+      (outcome must beRight) and (createdAt(id) === Past) and
         (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 
-    "stay as it was through the flag set on an open round, whose disqualify is refused (disqualifyIn's setFlag)" in {
+    "stay as it was through the flag set on an open round, whose disqualify is refused (RoundConflictsService.leaveOutIn)" in {
       val id = pastRound()
       reset(id)
-      val outcome = RoundConflicts.disqualify(id, admin(id), s"round-$id", excludeCoi = true)
-      (outcome === RoundConflicts.Outcome.Open) and (createdAt(id) === Past) and
+      val outcome = services.TestConflicts.disqualify(id, admin(id), excludeCoi = true)
+      (outcome === Left("coi.action.open")) and (createdAt(id) === Past) and
         (Round.findById(id).map(_.excludeCoi) must beSome(true))
     }
 

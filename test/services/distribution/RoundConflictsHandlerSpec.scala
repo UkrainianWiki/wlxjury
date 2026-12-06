@@ -410,4 +410,52 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         ((job.params \ "source").as[String] === "form")
     }
   }
+
+
+  "RoundConflictsService.queueIn [part 1, task 3]" should {
+
+    def queue(f: Fixture, action: String, selection: RoundConflictsService.Selection, reason: Option[String] = None) =
+      DB.localTx(implicit s => new RoundConflictsService(f.scheduler).queueIn(f.admin, f.round, action, selection, reason,
+        RoundConflictsHandler.Source.Tab))
+
+    "fix the files of each selection under the round's lock: every conflict, a person's, the pages ticked that are conflicts" in {
+      val f = new Fixture(conflicts = 4, window = 2)
+      // file 1003 and 1004 by another member of the contest (a juror's account)
+      val other = User.create(User("Staff", "staff@example.com", None, Set("staff"), Some("h"), f.contest.id,
+        wikiAccount = Some("Staffer")))
+      DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Staffer' WHERE page_id IN (1003, 1004)".update())
+      def pages(e: Either[JobError, Job]) = e.map(RoundConflictsHandler.pagesParam(_).ids)
+      val all = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
+      val board = queue(f, Action.Disqualify, RoundConflictsService.Selection.People(Seq(f.board.getId)))
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
+      val staff = queue(f, Action.Disqualify, RoundConflictsService.Selection.People(Seq(other.getId, 999999L)))
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
+      val ticked = queue(f, Action.Disqualify, RoundConflictsService.Selection.Pages(Seq(1L, 1002L, 1004L, 99999L)))
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
+      val nobody = queue(f, Action.Disqualify, RoundConflictsService.Selection.People(Seq(f.jurors.head.getId)))
+      val peopleRequalify = queue(f, Action.Requalify, RoundConflictsService.Selection.People(Seq(f.board.getId)),
+        Some(RoundConflicts.RequalifyReason.MistakenMatch))
+      (pages(all) must beRight(Seq(1001L, 1002L, 1003L, 1004L))) and (pages(board) must beRight(Seq(1001L, 1002L))) and
+        (pages(staff) must beRight(Seq(1003L, 1004L))) and (pages(ticked) must beRight(Seq(1002L, 1004L))) and
+        (nobody.left.map(_.key) must beLeft("coi.disqualify.stale")) and
+        (peopleRequalify.left.map(_.key) must beLeft("error.invalid")) and
+        // queued only, nothing written yet
+        (withStatus(f.r, "dq") must beEmpty)
+    }
+
+    "refuse in the tab's words, and find the first job on a second press" in {
+      val f = new Fixture(conflicts = 2, window = 2)
+      val first = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
+      val second = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
+      val noReason = queue(f, Action.Requalify, RoundConflictsService.Selection.All)
+      DB.autoCommit(implicit s => sql"UPDATE job SET status = 'cancelled' WHERE kind = ${RoundConflictsHandler.Kind}".update())
+      require(Round.setActiveGuarded(f.r, active = true))
+      val open = queue(f, Action.Disqualify, RoundConflictsService.Selection.All)
+      (first must beRight) and (second.left.map(_.key) must beLeft("coi.action.busy")) and
+        (noReason.left.map(_.key) must beLeft("coi.requalify.reason.missing")) and
+        (open.left.map(e => (e.key, e.args)) must beLeft(("coi.action.open", Seq("1")))) and
+        (RoundConflictsService.refusalOf(Round.findById(f.r).get).map(_.key) must beSome("coi.action.open"))
+    }
+  }
 }

@@ -969,7 +969,7 @@ class RoundDistributionHandler @Inject() (
     val prevIds =
       if (listOnly(job) || (distributeMode(job) && !completing)) Nil
       else Round.findById(roundId).map(_.previousIds).getOrElse(Nil)
-    // the round too, as creating the job locks it (RoundConflicts.disqualify)
+    // the round too, as creating the job locks it (RoundConflictsService.queueIn)
     Round.lock((st.frozen ++ prevIds) :+ roundId)
     if (!sourceIsCurrent(job)) throw JobScheduler.RetryRefusal("round.source.stale")
     // a fill queued on a round in review (a re-apply, "Distribute new files" there) only while it still is:

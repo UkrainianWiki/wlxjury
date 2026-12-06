@@ -11,8 +11,9 @@ import services.{RoundService, TestRoundServices}
 
 /** A round that leaves out conflicts of interest ([[Round.excludeCoi]]): its distribution
   * leaves out the files of the contest's members in [[User.COI_ROLES]] and of root users,
-  * and disqualifying them ([[RoundConflicts.disqualify]], P1b) takes them out of a round that
-  * has them, keeping their votes aside, until they are requalified ([[RoundConflicts.requalify]]).
+  * and disqualifying them (P1b; a `round_conflicts` job, [[RoundConflictsHandler]], driven here by
+  * [[services.TestConflicts]]) takes them out of a round that has them, keeping their votes aside, until they are
+  * requalified.
   */
 class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeEach {
 
@@ -204,12 +205,11 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
     def history(roundId: Long, pageId: Long): Seq[(String, String, String, Option[String], Option[Long])] =
       RoundImageEventJdbc.ofFile(roundId, pageId).map(e => (e.action, e.code, e.priorStatus, e.newStatus, e.by))
 
+    // as the app does them since part 1 of docs/plans/2026-12-06-disqualify-open-round.md: a round_conflicts job
     def disqualify(roundId: Long, by: User, only: Option[Set[Long]] = None, excludeCoi: Boolean = false) =
-      RoundConflicts.disqualify(roundId, by, RoundDistributionHandler.dedupeKey(roundId), only, excludeCoi)
+      services.TestConflicts.disqualify(roundId, by, only, excludeCoi)
 
-    def requalify(roundId: Long, pageIds: Seq[Long], by: User) =
-      RoundConflicts.requalify(roundId, pageIds, RoundConflicts.RequalifyReason.MistakenMatch, by,
-        RoundDistributionHandler.dedupeKey(roundId))
+    def requalify(roundId: Long, pageIds: Seq[Long], by: User) = services.TestConflicts.requalify(roundId, pageIds, by)
 
     "disqualify the files, keeping their votes and criteria rates aside, and nothing else" in {
       val (contest, jurors, _) = setUp()
@@ -226,7 +226,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
 
       val admin = jurors.head
       disqualify(round.getId, admin, excludeCoi = true) must beLike {
-        case RoundConflicts.Outcome.Disqualified(files) => files.map(_._1).toSet === conflicts
+        case Right(files) => files.toSet === conflicts
       }
 
       pageIds(round.getId) === (1L to 10L).toSet -- conflicts
@@ -255,7 +255,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       asidePages(round.getId) === conflicts
       statuses(other.getId).get(6L) === Some("in")
       // a second disqualify finds nothing new
-      disqualify(round.getId, admin) === RoundConflicts.Outcome.Disqualified(Nil)
+      disqualify(round.getId, admin) === Right(Nil)
       Seq(round, other).flatMap(r => RoundImageInvariants.violations(r.getId)) must beEmpty
     }
 
@@ -271,7 +271,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       disqualify(round.getId, jurors.head)
       RoundImageInvariants.violations(round.getId) must beEmpty
 
-      requalify(round.getId, conflicts.toSeq :+ 8L :+ 999L, jurors.head) === RoundConflicts.Outcome.Requalified(Seq(2L, 4L, 6L))
+      requalify(round.getId, conflicts.toSeq :+ 8L :+ 999L, jurors.head) === Right(Seq(2L, 4L, 6L))
 
       votes(sqls"vote", round.getId) === before
       votes(sqls"vote_aside", round.getId) must beEmpty
@@ -308,7 +308,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       DB.localTx(implicit s => DeletedFiles.markDeleted(Seq(2L)))
       statuses(r).get(2L) === Some("dq")
 
-      requalify(r, Seq(2L, 4L), jurors.head) === RoundConflicts.Outcome.Requalified(Seq(2L, 4L))
+      requalify(r, Seq(2L, 4L), jurors.head) === Right(Seq(2L, 4L))
       // as before the disqualify: in, with the votes, as file 3 (deleted, never disqualified)
       statuses(r).get(2L) === Some("in")
       statuses(r).get(4L) === Some("in")
@@ -340,7 +340,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       disqualify(r, admin)
       statuses(r).get(2L) === Some("dq")
       history(r, 2L) === Seq(("disqualify", "coi", "deleted", Some("dq"), admin.id))
-      requalify(r, conflicts.toSeq.sorted, admin) === RoundConflicts.Outcome.Requalified(Seq(2L, 4L, 6L))
+      requalify(r, conflicts.toSeq.sorted, admin) === Right(Seq(2L, 4L, 6L))
       // as before the disqualify (§14's known limitation, fixed for this case; residual cases
       // in "pin the residual cases"): `deleted`, its votes aside
       // with their ids and rates, none in vote
@@ -373,7 +373,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       // restored while disqualified: its votes stay aside (P1b), the row `dq`
       DB.localTx(implicit s => DeletedFiles.restore(Seq(2L)))
       statuses(r).get(2L) === Some("dq")
-      requalify(r, Seq(2L), jurors.head) === RoundConflicts.Outcome.Requalified(Seq(2L))
+      requalify(r, Seq(2L), jurors.head) === Right(Seq(2L))
       // was `deleted`, but no longer deleted: `in` with its votes, as the restore would have made it
       statuses(r).get(2L) === Some("in")
       votes(sqls"vote", r).filter(_._2 == 2L) === before
@@ -392,7 +392,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       disqualify(r, jurors.head)
       // a row disqualified before V88 has no event
       sql"DELETE FROM round_image_event WHERE round_id = $r".update()(AutoSession)
-      requalify(r, Seq(2L), jurors.head) === RoundConflicts.Outcome.Requalified(Seq(2L))
+      requalify(r, Seq(2L), jurors.head) === Right(Seq(2L))
       // the behaviour before V88: `in` with its votes; the round's opening moves them aside
       statuses(r).get(2L) === Some("in")
       votes(sqls"vote", r).filter(_._2 == 2L) === before
@@ -413,8 +413,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       stop(r)
       // 1: in -> dq -> in
       disqualify(r, admin, only = Some(Set(2L)))
-      RoundConflicts.requalify(r, Seq(2L), RoundConflicts.RequalifyReason.ConflictEnded, admin,
-        RoundDistributionHandler.dedupeKey(r)) === RoundConflicts.Outcome.Requalified(Seq(2L))
+      services.TestConflicts.requalify(r, Seq(2L), admin, RoundConflicts.RequalifyReason.ConflictEnded) === Right(Seq(2L))
       statuses(r).get(2L) === Some("in")
       // 2: deleted on Commons while the round is open, then stopped: deleted -> dq -> deleted
       Round.setActiveGuarded(r, active = true) must beTrue
@@ -488,18 +487,18 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
       // open: refused
-      disqualify(r, jurors.head) === RoundConflicts.Outcome.Open
+      disqualify(r, jurors.head) === Left("coi.action.open")
       RoundImageEventJdbc.byRound(r) must beEmpty
       stop(r)
       disqualify(r, jurors.head)
       RoundImageEventJdbc.byRound(r).size === conflicts.size
       // again: nothing new; a requalify of files not disqualified: nothing
-      disqualify(r, jurors.head) === RoundConflicts.Outcome.Disqualified(Nil)
-      requalify(r, Seq(8L), jurors.head) === RoundConflicts.Outcome.Requalified(Nil)
+      disqualify(r, jurors.head) === Right(Nil)
+      requalify(r, Seq(8L), jurors.head) === Right(Nil)
       RoundImageEventJdbc.byRound(r).size === conflicts.size
       // a requalify refused on an open round records nothing
       Round.setActiveGuarded(r, active = true) must beTrue
-      requalify(r, conflicts.toSeq, jurors.head) === RoundConflicts.Outcome.Open
+      requalify(r, conflicts.toSeq, jurors.head) === Left("coi.action.open")
       RoundImageEventJdbc.byRound(r).map(_.action).toSet === Set("disqualify")
     }
 
@@ -563,16 +562,18 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
-    "log a disqualify and a requalify by counts and ids, no file listed" in {
+    "log the re-apply's disqualify by counts and ids, no file listed (a job logs its own end)" in {
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       val r = round.getId
       val admin = jurors.head
       stop(r)
-      val (_, dq) = coiLog(disqualify(r, admin))
-      val (_, rq) = coiLog(requalify(r, Seq(2L, 4L), admin))
-      (dq === Seq(s"coi_disqualified roundId=$r accountId=${admin.getId} files=3")) and
-        (rq === Seq(s"coi_requalified roundId=$r accountId=${admin.getId} files=2 reason=mistaken_match"))
+      val files = DB.localTx { implicit s =>
+        RoundWrites.lock(Seq(r))
+        RoundConflicts.disqualifyLocked(r, contest.getId, admin.getId)
+      }
+      val (_, dq) = coiLog(RoundConflicts.logDisqualified(r, admin.getId, files))
+      dq === Seq(s"coi_disqualified roundId=$r accountId=${admin.getId} files=3")
     }
 
     "requalify on a round open now (openNow) a file deleted on Commons since its disqualify as deleted, its votes aside" in {
@@ -644,7 +645,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
       stop(round.getId)
       disqualify(round.getId, jurors.head, only = Some(Set(2L, 3L))) must beLike {
-        case RoundConflicts.Outcome.Disqualified(files) => files.map(_._1) === Seq(2L)
+        case Right(files) => files === Seq(2L)
       }
       statuses(round.getId).filter(_._2 == "dq").keySet === Set(2L)
       roundDao.findById(round.getId).get.excludeCoi must beFalse
@@ -658,14 +659,14 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       def unchanged = (pageIds(r) === (1L to 10L).toSet) and (RoundImageJdbc.disqualified(r) must beEmpty) and
         (roundDao.findById(r).get.excludeCoi must beFalse)
       // open to its jurors
-      (disqualify(r, admin) === RoundConflicts.Outcome.Open) and unchanged and {
+      (disqualify(r, admin) === Left("coi.action.open")) and unchanged and {
         // being created
         sql"UPDATE round SET active = 0, distributing = 1 WHERE id = $r".update()(AutoSession)
-        disqualify(r, admin) === RoundConflicts.Outcome.Distributing
+        disqualify(r, admin) === Left("coi.action.setup")
       } and {
         // frozen by a next round's distribution, stopped before
         sql"UPDATE round SET distributing = 0, freeze_count = 1, active_before_freeze = 0 WHERE id = $r".update()(AutoSession)
-        disqualify(r, admin) === RoundConflicts.Outcome.Frozen
+        disqualify(r, admin) === Left("coi.disqualify.frozen")
       } and {
         // stopped, with "Distribute new files" queued: it reads the round when it starts
         sql"UPDATE round SET freeze_count = 0, active_before_freeze = NULL WHERE id = $r".update()(AutoSession)
@@ -673,13 +674,13 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
           JobJdbc.insert(services.jobs.NewJob(RoundDistributionHandler.Kind, Some(contest.getId),
             Some(RoundDistributionHandler.SubjectType), round.id, Some(RoundDistributionHandler.dedupeKey(r))), owner = None)
         }
-        disqualify(r, admin) === RoundConflicts.Outcome.Distributing
-      } and unchanged and (disqualify(12345L, admin) === RoundConflicts.Outcome.NotFound) and
+        disqualify(r, admin) === Left("coi.action.busy")
+      } and unchanged and (disqualify(12345L, admin) === Left("error.round.not.found")) and
         (RoundImageInvariants.violations(r) must beEmpty) and {
         // the round form's flag on an open round: set under the lock, nothing disqualified
         sql"DELETE FROM job".update()(AutoSession)
         sql"UPDATE round SET active = 1 WHERE id = $r".update()(AutoSession)
-        (disqualify(r, admin, excludeCoi = true) === RoundConflicts.Outcome.Open) and
+        (disqualify(r, admin, excludeCoi = true) === Left("coi.action.open")) and
           (roundDao.findById(r).get.excludeCoi must beTrue) and (RoundImageJdbc.disqualified(r) must beEmpty)
       }
     }
@@ -690,7 +691,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       stop(round.getId)
       disqualify(round.getId, jurors.head)
       Round.setActiveGuarded(round.getId, active = true) must beTrue
-      (requalify(round.getId, conflicts.toSeq, jurors.head) === RoundConflicts.Outcome.Open) and
+      (requalify(round.getId, conflicts.toSeq, jurors.head) === Left("coi.action.open")) and
         (statuses(round.getId).filter(_._2 == "dq").keySet === conflicts) and
         (asidePages(round.getId) === conflicts) and (RoundImageInvariants.violations(round.getId) must beEmpty)
     }
@@ -709,7 +710,7 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
       statuses(round.getId).get(2L) === Some("dq")
       RoundImageInvariants.violations(round.getId) must beEmpty
       // requalified, it is back with its votes; not added twice
-      requalify(round.getId, Seq(2L), jurors.head) === RoundConflicts.Outcome.Requalified(Seq(2L))
+      requalify(round.getId, Seq(2L), jurors.head) === Right(Seq(2L))
       pageIds(round.getId) must contain(2L)
       svc.distributeNewImages(round.getId) === 0
     }

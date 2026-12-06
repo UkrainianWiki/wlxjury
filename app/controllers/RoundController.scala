@@ -16,7 +16,8 @@ import services.distribution.{RoundDistributionHandler, RoundJobGate, RoundFreez
   RoundMembershipHandler, RoundRebalanceService, RoundSourceSnapshot}
 import services.imports.{FileTitles, ImportSource, WikiTitle}
 import services.distribution.RoundStartBlock
-import services.jobs.{Job, JobJdbc}
+import services.jobs.{Job, JobError, JobJdbc}
+import services.distribution.{RoundConflictsHandler, RoundConflictsService}
 
 import javax.inject.Inject
 import modules.BlockingExecutionContext
@@ -424,35 +425,36 @@ class RoundController @Inject() (
     }
   }
 
-  /** The round form's "Leave out conflicts of interest" saved for an existing round. Ticked on
-    * a round that didn't leave them out: disqualifies its conflict-of-interest files, keeping
-    * their votes aside, and leaves them out of its later distributions
-    * ([[RoundConflicts.disqualify]]: only while the round is not open to its jurors, W7, and no
-    * distribution of it is queued or running; on an open or frozen round only the flag is set).
-    * Ticked on a round that already leaves them out: nothing, so a file requalified on the
-    * round's Disqualified tab of Matching files stays (review finding 2); later matches are disqualified there.
-    * Unticked: stops leaving them out; files disqualified stay so, later distributions may add
-    * the others.
+  /** The round form's "Leave out conflicts of interest" saved for an existing round. Ticked on a round that didn't leave
+    * them out: queues a `round_conflicts` job of its conflict-of-interest files as they are now
+    * ([[services.distribution.RoundConflictsService.queueIn]]: only while the round is stopped, not being set up, held or
+    * frozen, nothing half applied), which disqualifies them a window at a time, keeping their votes aside, and leaves
+    * them out of its later distributions (the flag). On an open or frozen round only the flag is set; with a job on its
+    * key or being set up, nothing (the flag neither). Ticked on a round that already leaves them out: nothing, so a file
+    * requalified on the round's Disqualified tab of Matching files stays (review finding 2); later matches are
+    * disqualified there. Unticked: stops leaving them out; files disqualified stay so, later distributions may add the
+    * others.
     *
-    * Its writes, in the edit's transaction under the round's lock, decided by the round's flag as
-    * read there: the disqualify's outcome, if it ran ([[leaveOutConflictsDone]] after the commit).
+    * Its writes, in the edit's transaction under the round's lock, decided by the round's flag as read there: the job
+    * queued, or why not (in the tab's words), if it was asked ([[leaveOutConflictsDone]] after the commit).
     */
-  private def leaveOutConflictsIn(roundId: Long, exclude: Boolean, user: User)(implicit
+  private def leaveOutConflictsIn(stored: Round, exclude: Boolean, user: User)(implicit
       session: scalikejdbc.DBSession
-  ): Option[RoundConflicts.Outcome] = {
+  ): Option[Either[JobError, Job]] = {
+    val roundId = stored.getId
     val excluding = Round.findById(roundId).exists(_.excludeCoi)
     if (!exclude) {
       if (excluding) Round.writeExcludeCoi(roundId, excludeCoi = false)
       None
     } else if (excluding) None
-    // the flag is set under the round's lock, also when the round is open or frozen
-    else Some(RoundConflicts.disqualifyIn(roundId, user, RoundDistributionHandler.dedupeKey(roundId), excludeCoi = true))
+    else {
+      // the job, and the flag under the round's lock unless a job holds its key or it is being set up
+      Some(roundsService.conflicts.leaveOutIn(user, stored))
+    }
   }
 
-  /** After the commit of [[leaveOutConflictsIn]]: the disqualified files logged, and the flash
-    * messages to show.
-    */
-  private def leaveOutConflictsDone(stored: Round, outcome: Option[RoundConflicts.Outcome], user: User)(implicit
+  /** After the commit of [[leaveOutConflictsIn]]: the job started, and the flash messages to show. */
+  private def leaveOutConflictsDone(stored: Round, outcome: Option[Either[JobError, Job]])(implicit
       messages: Messages
   ): Seq[(String, String)] = {
     val roundId = stored.getId
@@ -460,23 +462,25 @@ class RoundController @Inject() (
     def inRound = CoiMembers.roundFiles(roundId, CoiMembers.forContest(stored.contestId))
     outcome match {
       case None => Nil
-      case Some(RoundConflicts.Outcome.Disqualified(files)) =>
-        RoundConflicts.logDisqualified(roundId, user.getId, files)
-        if (files.isEmpty) Nil else Seq("success" -> messages("coi.disqualified", files.size, stored.number))
+      case Some(Right(job)) =>
+        roundsService.conflicts.started(job)
+        Seq("success" -> messages("coi.disqualified", RoundConflictsHandler.askedOf(job), stored.number))
       // refused before the flag was set: said whether or not the round has conflicts
-      case Some(RoundConflicts.Outcome.Distributing) => Seq("error" -> messages("coi.remove.distributing", stored.number))
+      case Some(Left(e)) if e.key == "coi.action.busy" || e.key == "coi.action.setup" =>
+        Seq("error" -> messages("coi.remove.distributing", stored.number))
       // the flag is set, and a later save changes nothing: the Disqualified tab of the round's Matching files disqualifies
       // them once the round is stopped. The message ends with its sentence ("stop the round first"); the Rounds page
       // follows it with its link to the tab (`coiRound`), the round's other pages (where a save may land) with nothing:
       // their header has the round's Stop and its Matching files tab
-      case Some(RoundConflicts.Outcome.Open) =>
+      case Some(Left(e)) if e.key == "coi.action.open" =>
         val n = inRound.size
         if (n == 0) Nil
         else Seq("error" -> messages("coi.disqualify.open", stored.number, n), "coiRound" -> roundId.toString)
-      case Some(RoundConflicts.Outcome.Frozen) =>
+      case Some(Left(e)) if e.key == "coi.disqualify.frozen" =>
         if (inRound.isEmpty) Nil
         else Seq("error" -> messages("coi.disqualify.frozen", stored.number), "coiRound" -> roundId.toString)
-      case _ => Nil
+      // no conflict in the round: the flag set, nothing to say
+      case Some(Left(_)) => Nil
     }
   }
 
@@ -874,7 +878,7 @@ class RoundController @Inject() (
                   }) match {
                     case RoundService.ReviewDistribution.Started(_) =>
                       RoundConflicts.logDisqualified(roundId, user.getId, disqualified)
-                      val coi = if (disqualified.isEmpty) "" else " " + messages("coi.disqualified", disqualified.size, stored.number)
+                      val coi = if (disqualified.isEmpty) "" else " " + messages("coi.disqualified.reapply", disqualified.size, stored.number)
                       toReview.flashing((Seq("success" -> (messages("round.reapply.started", stored.number) + coi)) ++
                         draftReceipt): _*)
                     case RoundService.ReviewDistribution.Running(_) =>
@@ -962,7 +966,7 @@ class RoundController @Inject() (
                           ((fresh.directions, fresh.coordinatorNote, fresh.deadline))
                       case _ => Round.setDetails(roundId, round.directions, round.coordinatorNote, round.deadline)
                     }
-                    leaveOutConflictsIn(roundId, round.excludeCoi, user)
+                    leaveOutConflictsIn(stored, round.excludeCoi, user)
                   }
                 })
                 catch {
@@ -970,7 +974,7 @@ class RoundController @Inject() (
                   case refused: RoundDistributionHandler.ExcludeRoundsRefused => Left(refused.refusal.key -> refused.refusal.args)
                 }
               saved.fold({ case (key, args) => reRender(round, key, args: _*) },
-                outcome => distributeAfterEdit(stored, leaveOutConflictsDone(stored, outcome, user)(request.messages),
+                outcome => distributeAfterEdit(stored, leaveOutConflictsDone(stored, outcome)(request.messages),
                   textsDropped || textsKept, ratingDropped))
             }
 

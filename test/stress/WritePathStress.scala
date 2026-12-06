@@ -217,7 +217,8 @@ object WritePathStress {
     // the list phase reads Commons: every file, 1 px wider than stored (a changed stored file)
     val commonsFiles = images.map(i => FakeFile(i.copy(width = 641)))
     val handler = TestRoundServices.handler(chunkRows = chunkRows, commons = new FakeCommonsSource(commonsFiles))
-    val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler()),
+    val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler(),
+        new services.distribution.RoundConflictsHandler(play.api.Configuration.empty)),
       services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline))
     val service = new RoundService(Round, scheduler, handler)
     val ids = jurors.map(_.getId)
@@ -309,15 +310,26 @@ object WritePathStress {
           Round.setActiveGuarded(f.toggled, !active)
         }),
       Path("coi_disqualify", 1, adminThinkMs * 6,
-        "request: RoundConflictsController -> RoundConflicts.disqualify, then requalify (refused while the round is open, W7)",
+        "request: RoundConflictsController -> RoundConflictsService.queue, a round_conflicts job (inline here), then its " +
+          "requalify (refused while the round is open, W7)",
         (_, rnd) => {
-          val r = Seq(f.binary, f.rated)(rnd.nextInt(2))
-          val key = RoundDistributionHandler.dedupeKey(r)
-          RoundConflicts.disqualify(r, f.admin, key) match {
-            case RoundConflicts.Outcome.Disqualified(files) =>
-              files.isEmpty || RoundConflicts.requalify(r, files.map(_._1), RoundConflicts.RequalifyReason.MistakenMatch,
-                f.admin, key).isInstanceOf[RoundConflicts.Outcome.Requalified]
-            case _ => true // refused under the round's lock: open, frozen or distributing
+          val r = Round.findById(Seq(f.binary, f.rated)(rnd.nextInt(2))).get
+          val conflicts = new services.distribution.RoundConflictsService(f.scheduler)
+          def finished(queued: Either[services.jobs.JobError, services.jobs.Job]): Boolean = queued match {
+            case Right(job) =>
+              val done = f.scheduler.await(job.id)
+              if (done.isFailed && !done.failure.exists(e => e.key.startsWith("job.error.coi.") && e.key != services.distribution.RoundConflictsHandler.VerifyKey))
+                throw Visible(s"coi job failed: ${done.failure.map(_.describe)}")
+              true
+            case Left(_) => true // refused under the round's lock: open, frozen, set up or a job on its key; or nothing to do
+          }
+          val before = RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet
+          finished(conflicts.queue(f.admin, r, services.distribution.RoundConflictsHandler.Action.Disqualify,
+            services.distribution.RoundConflictsService.Selection.All, None, services.distribution.RoundConflictsHandler.Source.Tab)) && {
+            val files = (RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet -- before).toSeq.sorted
+            files.isEmpty || finished(conflicts.queue(f.admin, r, services.distribution.RoundConflictsHandler.Action.Requalify,
+              services.distribution.RoundConflictsService.Selection.Pages(files), Some(RoundConflicts.RequalifyReason.MistakenMatch),
+              services.distribution.RoundConflictsHandler.Source.Tab))
           }
         }),
       // distribution jobs (job steps, inline here: one step per transaction, retried 3x)

@@ -25,6 +25,9 @@ class RoundService @Inject() (
   /** A job's title, as its status partial's label (snippets/jobStatus). */
   def jobTitle(job: Job): String = jobs.title(job)
 
+  /** Disqualifying and requalifying a round's conflicts of interest as a job, on this scheduler (the round form's tick). */
+  lazy val conflicts: services.distribution.RoundConflictsService = new services.distribution.RoundConflictsService(jobs)
+
   /** Creates the round and distributes its images, waiting for the distribution (scripts,
     * the API, tests): [[submit]], then the job's end.
     *
@@ -238,7 +241,7 @@ class RoundService @Inject() (
   )(implicit session: DBSession): Job = {
     val distribute = mode == RoundDistributionHandler.Mode.Distribute
     // the round first, with the rounds it freezes: "Leave out conflicts of interest now"
-    // checks for its active job under the round's lock (RoundConflicts.disqualify). And the rounds
+    // checks for its active job under the round's lock (RoundConflictsService.queueIn). And the rounds
     // it leaves out and those leaving it out (V95), in one id order: two such rounds queued at once
     // take turns here, so the second sees the first's job (checked below)
     val excluders = services.RoundLineage.excluders(round, Round.findByContest(round.contestId)).flatMap(_.id)

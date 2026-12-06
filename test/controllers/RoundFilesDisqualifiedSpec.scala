@@ -858,7 +858,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           // the success flash on the tab, announced as a status (review C3)
           (Jsoup.parse(contentAsString(route(app, FakeRequest(GET, tab(r)).withSession(Secured.UserName -> "admin@example.com",
             Secured.CurrentContestId -> contestId.toString).withFlash(flash(first).data.toSeq: _*).withCSRFToken).get))
-            .select("#flash-success[role=status]").text must contain("2 files disqualified")) and {
+            .select("#flash-success[role=status]").text must contain("2 files are being disqualified")) and {
             val back = post(app, Some("root@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
             (status(back) === SEE_OTHER) and (redirectLocation(back) must beSome(tab(r))) and
               (disqualified(round) === Seq(2L)) and (voted(round) === Set(1L, 3L))
@@ -1169,6 +1169,127 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (disqualified(round) === Seq(1L, 2L)) and
           (status(send(requalify(r), Seq("pageId[]" -> "1", mistaken, "csrfToken" -> sessionToken): _*)) === SEE_OTHER) and
           (disqualified(round) === Seq(2L))
+      }
+    }
+  }
+
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // Part 1 of docs/plans/2026-12-06-disqualify-open-round.md, tasks 3 and 4: the tab's POSTs queue a round_conflicts job
+  // (run inline in the tests: each example asserts the job's row, then its effect), and the tab shows the job.
+
+  /** The round's round_conflicts jobs, oldest first. */
+  private def conflictJobs(r: Long): Seq[services.jobs.Job] =
+    DB.readOnly(implicit s => sql"""SELECT id FROM job WHERE kind = ${services.distribution.RoundConflictsHandler.Kind}
+      AND subject_id = $r ORDER BY id""".map(_.long(1)).list()).flatMap(services.jobs.JobJdbc.findById(_))
+
+  /** A round_conflicts job of `action` on files 1 and 2 of `round`, queued and never run (as a job a scheduler has not
+    * taken yet), and the round frozen by it as its "pause" leaves it, unless `held` is false.
+    */
+  private def queuedJob(round: Round, action: String, held: Boolean = true): Long = {
+    val admin = User.findByEmail("admin@example.com").head
+    val reason = Option.when(action == services.distribution.RoundConflictsHandler.Action.Requalify)(
+      RoundConflicts.RequalifyReason.MistakenMatch)
+    val id = DB.autoCommit(implicit s => services.jobs.JobJdbc.insert(services.distribution.RoundConflictsHandler.newJob(
+      round, action, Seq(1L, 2L), reason, services.distribution.RoundConflictsHandler.Source.Tab, admin.getId), owner = None))
+    // held: as its "pause" leaves it, the round frozen and listed in its state (its Cancel releases it)
+    if (held) DB.localTx { implicit s =>
+      Round.lock(Seq(round.getId)); Round.freeze(Seq(round.getId))
+      sql"""UPDATE job SET state = ${s"""{"phase": "apply", "frozen": [${round.getId}], "started": true}"""}
+            WHERE id = $id""".update()
+    }
+    id
+  }
+
+  private def jobStatusOf(id: Long): String = services.jobs.JobJdbc.findById(id).get.status
+
+  "the tab's Disqualify and Requalify, as a job [part 1, tasks 3 and 4]" should {
+
+    "queue one job of the ticked files that are conflicts, land on the tab saying it is queued; the job's row, then its effect" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val admin = User.findByEmail("admin@example.com").head
+        // file 3 is no conflict, 999 no file of the round: neither is in the job
+        val first = post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1", "pageId[]" -> "2", "pageId[]" -> "3",
+          "pageId[]" -> "999")
+        val firstFlash = flash(first).get("success")
+        val dqJobs = conflictJobs(r)
+        val back = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
+        val backFlash = flash(back).get("success")
+        val all = conflictJobs(r)
+        def param(j: services.jobs.Job, key: String) = (j.params \ key).asOpt[play.api.libs.json.JsValue].map(_.toString)
+        (redirectLocation(first) must beSome(tab(r))) and
+          (firstFlash must beSome("Round 1: 2 files are being disqualified as conflicts of interest, their votes kept " +
+            "aside; its progress is on the Disqualified tab of the round's Matching files.")) and
+          (dqJobs.size === 1) and (param(dqJobs.head, "action") must beSome("\"disqualify\"")) and
+          (param(dqJobs.head, "asked") must beSome("2")) and (param(dqJobs.head, "source") must beSome("\"tab\"")) and
+          (dqJobs.head.createdBy === admin.id) and
+          (services.distribution.RoundConflictsHandler.pagesParam(dqJobs.head).ids === Seq(1L, 2L)) and
+          // run inline here: done, its files disqualified
+          (dqJobs.head.status === services.jobs.JobStatus.Done) and
+          (redirectLocation(back) must beSome(tab(r))) and
+          (backFlash must beSome("Round 1: 1 files are being requalified, their votes back as they were; its progress is on " +
+            "the Disqualified tab of the round's Matching files.")) and
+          (all.size === 2) and (param(all.last, "action") must beSome("\"requalify\"")) and
+          (param(all.last, "reason") must beSome("\"mistaken_match\"")) and
+          (all.last.status === services.jobs.JobStatus.Done) and
+          (disqualified(round) === Seq(2L)) and (voted(round) === Set(1L, 3L)) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }
+    }
+
+    "find the job of a press before on a second press, nothing more queued, nothing changed [Review Focus 2]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val queued = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify, held = false)
+        val again = post(app, Some("admin@example.com"), disqualify(r), both: _*)
+        val back = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
+        val busy = "Round 1: a job is changing its files or jurors. Disqualify or requalify once it has finished."
+        (redirectLocation(again) must beSome(tab(r))) and (flash(again).get("error") must beSome(busy)) and
+          (flash(back).get("error") must beSome(busy)) and
+          (conflictJobs(r).map(_.id) === Seq(queued)) and (jobStatusOf(queued) === services.jobs.JobStatus.Queued) and
+          (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L))
+      }
+    }
+
+    "queue nothing for a POST of no conflict and of files of no round of its (crafted or stale) [Review Focus 2]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val none = post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "3", "pageId[]" -> "999")
+        val notDq = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
+        (flash(none).get("error") must beSome(contain("none of the ticked files is left to disqualify"))) and
+          (flash(notDq).get("error") must beSome("Round 1: none of the ticked files is disqualified now. Nothing changed.")) and
+          (conflictJobs(r) must beEmpty) and (disqualified(round) must beEmpty)
+      }
+    }
+
+    "let its contest's admin cancel it, the round released; refuse its status, Cancel and Retry to another contest's admin, an organizer, a juror, the board, an inactive membership and the signed out, nothing changed" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val former = member("former@example.com", "admin")
+        UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
+        val id = queuedJob(round, services.distribution.RoundConflictsHandler.Action.Disqualify)
+        val refused = for {
+          email <- Seq("other-admin@example.com", "organizer@example.com", "juror@example.com", "board@example.com",
+            "former@example.com")
+        } yield (email,
+          status(route(app, request(GET, Some(email), s"/admin/jobs/$id", Nil)).get),
+          status(post(app, Some(email), s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))),
+          status(post(app, Some(email), s"/admin/jobs/$id/retry", "returnTo" -> tab(r))))
+        val signedOut = (status(route(app, request(GET, None, s"/admin/jobs/$id", Nil)).get),
+          redirectLocation(post(app, None, s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))))
+        val unchanged = (jobStatusOf(id), Round.findById(r).get.freezeCount)
+        val cancel = post(app, Some("admin@example.com"), s"/admin/jobs/$id/cancel", "returnTo" -> tab(r))
+        (refused.filter { case (_, s, c, t) => s == OK || c == SEE_OTHER || t == SEE_OTHER } must beEmpty) and
+          (signedOut._1 === UNAUTHORIZED) and (signedOut._2 must not(beSome(tab(r)))) and
+          (unchanged === ((services.jobs.JobStatus.Queued, 1))) and
+          (redirectLocation(cancel) must beSome(tab(r))) and (jobStatusOf(id) === services.jobs.JobStatus.Cancelled) and
+          (Round.findById(r).get.freezeCount === 0) and (Round.findById(r).get.active must beFalse) and
+          (disqualified(round) must beEmpty)
       }
     }
   }
