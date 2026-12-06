@@ -7,8 +7,9 @@ import services.jobs.JobJdbc
 
 /** Rounds left frozen with no job holding them (docs/plans/2026-11-16-round-editing.md, §5 "The
   * pause can't outlive the job"): a round's `freeze_count` counts the jobs that froze it, a
-  * distribution (its previous rounds), a rebalance (its own round) or R4's apply of a source edit (its own
-  * round and the previous rounds it reads), each listing it in its
+  * distribution (its previous rounds), a rebalance (its own round), R4's apply of a source edit (its own
+  * round and the previous rounds it reads) or a disqualify or requalify of its conflicts of interest (its own round,
+  * `round_conflicts`), each listing it in its
   * state's `frozen` while it is queued or running, or failed and waiting for a Retry. A count
   * above those is left over, e.g. by a job given up after its attempts whose cleanup failed
   * (`JobScheduler.giveUpIfExhausted`). The rounds list and the repair job flag it; root's Release

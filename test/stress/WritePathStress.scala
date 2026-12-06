@@ -170,6 +170,9 @@ object WritePathStress {
     def sample(s: String): Unit = if (samples.size < 5) samples.add(s.take(400))
   }
 
+  /** `round_conflicts` jobs the conflicts path ran to Done (the report's own line: its `ok` counts pairs). */
+  private val coiJobsDone = new java.util.concurrent.atomic.AtomicLong
+
   /** Thrown by an operation whose caller would see a failure without an exception. */
   private final case class Visible(what: String) extends RuntimeException(what)
 
@@ -187,7 +190,9 @@ object WritePathStress {
       images: IndexedSeq[Image],
       service: RoundService,
       scheduler: services.jobs.JobScheduler,
-      commonsFiles: Seq[FakeFile]
+      commonsFiles: Seq[FakeFile],
+      // a stopped round of the conflicts paths: disqualify and requalify run there as jobs (part 1: a stopped round only)
+      coiRound: Long
   ) {
     def distributed: Seq[Long] = Seq(binary, rated, criteria, toggled)
     def all: Seq[Long] = distributed :+ target
@@ -217,7 +222,8 @@ object WritePathStress {
     // the list phase reads Commons: every file, 1 px wider than stored (a changed stored file)
     val commonsFiles = images.map(i => FakeFile(i.copy(width = 641)))
     val handler = TestRoundServices.handler(chunkRows = chunkRows, commons = new FakeCommonsSource(commonsFiles))
-    val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler()),
+    val scheduler = new services.jobs.JobScheduler(Seq(handler, new RoundImageCheckHandler(),
+        new services.distribution.RoundConflictsHandler(play.api.Configuration.empty, handler)),
       services.jobs.JobScheduler.Settings(mode = services.jobs.JobScheduler.Mode.Inline))
     val service = new RoundService(Round, scheduler, handler)
     val ids = jurors.map(_.getId)
@@ -229,7 +235,11 @@ object WritePathStress {
       criterionIds = Seq(1L, 2L, 3L)))
     val toggled = round(4, base.copy(number = 4, name = Some("Toggled")))
     val target = Round.create(Round(None, 5, Some("Target"), contest.getId, active = false)).getId
-    Fixture(contest, jurors, admin, binary, rated, criteria, toggled, target, images, service, scheduler, commonsFiles)
+    // given out, then stopped: every 40th file is a conflict of interest (juror 1's)
+    val coiRound = round(6, base.copy(number = 6, name = Some("Conflicts")))
+    require(Round.setActiveGuarded(coiRound, active = false), "the conflicts round stopped")
+    Fixture(contest, jurors, admin, binary, rated, criteria, toggled, target, images, service, scheduler, commonsFiles,
+      coiRound)
   }
 
   // ── the paths ──────────────────────────────────────────────────────────────
@@ -309,15 +319,41 @@ object WritePathStress {
           Round.setActiveGuarded(f.toggled, !active)
         }),
       Path("coi_disqualify", 1, adminThinkMs * 6,
-        "request: RoundConflictsController -> RoundConflicts.disqualify, then requalify (refused while the round is open, W7)",
+        "request: RoundConflictsController -> RoundConflictsService.queue: a round_conflicts job (inline here) disqualifying " +
+          "the stopped round's conflicts, then one requalifying them; an open round's press, refused (part 1)",
         (_, rnd) => {
-          val r = Seq(f.binary, f.rated)(rnd.nextInt(2))
-          val key = RoundDistributionHandler.dedupeKey(r)
-          RoundConflicts.disqualify(r, f.admin, key) match {
-            case RoundConflicts.Outcome.Disqualified(files) =>
-              files.isEmpty || RoundConflicts.requalify(r, files.map(_._1), RoundConflicts.RequalifyReason.MistakenMatch,
-                f.admin, key).isInstanceOf[RoundConflicts.Outcome.Requalified]
-            case _ => true // refused under the round's lock: open, frozen or distributing
+          import services.distribution.{RoundConflictsHandler => H, RoundConflictsService => S}
+          val conflicts = new S(f.scheduler)
+          // an expected refusal or nothing left to do: a no-op (not ok, not a failure); a job that fails: visible
+          val expected = Set("coi.action.open", "coi.action.busy", "coi.disqualify.frozen", "coi.disqualify.stale",
+            "coi.requalify.stale")
+          def finished(queued: Either[services.jobs.JobError, services.jobs.Job]): Option[services.jobs.Job] = queued match {
+            case Right(job) =>
+              val done = f.scheduler.await(job.id)
+              if (!done.isDone) throw Visible(s"coi job ${job.id} ended ${done.status}: ${done.failure.map(_.describe)}")
+              coiJobsDone.incrementAndGet()
+              Some(done)
+            case Left(e) if expected(e.key) => None
+            case Left(e)                    => throw Visible(s"coi press refused unexpectedly: ${e.key}")
+          }
+          if (rnd.nextInt(4) == 0)
+            // an open round: refused, nothing queued
+            finished(conflicts.queue(f.admin, Round.findById(f.binary).get, H.Action.Disqualify, S.Selection.All, None,
+              H.Source.Tab)) match {
+              case Some(job) => throw Visible(s"coi job ${job.id} ran on an open round")
+              case None      => false
+            }
+          else {
+            val r = Round.findById(f.coiRound).get
+            val before = RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet
+            finished(conflicts.queue(f.admin, r, H.Action.Disqualify, S.Selection.All, None, H.Source.Tab)) match {
+              case None => false
+              case Some(_) =>
+                val files = (RoundImageJdbc.disqualified(r.getId).map(_.pageId).toSet -- before).toSeq.sorted
+                if (files.isEmpty) throw Visible("coi job done, no file disqualified")
+                finished(conflicts.queue(f.admin, r, H.Action.Requalify, S.Selection.Pages(files),
+                  Some(RoundConflicts.RequalifyReason.MistakenMatch), H.Source.Tab)).isDefined
+            }
           }
         }),
       // distribution jobs (job steps, inline here: one step per transaction, retried 3x)
@@ -404,7 +440,7 @@ object WritePathStress {
     // the app's pools run at READ COMMITTED (W1); `rr` runs the old default
     val rc = !parts.contains("rr")
     val retryAll = parts.contains("retry")
-
+    coiJobsDone.set(0L) // per variant
 
     root { c =>
       exec(c, "SET GLOBAL innodb_print_all_deadlocks = ON")
@@ -486,7 +522,7 @@ object WritePathStress {
     val stuck = threads.filter(_.isAlive).map(_.getName)
     val after = root(status(_, statusNames))
     val log = SharedTestDb.container.container.getLogs().drop(logStart)
-    val deadlocks = DeadlockLog.parse(log)
+    val parsed = DeadlockLog.parse(log)
 
     // ── invariants ──
     // the counts brought up to date once the paths have stopped, as the next ticks would:
@@ -535,7 +571,8 @@ object WritePathStress {
         "roundsLeftFrozen" -> rounds,
         "jobs" -> jobs,
         "votesAtStart" -> votesAtStart,
-        "votesAtEnd" -> votes
+        "votesAtEnd" -> votes,
+        "roundConflictsJobsDone" -> coiJobsDone.get
       )
     }
 
@@ -555,6 +592,10 @@ object WritePathStress {
       )
     }
     val retried = retriedSteps.asScala.toSeq
+    // each deadlock's victim as the paths saw it: a path's own deadlocks caught, and the steps the scheduler retried for
+    // a job path (refix V2: the server log's "WE ROLL BACK TRANSACTION (n)" did not name the side that was rolled back)
+    val seen = ps.map(p => p.name -> (stats(p.name).deadlocks.get + retried.count(_.startsWith(p.name + ":")))).toMap
+    val deadlocks = DeadlockLog.attribute(parsed, seen)
     val leaps = clockWarnings.asScala.toSeq
     val invalid = WallTimeCheck.invalidReason(seconds, elapsed, leaps)
     val json = Json.obj(
@@ -584,7 +625,8 @@ object WritePathStress {
     invalid.foreach(reason => text ++= s"INVALID $variant: $reason\n")
     text ++= s"== $variant${if (invalid.isDefined) " (INVALID)" else ""}: ${f"$elapsed%.0f"} s, ${ps.map(_.threads).sum} threads, " +
       s"server deadlocks ${after("Innodb_deadlocks") - before("Innodb_deadlocks")}, " +
-      s"row lock waits ${after("Innodb_row_lock_waits") - before("Innodb_row_lock_waits")}, steps retried ${retried.size}\n"
+      s"row lock waits ${after("Innodb_row_lock_waits") - before("Innodb_row_lock_waits")}, steps retried ${retried.size}, " +
+      s"round_conflicts jobs done ${coiJobsDone.get}\n"
     text ++= f"${"path"}%-18s ${"ops"}%7s ${"noop"}%6s ${"/s"}%7s ${"p50"}%7s ${"p95"}%8s ${"max"}%8s ${"dl"}%4s ${"lwt"}%4s ${"fail"}%5s ${"retry"}%5s\n"
     ps.foreach { p =>
       val st = stats(p.name)
@@ -673,6 +715,21 @@ object DeadlockLog {
   private val User = """thread id \d+, OS thread handle \d+, query id \d+ \S+ s_([a-z_]+)""".r
   private val Lock = """index `?(\w+)`? of table `\w+`\.`(\w+)` trx id \d+ (.*?)(?: waiting)?$""".r
   private val Noise = """^\s*(\d+: (len|SQL)|Record lock|RECORD LOCKS space id .* heap no).*""".r
+
+  /** The deadlocks with their victims as the paths counted them (`seen`: per path, the deadlocks it caught and the job
+    * steps the scheduler retried for it), in order: a deadlock's victim is the one of its two paths with a count left
+    * (each count used once); `?` when neither or both have one. The server log's own "(n)" is not read: on MariaDB 10.6
+    * it named the other side.
+    */
+  def attribute(deadlocks: Seq[Deadlock], seen: Map[String, Long]): Seq[Deadlock] = {
+    val left = scala.collection.mutable.Map(seen.toSeq: _*)
+    deadlocks.map { d =>
+      d.paths.distinct.filter(p => left.getOrElse(p, 0L) > 0) match {
+        case Seq(one) => left(one) = left(one) - 1; d.copy(victim = one)
+        case _        => d.copy(victim = "?")
+      }
+    }
+  }
 
   def parse(log: String): Seq[Deadlock] =
     log.split("Transactions deadlock detected, dumping detailed information\\.").drop(1).toSeq.map { b =>

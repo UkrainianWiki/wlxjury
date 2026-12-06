@@ -502,7 +502,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         // the counts, for the report
         println(s"RoundHeader.load statements: open round ${o.size}, held round ${h.size}")
         // the listener fired: an empty list would have no statement run twice either (the narrowed facts,
-        // RoundActionFacts.forHeader: 5 for the open round, 6 for the held one when this was written)
+        // RoundActionFacts.forHeader: 6 for the open round, 7 for the held one since round_conflicts joined the pausing kinds)
         (o.size must beGreaterThan(2)) and (h.size must beGreaterThan(2)) and
           (repeated(o) must beEmpty) and (repeated(h) must beEmpty)
       }

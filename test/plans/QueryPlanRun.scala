@@ -91,7 +91,7 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
       inject(c, "before the scenarios")
       StatementCapture.reset()
       StatementCapture.install()
-      scenarios = PlanScenarios.juror(corner) ++ PlanScenarios.organizer(corner)
+      scenarios = PlanScenarios.juror(corner) ++ PlanScenarios.organizer(corner) ++ PlanScenarios.voteMoves(corner)
     }
     val jurorShapes = voteShapes()
     timed("explain (V100)") {
@@ -176,6 +176,34 @@ final class QueryPlanRun(val rules: Rules, val server: String) {
     Option.when(!ps.exists(p => intersects(p).nonEmpty))(
       s"${n.group}: no index-merge intersection with V100's indexes back (${ps.size} shape(s)): " +
         ps.map(_.summary).mkString("; "))
+  }
+
+  /** The groups of the vote moves a `round_conflicts` window runs (refix V2). */
+  val VoteMoveGroups: Set[String] = Set("ImageJdbc.moveVotesBack", "ImageJdbc.moveVotesAside")
+
+  /** The keys their vote access may use: the primary key and the unique key, as point lookups, and the round's own files
+    * by (round, page): never another round's rows, never a scan.
+    */
+  val VoteMoveKeys: Set[String] = Set("PRIMARY", "vote_page_jury_round_uidx", "vote_round_page_rate_idx")
+
+  /** The vote moves' plans (after V100), each vote row's line: the report's. */
+  def voteMovePlans: Seq[(String, Seq[String])] =
+    stage("v100").filter(p => VoteMoveGroups(p.shape.group)).map(p =>
+      s"${p.shape.id}: ${p.shape.template}" -> PlanCheck.voteRows(p, voteIndexes).map(_.line))
+
+  /** Each vote move reads vote by [[VoteMoveKeys]] only, by a point lookup on the primary or the unique key (`const`,
+    * `eq_ref`) or a range of the round's own files, never `ALL` or `index`.
+    */
+  def voteMoveFailures: Seq[String] = {
+    val ps = stage("v100").filter(p => VoteMoveGroups(p.shape.group))
+    if (ps.isEmpty) Seq("the vote moves were not captured")
+    else ps.flatMap { p =>
+      p.error.map(e => s"${p.shape.id}: not EXPLAINed ($e)").toSeq ++
+        PlanCheck.voteRows(p, voteIndexes).filter { r =>
+          Set("ALL", "index", "index_merge")(r.accessType) || r.keys.isEmpty || !r.keys.forall(VoteMoveKeys) ||
+            (r.keys.contains("vote_page_jury_round_uidx") && !Set("const", "eq_ref")(r.accessType))
+        }.map(r => s"${p.shape.id}: ${r.line} [${p.shape.template}]")
+    }
   }
 
   /** The canary with the real statistics (no injection): the seed size's measure (decision 2). */

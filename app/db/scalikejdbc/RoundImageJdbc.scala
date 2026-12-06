@@ -102,7 +102,7 @@ object RoundImageJdbc {
   }
 
   /** Page ids per statement: an `IN` list the (round_id, page_id) key reads one by one. */
-  private[scalikejdbc] val Chunk = 2000
+  val Chunk: Int = 2000
 
   /** Runs `f` in the caller's transaction, or in one of its own when the caller passed an
     * auto-commit session (the DAO defaults, or a `DB.autoCommit` session, whose round lock would
@@ -187,7 +187,7 @@ object RoundImageJdbc {
     syncWith(roundId, pageIds, missing, requalify = Set.empty)._1
 
   /** [[sync]] of the round's files `pageIds` with their `dq` lifted (a requalify,
-    * [[RoundConflicts.requalify]], after the votes to bring back are moved back): they follow
+    * [[RoundConflicts.requalifyLocked]], after the votes to bring back are moved back): they follow
     * their votes as any other row (`in` with votes, `deleted` with votes only aside), and lose
     * their `dq_*`. One with no votes anywhere stays in the round (P3-1): `deleted` if it is in
     * `deleted` (the caller's rule for a file deleted on Commons), else `in`. Each row that leaves `dq` is recorded, after the rows, as a

@@ -72,5 +72,11 @@ class QueryPlanSpec extends Specification with BeforeAfterAll {
     "R3: read vote by the expected key in the named groups" in check(_.r3Failures)
 
     "show the intersection with V100's four indexes back (the canary)" in check(_.canaryFailures)
+
+    "read vote in a round_conflicts window's vote moves by the primary or the unique key, or the round's own files, never scanning another round's rows (refix V2)" in
+      check { run =>
+        run.voteMovePlans.foreach { case (shape, rows) => println(s"VOTEMOVE $shape\n" + rows.map("VOTEMOVE   " + _).mkString("\n")) }
+        run.voteMoveFailures
+      }
   }
 }

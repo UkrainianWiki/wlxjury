@@ -54,7 +54,11 @@ of secure-coding §14, INFO, by ids only: `account_search`, `account_added_notic
 `oauth_choose_proof_failed accountId=… proof=password ip=…`, a wrong password in the OAuth
 account chooser, `OAuthChooserController`; the password sign-in form, `LoginController`, logs no
 failure line: OP4), `security.roles`, `security.password`; `coi` (conflict-of-interest
-removals, the only record of them, INFO); `readiness`; `services.ApiTokenService` (refused tokens by
+removals, INFO, by ids and counts (the round's history has the files): a re-apply's
+`coi_disqualified`, a `round_conflicts` job's `coi_job_queued` and end, `coi_job_done`, `coi_job_failed`,
+`coi_job_cancelled`, and each disqualify's `coi_matched roundId= jobId= files=pageId:userId:role,…`, who each file
+matched, ids and role codes only);
+`readiness`; `services.ApiTokenService` (refused tokens by
 prefix); `round.admin` (a round's admin changes: `freeze_release`, `juror_add`, `juror_reassign`;
 and root's contest series work: `series_created`, `series_renamed`, `series_retired`,
 `series_unretired`, `series_assigned`, `series_unassigned`, `series_changed` (each with `contestId=`,
@@ -110,7 +114,12 @@ finds them):
   (`MonumentListImportHandler`).
 - `job_done job=… kind=… contestId=…` (INFO), `job_failed job=… kind=… contestId=… error="…"`
   (WARN), `job_crashed job=… kind=… contestId=… ref=…` (ERROR, with the exception; `preparing=true`
-  when its fetch failed) (`JobScheduler`); `contestId=-` for a job of no contest.
+  when its fetch failed), `job_check_failed job=… kind=… contestId=… ref=… error=<key> "<ids and counts>"` (ERROR: a
+  step's own check failed after its writes, `JobScheduler.StepCheckFailed`, the step rolled back and the job failed with
+  the key and this reference) (`JobScheduler`); `contestId=-` for a job of no contest. A failed check emits neither
+  `job_failed` nor `job_crashed`: a search or an alert on those two misses it, so include `job_check_failed`.
+- `config_clamped key=… asked=… taken=…` (WARN, the class logger of the reader): a setting outside its bounds taken as
+  the nearest one (`jobs.roundConflicts.chunkFiles`, 1 to 2,000).
 - `round_access_refused reason=round_stopped|round_preparing|round_closing|round_distributing|juror_stopped
   roundId=… accountId=… contestId=…` (`round.access`, INFO): a juror of the round opened its
   gallery, large view or region menu, or commented on it, while it was stopped, frozen as the

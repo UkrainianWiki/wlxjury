@@ -4,7 +4,8 @@
 > superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Status:** decided (the maintainer, 2026-12-06: selection by person, question 9, and "other recommendations
-too", on all eighteen questions below). The tasks are written for the recommendations. Part 1 is being built.
+too", on all eighteen questions below). The tasks are written for the recommendations. Part 1 is in review
+(#349); parts 2 and 3 are to come.
 
 **Goal:** An admin disqualifies a round's conflicts of interest, and requalifies disqualified files, on an open
 round as on a stopped one: the tool pauses the round, applies the change as a background job in steps of one
@@ -323,7 +324,7 @@ Each has a recommendation, and the tasks below assume it.
     three entry points on it, the round form's single transaction and the tab's direct writes gone, the open round
     still refused. Part 2, the tab's selection and paging, the 2,000 limit gone. Part 3, the open round. Which
     release each reaches is the maintainer's; recommended: 26.12.3 is not held for any of them. The Matching files
-    plan's part 3 (the lines tab) touches the same page but not this tab; either may go first.
+    plan's part 3 (the lines tab, merged as #346) touches the same page but not this tab.
 17. **What it reverses** (each changed in part 3, task 11, unless named):
     - the decision of 2026-11-03, two-step plan §14 ("no one-step stop and disqualify") and §15 ("disqualifying
       stays a second, explicit step"): a note under each, pointing here. W7 of the write-path plan (structural
@@ -593,7 +594,7 @@ Branch `feature/coi-open-round`, on part 2.
 `StatsSpec`.
 
 - [ ] **Step 1:** render and expected for both models; `flow/test`; the commit message lists every finding that
-  went or came (40 on today's pages before this plan, design D 1). A new finding of design D is a question for the
+  went or came (33 on today's pages before this plan, and one accepted since #346; design D 1). A new finding of design D is a question for the
   maintainer: stop and report it. Commit.
 
 ### Task 10: performance, locks, stress
@@ -636,3 +637,90 @@ Then the review, the full suite, CI and the screenshots as for part 1.
   is a later change.
 - Overrides ("author X is not account Y", two-step plan §7) and a notice to jurors that files left.
 - Reading the pausing kinds' latest jobs in one statement (question 1).
+
+## As built: part 1
+
+Built on `feature/coi-job` (2026-12-06), stacked on #346's head, then on master after its merge: task 1 (`23c7e978`),
+task 2 (`806aa755`), task 3 (`38ef08a0`), task 4 (`a851e61b`), task 5 (this section, the guide, the stories, the
+fragment), the fixes of the review of tasks 1 and 2, the final review's (Y1 to Y10, CodeRabbit's Z1 to Z4) and the
+re-review's (V1 to V6); PR #349. Where the build differs from the tasks above, this section
+holds.
+
+**What was built:**
+
+- **Task 1, the writes in windows:** `CoiMembers.roundFiles(…, only)` reads only the files given (`ri.page_id IN`,
+  in chunks of `RoundImageJdbc.Chunk`); `RoundConflicts.disqualifyLocked(roundId, contestId, by: Long, only:
+  Option[Seq[Long]], excludeCoi)`; `RoundConflicts.requalifyLocked(roundId, pageIds, reason, by, openNow)`, where
+  `openNow` keeps every file deleted on Commons now `deleted`, its votes aside. The `coi` log lines carry counts and
+  ids only (`coi_disqualified`, `coi_requalified` until task 3, then the job's `coi_job_queued`, `coi_job_done`,
+  `coi_job_failed`, `coi_job_cancelled`).
+- **Task 2, the job:** `RoundConflictsHandler` (`round_conflicts`, priority, the round's dedupe key, among
+  `RoundRebalanceHandler.PausingKinds`), phases `pause`, `apply` (`jobs.roundConflicts.chunkFiles`, 500), `verify`;
+  the refusals in question 4's order with its own `job.error.coi.*` keys (a change half applied keeps its key);
+  `openNow` read from the round as locked in each requalify window already in part 1 (Review Focus 1: a Start saved
+  while it holds a stopped round); the change log paths `coi_disqualify`, `coi_requalify`, `coi_disqualify_end`,
+  `coi_requalify_end`; `RoundJobHold`'s clauses `round.held.coi.disqualify`, `round.held.coi.requalify`. One
+  statement more on each round page: the header 5 to 6 (open) and 6 to 7 (held), "Jurors and voting" 97 to 98,
+  the Rounds page 15 to 16.
+- **Task 3, the entry points:** `RoundConflictsService` (`queueIn`, `queue`, `leaveOutIn`, `started`,
+  `Selection.All | People | Pages`): under the round's lock the refusal, in the tab's words through one mapping
+  (`TabKeys`: `coi.action.setup`, `coi.action.busy`, the half-applied key, `coi.disqualify.frozen`, `coi.action.open`),
+  the files fixed as they are now, then the job; the parity spec presses `queueIn` itself (no file asked) and compares
+  its answer with `flow.RoundActions` (`refusalOf` went in the final review). The
+  tab's two POSTs and the round form's tick queue it; `RoundConflicts.disqualify`, `disqualifyIn`, `requalify`, `gate`
+  and `Outcome` went (no caller left); the re-apply of a round held in review keeps `disqualifyLocked` in its own
+  transaction, with its own text `coi.disqualified.reapply`. `coi.disqualified` and `coi.requalified` say the work is
+  queued. The plan's `coi.disqualify.queued` / `coi.requalify.queued` were not added: the two reworded keys serve.
+  `Selection.People` is for part 2, tested at the service. Specs that used the removed functions drive the job through
+  `services.TestConflicts`; the stress harness's `coi_disqualify` queues and runs it.
+- **Task 4, the job on the tab:** the round's latest `round_conflicts` job (`RoundPhases.Reading.latestConflicts`,
+  final review Y3) while it is queued, running or failed, or done with its follow-up refused (V1, below), as the header
+  reads it (no statement of its own): its polled status with Cancel and Retry for those `JobController.mayManage`
+  admits (the job page's own rule, Y6), its label and state only for others; done, the tab's own address with the
+  filter. The Rounds page shows the kind already. The flow model has no rows for
+  job statuses on any page, so none was added; its findings are unchanged.
+- **The review of tasks 1 and 2 (X1 to X9), as later reviews left it:** each "apply" window checks its own files in its
+  transaction after its writes, by file (Z1), not by count: a disqualify's files it disqualified `dq`, the window's
+  other files as they were, no `vote` row left for those it disqualified and each of their rows from before the window
+  in `vote_aside` now, by id (V3); a requalify's files each in the status `RoundConflicts.requalifyDecided` gave it
+  (`in`, or `deleted` with its votes aside, also a file with no row at all: V3), one back `in` with what the move
+  leaves (each juror's row aside back, merged with one already in `vote`: Y4) and none aside, one kept `deleted` with
+  its rows as they were. On a mismatch it throws `JobScheduler.StepCheckFailed`, new, so that the window's writes and
+  cursor roll back and the job fails with `job.error.coi.verify` (a status) or `job.error.coi.verify.votes` (the
+  rows, Y4) and a reference; "verify" checks only the invariants. The hold counters of task 2 went. A
+  Retry bound to fail is refused at once (`onRetry` runs the refusals); a state that does not read fails the job at once
+  and touches nothing (`job.error.coi.state`; a round it held stays frozen, flagged as left frozen); `chunkFiles` is
+  clamped to 1..`RoundImageJdbc.Chunk` with a WARN line; the log lines carry the action only if it is a known one;
+  each disqualify's files with the member each matched are a `coi_matched` line (`round_image_event` has no column for
+  the member, and no migration was wanted).
+- **The final review (Y1): the round form's combined save.** "Leave out conflicts of interest" ticked with
+  "Distribute new files", a pasted list or "Also give out the waiting files" queues the conflicts job with that ask in
+  its params (`params.then`, `NewFilesAsk`); the job queues the distribution as its follow-up when it is done
+  (`RoundDistributionHandler.newFilesFollowUp`, `StepResult.Done.followUp`), with the same checks as "Distribute new
+  files" read then; its start entry and its previous rounds' freeze once it is queued (`onFollowUpQueued` now receives
+  the queued job). A failed or cancelled job queues none: its end entry (`newFiles: not_distributed`), its cancel note
+  and the tab beside a failed job say the files asked for were not distributed; a Retry that finishes queues it. Where
+  master's "Distribute new files" would resume a failed fill, the follow-up refuses (`job.error.coi.then.failed`): a
+  resumed fill would take the round's key the conflicts job holds.
+- **The re-review (V1): the combined save checked at the save.** `RoundConflictsService.leaveOutIn` runs the
+  follow-up's checks as a dry run under the round's lock (`RoundDistributionHandler.newFilesRefusal`, the one function
+  the job's last step asks too: a change half applied, a failed fill waiting, a top-up alone with no waiting files,
+  the previous rounds unreadable, a round it leaves out or one leaving it out being distributed, the jurors unable to
+  take the files, a previous round held). Refused, the job is queued without the ask and the save answers with the form
+  again, the list kept, "Round N is saved. Its new files weren't distributed:", the refusal's words, then the job
+  started; no promise. A refusal at the job's end (a round busy by then) is kept in its Done state
+  (`ConflictsState.followUpRefused`, key and arguments) and shown on the tab (`coi.then.refused`) until a distribution
+  of the round is queued; the end entry stores its arguments (`newFilesArgs`) and the change log renders with them. With
+  a follow-up asked, "verify" runs the invariants in a step of their own, then a step locks the follow-up's rounds and
+  queues it (V4).
+- **The re-review (V2): the vote moves.** `ImageJdbc.moveVotesAside` and `moveVotesBack` lock their rows with one read
+  each, then reach `vote` by its primary key or by its unique key with all its columns bound, for the window's rows
+  only: no subquery on `vote` in a write (the restore's `NOT EXISTS` took shared locks on other rounds' rows).
+  `QueryPlanSpec` holds their plans; the harness attributes deadlock victims from the paths' own counts.
+- **The final review (Y3, Y6).** The tab shows the round's latest `round_conflicts` job (`RoundPhases.Reading.latestConflicts`,
+  read with the other pausing kinds' latest jobs: no statement more), so a failed one behind a newer job of another kind
+  keeps its Retry. Whether the tab shows its polled status, Cancel and Retry is `JobController.mayManage`, the job page's
+  own rule (a real admin of the contest, `Secured.realAdminOf`, and the handler's `mayManage`). **Open point for the
+  maintainer:** an admin by a contest series' derived role without its account rules may start the job (the POSTs'
+  permission is unchanged) and then sees only the static line, without Cancel and Retry, as for a juror's add today.
+

@@ -610,7 +610,7 @@ object Round extends RoundRepo with CRUDMapper[Round] {
     sql"UPDATE round SET exclude_coi = $excludeCoi, created_at = created_at WHERE id = $id".update(): Unit
 
   /** [[writeExcludeCoi]] in its own transaction by default (tests set the flag with it; the round form writes it with
-    * its other settings, [[RoundConflicts.disqualify]] for a round with conflicts to take out).
+    * its other settings, services.distribution.RoundConflictsService.leaveOutIn for a round with conflicts to take out).
     */
   def setExcludeCoi(id: Long, excludeCoi: Boolean)(implicit session: DBSession = AutoSession): Unit =
     writeExcludeCoi(id, excludeCoi)

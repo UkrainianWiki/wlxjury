@@ -88,8 +88,9 @@ Tick **Leave out conflicts of interest** on the round form. The form shows how m
 contest's files, and of the round's files, are conflicts. What the tick does depends on the round:
 
 - On a new round, these files are left out when its files are given to jurors.
-- On an existing round, saving the form with the box ticked disqualifies the round's conflicts,
-  keeping their votes aside. This happens only on a stopped round. On an open round the tick only
+- On an existing round, saving the form with the box ticked starts disqualifying the round's
+  conflicts, keeping their votes aside, as a job (see [below](#a-disqualify-job)). This happens
+  only on a stopped round. On an open round the tick only
   leaves conflicts out of later distributions, and the tool says to stop the round first to
   disqualify them. On the Rounds page a link to the Disqualified tab of the round's **Matching
   files** follows.
@@ -126,7 +127,48 @@ On a stopped round:
   A file that was deleted on Commons while the round was open stays out.
 
 If none of the files you ticked is left to disqualify (each is already disqualified, for example by
-a second press or another admin, or no longer a conflict of interest), or none is disqualified any
-more when you requalify, the tool says so and changes nothing.
+another admin, or no longer a conflict of interest), or none is disqualified any more when you
+requalify, the tool says so and changes nothing.
+
+<a id="a-disqualify-job"></a>
+### While the files are disqualified or requalified
+
+Disqualifying and requalifying run as a job, a few hundred files at a time: the round form's tick
+takes every conflict of the round, however many. On the tab you can tick at most 2,000 files at a
+time; for more, repeat. After you press the button (or save the round form ticked), the
+tool says that the files are being disqualified or requalified, and the Disqualified tab shows the
+job's progress above the lists. When the job has finished, the tab shows the new lists.
+
+While the job runs:
+
+- The round is held by the job. A stopped round stays stopped; the header and the Rounds page
+  say **Stopped – conflicts of interest are being disqualified** (or **files are being
+  requalified**). Pressing **Start** meanwhile starts the round when the job ends.
+- The buttons are not offered: the tab says that a job is changing the round's files. A second
+  press, or another admin's, finds the job and starts nothing.
+- **Cancel** stops the job between two steps. The files it has done stay disqualified (or
+  requalified); the others are as they were, and the tool says how many were done.
+- If the job fails, the round is released as it was, the tab shows why, and **Retry** goes on
+  from where it stopped. Each file is checked again before it is changed.
+
+Organizers see a line with the job's state on the tab, as of when the page was loaded (it is not
+refreshed), without Cancel and Retry. An admin who may not manage the job sees the same line: one
+whose admin right comes from a contest series' role without its account rules, for example.
+
+If you save the round form with **Leave out conflicts of interest** ticked together with **Distribute new
+files**, a list of files to add, or **Also give out the waiting files**, that distribution is checked when you
+save: if it can't be done now (the round's jurors can't take the files, a failed distribution of the round
+waits for its **Retry**, a round it leaves out or one leaving it out is being distributed, or a previous round
+is held by a job), the form comes back with your list, saying the round is saved and why its new files weren't
+distributed; the job is started without the distribution. Otherwise the distribution starts when the job has
+finished: the tool says both when you save. If it is refused by then (another round became busy meanwhile),
+the tab shows the finished job with why, until a distribution of the round is started; so does the job's end in
+the round's change log: distribute them from the round form. If the job fails or you cancel it, the new files
+are not distributed: the tab says so beside a failed job, the cancel's message says so, and so does the job's
+end in the round's change log. A **Retry** that finishes the job distributes them; after a Cancel, ask for them
+again on the round form.
+
+The round's change log on its statistics page records each job's start and end, with how many
+files were asked for and done.
 
 Jurors don't need to do anything. Their round may disappear for a while, while it is stopped.

@@ -844,8 +844,10 @@ find and lobby a juror through it. Files by a contest member or root (`CoiMember
 author matched to their wiki accounts) are left out of that contest's rounds when the round's
 conflict-of-interest option is on. The matches, with whose they are, are listed to the contest's
 organizers and admins on the contest files page (`CoiAuthorizationSpec`); taking them out of a
-round from the round form is admin-only. Each removal is a line on the `coi` logger, its only
-record until P1b keeps them as `dq` rows. *Why:* a juror judging a member's file, or a
+round from the round form or its Disqualified tab is admin-only, and runs as a `round_conflicts` job. Each
+disqualified file is a `dq` row (code `coi`, the member as its detail) with an event in `round_image_event`; the `coi`
+logger has the actions by ids and counts, and each disqualify's files with the member each matched (`coi_matched`:
+page id, account id, role code), the only record of who a file matched once it is requalified. *Why:* a juror judging a member's file, or a
 participant knowing whom to approach, undermines the result.
 
 **Rule: dumps are anonymised at once.** A production dump lives outside every repository, is

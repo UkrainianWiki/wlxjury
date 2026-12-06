@@ -330,7 +330,7 @@ class RoundActionsSpec extends Specification {
     }
   }
 
-  "disqualifying and requalifying files (RoundConflicts.gate, RoundConflictsController.refusal)" should {
+  "disqualifying and requalifying files (RoundConflictsHandler.refusal, RoundConflictsService.TabKeys)" should {
     val both = Seq("coi-disqualify", "coi-requalify")
     "be offered for a stopped round" in {
       (for (a <- both; v <- acting) yield of(a, Stopped, v)).distinct must_== Seq(Offered)
