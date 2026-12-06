@@ -88,8 +88,9 @@ Tick **Leave out conflicts of interest** on the round form. The form shows how m
 contest's files, and of the round's files, are conflicts. What the tick does depends on the round:
 
 - On a new round, these files are left out when its files are given to jurors.
-- On an existing round, saving the form with the box ticked disqualifies the round's conflicts,
-  keeping their votes aside. This happens only on a stopped round. On an open round the tick only
+- On an existing round, saving the form with the box ticked starts disqualifying the round's
+  conflicts, keeping their votes aside, as a job (see [below](#a-disqualify-job)). This happens
+  only on a stopped round. On an open round the tick only
   leaves conflicts out of later distributions, and the tool says to stop the round first to
   disqualify them. On the Rounds page a link to the Disqualified tab of the round's **Matching
   files** follows.
@@ -126,7 +127,32 @@ On a stopped round:
   A file that was deleted on Commons while the round was open stays out.
 
 If none of the files you ticked is left to disqualify (each is already disqualified, for example by
-a second press or another admin, or no longer a conflict of interest), or none is disqualified any
-more when you requalify, the tool says so and changes nothing.
+another admin, or no longer a conflict of interest), or none is disqualified any more when you
+requalify, the tool says so and changes nothing.
+
+<a id="a-disqualify-job"></a>
+### While the files are disqualified or requalified
+
+Disqualifying and requalifying run as a job, a few hundred files at a time, so a round with
+thousands of conflicts works too. After you press the button (or save the round form ticked), the
+tool says that the files are being disqualified or requalified, and the Disqualified tab shows the
+job's progress above the lists. When the job has finished, the tab shows the new lists.
+
+While the job runs:
+
+- The round is held by the job. A stopped round stays stopped; the header and the Rounds page
+  say **Stopped – conflicts of interest are being disqualified** (or **files are being
+  requalified**). Pressing **Start** meanwhile starts the round when the job ends.
+- The buttons are not offered: the tab says that a job is changing the round's files. A second
+  press, or another admin's, finds the job and starts nothing.
+- **Cancel** stops the job between two steps. The files it has done stay disqualified (or
+  requalified); the others are as they were, and the tool says how many were done.
+- If the job fails, the round is released as it was, the tab shows why, and **Retry** goes on
+  from where it stopped. Each file is checked again before it is changed.
+
+Organizers see the job's progress on the tab, without Cancel and Retry.
+
+The round's change log on its statistics page records each job's start and end, with how many
+files were asked for and done.
 
 Jurors don't need to do anything. Their round may disappear for a while, while it is stopped.

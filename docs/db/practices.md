@@ -330,7 +330,8 @@ applied to a distributed round under the round's dedupe key, its round paused me
 (`RoundRebalanceHandler`: a juror's add, a reassign, and a change of the jurors per file, R5, under the round's
 dedupe key, its round paused meanwhile), `round_conflicts` (`RoundConflictsHandler`: a round's conflicts of interest
 disqualified, or its disqualified files requalified, `jobs.roundConflicts.chunkFiles` files a step, under the round's
-dedupe key, its round held meanwhile; docs/plans/2026-12-06-disqualify-open-round.md), and the import jobs. A round being
+dedupe key, its round held meanwhile, queued under the round's lock by `RoundConflictsService` for the Disqualified
+tab's buttons and the round form's tick; docs/plans/2026-12-06-disqualify-open-round.md), and the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the
@@ -477,7 +478,7 @@ a job failed after `commit` (`RoundMembershipService.abandon`, its own transacti
 `round_source` (the versions past the three kept pruned) → `contest_change` → the job's update. The
 planned undo (docs/plans/2026-11-30-round-membership-apply.md §8) would take `job` → the round(s) →
 `images` (for update, page order) → `vote` → `vote_aside` → `criteria_rate` → `round_image` →
-`round_image_event`, as `RoundConflicts.requalify`, then `round_source` and `contest_change`.
+`round_image_event`, as `RoundConflicts.requalifyLocked`, then `round_source` and `contest_change`.
 R5's change of a round's jurors per file (a `round_rebalance` job of action `quorum`, the round's dedupe key,
 docs/plans/2026-11-30-round-quorum.md): its queueing transaction locks the round, reads the figures plainly,
 then inserts the job. Its `stop` (the commit): `job` → `round` (`lockRun`, then its freeze and its new N) →

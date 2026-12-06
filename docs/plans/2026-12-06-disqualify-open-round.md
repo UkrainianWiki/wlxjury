@@ -323,7 +323,7 @@ Each has a recommendation, and the tasks below assume it.
     three entry points on it, the round form's single transaction and the tab's direct writes gone, the open round
     still refused. Part 2, the tab's selection and paging, the 2,000 limit gone. Part 3, the open round. Which
     release each reaches is the maintainer's; recommended: 26.12.3 is not held for any of them. The Matching files
-    plan's part 3 (the lines tab) touches the same page but not this tab; either may go first.
+    plan's part 3 (the lines tab, merged as #346) touches the same page but not this tab.
 17. **What it reverses** (each changed in part 3, task 11, unless named):
     - the decision of 2026-11-03, two-step plan §14 ("no one-step stop and disqualify") and §15 ("disqualifying
       stays a second, explicit step"): a note under each, pointing here. W7 of the write-path plan (structural
@@ -593,7 +593,7 @@ Branch `feature/coi-open-round`, on part 2.
 `StatsSpec`.
 
 - [ ] **Step 1:** render and expected for both models; `flow/test`; the commit message lists every finding that
-  went or came (40 on today's pages before this plan, design D 1). A new finding of design D is a question for the
+  went or came (33 on today's pages before this plan, and one accepted since #346; design D 1). A new finding of design D is a question for the
   maintainer: stop and report it. Commit.
 
 ### Task 10: performance, locks, stress
@@ -636,3 +636,43 @@ Then the review, the full suite, CI and the screenshots as for part 1.
   is a later change.
 - Overrides ("author X is not account Y", two-step plan §7) and a notice to jurors that files left.
 - Reading the pausing kinds' latest jobs in one statement (question 1).
+
+## As built: part 1
+
+Built on `feature/coi-job` (2026-12-06), stacked on #346's head, then on master after its merge: task 1 (`23c7e978`),
+task 2 (`806aa755`), task 3 (`38ef08a0`), task 4 (`a851e61b`), task 5 (this section, the guide, the stories, the
+fragment) and the fixes of the review of tasks 1 and 2. Where the build differs from the tasks above, this section
+holds.
+
+**What was built:**
+
+- **Task 1, the writes in windows:** `CoiMembers.roundFiles(…, only)` reads only the files given (`ri.page_id IN`,
+  in chunks of `RoundImageJdbc.Chunk`); `RoundConflicts.disqualifyLocked(roundId, contestId, by: Long, only:
+  Option[Seq[Long]], excludeCoi)`; `RoundConflicts.requalifyLocked(roundId, pageIds, reason, by, openNow)`, where
+  `openNow` keeps every file deleted on Commons now `deleted`, its votes aside. The `coi` log lines carry counts and
+  ids only (`coi_disqualified`, `coi_requalified` until task 3, then the job's `coi_job_queued`, `coi_job_done`,
+  `coi_job_failed`, `coi_job_cancelled`).
+- **Task 2, the job:** `RoundConflictsHandler` (`round_conflicts`, priority, the round's dedupe key, among
+  `RoundRebalanceHandler.PausingKinds`), phases `pause`, `apply` (`jobs.roundConflicts.chunkFiles`, 500), `verify`;
+  the refusals in question 4's order with its own `job.error.coi.*` keys (a change half applied keeps its key);
+  `openNow` read from the round as locked in each requalify window already in part 1 (Review Focus 1: a Start saved
+  while it holds a stopped round); the change log paths `coi_disqualify`, `coi_requalify`, `coi_disqualify_end`,
+  `coi_requalify_end`; `RoundJobHold`'s clauses `round.held.coi.disqualify`, `round.held.coi.requalify`. One
+  statement more on each round page: the header 5 to 6 (open) and 6 to 7 (held), "Jurors and voting" 97 to 98,
+  the Rounds page 15 to 16.
+- **Task 3, the entry points:** `RoundConflictsService` (`queueIn`, `queue`, `leaveOutIn`, `refusalOf`,
+  `Selection.All | People | Pages`): under the round's lock the refusal, in the tab's words through one mapping
+  (`TabKeys`: `coi.action.setup`, `coi.action.busy`, the half-applied key, `coi.disqualify.frozen`, `coi.action.open`),
+  the files fixed as they are now, then the job; the parity spec compares `refusalOf` with `flow.RoundActions`. The
+  tab's two POSTs and the round form's tick queue it; `RoundConflicts.disqualify`, `disqualifyIn`, `requalify`, `gate`
+  and `Outcome` went (no caller left); the re-apply of a round held in review keeps `disqualifyLocked` in its own
+  transaction, with its own text `coi.disqualified.reapply`. `coi.disqualified` and `coi.requalified` say the work is
+  queued. The plan's `coi.disqualify.queued` / `coi.requalify.queued` were not added: the two reworded keys serve.
+  `Selection.People` is for part 2, tested at the service. Specs that used the removed functions drive the job through
+  `services.TestConflicts`; the stress harness's `coi_disqualify` queues and runs it.
+- **Task 4, the job on the tab:** the round's latest job of its key as the header reads it, when it is a
+  `round_conflicts` job queued, running or failed (no statement of its own): its polled status with Cancel and Retry
+  for those `RoundConflictsHandler.mayManage` admits (`JobController`'s rule), its label and state only for others;
+  done, the tab's own address with the filter. The Rounds page shows the kind already. The flow model has no rows for
+  job statuses on any page, so none was added; its findings are unchanged.
+
