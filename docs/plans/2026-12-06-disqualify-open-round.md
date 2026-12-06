@@ -675,4 +675,13 @@ holds.
   for those `RoundConflictsHandler.mayManage` admits (`JobController`'s rule), its label and state only for others;
   done, the tab's own address with the filter. The Rounds page shows the kind already. The flow model has no rows for
   job statuses on any page, so none was added; its findings are unchanged.
-
+- **The review of tasks 1 and 2 (X1 to X9):** each "apply" window checks its own files in its transaction after its
+  writes (a disqualify: the `dq` files are those found `dq` plus those it disqualified, no `vote` row left for them; a
+  requalify: none of its files `dq`, each one back `in` with exactly the rows it had aside) and on a mismatch throws
+  `JobScheduler.StepCheckFailed`, new, so that the window's writes and cursor roll back and the job fails with
+  `job.error.coi.verify` and a reference; "verify" checks only the invariants. The hold counters of task 2 went. A
+  Retry bound to fail is refused at once (`onRetry` runs the refusals); a state that does not read fails the job at once
+  and touches nothing (`job.error.coi.state`; a round it held stays frozen, flagged as left frozen); `chunkFiles` is
+  clamped to 1..`RoundImageJdbc.Chunk` with a WARN line; the log lines carry the action only if it is a known one;
+  each disqualify's files with the member each matched are a `coi_matched` line (`round_image_event` has no column for
+  the member, and no migration was wanted).

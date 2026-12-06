@@ -490,6 +490,15 @@ class JobScheduler(handlerList: Seq[JobHandler], val settings: JobScheduler.Sett
           attempt += 1
           logger.warn(s"Job $jobId (${job.kind}): transient error, retrying the step ($attempt): ${SqlLogging.describe(e)}")
           Thread.sleep(100L * attempt)
+        // a step's own check failed after its writes: thrown, so that the writes and the job's state roll back together;
+        // the job fails with the check's key and the reference of this line, which has what it found (ids and counts)
+        case failure: JobScheduler.StepCheckFailed =>
+          val reference = controllers.Secured.newReference()
+          logger.error(s"job_check_failed ${JobScheduler.jobFields(job)} ref=$reference error=${failure.error.key} " +
+            controllers.Secured.logValue(failure.detail))
+          fail(jobId, failure.error.copy(reference = Some(reference)))
+          h.forget(jobId)
+          return false
         case NonFatal(e) =>
           val reference = controllers.Secured.newReference()
           logger.error(s"job_crashed ${JobScheduler.jobFields(job)} ref=$reference", e)
@@ -568,6 +577,12 @@ object JobScheduler {
 
   /** Why a job can't be retried: a message key and its arguments. */
   final case class RetryRefused(messageKey: String, args: String*)
+
+  /** Thrown by a step whose own check failed after its writes (a `round_conflicts` window's): the step's transaction rolls
+    * back, writes and state together, and the job fails with `error` and the reference of the logged line, which carries
+    * `detail` (ids and counts only, never a name or a request's text).
+    */
+  final case class StepCheckFailed(error: JobError, detail: String) extends RuntimeException(error.key)
 
   /** Thrown by a handler's [[JobHandler.onRetry]] to refuse the Retry (rolled back; the job stays
     * failed): [[retry]] answers it as a [[RetryRefused]] with its message key and arguments.

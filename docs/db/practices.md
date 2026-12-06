@@ -331,7 +331,10 @@ applied to a distributed round under the round's dedupe key, its round paused me
 dedupe key, its round paused meanwhile), `round_conflicts` (`RoundConflictsHandler`: a round's conflicts of interest
 disqualified, or its disqualified files requalified, `jobs.roundConflicts.chunkFiles` files a step, under the round's
 dedupe key, its round held meanwhile, queued under the round's lock by `RoundConflictsService` for the Disqualified
-tab's buttons and the round form's tick; docs/plans/2026-12-06-disqualify-open-round.md), and the import jobs. A round being
+tab's buttons and the round form's tick; docs/plans/2026-12-06-disqualify-open-round.md: each window checks its own
+files in its transaction after its writes and, on a mismatch, throws `JobScheduler.StepCheckFailed`, so that the
+window's writes and its cursor roll back together and the job fails with the check's key and a reference; never a
+`StepResult.Failed` after a step's writes, which would commit them with the old state), and the import jobs. A round being
 created stays hidden from jurors (`round.distributing`) until its count check passes. A handler
 has a `kind` and a `step(job, ctx)` doing one bounded chunk in the transaction of its
 `StepContext` (the job's row locked), returning `Continue`/`Done`/`Failed(JobError, …)` with the

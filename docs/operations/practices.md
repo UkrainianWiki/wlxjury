@@ -54,8 +54,10 @@ of secure-coding §14, INFO, by ids only: `account_search`, `account_added_notic
 `oauth_choose_proof_failed accountId=… proof=password ip=…`, a wrong password in the OAuth
 account chooser, `OAuthChooserController`; the password sign-in form, `LoginController`, logs no
 failure line: OP4), `security.roles`, `security.password`; `coi` (conflict-of-interest
-removals, INFO, by ids and counts, no file list (the round's history has the files): `coi_disqualified`,
-`coi_requalified`, and a `round_conflicts` job's end, `coi_job_done`, `coi_job_failed`, `coi_job_cancelled`);
+removals, INFO, by ids and counts, no file list (the round's history has the files): a re-apply's
+`coi_disqualified`, a `round_conflicts` job's `coi_job_queued` and end, `coi_job_done`, `coi_job_failed`,
+`coi_job_cancelled`, and each disqualify's `coi_matched roundId= jobId= files=pageId:userId:role,…`, who each file
+matched, ids and role codes only);
 `readiness`; `services.ApiTokenService` (refused tokens by
 prefix); `round.admin` (a round's admin changes: `freeze_release`, `juror_add`, `juror_reassign`;
 and root's contest series work: `series_created`, `series_renamed`, `series_retired`,

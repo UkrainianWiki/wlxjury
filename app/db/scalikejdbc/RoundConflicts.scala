@@ -85,7 +85,17 @@ object RoundConflicts {
     if (files.nonEmpty) {
       RoundImageCounts.invalidate(roundId)
       logger.info(s"coi_disqualified roundId=$roundId accountId=$by files=${files.size}")
+      logger.info(matchedLine(roundId, None, files))
     }
+
+  /** Who each disqualified file matched, as a log line (`coi_matched roundId= jobId= files=pageId:userId:role,…`): ids
+    * and role codes only, never a name or a title. The record of it: `round_image_event` holds no member, and the row's
+    * `dq_detail` goes with a requalify. Bounded by its caller: a job's window (at most `RoundImageJdbc.Chunk` files), a
+    * re-apply's conflicts.
+    */
+  def matchedLine(roundId: Long, jobId: Option[Long], files: Seq[(Long, String, CoiMembers.Member)]): String =
+    s"coi_matched roundId=$roundId jobId=${jobId.fold("-")(_.toString)} files=" +
+      files.map { case (pageId, _, m) => s"$pageId:${m.userId}:${m.role}" }.mkString(",")
 
   /** A requalify's writes (D8), for a caller that holds the round's lock and has checked the refusals (a
     * `round_conflicts` job's window, [[services.distribution.RoundConflictsHandler]]): of `pageIds`, those `dq` now,

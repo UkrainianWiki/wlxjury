@@ -562,6 +562,17 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
         (RoundImageInvariants.violations(r) must beEmpty)
     }
 
+    "read a window of more than RoundImageJdbc.Chunk files in chunks, each restricted to its own files (roundFiles' only) [review X9]" in {
+      val (contest, _, _) = setUp()
+      val round = service.createNewRound(newRound(contest, excludeCoi = false), Seq(User.findByEmail("juror@example.com").head.getId))
+      val only = (2L +: (100000L to 100000L + RoundImageJdbc.Chunk)) :+ 6L
+      val (found, statements) = statementsOf(CoiMembers.roundFiles(round.getId, CoiMembers.forContest(contest.getId),
+        only = Some(only)))
+      val reads = statements.filter(_._1.contains("STRAIGHT_JOIN images"))
+      (found.map(_._1) === Seq(2L, 6L)) and (reads.size === 2) and
+        (reads.map(_._2.count(_.toString.toLongOption.exists(_ >= 100000L))) === Seq(RoundImageJdbc.Chunk - 2, 3))
+    }
+
     "log the re-apply's disqualify by counts and ids, no file listed (a job logs its own end)" in {
       val (contest, jurors, _) = setUp()
       val round = service.createNewRound(newRound(contest, excludeCoi = false), jurors.map(_.getId))
@@ -573,7 +584,10 @@ class CoiRoundSpec extends Specification with TestDb with BeforeAll with BeforeE
         RoundConflicts.disqualifyLocked(r, contest.getId, admin.getId)
       }
       val (_, dq) = coiLog(RoundConflicts.logDisqualified(r, admin.getId, files))
-      dq === Seq(s"coi_disqualified roundId=$r accountId=${admin.getId} files=3")
+      (dq.head === s"coi_disqualified roundId=$r accountId=${admin.getId} files=3") and
+        // who each file matched: page id, account id, role code (review X6)
+        (dq.last must startWith(s"coi_matched roundId=$r jobId=- files=2:")) and (dq.last must contain(":board,4:")) and
+        (dq.last must contain(":jury,6:")) and (dq.last must endWith(":root")) and (dq.size === 2)
     }
 
     "requalify on a round open now (openNow) a file deleted on Commons since its disqualify as deleted, its votes aside" in {

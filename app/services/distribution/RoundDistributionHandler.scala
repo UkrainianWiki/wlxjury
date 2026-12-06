@@ -2492,11 +2492,13 @@ object RoundDistributionHandler {
       JobJdbc.activeByDedupeKey(dedupeKey(id)).filter(j => RoundRebalanceHandler.PausingKinds.contains(j.kind)).foreach { _ =>
         val number = Round.findById(id).map(_.description).getOrElse(id.toString)
         throw ExcludeRoundsRefused(ExcludeRoundsRefusal(PreviousRebalancing, Seq(number)),
-          s"previous round $id is having a juror added: distribute again when that has finished")
+          s"previous round $id is held by a job that moves or changes its files: distribute again when that has finished")
       }
     }
 
-  /** A previous round has a juror being added ([[requireNoPreviousRebalance]]). */
+  /** A previous round is held by a job of the pausing kinds (a juror's add or reassign, a change of its files or jurors
+    * per file, a disqualify or requalify of its conflicts of interest: [[requireNoPreviousRebalance]]).
+    */
   val PreviousRebalancing = "error.previous.round.rebalancing"
 
   val ExcludeRoundsSelf = "error.exclude.rounds.self"

@@ -102,7 +102,7 @@ object RoundImageJdbc {
   }
 
   /** Page ids per statement: an `IN` list the (round_id, page_id) key reads one by one. */
-  private[scalikejdbc] val Chunk = 2000
+  val Chunk: Int = 2000
 
   /** Runs `f` in the caller's transaction, or in one of its own when the caller passed an
     * auto-commit session (the DAO defaults, or a `DB.autoCommit` session, whose round lock would

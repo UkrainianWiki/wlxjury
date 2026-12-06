@@ -79,7 +79,7 @@ class RoundConflictsService @Inject() (jobs: JobScheduler) {
   /** After the commit of the transaction that queued `job`: it is logged (ids and counts) and started. */
   def started(job: Job): Unit = {
     logger.info(s"coi_job_queued roundId=${RoundConflictsHandler.roundIdOf(job)} jobId=${job.id} " +
-      s"action=${RoundConflictsHandler.actionOf(job)} accountId=${job.createdBy.getOrElse(0L)} " +
+      s"action=${RoundConflictsHandler.loggedAction(job)} accountId=${job.createdBy.getOrElse(0L)} " +
       s"asked=${RoundConflictsHandler.askedOf(job)} source=${RoundConflictsHandler.sourceOf(job)}")
     jobs.started(job.id)
   }
