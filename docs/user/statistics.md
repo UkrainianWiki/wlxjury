@@ -176,9 +176,11 @@ Under the table:
   of the round's **Matching files** (see [The Disqualified tab of Matching
   files](conflicts.md#o-conflicts-page)), with the number of the round's disqualified files and of
   its files that are conflicts of interest now, for example "2 disqualified · 3 conflicts". With
-  neither, it says **Matching files: no disqualified files and no conflicts of interest**. While the
-  round has a history of disqualified and requalified files, "· history N" follows it. N is 500+
-  when the round has more than the 500 latest events the tab lists;
+  neither, it says **Matching files: no disqualified files and no conflicts of interest**, and, when
+  the round has a history of disqualified and requalified files, "· history N" after it (500+ when
+  the round has more than the 500 latest events the tab lists). The history's count shows only
+  then: while the round has a disqualified file or a conflict of interest, the link shows those
+  numbers and not the history's;
 - the link **Authors of this round**, see [The authors list](monuments-authors.md#o-authors-list),
   with the number of authors the list shows and of the files without a stored author, for example
   "148 · 12 files without an author". "None stored" can mean that the files were imported without

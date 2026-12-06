@@ -428,7 +428,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
 
   "the comment form on the files' large view, against its POST [re-review R2]" should {
 
-    "be rendered exactly where the POST takes the comment (303), for every staff account, a round of every given-out phase and one in review, a file in the round, a deleted one and a disqualified one; each large view answering 200" in {
+    "be rendered, and the comment taken, exactly where expected: a file in an open round, any file of a round in review; for every staff account, a round of every given-out phase and one in review, a file in the round, a deleted one and a disqualified one; each large view answering 200 [re-review R2; CodeRabbit K2–K4]" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -445,25 +445,32 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         }
         val staff = Seq(a.admin, a.root, a.organizer, a.adminJuror, a.seriesAdmin, a.seriesOrganizer)
         val files3 = Seq("in" -> inFile, "deleted" -> deletedFile, "dq" -> dqFile)
+        // what each case should get, from the rule as the guide states it (not from the predicate under test)
+        def expected(phase: Phase, t: String): Boolean = phase == Phase.Ready || (phase == Phase.Open && t == "in")
+        def written(r: Long, p: Long, who: Who, text: String): Boolean =
+          org.intracer.wmua.CommentJdbc.findBySubjectAndContest(p, c.id)
+            .exists(cm => cm.roundId == r && who.user.exists(_.id.contains(cm.userId)) && cm.body == text)
         val seen = for ((phase, round) <- rounds; who <- staff; (t, p) <- files3) yield {
-          val r      = round.getId
-          val res    = getAs(app, who, s"${files(r)}/file/$p?tab=$t")
-          val code   = status(res)
-          val form   = Option(Jsoup.parse(contentAsString(res)).selectFirst("form#addComment")).isDefined
-          // the comment's POST as the form would send it (its address for this file), whether or not it is rendered
-          val action = s"/comment/region/all/pageid/$p?round=$r&review=$t"
+          val r     = round.getId
+          val res   = getAs(app, who, s"${files(r)}/file/$p?tab=$t")
+          val code  = status(res)
+          val form  = Option(Jsoup.parse(contentAsString(res)).selectFirst("form#addComment"))
+          val text  = s"a note: ${phase.id}, ${who.name}, $t"
+          // where the form is rendered, its own action and hidden fields; else the address it would have, built here
+          val (action, fields) = form.fold((s"/comment/region/all/pageid/$p?round=$r&review=$t", Seq("id" -> "0"))) { f =>
+            (f.attr("action"), f.select("input[type=hidden]").asScala.toSeq.filter(_.attr("name") != "csrfToken")
+              .map(i => i.attr("name") -> i.attr("value")))
+          }
           val posted = status(route(app, who.user.fold(FakeRequest(POST, action))(u => FakeRequest(POST, action).withSession(
             (Seq(Secured.UserName -> u.email) ++ who.current.map(Secured.CurrentContestId -> _.toString)): _*))
-            .withFormUrlEncodedBody("id" -> "0", "text" -> "a note").withCSRFToken).get)
-          (phase, who.name, t, code, form, posted)
+            .withFormUrlEncodedBody((fields :+ ("text" -> text)): _*).withCSRFToken).get)
+          val taken = written(r, p, who, text)
+          val want  = expected(phase, t)
+          Option.when(code != OK || form.isDefined != want || taken != want || (posted == SEE_OTHER) != want)(
+            s"${phase.id}, ${who.name}, $t: expected ${if (want) "taken" else "refused"}; the view $code, " +
+              s"form ${form.isDefined}, the POST $posted, a comment written $taken")
         }
-        val differences = seen.collect { case (phase, who, t, code, form, posted) if code != OK || form != (posted == SEE_OTHER) =>
-          s"${phase.id}, $who, $t: the view $code, form $form, the POST $posted" }
-        (differences must beEmpty) and
-          // not by seeing nothing: forms on an open round's file in it and on a round in review; none elsewhere given out
-          (seen.collect { case (Phase.Open, _, "in", _, true, _) => 1 }.size === staff.size) and
-          (seen.collect { case (Phase.Ready, _, _, _, true, _) => 1 }.size === staff.size * 3) and
-          (seen.collect { case (phase, _, _, _, true, _) if phase != Phase.Open && phase != Phase.Ready => phase } must beEmpty)
+        (seen.flatten must beEmpty) and (seen.size === phases.size * staff.size * files3.size)
       }
     }
   }
