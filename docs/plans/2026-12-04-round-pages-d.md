@@ -1,15 +1,16 @@
 # Round pages, design D: the build plan
 
-**Status:** decided, 2026-12-04; steps 0, 1 and 2 of 7 built. Decided by the maintainer that day, in the
+**Status:** decided, 2026-12-04; steps 0 to 3 of 7 built. Decided by the maintainer that day, in the
 [flow model plan](2026-12-04-flow-model.md): design D and its names and rules (its §10.2, §10.4), the `RoundActions`
 matrix as the first step (§11.1), and the model in Scala as a module of its own (§12.4). This file says how D is
 built, as a series of PRs, and records the maintainer's decisions on its own questions (§9). Built: step 0, the
 module (`feature/flow-module`); step 1, `RoundActions`' core (`feature/round-actions-core`,
 `feature/round-actions-app`); step 2, "Jurors and voting", in three parts
 ([its plan](2026-12-04-jurors-and-voting.md): `feature/jurors-and-voting-page`, `feature/jurors-changes-in-place`,
-`feature/vote-type-until-first-vote`), merged as #327, #329 and #337. The next step is step 3, the round's menu
-and header ([its plan](2026-12-05-round-menu-and-header.md), decided 2026-12-05), built in two parts: part 1
-merged as #340, part 2 (`feature/round-menu-subpages`) in review.
+`feature/vote-type-until-first-vote`), merged as #327, #329 and #337; step 3, the round's menu
+and header ([its plan](2026-12-05-round-menu-and-header.md), decided 2026-12-05), built in two parts and merged
+as #340 and #342. The next step is step 4, "Matching files" as one page
+([its plan](2026-12-05-matching-files.md), decided 2026-12-05, being built: part 1 is #344).
 
 The design as a model: `flow/src/main/scala/flow/models/DesignD.scala` in the flow module, with its generated
 [report](flow-model/round-pages.variant-d.md) (the diagrams and every page's controls).
@@ -165,8 +166,8 @@ templates only to delete them.
 | 0 | **The module:** the pilot's six phases and two viewers, the model's types, today's pages as the live model (from the pilot), the rules as its tests, the report and walker from it; the script removed at parity. **Built** on `feature/flow-module`; its tasks: [the flow module](2026-12-04-flow-module.md) | nothing | M |
 | 1 | **`RoundActions`, its core** ([its tasks](2026-12-04-round-actions-core.md), two PRs: the module, then the application). **Built** on `feature/round-actions-core` and `feature/round-actions-app`: the phases the pilot left out (14 in all) and the other viewers (4; that someone judges the open round is a fact beside the viewer); the function over the phases and viewers for the round's 16 actions; two rules that hold every button of a model to it (shown only where its action would be done; an action has its button wherever it would be); in the application, a round's phase, a user's viewer and the facts, a round of every phase for the specs of the steps that follow, the function held to the conditions the application uses today, and today's model held to the pages | nothing | L |
 | 2 | **Jurors and voting for the round's whole life,** written on `RoundActions` ([its tasks](2026-12-04-jurors-and-voting.md), three PRs). **Built** (#327, #329, #337). Part 1: the page for a round given out (the statistics' jurors table, the jurors per file, the files for each juror, the rating read only, the texts for jurors saved there), its links, the round form without its Jurors panel and texts; parts 2 and 3: every jury change there, each with its preview in place; the rating and the texts' section, with the vote type and the highest rate open until the first cast vote (§9, 10); the files-per-juror line; the message after a jury change; Statistics without the jury's links, with pause and resume; the Rounds page's link to it, and Round info's only where the page has something to do (the "offered means available" finding); the pages of Add juror, Reassign and Jurors per file removed | the jury is changed in one place | L |
-| 3 | **The round's tabs and header** ([its tasks](2026-12-05-round-menu-and-header.md), two PRs; decided 2026-12-05; built in two parts: part 1 merged as #340, part 2 in review)**:** one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the name "Matching files"; these templates' conditions moved to `RoundActions` | one menu everywhere; fewer links | L |
-| 4 | **Matching files:** Disqualified files and a list's lines as its tabs; the Rounds page's filter carried through it | one page for a round's files | M |
+| 3 | **The round's tabs and header** ([its tasks](2026-12-05-round-menu-and-header.md), two PRs; decided 2026-12-05; built, merged as #340 and #342)**:** one menu on the round's pages in place of their links to each other, the step bar as its setup form; the header's state, Start and Stop; the name "Matching files"; these templates' conditions moved to `RoundActions` | one menu everywhere; fewer links | L |
+| 4 | **Matching files** ([its tasks](2026-12-05-matching-files.md), three PRs; decided 2026-12-05, being built)**:** Disqualified files and a list's lines as its tabs; the Rounds page's filter carried through it | one page for a round's files | M |
 | 5 | **File rules:** the round form as the tab, its sections open or locked with a reason; a new round's upload-date rule defaulting to the contest's dates (§9, 11; built earlier as a small fix); the source and filters of a round given out changed there, then previewed; Round info and the source edit page removed | one way of editing; two pages fewer | L |
 | 6 | **The Rounds page's row** (the round's name as a link, the popup menu of its tabs, §9, 1) and the clean-up: `RoundOrigin` kept only for the preview, the message keys and help topics no page uses, the guide's contents pages | a shorter row | M |
 
