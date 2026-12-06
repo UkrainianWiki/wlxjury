@@ -6,17 +6,20 @@ B1	lines	-	"File rules" opens "File rules" with this page's own origin: its Back
 B1	preview	-	"Edit source and filters…" opens "Edit source and filters…" with this page's own origin: its Back skips "Preview of a file change"
 B1	preview	-	"File rules" opens "File rules" with this page's own origin: its Back skips "Preview of a file change"
 B1	srcedit	-	"File rules" opens "File rules" with this page's own origin: its Back skips "Edit source and filters…"
-B2	conflicts	-	opened from "Preview of a file change" ("The round's conflicts of interest"), it has no link back there
-B2	info	-	opened from "File list of round N" ("File rules"), it has no link back there
-B2	info	-	opened from "Preview of a file change" ("File rules"), it has no link back there
-B2	jurors	-	opened from "Disqualified files and conflicts of interest" ("Jurors and voting"), it has no link back there
-B2	jurors	-	opened from "Edit source and filters…" ("Jurors and voting"), it has no link back there
-B2	jurors	-	opened from "File list of round N" ("Jurors and voting"), it has no link back there
-B2	jurors	-	opened from "Preview of a file change" ("Jurors and voting"), it has no link back there
-B2	jurors	-	opened from "Round info" ("Jurors and voting"), it has no link back there
-B2	stat	-	opened from "Edit source and filters…" ("Statistics"), it has no link back there
-B2	stat	-	opened from "File list of round N" ("Statistics"), it has no link back there
-B2	stat	-	opened from "Preview of a file change" ("Statistics"), it has no link back there
+B2	conflicts	-	opened from "Preview of a file change" ("The round's conflicts of interest"), it has no link back there (for admin, organizer)
+B2	conflicts	-	opened from "Round info" ("N disqualified"), it has no link back there (for admin)
+B2	info	-	opened from "File list of round N" ("File rules"), it has no link back there (for organizer)
+B2	info	-	opened from "Preview of a file change" ("File rules"), it has no link back there (for organizer)
+B2	jurors	-	opened from "Disqualified files and conflicts of interest" ("Jurors and voting"), it has no link back there (for admin)
+B2	jurors	-	opened from "Edit source and filters…" ("Jurors and voting"), it has no link back there (for admin)
+B2	jurors	-	opened from "File list of round N" ("Jurors and voting"), it has no link back there (for admin)
+B2	jurors	-	opened from "Preview of a file change" ("Jurors and voting"), it has no link back there (for admin)
+B2	jurors	-	opened from "Round info" ("Jurors and voting"), it has no link back there (for admin)
+B2	review	-	opened from "Round info" ("Matching files"), it has no link back there (for admin)
+B2	stat	-	opened from "Edit source and filters…" ("Statistics"), it has no link back there (for admin)
+B2	stat	-	opened from "File list of round N" ("Statistics"), it has no link back there (for admin, organizer)
+B2	stat	-	opened from "Preview of a file change" ("Statistics"), it has no link back there (for admin, organizer)
+B2	stat	-	opened from "Round info" ("Statistics"), it has no link back there (for admin)
 D1	form	-	2 links to "Jurors and voting": "Jurors and voting", "Jurors and voting" (while the round is open, stopped)
 D1	form	-	3 links to "Edit source and filters…": "Edit source and filters…", "Change it with the source (Edit source and filters…)", "Edit source and filters…" (while the round is open, stopped)
 D1	review	-	2 links to "Jurors and voting": "Jurors and voting", "Next: jurors and voting" (while the round is ready)
@@ -25,9 +28,6 @@ F1	add	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N on the Rounds list" goes to "Rounds" without the filter
 F1	form	-	"Round N" goes to "Statistics" without the filter
 F1	lines	-	"File list of round N" takes no filter, so it is lost on the way to "Preview of a file change"
-F1	review	-	"Round N" goes to "Statistics" without the filter
-F1	rounds	-	"Check the files" goes to "Matching files" without the filter
-F1	rounds	-	"Matching files" goes to "Matching files" without the filter
 F1	rounds	-	"Release" goes to "Rounds" without the filter
 F1	stat	-	"Round N" goes to "Statistics" without the filter
 N1	conflicts	-	"File rules" opens "Round info"

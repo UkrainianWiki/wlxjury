@@ -110,7 +110,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val legacy = page(app, "organizer@example.com", info(f.legacy))
         (text(doc, "fileCount") must startWith("2 files, 1 disqualified")) and
           (doc.select("#round-info-files-link").size === 0) and
-          (doc.select("a#round-header-tab-files").attr("href") === s"/admin/rounds/$r/review") and
+          (doc.select("a#round-header-tab-files").attr("href") === s"/admin/rounds/$r/files") and
           // the disqualified ones to the Disqualified files page, which says why, back to Round info
           (doc.select("#round-info-files-dq-link").attr("href") must startWith(s"/admin/rounds/$r/conflicts?from=info")) and
           (text(legacy, "fileCount") must startWith("no files"))
@@ -155,7 +155,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           forall(Seq(admin, organizer)) { d =>
             (d.select("#round-info-links, #round-info-stat, #round-info-review, #round-info-form, #round-info-jurors-stat").size === 0) and
               (href(d, "#round-header-tab-stat") must beSome(s"/roundstat/${f.running.getId}")) and
-              (href(d, "#round-header-tab-files") must beSome(s"/admin/rounds/${f.running.getId}/review")) and
+              (href(d, "#round-header-tab-files") must beSome(s"/admin/rounds/${f.running.getId}/files")) and
               (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/conflicts?from=info#coi")) and
               (d.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
               (d.select("h2#round-info-title").first.ownText === "Round info") and
@@ -368,8 +368,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           (contestAfter(s"/roundstat/${f.running.getId}") === ((OK, Some(contestId.toString)))) and
           (contestAfter(s"/roundstat/${f.other.getId}") === ((OK, Some(otherId.toString)))) and
           // the review page switches the same way
-          (contestAfter(s"/admin/rounds/${f.running.getId}/review") === ((OK, Some(contestId.toString)))) and
-          (contestAfter(s"/admin/rounds/${f.other.getId}/review") === ((OK, Some(otherId.toString)))) and
+          (contestAfter(s"/admin/rounds/${f.running.getId}/files") === ((OK, Some(contestId.toString)))) and
+          (contestAfter(s"/admin/rounds/${f.other.getId}/files") === ((OK, Some(otherId.toString)))) and
           // a script's request switches nothing, the action's nor the builder's
           forall(Seq(info(f.running), info(f.other), s"/roundstat/${f.running.getId}", s"/roundstat/${f.other.getId}")) { p =>
             // no session written (None), or the request's own contest kept as it was
@@ -446,7 +446,7 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         val f = setUp()
         val rounds = page(app, "admin@example.com", s"/admin/rounds?contestId=$contestId")
         val stat = page(app, "organizer@example.com", s"/roundstat/${f.running.getId}")
-        val review = page(app, "organizer@example.com", s"/admin/rounds/${f.running.getId}/review")
+        val review = page(app, "organizer@example.com", s"/admin/rounds/${f.running.getId}/files")
         val form = page(app, "admin@example.com", s"/admin/rounds/edit?id=${f.running.getId}&contestId=$contestId")
         (rounds.select("a.round-info-link").asScala.map(_.attr("href")).toSet ===
           Set(info(f.running), info(f.setUp), info(f.legacy))) and

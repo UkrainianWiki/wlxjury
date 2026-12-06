@@ -140,7 +140,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val r = round.getId
         val jobId = redirectLocation(distribute(app, round)).get.split("=").last.toLong
         def review(flashJob: Long) =
-          route(app, FakeRequest(GET, s"/admin/rounds/$r/review").withSession(Secured.UserName -> "admin@example.com")
+          route(app, FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> "admin@example.com")
             .withFlash(RoundReviewController.DistributeFlash -> flashJob.toString).withCSRFToken).get
         val other = inReview(contest, "Other")
         val otherJob = redirectLocation(distribute(app, other)).get.split("=").last.toLong
@@ -157,7 +157,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val round = inReview(contest, "Final")
         val r = round.getId
         val running = job(contest, round, "queued", DistributeParams: _*)
-        val res = route(app, FakeRequest(GET, s"/admin/rounds/$r/review").withSession(Secured.UserName -> "admin@example.com")
+        val res = route(app, FakeRequest(GET, s"/admin/rounds/$r/files").withSession(Secured.UserName -> "admin@example.com")
           .withFlash(RoundReviewController.DistributeFlash -> running.toString).withCSRFToken).get
         val review = Jsoup.parse(contentAsString(res))
         (status(res) === OK) and
@@ -224,11 +224,11 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val round = inReview(contest, "Final")
         val r = round.getId
         val running = job(contest, round, "queued", DistributeParams: _*)
-        val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
+        val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
         val reapplying = inReview(contest, "Reapply")
         job(contest, reapplying, "queued", "mode" -> RoundDistributionHandler.Mode.Fill, "fromReview" -> true,
           "reapply" -> true)
-        val reapplyPage = page(app, "admin@example.com", s"/admin/rounds/${reapplying.getId}/review")
+        val reapplyPage = page(app, "admin@example.com", s"/admin/rounds/${reapplying.getId}/files")
         (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Final”")) and
           (review.title === "Matching files: round “Final”") and
           (text(review.selectFirst("#round-review-state")) ===
@@ -252,7 +252,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val cancelledJob = job(contest, cancelled, "cancelled", DistributeParams: _*)
         foreach(Seq(failed -> failedJob, cancelled -> cancelledJob)) { case (round, jobId) =>
           val r = round.getId
-          val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
+          val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
           val stat = page(app, "admin@example.com", s"/roundstat/$r?distributed=$jobId")
           (Round.findById(r).get.inReview must beTrue) and
             // the header's step 3 (design D, step 3): its numbered tabs, no step bar of the page's own
@@ -280,7 +280,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val name = "L" * 200
         val round = inReview(contest, name)
         val r = round.getId
-        val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
+        val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
         val stat = page(app, "admin@example.com", s"/roundstat/$r")
         val jurors = page(app, "admin@example.com", s"/admin/rounds/$r/jurors")
         val form = page(app, "admin@example.com", s"/admin/rounds/edit?id=$r&contestId=${contest.getId}")
@@ -307,10 +307,10 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val round = inReview(contest, "Open")
         TestRoundServices.roundService().distributeReviewed(round.getId, admin.id, jurors = Some(jurorIds))
         val r = round.getId
-        val byAdmin = page(app, "admin@example.com", s"/admin/rounds/$r/review")
-        val byOrganizer = page(app, "organizer@example.com", s"/admin/rounds/$r/review")
+        val byAdmin = page(app, "admin@example.com", s"/admin/rounds/$r/files")
+        val byOrganizer = page(app, "organizer@example.com", s"/admin/rounds/$r/files")
         // the deleted-on-Commons tab: the same head
-        val deletedTab = page(app, "admin@example.com", s"/admin/rounds/$r/review?status=deleted")
+        val deletedTab = page(app, "admin@example.com", s"/admin/rounds/$r/files?tab=deleted")
         foreach(Seq(byAdmin, byOrganizer, deletedTab)) { review =>
           (review.select("h1").asScala.map(h => h.id -> h.text).toSeq === Seq("round-header-name" -> "Round “Open”")) and
             (review.title === "Matching files: round “Open”") and
@@ -338,7 +338,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
         val created = TestRoundServices.roundService().submit(
           Round(None, 0, Some("Direct"), contest.getId, active = true), jurorIds, None, review = false).round
         val r = created.getId
-        val review = page(app, "admin@example.com", s"/admin/rounds/$r/review")
+        val review = page(app, "admin@example.com", s"/admin/rounds/$r/files")
         (Round.findById(r).get.distributing must beFalse) and
           (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Direct”")) and
           (text(review.selectFirst("#round-review-distributed #round-review-state")) === DistributedText) and
@@ -354,7 +354,7 @@ class ReviewAfterDistributionSpec extends PlaySpecification with PlayTestDb {
       testDbApp { implicit app =>
         val contest = setUp()
         val round = inReview(contest, "Semi")
-        val review = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/review")
+        val review = page(app, "admin@example.com", s"/admin/rounds/${round.getId}/files")
         (review.select("h1").asScala.map(_.text).toSeq === Seq("Round “Semi”")) and
           // being set up: the form is the header's step 1, File rules, which comes back here (design D, step 3)
           (review.select("a[href^='/admin/rounds/edit']").asScala.map(a => a.id -> a.attr("href")).toSeq ===

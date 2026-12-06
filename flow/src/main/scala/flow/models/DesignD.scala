@@ -78,10 +78,10 @@ object DesignD {
         Link("round-deleted-files", Label("round.stat.deleted", text = Some("the count of files deleted on Commons"), generic = true), ContestFiles, shown = Shown(when = Some("files deleted on Commons")))
       )),
       // Files
-      Page(Files, "round.tab.files", "RoundReviewController.review", title = Some("Matching files"), backText = Some("Back to Matching files"), partOf = Some("round"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
+      Page(Files, "round.tab.files", "RoundReviewController.files", title = Some("Matching files"), backText = Some("Back to Matching files"), partOf = Some("round"), takesFilter = true, viewers = Acting + Viewer.Organizer, phases = Phase.all.toSet, controls = Seq(
         Link("round-review-next", Label("round.next.jurors", text = Some("Next: jurors and voting")), Jurors, Carries.Filter, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)), phases = Some(Set[Phase](Phase.Ready)), accept = Some("the step's own Next button, its main action (decided 2026-11-25), beside the menu's step 3"))),
         Link("round-review-source-change", Label("round.review.source.change.view"), Preview, Carries.OriginAndFilter, shown = Shown(phases = Some(Phase.givenOut), when = Some("its source or filters were changed, or a change previewed"))),
-        Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines)"), generic = true), get = Some("RoundReviewController.review")),
+        Stay("round-review-tab", Label("round.review.tab", text = Some("its tabs (In the round, Deleted on Commons, Disqualified with why and the conflicts of interest, a file list's lines)"), generic = true), get = Some("RoundReviewController.files")),
         Button("coi-disqualify", Label("coi.disqualify"), "RoundConflictsController.disqualify", Landing.On(Files), Landing.On(Files), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Set[Phase](Phase.Stopped)), when = Some("on the Disqualified tab"))),
         Button("coi-requalify", Label("coi.requalify"), "RoundConflictsController.requalify", Landing.On(Files), Landing.On(Files), carries = Carries.Filter, shown = Shown(viewers = Some(Acting), phases = Some(Set[Phase](Phase.Stopped)), when = Some("on the Disqualified tab")))
       )),

@@ -121,11 +121,11 @@ test.describe('the cut control', () => {
 
       // saved with the cut: held in review
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
-      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname), { timeout: 60_000 });
-      const roundId = /^\/admin\/rounds\/(\d+)\/review$/.exec(new URL(page.url()).pathname)[1];
+      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname), { timeout: 60_000 });
+      const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
       // its files found (a background job): reloaded until the review says how many match
       await expect(async () => {
-        await page.goto(`/admin/rounds/${roundId}/review`);
+        await page.goto(`/admin/rounds/${roundId}/files`);
         await expect(page.locator('#round-review-match')).toBeVisible({ timeout: 1_000 });
       }).toPass({ timeout: 90_000, intervals: [500, 1_000, 2_000] });
 

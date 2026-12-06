@@ -18,7 +18,7 @@ test.describe(() => {
     await page.getByLabel('Round name (optional)').fill(`Criteria ${Date.now()} ${Math.random()}`);
     await page.getByRole('radio', { name: /^All contest files/ }).check();
     await page.locator('#round-form-save-find').click();
-    await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname));
+    await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
     const roundId = new URL(page.url()).pathname.split('/')[3];
     await expect(async () => {
       await page.goto(`/admin/rounds/${roundId}/jurors`);

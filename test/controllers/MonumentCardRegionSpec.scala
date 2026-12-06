@@ -77,10 +77,10 @@ class MonumentCardRegionSpec extends PlaySpecification with PlayTestDb {
     "name a nomination's own monument by the nomination and its oblast on the review's file page" in {
       testDbApp { implicit app =>
         val (review, _, _) = setUp()
-        regionLine(get("admin@example.com", s"/admin/rounds/${review.getId}/review/file/1")) ===
+        regionLine(get("admin@example.com", s"/admin/rounds/${review.getId}/files/file/1")) ===
           s"Болгарська спадщина, $oblast"
         // a regional monument as before: its region alone
-        regionLine(get("admin@example.com", s"/admin/rounds/${review.getId}/review/file/2")) ===
+        regionLine(get("admin@example.com", s"/admin/rounds/${review.getId}/files/file/2")) ===
           oblast
       }
     }

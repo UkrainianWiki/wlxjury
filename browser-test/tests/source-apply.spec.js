@@ -67,9 +67,9 @@ test.describe('an admin', () => {
       await openFiltering(page);
       await page.locator('#monumentIds').fill(BOTH);
       await page.getByRole('button', { name: 'Save and find matching files' }).click();
-      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/review$/.test(url.pathname));
-      const roundId = /^\/admin\/rounds\/(\d+)\/review$/.exec(new URL(page.url()).pathname)[1];
-      const reviewPath = `/admin/rounds/${roundId}/review`;
+      await expect(page).toHaveURL((url) => /^\/admin\/rounds\/\d+\/files$/.test(url.pathname));
+      const roundId = /^\/admin\/rounds\/(\d+)\/files$/.exec(new URL(page.url()).pathname)[1];
+      const reviewPath = `/admin/rounds/${roundId}/files`;
       const matchHeading = page.locator('#round-review-match');
       await reloadUntil(page, reviewPath, matchHeading, 90_000);
       const before = Number(await matchHeading.getAttribute('data-in'));

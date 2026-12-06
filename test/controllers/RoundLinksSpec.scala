@@ -54,7 +54,7 @@ class RoundLinksSpec extends PlaySpecification with PlayTestDb {
     s"""<a href="/roundstat/${r.getId}" data-round="${r.getId}">$label</a>"""
 
   private def stat(r: Round) = s"/roundstat/${r.getId}"
-  private def review(r: Round) = s"/admin/rounds/${r.getId}/review"
+  private def review(r: Round) = s"/admin/rounds/${r.getId}/files"
   private def edit(r: Round) = s"/admin/rounds/edit?id=${r.getId}&contestId=$contestId"
 
   /** The links block of a page: from its start to its end. */

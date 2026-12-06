@@ -10,7 +10,7 @@
 // each page with a menu open (Chromium).
 //
 // The fixture's two rounds are both active, and stopping one would change what the other tests see
-// (they run in parallel); other specs add rounds to the contest as they run (review.spec.js: two per
+// (they run in parallel); other specs add rounds to the contest as they run (review.spec.js: three per
 // engine), so the round menus are checked on the fixture's two only, whatever else they list. The inactive look is checked by giving a row or an item the class the
 // server gives an inactive round (wlx-round-inactive, RoundsFilterSpec asserts the server's side),
 // so its computed colours are main.css's. ROUNDS_FILTER_SHOTS=<dir> (a run of this spec alone)

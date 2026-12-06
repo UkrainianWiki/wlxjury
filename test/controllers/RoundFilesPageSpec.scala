@@ -1,0 +1,429 @@
+package controllers
+
+import db.scalikejdbc._
+import flow.Phase
+import org.jsoup.Jsoup
+import play.api.Application
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
+import services.series.{ContestSeries, SeriesAdmins}
+
+import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
+
+/** A round's "Matching files" at `/admin/rounds/{id}/files` (design D, step 4, part 1; docs/plans/2026-12-05-matching-files.md,
+  * tasks 2 and 3): its tabs of files chosen by `tab` (`in`, `deleted`, `dq`), its place menu's JSON and its large view
+  * under the same address, for the same accounts as before (the round's contest's admins and organizers, root, series
+  * grants with their derived roles; a juror of the round, another contest's admin and an inactive membership refused,
+  * the signed out sent to sign in, a missing round 404); `status` there is the Rounds page's filter's, never a tab; the
+  * old review addresses answer a redirect to their place on the page, after the page's own authorization. Every address
+  * the page renders that leads to a page of the round carries the Rounds page's whole filter (task 3); the exceptions
+  * are none of the round's pages: the contest's Import and Authors pages, Commons, help, the navbar's other pages, and a
+  * list's lines (`/admin/rounds/source/{id}`, which takes no filter until part 3; the examples' rounds have no list).
+  * Not collected, since the fixtures never render them: the links to a change's preview (a source change previewed or
+  * applied: its jobs here run inline and leave no change to show) and the job status's way on (`data-done-url`: shown
+  * only while a job runs). Both are built with the page's filter (`RoundOrigin.link`, `statsAfter` with `addTo`).
+  */
+class RoundFilesPageSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
+
+  sequential
+
+  /** An account as a request has it: signed in as `user` (None: signed out), the session's contest `current`. */
+  private final case class Who(name: String, user: Option[User], current: Option[Long])
+
+  private final case class Accounts(admin: Who, root: Who, organizer: Who, juror: Who, adminJuror: Who, seriesAdmin: Who,
+      seriesOrganizer: Who, otherAdmin: Who, inactive: Who, signedOut: Who) {
+    def all: Seq[Who]     = Seq(admin, root, organizer, juror, adminJuror, seriesAdmin, seriesOrganizer, otherAdmin, inactive, signedOut)
+    def staff: Set[Who]   = Set(admin, root, organizer, adminJuror, seriesAdmin, seriesOrganizer)
+  }
+
+  /** The accounts of `c`'s rounds, as `RoundMenuParitySpec` makes them: its admin, root, its organizer, a juror of its
+    * rounds given out, the admin who judges them; a series admin whose grant reaches `c` as its admin, and one reaching
+    * it as its organizer (neither with a row of `c`'s members); another contest's admin; a former admin of `c` whose
+    * membership is inactive; and the signed out.
+    */
+  private def accounts(c: PhaseContest): Accounts = {
+    val other  = phaseContest("WLE", "Nepal")
+    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
+    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
+    def member(account: String, role: String) =
+      User.create(User(s"$account@example.com", s"$account@example.com", None, Set(role), Some("hash"), c.contest.id))
+    def granted(account: String, fromYear: Int) = {
+      val u = member(account, User.ORG_COM_ROLES.head)
+      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
+      UserContestJdbc.delete(u.getId, c.id)
+      u
+    }
+    val seriesAdmin     = granted("series-admin", c.contest.year)
+    val seriesOrganizer = granted("series-organizer", c.contest.year + 1)
+    val former          = member("former-admin", User.ADMIN_ROLE)
+    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
+    def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
+    Accounts(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
+      in("admin-juror", c.adminJuror), in("series-admin", seriesAdmin), in("series-organizer", seriesOrganizer),
+      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None))
+  }
+
+  private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
+    who.user.fold(base)(u => base.withSession((Seq(Secured.UserName -> u.email) ++
+      who.current.map(Secured.CurrentContestId -> _.toString)): _*)).withCSRFToken
+
+  private def get(app: Application, who: Who, path: String): Future[Result] = route(app, signed(who, FakeRequest(GET, path))).get
+
+  /** A script's request (the place menu's), as region-menu.js sends it. */
+  private def script(app: Application, who: Who, path: String): Future[Result] =
+    route(app, signed(who, FakeRequest(GET, path).withHeaders("X-Requested-With" -> "XMLHttpRequest"))).get
+
+  /** What a page answers: "200", "403", "404", "401", "sign-in" (a redirect to the sign-in page), or "303 to …". */
+  private def answer(result: Future[Result]): String = status(result) match {
+    case SEE_OTHER | FOUND if redirectLocation(result).exists(_.startsWith("/auth")) => "sign-in"
+    case SEE_OTHER | FOUND => s"${status(result)} to ${redirectLocation(result).getOrElse("")}"
+    case code => code.toString
+  }
+
+  /** What the page refuses each account that may not open it: as the review page did. */
+  private def refusal(who: Who, a: Accounts, json: Boolean = false): String =
+    if (who == a.signedOut) (if (json) "401" else "sign-in") else "403"
+
+  private def files(r: Long) = s"/admin/rounds/$r/files"
+
+  "Matching files at …/files" should {
+
+    "open for each tab, its place menu's JSON and its large view, to those who opened the review page, and be refused to the others as before [Review Focus 1]" in {
+      testDbApp { app =>
+        val c    = phaseContest()
+        val a    = accounts(c)
+        val r    = roundIn(c, Phase.Open).getId
+        val file = c.id * 1000 + 1
+        val seen = for (who <- a.all) yield {
+          val expected     = if (a.staff(who)) "200" else refusal(who, a)
+          val expectedJson = if (a.staff(who)) "200" else refusal(who, a, json = true)
+          val got = RoundReviewController.Tabs.map(t => s"tab $t" -> answer(get(app, who, s"${files(r)}?tab=$t"))) ++ Seq(
+            "default tab" -> answer(get(app, who, files(r))),
+            "large view" -> answer(get(app, who, s"${files(r)}/file/$file?tab=in")),
+            "regions" -> answer(script(app, who, s"${files(r)}/regions?tab=deleted")))
+          got.collect { case (what, ans) if ans != (if (what == "regions") expectedJson else expected) =>
+            s"${who.name}: $what answers $ans" }
+        }
+        (seen.flatten must beEmpty) and
+          (RoundReviewController.Tabs === Seq("in", "deleted", "dq")) and
+          // not by seeing nothing: the page as the review page was, its tiles and its tabs
+          (contentAsString(get(app, a.organizer, files(r))) must contain("id=\"round-review-tab-deleted\""))
+      }
+    }
+
+    "be 404 for a missing round and for a tab it does not have" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val r = roundIn(c, Phase.Ready).getId
+        (answer(get(app, a.admin, files(99999))) === "404") and
+          (answer(get(app, a.admin, s"${files(99999)}/file/1")) === "404") and
+          (answer(script(app, a.admin, s"${files(99999)}/regions")) === "404") and
+          (answer(get(app, a.admin, s"${files(r)}?tab=nope")) === "404") and
+          // the lines tab comes with part 3
+          (answer(get(app, a.admin, s"${files(r)}?tab=lines")) === "404") and
+          (answer(get(app, a.admin, s"${files(r)}/file/${c.id * 1000 + 1}?tab=nope")) === "404") and
+          (answer(script(app, a.admin, s"${files(r)}/regions?tab=nope")) === "404")
+      }
+    }
+
+    "read `status` as the Rounds page's filter, never as a tab: …/files?status=dq is the first tab, the filter at its default [Review Focus 2]" in {
+      testDbApp { app =>
+        val c   = phaseContest()
+        val a   = accounts(c)
+        val r   = roundIn(c, Phase.Ready).getId
+        val res = get(app, a.admin, s"${files(r)}?status=dq")
+        val doc = Jsoup.parse(contentAsString(res))
+        // the filter at its default: no address of the round on the page carries a filter value, `dq` or another
+        val filtered = addresses(contentAsString(res)).filter(ofRound(_, r, Set.empty)).distinct
+          .filter(u => paramsOf(u).exists { case (k, _) => FilterQuery.map(_._1).contains(k) })
+        (status(res) === OK) and (filtered must beEmpty) and
+          (addresses(contentAsString(res)).count(ofRound(_, r, Set.empty)) must beGreaterThan(3)) and
+          (doc.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-in")) and
+          // its files are the In tab's
+          (doc.select("#gallery img[data-pageId]").size === 8) and
+          // the Rounds page's Status of the page carried to the header's tabs, a value it has
+          (Jsoup.parse(contentAsString(get(app, a.admin, s"${files(r)}?status=active&tab=deleted")))
+            .select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-deleted"))
+      }
+    }
+
+    "link its tabs, its tiles' large views and its place menu at the new address, and nothing at the old one" in {
+      testDbApp { app =>
+        val c    = phaseContest()
+        val a    = accounts(c)
+        val r    = roundIn(c, Phase.Ready).getId
+        // a contest of monuments: the place menu is its regions'
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update())
+        val page = contentAsString(get(app, a.admin, s"${files(r)}?tab=in"))
+        val doc  = Jsoup.parse(page)
+        val tabs = doc.select("#round-review-tabs a").asScala.map(e => e.id -> e.attr("href")).toSeq
+        (tabs === RoundReviewController.Tabs.map(t => s"round-review-tab-$t" -> (if (t == "in") files(r) else s"${files(r)}?tab=$t"))) and
+          (page must contain(s"""data-largeUrl="${files(r)}/file/${c.id * 1000 + 1}"""")) and
+          (page must contain(s"${files(r)}/regions")) and
+          (page must not(contain(s"/admin/rounds/$r/review"))) and
+          // the large view's way back to the list, at the tab it was opened from
+          (Jsoup.parse(contentAsString(get(app, a.admin, s"${files(r)}/file/${c.id * 1000 + 1}?tab=in")))
+            .select("[data-nav=gallery]").attr("href") === files(r))
+      }
+    }
+  }
+
+  "the review page's old addresses" should {
+
+    "answer a redirect to their place on the page: `status` a tab if it is one, else the Rounds page's; page, region, country and the filter kept, nothing else [Review Focus 1]" in {
+      testDbApp { app =>
+        val c    = phaseContest()
+        val a    = accounts(c)
+        val r    = roundIn(c, Phase.Ready).getId
+        val file = c.id * 1000 + 1
+        val old  = s"/admin/rounds/$r/review"
+        def to(path: String) = answer(get(app, a.admin, path))
+        (to(old) === s"303 to ${files(r)}") and
+          (to(s"$old?status=in") === s"303 to ${files(r)}") and
+          (to(s"$old?status=deleted&page=2") === s"303 to ${files(r)}?tab=deleted&page=2") and
+          (to(s"$old?status=active&type=rated") === s"303 to ${files(r)}?status=active&type=rated") and
+          (to(s"$old?status=dq&page=3&region=80&country=Ukraine&type=binary&track=main&order=newest&group=track&from=stat&foo=bar") ===
+            s"303 to ${files(r)}?tab=dq&page=3&region=80&country=Ukraine&type=binary&track=main&order=newest&group=track") and
+          // a value that is neither a tab nor a filter's: the default
+          (to(s"$old?status=nope") === s"303 to ${files(r)}") and
+          // never elsewhere: the target is built from parsed values
+          (to(s"$old?status=//evil.example.com&region=https://evil.example.com") ===
+            s"303 to ${files(r)}?region=https%3A%2F%2Fevil.example.com") and
+          (to(s"$old/file/$file") === s"303 to ${files(r)}/file/$file") and
+          (to(s"$old/file/$file?status=deleted&region=80&country=Ukraine&type=rated&page=4") ===
+            s"303 to ${files(r)}/file/$file?tab=deleted&region=80&country=Ukraine&type=rated") and
+          (to(s"$old/file/$file?status=inactive") === s"303 to ${files(r)}/file/$file?status=inactive") and
+          // the place menu's old address had no reader but the page's own script: gone
+          (status(script(app, a.admin, s"$old/regions")) === NOT_FOUND)
+      }
+    }
+
+    "refuse as the page does, before any redirect, each account that may not open it; 404 for a missing round" in {
+      testDbApp { app =>
+        val c    = phaseContest()
+        val a    = accounts(c)
+        val r    = roundIn(c, Phase.Open).getId
+        val file = c.id * 1000 + 1
+        val seen = for (who <- a.all; path <- Seq(s"/admin/rounds/$r/review?status=deleted", s"/admin/rounds/$r/review/file/$file")) yield {
+          val got      = answer(get(app, who, path))
+          val expected = if (a.staff(who)) "303 to " + path.replace("/review", "/files").replace("status=", "tab=") else refusal(who, a)
+          Option.when(got != expected)(s"${who.name}: $path answers $got, expected $expected")
+        }
+        (seen.flatten must beEmpty) and
+          (answer(get(app, a.admin, "/admin/rounds/99999/review")) === "404") and
+          (answer(get(app, a.admin, "/admin/rounds/99999/review/file/1")) === "404")
+      }
+    }
+  }
+
+  /** The Rounds page's filter of task 3's examples: every value away from its default; the track crafted, with markup
+    * and `&` in it, which no address may carry raw.
+    */
+  private val Crafted = "x\"<b>&order=oldest"
+  private val FilterQuery: Seq[(String, String)] =
+    Seq("status" -> "active", "type" -> "binary", "track" -> Crafted, "order" -> "newest", "group" -> "track")
+  private def query(params: Seq[(String, String)]): String =
+    params.map { case (k, v) => k + "=" + java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8) }.mkString("&")
+
+  /** An address's query, decoded (the last of a repeated name, as the filter reads the first: none is repeated). */
+  private def paramsOf(url: String): Seq[(String, String)] =
+    url.takeWhile(_ != '#').split('?').drop(1).headOption.toSeq.flatMap(_.split('&')).filter(_.nonEmpty).map { kv =>
+      val Array(k, v) = kv.split("=", 2) ++ (if (kv.contains('=')) Array.empty[String] else Array(""))
+      k -> java.net.URLDecoder.decode(v, java.nio.charset.StandardCharsets.UTF_8)
+    }
+
+  /** Whether `url` leads to a page of round `r` (or a form posting for it): its pages under `/admin/rounds/{r}`, its
+    * statistics, the round form, a comment on one of its files.
+    */
+  private def ofRound(url: String, r: Long, lineage: Set[Long]): Boolean = {
+    val path = url.takeWhile(c => c != '?' && c != '#')
+    val ids  = lineage + r
+    ids.exists(id => path.startsWith(s"/admin/rounds/$id/") || path == s"/admin/rounds/$id" || path == s"/roundstat/$id") ||
+      (path == "/admin/rounds/edit" && paramsOf(url).contains("id" -> r.toString)) ||
+      path.startsWith("/comment/")
+  }
+
+  /** The addresses a page of Matching files renders: every link, form action, tile's large view, place menu's JSON
+    * address and job status's way on. A form carries what its action's query and its hidden fields of the filter
+    * carry (the header's buttons post the filter as hidden fields: `RoundOrigin.fields`), so a form's address here is
+    * its action with those fields added to its query.
+    */
+  private def addresses(html: String): Seq[String] = {
+    val doc = Jsoup.parse(html)
+    def withFields(form: org.jsoup.nodes.Element): String = {
+      val fields = FilterQuery.map(_._1).flatMap(name =>
+        Option(form.selectFirst(s"input[type=hidden][name=$name]")).map(name -> _.attr("value")))
+      val action = form.attr("action")
+      if (fields.isEmpty) action else action + (if (action.contains('?')) "&" else "?") + query(fields)
+    }
+    doc.select("a[href]").asScala.map(_.attr("href")).toSeq ++
+      doc.select("form[action]").asScala.map(withFields) ++
+      doc.select("[data-largeUrl]").asScala.map(_.attr("data-largeUrl")) ++
+      doc.select("[data-regions-url]").asScala.map(_.attr("data-regions-url")) ++
+      doc.select("[data-done-url]").asScala.map(_.attr("data-done-url"))
+  }
+
+  /** The addresses of `urls` that lead to a page of round `r` and lack one of the filter's five values (or carry one
+    * other than it), with what they carry.
+    */
+  private def withoutFilter(urls: Seq[String], r: Long, lineage: Set[Long] = Set.empty): Seq[String] =
+    urls.filter(ofRound(_, r, lineage)).distinct.flatMap { url =>
+      val ps = paramsOf(url).toMap
+      Option.when(!FilterQuery.forall { case (k, v) => ps.get(k).contains(v) })(s"$url carries ${FilterQuery.map(_._1).map(k => k -> ps.get(k))}")
+    }
+
+  "every address of Matching files" should {
+
+    "carry the Rounds page's whole filter: its tabs, the pager, the place menu and its JSON's links, the tiles' large views, the lineage, the CSV, the next step, the header [task 3]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        // twenty files: two pages of the pager (15 a page); a contest of monuments: the region menu
+        val more = (9L to 20L).map(i => org.intracer.wmua.Image(c.id * 1000 + i, s"File:more $i.jpg", None, None, 3000, 2000, Some(s"80-361-00$i")))
+        imageDao.batchInsert(more)
+        CategoryLinkJdbc.addToCategory(c.contest.categoryId.get, more)
+        DB.autoCommit(implicit s => sql"UPDATE contest_jury SET monument_id_template = 'UkrainianMonument' WHERE id = ${c.id}".update())
+        val round = roundIn(c, Phase.Ready)
+        val r     = round.getId
+        // a conflict of interest (a file by a board member of the contest) and a disqualified file: the page's two links
+        // to Disqualified files, its count of conflicts and, on the Disqualified tab, "Why they were disqualified…"
+        User.create(User("board@example.com", "board@example.com", None, Set(User.BOARD_ROLE), Some("hash"), c.contest.id,
+          wikiAccount = Some("Board member")))
+        DB.autoCommit { implicit s =>
+          sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
+          sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = ${c.id * 1000 + 3}".update()
+        }
+        // a round created from it: the lineage's link to its statistics
+        val next = services.TestRoundServices.roundService().submit(Round(None, 0, Some("Next"), c.id, active = true,
+          previous = Some(r.toString)), Nil, None, review = true).round.getId
+        val q     = query(FilterQuery)
+        val page1 = contentAsString(get(app, a.admin, s"${files(r)}?$q"))
+        val page2 = contentAsString(get(app, a.admin, s"${files(r)}?tab=in&page=2&region=80&$q"))
+        val dq    = contentAsString(get(app, a.admin, s"${files(r)}?tab=dq&$q"))
+        val doc   = Jsoup.parse(page1)
+        val large = doc.select("[data-largeUrl]").first.attr("data-largeUrl")
+        val largePage = contentAsString(get(app, a.admin, large))
+        val regionsUrl = doc.select("[data-regions-url]").attr("data-regions-url")
+        val json  = contentAsJson(script(app, a.admin, regionsUrl))
+        val jsonUrls = ((json \ "all" \ "url").as[String] +: (json \ "regions").as[Seq[play.api.libs.json.JsObject]].map(o => (o \ "url").as[String]))
+        val seen  = Seq(page1, page2, dq).flatMap(addresses) ++ addresses(largePage) ++ jsonUrls
+        val ofIt  = seen.filter(ofRound(_, r, Set(next)))
+        def kinds(p: String => Boolean) = ofIt.count(p)
+        (withoutFilter(seen, r, Set(next)) must beEmpty) and
+          // not by seeing nothing: each kind of address is among them
+          (kinds(u => u.contains("tab=deleted")) must beGreaterThan(0)) and
+          (kinds(u => u.contains("page=2")) must beGreaterThan(0)) and
+          (kinds(u => u.contains("/files/regions")) must beGreaterThan(0)) and
+          (kinds(u => u.contains("/files/file/")) must beGreaterThan(1)) and
+          (jsonUrls.size must beGreaterThan(1)) and
+          (kinds(u => u.startsWith(s"/roundstat/$next")) must beGreaterThan(0)) and
+          (kinds(u => u.startsWith(s"/roundstat/$r")) must beGreaterThan(0)) and
+          (kinds(u => u.contains(s"/admin/rounds/$r/jurors")) must beGreaterThan(0)) and
+          (kinds(u => u.contains(s"/admin/rounds/$r/entries")) must beGreaterThan(0)) and
+          (kinds(u => u.startsWith("/admin/rounds/edit")) must beGreaterThan(0)) and
+          (kinds(u => u.startsWith("/comment/")) must beGreaterThan(0)) and
+          // the two links to Disqualified files: the conflicts' count (every tab), why they were disqualified (its tab)
+          (Seq("#round-review-conflicts a", "#round-review-dq-why a").map(sel => Jsoup.parse(dq).select(sel).attr("href"))
+            .map(h => h.startsWith(s"/admin/rounds/$r/conflicts") && seen.contains(h)) === Seq(true, true)) and
+          // the crafted track never raw: encoded in every address, escaped in the page
+          forall(Seq(page1, page2, dq, largePage))(html => html must not(contain("<b>&order")))
+      }
+    }
+
+    "carry it on a round given out too: Edit source and filters, the header's buttons, the comment form's address" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val a     = accounts(c)
+        val r     = roundIn(c, Phase.Open).getId
+        val q     = query(FilterQuery)
+        val page  = contentAsString(get(app, a.admin, s"${files(r)}?$q"))
+        val large = Jsoup.parse(page).select("[data-largeUrl]").first.attr("data-largeUrl")
+        val view  = contentAsString(get(app, a.admin, large))
+        val form  = Jsoup.parse(view).select("form#addComment").attr("action")
+        // the header's buttons (Stop for its admin): POSTs to the Rounds page's routes, the filter in hidden fields
+        val buttons = Jsoup.parse(page).select("#round-header form[method=post]").asScala.toSeq
+        def hidden(f: org.jsoup.nodes.Element) =
+          FilterQuery.map { case (k, _) => k -> Option(f.selectFirst(s"input[type=hidden][name=$k]")).map(_.attr("value")).getOrElse("") }
+        (buttons must not(beEmpty)) and forall(buttons)(f => hidden(f) === FilterQuery) and
+          (withoutFilter(addresses(page) ++ addresses(view), r) must beEmpty) and
+          (addresses(page).exists(_.contains(s"/admin/rounds/$r/source/edit")) must beTrue) and
+          (form must startWith("/comment/"))
+      }
+    }
+
+    "send a comment on a file of a round in review back to its large view with the filter" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val a     = accounts(c)
+        val r     = roundIn(c, Phase.Ready).getId
+        val q     = query(FilterQuery)
+        val large = Jsoup.parse(contentAsString(get(app, a.admin, s"${files(r)}?tab=in&$q"))).select("[data-largeUrl]").first.attr("data-largeUrl")
+        val form  = Jsoup.parse(contentAsString(get(app, a.admin, large))).select("form#addComment").attr("action")
+        val sent  = route(app, FakeRequest(POST, form).withSession(Secured.UserName -> c.admin.email,
+          Secured.CurrentContestId -> c.id.toString).withFormUrlEncodedBody("id" -> "0", "text" -> "a note").withCSRFToken).get
+        val back  = redirectLocation(sent).getOrElse("")
+        (status(sent) === SEE_OTHER) and (back must startWith(s"${files(r)}/file/")) and (back must endWith("#comments")) and
+          (withoutFilter(Seq(back), r) must beEmpty)
+      }
+    }
+
+    "lead from the Rounds page into the page with the filter, and from the page by the header to Statistics, whose bar of rounds shows the same filter" in {
+      testDbApp { app =>
+        val c      = phaseContest()
+        val a      = accounts(c)
+        val r      = roundIn(c, Phase.Ready).getId
+        // a round held in review is not active (it opens when given out): the filter that lists it
+        val plain  = Seq("status" -> "inactive", "type" -> "binary", "order" -> "newest")
+        val rounds = Jsoup.parse(contentAsString(get(app, a.admin, s"/admin/rounds?contestId=${c.id}&${query(plain)}")))
+        val links  = rounds.select(s"a[href^='${files(r)}']").asScala.map(_.attr("href")).toSeq
+        val stat   = Jsoup.parse(contentAsString(get(app, a.admin, s"${files(r)}?${query(plain)}"))).getElementById("round-header-tab-stat").attr("href")
+        val bar    = Jsoup.parse(contentAsString(get(app, a.admin, stat)))
+        (links must not(beEmpty)) and
+          forall(links)(l => paramsOf(l).filter(p => plain.map(_._1).contains(p._1)) === plain) and
+          (paramsOf(stat).filter(p => plain.map(_._1).contains(p._1)) === plain) and
+          (bar.selectFirst("#rounds-status-menu > button").text === "Status: Not active") and
+          (bar.selectFirst("#rounds-type-menu > button").text must startWith("Type: ")) and
+          (bar.selectFirst("#rounds-order-menu > button").text === "Order: Newest first")
+      }
+    }
+
+    "be where a new round's save and a re-apply land, with the filter the form carried (none without one)" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        def save(query: String, body: (String, String)*) =
+          route(app, FakeRequest(POST, s"/admin/rounds/save$query").withFormUrlEncodedBody(RoundFormSource.withSource(body): _*)
+            .withSession(Secured.UserName -> c.admin.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+        def created(name: String, query: String) = {
+          val res = save(query, "number" -> "0", "name" -> name, "contest" -> c.id.toString, "roles" -> "jury", "rates" -> "1",
+            "minMpx" -> "No", "minSize" -> "No", "mediaType" -> "all", "submitToken" -> java.util.UUID.randomUUID().toString)
+          (status(res), redirectLocation(res).getOrElse(""))
+        }
+        val q          = query(FilterQuery)
+        val (code, at) = created("With the filter", s"?from=rounds&$q")
+        val (_, plain) = created("Without", "")
+        val round      = Round.findByContest(c.id).find(_.name.contains("With the filter")).get
+        val reapplied  = save(s"?$q", Seq("id" -> round.getId.toString, "number" -> round.number.toString, "name" -> "Again",
+          "contest" -> c.id.toString, "roles" -> "jury", "distribution" -> "0", "minMpx" -> "No", "minSize" -> "No",
+          "mediaType" -> "all", "reapply" -> "true") ++ RatingChoice.fields(round.rates.id).toSeq: _*)
+        (code === SEE_OTHER) and (at must startWith(s"${files(round.getId)}?")) and (withoutFilter(Seq(at), round.getId) must beEmpty) and
+          (plain must beMatching("/admin/rounds/[0-9]+/files")) and
+          (status(reapplied) === SEE_OTHER) and (redirectLocation(reapplied).getOrElse("") must startWith(s"${files(round.getId)}?")) and
+          (withoutFilter(redirectLocation(reapplied).toSeq, round.getId) must beEmpty)
+      }
+    }
+
+    "leave the contest's own files page as it was: no filter in its addresses, whatever its request carries" in {
+      testDbApp { app =>
+        val c    = phaseContest()
+        val a    = accounts(c)
+        val page = contentAsString(get(app, a.admin, s"/contest/${c.id}/files?${query(FilterQuery)}"))
+        val urls = addresses(page).filter(_.startsWith(s"/contest/${c.id}/files"))
+        (urls must not(beEmpty)) and forall(urls)(u => paramsOf(u).map(_._1) must not(containAnyOf(Seq("status", "type", "track", "order", "group"))))
+      }
+    }
+  }
+}

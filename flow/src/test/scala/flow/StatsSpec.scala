@@ -72,7 +72,11 @@ class StatsSpec extends Specification {
       // organizer's File rules (Round info) on three of them, N3 of File rules (on Round info now, wider). Its fix round
       // 1: Disqualified files takes the origin it reads (B1: it has no Back), so the B1 of a preview's conflicts link is
       // back for the B2; File rules passes on another page from the four pages no origin names, its four B1 now saying
-      // that the form's Back skips the page instead of going to Rounds
+      // that the form's Back skips the page instead of going to Rounds. Step 4, task 1 (B2 asks a link back for every
+      // viewer and phase a link in is shown in, and names those left without one): three B2 come, an admin's from Round
+      // info to Matching files, Statistics and Disqualified files, where only an organizer's File rules leads back. Step
+      // 4, task 3 (every address of Matching files carries the Rounds page's filter): three F1 gone, the Rounds page's
+      // "Check the files" and "Matching files" and the page's own lineage links to the statistics ("Round N")
       (today.findings, today.accepted) must_== ((58, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {

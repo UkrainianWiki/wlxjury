@@ -224,16 +224,13 @@ flowchart LR
 - Add round: "Round N on the Rounds list" opens "Rounds" in a new tab
 - File rules: "Round N on the Rounds list" opens "Rounds" in a new tab
 
-**F1 The Rounds page's filter is kept between pages that take it:** 9
+**F1 The Rounds page's filter is kept between pages that take it:** 6
 
-- Rounds: "Check the files" goes to "Matching files" without the filter
-- Rounds: "Matching files" goes to "Matching files" without the filter
 - Rounds: "Release" goes to "Rounds" without the filter
 - Add round: "Round N on the Rounds list" goes to "Rounds" without the filter
 - File rules: "Round N" goes to "Statistics" without the filter
 - File rules: "Round N on the Rounds list" goes to "Rounds" without the filter
 - Statistics: "Round N" goes to "Statistics" without the filter
-- Matching files: "Round N" goes to "Statistics" without the filter
 - File list of round N: "File list of round N" takes no filter, so it is lost on the way to "Preview of a file change"
 
 **B1 Back and Cancel return to the page the user came from:** 7
@@ -246,19 +243,22 @@ flowchart LR
 - File list of round N: "Back to the preview" opens "Preview of a file change" without saying where from: its Back goes to "Matching files"
 - Disqualified files and conflicts of interest: takes an origin but has no Back or Cancel
 
-**B2 A page with no Back has a link to every page that opens it:** 11
+**B2 A page with no Back has a link to every page that opens it:** 14
 
-- Jurors and voting: opened from "Round info" ("Jurors and voting"), it has no link back there
-- Jurors and voting: opened from "Disqualified files and conflicts of interest" ("Jurors and voting"), it has no link back there
-- Jurors and voting: opened from "Edit source and filters…" ("Jurors and voting"), it has no link back there
-- Statistics: opened from "Edit source and filters…" ("Statistics"), it has no link back there
-- Round info: opened from "Preview of a file change" ("File rules"), it has no link back there
-- Jurors and voting: opened from "Preview of a file change" ("Jurors and voting"), it has no link back there
-- Statistics: opened from "Preview of a file change" ("Statistics"), it has no link back there
-- Disqualified files and conflicts of interest: opened from "Preview of a file change" ("The round's conflicts of interest"), it has no link back there
-- Round info: opened from "File list of round N" ("File rules"), it has no link back there
-- Jurors and voting: opened from "File list of round N" ("Jurors and voting"), it has no link back there
-- Statistics: opened from "File list of round N" ("Statistics"), it has no link back there
+- Matching files: opened from "Round info" ("Matching files"), it has no link back there (for admin)
+- Jurors and voting: opened from "Round info" ("Jurors and voting"), it has no link back there (for admin)
+- Statistics: opened from "Round info" ("Statistics"), it has no link back there (for admin)
+- Disqualified files and conflicts of interest: opened from "Round info" ("N disqualified"), it has no link back there (for admin)
+- Jurors and voting: opened from "Disqualified files and conflicts of interest" ("Jurors and voting"), it has no link back there (for admin)
+- Jurors and voting: opened from "Edit source and filters…" ("Jurors and voting"), it has no link back there (for admin)
+- Statistics: opened from "Edit source and filters…" ("Statistics"), it has no link back there (for admin)
+- Round info: opened from "Preview of a file change" ("File rules"), it has no link back there (for organizer)
+- Jurors and voting: opened from "Preview of a file change" ("Jurors and voting"), it has no link back there (for admin)
+- Statistics: opened from "Preview of a file change" ("Statistics"), it has no link back there (for admin, organizer)
+- Disqualified files and conflicts of interest: opened from "Preview of a file change" ("The round's conflicts of interest"), it has no link back there (for admin, organizer)
+- Round info: opened from "File list of round N" ("File rules"), it has no link back there (for organizer)
+- Jurors and voting: opened from "File list of round N" ("Jurors and voting"), it has no link back there (for admin)
+- Statistics: opened from "File list of round N" ("Statistics"), it has no link back there (for admin, organizer)
 
 **D1 One link per target on a page:** 4
 
@@ -323,10 +323,10 @@ admin, root; takes the filter.
 | Statistics of round N | → "Statistics" | filter |  |
 | Edit round N | → "File rules" | filter |  |
 | Jurors and voting of round N | → "Jurors and voting" | filter | given |
-| Check the files | → "Matching files" |  | matching, nofiles |
+| Check the files | → "Matching files" | filter | matching, nofiles |
 | Edit round N | → "File rules" | filter | unfinished |
 | Next: jurors and voting | → "Jurors and voting" | filter | ready |
-| Matching files | → "Matching files" |  | ready; beside "Matching files: N" |
+| Matching files | → "Matching files" | filter | ready; beside "Matching files: N" |
 | Start round N | button: done → "Rounds" | filter | open, stopped, held_open, held_stopped, frozen_for_other, left_frozen |
 | Disqualified files and conflicts of interest | → "Disqualified files and conflicts of interest" | this page as the way back, filter | after a save that disqualified files |
 | Release | button: done → "Rounds" |  | root; left_frozen |
@@ -409,7 +409,7 @@ admin, root, organizer; takes the filter.
 | The list's lines | → "File list of round N" |  | a file list is the source |
 | Conflicts of interest among them: N | → "Disqualified files and conflicts of interest" | this page as the way back, filter | conflicts of interest among its files |
 | Why they were disqualified, and requalifying them | → "Disqualified files and conflicts of interest" | this page as the way back, filter | on the Disqualified tab |
-| Round N | → "Statistics" |  | the rounds it was created from, and those created from it |
+| Round N | → "Statistics" | filter | the rounds it was created from, and those created from it |
 | its tabs (In the round, Deleted on Commons, Disqualified) | this page again |  |  |
 | *the round menu* | → the round's other pages | filter | |
 

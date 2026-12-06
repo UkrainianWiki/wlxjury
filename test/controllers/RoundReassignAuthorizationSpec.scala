@@ -14,7 +14,7 @@ import scala.concurrent.Future
 import scala.jdk.CollectionConverters._
 
 /** Reassigning a juror's unrated files (its preview on "Jurors and voting", `?reassign=`, part 2 of
-  * docs/plans/2026-12-04-jurors-and-voting.md; [[RoundJurorsController.reassignPage]], the old page's address, and
+  * docs/plans/2026-12-04-jurors-and-voting.md; [[RetiredRoundPages.reassignJuror]], the old page's address, and
   * [[RoundJurorsController.reassign]], round-editing plan §7 and §9), through the router (jobs run
   * inline): the round's contest's admins and root only, checked in the round's contest without
   * switching it, a juror not in the round 404, receivers validated with nothing queued, a round not

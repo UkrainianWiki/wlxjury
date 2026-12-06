@@ -109,7 +109,7 @@ class MessagesCompletenessSpec extends Specification {
     "coi.event." -> db.scalikejdbc.RoundImageEventJdbc.Action.All,                  // round/conflicts.scala.html
     "coi.status." -> (db.scalikejdbc.RoundImageJdbc.Status.All :+ "removed"),       // round/conflicts.scala.html
     "round.review.added." -> db.scalikejdbc.RoundImageJdbc.AddedHow.All,             // roundReviewHead.scala.html
-    "round.review.tab." -> controllers.RoundReviewController.Statuses,               // roundReviewHead.scala.html
+    "round.review.tab." -> controllers.RoundReviewController.Tabs,               // roundReviewHead.scala.html
     "round.info.group." -> views.RoundInfoRows.Groups.map(_._1),                     // roundInfo.scala.html
     "round.review.match." -> views.Plural.Forms,                                     // roundReviewHead.scala.html, by N's plural form
     "round.distributed.files." -> views.Plural.Forms,                                // DistributedNotice: the files given out, by plural form

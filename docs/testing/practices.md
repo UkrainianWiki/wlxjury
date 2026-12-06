@@ -184,6 +184,9 @@ changes on purpose, these files are written again with the module's tool (`sbt "
 expected"` for the first two, `render` for the reports) and their diff is read in review: it is the change of what
 the round pages offer. They are pinned to LF (`.gitattributes`), since the specs compare line for line.
 `ViewScanSpec` fails on a view folder with no template or no route, so it can't pass by reading nothing (§4.2).
+It compares what a link carries only where the URL is written in the link's `href` itself: a template that builds an
+address in a def (the lineage links' `snippets/roundLinks`) is matched by route alone, and a controller spec holds what
+its links carry (`RoundFilesPageSpec` for Matching files), as the model's rows say.
 The round menu's links are addresses `controllers.RoundHeader` builds, not routes its template writes, so the scan
 does not look for them in the template (it still reports a route the template writes that the model lacks);
 `AsBuiltMenuSpec` holds them to `RoundMenuRule` for every phase and viewer on each page that shows the menu
@@ -699,5 +702,6 @@ Ids continue the dependencies doc's T1–T4.
   worker can reload (or change: their rounds are listed there): `pages.spec.js`'s "rounds" (its
   axe scan; it once failed on a review round's link), `rounds-filter.spec.js`'s "no item of 0"
   (root) and
-  `organizer.spec.js`'s rounds list. Fix: give the round-creating specs a contest of their own
+  `organizer.spec.js`'s rounds list; `review.spec.js`'s A-28 test ("keeps the Rounds page's filter through Matching
+  files") clicks a link there, and retries the page's load and the click until it lands. Fix: give the round-creating specs a contest of their own
   (images of the two monuments, jurors, an admin), or point these at one no spec writes to.

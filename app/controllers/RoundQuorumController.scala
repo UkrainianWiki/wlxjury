@@ -16,15 +16,13 @@ import javax.inject.Inject
   * request: [[RoundQuorum.preview]]) is in place on "Jurors and voting" (docs/plans/2026-12-04-jurors-and-voting.md,
   * part 2: [[RoundReviewController.jurors]], `?perFile=`): done, the POST goes back to the page's section with its
   * message; refused, the page again with the preview of the round as it is now and the reason there, nothing changed.
-  * The old preview's address (GET) sends to that section with the number chosen.
+  * The old preview's address (a GET sending to that section) is a retired address, in [[RetiredRoundPages]] since design
+  * D's step 4.
   *
-  * Authorization (§5): the old address for the round's contest's admins and organizers, sent to the page whoever
-  * they are to the round (the page then refuses an organizer, as it is for those who administer the round, and tells
-  * an admin who judges the open round why there is no "Change…": it shows no figures), the POST for its admins and
-  * root ([[Secured.administersRound]]), the round checked in its own contest ([[Secured.inContest]], the POST never
-  * switching the session's contest); a juror and anyone else get the 403 page; the POST of a viewer who is a juror of
-  * the open round (who sees only their own votes there, and the figures count others' votes) and a missing round get
-  * the 404 page (the POST's logged). The POST carries the CSRF token; the GET writes nothing.
+  * Authorization (§5): the POST for the round's contest's admins and root ([[Secured.administersRound]]), the round
+  * checked in its own contest ([[Secured.inContest]], never switching the session's contest); anyone else gets the 403
+  * page; a viewer who is a juror of the open round (who sees only their own votes there, and the figures count others'
+  * votes) and a missing round get the 404 page (logged). The POST carries the CSRF token.
   */
 class RoundQuorumController @Inject() (
     cc: ControllerComponents,
@@ -39,19 +37,6 @@ class RoundQuorumController @Inject() (
   import RoundJurorsController.{sharesChanged, sharesWillChange}
   import RoundJurorsPage.{Choice, Notice, Section}
 
-  /** Who could open the old preview, in the round's contest: its admins and organizers. */
-  private val ViewRoles: Set[String] = RoundReviewController.ViewRoles
-
-  /** The old preview's address: to the page's jurors per file, the number chosen (`to`) as `perFile`, for everyone its
-    * builder admits (the page says the rest; decided in part 2's fix wave).
-    */
-  def page(id: Long, to: Option[Int]): EssentialAction =
-    withAuthOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
-      withRound(sessionUser, id, ViewRoles, admin = false) { (_, round) =>
-        SeeOther(RoundJurorsPage.choiceUrl(round, to.map("perFile" -> _.toString), None, request, Section.PerFile.anchor))
-      }
-    }
-
   /** Queues the change if the preview's figures still hold (`from`, `jury`, `outcome`); otherwise the page again with
     * the preview of the round as it is now. Done: the page at the jurors per file, with its message (and, when tasks
     * were added or removed, that each juror's share changed; queued, that it may change), keeping the Rounds page's
@@ -59,7 +44,7 @@ class RoundQuorumController @Inject() (
     */
   def change(id: Long): EssentialAction =
     withAuthOn(blocking)(rolePermission(User.ADMIN_ROLES, derived = true)) { sessionUser => implicit request =>
-      withRound(sessionUser, id, User.ADMIN_ROLES, admin = true) { (user, round) =>
+      withRound(sessionUser, id) { (user, round) =>
         val messages = messagesApi.preferred(request)
         changeForm.bindFromRequest().fold(
           _ => view(BadRequest, sessionUser, user, round, None, messages(RoundQuorum.InvalidKey)),
@@ -98,22 +83,17 @@ class RoundQuorumController @Inject() (
       Some(Notice(Section.PerFile, notice)))(request, messagesApi.preferred(request))
       .fold[Result](notFound(sessionUser))(status(_))
 
-  /** The round, if `sessionUser` may act on it in its own contest (`admin`, the POST: administers it and sees other
-    * jurors' votes in it; else one of `roles` there): `f` with the user in that contest; the 404 page for no round or,
-    * for the POST, a juror of the open round (logged), the 403 page (logged) otherwise.
+  /** The round, if `sessionUser` administers it in its own contest and sees other jurors' votes in it: `f` with the user
+    * in that contest; the 404 page for no round or a juror of the open round (logged), the 403 page (logged) otherwise.
     */
-  private def withRound(sessionUser: User, id: Long, roles: Set[String], admin: Boolean)(f: (User, Round) => Result)(
-      implicit request: Request[AnyContent]): Result =
+  private def withRound(sessionUser: User, id: Long)(f: (User, Round) => Result)(implicit request: Request[AnyContent]): Result =
     Round.findById(id) match {
       case None => notFound(sessionUser)
       case Some(round) =>
         val user = Secured.inContest(sessionUser, round.contestId)
-        val allowed =
-          if (admin) Secured.administersRound(sessionUser, round)
-          else contestPermission(roles, Some(round.contestId))(user)
-        if (!allowed) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, roles))
-        else if (admin && !RoundQuorumController.mayPreview(sessionUser, round)) {
-          Secured.logDenial(sessionUser, request, Secured.Denial.round(round, roles))
+        if (!Secured.administersRound(sessionUser, round)) onUnAuthorized(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
+        else if (!RoundQuorumController.mayPreview(sessionUser, round)) {
+          Secured.logDenial(sessionUser, request, Secured.Denial.round(round, User.ADMIN_ROLES))
           notFound(sessionUser)
         } else f(user, round)
     }

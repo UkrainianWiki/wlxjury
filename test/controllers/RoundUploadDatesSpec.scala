@@ -109,7 +109,7 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         val savedStatus = status(saved)
         val round = Round.findByContest(contest.getId).head
         val tally = fillState(app, round).pruned.uploads
-        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         (savedStatus === SEE_OTHER) and
           (round.uploadWindow must beSome(UploadWindow(UploadWindow.Custom, periodStart, periodEnd, contest.zone))) and
           (inRound(round.getId) === Set(1L, 3L, 6L, 7L)) and
@@ -282,7 +282,7 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
         val resolved = dispositions
         val taken = inRound(round.getId)
         val page = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/source/$sourceId?show=ineligible")))
-        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         commons.answers = commons.answers + (104L -> inside)
         app.injector.instanceOf[RoundService].distributeNewFiles(round.getId, admin.id)
         (resolved === Seq(101L -> "eligible", 102L -> "early", 103L -> "late", 104L -> "unknown")) and
@@ -311,7 +311,7 @@ class RoundUploadDatesSpec extends PlaySpecification with PlayTestDb {
           baseFields(contest.getId) ++ upload("custom", "2026-05-01", "2026-05-31"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
         val tally = fillState(app, round).pruned.uploads
-        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, admin, s"/admin/rounds/${round.getId}/files")))
         val askedForRound = commons.asked
         status(postAs(app, Some(admin), "/admin/rounds/save", baseFields(contest.getId, "list").map {
           case ("name", _) => "name" -> "Listed"; case p => p

@@ -153,9 +153,8 @@ object RoundHeader {
   def ownPage(tab: MenuTab, administers: Boolean, origin: Option[RoundOrigin]): Boolean =
     origin.contains(originOf(tab, administers))
 
-  /** A tab's address, with the Rounds page's filter, so that the next tab has it too. The review page takes the
-    * filter without its Status choice (RoundOrigin.url): its `status` is the review page's own tab (`in`, `deleted`, ...), and a
-    * Rounds page's `status=active` there would be no tab of it (a 404). File rules of those who administer the round,
+  /** A tab's address, with the Rounds page's whole filter, so that the next tab has it too; Matching files' too, its
+    * Status included, since its own tabs of files are `tab` (design D, step 4). File rules of those who administer the round,
     * the round form, also names the page it is on (`from`, its `origin`), as the links it replaced did, so that the
     * form's Save and Cancel come back there; on the form itself none (a page is never its own way back). A page no
     * origin names passes another ([[Passes]]): Disqualified files and a list's lines the page of their tab (Matching

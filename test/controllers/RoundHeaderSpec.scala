@@ -207,7 +207,7 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
       }
     }
 
-    "lead each tab to its page with the Rounds page's filter (the review page without its Status), File rules to the round form for an admin, carrying the page it is on, and to Round info for an organizer" in {
+    "lead each tab to its page with the Rounds page's whole filter (Matching files with its Status too, design D step 4), File rules to the round form for an admin, carrying the page it is on, and to Round info for an organizer" in {
       testDbApp { app =>
         val c  = phaseContest()
         val r  = stored(roundIn(c, Phase.Open))
@@ -226,13 +226,13 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
         (urls(c.admin) === Map(
           // the form's Save and Cancel come back to the page the tab is on, as the links it replaced did
           "rules"  -> Some(s"$form&from=stat&$q"),
-          "files"  -> Some(s"/admin/rounds/$id/review?type=rated"),
+          "files"  -> Some(s"/admin/rounds/$id/files?$q"),
           "jurors" -> Some(s"/admin/rounds/$id/jurors?$q"),
           "stat"   -> Some(s"/roundstat/$id?$q"))) and
           (urls(c.root) === urls(c.admin)) and
           (urls(c.organizer) === Map(
             "rules" -> Some(s"/admin/rounds/$id/info?$q"),
-            "files" -> Some(s"/admin/rounds/$id/review?type=rated"),
+            "files" -> Some(s"/admin/rounds/$id/files?$q"),
             "stat"  -> Some(s"/roundstat/$id?$q"))) and
           (MenuTab.all.map(origin(c.admin, _)) === Seq(RoundOrigin.Form, RoundOrigin.Review, RoundOrigin.Jurors, RoundOrigin.Stat).map(Some(_))) and
           (origin(c.organizer, MenuTab.Rules) must beSome[RoundOrigin](RoundOrigin.Info)) and
@@ -288,10 +288,10 @@ class RoundHeaderSpec extends PlaySpecification with PlayTestDb with RoundPhaseF
           (shown(render(app, infoAdmin), "round-header-start-stop", infoAdmin.startStop, RoundOrigin.Info, messages(_, label)) must beNone) and
           // no origin: Matching files a link to the review page, marked; File rules the form, its way back the review
           // page (fix round 1, item 4)
-          (marked(render(app, unnamed)) === Seq(("round-header-tab-files", "a", "true", s"/admin/rounds/$id/review?type=rated"))) and
+          (marked(render(app, unnamed)) === Seq(("round-header-tab-files", "a", "true", s"/admin/rounds/$id/files?$q"))) and
           (unnamed.tabs.find(_.tab == MenuTab.Rules).flatMap(_.url) must beSome(s"$form&from=review&$q")) and
           // set up: the step's tab marked the same way, as a link
-          (marked(render(app, unnamedReady)) === Seq(("round-header-tab-files", "a", "true", s"/admin/rounds/${ready.getId}/review?type=rated"))) and
+          (marked(render(app, unnamedReady)) === Seq(("round-header-tab-files", "a", "true", s"/admin/rounds/${ready.getId}/files?$q"))) and
           // no button and no form, the state kept; and no fact read for it
           (Seq(unnamed, unnamedRoot).flatMap(h => Seq(h.startStop, h.release, h.abandon)).toSet === Set[Availability](Availability.Hidden)) and
           (render(app, unnamed).select("#round-header form, #round-header-start-stop").size === 0) and

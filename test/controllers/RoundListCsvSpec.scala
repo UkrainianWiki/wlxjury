@@ -394,12 +394,12 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val exported = getAs(app, Some(organizer), path)
         val body = contentAsString(exported)(defaultAwaitTimeout, app.materializer)
         val rows = body.stripPrefix(Bom).split("\r\n").toSeq
-        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files")))
         // the export uploaded as a new round's list: the same files
         status(postMultipart(app, admin, listFields(contest.getId, ""), Some(body.getBytes(StandardCharsets.UTF_8)))) must_== SEE_OTHER
         val again = Round.findByContest(contest.getId).filterNot(_.id == round.id).head
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
-        val againReview = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${again.getId}/review")))
+        val againReview = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${again.getId}/files")))
         val againLines = Jsoup.parse(contentAsString(getAs(app, Some(admin),
           s"/admin/rounds/source/${DistributionSource.currentList(again.getId).get}")))
         (status(exported) === OK) and (rows.head === RoundSourceController.EntriesHeader.mkString(",")) and
@@ -467,7 +467,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val listRound = Round.findByContest(contest.getId).filterNot(_.id == allRound.id).head
         val category = contestDao.findById(contest.getId).get.categoryId.get
         val linked = DB.readOnly(implicit s => linkedIn(category, Seq(1L, 101L)))
-        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/files")))
         val logged = DB.readOnly(implicit s => sql"""SELECT detail FROM contest_change WHERE kind = ${ContestChangeJdbc.RoundCreated}
           ORDER BY id DESC LIMIT 1""".map(_.string(1)).single().get)
         // the distribute its fill queues (its params without the choice, its passes its own): the latest job then
@@ -478,7 +478,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
             owner = None)
           sql"UPDATE job SET status = 'done' WHERE id = $id".update()
         }
-        val afterDistribute = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/review")))
+        val afterDistribute = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${listRound.getId}/files")))
         (before === 0L) and (inRound(listRound.getId) === Set(101L)) and (linked === Set(1L, 101L)) and
           (handler.countNew(allRound.getId) === 1L) and (review.select("#round-review-to-contest").text must contain("1")) and
           (afterDistribute.select("#round-review-to-contest").text must contain("1")) and
@@ -694,7 +694,7 @@ class RoundListCsvSpec extends PlaySpecification with PlayTestDb {
         val form = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/edit?contestId=${contest.getId}")))
         status(postAs(app, admin, listFields(contest.getId, "File:Outside.jpg") :+ ("listToContest" -> "true"))) must_== SEE_OTHER
         val round = Round.findByContest(contest.getId).head
-        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/review")))
+        val review = Jsoup.parse(contentAsString(getAs(app, Some(admin), s"/admin/rounds/${round.getId}/files")))
         val messages = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
         (inRound(round.getId) === Set(101L)) and (contestDao.findById(contest.getId).get.categoryId === category) and
           (DB.readOnly(implicit s => linkedIn(category.get, Seq(101L))) must beEmpty) and

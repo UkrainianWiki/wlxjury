@@ -788,7 +788,10 @@ final case class ContestFilesView(
     monument: Option[String] = None,
     monumentFiles: Option[Seq[Long]] = None,
     // the round's review list (P3, RoundReviewController): its files of this status, all of them
-    reviewStatus: Option[String] = None
+    reviewStatus: Option[String] = None,
+    // the review list's Rounds page filter (design D, step 4), carried by every address it builds; the contest's own
+    // files page has none
+    filter: RoundsFilter = RoundsFilter.Default
 ) {
 
   /** The page is a round's review ([[RoundReviewController]]), not the contest's files. */
@@ -848,7 +851,7 @@ final case class ContestFilesView(
 
   private def pageUrl(page: Int, region: String, country: Option[String]): String =
     (round, reviewStatus) match {
-      case (Some(r), Some(status)) => routes.RoundReviewController.review(r.getId, status, page, region, country).url
+      case (Some(r), Some(status)) => filter.addTo(routes.RoundReviewController.files(r.getId, status, page, region, country).url)
       case _ =>
         routes.GalleryController.contestFiles(contest.getId, page, deletedOnly, roundId, region, country, coi, author,
           monument).url
@@ -858,14 +861,15 @@ final case class ContestFilesView(
   def largeUrl(pageId: Long): String =
     (round, reviewStatus) match {
       case (Some(r), Some(status)) =>
-        routes.RoundReviewController.file(r.getId, pageId, status, region.getOrElse("all"), country).url
+        filter.addTo(routes.RoundReviewController.file(r.getId, pageId, status, region.getOrElse("all"), country).url)
       case _ =>
         routes.GalleryController.contestFileLarge(contest.getId, pageId, deletedOnly, roundId, region.getOrElse("all"),
           country, coi, author, monument).url
     }
 
   /** A comment on the file of a round's review list, from its large view, going back to it there
-    * ([[ImageDiscussionController.addComment]]: its tab and country as query parameters).
+    * ([[ImageDiscussionController.addComment]]: its tab (`review`), country and the Rounds page's filter as query
+    * parameters).
     */
   def commentUrl(pageId: Long): Option[String] =
     for {
@@ -874,9 +878,9 @@ final case class ContestFilesView(
     } yield {
       val path = routes.ImageDiscussionController.addComment(pageId, region.getOrElse("all"), r.id, None, None).url
       val params = (ImageDiscussionController.ReviewParam -> status) +: country.map(RoundList.CountryParam -> _).toSeq
-      path + (if (path.contains('?')) "&" else "?") +
+      filter.addTo(path + (if (path.contains('?')) "&" else "?") +
         params.map { case (k, v) => k + "=" + java.net.URLEncoder.encode(v, java.nio.charset.StandardCharsets.UTF_8) }
-          .mkString("&")
+          .mkString("&"))
     }
 
   /** A contest of monuments, whose files are in regions: of one country (the one level of
@@ -891,7 +895,7 @@ final case class ContestFilesView(
     Option.when(byMonuments)(RegionMenu.regions(region.map(RegionScheme.of(contest).region(_, None).name),
       regionUrl("all"), pageUrl(1),
       (round, reviewStatus) match {
-        case (Some(r), Some(status)) => routes.RoundReviewController.regions(r.getId, status, region.getOrElse("all"), country).url
+        case (Some(r), Some(status)) => filter.addTo(routes.RoundReviewController.regions(r.getId, status, region.getOrElse("all"), country).url)
         case _ =>
           routes.GalleryController.contestFileRegions(contest.getId, deletedOnly, roundId, "all", country, coi,
             author, monument).url
@@ -905,7 +909,7 @@ final case class ContestFilesView(
     Option.when((round.isEmpty || review) && !coi && services.places.PlaceScheme.byCountries(contest))(
       RegionMenu.countries(country, countryUrl("all"), pageUrl(1),
         (round, reviewStatus) match {
-          case (Some(r), Some(status)) => routes.RoundReviewController.regions(r.getId, status, region.getOrElse("all"), country).url
+          case (Some(r), Some(status)) => filter.addTo(routes.RoundReviewController.regions(r.getId, status, region.getOrElse("all"), country).url)
           case _ =>
             routes.GalleryController.contestFileCountries(contest.getId, deletedOnly, roundId, region.getOrElse("all"),
               country, author, monument).url

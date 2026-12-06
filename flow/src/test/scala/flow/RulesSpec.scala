@@ -22,6 +22,26 @@ class RulesSpec extends Specification {
   private def withControls(id: PageId)(controls: Seq[Control] => Seq[Control]) =
     onPage(id)(p => p.copy(controls = controls(p.controls))) _
 
+  /** B2's findings on the small model with two pages more, open to an admin and an organizer: src opens dst, shown
+    * as `in` says, and dst, with no Back, links back to src, shown as `back` says.
+    */
+  private def b2(in: Shown, back: Shown, everyone: Boolean = false): Seq[Finding] =
+    b2Links(Seq(Link("to-dst", Label("files"), PageId("dst"), shown = in)), Some(back), everyone)
+
+  /** B2's findings as [[b2]]'s, src opening dst by `in` and dst linking back as `back` says (None: no link back);
+    * `everyone`: both pages open to every viewer in every phase, so that only the model's walked viewers and phases
+    * narrow what a link asks.
+    */
+  private def b2Links(in: Seq[Link], back: Option[Shown], everyone: Boolean = false): Seq[Finding] = {
+    val (src, dst) = (PageId("src"), PageId("dst"))
+    val viewers    = if (everyone) Viewer.all.toSet else Set[Viewer](Viewer.Admin, Viewer.Organizer)
+    def page(id: PageId, name: String, controls: Seq[Control]) =
+      if (everyone) Page(id, name, s"Rounds.${id.id}", viewers = viewers, phases = Phase.all.toSet, controls = controls)
+      else Page(id, name, s"Rounds.${id.id}", viewers = viewers, controls = controls)
+    val pages = Seq(page(src, "list", in), page(dst, "files", back.toSeq.map(b => Link("to-src", Label("list"), src, shown = b))))
+    Rules.check(small.copy(pages = small.pages ++ pages), texts).filter(_.rule == "B2")
+  }
+
   "the rules" should {
     "be the pilot's twelve, in its order, and the two of the buttons" in {
       Rules.titles.map(_._1) must_== Seq("N1", "N2", "N3", "T1", "F1", "B1", "B2", "D1", "A1", "R1", "S1", "P1", "O1", "O2")
@@ -95,6 +115,55 @@ class RulesSpec extends Specification {
       val list  = onPage(List)(_.copy(inTopMenu = false)) _
       val model = form andThen list
       broken("B2")(model) must_== Seq("files", "form")
+    }
+    "B2: name the viewers left without a link back, where another viewer has one" in {
+      // an admin and an organizer open dst from src; only the organizer has a link back
+      val found = b2(Shown(), Shown(viewers = Some(Set(Viewer.Organizer))))
+      found.map(_.page) must_== Seq("dst")
+      found.map(_.text) must_== Seq("""opened from "Rounds" ("Round files"), it has no link back there (for admin)""")
+    }
+    "B2: find nothing where every viewer the link is shown to has a link back" in {
+      b2(Shown(), Shown(viewers = Some(Set(Viewer.Admin, Viewer.Organizer)))) must beEmpty
+      b2(Shown(), Shown()) must beEmpty
+    }
+    "B2: name the phases left without a link back, where it is there in others" in {
+      val found = b2(Shown(phases = Some(Set[Phase](Phase.Ready, Phase.Open))), Shown(phases = Some(Set[Phase](Phase.Ready))))
+      found.map(_.text) must_==
+        Seq("""opened from "Rounds" ("Round files"), it has no link back there (for admin, organizer while the round is open)""")
+    }
+    "B2: name the viewers who lack it in all phases apart from those who lack it in some" in {
+      val found = b2(Shown(phases = Some(Set[Phase](Phase.Ready, Phase.Open))),
+        Shown(viewers = Some(Set(Viewer.Organizer)), phases = Some(Set[Phase](Phase.Ready))))
+      found.map(_.text) must_== Seq("""opened from "Rounds" ("Round files"), it has no link back there """ +
+        "(for admin; for organizer while the round is open)")
+    }
+    "B2: ask a link back only of the viewers and phases the model walks" in {
+      // root and the phases of a round being created are not walked: a link shown to them asks nothing of them
+      // (both pages open to every viewer in every phase: only the walked viewers and phases leave root and the phases
+      // of a round being created out, not the pages' own viewers and phases)
+      val wide = Shown(viewers = Some(Set(Viewer.Admin, Viewer.Root)), phases = Some(Phase.all.toSet))
+      val back = Shown(viewers = Some(Set(Viewer.Admin)), phases = Some(Phase.all.toSet.filter(small.walked)))
+      b2(wide, back, everyone = true) must beEmpty
+    }
+    "B2: accept a pair's finding only if every link left without a way back is accepted [fix round 1, M1]" in {
+      // two links from src to dst, one shown to an admin, one to an organizer, and no link back: one finding for both
+      def link(id: String, viewer: Viewer, accept: Option[String]) =
+        Link(id, Label("files"), PageId("dst"), shown = Shown(viewers = Some(Set(viewer)), accept = accept))
+      val one  = b2Links(Seq(link("x", Viewer.Admin, Some("why x")), link("y", Viewer.Organizer, None)), None)
+      val both = b2Links(Seq(link("x", Viewer.Admin, Some("why x")), link("y", Viewer.Organizer, Some("why y"))), None)
+      (one.map(_.page) must_== Seq("dst")) and (one.map(_.accepted) must_== Seq(None)) and
+        (both.map(_.accepted) must_== Seq(Some("why x")))
+    }
+    "B2: ask no link back for a viewer the link's own page is not open to [review of #344]" in {
+      // src is open to an admin only; its link also names an organizer, who never sees src; dst links back for the admin
+      val (src, dst) = (PageId("src"), PageId("dst"))
+      val both       = Set[Viewer](Viewer.Admin, Viewer.Organizer)
+      val pages = Seq(
+        Page(src, "list", "Rounds.src", viewers = Set[Viewer](Viewer.Admin),
+          controls = Seq(Link("to-dst", Label("files"), dst, shown = Shown(viewers = Some(both))))),
+        Page(dst, "files", "Rounds.dst", viewers = both,
+          controls = Seq(Link("to-src", Label("list"), src, shown = Shown(viewers = Some(Set[Viewer](Viewer.Admin)))))))
+      Rules.check(small.copy(pages = small.pages ++ pages), texts).filter(_.rule == "B2") must beEmpty
     }
     "D1: name two links of one page to one target" in {
       broken("D1")(withControls(List)(_ :+ Link("again", Label("step.2"), Files2, Carries.Filter))) must_== Seq("list")

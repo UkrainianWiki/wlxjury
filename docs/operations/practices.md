@@ -61,7 +61,9 @@ and root's contest series work: `series_created`, `series_renamed`, `series_reti
 `seriesId=`, `from=`, `by=` and a bulk assignment's `batch=`), `series_batch_undone batch= undone=
 left= by=`, `contest_created contestId= how= by=`, `contest_identity`, `contest_retired`,
 `contest_unretired`; §9);
-`round.access` (a juror refused a round's gallery or large view, §1.7); `services.imports` and
+`round.access` (a juror refused a round's gallery or large view, §1.7); `round.retired` (a retired address of a round's
+page used, `retired_round_page name=review`: the address's fixed name only, `controllers.RetiredRoundPages`, INFO, so
+that their use can be checked before the redirects go; ui §3.7); `services.imports` and
 `services.jobs` (the class loggers of the imports and the job scheduler, §1.7). A new class of security event gets a `security.*` logger and a level the production
 logback writes.
 

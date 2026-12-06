@@ -388,7 +388,7 @@ class RoundDetailsSpec extends PlaySpecification with PlayTestDb {
         val f = fixture()
         Round.setDetails(f.binary.getId, Some("Look closely."), Some("Organisers only"), Some(LocalDate.of(2026, 12, 15)))
         val stat = page(app, f.organizer, s"/roundstat/${f.binary.getId}", f.contest.getId)
-        val review = page(app, f.organizer, s"/admin/rounds/${f.binary.getId}/review", f.contest.getId)
+        val review = page(app, f.organizer, s"/admin/rounds/${f.binary.getId}/files", f.contest.getId)
         val gallery = page(app, f.organizer, s"/gallery/round/${f.binary.getId}/user/0/page/1", f.contest.getId)
         val rounds = page(app, f.admin, s"/admin/rounds?contestId=${f.contest.getId}", f.contest.getId)
         forall(Seq(stat, review, gallery)) { doc =>

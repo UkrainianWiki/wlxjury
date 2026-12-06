@@ -171,11 +171,13 @@ GET         /admin/rounds/:id/info                                              
 GET         /admin/rounds/:id/conflicts                                             @controllers.RoundConflictsController.page(id: Long)
 POST        /admin/rounds/:id/conflicts/disqualify                                  @controllers.RoundConflictsController.disqualify(id: Long)
 POST        /admin/rounds/:id/conflicts/requalify                                   @controllers.RoundConflictsController.requalify(id: Long)
-# a round's review before distribution (P3): its files by status, their large view, Distribute
-# the review list's place (P3; the maintainer's decision of 2026-11-16): a region of a national contest, a country of an international one
-GET         /admin/rounds/:id/review                                                @controllers.RoundReviewController.review(id: Long, status: String ?= "in", page: Int ?= 1, region: String ?= "all", country: Option[String] ?= None)
-GET         /admin/rounds/:id/review/regions                                        @controllers.RoundReviewController.regions(id: Long, status: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
-GET         /admin/rounds/:id/review/file/:pageId                                   @controllers.RoundReviewController.file(id: Long, pageId: Long, status: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
+# a round's "Matching files" (P3; design D, step 4): its files by tab (`tab`: in, deleted, dq), its place menu's JSON and
+# their large view; `status`, `type`, `track`, `order`, `group` there are the Rounds page's filter (RoundsFilter)
+# the list's place (P3; the maintainer's decision of 2026-11-16): a region of a national contest, a country of an international one
+GET         /admin/rounds/:id/files                                                 @controllers.RoundReviewController.files(id: Long, tab: String ?= "in", page: Int ?= 1, region: String ?= "all", country: Option[String] ?= None)
+GET         /admin/rounds/:id/files/regions                                         @controllers.RoundReviewController.regions(id: Long, tab: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
+GET         /admin/rounds/:id/files/file/:pageId                                    @controllers.RoundReviewController.file(id: Long, pageId: Long, tab: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
+# (its old addresses, `…/review`: in the block of retired round pages below)
 # "Jurors and voting": a round's jury page; while it is held in review, its jurors form (2026-11-16, superseding D4),
 # posted to Distribute; once given out, its texts for the jurors and its rating posted to their own saves, and the jury's changes
 # previewed in their sections (`add`, `reassign`: a juror's id; `perFile`: a number), confirmed by the POSTs below
@@ -192,17 +194,29 @@ POST        /admin/rounds/:id/source/preview                                    
 GET         /admin/rounds/:id/source/preview/:jobId                                 @controllers.RoundSourcePreviewController.page(id: Long, jobId: Long, show: String ?= "added", page: Int ?= 1)
 POST        /admin/rounds/:id/source/apply/:jobId                                   @controllers.RoundSourcePreviewController.applyChange(id: Long, jobId: Long)
 # adding a juror to a running or stopped round and reassigning a juror's files (round_rebalance jobs): the POSTs of
-# "Jurors and voting"'s confirms, by the round's contest's admins and root; the old pages' addresses send to its sections
-GET         /admin/rounds/:id/add-juror                                             @controllers.RoundJurorsController.addPage(id: Long, juror: Option[Long] ?= None)
+# "Jurors and voting"'s confirms, by the round's contest's admins and root (the old pages' addresses: the block of
+# retired round pages)
 POST        /admin/rounds/:id/add-juror                                             @controllers.RoundJurorsController.add(id: Long)
-GET         /admin/rounds/:id/reassign-juror                                        @controllers.RoundJurorsController.reassignPage(id: Long, juror: Option[Long] ?= None)
 POST        /admin/rounds/:id/reassign-juror                                        @controllers.RoundJurorsController.reassign(id: Long)
-# a running or stopped round's jurors per file (R5): the old preview's address, sending to the page's section, and the
-# confirm's POST (admins)
-GET         /admin/rounds/:id/quorum                                                @controllers.RoundQuorumController.page(id: Long, to: Option[Int] ?= None)
+# a running or stopped round's jurors per file (R5): the confirm's POST (admins; the old preview's address: the block of
+# retired round pages)
 POST        /admin/rounds/:id/quorum                                                @controllers.RoundQuorumController.change(id: Long)
 # root's Release of a round left frozen with no job holding it
 POST        /admin/rounds/:id/release-freeze                                        @controllers.RoundJurorsController.releaseFreeze(id: Long)
+# RETIRED ROUND PAGES (design D): each only redirects; delete this block, controllers.RetiredRoundPages and
+# RetiredRoundPagesSpec together, with what RetiredRoundPages' doc lists. Each a GET of controllers.RetiredRoundPages,
+# with the page's own check first; nothing else in this block, and no route outside it points at RetiredRoundPages.
+# retired in 26.12.3 → …/jurors?add= (the add section of "Jurors and voting")
+GET         /admin/rounds/:id/add-juror                                             @controllers.RetiredRoundPages.addJuror(id: Long, juror: Option[Long] ?= None)
+# retired in 26.12.3 → …/jurors?reassign= (the reassign section of "Jurors and voting")
+GET         /admin/rounds/:id/reassign-juror                                        @controllers.RetiredRoundPages.reassignJuror(id: Long, juror: Option[Long] ?= None)
+# retired in 26.12.3 → …/jurors?perFile= (the jurors per file of "Jurors and voting")
+GET         /admin/rounds/:id/quorum                                                @controllers.RetiredRoundPages.quorum(id: Long, to: Option[Int] ?= None)
+# retired in 26.12.3 → …/files?tab= (Matching files; `status` a tab if it is one, else the Rounds page's Status)
+GET         /admin/rounds/:id/review                                                @controllers.RetiredRoundPages.review(id: Long, status: Option[String] ?= None, page: Int ?= 1, region: String ?= "all", country: Option[String] ?= None)
+# retired in 26.12.3 → …/files/file/:pageId?tab= (a file's large view on Matching files)
+GET         /admin/rounds/:id/review/file/:pageId                                   @controllers.RetiredRoundPages.reviewFile(id: Long, pageId: Long, status: Option[String] ?= None, region: String ?= "all", country: Option[String] ?= None)
+# END OF RETIRED ROUND PAGES
 GET         /admin/rounds/newfiles                                                  @controllers.RoundController.newFilesCount(id: Long)
 # the reuse dry-run report (root; contest series plan §4.3, CY-0): the latest scan, queuing one, a contest's report
 GET         /admin/contests/reuse                                                   @controllers.ReuseReportController.list()
