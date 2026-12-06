@@ -55,7 +55,7 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
           // the one condition of taking the comment, the files' large view's form's too
           val takes = ImageDiscussionController.takesComment(galleryService)(user, targetRound, pageId)
           if (targetRound.distributing) {
-            if (takes) addReviewComment(user, targetRound, pageId, region)
+            if (takes) addCommentTo(user, targetRound, pageId, region, asUserId)
             else onUnAuthorized(user, request, Secured.Denial.round(targetRound, RoundReviewController.ViewRoles))
           } else if (takes) addCommentTo(user, targetRound, pageId, region, asUserId)
           // refused: why, as before (a round given out)
@@ -123,13 +123,14 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     if (targetRound.distributing || fromFiles(user, targetRound)) filesLargeUrl(targetRound, pageId, region)
     else listOf(user, targetRound, region, asUserId).largeUrl(pageId)
 
-  /** Adds the comment on a file of a round in review, then goes back to the file's large view on
-    * the review page, in the tab and place it was made in ([[returnUrl]]).
+  /** Adds the comment, then goes back to the file's large view it was made in ([[returnUrl]]): on Matching files for a
+    * round in review, or if posted from there; else in the list it was made in. A text that is empty or only whitespace
+    * is never saved (the maintainer, 2026-12-06): back to the same place. Any other is saved as typed.
     */
-  private def addReviewComment(user: User, targetRound: Round, pageId: Long, region: String)(implicit
+  private def addCommentTo(user: User, targetRound: Round, pageId: Long, region: String, asUserId: Option[Long])(implicit
       request: Request[AnyContent]
   ): Result = {
-    val back = returnUrl(user, targetRound, pageId, region, None)
+    val back = returnUrl(user, targetRound, pageId, region, asUserId)
     editCommentForm.bindFromRequest().fold(
       _ => Redirect(back),
       commentBody => {
@@ -137,32 +138,6 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
           // the author's account re-checked under its row lock (A-4): retired meanwhile, nothing written
           CommentJdbc.createLive(user.getId, user.fullname, targetRound.getId, Some(targetRound.contestId), pageId,
             commentBody.text)
-        Redirect(back + "#comments")
-      }
-    )
-  }
-
-  /** Adds the comment, then goes back to the file's large view it was made in ([[returnUrl]]): on Matching files if
-    * posted from there, else in the list it was made in.
-    */
-  private def addCommentTo(user: User, targetRound: Round, pageId: Long, region: String, asUserId: Option[Long])(implicit
-      request: Request[AnyContent]
-  ): Result = {
-    val roundId = targetRound.getId
-    val back = returnUrl(user, targetRound, pageId, region, asUserId)
-
-    editCommentForm.bindFromRequest().fold(
-      _ => Redirect(back),
-      commentBody => {
-        // the author's account re-checked under its row lock (A-4): retired meanwhile, nothing written
-        CommentJdbc.createLive(
-          user.getId,
-          user.fullname,
-          roundId,
-          Some(targetRound.contestId),
-          pageId,
-          commentBody.text
-        )
         Redirect(back + "#comments")
       }
     )

@@ -17,8 +17,8 @@ import scala.jdk.CollectionConverters._
   * `ContestFilesView.commentUrl`) leads: back to that large view, in its tab, region and country, with the Rounds
   * page's filter and `back=dq` if it carried it, at `#comments`, whatever the round's state (the maintainer,
   * 2026-12-06): for a round given out and open as for one in review. A juror's comment from the round's voting large
-  * view returns there as before, also with a crafted `review` parameter; what is saved and who may comment do not
-  * change.
+  * view returns there as before, also with a crafted `review` parameter; who may comment does not change. From either
+  * form a blank text (empty or only whitespace) is never saved (the maintainer, 2026-12-06); any other is saved as typed.
   */
 class FilesCommentReturnSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
 
@@ -51,6 +51,10 @@ class FilesCommentReturnSpec extends PlaySpecification with PlayTestDb with Roun
   private def written(contestId: Long, round: Long, pageId: Long, user: User, text: String): Boolean =
     CommentJdbc.findBySubjectAndContest(pageId, contestId)
       .exists(c => c.roundId == round && user.id.contains(c.userId) && c.body == text)
+
+  /** The number of the round's comments on the file. */
+  private def roundComments(contestId: Long, round: Long, pageId: Long): Int =
+    CommentJdbc.findBySubjectAndContest(pageId, contestId).count(_.roundId == round)
 
   /** The large view the redirect leads to, followed: its status and whether it shows the comment. */
   private def followed(app: Application, user: User, contestId: Long, location: Option[String], text: String): (Int, Boolean) =
@@ -105,18 +109,24 @@ class FilesCommentReturnSpec extends PlaySpecification with PlayTestDb with Roun
       }
     }
 
-    // an empty text binds (the form's `text`), and the ordinary comment path saves it, as before this change: only
-    // where the request returns is held here
-    "return to the same large view also for an empty text (which is saved, as before)" in {
+    // a blank text binds (the form's `text`) and is never saved (the maintainer, 2026-12-06): back to the same view
+    "save nothing for an empty or a whitespace-only text, and return to the same large view; a text with inner spaces and newlines saved exactly as typed" in {
       testDbApp { app =>
         val c     = phaseContest()
         val round = roundIn(c, Phase.Open)
         val r     = round.getId
         val p     = c.id * 1000 + 1
-        val got = form(doc(app, c.admin, c.id, s"${files(r)}/file/$p?back=dq&$q")).map { case (action, fields) =>
-          redirectLocation(send(app, c.admin, c.id, action, fields, ""))
+        val (action, fields) = form(doc(app, c.admin, c.id, s"${files(r)}/file/$p?back=dq&$q")).get
+        val blanks = Seq("", "   ", " \n\t ").map { text =>
+          val res = send(app, c.admin, c.id, action, fields, text)
+          (status(res), redirectLocation(res))
         }
-        got.flatten.getOrElse("") must startWith(s"${files(r)}/file/$p?back=dq&$q")
+        val afterBlanks = roundComments(c.id, r, p)
+        val typed       = "  two  spaces\nand a new line  "
+        val sent        = redirectLocation(send(app, c.admin, c.id, action, fields, typed))
+        (blanks === Seq.fill(3)((SEE_OTHER, Some(s"${files(r)}/file/$p?back=dq&$q#comments")))) and
+          (afterBlanks === 0) and written(c.id, r, p, c.admin, typed) and (roundComments(c.id, r, p) === 1) and
+          (sent must beSome(s"${files(r)}/file/$p?back=dq&$q#comments"))
       }
     }
 
@@ -179,6 +189,32 @@ class FilesCommentReturnSpec extends PlaySpecification with PlayTestDb with Roun
           (crafted._1 === SEE_OTHER) and (crafted._2 must startWith(voting)) and
           (crafted._2 must not(contain("/admin/rounds"))) and
           written(c.id, r, p, juror, "a crafted note by the juror")
+      }
+    }
+
+    "save nothing for an empty or a whitespace-only text and return to the voting large view; a text with inner spaces and newlines saved exactly as typed" in {
+      testDbApp { app =>
+        val c     = phaseContest()
+        val round = roundIn(c, Phase.Open)
+        val r     = round.getId
+        val juror = c.jurors.head
+        val j     = juror.getId
+        val p     = VoteJdbc.byRound(r).filter(_.juryId == j).map(_.pageId).min
+        val voting = s"/large/round/$r/user/$j/pageid/$p"
+        val (action, fields) = form(doc(app, juror, c.id, voting)).get
+        val before = roundComments(c.id, r, p)
+        val blanks = Seq("", "   ", " \n\t ").map { text =>
+          val res = send(app, juror, c.id, action, fields, text)
+          (status(res), redirectLocation(res).getOrElse(""))
+        }
+        val afterBlanks = roundComments(c.id, r, p)
+        val typed       = "  a juror\n\nwith  inner  spaces  "
+        val sent        = redirectLocation(send(app, juror, c.id, action, fields, typed)).getOrElse("")
+        (blanks.map(_._1) === Seq.fill(3)(SEE_OTHER)) and
+          (blanks.filterNot { case (_, l) => l.startsWith(voting) && l.endsWith("#comments") } must beEmpty) and
+          (before === 0) and (afterBlanks === 0) and
+          written(c.id, r, p, juror, typed) and (roundComments(c.id, r, p) === 1) and
+          (sent must startWith(voting)) and (sent must endWith("#comments"))
       }
     }
   }
