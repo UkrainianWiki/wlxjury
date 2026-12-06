@@ -220,7 +220,9 @@ object Rules {
           // every link of a into b, judged together: a link back for each viewer and phase one of them is shown in
           val in      = links.filter { case (o, l) => o.page.id == a.id && l.to == b.id }
           val returns = b.controls.collect { case d: Link if d.to == a.id => On(b, d) }
-          def shownIn(o: On): Seq[Cell] = walkedCells(o).filter { case (v, ph) => available(b, v, ph) }
+          // where both pages are open: a link that names a viewer or phase its own page is not open in asks nothing there
+          def shownIn(o: On): Seq[Cell] =
+            walkedCells(o).filter { case (v, ph) => available(a, v, ph) && available(b, v, ph) }
           val left = in.map { case (o, l) => l -> shownIn(o).filterNot { case (v, ph) => returns.exists(_.seenBy(v, ph)) } }
             .filter(_._2.nonEmpty)
           for (first <- left.headOption.map(_._1)) {
