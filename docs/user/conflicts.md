@@ -109,8 +109,8 @@ the Disqualified tab.
 
 A round still being set up is not open: its jurors don't see it yet. The tab says so, and that
 its files can't be disqualified or requalified until it has been distributed. The tool also says
-when a job is reading or changing the round's files, or a change of its files or jurors is half
-applied: try again once it has finished.
+when a job is changing the round's files or jurors, when a job is reading its files, or when a
+change of its files or jurors is half applied: try again once it has finished.
 
 On a stopped round:
 
@@ -119,5 +119,8 @@ On a stopped round:
 - Select files in **Disqualified files**, choose **Why** (**A mistaken match** or **The conflict
   has ended**) and press **Requalify the selected files**. The files come back with their votes.
   A file that was deleted on Commons while the round was open stays out.
+
+If none of the files you ticked is a conflict of interest any more, or disqualified any more (the
+round changed since the tab was shown), the tool says so and changes nothing.
 
 Jurors don't need to do anything. Their round may disappear for a while, while it is stopped.

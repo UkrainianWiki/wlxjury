@@ -175,7 +175,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
 
-    "show Disqualify and Requalify exactly where flow.RoundActions offers them, the reason in their place where it refuses, nothing to an organizer; the note to stop only on an open round; no Stop of its own; for a round of every phase [Review Focus: offered means allowed]" in {
+    "show Disqualify and Requalify exactly where flow.RoundActions offers them, the reason in their place where it refuses, nothing to an organizer; no note of its own about stopping; no Stop of its own; for a round of every phase [Review Focus: offered means allowed]" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -227,6 +227,10 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.Open).getId))))
             .select("#coi-disqualify-refused, #coi-requalify-refused").size === 2) and
           (offered(Viewer.Admin) must not(beEmpty)) and
+          // a round held by a job of its own: the tab's own words, about its job (review C1)
+          (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.HeldOpen).getId))))
+            .select("#coi-disqualify-refused").text === s"Round ${rounds.toMap.apply(Phase.HeldOpen).number}: a job is " +
+            "changing its files or jurors. Disqualify or requalify once it has finished.") and
           // the organizer's tab: the tables, no form, no reason
           (Jsoup.parse(contentAsString(getAs(app, a.organizer, tab(rounds.toMap.apply(Phase.Stopped).getId))))
             .select("#coi-matches, #coi-disqualified").size === 2)
@@ -394,7 +398,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
 
   "a POST from the tab refused or out of date [Review Focus 3]" should {
 
-    "land on the tab again with the reason and the filter, nothing changed: the round started meanwhile, a file no longer a conflict, more than the limit ticked" in {
+    "land on the tab again with the reason and the filter, nothing changed: the round started meanwhile, a file no longer a conflict, a file no longer disqualified, more than the limit ticked" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
@@ -412,13 +416,23 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         // file 1 no longer a conflict (its author changed since the page was shown): ticked, not disqualified
         DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Someone else' WHERE page_id = 1".update())
         val stale = post(app, Some("admin@example.com"), disqualify(r), ("pageId[]" -> "1") +: filter: _*)
+        // file 3 ticked to requalify, but not disqualified (another admin requalified it meanwhile)
+        val staleRequalify = post(app, Some("admin@example.com"), requalify(r), (("pageId[]" -> "3") +: filter) :+ mistaken: _*)
         val tooMany = post(app, Some("admin@example.com"), requalify(r),
           ((1 to RoundConflictsController.MaxFiles + 1).map(p => "pageId[]" -> p.toString) ++ filter :+ mistaken): _*)
         (shown.select("form#coi-disqualify").size === 1) and
           (redirectLocation(started) must beSome(landing)) and (startedFlash must beSome(contain("stop it first"))) and
           (again.select("#flash-error").text must contain("stop it first")) and
+          // announced (review C3): an error as an alert
+          (again.select("#flash-error").attr("role") === "alert") and
           (again.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-dq")) and
           (redirectLocation(stale) must beSome(landing)) and (disqualified(round) must beEmpty) and
+          // not "0 files disqualified": nothing changed, and why
+          (flash(stale).get("error") must beSome("Round 1: none of the ticked files is a conflict of interest now. Nothing changed.")) and
+          (flash(stale).get("success") must beNone) and
+          (redirectLocation(staleRequalify) must beSome(landing)) and
+          (flash(staleRequalify).get("error") must beSome("Round 1: none of the ticked files is disqualified now. Nothing changed.")) and
+          (flash(staleRequalify).get("success") must beNone) and
           (redirectLocation(tooMany) must beSome(landing)) and (flash(tooMany).get("error") must beSome(contain("More than 2000"))) and
           (voted(round) === Set(1L, 2L, 3L))
       }
@@ -492,6 +506,37 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("lines"), f) === s"${files(frozen.getId)}?status=active") and
           (RoundOrigin.landing(RoundOrigin.Review, frozen, None, f) === s"${files(frozen.getId)}?status=active") and
           (RoundOrigin.landing(RoundOrigin.Stat, frozen, Some("dq"), f) === s"/roundstat/${frozen.getId}?status=active")
+      }
+    }
+
+    "land root's abandon (done and refused) and a refused release on the tab they were pressed on, with the filter and the flash [review C5]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        def asRoot(path: String, fields: (String, String)*) =
+          route(app, FakeRequest(POST, path).withFormUrlEncodedBody((Seq("from" -> "review", "tab" -> "dq", "status" -> "active") ++
+            fields): _*).withSession(Secured.UserName -> c.root.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+        // a change of the round's files that failed after it was saved: root may abandon it (RoundHeaderSpec's)
+        def failedChange(r: Round): Long = DB.localTx { implicit s =>
+          val state  = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
+          val params = s"""{"roundId": ${r.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
+          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+                VALUES (${services.distribution.RoundMembershipHandler.Kind}, ${c.id}, 'round', ${r.getId},
+                        ${services.jobs.JobStatus.Failed}, $params, $state)""".updateAndReturnGeneratedKey()
+        }
+        val open    = roundIn(c, Phase.Open)
+        val job     = failedChange(open)
+        // refused first (no reason), then done
+        val refused = asRoot(s"/admin/jobs/$job/abandon", "reason" -> "")
+        val done    = asRoot(s"/admin/jobs/$job/abandon", "reason" -> "Wrong filters")
+        // a round not frozen: nothing to release, said in a flash
+        val stopped   = roundIn(c, Phase.Stopped)
+        val notFrozen = asRoot(s"/admin/rounds/${stopped.getId}/release-freeze")
+        (redirectLocation(refused) must beSome(s"${tab(open.getId)}&status=active")) and
+          (flash(refused).get("error") must beSome) and
+          (redirectLocation(done) must beSome(s"${tab(open.getId)}&status=active")) and
+          (flash(done).get("success") must beSome) and
+          (redirectLocation(notFrozen) must beSome(s"${tab(stopped.getId)}&status=active")) and
+          (flash(notFrozen).get("error") must beSome(s"Round ${stopped.number} had nothing to release."))
       }
     }
   }
@@ -627,6 +672,10 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         (dq.title must startWith("Matching files: round")) and
           (dq.select("h1").text === "Round “R”") and
           (views.HelpLinksCheck.visibleText(dq.selectFirst("h2#coi")) === "Conflicts of interest in the round") and
+          // each table's region named by its heading's own words, not its help link's (review C4)
+          (dq.select("#round-files-dq [role=region]").asScala.map(e =>
+            Option(dq.getElementById(e.attr("aria-labelledby"))).map(_.text).getOrElse("")).toSeq ===
+            Seq("Conflicts of interest in the round")) and
           (dq.select("h2").asScala.map(e => views.HelpLinksCheck.visibleText(e)).toSeq must not(contain("Disqualified files and conflicts of interest"))) and
           (stat.select("#round-conflicts-link a").text === name) and
           (stat.select("#round-conflicts-link a").attr("href") === tab(r)) and
@@ -678,7 +727,11 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         (status(first) === SEE_OTHER) and (redirectLocation(first) must beSome(tab(r))) and
           (flash(first).get("success") must beSome(contain("2"))) and
           (disqualified(round) === Seq(1L, 2L)) and (voted(round) === Set(3L)) and
-          (contentAsString(get(app, "admin@example.com", tab(r))) must contain("data-dq=\"1\"")) and {
+          (contentAsString(get(app, "admin@example.com", tab(r))) must contain("data-dq=\"1\"")) and
+          // the success flash on the tab, announced as a status (review C3)
+          (Jsoup.parse(contentAsString(route(app, FakeRequest(GET, tab(r)).withSession(Secured.UserName -> "admin@example.com",
+            Secured.CurrentContestId -> contestId.toString).withFlash(flash(first).data.toSeq: _*).withCSRFToken).get))
+            .select("#flash-success[role=status]").text must contain("2 files disqualified")) and {
             val back = post(app, Some("root@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
             (status(back) === SEE_OTHER) and (redirectLocation(back) must beSome(tab(r))) and
               (disqualified(round) === Seq(2L)) and (voted(round) === Set(1L, 3L))

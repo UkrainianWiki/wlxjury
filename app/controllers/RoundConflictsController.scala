@@ -41,6 +41,9 @@ class RoundConflictsController @Inject() (
         withFiles(round, messages) { (pageIds, _) =>
           RoundConflicts.disqualify(round.getId, user, RoundDistributionHandler.dedupeKey(round.getId),
             only = Some(pageIds.toSet)) match {
+            // ticked, but none a conflict of interest any more (a stale tab): nothing changed, and why
+            case RoundConflicts.Outcome.Disqualified(Nil) =>
+              back(round).flashing("error" -> messages("coi.disqualify.stale", round.number))
             case RoundConflicts.Outcome.Disqualified(files) =>
               back(round).flashing("success" -> messages("coi.disqualified", files.size, round.number))
             case refused => refusal(round, refused)(messages)
@@ -58,6 +61,9 @@ class RoundConflictsController @Inject() (
           case (_, None) => back(round).flashing("error" -> messages("coi.requalify.reason.missing"))
           case (pageIds, Some(code)) =>
             RoundConflicts.requalify(round.getId, pageIds, code, user, RoundDistributionHandler.dedupeKey(round.getId)) match {
+              // ticked, but none disqualified any more (requalified meanwhile): nothing changed, and why
+              case RoundConflicts.Outcome.Requalified(Nil) =>
+                back(round).flashing("error" -> messages("coi.requalify.stale", round.number))
               case RoundConflicts.Outcome.Requalified(files) =>
                 back(round).flashing("success" -> messages("coi.requalified", files.size, round.number))
               case refused => refusal(round, refused)(messages)
@@ -110,7 +116,7 @@ class RoundConflictsController @Inject() (
       case RoundConflicts.Outcome.Frozen       => messages("coi.disqualify.frozen", round.number)
       // being set up (a round in review has no job running): not "its images are being distributed"
       case RoundConflicts.Outcome.Distributing if round.distributing => messages("coi.action.setup", round.number)
-      case RoundConflicts.Outcome.Distributing => messages("coi.remove.distributing", round.number)
+      case RoundConflicts.Outcome.Distributing => messages("coi.action.busy", round.number)
       // its Retry would undo the action (decision Q2): the half-applied message, its Retry first
       case RoundConflicts.Outcome.HalfApplied(key) => messages(key, round.number)
       case _                                   => messages("error.round.not.found")

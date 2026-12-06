@@ -226,7 +226,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
             case RoundConflicts.Outcome.Open                              => Refused("coi.action.open")
             case RoundConflicts.Outcome.Frozen                            => Refused("coi.disqualify.frozen")
             case RoundConflicts.Outcome.Distributing if c.round.distributing => Refused("coi.action.setup")
-            case RoundConflicts.Outcome.Distributing                      => Refused("coi.remove.distributing")
+            case RoundConflicts.Outcome.Distributing                      => Refused("coi.action.busy")
             case RoundConflicts.Outcome.HalfApplied(key)                  => Refused(key)
             case _: RoundConflicts.Outcome.Requalified                    => Offered
             case other                                                    => sys.error(s"unexpected $other")
@@ -264,7 +264,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
             case RoundConflicts.Outcome.Open                                  => Refused("coi.action.open")
             case RoundConflicts.Outcome.Frozen                                => Refused("coi.disqualify.frozen")
             case RoundConflicts.Outcome.Distributing if cs.round.distributing => Refused("coi.action.setup")
-            case RoundConflicts.Outcome.Distributing                          => Refused("coi.remove.distributing")
+            case RoundConflicts.Outcome.Distributing                          => Refused("coi.action.busy")
             case RoundConflicts.Outcome.HalfApplied(key)                      => Refused(key)
             case _: RoundConflicts.Outcome.Requalified                        => Offered
             case other                                                        => sys.error(s"unexpected $other")
@@ -277,7 +277,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
       val admin = all.filter(_.account == "admin").drop(Phase.all.size).map(gate)
       (diffs must beEmpty) and
         // not by seeing nothing: the three extra rounds are refused by their job and their half-applied change
-        (admin.take(2) must_== Seq(Refused("coi.remove.distributing"), Refused("coi.remove.distributing"))) and
+        (admin.take(2) must_== Seq(Refused("coi.action.busy"), Refused("coi.action.busy"))) and
         (admin(2) must_== Refused(RoundJobGate.keyOf(RoundJobGate.halfApplied(half.getId).get))) and
         (all.exists(cs => cs.phase == Phase.Stopped && gate(cs) == Offered) must beTrue)
     }

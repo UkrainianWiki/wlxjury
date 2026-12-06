@@ -262,7 +262,9 @@ object RoundActions {
     * a change half applied; frozen; open. RoundConflictsController.refusal has the words.
     */
   private val conflicts: Rule = acting { (phase, facts) =>
-    val JobActive = Refused("coi.remove.distributing")
+    // a job on the round's key, or one that holds it (a distribution, a change of its files, jurors or jurors per
+    // file): the tab's own words, not the round form's "Leave out conflicts of interest once it has finished"
+    val JobActive = Refused("coi.action.busy")
     def halfAppliedOr(otherwise: Availability) =
       if (facts.busy) JobActive else facts.halfApplied.fold(otherwise)(Refused(_))
     phase match {
