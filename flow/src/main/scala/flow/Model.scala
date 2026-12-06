@@ -145,7 +145,8 @@ final case class Page(
 ) {
 
   /** Whether it goes back to the page that opened it: it takes its origin and has a Back (or Cancel) to use it. A page
-    * that only takes an origin (Disqualified files, which keeps it through its forms) does not.
+    * that only takes an origin, with no Back to use it, does not (no page of today's models; the page Disqualified files
+    * was one until design D's step 4 made it a tab of Matching files).
     */
   def backsToOrigin: Boolean = takesOrigin && controls.exists(_.isInstanceOf[Back])
 }

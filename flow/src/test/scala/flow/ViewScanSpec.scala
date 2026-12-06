@@ -58,7 +58,8 @@ class ViewScanSpec extends Specification {
     "name a link of a view that the model does not list" in {
       val found = ViewScan.check(changed(AsBuilt.Stat)(_.filterNot(_.id == "round-conflicts-link")), scan)
       found.map(f => f.rule -> f.page) must_== Seq("V1" -> "roundStat")
-      found.head.text must contain("RoundConflictsController.page")
+      // its link to Matching files' Disqualified tab (design D, step 4, part 2)
+      found.head.text must contain("RoundReviewController.files")
     }
     "name a new tab the view does not have" in {
       val found = ViewScan.check(changed(AsBuilt.Info) {

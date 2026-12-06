@@ -178,12 +178,12 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
         val r = f.stars.getId
         val doc = page(app, f.admin, form(f, "&type=rated"))
         val quorum = Option(doc.getElementById("round-quorum-form-link"))
-        (doc.select(s"a[href^='/admin/rounds/$r/files']").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
+        (doc.select(s"a[href^='/admin/rounds/$r/files']:not([href*='tab=dq'])").asScala.map(_.id).toSeq === Seq("round-header-tab-files")) and
           (doc.select("#round-header-tab-files[target]").size === 0) and
           (doc.select("#round-next-settings").size === 0) and
           (quorum.forall(a => a.attr("href") == s"/admin/rounds/$r/jurors?type=rated#round-jurors-per-file" && !a.hasAttr("target")) must beTrue) and
-          // the button about conflicts of interest opens their section of the Disqualified files page
-          (doc.select(s"a[href='/admin/rounds/$r/conflicts?from=form&type=rated#coi']").size === 1)
+          // the button about conflicts of interest opens their section of Matching files' Disqualified tab (no origin)
+          (doc.select(s"a[href='/admin/rounds/$r/files?tab=dq&type=rated#coi']").size === 1)
       }
     }
 
@@ -268,7 +268,7 @@ class RoundOriginSpec extends PlaySpecification with PlayTestDb {
           (tab === form(f, "&from=stat&order=newest")) and
           (opened.getElementById("round-form-cancel").attr("href") === s"/roundstat/$r?order=newest") and
           (redirectLocation(saved) must beSome(s"/roundstat/$r?order=newest")) and
-          (doc.select("#round-conflicts-link a").attr("href") === s"/admin/rounds/$r/conflicts?from=stat&order=newest")
+          (doc.select("#round-conflicts-link a").attr("href") === s"/admin/rounds/$r/files?tab=dq&order=newest")
       }
     }
   }

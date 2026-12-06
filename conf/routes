@@ -167,8 +167,7 @@ POST        /admin/authors/normalize                                            
 POST        /admin/uploads/backfill                                                 @controllers.FirstUploadBackfillController.start()
 # a round's info, read only (round info plan, I2): its contest's admins, organizers and root; the Edit links for its admins and root
 GET         /admin/rounds/:id/info                                                  @controllers.RoundInfoController.page(id: Long)
-# a round's conflicts of interest (P1b): the page for its admins and organizers; disqualify and requalify for its admins
-GET         /admin/rounds/:id/conflicts                                             @controllers.RoundConflictsController.page(id: Long)
+# a round's conflicts of interest (P1b), shown on Matching files' Disqualified tab: disqualify and requalify for its admins
 POST        /admin/rounds/:id/conflicts/disqualify                                  @controllers.RoundConflictsController.disqualify(id: Long)
 POST        /admin/rounds/:id/conflicts/requalify                                   @controllers.RoundConflictsController.requalify(id: Long)
 # a round's "Matching files" (P3; design D, step 4): its files by tab (`tab`: in, deleted, dq), its place menu's JSON and
@@ -176,7 +175,7 @@ POST        /admin/rounds/:id/conflicts/requalify                               
 # the list's place (P3; the maintainer's decision of 2026-11-16): a region of a national contest, a country of an international one
 GET         /admin/rounds/:id/files                                                 @controllers.RoundReviewController.files(id: Long, tab: String ?= "in", page: Int ?= 1, region: String ?= "all", country: Option[String] ?= None)
 GET         /admin/rounds/:id/files/regions                                         @controllers.RoundReviewController.regions(id: Long, tab: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
-GET         /admin/rounds/:id/files/file/:pageId                                    @controllers.RoundReviewController.file(id: Long, pageId: Long, tab: String ?= "in", region: String ?= "all", country: Option[String] ?= None)
+GET         /admin/rounds/:id/files/file/:pageId                                    @controllers.RoundReviewController.file(id: Long, pageId: Long, tab: String ?= "in", region: String ?= "all", country: Option[String] ?= None, back: Option[String] ?= None)
 # (its old addresses, `…/review`: in the block of retired round pages below)
 # "Jurors and voting": a round's jury page; while it is held in review, its jurors form (2026-11-16, superseding D4),
 # posted to Distribute; once given out, its texts for the jurors and its rating posted to their own saves, and the jury's changes
@@ -216,6 +215,8 @@ GET         /admin/rounds/:id/quorum                                            
 GET         /admin/rounds/:id/review                                                @controllers.RetiredRoundPages.review(id: Long, status: Option[String] ?= None, page: Int ?= 1, region: String ?= "all", country: Option[String] ?= None)
 # retired in 26.12.3 → …/files/file/:pageId?tab= (a file's large view on Matching files)
 GET         /admin/rounds/:id/review/file/:pageId                                   @controllers.RetiredRoundPages.reviewFile(id: Long, pageId: Long, status: Option[String] ?= None, region: String ?= "all", country: Option[String] ?= None)
+# retired in 26.12.3 → …/files?tab=dq (Matching files' Disqualified tab; a #coi of the old link survives the redirect)
+GET         /admin/rounds/:id/conflicts                                             @controllers.RetiredRoundPages.conflicts(id: Long)
 # END OF RETIRED ROUND PAGES
 GET         /admin/rounds/newfiles                                                  @controllers.RoundController.newFilesCount(id: Long)
 # the reuse dry-run report (root; contest series plan §4.3, CY-0): the latest scan, queuing one, a contest's report

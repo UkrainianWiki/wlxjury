@@ -192,7 +192,7 @@ class RoundSetupWizardSpec extends PlaySpecification with PlayTestDb {
           (newForm.select("#round-setup-again").size === 0) and
           (form.select("#round-form [type=submit]").attr("value") === "Re-apply filters") and
           // its conflicts of interest (step 1's) still linked
-          (form.select(s"a[href*=/admin/rounds/${held.getId}/conflicts]").size === 1)
+          (form.select(s"a[href='/admin/rounds/${held.getId}/files?tab=dq#coi']").size === 1)
       }
     }
 

@@ -104,10 +104,10 @@ class MessagesCompletenessSpec extends Specification {
   private val prefixes: Map[String, Seq[String]] = Map(
     "role."  -> (User.FORM_ROLES.filterNot(_ == User.NO_ROLE) :+ User.ROOT_ROLE), // accessDenied
     "theme." -> Theme.All.map(_.value),
-    "coi.requalify.reason." -> db.scalikejdbc.RoundConflicts.RequalifyReason.All, // round/conflicts.scala.html
-    "coi.code." -> db.scalikejdbc.RoundImageJdbc.DqCode.All,                        // round/conflicts.scala.html
-    "coi.event." -> db.scalikejdbc.RoundImageEventJdbc.Action.All,                  // round/conflicts.scala.html
-    "coi.status." -> (db.scalikejdbc.RoundImageJdbc.Status.All :+ "removed"),       // round/conflicts.scala.html
+    "coi.requalify.reason." -> db.scalikejdbc.RoundConflicts.RequalifyReason.All, // round/files/disqualified.scala.html
+    "coi.code." -> db.scalikejdbc.RoundImageJdbc.DqCode.All,                        // round/files/disqualified.scala.html
+    "coi.event." -> db.scalikejdbc.RoundImageEventJdbc.Action.All,                  // round/files/disqualified.scala.html
+    "coi.status." -> (db.scalikejdbc.RoundImageJdbc.Status.All :+ "removed"),       // round/files/disqualified.scala.html
     "round.review.added." -> db.scalikejdbc.RoundImageJdbc.AddedHow.All,             // roundReviewHead.scala.html
     "round.review.tab." -> controllers.RoundReviewController.Tabs,               // roundReviewHead.scala.html
     "round.info.group." -> views.RoundInfoRows.Groups.map(_._1),                     // roundInfo.scala.html

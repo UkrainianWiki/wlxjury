@@ -111,9 +111,10 @@ you, and a round can't be saved without one. Each choice shows its own settings 
   - **Not eligible: conflict of interest (the author is one of the contest's members, series admins or
     root users)**: the round leaves out conflicts of interest, and the file's author is one of those
     people (members of any role but "no": jurors, organizers, admins, board, auditors, staff). The
-    reason doesn't name the person, and the round's conflicts page doesn't list the file either: it
-    covers only the files in the round. To take such files, untick **Leave out conflicts of interest**
-    on the round form. Only those who may open the round's conflicts page see this reason; anyone else
+    reason doesn't name the person, and the Disqualified tab of the round's **Matching files** doesn't
+    list the file either: it covers only the files in the round. To take such files, untick **Leave
+    out conflicts of interest** on the round form. Only those who may open that tab see this reason;
+    anyone else
     sees **Not eligible**.
   - **Not eligible: in a round this round leaves out**: the file is in a round chosen under **Leave out
     files that are in round(s)** on the round form. Change that choice to take it.

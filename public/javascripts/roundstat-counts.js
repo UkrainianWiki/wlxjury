@@ -1,6 +1,6 @@
 /**
- * The counts of the round statistics page's links to the round's authors and its Disqualified
- * files page (its disqualified files and conflicts of interest; roundStat.scala.html), loaded
+ * The counts of the round statistics page's links to the round's authors and to the Disqualified
+ * tab of its Matching files (its disqualified files and conflicts of interest; roundStat.scala.html), loaded
  * after the page from GET /roundstat/:round/counts (numbers only: authors, withoutAuthor,
  * conflicts, disqualified, and history when there is neither a conflict nor a disqualified file).
  *
@@ -9,12 +9,12 @@
  * counts follow), data-label-none, data-label-none-unknown (no author stored, but files without
  * one), the plural forms data-files-* (the conflicts') / data-disqualified-* / data-unknown-*
  * (one, few, many, other), data-history (the word its count follows) and data-history-limit (the
- * Disqualified files page lists that many of the latest events: more is shown as "500+", and the
+ * Disqualified tab of Matching files lists that many of the latest events: more is shown as "500+", and the
  * answer counts no further than one more). The page renders the links enabled, without counts;
  * this script changes a link's text, its counts after the name as snippets/count.scala.html draws
  * a count (a space, no brackets, muted: span.wlx-count; the maintainer's decision of 2026-11-16),
  * and disables it (no href, aria-disabled, out of the tab order) only when the answer says its
- * count is 0 (for the Disqualified files link: and no history). On a refusal, an error or a failed
+ * count is 0 (for the link to the Disqualified tab: and no history). On a refusal, an error or a failed
  * fetch the links stay as they are.
  *
  * pluralForm(n, lang) – the app's plural forms (views.Plural): uk/ru one, few, many; fr one

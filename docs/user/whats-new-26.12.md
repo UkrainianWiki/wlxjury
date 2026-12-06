@@ -37,7 +37,7 @@ The changes in versions 26.12.1 to 26.12.3, grouped by who notices them.
 - **A round's info page**: all of a round's settings on one page, read only, with the number of
   files the round has. See [A round's info page](rounds.md#o-round-info).
 - **A round's header and menu**: a round's pages (**Statistics**, **Matching files**, its info
-  page, its Disqualified files page, a file list's lines and the preview of a change of its files)
+  page, a file list's lines and the preview of a change of its files)
   start with the round's name and its state in one line, then a menu of the round's pages: **File
   rules** (the round's info page), **Matching files** and **Statistics**. While a round is being
   set up, the menu numbers its steps. See [A round's header and menu](rounds.md#o-round-menu).
@@ -54,9 +54,10 @@ The changes in versions 26.12.1 to 26.12.3, grouped by who notices them.
   See [Changes to a round](statistics.md#o-round-changes).
 - **The round's files as CSV**: a download with each file's page id, its source and whether it
   is disqualified. See [The round's files as CSV](results.md#o-round-entries).
-- **The Disqualified files page**: a round's conflicts page now lists every disqualified file
-  of the round, whatever the reason. See [The Disqualified files
-  page](conflicts.md#o-conflicts-page).
+- **The Disqualified tab of Matching files**: a round's disqualified files and its conflicts of
+  interest are on the **Disqualified** tab of its **Matching files**, which lists every
+  disqualified file of the round, whatever the reason. Each file's name opens its large view. See
+  [The Disqualified tab of Matching files](conflicts.md#o-conflicts-page).
 
 <a id="w-12-admins"></a>
 ### For admins
@@ -163,15 +164,20 @@ Root:
   files (the cut)](round-files.md#a-top-files).
 - **Names of pages**: a round's review page is **Matching files**, its form **File rules** (the
   rounds list's pencil button is **Edit round N**), and a new round's form **Add round**; a
-  round's conflicts page is its **Disqualified files** page; the pages say "files" where they said
-  "images". See [A round's header and menu](rounds.md#a-round-menu) and [The Disqualified files
-  page](conflicts.md#o-conflicts-page).
+  round's conflicts page is the **Disqualified** tab of its **Matching files**; the pages say
+  "files" where they said "images". See [A round's header and menu](rounds.md#a-round-menu) and
+  [The Disqualified tab of Matching files](conflicts.md#o-conflicts-page).
 - **The round's pages and their menu**: the round form, **Matching files**, **Jurors and voting**
   and **Statistics** lost their own headings and their links to each other, and the setup's step
-  bar is gone. So did the links of the round's info page to those pages, and the **Back to …** of
-  the Disqualified files page. The round's header and menu replace them. **Start** and **Stop**
+  bar is gone. So did the links of the round's info page to those pages. The round's header and
+  menu replace them. **Start** and **Stop**
   are also in the round's header, besides the rounds list. See [A round's header and
   menu](rounds.md#a-round-menu).
+- **Disqualified files, a tab of Matching files**: the round's Disqualified files page is now the
+  **Disqualified** tab of its **Matching files**; old links to the page open the tab. **Disqualify**
+  and **Requalify** show only for a stopped round, with the reason in their place otherwise. The
+  page's own **Stop the round** is gone: stop the round with the header's **Stop the round**, which
+  brings you back to the tab. See [Disqualifying and requalifying](conflicts.md#a-disqualify).
 - **The "thumbnail urls" links**: they and their lists are gone. Nothing needs them.
 - **Repairing a round's file list**: admins no longer have the repair button on the round
   form; root has it. See [Repairing a round's file list](round-create.md#a-image-check).

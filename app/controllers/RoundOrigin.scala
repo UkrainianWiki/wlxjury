@@ -12,9 +12,8 @@ import java.nio.charset.StandardCharsets
   * a link can't send the browser elsewhere: carried as the `from` query parameter of the links into a page, and through
   * its forms as a hidden field. An unknown word is none: the page's own default. The jury's changes (Add juror,
   * Reassign, the jurors per file) take no origin since they are previewed on "Jurors and voting" and land there.
-  * Disqualified files has had no Back since the round's header (design D, step 3): it keeps the `from` it was opened
-  * with through its forms only. A value that no link writes any more stays one of [[RoundOrigin.values]]: a bookmark
-  * may still carry it.
+  * Disqualified files, now Matching files' Disqualified tab (design D, step 4), takes no origin. A value that no link
+  * writes any more stays one of [[RoundOrigin.values]]: a bookmark may still carry it.
   *
   * The Rounds page's filter ([[RoundsFilter]], decision D3) goes along with it, as query parameters or hidden fields,
   * and comes back on the way back ([[RoundOrigin.Back]]): the review page, Matching files, takes it whole, its Status
@@ -75,6 +74,26 @@ object RoundOrigin {
     }
 
   def url(origin: RoundOrigin, round: Round, filter: RoundsFilter): String = url(origin, round.contestId, round.id, filter)
+
+  /** The hidden field by which the round header's buttons on Matching files post the tab of files they were pressed on
+    * (`round/menu`, [[RoundHeader.tab]]).
+    */
+  val TabField = "tab"
+
+  /** Where a round header's button (Start or Stop, root's release and abandon) lands, done or refused: the page that
+    * posted it (`origin`), with the filter; on Matching files the tab it was pressed on (`tab`), if it is one of
+    * [[RoundReviewController.Tabs]], else the page's first (an unknown word or a URL is ignored, never echoed). Every
+    * other page ignores a posted tab. The one rule of the header's landings.
+    */
+  def landing(origin: RoundOrigin, round: Round, tab: Option[String], filter: RoundsFilter): String =
+    (origin, tab.filter(RoundReviewController.Tabs.contains)) match {
+      case (Review, Some(t)) => filter.addTo(routes.RoundReviewController.files(round.getId, t).url)
+      case _                 => url(origin, round, filter)
+    }
+
+  /** [[landing]] of a header button's request: its origin's page, the posted tab and the filter. */
+  def landing(origin: RoundOrigin, round: Round, request: RequestHeader): String =
+    landing(origin, round, posted(request, TabField), filterOf(request))
 
   /** A link from page `here` to another of the round's pages (`url`): `from` naming `here`, and the filter. */
   def link(url: String, here: RoundOrigin, filter: RoundsFilter): String =

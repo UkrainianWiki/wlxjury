@@ -226,7 +226,7 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
             case RoundConflicts.Outcome.Open                              => Refused("coi.action.open")
             case RoundConflicts.Outcome.Frozen                            => Refused("coi.disqualify.frozen")
             case RoundConflicts.Outcome.Distributing if c.round.distributing => Refused("coi.action.setup")
-            case RoundConflicts.Outcome.Distributing                      => Refused("coi.remove.distributing")
+            case RoundConflicts.Outcome.Distributing                      => Refused("coi.action.busy")
             case RoundConflicts.Outcome.HalfApplied(key)                  => Refused(key)
             case _: RoundConflicts.Outcome.Requalified                    => Offered
             case other                                                    => sys.error(s"unexpected $other")
@@ -234,6 +234,52 @@ class RoundActionsParitySpec extends Specification with TestDb with RoundPhaseFi
         }
       val all = cases()
       (differences("coi-disqualify", all)(gate) ++ differences("coi-requalify", all)(gate)) must beEmpty
+    }
+
+    "say on Matching files' Disqualified tab, from the facts its header reads, what the round's gate answers: in every phase, and for a round with a job on its key or a change half applied [design D, step 4, part 2]" in {
+      val c = phaseContest()
+      // beside a round of every phase: a stopped round and an open one with a job on their key that does not hold them,
+      // a stopped round with a change half applied
+      val busyStopped = roundIn(c, Phase.Stopped)
+      val busyOpen    = roundIn(c, Phase.Open)
+      Seq(busyStopped, busyOpen).foreach(r =>
+        job(c, r, RoundDistributionHandler.Kind, None, "roundId" -> r.getId, "mode" -> RoundDistributionHandler.Mode.Distribute))
+      val half = roundIn(c, Phase.Stopped)
+      halfApplied(c, half)
+      val rounds = Phase.all.map(phase => phase -> roundIn(c, phase)) ++
+        Seq(busyStopped, busyOpen, half).map(r => RoundPhases.read(Round.findById(r.getId).get) -> Round.findById(r.getId).get)
+      val all = casesOf(c, c.jurors.head, rounds)
+      // the tab's own reading (RoundReviewController.files): the header's phase and facts, with what the two actions need
+      def tab(cs: Case, action: Int): Availability = {
+        val reading = RoundPhases.reading(cs.round)
+        val facts = cs.viewer.filter(RoundHeader.factsNeeded(_, reading.phase)).map(_ =>
+          RoundActionFacts.withConflicts(cs.round, RoundActionFacts.forHeader(cs.round, reading.latestJob)(AutoSession))(AutoSession))
+        val (disqualify, requalify) = RoundReviewController.conflictActions(Some(reading.phase), cs.viewer, facts)
+        if (action == 0) disqualify else requalify
+      }
+      def gate(cs: Case): Availability =
+        acting(cs) {
+          RoundConflicts.requalify(cs.round.getId, Nil, RoundConflicts.RequalifyReason.MistakenMatch, cs.session,
+            RoundDistributionHandler.dedupeKey(cs.round.getId)) match {
+            case RoundConflicts.Outcome.Open                                  => Refused("coi.action.open")
+            case RoundConflicts.Outcome.Frozen                                => Refused("coi.disqualify.frozen")
+            case RoundConflicts.Outcome.Distributing if cs.round.distributing => Refused("coi.action.setup")
+            case RoundConflicts.Outcome.Distributing                          => Refused("coi.action.busy")
+            case RoundConflicts.Outcome.HalfApplied(key)                      => Refused(key)
+            case _: RoundConflicts.Outcome.Requalified                        => Offered
+            case other                                                        => sys.error(s"unexpected $other")
+          }
+        }
+      val diffs = all.flatMap { cs =>
+        val (d, r, g) = (tab(cs, 0), tab(cs, 1), gate(cs))
+        Option.when(d != g || r != g)(s"${cs.phase.id} (round ${cs.round.getId}), ${cs.account}: the tab says $d and $r, the gate $g")
+      }
+      val admin = all.filter(_.account == "admin").drop(Phase.all.size).map(gate)
+      (diffs must beEmpty) and
+        // not by seeing nothing: the three extra rounds are refused by their job and their half-applied change
+        (admin.take(2) must_== Seq(Refused("coi.action.busy"), Refused("coi.action.busy"))) and
+        (admin(2) must_== Refused(RoundJobGate.keyOf(RoundJobGate.halfApplied(half.getId).get))) and
+        (all.exists(cs => cs.phase == Phase.Stopped && gate(cs) == Offered) must beTrue)
     }
 
     "say of the round form's two saves and its image cache what the form decides (RoundService.reapplyable; settingUp)" in {

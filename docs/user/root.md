@@ -176,9 +176,9 @@ It can be run again: a second run changes nothing, apart from reading again any 
 accounts Commons could not restore (it reports them as left again).
 
 After the job finishes, files whose author is a contest member are found as conflicts of interest
-on the round form and the rounds' Disqualified files pages. Rounds already distributed keep their
-files: to leave the new conflicts out of a round, stop it and disqualify them on its [Disqualified
-files page](conflicts.md#o-conflicts-page).
+on the round form and on the Disqualified tab of each round's **Matching files**. Rounds already
+distributed keep their files: to leave the new conflicts out of a round, stop it and disqualify
+them on that [tab](conflicts.md#o-conflicts-page).
 
 <a id="a-first-uploads"></a>
 ## Checking first uploads

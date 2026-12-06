@@ -6,7 +6,7 @@ starting and stopping them, and conflicts of interest. Admins and organizers bot
 voting and read the results, on pages of their own: the
 [statistics](statistics.md#o-statistics), the [results](results.md#o-results), the
 [CSV](results.md#o-csv), the [contest's files](contest-files.md#o-contest-files) and
-a round's [Disqualified files page](conflicts.md#o-conflicts-page).
+the [Disqualified tab](conflicts.md#o-conflicts-page) of a round's **Matching files**.
 
 <a id="a-contest-and-rounds"></a>
 ## A contest and its rounds
@@ -205,8 +205,7 @@ to one of the tabs and show the same header and menu, with that tab marked:
 
 - under **File rules**: the round's [info page](#o-round-info) and **Edit source and filters…**
   (see [Changing the files of a running round](round-files-running.md#a-edit-source))
-- under **Matching files**: the round's [Disqualified files page](conflicts.md#o-conflicts-page)
-  and a [file list's lines](round-files.md#a-file-list-lines)
+- under **Matching files**: a [file list's lines](round-files.md#a-file-list-lines)
 - the preview of a change of the round's files: under the tab its **Back to …** leads to, **File
   rules** when you came to it from the round form or the info page, otherwise **Matching files**
 
@@ -229,8 +228,8 @@ inactive after a job, and **Abandon the change**, with a reason, for a change of
 files or of its jurors per file that failed after it was saved.
 
 These buttons are in the header of the four tabs' pages and of the round's info page. The other
-pages show the header without them; use a tab to reach them. The Disqualified files page keeps its
-own **Stop the round**.
+pages show the header without them; use a tab to reach them. On **Matching files**, a button
+brings you back to the tab of files you pressed it on, the **Disqualified** tab for example.
 
 <img src="images/admin-round-menu-open.png" alt="The header and menu of an open round, for an admin: the round's name with its question mark, Active with the button Stop the round, and the four tabs with Statistics marked" width="1280">
 
@@ -246,9 +245,9 @@ Under the header, the menu has four tabs:
   table](statistics.md#o-statistics))
 
 The tab of the page you're on is marked and isn't a link. On a page that belongs to a tab, the tab
-is marked too and is a link back to the tab's page: from the Disqualified files page, for example,
+is marked too and is a link back to the tab's page: from a file list's lines, for example,
 **Matching files** takes you back to the round's files. The browser's tab names the page and the
-round, for example "Matching files: round 3" or "Disqualified files: round 3". Admins and root get
+round, for example "Matching files: round 3" or "Round info: round 3". Admins and root get
 all four tabs. Jurors have no
 menu: a round's pages are for its admins and organizers.
 
@@ -294,16 +293,16 @@ The settings are in groups, in the order of the round form:
 - **Round:** its **Name** and **Track label** (or **Automatic** and the track's name).
 - **About the round:** the **Directions for jurors**, the **Coordinator note** and the **Deadline**.
 - **Files:**
-  - how many files the round has, how many are disqualified (linked to the round's Disqualified
-    files page, which gives each reason) and how many are deleted on Commons; the files themselves
+  - how many files the round has, how many are disqualified (linked to the Disqualified tab of
+    the round's **Matching files**, which gives each reason) and how many are deleted on Commons; the files themselves
     are on the **Matching files** tab
   - the **File source**, and the previous rounds and their vote filters (only for a round made
     from earlier rounds)
   - the filters (**No filtering** when there is none), **Leave out files in rounds** and the
     **Upload dates**
   - for a file list or a Commons category, **Also add these files to the contest's files**
-- **Conflicts of interest:** **Leave out conflicts of interest**, with the link **Conflicts of interest of this round**
-  to that part of the round's Disqualified files page.
+- **Conflicts of interest:** **Leave out conflicts of interest**, with the link **Matching files:
+  conflicts of interest of this round** to that part of the Disqualified tab of **Matching files**.
 - **Rating:** the **Rating type** and, for a rated round, the **File score**, the **Worst mark** and
   the **Criteria**.
 - **Jurors:** how many jurors the round has (their names are on the statistics) and the **Jurors per
@@ -349,9 +348,9 @@ In the rounds list, the **Active** column shows **Yes** or **No**. The button in
 stop icon, starts the round or stops it; its name says which and names the round, for example
 **Start round Final** or **Stop round Final**. A round given out has the same button in the
 [header](#a-round-menu) of its pages, with its words, **Start the round** or **Stop the round**;
-pressed there, it brings you back to the same page, whose header then says the round's new state. A
-message shows only when there is more to say, for example that the round will be stopped when its
-job ends, or why it couldn't be started. The Disqualified files page of a round has a **Stop the round** button too.
+pressed there, it brings you back to the same page (on **Matching files**, the same tab of files),
+whose header then says the round's new state. A message shows only when there is more to say, for
+example that the round will be stopped when its job ends, or why it couldn't be started.
 
 A round whose files are still being distributed can't be started; it starts by itself when the
 distribution is done.

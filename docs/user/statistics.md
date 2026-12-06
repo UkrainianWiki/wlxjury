@@ -70,7 +70,7 @@ and the page you are on, **Statistics** here. **Contest files** opens the contes
 page of the contest, once it has a round, **Statistics** opens the statistics of the round you're
 looking at, or of the latest open round.
 
-On a page whose bar has no filters, order or pages, such as a round's Disqualified files page,
+On a page whose bar has no filters, order or pages,
 these pages are links in the top bar instead (in a window at least 1280 pixels wide), with the
 current page highlighted. The statistics, the galleries and the contest files have filters, so
 their pages are in the pages menu.
@@ -172,11 +172,15 @@ Under the table:
   number of comments written in this round on its files. When the round's files also have
   comments from other rounds of the contest, **all rounds M** follows with all of them, and
   opens the report with **All rounds of the contest**;
-- the link **Disqualified files and conflicts of interest**, see [The Disqualified files
-  page](conflicts.md#o-conflicts-page), with the number of the round's disqualified files and of
+- the link **Matching files: disqualified files and conflicts of interest**, to the Disqualified tab
+  of the round's **Matching files** (see [The Disqualified tab of Matching
+  files](conflicts.md#o-conflicts-page)), with the number of the round's disqualified files and of
   its files that are conflicts of interest now, for example "2 disqualified · 3 conflicts". With
-  neither it says "none", and while the round has a history of disqualified and requalified files,
-  "none · history N" (500+ when it has more than the 500 latest events the page lists);
+  neither, it says **Matching files: no disqualified files and no conflicts of interest**, and, when
+  the round has a history of disqualified and requalified files, "· history N" after it (500+ when
+  the round has more than the 500 latest events the tab lists). The history's count shows only
+  then: while the round has a disqualified file or a conflict of interest, the link shows those
+  numbers and not the history's;
 - the link **Authors of this round**, see [The authors list](monuments-authors.md#o-authors-list),
   with the number of authors the list shows and of the files without a stored author, for example
   "148 · 12 files without an author". "None stored" can mean that the files were imported without
@@ -188,7 +192,7 @@ Under the table:
 A link whose number is 0 is plain text. The numbers of the conflicts and authors links appear
 a moment after the page loads; until then, the links work without them.
 
-<img src="images/organizer-stat-under-table.png" alt="Under the statistics table: the Total row, Comments on the round's files 4, Disqualified files and conflicts of interest 1 conflict, and Authors of this round 267" width="1280">
+<img src="images/organizer-stat-under-table.png" alt="Under the statistics table: the Total row, Comments on the round's files 4, Matching files: disqualified files and conflicts of interest 1 conflict, and Authors of this round 267" width="1280">
 
 <a id="o-round-changes"></a>
 ## Changes to a round

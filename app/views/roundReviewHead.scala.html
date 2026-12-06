@@ -97,8 +97,8 @@
         </div>
     }
 
-    @flash.get("success").map { msg => <div class="alert alert-info" id="flash-success">@msg</div> }
-    @flash.get("error").map { msg => <div class="alert alert-danger" id="flash-error">@msg</div> }
+    @flash.get("success").map { msg => <div class="alert alert-info" role="status" id="flash-success">@msg</div> }
+    @flash.get("error").map { msg => <div class="alert alert-danger" role="alert" id="flash-error">@msg</div> }
     @flash.get(controllers.RoundController.WarningFlash).map { msg => <div class="alert alert-warning" role="status" id="flash-warning">@msg</div> }
 
     @if(r.nextStep.exists(_.state != controllers.RoundNextStep.Matching)) {
@@ -173,8 +173,10 @@
     @if(r.prevChanged) {
         <div class="alert alert-warning" role="alert" id="round-review-prev-changed">@Messages("round.review.prev.changed")</div>
     }
+    @* its conflicts of interest, a link to their section on the Disqualified tab; on that tab none (the section is there:
+       the controller reads no count for it) *@
     @if(r.conflicts > 0) {
-        <p id="round-review-conflicts"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(r.round.getId).url + "#coi", controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.conflicts", r.conflicts)</a></p>
+        <p id="round-review-conflicts"><a href="@r.filter.addTo(routes.RoundReviewController.files(r.round.getId, RoundImageJdbc.Status.Dq).url)#coi">@Messages("round.review.conflicts", r.conflicts)</a></p>
     }
 
     <p id="round-review-jurors">@Messages("jurors"): @if(r.roundJurors.isEmpty) {
@@ -197,8 +199,6 @@
         </li>
     }
     </ul>
-    @* the Disqualified tab: why each was, and requalifying, are on the round's Disqualified files page (the maintainer, 2026-12-02) *@
-    @if(view.reviewStatus.contains(RoundImageJdbc.Status.Dq) && r.count(RoundImageJdbc.Status.Dq) > 0) {
-        <p class="mb-2" id="round-review-dq-why"><a href="@controllers.RoundOrigin.link(routes.RoundConflictsController.page(r.round.getId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.dq.why")</a></p>
-    }
+    @* the Disqualified tab's content, why each file was and requalifying it, is the tab itself (contestFiles,
+       round/files/disqualified; design D, step 4, part 2) *@
 </div>

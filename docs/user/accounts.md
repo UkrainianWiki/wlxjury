@@ -24,7 +24,7 @@ are added on the users page, and changed on their **Edit user** page.
 | Role | What it can do |
 |---|---|
 | **Juror** | Votes in the rounds they are a juror of, and sees only the files assigned to them there (a monument's files too, from a [monument's page](monuments-authors.md#o-monuments)). Doesn't open the contest's files page. |
-| **Organizer** | Reads the statistics, the results of all jurors, the contest's files and the rounds' Disqualified files pages, and may comment on the files of an open round. Changes nothing else. |
+| **Organizer** | Reads the statistics, the results of all jurors, the contest's files and the Disqualified tab of each round's Matching files, and may comment on the files of an open round. Changes nothing else. |
 | **Admin** | Everything an organizer does, and manages the contest: its people, rounds and files. |
 | **Board**, **Audit committee**, **Staff** | No access to the contest's pages. These roles record that a person belongs to the contest, so that their own photos count as [conflicts of interest](conflicts.md#o-conflicts). |
 | **No role** | A member with no role: no access. |
@@ -44,7 +44,7 @@ in a contest](#a-roles)). In the table, a juror's files are the files assigned t
 | Vote | on their files | no | no |
 | Read the statistics, the results of all jurors, the file list and the results as a spreadsheet file (comma-separated values, CSV) | no | yes | yes |
 | See the contest's files | no (only their files, in their rounds) | yes | yes |
-| See a round's Disqualified files page | no | yes | yes |
+| See the Disqualified tab of a round's Matching files | no | yes | yes |
 | See the files' authors and the authors list | no | yes | yes |
 | Comment on a file of an open round | their files | any file of the round | any file of the round |
 | Read the [comments report](comments.md#o-comments-report) | of their files | yes | yes |

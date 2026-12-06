@@ -39,6 +39,16 @@ object RoundActionFacts {
   def forHeader(contest: org.intracer.wmua.ContestJury, latestJob: Option[services.jobs.Job]): RoundFacts =
     RoundFacts(contestRetired = contest.retired, abandonable = latestJob.exists(RoundJobGate.abandonOffered))
 
+  /** `facts` (the header's, [[forHeader]]) with what Disqualify and Requalify look at in
+    * `flow.RoundActions` beside the phase (`coi-disqualify`, `coi-requalify`: RoundConflicts.gate's order): a job on the
+    * round's key (`busy`) and a change half applied (`halfApplied`), read as [[read]] reads them; two statements. For
+    * Matching files' Disqualified tab, which reads them where the header reads its facts.
+    */
+  def withConflicts(round: Round, facts: RoundFacts)(implicit session: DBSession): RoundFacts =
+    facts.copy(
+      busy = JobJdbc.activeByDedupeKey(RoundDistributionHandler.dedupeKey(round.getId)).isDefined,
+      halfApplied = RoundJobGate.halfApplied(round.getId).map(RoundJobGate.keyOf))
+
   def read(sessionUser: User, round: Round)(implicit session: DBSession = AutoSession): RoundFacts = {
     val byKind = RoundStartBlock.latestByKind(round.id.toSeq)
     read(sessionUser, round, RoundStartBlock.latestOf(byKind).get(round.getId),

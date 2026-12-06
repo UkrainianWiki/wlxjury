@@ -36,7 +36,8 @@ class RoundActionsSpec extends Specification {
     }
     "know a model's other buttons of an action" in {
       RoundActions.buttons.contains("round-voting-save") must beFalse
-      RoundActions.buttons("coi-round-stop") must_== "round-start-stop"
+      // Disqualified files' own Stop went with the page (design D, step 4, part 2)
+      RoundActions.buttons.contains("coi-round-stop") must beFalse
       RoundActions.buttons("round-source-preview-again") must_== "round-source-preview-submit"
       RoundActions.all.forall(a => RoundActions.buttons(a) == a) must beTrue
     }
@@ -336,9 +337,9 @@ class RoundActionsSpec extends Specification {
     }
     "be refused, in the gate's order: being set up, a job on its key, a change half applied, frozen, open" in {
       (for (a <- both) yield in(a, Phase.setup ++ Phase.creating)).flatten.distinct must_== Seq(Refused("coi.action.setup"))
-      (for (a <- both) yield in(a, Seq(HeldOpen, HeldStopped))).flatten.distinct must_== Seq(Refused("coi.remove.distributing"))
+      (for (a <- both) yield in(a, Seq(HeldOpen, HeldStopped))).flatten.distinct must_== Seq(Refused("coi.action.busy"))
       (for (a <- both) yield of(a, Stopped, facts = RoundFacts(busy = true, halfApplied = Some("round.half.applied.x")))).distinct must_==
-        Seq(Refused("coi.remove.distributing"))
+        Seq(Refused("coi.action.busy"))
       (for (a <- both) yield of(a, Open, facts = RoundFacts(halfApplied = Some("round.half.applied.x")))).distinct must_==
         Seq(Refused("round.half.applied.x"))
       (for (a <- both) yield in(a, frozen)).flatten.distinct must_== Seq(Refused("coi.disqualify.frozen"))

@@ -162,7 +162,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
   /** What a page of a tab answered each account in each phase before the menu (design D, step 3, part 2), read by a
     * probe on the pages as they were, written as the pages' own checks say it:
     *  - signed out: the sign-in page everywhere;
-    *  - Round info and Disqualified files: those who administer the round and its organizers, series grants with their
+    *  - Round info and Matching files' Disqualified tab (Disqualified files before): those who administer the round and its organizers, series grants with their
     *    derived roles, 200; a juror, another contest's admin, an inactive membership 403;
     *  - a list's lines: as the review page; a juror and another contest's admin 404 (as for no list), an inactive
     *    membership 403 (the action's role gate);
@@ -178,7 +178,8 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
     val givenOut  = Phase.givenOut ++ Phase.held + Phase.FrozenForOther + Phase.LeftFrozen
     if (who == "signed-out") "sign-in"
     else page match {
-      case "info" | "conflicts" => if (staff(who)) "200" else "403"
+      // Disqualified files, now Matching files' Disqualified tab (design D, step 4, part 2): the old page's answers
+      case "info" | "dq"        => if (staff(who)) "200" else "403"
       case "lines"              => if (staff(who)) "200" else if (who == "inactive") "403" else "404"
       case "srcedit" => who match {
         case "admin" | "root" | "series-admin" => if (givenOut(phase)) "200" else "409"
@@ -264,7 +265,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
-    "leave what the pages of a tab answer as it was, and render on each, where it opens, the tabs RoundMenuRule gives the viewer, the page's tab marked: Round info, Disqualified files, a list's lines, Edit source and filters, a preview [design D, step 3, part 2]" in {
+    "leave what the pages of a tab answer as it was, and render on each, where it opens, the tabs RoundMenuRule gives the viewer, the page's tab marked: Round info, Disqualified files (now Matching files' Disqualified tab, step 4), a list's lines, Edit source and filters, a preview [design D, step 3, part 2]" in {
       testDbApp { app =>
         val c = phaseContest()
         val a = accounts(c)
@@ -275,7 +276,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
           id     = r.getId
           (page, path, here) <- Seq(
             ("info", s"/admin/rounds/$id/info", MenuTab.Rules),
-            ("conflicts", s"/admin/rounds/$id/conflicts", MenuTab.Files),
+            ("dq", s"/admin/rounds/$id/files?tab=dq", MenuTab.Files),
             ("lines", s"/admin/rounds/source/${listVersion(c, r)}", MenuTab.Files),
             ("srcedit", s"/admin/rounds/$id/source/edit", MenuTab.Rules),
             ("preview", s"/admin/rounds/$id/source/preview/${previewJob(c, r)}", MenuTab.Files))
@@ -307,7 +308,7 @@ class RoundMenuParitySpec extends PlaySpecification with PlayTestDb with RoundPh
         }
         (differences.toSeq.sorted must beEmpty) and (seen.flatMap(_._3) must beEmpty) and
           // not by seeing nothing: each page opens for someone with the header
-          (seen.collect { case ((page, _, _), "200", _) => page }.toSet === Set("info", "conflicts", "lines", "srcedit", "preview"))
+          (seen.collect { case ((page, _, _), "200", _) => page }.toSet === Set("info", "dq", "lines", "srcedit", "preview"))
       }
     }
 

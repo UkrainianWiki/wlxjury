@@ -17,8 +17,9 @@
    it moves among `files`, around it. A deleted file shows its cached thumbnail, or a grey
    box, and links its page and its undeletion on Commons. A round's review list's file
    (RoundReviewController.file) shows its comments in the contest (`comments`), as a round's large
-   view does (each other round's named), and the form for its staff: ordinary round comments
-   (ImageDiscussionController.addComment), its jurors' to see once it is distributed. *@
+   view does (each other round's named), and the form where the comment would be accepted
+   (ImageDiscussionController.takesComment: a round in review, for its staff; a round given out, while open, for a file
+   in it): ordinary round comments (ImageDiscussionController.addComment), its jurors' to see once it is distributed. *@
 
 @urlAt(i: Int) = @{ view.largeUrl(files(i).image.pageId) }
 
@@ -40,13 +41,14 @@
 } {
         @* the page's title, for screen readers *@
         <h1 class="visually-hidden">@image.title.stripPrefix("File:")</h1>
-        @fileKeyboardNav(index, files.size, urlAt, view.pageUrl(page))
+        @* the way back to the list: its page, or the Disqualified tab it was opened from (view.listUrl, `back=dq`) *@
+        @fileKeyboardNav(index, files.size, urlAt, view.listUrl(page))
         <div class="container-fluid large-view h-100">
             <div class="row h-100">
                 <div class="col-1 contest-file-info large-side">
 
                     <div class="large-nav" role="group">
-                        @navButton(Some(view.pageUrl(page)), "gallery", "grid-3x3-gap-fill", s"${Messages("back.to.gallery")} <Esc>")
+                        @navButton(Some(view.listUrl(page)), "gallery", "grid-3x3-gap-fill", s"${Messages("back.to.gallery")} <Esc>")
                         @navButton(Option.when(index > 0)(urlAt(index - 1)), "up", "chevron-up", s"${Messages("previous.image")} <${Messages("up.key")}>")
                         @navButton(Option.when(index < files.size - 1)(urlAt(index + 1)), "down", "chevron-down", s"${Messages("next.image")} <${Messages("down.key")}>")
                     </div>

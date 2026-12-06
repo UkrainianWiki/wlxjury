@@ -9,7 +9,7 @@ Every image is a Playwright page or element screenshot: no browser or operating-
 The fixture's files carry real Commons file names and authors, so the spec replaces them with
 numbered examples before each shot, and the link to share shows a neutral host. In docs mode the
 server also makes the yes/no round's last file Juror 12's own (`gatling.setup.UiShotsServer`), so
-that the round has a conflict of interest: its statistics page keeps the link to its Disqualified files page,
+that the round has a conflict of interest: its statistics page keeps the link to the Disqualified tab of its Matching files,
 which the organizer guide follows there. It also adds a running round rated by
 criteria (Aesthetics, Technical quality, Usefulness for Wikipedia) to the contest, with that
 juror and six of their files, the first rated on every criterion, for the juror guide's large
@@ -55,7 +55,11 @@ header on the pages of a tab (#342): `admin-round-info` (the header and menu, th
 info** and the round's type in words, where the page's own heading and buttons were),
 `admin-round-info-rating` (the jurors' count is text, no longer a link), `organizer-conflicts` (the
 header with its three tabs and the page's full name as its heading) and
-`admin-round-file-list-lines` (the header above the list's lines). Text rendering
+`admin-round-file-list-lines` (the header above the list's lines). Three more on 2026-12-06, for
+Disqualified files as a tab of Matching files (#345): `organizer-conflicts` (the tab's three parts,
+where the page was, a file's name now a link) and `organizer-round-statistics-link` and
+`organizer-stat-under-table` (the link reads **Matching files: disqualified files and conflicts of
+interest**); the others of that run were not copied. Text rendering
 depends on the operating system, so regenerate all the images together on CI and update this line.
 
 **Size:** 76 images, about 4.5 MiB in all. The largest are the by-rate results (about 710 KiB), the

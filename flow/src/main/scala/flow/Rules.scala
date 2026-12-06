@@ -203,8 +203,8 @@ object Rules {
     private def ways(): Unit = {
       val judged = mutable.Set.empty[(PageId, PageId)]
       for ((on, link) <- links; a = on.page; b = byId(link.to) if !b.external && a.id != b.id) {
-        // a page that takes an origin with no Back to use it (Disqualified files) has its own B1; a link into it is
-        // judged as one into a page without an origin: whether a link leads back
+        // a page that takes an origin with no Back to use it (none in today's models) has its own B1; a link into it
+        // is judged as one into a page without an origin: whether a link leads back
         if (b.backsToOrigin) {
           if (link.carries.namesThisPage) ()
           else if (link.carries == Carries.PassAndFilter)

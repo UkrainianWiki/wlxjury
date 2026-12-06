@@ -14,8 +14,8 @@ import javax.inject.Inject
   * [[RoundMembershipService.abandon]]. Root only, a POST with CSRF and a reason; the Rounds page offers it to root
   * beside such a job's status. Admins keep "Cancel only before the change is saved". R5: a quorum change (a
   * `round_rebalance` job of action `quorum`) failed after saving the new N, the same way. Back to the page it was
-  * pressed on: the round header's (round/menu) by its origin (`from`, [[RoundOrigin]]: that page of the job's round, as
-  * filtered), the Rounds page's by its `returnTo`, else the Rounds page.
+  * pressed on: the round header's (round/menu) by its origin (`from`, [[RoundOrigin.landing]]: that page of the job's
+  * round, as filtered, on Matching files the tab it was pressed on), the Rounds page's by its `returnTo`, else the Rounds page.
   */
 class RoundMembershipJobController @Inject() (cc: ControllerComponents, service: RoundMembershipService,
     blocking: BlockingExecutionContext) extends Secured(cc) {
@@ -29,7 +29,7 @@ class RoundMembershipJobController @Inject() (cc: ControllerComponents, service:
       // the job's round, read only for an origin's page
       def round = job.filter(_.subjectType.contains(RoundDistributionHandler.SubjectType)).flatMap(_.subjectId)
         .flatMap(Round.findById)
-      val fromHeader = for (origin <- RoundOrigin.of(request); r <- round) yield RoundOrigin.url(origin, r, RoundOrigin.filterOf(request))
+      val fromHeader = for (origin <- RoundOrigin.of(request); r <- round) yield RoundOrigin.landing(origin, r, request)
       val back = Redirect(fromHeader.orElse(Secured.safeLocalPath(field("returnTo")))
         .getOrElse(routes.RoundController.rounds(job.flatMap(_.contestId)).url))
       job match {

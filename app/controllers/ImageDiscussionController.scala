@@ -33,7 +33,7 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     * staff ([[ImageDiscussionController.mayCommentInReview]]) on its files (`round_image`, any
     * status), from its review page's large view ([[RoundReviewController.file]]), which they go
     * back to (its tab and place from the request: [[ImageDiscussionController.ReviewParam]],
-    * `country`); anyone else is refused. They are ordinary round comments: its jurors see them
+    * `country`, and `back=dq`, the large view's way back to the Disqualified tab, kept); anyone else is refused. They are ordinary round comments: its jurors see them
     * once it is distributed, as any of its comments.
     */
   def addComment(pageId: Long,
@@ -43,18 +43,20 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
                  asUserId: Option[Long] = None): EssentialAction = withAuth(rolePermission(Secured.ViewerRoles, derived = true)) {
     sessionUser => implicit request =>
       val requested = round.flatMap(Round.findById)
-      val commenterRoles = User.ADMIN_ROLES ++ User.JURY_ROLES ++ User.ORG_COM_ROLES
+      val commenterRoles = ImageDiscussionController.CommenterRoles
       requested
         .filter(targetRound => contestId.forall(_ == targetRound.contestId))
         .fold(onUnAuthorized(sessionUser, request, Secured.Denial(
           requested.map(_.contestId).orElse(contestId), round.map(id => s"round:$id"), commenterRoles))) { targetRound =>
           val user = Secured.inContest(sessionUser, targetRound.contestId)
+          // the one condition of taking the comment, the files' large view's form's too
+          val takes = ImageDiscussionController.takesComment(galleryService)(user, targetRound, pageId)
           if (targetRound.distributing) {
-            if (ImageDiscussionController.mayCommentInReview(user, targetRound) &&
-                RoundImageJdbc.find(targetRound.getId, pageId).isDefined)
-              addReviewComment(user, targetRound, pageId, region)
+            if (takes) addReviewComment(user, targetRound, pageId, region)
             else onUnAuthorized(user, request, Secured.Denial.round(targetRound, RoundReviewController.ViewRoles))
-          } else if (!mayComment(user, targetRound, pageId, commenterRoles))
+          } else if (takes) addCommentTo(user, targetRound, pageId, region, asUserId)
+          // refused: why, as before (a round given out)
+          else if (!ImageDiscussionController.mayComment(galleryService)(user, targetRound, pageId))
             // its juror on a round not open to them now: the round's state page, or the 409 to a
             // script (DG7), logged on round.access; anyone else is denied
             galleryService.roundState(user, targetRound).fold(
@@ -62,24 +64,16 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
             )(state => roundStateResult(user, targetRound, state, galleryService.viewerRounds(user, targetRound),
               json = Secured.isScriptRequest(request),
               back = Some(listOf(user, targetRound, region, asUserId).largeUrl(pageId)), commentLost = true))
-          else if (!targetRound.active) {
+          else {
+            // it may comment on the file, and the round is stopped (takesComment's other half)
             val denial = Secured.Denial.round(targetRound, commenterRoles)
               .copy(reason = Some(ImageDiscussionController.RoundStopped))
             if (Secured.isScriptRequest(request)) onUnAuthorizedJson(user, request, denial)
             else onUnAuthorized(user, request, denial,
               back = Some(listOf(user, targetRound, region, asUserId).largeUrl(pageId)))
-          } else addCommentTo(user, targetRound, pageId, region, asUserId)
+          }
         }
   }
-
-  /** Whether the user may see the file's comments in the round's large view: one of the
-    * roles in the round's contest, may view the round, and the file is in their view of
-    * it (all the round's files for those who see its organiser info, else their own).
-    */
-  private def mayComment(user: User, round: Round, pageId: Long, roles: Set[String]): Boolean =
-    contestPermission(roles, Some(round.contestId))(user) &&
-      galleryService.mayViewRound(user, round) &&
-      VoteJdbc.inRound(round.getId, pageId, Option.unless(user.canViewOrgInfo(round))(user.getId))
 
   /** The list the comment was made in ([[RoundList.commentUrl]]): its votes' user (`asUserId`,
     * another juror's or 0 for all of them) if the user may view the round so
@@ -102,8 +96,10 @@ class ImageDiscussionController @Inject()(cc: ControllerComponents, galleryServi
     val status = request.getQueryString(ImageDiscussionController.ReviewParam)
       .filter(RoundReviewController.Tabs.contains).getOrElse(db.scalikejdbc.RoundImageJdbc.Status.In)
     val country = request.getQueryString(RoundList.CountryParam).filter(_.nonEmpty)
-    // with the Rounds page's filter the review's large view carried in the form's address (ContestFilesView.commentUrl)
-    val back = RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country).url)
+    // with the Rounds page's filter the review's large view carried in the form's address (ContestFilesView.commentUrl),
+    // and its way back to the Disqualified tab (`back=dq`, the one word read; anything else dropped)
+    val way  = RoundReviewController.backOf(request.getQueryString(RoundReviewController.BackParam))
+    val back = RoundsFilter.fromRequest(request).addTo(routes.RoundReviewController.file(targetRound.getId, pageId, status, region, country, way).url)
     editCommentForm.bindFromRequest().fold(
       _ => Redirect(back),
       commentBody => {
@@ -157,4 +153,26 @@ object ImageDiscussionController {
     * [[User.canViewOrgInfo]], `user` in the round's contest).
     */
   def mayCommentInReview(user: User, round: Round): Boolean = user.canViewOrgInfo(round)
+
+  /** Who may write a comment on a round's file. */
+  val CommenterRoles: Set[String] = User.ADMIN_ROLES ++ User.JURY_ROLES ++ User.ORG_COM_ROLES
+
+  /** Whether the user may comment on the file of a round given out, whatever the round's state: one of the commenters'
+    * roles in the round's contest ([[CommenterRoles]]), may view the round ([[GalleryService.mayViewRound]]), and the
+    * file is in their view of it (`VoteJdbc.inRound`: a file `in` the round for those who see its organiser info, else
+    * one of their own tasks).
+    */
+  def mayComment(galleryService: GalleryService)(user: User, round: Round, pageId: Long): Boolean =
+    Secured.ContestPermission(CommenterRoles, Some(round.contestId))(user) &&
+      galleryService.mayViewRound(user, round) &&
+      VoteJdbc.inRound(round.getId, pageId, Option.unless(user.canViewOrgInfo(round))(user.getId))
+
+  /** Whether [[ImageDiscussionController.addComment]] takes a comment by `user` (in the round's contest) on the file now:
+    * a round in review from its staff ([[mayCommentInReview]]) on a file of the round (a `round_image` row, any status);
+    * a round given out from those who may comment on the file ([[mayComment]]) while the round is open. The one
+    * condition of the POST's accepting branches and of the files' large view's form (`RoundReviewController.file`).
+    */
+  def takesComment(galleryService: GalleryService)(user: User, round: Round, pageId: Long): Boolean =
+    if (round.distributing) mayCommentInReview(user, round) && RoundImageJdbc.find(round.getId, pageId).isDefined
+    else round.active && mayComment(galleryService)(user, round, pageId)
 }

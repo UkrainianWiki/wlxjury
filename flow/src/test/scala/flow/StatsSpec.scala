@@ -37,13 +37,18 @@ class StatsSpec extends Specification {
       // statistics, Round info) and Jurors and voting's four (its step bar's two links, Round files, Rounds), the menu
       // on both (its links and buttons counted once). Task 8 (part 2, the menu on the pages of a tab): Round info's nine
       // rows out (Statistics twice, Matching files twice, Edit round N and its setup line's four links), Disqualified
-      // files' five (its setup line's four links and its Back), the list's Matching files
-      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((11, 11, 98, 53, 28, 17))
+      // files' five (its setup line's four links and its Back), the list's Matching files. Step 4, part 2 (Disqualified
+      // files a tab of Matching files): the page and its template out, with its three buttons (its own Stop, Disqualify,
+      // Requalify); on Matching files the two buttons in, its count of conflicts a reload of its own (a Stay, no longer a
+      // link) and its "Why they were disqualified" out
+      (today.pages, today.views, today.controls, today.links, today.buttons, today.actions) must_== ((10, 10, 96, 51, 27, 17))
       // task 4 of step 3: Statistics' Edit round and its setup line's Edit round N, which named the page, out; task 6:
       // the review page's step 1 link and its box's Edit round N; task 8: Round info's Edit round N and its setup line's
       // out (Disqualified files still takes an origin, with no Back: its fix round 1; not counted as a page with a Back
-      // to the page that opened it since the final fix wave)
-      (today.originPages, today.originLinks) must_== ((4, 24))
+      // to the page that opened it since the final fix wave). Step 4, part 2: the links to Disqualified files, which named
+      // the page they were on, lead to Matching files' Disqualified tab with the filter only, and the page's own links
+      // (its menu's File rules) are gone with it
+      (today.originPages, today.originLinks) must_== ((4, 13))
       // task 6: Jurors and voting's four rows out, the menu's three links and three buttons in
       (today.busiest, today.busiestPage) must_== ((20, "Jurors and voting"))
       // flow/src/test/resources/flow/round-pages.findings.tsv: among them 9 of the rule O1, buttons the pages show
@@ -76,8 +81,16 @@ class StatsSpec extends Specification {
       // viewer and phase a link in is shown in, and names those left without one): three B2 come, an admin's from Round
       // info to Matching files, Statistics and Disqualified files, where only an organizer's File rules leads back. Step
       // 4, task 3 (every address of Matching files carries the Rounds page's filter): three F1 gone, the Rounds page's
-      // "Check the files" and "Matching files" and the page's own lineage links to the statistics ("Round N")
-      (today.findings, today.accepted) must_== ((58, 0))
+      // "Check the files" and "Matching files" and the page's own lineage links to the statistics ("Round N"). Step 4,
+      // task 4 (Disqualified files a tab of Matching files, its buttons as flow.RoundActions offers them): nineteen gone
+      // (the eight O1 of Disqualify and Requalify shown where refused; the page's two B1, its B2 from a preview and from
+      // Round info (Round info's to Matching files says it now) and Jurors and voting's B2 from it; the N1 of its File
+      // rules, of the review page's "Why they were disqualified", and the three N1 of the links that named the page,
+      // reworded), six come: five N1 of the links to the tab that still name the old page or its section ("Conflicts of
+      // interest of this round", "The round's conflicts of interest", "Disqualified files and conflicts of interest" on
+      // the round form, Round info, a preview, Rounds and Statistics) and N3 of File rules, reworded without the page.
+      // Its fix round: those five N1 gone, the links named for the page they open ("Matching files: …")
+      (today.findings, today.accepted) must_== ((40, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting

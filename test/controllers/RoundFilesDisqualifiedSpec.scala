@@ -1,0 +1,1172 @@
+package controllers
+
+import controllers.CsrfTestApp.{token, withCsrfApp}
+import db.scalikejdbc._
+import flow.{Availability, Phase, RoundActions, Viewer}
+import org.intracer.wmua.Image
+import org.jsoup.Jsoup
+import org.jsoup.nodes.Document
+import play.api.Application
+import play.api.i18n.{Lang, MessagesApi}
+import play.api.mvc.Result
+import play.api.test.CSRFTokenHelper._
+import play.api.test.{FakeRequest, PlaySpecification}
+import scalikejdbc._
+import services.series.{ContestSeries, SeriesAdmins}
+
+import scala.concurrent.Future
+import scala.jdk.CollectionConverters._
+
+/** Matching files' Disqualified tab, `…/files?tab=dq` (design D, step 4, part 2; docs/plans/2026-12-05-matching-files.md,
+  * task 4), and the forms it posts: the round's conflicts of interest, its disqualified files with why and "now", and
+  * its history, as the retired page "Disqualified files" (`…/conflicts`, now a redirect) showed them, inside the page
+  * (its header, its head, its tabs). Disqualify and Requalify as `flow.RoundActions` offers them (the reason in the
+  * button's place where refused, nothing to an organizer), each file's name a link to its large view in the list it is
+  * in now, which leads back to the tab (`back=dq`); the header's Stop lands back on the tab it was pressed on. The
+  * examples of the retired page's spec (`RoundConflictsAuthorizationSpec`) are here, at the tab, each named as it was.
+  */
+class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
+
+  sequential
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The retired page's fixture: contest 10, files 1 and 2 by its board member, 3 by nobody, in a stopped round with
+  // its juror's votes; its organizer and admin; contest 20 with its own admin and round; root.
+
+  private val contestId = 10L
+
+  private def member(email: String, role: String, contest: Long = contestId, account: Option[String] = None): User =
+    User.create(User(email, email, None, Set(role), Some(services.PasswordHasher.default.hash("secret")), Some(contest),
+      wikiAccount = account))
+
+  private def setUp(): (Round, Round) = {
+    createContests(contestId, 20)
+    imageDao.batchInsert(Seq(1L, 2L, 3L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
+      author = Option.when(i < 3)("Board member"))))
+    val juror = member("juror@example.com", "jury")
+    member("organizer@example.com", "organizer")
+    member("admin@example.com", "admin")
+    member("board@example.com", User.BOARD_ROLE, account = Some("Board member"))
+    member("other-admin@example.com", "admin", contest = 20)
+    User.create(User("root@example.com", "root@example.com", None, Set(User.ROOT_ROLE), Some("hash")))
+    val round = roundDao.create(Round(None, 1, Some("R"), contestId, active = false))
+    val other = roundDao.create(Round(None, 1, Some("O"), 20, active = false))
+    Seq(1L, 2L, 3L).foreach(p => VoteJdbc.create(p, p.toInt, juror.getId, round.getId))
+    (round, other)
+  }
+
+  private def disqualified(round: Round): Seq[Long] = RoundImageJdbc.disqualified(round.getId).map(_.pageId)
+
+  private def voted(round: Round): Set[Long] = VoteJdbc.byRound(round.getId).map(_.pageId).toSet
+
+  private def request(method: String, email: Option[String], path: String, body: Seq[(String, String)]) = {
+    val r = FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
+    // another contest's admin signs in to theirs
+    val contest = if (email.exists(_.startsWith("other-"))) 20L else contestId
+    email.fold(r)(e => r.withSession(Secured.UserName -> e, Secured.CurrentContestId -> contest.toString)).withCSRFToken
+  }
+
+  private def post(app: Application, email: Option[String], path: String, body: (String, String)*): Future[Result] =
+    route(app, request(POST, email, path, body)).get
+
+  private def get(app: Application, email: String, path: String): Future[Result] =
+    route(app, request(GET, Some(email), path, Nil)).get
+
+  private def doc(app: Application, email: String, path: String): Document = Jsoup.parse(contentAsString(get(app, email, path)))
+
+  private def tab(r: Long) = s"/admin/rounds/$r/files?tab=dq"
+  private def files(r: Long) = s"/admin/rounds/$r/files"
+  private def old(r: Long) = s"/admin/rounds/$r/conflicts"
+  private def disqualify(r: Long) = s"/admin/rounds/$r/conflicts/disqualify"
+  private def requalify(r: Long) = s"/admin/rounds/$r/conflicts/requalify"
+
+  private val both = Seq("pageId[]" -> "1", "pageId[]" -> "2")
+  private val mistaken = "reason" -> RoundConflicts.RequalifyReason.MistakenMatch
+
+  private def messages(app: Application) = app.injector.instanceOf[MessagesApi].preferred(Seq(Lang("en")))
+
+  /** The levels of the page's headings in order, and the first one that skips a level (h2 after h4 is fine). */
+  private def skipped(d: Document): Option[String] = {
+    val levels = d.select("h1, h2, h3, h4, h5, h6").asScala.toSeq.map(_.tagName.drop(1).toInt)
+    levels.zip(levels.drop(1)).collectFirst { case (a, b) if b > a + 1 => s"h$a then h$b" }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The accounts of a phase contest, as RoundFilesPageSpec makes them.
+
+  private final case class Who(name: String, user: Option[User], current: Option[Long])
+
+  private final case class Accounts(admin: Who, root: Who, organizer: Who, juror: Who, adminJuror: Who, seriesAdmin: Who,
+      seriesOrganizer: Who, otherAdmin: Who, inactive: Who, signedOut: Who) {
+    def all: Seq[Who]   = Seq(admin, root, organizer, juror, adminJuror, seriesAdmin, seriesOrganizer, otherAdmin, inactive, signedOut)
+    def staff: Set[Who] = Set(admin, root, organizer, adminJuror, seriesAdmin, seriesOrganizer)
+  }
+
+  private def accounts(c: PhaseContest): Accounts = {
+    val other  = phaseContest("WLE", "Nepal")
+    val series = ContestSeries.createSeriesTx("Ukraine", Some("wlm"), Some("Ukraine"), None, c.root.getId).toOption.get
+    require(ContestSeries.setSeries(c.id, Some(series), c.root.getId, None).isRight, "the contest in the series")
+    def grantee(account: String) =
+      User.create(User(s"$account@example.com", s"$account@example.com", None, Set(User.ORG_COM_ROLES.head), Some("hash"), c.contest.id))
+    def granted(account: String, fromYear: Int) = {
+      val u = grantee(account)
+      require(SeriesAdmins.grant(c.root, series, u.getId, Some(fromYear), None).isRight, s"the grant from $fromYear")
+      UserContestJdbc.delete(u.getId, c.id)
+      u
+    }
+    val seriesAdmin     = granted("series-admin", c.contest.year)
+    val seriesOrganizer = granted("series-organizer", c.contest.year + 1)
+    val former          = User.create(User("former-admin@example.com", "former-admin@example.com", None, Set(User.ADMIN_ROLE), Some("hash"), c.contest.id))
+    UserContestJdbc.updateRole(former.getId, c.id, User.NO_ROLE)
+    def in(name: String, u: User) = Who(name, Some(u), Some(c.id))
+    Accounts(in("admin", c.admin), in("root", c.root), in("organizer", c.organizer), in("juror", c.jurors.head),
+      in("admin-juror", c.adminJuror), in("series-admin", seriesAdmin), in("series-organizer", seriesOrganizer),
+      Who("other-admin", Some(other.admin), Some(other.id)), in("inactive", former), Who("signed-out", None, None))
+  }
+
+  private def signed(who: Who, base: FakeRequest[play.api.mvc.AnyContentAsEmpty.type]) =
+    who.user.fold(base)(u => base.withSession((Seq(Secured.UserName -> u.email) ++
+      who.current.map(Secured.CurrentContestId -> _.toString)): _*)).withCSRFToken
+
+  private def getAs(app: Application, who: Who, path: String): Future[Result] = route(app, signed(who, FakeRequest(GET, path))).get
+
+  /** What a page answers: "200", "403", "404", "sign-in" (a redirect to the sign-in page), or "303 to …". */
+  private def answer(result: Future[Result]): String = status(result) match {
+    case SEE_OTHER | FOUND if redirectLocation(result).exists(_.startsWith("/auth")) => "sign-in"
+    case SEE_OTHER | FOUND => s"${status(result)} to ${redirectLocation(result).getOrElse("")}"
+    case code => code.toString
+  }
+
+  /** A conflict of interest in each of `c`'s rounds that have its file 2 (a file of its board member's), and its file 3
+    * disqualified (left out by a change of the round's files) in `r`.
+    */
+  private def conflictsIn(c: PhaseContest, rounds: Seq[Round]): Unit = {
+    if (User.findByEmail(s"board-${c.id}@example.com").isEmpty)
+      User.create(User(s"board-${c.id}@example.com", s"board-${c.id}@example.com", None, Set(User.BOARD_ROLE), Some("hash"),
+        c.contest.id, wikiAccount = Some("Board member")))
+    DB.autoCommit { implicit s =>
+      sql"UPDATE images SET author = 'Board member' WHERE page_id = ${c.id * 1000 + 2}".update()
+      rounds.foreach(r => sql"""UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq}, dq_code = 'source',
+        dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = ${r.getId} AND page_id = ${c.id * 1000 + 3}""".update())
+    }
+  }
+
+  "the Disqualified tab of Matching files" should {
+
+    "open for exactly those who open the page: the old page's check and the page's answer the same for every kind of account, a series' derived roles too [the tab's viewers]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val r = roundIn(c, Phase.Stopped)
+        val checks = for (who <- a.all; user <- who.user) yield {
+          // the user as the action's builder passes them, with a series grant's derived role (`derived = true` on both)
+          val inRound = Secured.inContest(Secured.withDerivedRoles(sessionOf(user, who.current.getOrElse(c.id))), r.contestId)
+          (who.name, inRound.canViewRoundConflicts(r.contestId), RoundReviewController.mayOpen(inRound, r))
+        }
+        val pages = a.all.map { who =>
+          val expected = if (a.staff(who)) "200" else if (who == a.signedOut) "sign-in" else "403"
+          (who.name, answer(getAs(app, who, tab(r.getId))), expected)
+        }
+        // the two builders' roles are one set, and the two checks after them answer the same for every account
+        (RoundReviewController.ViewRoles === User.RoundConflictsRoles) and
+          (checks.filter { case (_, conflicts, page) => conflicts != page } must beEmpty) and
+          (checks.collect { case (name, true, true) => name }.toSet === a.staff.map(_.name)) and
+          (pages.filter { case (_, got, expected) => got != expected } must beEmpty)
+      }
+    }
+
+    "show Disqualify and Requalify exactly where flow.RoundActions offers them, the reason in their place where it refuses, nothing to an organizer; no note of its own about stopping; no Stop of its own; for a round of every phase [Review Focus: offered means allowed]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val rounds = Phase.all.map(phase => phase -> roundIn(c, phase))
+        conflictsIn(c, rounds.map(_._2))
+        val m = messages(app)
+        val viewers = Seq(a.admin, a.root, a.organizer, a.adminJuror, a.seriesAdmin, a.seriesOrganizer)
+        val seen = for ((phase, round) <- rounds; who <- viewers) yield {
+          val session  = Secured.withDerivedRoles(sessionOf(who.user.get, c.id))
+          val viewer   = RoundViewers.of(session, round)
+          val stored   = Round.findById(round.getId).get
+          val expected = viewer.fold(Map.empty[String, Availability])(v =>
+            RoundActions.of(RoundPhases.read(stored), v, RoundActionFacts.read(session, stored)))
+          val res = getAs(app, who, tab(round.getId))
+          val d   = Jsoup.parse(contentAsString(res))
+          def shown(action: String, table: String): Option[String] = {
+            val rows    = d.select(s"#$table tbody tr").size
+            val form    = Option(d.getElementById(action)).filter(_.tagName == "form")
+            val boxes   = d.select(s"input[form=$action]").size
+            val reason  = Option(d.getElementById(s"$action-refused")).map(_.text.trim)
+            val want    = expected.getOrElse(action, Availability.Hidden)
+            val ok = if (rows == 0) form.isEmpty && reason.isEmpty && boxes == 0
+              else want match {
+                case Availability.Offered     => form.isDefined && boxes == rows && reason.isEmpty
+                case Availability.Refused(key) => form.isEmpty && boxes == 0 && reason.contains(m(key, stored.number))
+                case Availability.Hidden      => form.isEmpty && boxes == 0 && reason.isEmpty
+              }
+            Option.when(!ok)(s"${phase.id}, ${who.name}: $action is $want, the tab has form ${form.isDefined}, " +
+              s"$boxes boxes of $rows rows, reason $reason")
+          }
+          (phase, who.name, status(res), viewer,
+            Seq(shown("coi-disqualify", "coi-matches"), shown("coi-requalify", "coi-disqualified")).flatten ++
+              // the reason in the buttons' place is the one message (no note of its own about stopping the round)
+              Option.when(d.select(".alert").asScala.exists(_.text.contains("Stop the round")))(s"${phase.id}, ${who.name}: a note to stop") ++
+              Option.when(d.getElementById("coi-round-stop") != null)(s"${phase.id}, ${who.name}: a Stop of its own") ++
+              Option.when(contentAsString(res).contains("confirm-submit.js"))(s"${phase.id}, ${who.name}: confirm-submit.js") ++
+              Option.when(d.select("h1").size != 1)(s"${phase.id}, ${who.name}: ${d.select("h1").size} h1") ++
+              skipped(d).map(s => s"${phase.id}, ${who.name}: $s") ++
+              Option.when(d.getElementById("coi") == null || d.getElementById("coi").tagName != "h2")(s"${phase.id}, ${who.name}: no h2#coi") ++
+              Option.when(d.getElementById("gallery") != null)(s"${phase.id}, ${who.name}: a gallery") ++
+              Option.when(d.getElementById("round-review-dq-why") != null)(s"${phase.id}, ${who.name}: why they were disqualified"))
+        }
+        val problems = seen.flatMap(_._5)
+        def offered(v: Viewer) = seen.collect { case (phase, _, _, Some(`v`), _) if phase == Phase.Stopped => phase }
+        // the phases whose fixture round had rows in both tables (a conflict and a disqualified file): every phase but those
+        // whose round has no file (no files matched; a creation that failed, was cancelled or did not finish), where
+        // neither table has a row to act on
+        val withRows = rounds.collect { case (phase, round) if {
+            val d = Jsoup.parse(contentAsString(getAs(app, a.admin, tab(round.getId))))
+            d.select("#coi-matches tbody tr").size > 0 && d.select("#coi-disqualified tbody tr").size > 0
+          } => phase }.toSet
+        (withRows === (Phase.all.toSet -- Set[Phase](Phase.NoFiles, Phase.CreationFailed, Phase.CreationCancelled,
+          Phase.CreationIncomplete))) and
+        (seen.filter(_._3 != OK).map(s => s"${s._1.id}, ${s._2}: ${s._3}") must beEmpty) and (problems must beEmpty) and
+          // not by seeing nothing: the forms in a stopped round, a reason in an open one, for its admin
+          (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.Stopped).getId))))
+            .select("form#coi-disqualify, form#coi-requalify").size === 2) and
+          (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.Open).getId))))
+            .select("#coi-disqualify-refused, #coi-requalify-refused").size === 2) and
+          (offered(Viewer.Admin) must not(beEmpty)) and
+          // a round held by a job of its own: the tab's own words, about its job (review C1)
+          (Jsoup.parse(contentAsString(getAs(app, a.admin, tab(rounds.toMap.apply(Phase.HeldOpen).getId))))
+            .select("#coi-disqualify-refused").text === s"Round ${rounds.toMap.apply(Phase.HeldOpen).number}: a job is " +
+            "changing its files or jurors. Disqualify or requalify once it has finished.") and
+          // the organizer's tab: the tables, no form, no reason
+          (Jsoup.parse(contentAsString(getAs(app, a.organizer, tab(rounds.toMap.apply(Phase.Stopped).getId))))
+            .select("#coi-matches, #coi-disqualified").size === 2)
+      }
+    }
+
+    "link each file's name to its large view in the list it is in now, which leads back to the tab, with the filter; a file in none of the lists is text [file links, back=dq]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        // file 4: a conflict deleted on Commons; file 3: disqualified (left out by a change of the files); file 1 in the
+        // history (disqualified, then requalified: in); file 5: in the history, no longer in the round
+        imageDao.batchInsert(Seq(4L, 5L).map(i => Image(i, s"File:Image$i.jpg", None, None, 640, 480, Some(s"12-345-$i"),
+          author = Some("Board member"))))
+        VoteJdbc.create(4L, 0, User.findByEmail("juror@example.com").head.getId, r)
+        status(post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1")) === SEE_OTHER
+        status(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)) === SEE_OTHER
+        val admin = User.findByEmail("admin@example.com").head
+        DB.autoCommit { implicit s =>
+          sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $r AND page_id = 4".update()
+          sql"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 1', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3".update()
+          sql"""INSERT INTO round_image_event (round_id, page_id, action, code, prior_status, new_status, created_by)
+                VALUES ($r, 5, 'disqualify', 'coi', 'in', 'dq', ${admin.getId})""".update()
+        }
+        val q = "status=active&type=rated"
+        val d = doc(app, "admin@example.com", s"${tab(r)}&$q")
+        def link(sel: String) = Option(d.selectFirst(sel)).map(_.attr("href"))
+        // the first tab, `in`, is the route's default: not written
+        def large(p: Long, t: String) = s"${files(r)}/file/$p?${if (t == "in") "" else s"tab=$t&"}back=dq&$q"
+        val expected = Seq(
+          "tr[data-coi-match=2] a" -> large(2, "in"),
+          "tr[data-coi-match=4] a" -> large(4, "deleted"),
+          "tr[data-dq=3] a"        -> large(3, "dq"))
+        val opened = expected.map { case (_, url) =>
+          val v = Jsoup.parse(contentAsString(get(app, "admin@example.com", url)))
+          (status(get(app, "admin@example.com", url)), v.select("h1").text, v.select("[data-nav=gallery]").attr("href"),
+            v.select("[data-nav=up], [data-nav=down]").asScala.map(_.attr("href")).filter(_ != "#").toSeq)
+        }
+        (expected.map { case (sel, _) => link(sel) } === expected.map { case (_, url) => Some(url) }) and
+          // the history: file 1 is in the round, file 5 in none of its lists (text)
+          (d.select("tr[data-event-page=1] a").asScala.map(_.attr("href")).toSet === Set(large(1, "in"))) and
+          (d.select("tr[data-event-page=5] a").size === 0) and (d.select("tr[data-event-page=5]").size === 1) and
+          (opened.map(_._1) === Seq(OK, OK, OK)) and
+          (opened.map(_._2) === Seq("Image2.jpg", "Image4.jpg", "Image3.jpg")) and
+          forall(opened)(o => o._3 === s"${tab(r)}&$q") and
+          // previous and next keep the way back
+          forall(opened.flatMap(_._4))(u => u must contain("back=dq"))
+      }
+    }
+
+    "ignore a crafted back (a URL, dq with more, an unknown word) as if absent, never echoing it [file links, back=dq]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val plain = Jsoup.parse(contentAsString(get(app, "admin@example.com", s"${files(r)}/file/1?tab=in")))
+          .select("[data-nav=gallery]").attr("href")
+        val crafted = Seq("https%3A%2F%2Fevil.example%2F", "%2F%2Fevil.example", "dq%26x%3D1", "dqx", "nope")
+        val seen = crafted.map { b =>
+          val res  = get(app, "admin@example.com", s"${files(r)}/file/1?tab=in&back=$b")
+          val html = contentAsString(res)
+          val v    = Jsoup.parse(html)
+          (b, status(res), v.select("[data-nav=gallery]").attr("href"), html.contains("evil.example"), html.contains("back="))
+        }
+        (plain === files(r)) and
+          (seen.filterNot { case (_, code, back, evil, any) => code == OK && back == plain && !evil && !any } must beEmpty)
+      }
+    }
+
+    "send a comment posted from a file's large view reached from the tab back to that large view, the way back to the tab kept, with the filter, for a round in review; a crafted back as today [file links, back=dq]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val round = roundIn(c, Phase.Ready)
+        conflictsIn(c, Seq(round))
+        val r = round.getId
+        val q = "status=inactive&order=newest"
+        val d = Jsoup.parse(contentAsString(getAs(app, a.admin, s"${tab(r)}&$q")))
+        val large = d.select(s"tr[data-dq=${c.id * 1000 + 3}] a").attr("href")
+        val form = Jsoup.parse(contentAsString(getAs(app, a.admin, large))).select("form#addComment").attr("action")
+        def send(action: String) = route(app, FakeRequest(POST, action).withSession(Secured.UserName -> c.admin.email,
+          Secured.CurrentContestId -> c.id.toString).withFormUrlEncodedBody("id" -> "0", "text" -> "a note").withCSRFToken).get
+        val sent = send(form)
+        val crafted = send(form.replace("back=dq", "back=https%3A%2F%2Fevil.example"))
+        (large must contain("back=dq")) and (form must contain("back=dq")) and
+          (status(sent) === SEE_OTHER) and
+          (redirectLocation(sent) must beSome(s"${files(r)}/file/${c.id * 1000 + 3}?tab=dq&back=dq&$q#comments")) and
+          (redirectLocation(crafted).getOrElse("") must startWith(s"${files(r)}/file/${c.id * 1000 + 3}?tab=dq")) and
+          (redirectLocation(crafted).getOrElse("") must not(contain("evil"))) and
+          (redirectLocation(crafted).getOrElse("") must not(contain("back=")))
+      }
+    }
+
+    "answer its place menu's JSON for tab=dq with the 404 of an unknown tab (it has no place menu); a disqualified file's large view still opens among its neighbours [concern 7]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        DB.autoCommit(implicit s => sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = 3".update())
+        val dqJson  = get(app, "admin@example.com", s"${files(r)}/regions?tab=dq")
+        val inJson  = get(app, "admin@example.com", s"${files(r)}/regions?tab=in")
+        val unknown = get(app, "admin@example.com", s"${files(r)}/regions?tab=nope")
+        val large   = get(app, "admin@example.com", s"${files(r)}/file/3?tab=dq&back=dq")
+        (status(dqJson) === NOT_FOUND) and (contentAsString(dqJson) === contentAsString(unknown)) and
+          (status(unknown) === NOT_FOUND) and (status(inJson) === OK) and
+          (status(large) === OK) and
+          (Jsoup.parse(contentAsString(large)).select("[data-nav=gallery]").attr("href") === tab(r))
+      }
+    }
+
+    "read the tables only for its own tab, and no gallery for it; the statements per GET printed for the report [each tab reads its own data]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val round = roundIn(c, Phase.Open)
+        conflictsIn(c, Seq(round))
+        val r = round.getId
+        def statements(who: Who, path: String): Seq[String] = {
+          status(getAs(app, who, path)) // the first request warms what is cached
+          val seen     = scala.collection.mutable.ListBuffer.empty[String]
+          val previous = GlobalSettings.queryCompletionListener
+          GlobalSettings.queryCompletionListener = (sql, params, ms) => {
+            seen.synchronized(seen += (sql + " " + params.mkString("[", ", ", "]"))); previous(sql, params, ms)
+          }
+          try status(getAs(app, who, path))
+          finally GlobalSettings.queryCompletionListener = previous
+          seen.synchronized(seen.toList)
+        }
+        val inAdmin  = statements(a.admin, files(r))
+        val inOrg    = statements(a.organizer, files(r))
+        val dqAdmin  = statements(a.admin, tab(r))
+        val dqOrg    = statements(a.organizer, tab(r))
+        val oldAdmin = statements(a.admin, old(r))
+        val oldOrg   = statements(a.organizer, old(r))
+        println(s"statements per GET: tab=in admin ${inAdmin.size}, organizer ${inOrg.size}; tab=dq admin ${dqAdmin.size}, " +
+          s"organizer ${dqOrg.size}; …/conflicts admin ${oldAdmin.size}, organizer ${oldOrg.size}")
+        def events(s: Seq[String]) = s.count(_.contains("FROM round_image_event"))
+        def gallery(s: Seq[String]) = s.count(q => q.contains("ri.status = ?") && q.contains("[" + r))
+        (events(inAdmin) === 0) and (events(inOrg) === 0) and (events(dqAdmin) === 1) and (events(dqOrg) === 1) and
+          (gallery(dqAdmin) === 0) and (gallery(dqOrg) === 0) and (gallery(inAdmin) must beGreaterThan(0))
+      }
+    }
+  }
+
+  "the comment form on the files' large view [final review F8]" should {
+
+    "be shown exactly where its POST takes the comment: a round given out, a file in it, while open; not for a disqualified or a deleted file, nor a stopped round; a round in review as before" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val open = roundIn(c, Phase.Open)
+        val o = open.getId
+        val (inFile, dqFile, deletedFile) = (c.id * 1000 + 1, c.id * 1000 + 3, c.id * 1000 + 4)
+        DB.autoCommit { implicit s =>
+          sql"UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3) WHERE round_id = $o AND page_id = $dqFile".update()
+          sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $o AND page_id = $deletedFile".update()
+        }
+        def view(who: Who, path: String) = Jsoup.parse(contentAsString(getAs(app, who, path)))
+        def form(d: Document) = Option(d.selectFirst("form#addComment")).map(_.attr("action"))
+        def send(action: String) = route(app, FakeRequest(POST, action).withSession(Secured.UserName -> c.admin.email,
+          Secured.CurrentContestId -> c.id.toString).withFormUrlEncodedBody("id" -> "0", "text" -> "a note").withCSRFToken).get
+        val inAction = form(view(a.admin, s"${files(o)}/file/$inFile?tab=in"))
+        val organizerForm = form(view(a.organizer, s"${files(o)}/file/$inFile?tab=in"))
+        val viewCodes = Seq(s"${files(o)}/file/$dqFile?tab=dq&back=dq", s"${files(o)}/file/$deletedFile?tab=deleted")
+          .map(p => status(getAs(app, a.admin, p)))
+        val dqView = view(a.admin, s"${files(o)}/file/$dqFile?tab=dq&back=dq")
+        val deletedView = view(a.admin, s"${files(o)}/file/$deletedFile?tab=deleted")
+        // a crafted POST for those files, from the in-file's form: refused as today
+        val crafted = inAction.toSeq.flatMap(act => Seq(dqFile, deletedFile).map(p => status(send(act.replace(s"/pageid/$inFile", s"/pageid/$p")))))
+        val accepted = inAction.map(act => status(send(act)))
+        // stopped: no form, nor a POST taken
+        Round.setActive(o, active = false)
+        val stoppedView = view(a.admin, s"${files(o)}/file/$inFile?tab=in")
+        val stoppedPost = inAction.map(act => status(send(act)))
+        // a round in review: as before, its staff's form
+        val ready = roundIn(c, Phase.Ready)
+        val readyForm = form(view(a.admin, s"${files(ready.getId)}/file/${c.id * 1000 + 1}?tab=in"))
+        (viewCodes === Seq(OK, OK)) and
+          (inAction must beSome) and (organizerForm must beSome) and (accepted must beSome(SEE_OTHER)) and
+          (form(dqView) must beNone) and (form(deletedView) must beNone) and (crafted === Seq(FORBIDDEN, FORBIDDEN)) and
+          (form(stoppedView) must beNone) and (stoppedPost must beSome(FORBIDDEN)) and
+          (readyForm must beSome) and
+          // the comments stay shown where there is no form (the accepted one above, on the stopped round's view)
+          (stoppedView.select("section.large-comments").text must contain("a note"))
+      }
+    }
+  }
+
+  "the comment form on the files' large view, against its POST [re-review R2]" should {
+
+    "be rendered, and the comment taken, exactly where expected: a file in an open round, any file of a round in review; for every staff account, a round of every given-out phase and one in review, a file in the round, a deleted one and a disqualified one; each large view answering 200 [re-review R2; CodeRabbit K2–K4]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val phases = Seq(Phase.Open, Phase.Stopped, Phase.HeldOpen, Phase.HeldStopped, Phase.FrozenForOther, Phase.LeftFrozen,
+          Phase.Ready)
+        val rounds = phases.map(phase => phase -> roundIn(c, phase))
+        val (inFile, deletedFile, dqFile) = (c.id * 1000 + 1, c.id * 1000 + 4, c.id * 1000 + 3)
+        DB.autoCommit { implicit s =>
+          rounds.foreach { case (_, r) =>
+            sql"UPDATE round_image SET status = 'deleted' WHERE round_id = ${r.getId} AND page_id = $deletedFile".update()
+            sql"""UPDATE round_image SET status = 'dq', dq_code = 'manual', dq_at = NOW(3)
+                  WHERE round_id = ${r.getId} AND page_id = $dqFile""".update()
+          }
+        }
+        val staff = Seq(a.admin, a.root, a.organizer, a.adminJuror, a.seriesAdmin, a.seriesOrganizer)
+        val files3 = Seq("in" -> inFile, "deleted" -> deletedFile, "dq" -> dqFile)
+        // what each case should get, from the rule as the guide states it (not from the predicate under test)
+        def expected(phase: Phase, t: String): Boolean = phase == Phase.Ready || (phase == Phase.Open && t == "in")
+        def written(r: Long, p: Long, who: Who, text: String): Boolean =
+          org.intracer.wmua.CommentJdbc.findBySubjectAndContest(p, c.id)
+            .exists(cm => cm.roundId == r && who.user.exists(_.id.contains(cm.userId)) && cm.body == text)
+        val seen = for ((phase, round) <- rounds; who <- staff; (t, p) <- files3) yield {
+          val r     = round.getId
+          val res   = getAs(app, who, s"${files(r)}/file/$p?tab=$t")
+          val code  = status(res)
+          val form  = Option(Jsoup.parse(contentAsString(res)).selectFirst("form#addComment"))
+          val text  = s"a note: ${phase.id}, ${who.name}, $t"
+          // where the form is rendered, its own action and hidden fields; else the address it would have, built here
+          val (action, fields) = form.fold((s"/comment/region/all/pageid/$p?round=$r&review=$t", Seq("id" -> "0"))) { f =>
+            (f.attr("action"), f.select("input[type=hidden]").asScala.toSeq.filter(_.attr("name") != "csrfToken")
+              .map(i => i.attr("name") -> i.attr("value")))
+          }
+          val posted = status(route(app, who.user.fold(FakeRequest(POST, action))(u => FakeRequest(POST, action).withSession(
+            (Seq(Secured.UserName -> u.email) ++ who.current.map(Secured.CurrentContestId -> _.toString)): _*))
+            .withFormUrlEncodedBody((fields :+ ("text" -> text)): _*).withCSRFToken).get)
+          val taken = written(r, p, who, text)
+          val want  = expected(phase, t)
+          Option.when(code != OK || form.isDefined != want || taken != want || (posted == SEE_OTHER) != want)(
+            s"${phase.id}, ${who.name}, $t: expected ${if (want) "taken" else "refused"}; the view $code, " +
+              s"form ${form.isDefined}, the POST $posted, a comment written $taken")
+        }
+        (seen.flatten must beEmpty) and (seen.size === phases.size * staff.size * files3.size)
+      }
+    }
+  }
+
+  "the retired page's address, …/conflicts" should {
+
+    "answer a redirect to the tab with the Rounds page's filter, dropping from and anything else, after the old page's own check [Review Focus 1]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val r = roundIn(c, Phase.Stopped).getId
+        def to(who: Who, path: String) = answer(getAs(app, who, path))
+        val seen = a.all.map { who =>
+          val expected = if (a.staff(who)) s"303 to ${tab(r)}&status=active" else if (who == a.signedOut) "sign-in" else "403"
+          (who.name, to(who, s"${old(r)}?from=info&status=active"), expected)
+        }
+        (seen.filter { case (_, got, expected) => got != expected } must beEmpty) and
+          (to(a.admin, old(r)) === s"303 to ${tab(r)}") and
+          (to(a.admin, s"${old(r)}?from=stat&status=active&type=binary&track=main&order=newest&group=track&foo=bar") ===
+            s"303 to ${tab(r)}&status=active&type=binary&track=main&order=newest&group=track") and
+          (to(a.admin, s"${old(r)}?status=//evil.example&from=//evil.example") === s"303 to ${tab(r)}") and
+          (to(a.admin, old(99999)) === "404") and
+          (status(getAs(app, a.organizer, s"${tab(r)}&status=active")) === OK)
+      }
+    }
+  }
+
+  "a POST from the tab refused or out of date [Review Focus 3]" should {
+
+    "land on the tab again with the reason and the filter, nothing changed: the round started meanwhile, a file no longer a conflict, a file no longer disqualified, more than the limit ticked" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val filter = Seq("status" -> "active", "type" -> "rated")
+        val landing = s"${tab(r)}&status=active&type=rated"
+        // the page shown with the forms, then the round started
+        val shown = doc(app, "admin@example.com", s"${tab(r)}&status=active&type=rated")
+        Round.setActive(r, active = true)
+        val started = post(app, Some("admin@example.com"), disqualify(r), (both ++ filter): _*)
+        val startedFlash = flash(started).get("error")
+        val again = Jsoup.parse(contentAsString(route(app, FakeRequest(GET, landing)
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withFlash("error" -> startedFlash.getOrElse("")).withCSRFToken).get))
+        Round.setActive(r, active = false)
+        // file 1 no longer a conflict (its author changed since the page was shown): ticked, not disqualified
+        DB.autoCommit(implicit s => sql"UPDATE images SET author = 'Someone else' WHERE page_id = 1".update())
+        val stale = post(app, Some("admin@example.com"), disqualify(r), ("pageId[]" -> "1") +: filter: _*)
+        // a double submit (or a second admin): file 2 disqualified, then the same form sent again
+        val first  = post(app, Some("admin@example.com"), disqualify(r), ("pageId[]" -> "2") +: filter: _*)
+        val firstCode = status(first)
+        val again2 = post(app, Some("admin@example.com"), disqualify(r), ("pageId[]" -> "2") +: filter: _*)
+        // file 3 ticked to requalify, but not disqualified (another admin requalified it meanwhile)
+        val staleRequalify = post(app, Some("admin@example.com"), requalify(r), (("pageId[]" -> "3") +: filter) :+ mistaken: _*)
+        val tooMany = post(app, Some("admin@example.com"), requalify(r),
+          ((1 to RoundConflictsController.MaxFiles + 1).map(p => "pageId[]" -> p.toString) ++ filter :+ mistaken): _*)
+        val staleText = "Round 1: none of the ticked files is left to disqualify: each is already disqualified or no longer a " +
+          "conflict of interest. Nothing changed."
+        (shown.select("form#coi-disqualify").size === 1) and
+          (redirectLocation(started) must beSome(landing)) and (startedFlash must beSome(contain("stop it first"))) and
+          (again.select("#flash-error").text must contain("stop it first")) and
+          // announced (review C3): an error as an alert
+          (again.select("#flash-error").attr("role") === "alert") and
+          (again.select("#round-review-tabs [aria-current]").asScala.map(_.id).toSeq === Seq("round-review-tab-dq")) and
+          (redirectLocation(stale) must beSome(landing)) and
+          // not "0 files disqualified": nothing changed, and why, whichever of the two it is
+          (flash(stale).get("error") must beSome(staleText)) and
+          (firstCode === SEE_OTHER) and (redirectLocation(again2) must beSome(landing)) and
+          (flash(again2).get("error") must beSome(staleText)) and (flash(again2).get("success") must beNone) and
+          (disqualified(round) === Seq(2L)) and
+          (flash(stale).get("success") must beNone) and
+          (redirectLocation(staleRequalify) must beSome(landing)) and
+          (flash(staleRequalify).get("error") must beSome("Round 1: none of the ticked files is disqualified now. Nothing changed.")) and
+          (flash(staleRequalify).get("success") must beNone) and
+          (redirectLocation(tooMany) must beSome(landing)) and (flash(tooMany).get("error") must beSome(contain("More than 2000"))) and
+          (voted(round) === Set(1L, 3L))
+      }
+    }
+
+    "name each table's region by its heading's own words: the conflicts, the disqualified files, the history [final review F9]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val disqualified = status(post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1"))
+        val d = doc(app, "admin@example.com", tab(r))
+        (disqualified === SEE_OTHER) and
+          (d.select("#round-files-dq [role=region]").asScala.map(e =>
+            Option(d.getElementById(e.attr("aria-labelledby"))).map(_.text).getOrElse("")).toSeq ===
+            Seq("Conflicts of interest in the round", "Disqualified files", "History"))
+      }
+    }
+
+    "cut the history at 500, saying so [Review Focus 6]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val admin = User.findByEmail("admin@example.com").head
+        DB.autoCommit { implicit s =>
+          (1 to RoundConflicts.HistoryLimit + 1).foreach(_ => sql"""INSERT INTO round_image_event (round_id, page_id, action,
+            code, prior_status, new_status, created_by) VALUES ($r, 1, 'disqualify', 'coi', 'in', 'dq', ${admin.getId})""".update())
+        }
+        val d = doc(app, "organizer@example.com", tab(r))
+        (d.select("#coi-history tbody tr").size === RoundConflicts.HistoryLimit) and
+          (d.select("#coi-history-limited").text === s"Only the latest ${RoundConflicts.HistoryLimit} are shown.")
+      }
+    }
+  }
+
+  "the header's buttons on Matching files [Review Focus 4]" should {
+
+    "post the tab they were pressed on, and land back on it with the filter and the flash; a crafted tab on the first tab; from another page, the tab ignored" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val q = Seq("status" -> "active", "type" -> "rated")
+        val qs = "status=active&type=rated"
+        def press(round: Round, fields: (String, String)*) =
+          route(app, FakeRequest(POST, "/admin/setround").withFormUrlEncodedBody((Seq("currentId" -> round.getId.toString,
+            "setActive" -> "false") ++ fields ++ q): _*).withSession(Secured.UserName -> c.admin.email,
+            Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+        val open = roundIn(c, Phase.Open)
+        val onDq = Jsoup.parse(contentAsString(getAs(app, a.admin, s"${tab(open.getId)}&$qs")))
+        val onDeleted = Jsoup.parse(contentAsString(getAs(app, a.admin, s"${files(open.getId)}?tab=deleted&$qs")))
+        val onStat = Jsoup.parse(contentAsString(getAs(app, a.admin, s"/roundstat/${open.getId}?$qs")))
+        def tabField(d: Document) = d.select("#round-header form input[name=tab]").asScala.map(_.attr("value")).toSet
+        val stopped = press(open, "from" -> "review", "tab" -> "dq")
+        // a round held by a job of its own: the Stop saved for the job's end, said in a flash
+        val held = roundIn(c, Phase.HeldOpen)
+        val saved = press(held, "from" -> "review", "tab" -> "deleted")
+        val other = roundIn(c, Phase.Open)
+        val crafted = Seq("nope", "//evil.example", "https://evil.example/").map(t => press(other, "from" -> "review", "tab" -> t))
+        Round.setActive(other.getId, active = true)
+        val fromStat = press(other, "from" -> "stat", "tab" -> "dq")
+        Round.setActive(other.getId, active = true)
+        val fromJurors = press(other, "from" -> "jurors", "tab" -> "dq")
+        (tabField(onDq) === Set("dq")) and (tabField(onDeleted) === Set("deleted")) and (tabField(onStat) must beEmpty) and
+          (redirectLocation(stopped) must beSome(s"${tab(open.getId)}&$qs")) and
+          (Round.findById(open.getId).map(_.active) must beSome(false)) and
+          (redirectLocation(saved) must beSome(s"${files(held.getId)}?tab=deleted&$qs")) and
+          (flash(saved).get("success") must beSome) and
+          forall(crafted)(res => redirectLocation(res) must beSome(s"${files(other.getId)}?$qs")) and
+          (redirectLocation(fromStat) must beSome(s"/roundstat/${other.getId}?$qs")) and
+          (redirectLocation(fromJurors) must beSome(s"/admin/rounds/${other.getId}/jurors?$qs"))
+      }
+    }
+
+    "land root's release on the tab it was pressed on; one rule for the landing of every header button" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val frozen = roundIn(c, Phase.LeftFrozen)
+        val released = route(app, FakeRequest(POST, s"/admin/rounds/${frozen.getId}/release-freeze")
+          .withFormUrlEncodedBody("from" -> "review", "tab" -> "dq", "status" -> "active")
+          .withSession(Secured.UserName -> c.root.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+        val f = RoundsFilter.of(Map("status" -> "active").get)
+        (redirectLocation(released) must beSome(s"${tab(frozen.getId)}&status=active")) and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("deleted"), f) === s"${files(frozen.getId)}?tab=deleted&status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("in"), f) === s"${files(frozen.getId)}?status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, Some("lines"), f) === s"${files(frozen.getId)}?status=active") and
+          (RoundOrigin.landing(RoundOrigin.Review, frozen, None, f) === s"${files(frozen.getId)}?status=active") and
+          (RoundOrigin.landing(RoundOrigin.Stat, frozen, Some("dq"), f) === s"/roundstat/${frozen.getId}?status=active")
+      }
+    }
+
+    "land root's abandon (done and refused) and a refused release on the tab they were pressed on, with the filter and the flash [review C5]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        def asRoot(path: String, fields: (String, String)*) =
+          route(app, FakeRequest(POST, path).withFormUrlEncodedBody((Seq("from" -> "review", "tab" -> "dq", "status" -> "active") ++
+            fields): _*).withSession(Secured.UserName -> c.root.email, Secured.CurrentContestId -> c.id.toString).withCSRFToken).get
+        // a change of the round's files that failed after it was saved: root may abandon it (RoundHeaderSpec's)
+        def failedChange(r: Round): Long = DB.localTx { implicit s =>
+          val state  = """{"phase": "remove", "committed": true, "sourceVersion": 999999}"""
+          val params = s"""{"roundId": ${r.getId}, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""
+          sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+                VALUES (${services.distribution.RoundMembershipHandler.Kind}, ${c.id}, 'round', ${r.getId},
+                        ${services.jobs.JobStatus.Failed}, $params, $state)""".updateAndReturnGeneratedKey()
+        }
+        val open    = roundIn(c, Phase.Open)
+        val job     = failedChange(open)
+        // refused first (no reason), then done
+        val refused = asRoot(s"/admin/jobs/$job/abandon", "reason" -> "")
+        val done    = asRoot(s"/admin/jobs/$job/abandon", "reason" -> "Wrong filters")
+        // a round not frozen: nothing to release, said in a flash
+        val stopped   = roundIn(c, Phase.Stopped)
+        val notFrozen = asRoot(s"/admin/rounds/${stopped.getId}/release-freeze")
+        (redirectLocation(refused) must beSome(s"${tab(open.getId)}&status=active")) and
+          (flash(refused).get("error") must beSome) and
+          (redirectLocation(done) must beSome(s"${tab(open.getId)}&status=active")) and
+          (flash(done).get("success") must beSome) and
+          (redirectLocation(notFrozen) must beSome(s"${tab(stopped.getId)}&status=active")) and
+          (flash(notFrozen).get("error") must beSome(s"Round ${stopped.number} had nothing to release."))
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------------------------------------------
+  // The retired page's examples (RoundConflictsAuthorizationSpec), each at the tab
+
+  "a round's conflicts page [A-10], now Matching files' Disqualified tab" should {
+
+    "list its conflicts to its contest's admin with the forms, and to its organizer without them" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val admin = get(app, "admin@example.com", tab(r))
+        val organizer = get(app, "organizer@example.com", tab(r))
+        (status(admin) === OK) and (contentAsString(admin) must contain("data-coi-match=\"1\"")) and
+          (contentAsString(admin) must contain("Board member — Board")) and
+          (contentAsString(admin) must contain(disqualify(r))) and
+          (contentAsString(admin) must contain("name=\"pageId[]\"")) and
+          (status(organizer) === OK) and (contentAsString(organizer) must contain("data-coi-match=\"2\"")) and
+          (contentAsString(organizer) must not(contain(disqualify(r)))) and
+          (contentAsString(organizer) must not(contain("name=\"pageId[]\"")))
+      }
+    }
+
+    "name each person's role in the user's language, never by its code" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val juror = member("juror2@example.com", "jury", account = Some("Juror one"))
+        imageDao.batchInsert(Seq(Image(4L, "File:Image4.jpg", None, None, 640, 480, Some("12-345-4"), author = Some("Juror one"))))
+        VoteJdbc.create(4L, 0, juror.getId, round.getId)
+        def text(lang: String): String = contentAsString(route(app, FakeRequest(GET, tab(round.getId))
+          .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+          .withHeaders("Accept-Language" -> lang).withCSRFToken).get)
+        val (en, fr) = (text("en"), text("fr"))
+        val dqStatus = status(post(app, Some("admin@example.com"), disqualify(round.getId), "pageId[]" -> "1", "pageId[]" -> "4"))
+        val stored = RoundImageJdbc.disqualified(round.getId).flatMap(_.detail).sorted
+        def disqualifiedTable(html: String) = html.substring(html.indexOf("id=\"coi-disqualified\""))
+        val (enDq, frDq) = (disqualifiedTable(text("en")), disqualifiedTable(text("fr")))
+        (en must contain("Juror one — Juror")) and (en must contain("Board member — Board")) and
+          (en must not(contain("— jury"))) and (en must not(contain("— board"))) and
+          (fr must contain("Juror one — Juré")) and (fr must not(contain("— jury"))) and
+          (dqStatus === SEE_OTHER) and (stored === Seq("Board member — board", "Juror one — jury")) and
+          (enDq must contain(": Juror one — Juror")) and (enDq must contain(": Board member — Board")) and
+          (frDq must contain(": Juror one — Juré")) and (frDq must contain(": Board member — Conseil d&#x27;administration")) and
+          (frDq must not(contain("— jury"))) and (frDq must not(contain("— board")))
+      }
+    }
+
+    "be refused to a juror, the board and another contest's admin; 404 for a missing round" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        forall(Seq(tab(r), old(r))) { path =>
+          (status(get(app, "juror@example.com", path)) === FORBIDDEN) and
+            (status(get(app, "board@example.com", path)) === FORBIDDEN) and
+            (status(get(app, "other-admin@example.com", path)) === FORBIDDEN)
+        } and (status(get(app, "admin@example.com", tab(99999L))) === NOT_FOUND) and
+          (status(get(app, "admin@example.com", old(99999L))) === NOT_FOUND)
+      }
+    }
+
+    "show root the tab, and the round form its link" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        (status(get(app, "root@example.com", tab(round.getId))) === OK) and
+          (doc(app, "admin@example.com", s"/admin/rounds/edit?contestId=$contestId&id=${round.getId}")
+            .select(s"a[href^='${tab(round.getId)}']").asScala.map(_.attr("href")).toSeq === Seq(s"${tab(round.getId)}#coi"))
+      }
+    }
+
+    "keep the filter through its forms, no origin: the header's Matching files tab is the page's own (text), File rules leads back to it [D1; design D, step 4, part 2]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val form = s"/admin/rounds/edit?id=$r&contestId=$contestId"
+        val adminDoc = doc(app, "admin@example.com", s"${tab(r)}&from=info&status=active&type=rated")
+        val organizerDoc = doc(app, "organizer@example.com", s"${tab(r)}&from=stat&status=active")
+        def tabOf(d: Document, id: String) = Option(d.selectFirst(s"#round-header-tab-$id")).map(e => (e.tagName, e.attr("href"), e.attr("aria-current")))
+        val dq = post(app, Some("admin@example.com"), disqualify(r), (both ++ Seq("from" -> "info", "status" -> "active")): _*)
+        (tabOf(adminDoc, "files") must beSome(("span", "", "page"))) and
+          (tabOf(organizerDoc, "files") must beSome(("span", "", "page"))) and
+          (tabOf(adminDoc, "rules") must beSome(("a", s"$form&from=review&status=active&type=rated", ""))) and
+          (tabOf(organizerDoc, "rules") must beSome(("a", s"/admin/rounds/$r/info?status=active", ""))) and
+          (adminDoc.select("#coi-disqualify input[name=from]").size === 0) and
+          (adminDoc.select("#coi-disqualify input[name=status]").attr("value") === "active") and
+          (adminDoc.select("#coi-disqualify input[name=type]").attr("value") === "rated") and
+          (redirectLocation(dq) must beSome(s"${tab(r)}&status=active"))
+      }
+    }
+
+    "take no crafted origin: no from field in its forms and no link built from it" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val d = doc(app, "admin@example.com", s"${tab(r)}&from=%2F%2Fevil.example&status=active")
+        (d.select("#coi-disqualify, #coi-requalify").size must be_>(0)) and
+          // the tab's forms (the header's post Matching files as their origin, from=review)
+          (d.select("#round-files-dq form input[name=from]").size === 0) and
+          (d.select("form#coi-disqualify input[name=status]").asScala.map(_.attr("value")).toSet === Set("active")) and
+          // only in the page's own address, as the top bar's way back here (returnTo), never a destination
+          (d.select("a[href], form[action]").asScala.filter(e => (e.attr("href") + e.attr("action")).contains("evil") &&
+            !e.attr("href").contains("returnTo=")).map(_.outerHtml.take(120)) must beEmpty) and
+          (d.select("input[value*=evil]").asScala.map(_.attr("name")).toSet.subsetOf(Set("returnTo")) must beTrue)
+      }
+    }
+
+    "be linked from the round's statistics for its organizer and admin, never for a juror" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val stat = s"/roundstat/${round.getId}?status=active"
+        def link(email: String) = doc(app, email, stat).select("#round-conflicts-link a").attr("href")
+        (link("organizer@example.com") === s"${tab(round.getId)}&status=active") and
+          (link("admin@example.com") === s"${tab(round.getId)}&status=active") and
+          (contentAsString(get(app, "juror@example.com", stat)) must not(contain(tab(round.getId))))
+      }
+    }
+
+    "have its conflicts of interest as a section (#coi) that the links about them open, under the page's own title and h1; the links into it name the page they lead to, Matching files [2026-12-02; the model's N1]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        def page(path: String, flash: (String, String)*) = Jsoup.parse(contentAsString(route(app,
+          FakeRequest(GET, path).withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
+            .withFlash(flash: _*).withCSRFToken).get))
+        val dq = page(tab(r))
+        val stat = page(s"/roundstat/$r")
+        val in = page(files(r))
+        val rounds = page(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
+        val info = page(s"/admin/rounds/$r/info")
+        val form = page(s"/admin/rounds/edit?id=$r&contestId=$contestId")
+        val name = "Matching files: disqualified files and conflicts of interest"
+        (dq.title must startWith("Matching files: round")) and
+          (dq.select("h1").text === "Round “R”") and
+          (views.HelpLinksCheck.visibleText(dq.selectFirst("h2#coi")) === "Conflicts of interest in the round") and
+          // each table's region named by its heading's own words, not its help link's (review C4)
+          (dq.select("#round-files-dq [role=region]").asScala.map(e =>
+            Option(dq.getElementById(e.attr("aria-labelledby"))).map(_.text).getOrElse("")).toSeq ===
+            Seq("Conflicts of interest in the round")) and
+          (dq.select("h2").asScala.map(e => views.HelpLinksCheck.visibleText(e)).toSeq must not(contain("Disqualified files and conflicts of interest"))) and
+          (stat.select("#round-conflicts-link a").text === name) and
+          (stat.select("#round-conflicts-link a").attr("href") === tab(r)) and
+          // the In tab's count of conflicts of interest opens their section; the Disqualified tab has none (its section)
+          (in.select("#round-review-conflicts a").attr("href") === s"${tab(r)}#coi") and
+          (dq.select("#round-review-conflicts").size === 0) and
+          (rounds.select("#flash-coi-round").text === name) and
+          (rounds.select("#flash-coi-round").attr("href") === s"${tab(r)}#coi") and
+          // the round form's and Round info's links to the conflicts' section
+          (info.select("#round-info-conflicts-link").text === "Matching files: conflicts of interest of this round") and
+          (form.select(s"a[href='${tab(r)}#coi']").text === "Matching files: conflicts of interest of this round")
+      }
+    }
+  }
+
+  "disqualifying and requalifying [A-10], from the tab" should {
+
+    "say of a file disqualified for another reason that it is or isn't a conflict now, never \"no longer\" [2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        DB.autoCommit { implicit s =>
+          SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
+        }
+        val now = doc(app, "admin@example.com", tab(r)).select("tr[data-dq=3] td").last().text
+        (now must not(contain("No longer"))) and (now must beOneOf("—") or startWith("A conflict of interest: ")) and (now must not(contain("Not a conflict")))
+      }
+    }
+
+    "be the Disqualified tab itself, with no link to another page about why; no other tab shows the tables [2026-12-02]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        DB.autoCommit { implicit s =>
+          SQL(s"UPDATE round_image SET status = 'dq', dq_code = 'source', dq_detail = 'job 142', dq_at = NOW(3) WHERE round_id = $r AND page_id = 3").update.apply()
+        }
+        def at(t: String) = doc(app, "admin@example.com", s"${files(r)}?tab=$t")
+        forall(Seq("in", "deleted", "dq"))(t => at(t).select("#round-review-dq-why").size === 0) and
+          (at("dq").select("tr[data-dq=3]").size === 1) and
+          forall(Seq("in", "deleted"))(t => at(t).select("#coi-matches, #coi-disqualified, #coi-history, #coi-history-none").size === 0)
+      }
+    }
+
+    "work for its contest's admin and root, in the round's contest, with the reason shown" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val first = post(app, Some("admin@example.com"), disqualify(r), both: _*)
+        (status(first) === SEE_OTHER) and (redirectLocation(first) must beSome(tab(r))) and
+          (flash(first).get("success") must beSome(contain("2"))) and
+          (disqualified(round) === Seq(1L, 2L)) and (voted(round) === Set(3L)) and
+          (contentAsString(get(app, "admin@example.com", tab(r))) must contain("data-dq=\"1\"")) and
+          // the success flash on the tab, announced as a status (review C3)
+          (Jsoup.parse(contentAsString(route(app, FakeRequest(GET, tab(r)).withSession(Secured.UserName -> "admin@example.com",
+            Secured.CurrentContestId -> contestId.toString).withFlash(flash(first).data.toSeq: _*).withCSRFToken).get))
+            .select("#flash-success[role=status]").text must contain("2 files disqualified")) and {
+            val back = post(app, Some("root@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
+            (status(back) === SEE_OTHER) and (redirectLocation(back) must beSome(tab(r))) and
+              (disqualified(round) === Seq(2L)) and (voted(round) === Set(1L, 3L))
+          } and
+          (VoteJdbc.byRound(r).find(_.pageId == 1L).map(_.rate) === Some(1)) and
+          (RoundImageInvariants.violations(r) must beEmpty)
+      }
+    }
+
+    "be refused to a juror, an organizer, the board, another contest's admin (also for this contest's round), an inactive membership; nothing written" in {
+      testDbApp { app =>
+        val (round, other) = setUp()
+        val r = round.getId
+        val former = member("former@example.com", "admin")
+        UserContestJdbc.updateRole(former.getId, contestId, User.NO_ROLE)
+        val refused = for {
+          email <- Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com", "former@example.com")
+          path <- Seq(disqualify(r), requalify(r))
+        } yield (email, path, status(post(app, Some(email), path, both :+ mistaken: _*)))
+        (refused.filter(_._3 != FORBIDDEN) must beEmpty) and
+          (status(post(app, Some("admin@example.com"), disqualify(other.getId), both: _*)) === FORBIDDEN) and
+          (status(post(app, Some("admin@example.com"), disqualify(99999L), both: _*)) === NOT_FOUND) and
+          (status(post(app, Some("admin@example.com"), requalify(99999L), both :+ mistaken: _*)) === NOT_FOUND) and
+          (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L))
+      }
+    }
+
+    "check a user of two contests in the round's contest, never switching the session on a POST" in {
+      testDbApp { app =>
+        val (round, other) = setUp()
+        val r = round.getId
+        val both = User.findByEmail("admin@example.com").head
+        UserContestJdbc.createMembership(both.getId, 20L, "jury") must beTrue
+        val juror = User.findByEmail("juror@example.com").head
+        UserContestJdbc.createMembership(juror.getId, 20L, "admin") must beTrue
+        def as(email: String, current: Long, method: String, path: String, body: (String, String)*) =
+          route(app, FakeRequest(method, path).withFormUrlEncodedBody(body: _*)
+            .withSession(Secured.UserName -> email, Secured.CurrentContestId -> current.toString).withCSRFToken).get
+        val view = as("admin@example.com", 20L, GET, tab(r))
+        val posted = as("admin@example.com", 20L, POST, disqualify(r), "pageId[]" -> "1")
+        (status(view) === OK) and (status(posted) === SEE_OTHER) and
+          (session(posted).get(Secured.CurrentContestId) must not(beSome(contestId.toString))) and
+          (disqualified(round) === Seq(1L)) and
+          (status(as("juror@example.com", 20L, POST, disqualify(r), "pageId[]" -> "2")) === FORBIDDEN) and
+          (status(as("juror@example.com", contestId, POST, requalify(r), "pageId[]" -> "1", mistaken)) === FORBIDDEN) and
+          (status(as("juror@example.com", 20L, GET, tab(r))) === FORBIDDEN) and
+          (disqualified(round) === Seq(1L)) and (other.contestId === 20L)
+      }
+    }
+
+    "be refused when signed out" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val first = post(app, None, disqualify(round.getId), both: _*)
+        val second = post(app, None, requalify(round.getId), both :+ mistaken: _*)
+        (redirectLocation(first) must not(beSome(tab(round.getId)))) and (status(first) must not(beEqualTo(OK))) and
+          (redirectLocation(second) must not(beSome(tab(round.getId)))) and
+          (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L))
+      }
+    }
+
+    "be refused while the round is open to its jurors (W7), saying so, nothing written; the tab says it once per table, in the buttons' place, and nothing else about stopping" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        Round.setActive(r, active = true)
+        val result = post(app, Some("admin@example.com"), disqualify(r), both: _*)
+        val d = doc(app, "admin@example.com", tab(r))
+        val open = "Round 1 is open to its jurors: stop it first to disqualify or requalify files."
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(tab(r))) and
+          (flash(result).get("error") must beSome(contain("stop it"))) and
+          (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L)) and
+          (d.select("#coi-disqualify-refused").text === open) and (d.select("form#coi-disqualify").size === 0) and
+          (d.select("input[name='pageId[]']").size === 0) and
+          // the one message, once per table that has rows (no disqualified file here: no Requalify, no reason for it);
+          // no note of its own
+          (d.select("#coi-requalify-refused").size === 0) and
+          (d.select("#round-files-dq").text.split("stop it first", -1).length - 1 === 1) and
+          (d.select("#round-files-dq .alert").size === 0) and
+          (doc(app, "organizer@example.com", tab(r)).select("#coi-disqualify-refused, #coi-requalify-refused").size === 0)
+      }
+    }
+
+    "say a round being set up is being set up, in the buttons' place, with one state; a disqualify refused so" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        def setState(status: String) = DB.autoCommit { implicit s =>
+          sql"UPDATE round SET distributing = TRUE, status = $status WHERE id = $r".update()
+        }
+        def pageOf() = {
+          val html = contentAsString(get(app, "admin@example.com", tab(r)))
+          (html, Jsoup.parse(html))
+        }
+        val setup = "Round 1 is being set up: its jurors don't see it yet, and files can't be disqualified or requalified " +
+          "here until it has been distributed."
+        setState(Round.Status.Paused)
+        val (html, d) = pageOf()
+        val result = post(app, Some("admin@example.com"), disqualify(r), both: _*)
+        setState(Round.Status.Draft)
+        val (draftHtml, draft) = pageOf()
+        (d.select("#coi-disqualify-refused").text === setup) and
+          (Option(d.getElementById("round-header-state")).map(_.text) must beSome(startWith("Setting up – step 3 of 3: choose jurors"))) and
+          (html must not(contain("waiting for distribution"))) and (html must not(contain("is open to its jurors"))) and
+          (d.getElementById("coi-round-stop") must beNull) and (d.select("#round-files-dq .alert").size === 0) and
+          (flash(result).get("error") must beSome(setup)) and (redirectLocation(result) must beSome(tab(r))) and
+          (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L)) and
+          (draft.select("#coi-disqualify-refused").text === setup) and
+          (Option(draft.getElementById("round-header-state")).map(_.text) must beSome("Not started – its creation didn't finish")) and
+          (draftHtml must not(contain("is open to its jurors")))
+      }
+    }
+
+    "be refused while a change of its files or jurors per file is half applied (Q2), saying so in the buttons' place and on a POST, nothing written" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        status(post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1")) === SEE_OTHER
+        DB.localTx(implicit s => sql"""INSERT INTO job (kind, contest_id, subject_type, subject_id, status, params, state)
+          VALUES (${services.distribution.RoundMembershipHandler.Kind}, $contestId, 'round', $r, 'failed',
+            ${s"""{"roundId": $r, "previewJobId": 0, "action": "source_edit", "voted": "keep", "reason": "Why"}"""},
+            '{"phase": "remove", "committed": true}')""".update())
+        val more = post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "2")
+        val moreCode = status(more)
+        val back = post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", mistaken)
+        val backCode = status(back)
+        val d = doc(app, "admin@example.com", tab(r))
+        (moreCode === SEE_OTHER) and (backCode === SEE_OTHER) and
+          forall(Seq(more, back))(res => (redirectLocation(res) must beSome(tab(r))) and
+            (flash(res).get("error") must beSome(contain("is half applied")))) and
+          (d.select("#coi-disqualify-refused").text must contain("is half applied")) and
+          (d.select("#coi-requalify-refused").text must contain("is half applied")) and
+          (d.select("form#coi-disqualify, form#coi-requalify").size === 0) and
+          (disqualified(round) === Seq(1L)) and (voted(round) === Set(2L, 3L))
+      }
+    }
+
+    "refuse a requalify without a known reason, and an empty selection" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        status(post(app, Some("admin@example.com"), disqualify(r), both: _*)) === SEE_OTHER
+        (flash(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1")).get("error") must beSome) and
+          (flash(post(app, Some("admin@example.com"), requalify(r), "pageId[]" -> "1", "reason" -> "because")).get("error") must
+            beSome) and
+          (flash(post(app, Some("admin@example.com"), disqualify(r))).get("error") must beSome) and
+          (redirectLocation(post(app, Some("admin@example.com"), disqualify(r), "status" -> "active")) must beSome(s"${tab(r)}&status=active")) and
+          (disqualified(round) === Seq(1L, 2L))
+      }
+    }
+
+    "refuse more files than MaxFiles whole (never cut), and a malformed id, writing nothing" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val tooMany = (1 to RoundConflictsController.MaxFiles + 1).map(p => "pageId[]" -> p.toString)
+        val refused = post(app, Some("admin@example.com"), disqualify(r), tooMany: _*)
+        val requalifyRefused = post(app, Some("admin@example.com"), requalify(r), tooMany :+ mistaken: _*)
+        val malformed = post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1", "pageId[]" -> "x")
+        (status(refused) === SEE_OTHER) and (redirectLocation(refused) must beSome(tab(r))) and
+          (flash(refused).get("error") must beSome(contain("More than"))) and
+          (flash(requalifyRefused).get("error") must beSome(contain("More than"))) and
+          (flash(malformed).get("error") must beSome) and (disqualified(round) must beEmpty) and
+          (voted(round) === Set(1L, 2L, 3L))
+      }
+    }
+
+    "show the round's history (V88) to its admin and organizer, also on an open round, never to a juror or another contest's admin" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        status(post(app, Some("admin@example.com"), disqualify(r), both: _*)) === SEE_OTHER
+        status(post(app, Some("root@example.com"), requalify(r), "pageId[]" -> "1", mistaken)) === SEE_OTHER
+        val events = RoundImageEventJdbc.byRound(r)
+        def shows(body: String) =
+          (body must contain("id=\"coi-history\"")) and
+            (body must contain("data-event-action=\"requalify\"")) and
+            (body must contain("data-event-action=\"disqualify\"")) and
+            events.map(e => body must contain(s"data-event=\"${e.id}\"")).reduce(_ and _) and
+            (body must contain("A mistaken match")) and (body must contain("In the round → Disqualified"))
+        val admin = contentAsString(get(app, "admin@example.com", tab(r)))
+        val organizer = contentAsString(get(app, "organizer@example.com", tab(r)))
+        Round.setActive(r, active = true)
+        val open = get(app, "organizer@example.com", tab(r))
+        (events.map(e => (e.pageId, e.action)) === Seq(1L -> "requalify", 2L -> "disqualify", 1L -> "disqualify")) and
+          shows(admin) and shows(organizer) and (status(open) === OK) and shows(contentAsString(open)) and
+          Seq("juror@example.com", "board@example.com", "other-admin@example.com").map { email =>
+            val refused = get(app, email, tab(r))
+            (status(refused) === FORBIDDEN) and (contentAsString(refused) must not(contain("coi-history")))
+          }.reduce(_ and _)
+      }
+    }
+
+    "show a deleted account in the history as its id, not its name" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val admin = User.findByEmail("admin@example.com").head
+        status(post(app, Some("admin@example.com"), disqualify(r), "pageId[]" -> "1")) === SEE_OTHER
+        def rows(d: Document) = d.select("tr[data-event]").asScala.toSeq.map(_.select("td").last().text)
+        val named = rows(doc(app, "organizer@example.com", tab(r)))
+        DB.autoCommit(implicit s => sql"UPDATE users SET deleted_at = NOW() WHERE id = ${admin.getId}".update())
+        val deleted = doc(app, "organizer@example.com", tab(r))
+        (named === Seq("admin@example.com")) and (rows(deleted) === Seq(s"#${admin.getId}")) and
+          (deleted.select("#coi-history").outerHtml must not(contain("admin@example.com")))
+      }
+    }
+
+    "say when the round has no history yet" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        contentAsString(get(app, "organizer@example.com", tab(round.getId))) must contain("coi-history-none")
+      }
+    }
+  }
+
+  "stopping the round, now by the header's Stop on the tab" should {
+
+    def stop(r: Long, more: (String, String)*) = Seq("currentId" -> r.toString, "setActive" -> "false") ++ more
+
+    "be the header's only: no Stop of the tab's own, no question; the header's Stop for its admin while the round is open, never for an organizer" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val stopped = contentAsString(get(app, "admin@example.com", tab(r)))
+        Round.setActive(r, active = true)
+        val admin = Jsoup.parse(contentAsString(get(app, "admin@example.com", tab(r))))
+        val organizer = Jsoup.parse(contentAsString(get(app, "organizer@example.com", tab(r))))
+        (stopped must not(contain("coi-round-stop"))) and (stopped must not(contain("Stop the round to"))) and
+          (admin.getElementById("coi-round-stop") must beNull) and (admin.select("[data-confirm]").size === 0) and
+          (admin.select("#round-header-start-stop form input[name=tab]").attr("value") === "dq") and
+          (admin.html must not(contain("confirm-submit.js"))) and
+          (organizer.select("#round-header form").size === 0) and (organizer.html must not(contain("confirm-submit.js")))
+      }
+    }
+
+    "stop the round for its admin, back to the tab, and then allow disqualifying; without an origin, the Rounds page" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        Round.setActive(r, active = true)
+        val result = post(app, Some("admin@example.com"), "/admin/setround", stop(r, "from" -> "review", "tab" -> "dq"): _*)
+        (status(result) === SEE_OTHER) and (redirectLocation(result) must beSome(tab(r))) and
+          (Round.findById(r).map(_.active) must beSome(false)) and
+          (status(post(app, Some("admin@example.com"), disqualify(r), both: _*)) === SEE_OTHER) and
+          (disqualified(round) === Seq(1L, 2L)) and
+          // the old page's returnTo is read no more: the Rounds page, as without it
+          (redirectLocation(post(app, Some("admin@example.com"), "/admin/setround",
+            "currentId" -> r.toString, "setActive" -> "false", "returnTo" -> "conflicts")) must beSome(s"/admin/rounds?contestId=$contestId"))
+      }
+    }
+
+    "be refused to a juror, an organizer, the board and another contest's admin; the round stays open" in {
+      testDbApp { app =>
+        val (round, other) = setUp()
+        val r = round.getId
+        Round.setActive(r, active = true)
+        val body = stop(r, "from" -> "review", "tab" -> "dq")
+        val refused = Seq("juror@example.com", "organizer@example.com", "board@example.com", "other-admin@example.com")
+          .map(email => email -> status(post(app, Some(email), "/admin/setround", body: _*)))
+        (refused.filter(_._2 != FORBIDDEN) must beEmpty) and
+          (status(post(app, Some("admin@example.com"), "/admin/setround", stop(other.getId, "from" -> "review", "tab" -> "dq"): _*)) === FORBIDDEN) and
+          (Round.findById(r).map(_.active) must beSome(true)) and
+          (redirectLocation(post(app, None, "/admin/setround", body: _*)) must not(beSome(tab(r)))) and
+          (Round.findById(r).map(_.active) must beSome(true))
+      }
+    }
+
+    "need the CSRF token" in {
+      withCsrfApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        Round.setActive(r, active = true)
+        val sessionToken = token(app)
+        def send(body: (String, String)*) =
+          route(app, FakeRequest(POST, "/admin/setround")
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+              "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody(body: _*)).get
+        val body = stop(r, "from" -> "review", "tab" -> "dq")
+        (status(send(body: _*)) === FORBIDDEN) and (Round.findById(r).map(_.active) must beSome(true)) and
+          (status(send(body :+ ("csrfToken" -> sessionToken): _*)) === SEE_OTHER) and
+          (Round.findById(r).map(_.active) must beSome(false))
+      }
+    }
+  }
+
+  "the tab's forms" should {
+
+    "need the CSRF token" in {
+      withCsrfApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        val sessionToken = token(app)
+        def send(path: String, body: (String, String)*) =
+          route(app, FakeRequest(POST, path)
+            .withHeaders(COOKIE -> "PLAY_SESSION=signed-in", ACCEPT -> "text/html")
+            .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString,
+              "csrfToken" -> sessionToken)
+            .withFormUrlEncodedBody(body: _*)).get
+        (status(send(disqualify(r), both: _*)) === FORBIDDEN) and
+          (status(send(disqualify(r), both :+ ("csrfToken" -> "forged"): _*)) === FORBIDDEN) and
+          (disqualified(round) must beEmpty) and
+          (status(send(disqualify(r), both :+ ("csrfToken" -> sessionToken): _*)) === SEE_OTHER) and
+          (disqualified(round) === Seq(1L, 2L)) and
+          (status(send(requalify(r), Seq("pageId[]" -> "1", mistaken): _*)) === FORBIDDEN) and
+          (disqualified(round) === Seq(1L, 2L)) and
+          (status(send(requalify(r), Seq("pageId[]" -> "1", mistaken, "csrfToken" -> sessionToken): _*)) === SEE_OTHER) and
+          (disqualified(round) === Seq(2L))
+      }
+    }
+  }
+}

@@ -197,12 +197,12 @@ class CoiAuthorizationSpec extends PlaySpecification with PlayTestDb with Mockit
         val result = save(app, "admin@example.com", saveRound(round, excludeCoi = true))
         status(result) === SEE_OTHER
         flash(result).get("error") must beSome(contain("stop the round"))
-        // a later save does nothing: the rounds list links the round's conflicts page
+        // a later save does nothing: the rounds list links Matching files' Disqualified tab
         flash(result).get("coiRound") must beSome(round.getId.toString)
         contentAsString(route(app, FakeRequest(GET, s"/admin/rounds?contestId=$contestId")
           .withSession(Secured.UserName -> "admin@example.com", Secured.CurrentContestId -> contestId.toString)
           .withFlash("error" -> "x", "coiRound" -> round.getId.toString).withCSRFToken).get) must
-          contain(s"/admin/rounds/${round.getId}/conflicts")
+          contain(s"/admin/rounds/${round.getId}/files?tab=dq#coi")
         VoteJdbc.byRound(round.getId).map(_.pageId).toSet === Set(1L, 2L, 3L)
         RoundImageJdbc.disqualified(round.getId) must beEmpty
         roundDao.findById(round.getId).get.excludeCoi must beTrue

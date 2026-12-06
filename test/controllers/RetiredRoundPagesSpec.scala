@@ -22,7 +22,7 @@ import scala.jdk.CollectionConverters._
   * class, the block and this spec together.
   *
   * The rules of each redirect (what it carries, whom it refuses) are its page's specs': `RoundFilesPageSpec` for the
-  * review page's two, `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and
+  * review page's two, `RoundFilesDisqualifiedSpec` for the Disqualified files page's, `RoundJurorsAuthorizationSpec`, `RoundReassignAuthorizationSpec` and
   * `RoundQuorumAuthorizationSpec` for the jurors page's three.
   */
 class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with RoundPhaseFixtures {
@@ -106,8 +106,8 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
         (inside.filterNot(l => l.startsWith("GET ") && Target.findFirstIn(l).isDefined) must beEmpty) and
         (outside.filter(_.contains("RetiredRoundPages")) must beEmpty) and
         (routed.toSet === actions) and (routed.distinct.size === routed.size) and
-        // not vacuous: the five of design D's steps 2 and 4
-        (actions === Set("addJuror", "reassignJuror", "quorum", "review", "reviewFile"))
+        // not vacuous: the six of design D's steps 2 and 4
+        (actions === Set("addJuror", "reassignJuror", "quorum", "review", "reviewFile", "conflicts"))
     }
 
     "be linked by no template or script: no reverse route of RetiredRoundPages in app/, no retired address written as text in app/ or a script" in {
@@ -187,7 +187,8 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
           s"/admin/rounds/$r/reassign-juror?juror=$juror",
           s"/admin/rounds/$r/quorum?to=1",
           s"/admin/rounds/$r/review?status=deleted",
-          s"/admin/rounds/$r/review/file/$file")
+          s"/admin/rounds/$r/review/file/$file",
+          s"/admin/rounds/$r/conflicts?from=info&status=active")
         val seen = old.map { path =>
           val res      = get(app, c.admin, c.id, path)
           val location = redirectLocation(res).getOrElse("")
@@ -214,8 +215,12 @@ class RetiredRoundPagesSpec extends PlaySpecification with PlayTestDb with Round
           val ok = status(get(app, c.admin, c.id, s"/admin/rounds/$r/review?status=dq&type=rated&page=2"))
           ok
         } -> retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/review")))
+        val conflicts = retiredLog(status(get(app, c.organizer, c.id, s"/admin/rounds/$r/conflicts?from=stat&status=active")))
+        val refusedConflicts = retiredLog(status(get(app, c.jurors.head, c.id, s"/admin/rounds/$r/conflicts")))
         (used._1 === SEE_OTHER) and (used._2 === Seq("retired_round_page name=review")) and
-          (refused._1 === FORBIDDEN) and (refused._2 must beEmpty)
+          (refused._1 === FORBIDDEN) and (refused._2 must beEmpty) and
+          (conflicts._1 === SEE_OTHER) and (conflicts._2 === Seq("retired_round_page name=conflicts")) and
+          (refusedConflicts._1 === FORBIDDEN) and (refusedConflicts._2 must beEmpty)
       }
     }
   }

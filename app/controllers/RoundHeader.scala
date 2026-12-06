@@ -21,13 +21,15 @@ import services.jobs.Job
   * @param release     root's release of a round left frozen
   * @param abandon     root's abandon of a change that failed after saving
   * @param origin      the page that shows the header, as the buttons' origin: they land back on it; none (a page no
-  *                    origin names: Disqualified files, a list's lines, "Edit source and filters…", a preview): no
+  *                    origin names: a list's lines, "Edit source and filters…", a preview): no
   *                    button at all
   * @param filter      the Rounds page's filter, carried by the tabs and the buttons
   * @param active      what Start or Stop starts from: open (Stop), or not (Start); for a round a job holds, the state it
   *                    takes when the job ends, as the Rounds page shows it
   * @param whenJobEnds a job of its own holds the round: Start or Stop is saved for the job's end, and says so
   * @param abandonJob  the failed job that `abandon` abandons, where it is offered (the round's latest job)
+  * @param tab         on Matching files, the tab of files shown (`tab`): the buttons post it, so that they land back
+  *                    on it ([[RoundOrigin.landing]]); none on every other page
   */
 final case class RoundHeader(
     round: Option[Round],
@@ -41,7 +43,8 @@ final case class RoundHeader(
     filter: RoundsFilter,
     active: Boolean = false,
     whenJobEnds: Boolean = false,
-    abandonJob: Option[Job] = None
+    abandonJob: Option[Job] = None,
+    tab: Option[String] = None
 ) {
 
   /** The round is being set up (or created in the new-round form): its first three tabs are numbered steps. */
@@ -60,7 +63,7 @@ final case class RoundHeader(
   def title(implicit messages: play.api.i18n.Messages): views.PageTitle =
     round.fold(views.PageTitle("add.round"))(_ => views.PageTitle(RoundHeader.labelKey(here), Some(pageTitle)))
 
-  /** The title of a page of a tab that is not the tab's own (Round info, Disqualified files, ...): the navbar names it
+  /** The title of a page of a tab that is not the tab's own (Round info, a list's lines, ...): the navbar names it
     * by its own name, `nameKey`, the browser by that name and the round ("Round info: round 3"), as [[pageTitle]].
     */
   def titleOf(nameKey: String)(implicit messages: play.api.i18n.Messages): views.PageTitle =
@@ -101,7 +104,7 @@ object RoundHeader {
 
   /** What "File rules" (the round form, for those who administer the round) names as the form's way back on a page no
     * origin names, which can't name itself: on one with a Back of its own (Edit source and filters, a preview) the page
-    * that opened it ([[Passes.PageBack]], none without one); on one without (Disqualified files, a list's lines) the
+    * that opened it ([[Passes.PageBack]], none without one); on one without (a list's lines) the
     * page of the tab it belongs to ([[Passes.TabPage]]: Matching files), so that the form's Cancel lands there. A page an
     * origin names passes itself.
     */
@@ -157,7 +160,7 @@ object RoundHeader {
     * Status included, since its own tabs of files are `tab` (design D, step 4). File rules of those who administer the round,
     * the round form, also names the page it is on (`from`, its `origin`), as the links it replaced did, so that the
     * form's Save and Cancel come back there; on the form itself none (a page is never its own way back). A page no
-    * origin names passes another ([[Passes]]): Disqualified files and a list's lines the page of their tab (Matching
+    * origin names passes another ([[Passes]]): a list's lines the page of its tab (Matching
     * files), Edit source and filters and a preview the page that opened them, none without one; never the form. An
     * organizer's, Round info, takes no origin: the filter, as the link it replaced.
     */
@@ -265,10 +268,12 @@ object RoundHeader {
     * session again: rebuilt without it, a series admin gets no menu on a page that opens for them.
     *
     * `here`: the tab the page belongs to, marked; `origin`: the page that shows the header, the buttons' landing (a
-    * tab's own page, or Round info); none: a page no origin names, whose header has no button at all.
+    * tab's own page, or Round info); none: a page no origin names, whose header has no button at all. `tab`: Matching
+    * files' tab of files shown, which its buttons post (kept only with the origin `Review`).
     */
   def of(round: Round, viewer: Viewer, reading: RoundPhases.Reading, facts: Option[flow.RoundFacts], here: MenuTab,
-      origin: Option[RoundOrigin], filter: RoundsFilter, passes: Passes = Passes.TabPage): Option[RoundHeader] =
+      origin: Option[RoundOrigin], filter: RoundsFilter, passes: Passes = Passes.TabPage,
+      tab: Option[String] = None): Option[RoundHeader] =
     RoundMenuRule.of(reading.phase, viewer).map { menu =>
       val phase       = reading.phase
       val administers = viewer == Viewer.Admin || viewer == Viewer.Root
@@ -295,7 +300,8 @@ object RoundHeader {
         active = hold.fold(round.active)(_.open),
         whenJobEnds = hold.isDefined,
         // the job the facts found abandonable (the same latest job): the form posts to it
-        abandonJob = reading.latestJob.filter(_ => abandon == Availability.Offered)
+        abandonJob = reading.latestJob.filter(_ => abandon == Availability.Offered),
+        tab = tab.filter(_ => origin.contains(RoundOrigin.Review))
       )
     }
 

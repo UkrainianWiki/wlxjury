@@ -111,8 +111,8 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
         (text(doc, "fileCount") must startWith("2 files, 1 disqualified")) and
           (doc.select("#round-info-files-link").size === 0) and
           (doc.select("a#round-header-tab-files").attr("href") === s"/admin/rounds/$r/files") and
-          // the disqualified ones to the Disqualified files page, which says why, back to Round info
-          (doc.select("#round-info-files-dq-link").attr("href") must startWith(s"/admin/rounds/$r/conflicts?from=info")) and
+          // the disqualified ones to Matching files' Disqualified tab, which says why
+          (doc.select("#round-info-files-dq-link").attr("href") === s"/admin/rounds/$r/files?tab=dq") and
           (text(legacy, "fileCount") must startWith("no files"))
       }
     }
@@ -150,13 +150,13 @@ class RoundInfoPageSpec extends PlaySpecification with PlayTestDb {
           // no jury link for an organizer: Jurors and voting is for those who administer the round (as the statistics
           // give them no Change… beside the jurors per file)
           (organizer.select("#round-info-quorum-link, #round-info-jurors-edit, a[href*='/jurors']").size === 0) and
-          // the hub's links are the header's tabs now (design D, step 3, part 2), the Disqualified files page's conflicts
-          // of interest for both; the round's name the one h1, the page's name its h2
+          // the hub's links are the header's tabs now (design D, step 3, part 2), Matching files' Disqualified tab's
+          // conflicts of interest for both; the round's name the one h1, the page's name its h2
           forall(Seq(admin, organizer)) { d =>
             (d.select("#round-info-links, #round-info-stat, #round-info-review, #round-info-form, #round-info-jurors-stat").size === 0) and
               (href(d, "#round-header-tab-stat") must beSome(s"/roundstat/${f.running.getId}")) and
               (href(d, "#round-header-tab-files") must beSome(s"/admin/rounds/${f.running.getId}/files")) and
-              (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/conflicts?from=info#coi")) and
+              (href(d, "#round-info-conflicts-link") must beSome(s"/admin/rounds/${f.running.getId}/files?tab=dq#coi")) and
               (d.select("h1").asScala.map(_.id).toSeq === Seq("round-header-name")) and
               (d.select("h2#round-info-title").first.ownText === "Round info") and
               (d.select("a.help-link[data-help-topic=round-info]").size === 1)
