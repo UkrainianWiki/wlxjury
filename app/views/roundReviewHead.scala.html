@@ -17,6 +17,9 @@
    line that says where the round is: the help line while it is set up, the notice once given out, else its state.
    Links into the round's own pages carry this page as their way back and the Rounds page's whole filter
    (controllers.RoundOrigin, `r.filter`); the page's own tabs of files are `tab` (design D, step 4). *@
+@* whether the head links a preview: not on the lines tab of its own proposed list, whose "Back to the preview" is the
+   one link to it there (task 8, ruling A1) *@
+@linksPreview(jobId: Long) = @{ !r.lines.exists(_.previewJob.contains(jobId)) }
 <div id="round-review">
     @* everyone who opens the page gets the header (RoundMenuParitySpec): the page has no heading of its own *@
     @for(h <- r.header) {
@@ -50,7 +53,8 @@
         }
     }
     @* its latest change of source and filters, linking its preview (read only to its organizers): for those who see
-       its other jurors' votes (RoundSourcePreviewController.latestChange) *@
+       its other jurors' votes (RoundSourcePreviewController.latestChange). On the lines tab of that preview's proposed
+       list the line says it without its link: the tab's "Back to the preview" is the one link there (task 8, ruling A1) *@
     @for(change <- r.sourceChange) {
         <p id="round-review-source-change" data-preview="@change.previewJobId">
             @Messages(change.apply match {
@@ -62,13 +66,13 @@
                 case Some(a) if services.distribution.RoundMembershipHandler.stateOf(a).abandonedBy.isDefined => "round.review.source.change.abandoned"
                 case Some(_) => "round.review.source.change.cancelled"
             }, change.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
-            <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>
+            @if(linksPreview(change.previewJobId)) {<a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, change.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>}
         </p>
         @* a change previewed since the apply above, not applied: reached from here too (F24) *@
         @for(newer <- change.newer) {
             <p id="round-review-source-newer" data-preview="@newer.previewJobId">
                 @Messages("round.review.source.change.newer", newer.at.fold("")(t => java.time.format.DateTimeFormatter.ISO_LOCAL_DATE.format(t.atZone(java.time.ZoneOffset.UTC))))
-                <a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>
+                @if(linksPreview(newer.previewJobId)) {<a class="text-decoration-underline" href="@controllers.RoundOrigin.link(routes.RoundSourcePreviewController.page(r.round.getId, newer.previewJobId).url, controllers.RoundOrigin.Review, r.filter)">@Messages("round.review.source.change.view")</a>}
             </p>
         }
     }

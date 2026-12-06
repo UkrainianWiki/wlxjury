@@ -228,6 +228,31 @@ class RoundFilesLinesSpec extends PlaySpecification with PlayTestDb with RoundPh
       }
     }
 
+    "on a preview's proposed list, link the preview once: its Back to the preview; the head's latest-change line about the same preview says it without its link, and keeps it on the other tabs [task 8, ruling A1]" in {
+      testDbApp { app =>
+        val c = phaseContest()
+        val a = accounts(c)
+        val round = roundIn(c, Phase.Stopped)
+        val r = round.getId
+        version(c, round, five(c))
+        val job = previewJob(c, round)
+        // done: the round's latest change of source and filters, previewed, not applied
+        DB.autoCommit(implicit s => sql"UPDATE job SET status = 'done', finished_at = NOW(3) WHERE id = $job".update())
+        val proposed = version(c, round, five(c).take(1), preview = Some(job))
+        val preview = s"/admin/rounds/$r/source/preview/$job"
+        val onTab = doc(app, a.admin, tab(r, proposed))
+        val first = doc(app, a.admin, files(r))
+        val older = doc(app, a.admin, tab(r))
+        def links(d: Document) = d.select(s"a[href^='$preview']").asScala.map(_.id).toSeq
+        (onTab.select("#round-review-source-change").size === 1) and
+          (onTab.select("#round-review-source-change").text must contain("not applied")) and
+          (links(onTab) === Seq("round-source-preview")) and
+          (links(first) === Seq("")) and (first.select("#round-review-source-change a").size === 1) and
+          // the round's current list (no preview of its own): the line's link as on the other tabs
+          (older.select("#round-review-source-change a").size === 1)
+      }
+    }
+
     "open a proposed and an older list of a round whose current source has no lines, and be the 404 page there without `version`; the tab listed only while one is shown [question 6, addition of 2026-12-05]" in {
       testDbApp { app =>
         val c = phaseContest()

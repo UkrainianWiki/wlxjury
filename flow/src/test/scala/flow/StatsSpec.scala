@@ -99,8 +99,10 @@ class StatsSpec extends Specification {
       // and Statistics opened from it, its F1, its N1 of File rules; N3 reworded without it), three come: B1 of the tab's
       // Back to the preview, which passes the preview's own origin; D1 of Matching files' two links to a preview (its
       // latest change's and a proposed list's Back), shown apart; F1 of the round form's source line, which takes no
-      // filter until task 7. Task 7: that F1 gone (the source line carries the filter)
-      (today.findings, today.accepted) must_== ((35, 0))
+      // filter until task 7. Task 7: that F1 gone (the source line carries the filter). Task 8 (the rulings): the D1 gone
+      // (on a proposed list's lines tab the head's latest-change line about that preview has no link, so "Back to the
+      // preview" is a use of its own, a variant), the B1 of "Back to the preview" accepted (a side page of the preview)
+      (today.findings, today.accepted) must_== ((33, 1))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting; design D step 4, task 7:
