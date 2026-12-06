@@ -432,6 +432,38 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
         (asideLost === ((Some((RoundConflictsHandler.VerifyVotesKey, Seq("1", "1", "2"))), true, true)))
     }
 
+    "fail a disqualify window whose vote row was deleted without arriving aside, undone [refix V3]" in {
+      val f = new Fixture(conflicts = 2, window = 2)
+      val r = f.r
+      val before = votes(sqls"vote", r)
+      // inside the window, after its writes: one of the rows it moved aside deleted (no `vote` row left, the file `dq`)
+      f.handler.tamperAtWindow(1) = (round, pages, session) =>
+        sql"DELETE FROM vote_aside WHERE round_id = $round AND page_id = ${pages.head} LIMIT 1".update()(session): Unit
+      val job = f.run(Action.Disqualify, f.conflictIds)
+      (job.status === JobStatus.Failed) and (job.failure.map(_.key) must beSome(RoundConflictsHandler.VerifyVotesKey)) and
+        (job.failure.map(_.args) must beSome(Seq("1", "1", "2"))) and (withStatus(r, "dq") must beEmpty) and
+        (votes(sqls"vote", r) === before) and (votes(sqls"vote_aside", r) must beEmpty) and
+        (RoundImageInvariants.violations(r) must beEmpty)
+    }
+
+    "fail a requalify window that gave a file with no row at all another status than it decided, undone [refix V3]" in {
+      val f = new Fixture(conflicts = 2, window = 2)
+      val r = f.r
+      f.run(Action.Disqualify, f.conflictIds).status must_== JobStatus.Done
+      // the first file without any row (in `vote` or aside): a requalify gives it back `in`
+      DB.autoCommit { implicit s =>
+        sql"""DELETE FROM criteria_rate WHERE vote_id IN (SELECT id FROM vote_aside WHERE round_id = $r
+              AND page_id = ${f.conflictIds.head})""".update()
+        sql"DELETE FROM vote_aside WHERE round_id = $r AND page_id = ${f.conflictIds.head}".update()
+      }
+      f.handler.windows.set(0)
+      f.handler.tamperAtWindow(1) = (round, pages, session) =>
+        sql"UPDATE round_image SET status = 'deleted' WHERE round_id = $round AND page_id = ${pages.head}".update()(session): Unit
+      val job = f.run(Action.Requalify, f.conflictIds, Some(RoundConflicts.RequalifyReason.MistakenMatch))
+      (job.status === JobStatus.Failed) and (job.failure.map(_.key) must beSome(RoundConflictsHandler.VerifyKey)) and
+        (job.failure.map(_.args) must beSome(Seq("1", "1", "2"))) and (withStatus(r, "dq") === f.conflictIds.toSet)
+    }
+
     "requalify a dq file that already had vote rows (a broken round) by what the move leaves, not as a failure [final review Y4]" in {
       val f = new Fixture(conflicts = 2, window = 2)
       val r = f.r
@@ -478,14 +510,19 @@ class RoundConflictsHandlerSpec extends Specification with TestDb with BeforeAll
       val r = f.r
       val queued = DB.localTx(implicit s => f.scheduler.enqueue(RoundConflictsHandler.newJob(f.round, Action.Disqualify,
         f.conflictIds, None, RoundConflictsHandler.Source.Tab, f.admin.getId))).toOption.get
-      // as a run that paused the round and was handed back to the queue before its first window
+      // as a run whose "pause" froze the round and committed, then was handed back to the queue with its phase still
+      // "pause" (its state written before the freeze's commit was known): "pause" runs a second time with the freeze held
+      // (refix V5: the guard in "pause" itself, not a state faked at "apply")
+      val startEntries = changes(r).count(_._1 == RoundChanges.Path.CoiDisqualify)
       DB.localTx { implicit s =>
         Round.lock(Seq(r)); Round.freeze(Seq(r))
-        sql"""UPDATE job SET state = ${s"""{"phase": "apply", "frozen": [$r], "started": true}"""} WHERE id = ${queued.id}""".update()
+        sql"""UPDATE job SET state = ${s"""{"phase": "pause", "frozen": [$r], "started": true}"""} WHERE id = ${queued.id}""".update()
       }
       f.scheduler.started(queued.id)
       val job = JobJdbc.findById(queued.id).get
+      // the freeze taken once (each window saw a count of 1), no second start entry, the round released once at the end
       (job.status === JobStatus.Done) and (f.handler.during.toSeq.map(_._2).distinct === Seq(1)) and
+        (changes(r).count(_._1 == RoundChanges.Path.CoiDisqualify) === startEntries) and
         (roundState(r) === Stopped) and (withStatus(r, "dq") === f.conflictIds.toSet)
     }
 

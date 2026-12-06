@@ -23,6 +23,9 @@ import scala.collection.concurrent.TrieMap
   * @param followUpRefused the round form's distribution asked with the job ([[NewFilesAsk]]) was refused at its end
   *                    ([[RoundDistributionHandler.newFilesRefusal]]): the refusal's key and arguments, which the Disqualified
   *                    tab shows until a distribution of the round is queued (refix V1)
+  * @param verified    with the round form's distribution asked ([[NewFilesAsk]]): "verify" ran the invariants in a step of
+  *                    its own, under the round's lock only; the next step takes the follow-up's rounds, releases the round
+  *                    and queues the follow-up (refix V4). A Retry starts again from "pause", not verified
   */
 final case class ConflictsState(
     phase: String = RoundConflictsHandler.Phase.Pause,
@@ -34,7 +37,8 @@ final case class ConflictsState(
     skipped: Long = 0L,
     votesAside: Long = 0L,
     started: Boolean = false,
-    followUpRefused: Option[RefusedFollowUp] = None
+    followUpRefused: Option[RefusedFollowUp] = None,
+    verified: Boolean = false
 ) {
 
   /** The job's files handled so far: the progress. */
@@ -114,15 +118,22 @@ object NewFilesAsk {
   *     window after it keeps a file deleted on Commons `deleted`): `job` → `round` → `images` (page order) → `vote` →
   *     `vote_aside` → `criteria_rate` → `round_image` → `round_image_event`. The writes and the new cursor commit
   *     together; a file already in the target state is skipped, so a window run again writes nothing twice. **Each
-  *     window checks itself** in its transaction, after its writes (the review of tasks 1 and 2, X1): its files'
-  *     statuses read again; a disqualify's `dq` files are those found `dq` before it plus those it disqualified, and
-  *     none of those it disqualified has a `vote` row left; a requalify's files are none of them `dq`, and each one back
-  *     `in` has exactly the vote rows it had aside. A mismatch is thrown ([[JobScheduler.StepCheckFailed]]): the
-  *     window's writes and its cursor roll back together, and the job fails with [[RoundConflictsHandler.VerifyKey]] and
-  *     the reference of the logged line. So every file is checked in the window that wrote it, whatever Retry follows;
+  *     window checks itself** in its transaction, after its writes (the review of tasks 1 and 2, X1; final review Y4,
+  *     Z1; refix V3), by file, not by count: its files' statuses read again, each file it disqualified `dq` and each
+  *     other file of the window as it was; none of those it disqualified has a `vote` row left, and each of their
+  *     `vote` rows from before the window is in `vote_aside` now, by id. A requalify's files are each in the status it
+  *     gave them ([[RoundConflicts.Requalified]]: `in`, or `deleted` with its votes aside, also a file with no row at
+  *     all); one back `in` has what the move leaves (each juror's row aside back, merged with a juror's row already in
+  *     `vote`) and none aside; one kept `deleted` has its rows aside and in `vote` as they were. A mismatch is thrown
+  *     ([[JobScheduler.StepCheckFailed]]): the window's writes and its cursor roll back together, and the job fails with
+  *     [[RoundConflictsHandler.VerifyKey]] (a status) or [[RoundConflictsHandler.VerifyVotesKey]] (the rows) and the
+  *     reference of the logged line. So every file is checked in the window that wrote it, whatever Retry follows;
   *  3. "verify": the invariants against the first "pause"'s baseline ([[RoundRebalanceHandler.invariantsFailure]]: kept
   *     on Retry, so a Retry after a failed check fails again until the round is repaired), the round released
   *     ([[Round.release]]: open or stopped as it was, or as a Start or Stop saved meanwhile says), the end entry, Done.
+  *     With the round form's distribution asked ([[NewFilesAsk]], final review Y1), the invariants run in a step of their
+  *     own, and the next step locks the follow-up's rounds, releases the round and queues the follow-up, or keeps why
+  *     it is refused ([[ConflictsState.followUpRefused]], refix V1).
   *
   * Never half applied: each window leaves the round consistent, a file wholly done or untouched. A failure and a
   * Cancel (at any time) release the round, with the end entry (failed with the error's reference, or cancelled by
@@ -206,8 +217,9 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     implicit val session: DBSession = ctx.session
     val roundId = roundIdOf(job)
     // the last step queues the form's distribution as its follow-up: the rounds that follow-up locks are locked first,
-    // the round's own among them, in id order (db practices §7.1)
-    if (st.phase == Phase.Verify && thenOf(job).isDefined)
+    // the round's own among them, in id order (db practices §7.1); only once the invariants have passed in a step of
+    // their own (`verified`), so those rounds are held only for the release and the queueing (refix V4)
+    if (st.phase == Phase.Verify && thenOf(job).isDefined && st.verified)
       Round.findById(roundId).foreach(r => Round.lock(distribution.followUpRounds(r)))
     // the round locked first; the job's round, of its contest (a crafted or stale job is refused, nothing written)
     val held = for {
@@ -269,11 +281,13 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
       val next = actionOf(job) match {
         case Action.Requalify =>
           val asideBefore = jurorsPerPage(sqls"vote_aside", roundId, window)
-          val back = RoundConflicts.requalifyLocked(roundId, window, reasonOf(job).getOrElse(""), by, openNow = openNow(run))
+          val decided = RoundConflicts.requalifyDecided(roundId, window, reasonOf(job).getOrElse(""), by, openNow = openNow(run))
+          val back = decided.files
           afterWindow(roundId, window)
           checkWindow(job, round, window, (statuses, votes, aside) => {
-            // its files out of `dq`, the window's other files as they were
-            val wrongStatus = back.filter(p => statuses.get(p).contains(RoundImageJdbc.Status.Dq)) ++
+            // each of its files in the status it was given (`in`, or `deleted` with its votes aside: also one with no row
+            // at all, refix V3), the window's other files as they were
+            val wrongStatus = back.filterNot(p => statuses.get(p).contains(decided.statusOf(p))) ++
               othersChanged(back.toSet, statuses)
             // a file back `in`: what the move leaves (ImageJdbc.moveVotesBack: each juror's row aside back, merged with a
             // juror's row already there, as on a round broken before the job), none left aside; a file kept `deleted`:
@@ -292,6 +306,8 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
           st.copy(done = st.done + back.size, already = st.already + (inRound - back.size),
             skipped = st.skipped + (window.size - inRound))
         case _ =>
+          // the window's vote rows by id: each must reach `vote_aside` (refix V3)
+          val voteIdsBefore = idsPerPage(sqls"vote", roundId, window)
           val disqualified = RoundConflicts.disqualifyLocked(roundId, round.contestId, by, only = Some(window))
           val files = disqualified.map(_._1)
           val dqBefore = window.count(p => before.get(p).contains(RoundImageJdbc.Status.Dq))
@@ -301,9 +317,12 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
             // CodeRabbit Z1); then no `vote` row left for those it disqualified
             val wrongStatus = files.filterNot(p => statuses.get(p).contains(RoundImageJdbc.Status.Dq)) ++
               othersChanged(files.toSet, statuses)
-            val votesLeft = files.filter(p => votes.getOrElse(p, Set.empty).nonEmpty)
+            // and each of their rows aside now, by id (one deleted without arriving aside is a row lost)
+            val asideNow = if (files.isEmpty) Map.empty[Long, Set[Long]] else idsPerPage(sqls"vote_aside", roundId, files)
+            val votesLeft = files.filter(p => votes.getOrElse(p, Set.empty).nonEmpty ||
+              !voteIdsBefore.getOrElse(p, Set.empty).subsetOf(asideNow.getOrElse(p, Set.empty)))
             if (wrongStatus.nonEmpty) Some((VerifyKey, wrongStatus.distinct.size, s"status=${wrongStatus.distinct.size}"))
-            else Option.when(votesLeft.nonEmpty)((VerifyVotesKey, votesLeft.size, s"votesLeft=${votesLeft.size}"))
+            else Option.when(votesLeft.nonEmpty)((VerifyVotesKey, votesLeft.size, s"rowsNotAside=${votesLeft.size}"))
           })
           // who each file matched (the event records no member, and the row's detail goes with a requalify): one line
           // per window, ids and role codes only, after the commit
@@ -334,6 +353,11 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     }
   }
 
+  /** Each of the round's files `pages`' row ids in `table` (`vote` or `vote_aside`). */
+  private def idsPerPage(table: SQLSyntax, roundId: Long, pages: Seq[Long])(implicit session: DBSession): Map[Long, Set[Long]] =
+    sql"""SELECT page_id, id FROM $table WHERE round_id = $roundId AND page_id IN ($pages)"""
+      .map(rs => rs.long(1) -> rs.long(2)).list().groupMap(_._1)(_._2).view.mapValues(_.toSet).toMap
+
   /** Each of the round's files `pages`' jurors with a row in `table` (`vote` or `vote_aside`). */
   private def jurorsPerPage(table: SQLSyntax, roundId: Long, pages: Seq[Long])(implicit session: DBSession): Map[Long, Set[Long]] =
     sql"""SELECT page_id, jury_id FROM $table WHERE round_id = $roundId AND page_id IN ($pages)"""
@@ -346,8 +370,12 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
     */
   private def verify(job: Job, ctx: StepContext, st: ConflictsState, round: Round)(implicit session: DBSession): StepResult = {
     val roundId = round.getId
-    RoundRebalanceHandler.invariantsFailure(round, st.checks) match {
+    // with a follow-up asked, the invariants in a step of their own, under the round's lock only (refix V4): the step
+    // after takes the follow-up's rounds (the round held by the job meanwhile, as between two windows)
+    val invariants = if (st.verified) None else RoundRebalanceHandler.invariantsFailure(round, st.checks)
+    invariants match {
       case Some(error) => failed(job, st, error)
+      case None if thenOf(job).isDefined && !st.verified => continue(job, st.copy(verified = true))
       case None =>
         Round.release(st.frozen, close = false)
         ctx.afterCommit(RoundImageCounts.invalidate(roundId))
@@ -457,7 +485,7 @@ class RoundConflictsHandler @Inject() (config: Configuration, distribution: Roun
       case _ => throw JobScheduler.RetryRefusal(MissingKey, Seq(roundId.toString))
     }
     Round.release(st.frozen, close = false) // nothing, normally: a failure released it
-    Json.toJsObject(st.copy(phase = Phase.Pause, frozen = Nil))
+    Json.toJsObject(st.copy(phase = Phase.Pause, frozen = Nil, verified = false))
   }
 
   // ── helpers ────────────────────────────────────────────────────────────────

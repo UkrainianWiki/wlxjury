@@ -79,8 +79,9 @@ object RoundConflicts {
     conflicts
   }
 
-  /** After a disqualify's commit: the round's counts invalidated and the action logged, by counts and ids (no file
-    * list: the round's history, `round_image_event`, has the files).
+  /** After a disqualify's commit: the round's counts invalidated and the action logged, by counts and ids: a line of
+    * the count (`coi_disqualified`), then the files with the member each matched ([[matchedLine]]: page ids, account
+    * ids and role codes, never a name or a title), in lines of at most `RoundImageJdbc.Chunk` files.
     */
   def logDisqualified(roundId: Long, by: Long, files: Seq[(Long, String, CoiMembers.Member)]): Unit =
     if (files.nonEmpty) {
@@ -140,7 +141,21 @@ object RoundConflicts {
     * @return the files requalified
     */
   def requalifyLocked(roundId: Long, pageIds: Seq[Long], reason: String, by: Long, openNow: Boolean)(implicit
-      session: DBSession): Seq[Long] = {
+      session: DBSession): Seq[Long] =
+    requalifyDecided(roundId, pageIds, reason, by, openNow).files
+
+  /** What [[requalifyLocked]] did: the files it requalified, and which of them it gave back `deleted` (their votes left
+    * aside); the others are `in` (the `round_conflicts` job's window compares each file's status with this, refix V3).
+    */
+  final case class Requalified(files: Seq[Long], deleted: Set[Long]) {
+
+    /** The status `requalifyLocked` gave the file. */
+    def statusOf(pageId: Long): String = if (deleted(pageId)) Status.Deleted else Status.In
+  }
+
+  /** [[requalifyLocked]], with which of its files came back `deleted`. */
+  def requalifyDecided(roundId: Long, pageIds: Seq[Long], reason: String, by: Long, openNow: Boolean)(implicit
+      session: DBSession): Requalified = {
     require(RequalifyReason.All.contains(reason), s"unknown requalify reason $reason")
     RoundWrites.lock(Seq(roundId)) // held already: recorded for the writes below
     val requested = pageIds.distinct.sorted
@@ -172,7 +187,7 @@ object RoundConflicts {
     // with none stays in the round, P3-1: `deleted` by the same rule, else `in`), then
     // the events, last
     RoundImageJdbc.requalifyRows(roundId, dq, reason, Some(by), deleted = keepAside)
-    dq
+    Requalified(dq, keepAside)
   }
 
   /** A disqualified file on the Disqualified tab: its row, title, and whether its author is a

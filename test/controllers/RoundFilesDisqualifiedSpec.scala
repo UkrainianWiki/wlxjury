@@ -1231,7 +1231,8 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (dqJobs.head.status === services.jobs.JobStatus.Done) and
           (redirectLocation(back) must beSome(tab(r))) and
           (backFlash must beSome("Round 1: 1 file is being requalified, back with their votes (a file deleted on Commons " +
-            "stays out, its votes kept aside); its progress is on the Disqualified tab of the round's Matching files.")) and
+            "stays out, its votes kept aside; on a stopped round, one deleted only after it was disqualified comes back with " +
+            "its votes until the round is started); its progress is on the Disqualified tab of the round's Matching files.")) and
           (all.size === 2) and (param(all.last, "action") must beSome("\"requalify\"")) and
           (param(all.last, "reason") must beSome("\"mistaken_match\"")) and
           (all.last.status === services.jobs.JobStatus.Done) and
