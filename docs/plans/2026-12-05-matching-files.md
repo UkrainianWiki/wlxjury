@@ -509,3 +509,119 @@ at `…/review` before, admin 36 and organizer 32 at `…/files` after task 3. N
   files and of the page's tabs.
 - The fix rounds: a pair's B2 is accepted only if every link left without a way back is (no model has one);
   ViewScan does not compare the lineage links (said at the model's rows and in testing practices §4.6).
+
+---
+
+## As built: part 2
+
+Built on `feature/matching-files-disqualified` (2026-12-06), on part 1's head: task 4 (`ae1c8453`), the merge of
+part 1's review fixes (`5e93970d`), the rulings on task 4's concerns (`666f4b5d`), task 5, the guide (`f22f5ba8`),
+and the review fixes C1–C5 (`1abadf01`); PR #345. Where the build differs from the tasks above, this section holds.
+
+**What was built:**
+
+- **The tab:** `GET /admin/rounds/:id/files?tab=dq` (`RoundReviewController.files`, `DisqualifiedTab`, template
+  `round/files/disqualified`) shows, under the page's header, head and tabs and in place of the gallery, what the
+  page "Disqualified files" showed, with the same ids: an intro (`#coi-round-help`), then three sections, each an
+  `h2`: `#coi` (conflicts of interest in the round), `#coi-disqualified-heading` (the disqualified files, with why
+  and "now"), `#coi-history-heading` (the history, cut at 500). No pager, place menu or gallery scripts there; the
+  head's conflicts' count is not shown on the tab (it is the section). Each table is a scrollable region (focusable,
+  `role="region"`) named by its heading's own words (a span, not its help link's). Each tab reads its own data:
+  `RoundConflicts.review` (which now also reads each file's status in the round, in one chunked read) only for
+  `tab=dq`, no gallery list there. `…/files/regions?tab=dq` answers the 404 of an unknown tab.
+- **The buttons' rule:** Disqualify and Requalify as `flow.RoundActions` answers them (`coi-disqualify`,
+  `coi-requalify`), from the header's reading plus the two facts they read (`RoundActionFacts.withConflicts`:
+  a job on the round's key, a change half applied), via `RoundReviewController.conflictActions`. Offered (admin,
+  root, a series admin, in a stopped round free of jobs): the checkboxes and the form. Refused: the reason in the
+  form's place, under each table that has rows, no checkbox; it is the one message (no separate note to stop the
+  round). Hidden (organizers): neither. The reasons: `coi.action.setup` (setup and creation phases),
+  `coi.action.busy` (held by a job of its own, or a job on its key), `coi.disqualify.frozen` (frozen for another
+  round's job or left frozen), `coi.action.open` (open), the half-applied key. The page's own Stop, its question and
+  `confirm-submit.js` (with its Jest test) are gone.
+- **`back=dq`:** each file's name on the tab links its large view in the list it is in now (`tab=in|deleted|dq`, its
+  status), with `back=dq` and the filter (`DisqualifiedTab.fileUrl`); a file in none of the lists is text. `back`
+  (route parameter of `file`, read by `RoundReviewController.backOf`: only the word `dq`, else none, never echoed)
+  changes only the large view's way back to the list ("Back to gallery" and Esc: `ContestFilesView.listUrl`) to the
+  tab; previous, next, the strip and the comment form keep the word; a comment posted in a round in review returns to
+  the same large view with `back=dq`.
+- **The landings:** the two POSTs (routes, builders, permissions unchanged) land on `…/files?tab=dq` with the filter
+  the form posted, in every outcome; a Disqualify or Requalify whose ticked files are none eligible any more says so
+  in an error (`coi.disqualify.stale`, `coi.requalify.stale`), nothing changed. The header's buttons on Matching
+  files post `tab`; one rule, `RoundOrigin.landing(origin, round, tab, filter)`, lands `setRound`, `releaseFreeze`
+  and `abandon` on that tab (an unknown tab: the first; another origin: the tab ignored). `setRound`'s
+  `returnTo=conflicts` and its flash are gone. Matching files' head announces its flashes (`role="alert"` on the
+  error, `role="status"` on the success).
+- **The links into the tab** are named for the page they open: `coi.round.page.link` "Matching files: disqualified
+  files and conflicts of interest" (Rounds' flash, Statistics), `coi.round.link` "Matching files: conflicts of
+  interest of this round" (the round form, Round info), `round.source.preview.conflicts` "Matching files: the
+  round's conflicts of interest" (a preview), and the Statistics link's text with nothing to count, `coi.round.none`
+  "Matching files: no disqualified files and no conflicts of interest". Every link into the old page leads to the
+  tab (`#coi` where it had it), with the filter, no origin.
+- **The guide** (`conflicts.md` and ten other pages, `whats-new-26.12.md`), the stories O-13, A-10, A-42, the
+  browser tests' doc, the changelog fragment; the help topics `conflicts`, `conflicts-in-round`,
+  `disqualified-files`, `disqualify-history` and `disqualify` are on the tab where the old page had them, their
+  anchors unchanged (`HelpLinks.scala` needed no change).
+
+**The retired address:** the set's table gains its row.
+
+| Retired address | Retired in | Leads to |
+|---|---|---|
+| `GET /admin/rounds/:id/conflicts` | 26.12.3 | `…/files?tab=dq`, the Rounds filter kept, `from` and the rest dropped |
+
+`RetiredRoundPages.conflicts`: the old page's builder (`rolePermission(User.RoundConflictsRoles, derived = true)`)
+and check (`canViewRoundConflicts` in the round's contest), then 303; log name `conflicts`. A link's `#coi` is the
+browser's and survives the redirect.
+
+**Messages (four files):**
+
+- Added: `coi.action.busy`, `coi.disqualify.stale`, `coi.requalify.stale`.
+- Added in task 4 and removed by the rulings: `coi.stop.note`.
+- Removed (no reader left): `coi.round.stop.help`, `coi.round.stop.confirm`, `coi.round.stopped`,
+  `coi.round.started`, `round.review.dq.why`.
+- Reworded: `coi.disqualify.open`, `coi.exclude.edit` (they named the page); `coi.round.page.link`,
+  `coi.round.link`, `round.source.preview.conflicts`, `coi.round.none` (the page's name first).
+- `coi.remove.distributing` stays: the round form's save reads it.
+
+**The model's findings on today's pages: 58 before part 2, 45 after task 4, 40 after the rulings; the merge and C1
+changed none.** Design D: 1 (accepted) throughout. Counts: pages 11 → 10, views 11 → 10, controls 98 → 96, links
+53 → 51, buttons 28 → 27, origin links 24 → 13.
+
+- Task 4, gone (19): the eight O1 of Disqualify and Requalify shown where refused; the old page's two B1 (File rules
+  with its own origin; an origin with no Back), its B2 from a preview and from Round info, Jurors and voting's B2
+  from it; the N1 of its File rules, of "Why they were disqualified…", and three N1 of links that named the page
+  (reworded).
+- Task 4, come (6): five N1 of the links that still said the old page's words, and N3 of File rules reworded
+  without the page.
+- The rulings, gone (5): those five N1.
+
+**Statements per GET** (an open round of `RoundPhaseFixtures` with a conflict and a disqualified file, the second
+request, counted with `GlobalSettings.queryCompletionListener` in `RoundFilesDisqualifiedSpec`):
+
+| GET | before part 2 | after |
+|---|---|---|
+| `…/files` (tab in), admin / organizer | 35 / 31 | 35 / 31 |
+| `…/files?tab=dq`, admin / organizer | 35 / 31 (the gallery) | 41 / 34 (the tables) |
+| `…/conflicts`, admin / organizer | 16 / 16 (the page) | 6 / 6 (the redirect) |
+
+"Before" was measured the same way on part 1's code (the spec run before task 4's code). A round without a conflict
+gives the same 35 / 31, so the conflict is not what differs from part 1's 36 / 32, which came from a probe not
+kept in the repository, on another fixture. No spec pins a page's absolute statement count (the project's statement
+specs compare counts: `ContestsFilterSpec`, `UsersFilterSpec`, `RoundJurorsPageSpec`, `RoundHeaderSpec`), so none
+is pinned for `tab=in`; this spec pins that `tab=in` reads no history and `tab=dq` one history read and no gallery.
+
+**Open points for the maintainer:**
+
+- **A comment from the files' large view of a round given out** lands on the round's voting large view, without the
+  filter and without `back=dq`; in a stopped round it is refused, with the denial page's way back there. Older than
+  this step, not changed by it.
+- **File rules opened from the Disqualified tab** carries `from=review`: the round form's Save and Cancel land on
+  Matching files' first tab, not the Disqualified tab. Only the header's buttons land on the tab. Design D's step 5
+  rebuilds File rules (review C6).
+- **The fr, ru and uk texts** to review: `coi.action.busy`, `coi.disqualify.stale`, `coi.requalify.stale`, the four
+  renamed link texts, `coi.disqualify.open`, `coi.exclude.edit`.
+- **The Rounds page's success flash** (`rounds.scala.html`, `#flash-success`) has no `role`; Statistics, Round info,
+  the round form and Jurors and voting have `role="alert"` on the error and `role="status"` on the success (review
+  C3 changed only Matching files').
+- **Nothing calls `…/files/regions?tab=dq`** now; it answers 404.
+- `docs/plans/flow-model/round-pages.variant-a.toml` still names `RoundConflictsController.page`: a historical
+  proposed variant no spec reads.
