@@ -112,9 +112,7 @@ class RoundReviewController @Inject() (
                 Some(RoundOrigin.Review), filter, tab = Some(status))) yield h
               val disqualified = Option.when(dqTab) {
                 val (disqualify, requalify) = conflictActions(reading.map(_.phase), viewer, facts)
-                DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify,
-                  stopNote = reading.exists(_.phase == flow.Phase.Open) && header.exists(_.startStop == flow.Availability.Offered),
-                  filter = filter)
+                DisqualifiedTab(round, RoundConflicts.review(round), disqualify, requalify, filter)
               }
               val lastFill = job.filter(j => j.isDone && RoundDistributionHandler.fillOnly(j))
               // D18's check reads the previous rounds' votes: once per page view, on the review's main view only
@@ -197,7 +195,8 @@ class RoundReviewController @Inject() (
   /** The review list's places, the contest's one level of them ([[PlaceScheme]]: countries or
     * regions), with its files of the tab `tab` in each: the place menu's (region-menu.js), `region` or
     * `country` the place shown. For those who may see the review page (a juror gets JSON 403); a
-    * script request, which never switches the session's contest.
+    * script request, which never switches the session's contest. The Disqualified tab has no place menu: the 404 of
+    * an unknown tab.
     */
   def regions(id: Long, tab: String, region: String, country: Option[String]): EssentialAction =
     withAuthJsonOn(blocking)(rolePermission(ViewRoles, derived = true)) { sessionUser => implicit request =>
@@ -206,6 +205,8 @@ class RoundReviewController @Inject() (
         case Some(round) =>
           val user = Secured.inContest(sessionUser, round.contestId)
           if (!mayView(user, round)) onUnAuthorizedJson(sessionUser, request, Secured.Denial.round(round, ViewRoles))
+          // the Disqualified tab has no place menu (its tables, design D step 4, part 2): an unknown tab's 404
+          else if (tab == RoundImageJdbc.Status.Dq) NotFound(Json.obj("error" -> "not_found"))
           else reviewView(round, tab, "all", None, RoundsFilter.fromRequest(request)).fold(_ => NotFound(Json.obj("error" -> "not_found")), { view =>
             val messages: Messages = messagesApi.preferred(request)
             placeCounts(view.contest, round, view.reviewStatus.get, view.countries).fold(
@@ -936,11 +937,11 @@ final case class RoundReview(
 
 /** Matching files' Disqualified tab (design D, step 4, part 2; `round/files/disqualified`): the round's conflicts of
   * interest, disqualified files and history ([[RoundConflicts.review]]), Disqualify and Requalify as `flow.RoundActions`
-  * answers them ([[RoundReviewController.conflictActions]]), and whether to say "Stop the round to disqualify or
-  * requalify" (`stopNote`: the round open, and its header offers this viewer Stop).
+  * answers them ([[RoundReviewController.conflictActions]]): where refused, the reason in their place is the one message
+  * (an open round's says to stop it first), as on "Jurors and voting".
   */
 final case class DisqualifiedTab(round: Round, review: RoundConflicts.Review, disqualify: flow.Availability,
-    requalify: flow.Availability, stopNote: Boolean, filter: RoundsFilter) {
+    requalify: flow.Availability, filter: RoundsFilter) {
 
   /** Whether the checkboxes and the form of an action are shown: where it is offered. */
   def offered(action: flow.Availability): Boolean = action == flow.Availability.Offered

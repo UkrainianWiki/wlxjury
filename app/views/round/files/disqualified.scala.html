@@ -11,8 +11,8 @@
    round/jurors/action): where offered, the checkboxes (tied to the form by its form attribute) and the form; where
    refused, the reason in the form's place and no checkbox (nothing to tick for); hidden (an organizer), neither. Shown
    under a table that has rows. The forms post the Rounds page's filter (hidden fields) and land back here; no origin.
-   On an open round whose header offers its Stop, the note says to stop it (the page's own Stop went: the header's lands
-   back on this tab). Each file's name links its large view in the list it is in now, whose way back is this tab
+   The reason is the one message (an open round's says to stop it first), no note of its own; the page's own Stop went:
+   the header's lands back on this tab (RoundOrigin.landing). Each file's name links its large view in the list it is in now, whose way back is this tab
    (DisqualifiedTab.fileUrl, back=dq); a file in none of the lists is text. The tab has no h1 (the header's) and no
    heading of its own beyond its three sections, each an h2, as the In tab's content starts under the page's tabs. Each
    table is a scrollable region named by its heading, reachable by keyboard, so that a wide one scrolls inside it. *@
@@ -31,9 +31,6 @@
 }}
 <div id="round-files-dq">
     <p id="coi-round-help">@Messages("coi.round.help")@snippets.helpLink("conflicts")</p>
-    @if(tab.stopNote) {
-        <div class="alert alert-warning" id="coi-stop-note">@Messages("coi.stop.note")</div>
-    }
 
     <h2 class="h4 mt-4" id="coi">@Messages("coi.round.matches")@snippets.helpLink("conflicts-in-round")</h2>
     @if(tab.review.matches.isEmpty) {

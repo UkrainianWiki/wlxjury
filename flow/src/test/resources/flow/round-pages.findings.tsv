@@ -25,18 +25,13 @@ F1	form	-	"Round N" goes to "Statistics" without the filter
 F1	lines	-	"File list of round N" takes no filter, so it is lost on the way to "Preview of a file change"
 F1	rounds	-	"Release" goes to "Rounds" without the filter
 F1	stat	-	"Round N" goes to "Statistics" without the filter
-N1	form	-	"Conflicts of interest of this round" opens "Matching files"
-N1	info	-	"Conflicts of interest of this round" opens "Matching files"
 N1	lines	-	"File rules" opens "Round info"
 N1	preview	-	"File rules" opens "Round info"
-N1	preview	-	"The round's conflicts of interest" opens "Matching files"
 N1	review	-	"File rules" opens "Round info"
 N1	rounds	-	"Check the files" opens "Matching files"
-N1	rounds	-	"Disqualified files and conflicts of interest" opens "Matching files"
 N1	rounds	-	"Edit round N" opens "File rules"
 N1	rounds	-	"Edit round N" opens "File rules"
 N1	rounds	-	"Info on round N" opens "Round info"
-N1	stat	-	"Disqualified files and conflicts of interest" opens "Matching files"
 N1	stat	-	"File rules" opens "Round info"
 N2	preview	-	the way back to "Preview of a file change" is named "Back to the preview"
 N3	info	-	"File rules" is a link to "File rules" (on Round info, Statistics, Matching files, Jurors and voting, Edit source and filters…, Preview of a file change, File list of round N) and a link to "Round info" (on Statistics, Matching files, Preview of a file change, File list of round N)

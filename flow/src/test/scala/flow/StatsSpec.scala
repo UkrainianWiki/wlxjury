@@ -88,8 +88,9 @@ class StatsSpec extends Specification {
       // rules, of the review page's "Why they were disqualified", and the three N1 of the links that named the page,
       // reworded), six come: five N1 of the links to the tab that still name the old page or its section ("Conflicts of
       // interest of this round", "The round's conflicts of interest", "Disqualified files and conflicts of interest" on
-      // the round form, Round info, a preview, Rounds and Statistics) and N3 of File rules, reworded without the page
-      (today.findings, today.accepted) must_== ((45, 0))
+      // the round form, Round info, a preview, Rounds and Statistics) and N3 of File rules, reworded without the page.
+      // Its fix round: those five N1 gone, the links named for the page they open ("Matching files: …")
+      (today.findings, today.accepted) must_== ((40, 0))
     }
     "be the pilot's for design D, with the same two buttons" in {
       // part 3 of the jurors and voting plan: the Rating section's Save on Jurors and voting

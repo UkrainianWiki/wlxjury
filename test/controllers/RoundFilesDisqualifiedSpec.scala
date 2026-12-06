@@ -206,11 +206,10 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
             Option.when(!ok)(s"${phase.id}, ${who.name}: $action is $want, the tab has form ${form.isDefined}, " +
               s"$boxes boxes of $rows rows, reason $reason")
           }
-          val noteWanted = phase == Phase.Open && viewer.exists(v => v == Viewer.Admin || v == Viewer.Root)
-          val note = Option(d.getElementById("coi-stop-note")).map(_.text.trim)
           (phase, who.name, status(res), viewer,
             Seq(shown("coi-disqualify", "coi-matches"), shown("coi-requalify", "coi-disqualified")).flatten ++
-              Option.when(note.isDefined != noteWanted || note.exists(_ != m("coi.stop.note")))(s"${phase.id}, ${who.name}: note $note") ++
+              // the reason in the buttons' place is the one message (no note of its own about stopping the round)
+              Option.when(d.select(".alert").asScala.exists(_.text.contains("Stop the round")))(s"${phase.id}, ${who.name}: a note to stop") ++
               Option.when(d.getElementById("coi-round-stop") != null)(s"${phase.id}, ${who.name}: a Stop of its own") ++
               Option.when(contentAsString(res).contains("confirm-submit.js"))(s"${phase.id}, ${who.name}: confirm-submit.js") ++
               Option.when(d.select("h1").size != 1)(s"${phase.id}, ${who.name}: ${d.select("h1").size} h1") ++
@@ -317,6 +316,22 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (redirectLocation(crafted).getOrElse("") must startWith(s"${files(r)}/file/${c.id * 1000 + 3}?tab=dq")) and
           (redirectLocation(crafted).getOrElse("") must not(contain("evil"))) and
           (redirectLocation(crafted).getOrElse("") must not(contain("back=")))
+      }
+    }
+
+    "answer its place menu's JSON for tab=dq with the 404 of an unknown tab (it has no place menu); a disqualified file's large view still opens among its neighbours [concern 7]" in {
+      testDbApp { app =>
+        val (round, _) = setUp()
+        val r = round.getId
+        DB.autoCommit(implicit s => sql"UPDATE round_image SET status = ${RoundImageJdbc.Status.Dq} WHERE round_id = $r AND page_id = 3".update())
+        val dqJson  = get(app, "admin@example.com", s"${files(r)}/regions?tab=dq")
+        val inJson  = get(app, "admin@example.com", s"${files(r)}/regions?tab=in")
+        val unknown = get(app, "admin@example.com", s"${files(r)}/regions?tab=nope")
+        val large   = get(app, "admin@example.com", s"${files(r)}/file/3?tab=dq&back=dq")
+        (status(dqJson) === NOT_FOUND) and (contentAsString(dqJson) === contentAsString(unknown)) and
+          (status(unknown) === NOT_FOUND) and (status(inJson) === OK) and
+          (status(large) === OK) and
+          (Jsoup.parse(contentAsString(large)).select("[data-nav=gallery]").attr("href") === tab(r))
       }
     }
 
@@ -595,7 +610,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
 
-    "have its conflicts of interest as a section (#coi) that the links about them open, under the page's own title and h1; the links name it as before [2026-12-02]" in {
+    "have its conflicts of interest as a section (#coi) that the links about them open, under the page's own title and h1; the links into it name the page they lead to, Matching files [2026-12-02; the model's N1]" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
@@ -606,17 +621,23 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         val stat = page(s"/roundstat/$r")
         val in = page(files(r))
         val rounds = page(s"/admin/rounds?contestId=$contestId", "error" -> "x", "coiRound" -> r.toString)
+        val info = page(s"/admin/rounds/$r/info")
+        val form = page(s"/admin/rounds/edit?id=$r&contestId=$contestId")
+        val name = "Matching files: disqualified files and conflicts of interest"
         (dq.title must startWith("Matching files: round")) and
           (dq.select("h1").text === "Round “R”") and
           (views.HelpLinksCheck.visibleText(dq.selectFirst("h2#coi")) === "Conflicts of interest in the round") and
           (dq.select("h2").asScala.map(e => views.HelpLinksCheck.visibleText(e)).toSeq must not(contain("Disqualified files and conflicts of interest"))) and
-          (stat.select("#round-conflicts-link a").text === "Disqualified files and conflicts of interest") and
+          (stat.select("#round-conflicts-link a").text === name) and
           (stat.select("#round-conflicts-link a").attr("href") === tab(r)) and
           // the In tab's count of conflicts of interest opens their section; the Disqualified tab has none (its section)
           (in.select("#round-review-conflicts a").attr("href") === s"${tab(r)}#coi") and
           (dq.select("#round-review-conflicts").size === 0) and
-          (rounds.select("#flash-coi-round").text === "Disqualified files and conflicts of interest") and
-          (rounds.select("#flash-coi-round").attr("href") === s"${tab(r)}#coi")
+          (rounds.select("#flash-coi-round").text === name) and
+          (rounds.select("#flash-coi-round").attr("href") === s"${tab(r)}#coi") and
+          // the round form's and Round info's links to the conflicts' section
+          (info.select("#round-info-conflicts-link").text === "Matching files: conflicts of interest of this round") and
+          (form.select(s"a[href='${tab(r)}#coi']").text === "Matching files: conflicts of interest of this round")
       }
     }
   }
@@ -719,7 +740,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
       }
     }
 
-    "be refused while the round is open to its jurors (W7), saying so, nothing written; the tab says it in the buttons' place and asks to stop the round" in {
+    "be refused while the round is open to its jurors (W7), saying so, nothing written; the tab says it once per table, in the buttons' place, and nothing else about stopping" in {
       testDbApp { app =>
         val (round, _) = setUp()
         val r = round.getId
@@ -732,8 +753,12 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
           (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L)) and
           (d.select("#coi-disqualify-refused").text === open) and (d.select("form#coi-disqualify").size === 0) and
           (d.select("input[name='pageId[]']").size === 0) and
-          (d.select("#coi-stop-note").text === "Stop the round to disqualify or requalify.") and
-          (doc(app, "organizer@example.com", tab(r)).select("#coi-stop-note, #coi-disqualify-refused").size === 0)
+          // the one message, once per table that has rows (no disqualified file here: no Requalify, no reason for it);
+          // no note of its own
+          (d.select("#coi-requalify-refused").size === 0) and
+          (d.select("#round-files-dq").text.split("stop it first", -1).length - 1 === 1) and
+          (d.select("#round-files-dq .alert").size === 0) and
+          (doc(app, "organizer@example.com", tab(r)).select("#coi-disqualify-refused, #coi-requalify-refused").size === 0)
       }
     }
 
@@ -758,7 +783,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         (d.select("#coi-disqualify-refused").text === setup) and
           (Option(d.getElementById("round-header-state")).map(_.text) must beSome(startWith("Setting up – step 3 of 3: choose jurors"))) and
           (html must not(contain("waiting for distribution"))) and (html must not(contain("is open to its jurors"))) and
-          (d.getElementById("coi-round-stop") must beNull) and (d.getElementById("coi-stop-note") must beNull) and
+          (d.getElementById("coi-round-stop") must beNull) and (d.select("#round-files-dq .alert").size === 0) and
           (flash(result).get("error") must beSome(setup)) and (redirectLocation(result) must beSome(tab(r))) and
           (disqualified(round) must beEmpty) and (voted(round) === Set(1L, 2L, 3L)) and
           (draft.select("#coi-disqualify-refused").text === setup) and
@@ -882,7 +907,7 @@ class RoundFilesDisqualifiedSpec extends PlaySpecification with PlayTestDb with 
         Round.setActive(r, active = true)
         val admin = Jsoup.parse(contentAsString(get(app, "admin@example.com", tab(r))))
         val organizer = Jsoup.parse(contentAsString(get(app, "organizer@example.com", tab(r))))
-        (stopped must not(contain("coi-round-stop"))) and (stopped must not(contain("coi-stop-note"))) and
+        (stopped must not(contain("coi-round-stop"))) and (stopped must not(contain("Stop the round to"))) and
           (admin.getElementById("coi-round-stop") must beNull) and (admin.select("[data-confirm]").size === 0) and
           (admin.select("#round-header-start-stop form input[name=tab]").attr("value") === "dq") and
           (admin.html must not(contain("confirm-submit.js"))) and
